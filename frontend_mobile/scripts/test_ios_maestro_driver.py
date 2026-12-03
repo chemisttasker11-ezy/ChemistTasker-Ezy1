@@ -5,18 +5,110 @@ separate installed Safari control, not these tests, proves real XCTest behavior.
 """
 
 import hashlib
+import http.client
 import io
 from pathlib import Path
+import socket
+import ssl
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
+import urllib.error
 import zipfile
 
 import prepare_ios_maestro_driver as driver
 
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+class DownloadResponse(io.BytesIO):
+    status = 200
+    length = None
+
+
+class DriverSourceDownloadTests(unittest.TestCase):
+    def test_prepare_recovers_runner_dns_and_discarded_partial_body(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lib = root / "lib"
+            lib.mkdir()
+            output = root / "output"
+            url = f"https://codeload.github.com/mobile-dev-inc/Maestro/tar.gz/{driver.UPSTREAM_COMMIT}"
+            dns = urllib.error.URLError(socket.gaierror(socket.EAI_NONAME, "host not known"))
+            interrupted = DownloadResponse(b"old partial body")
+            interrupted.length = len(interrupted.getvalue()) + 10
+            attempts = [dns, interrupted, DownloadResponse(b"fresh archive")]
+
+            class ReachedIntegrityGate(Exception):
+                pass
+
+            def check_download(archive, source):
+                self.assertEqual(archive.read_bytes(), b"fresh archive")
+                self.assertEqual(source, output / "source")
+                self.assertEqual(sorted(path.name for path in output.iterdir()), ["receipt.json", "upstream.tar.gz"])
+                raise ReachedIntegrityGate
+
+            with patch.object(driver.urllib.request, "urlopen", side_effect=attempts) as request, \
+                    patch("time.sleep") as sleep, \
+                    patch.object(driver, "extract_and_patch", side_effect=check_download), \
+                    patch.object(driver.subprocess, "run") as build:
+                with self.assertRaises(ReachedIntegrityGate):
+                    driver.prepare(lib, output)
+            self.assertEqual(request.call_count, 3)
+            self.assertEqual([entry.args for entry in request.call_args_list], [(url,)] * 3)
+            self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+            build.assert_not_called()
+
+    def test_transient_http_is_bounded_and_never_publishes_a_partial_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "upstream.tar.gz"
+            failures = [urllib.error.HTTPError("https://example.test", code, "temporary", {}, None)
+                        for code in (503, 429, 502)]
+            with patch.object(driver.urllib.request, "urlopen", side_effect=failures) as request, \
+                    patch("time.sleep") as sleep, self.assertRaises(urllib.error.HTTPError) as error:
+                driver.download_source(archive)
+            self.assertIs(error.exception, failures[-1])
+            self.assertEqual(request.call_count, 3)
+            self.assertEqual(sleep.call_args_list, [call(2), call(4)])
+            self.assertEqual(list(root.iterdir()), [])
+
+    def test_non_transient_http_tls_and_protocol_errors_fail_immediately(self):
+        response = DownloadResponse(b"not an accepted response")
+        response.status = 206
+        failures = [
+            urllib.error.HTTPError("https://example.test", 404, "not found", {}, None),
+            urllib.error.URLError(ssl.SSLCertVerificationError("bad certificate")),
+            http.client.BadStatusLine("bad response"),
+            response,
+        ]
+        for failure in failures:
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                with patch.object(driver.urllib.request, "urlopen", side_effect=[failure]) as request, \
+                        patch("time.sleep") as sleep, \
+                        self.assertRaises((urllib.error.URLError, http.client.HTTPException, ValueError)):
+                    driver.download_source(root / "upstream.tar.gz")
+                request.assert_called_once()
+                sleep.assert_not_called()
+                self.assertEqual(list(root.iterdir()), [])
+
+    def test_completed_wrong_archive_never_retries_or_reaches_build(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lib = root / "lib"
+            lib.mkdir()
+            with patch.object(driver.urllib.request, "urlopen",
+                              return_value=DownloadResponse(b"wrong archive")) as request, \
+                    patch("time.sleep") as sleep, patch.object(driver.subprocess, "run") as build:
+                with self.assertRaisesRegex(ValueError, "archive checksum changed"):
+                    driver.prepare(lib, root / "output")
+            request.assert_called_once()
+            sleep.assert_not_called()
+            build.assert_not_called()
+            self.assertFalse((root / "output" / "source").exists())
 
 
 class DriverPackageTests(unittest.TestCase):

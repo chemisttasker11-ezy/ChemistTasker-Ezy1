@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
 import { ActivityIndicator, Button, Checkbox, HelperText, Text, TextInput } from 'react-native-paper';
 import { confirmPharmacyProprietor, getPharmacyById, proprietorRequestIsCurrent,
   type PharmacyProprietorInput, type PharmacyProprietorStatus } from '@chemisttasker/shared-core';
@@ -23,6 +24,8 @@ export function ProprietorFields({ value, onChange, disabled = false }: {
   </View>;
 }
 
+type MarketplaceReviewProfile = Awaited<ReturnType<typeof getPharmacyById>> & { marketplace_rereview_required_at?: string | null };
+
 function unavailable(error: any) {
   return [401, 403, 404].includes(error?.status ?? error?.response?.status);
 }
@@ -41,11 +44,11 @@ export function ProprietorVerification({ pharmacyId }: { pharmacyId: string | nu
 }
 
 function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string | number }) {
-  const network = useNetInfo();
+  const network = useNetInfo(), focused = useIsFocused();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const scope = String(pharmacyId), active = useRef(scope), mounted = useRef(true), pending = useRef(false), sequence = useRef(0);
   active.current = scope;
-  const [state, setState] = useState<{ scope: string; loading: boolean; record: PharmacyProprietorStatus | null; error: string; allowed: boolean }>({ scope, loading: true, record: null, error: '', allowed: true });
+  const [state, setState] = useState<{ scope: string; loading: boolean; record: PharmacyProprietorStatus | null; error: string; allowed: boolean; marketplaceReviewIsCurrent: (() => boolean) | null }>({ scope, loading: true, record: null, error: '', allowed: true, marketplaceReviewIsCurrent: null });
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -63,20 +66,29 @@ function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string |
     const abort = new AbortController(); controller.current = abort;
     setState(previous => ({ ...previous, scope, loading: true, error: '' }));
     try {
-      const pharmacy = await getPharmacyById(pharmacyId, abort.signal);
+      const pharmacy = await getPharmacyById(pharmacyId, abort.signal) as MarketplaceReviewProfile;
       if (!mounted.current || active.current !== scope || serial !== sequence.current || !sameSession()) return;
       const allowed = pharmacy.can_edit !== false;
-      setState({ scope, loading: false, record: allowed ? pharmacy.proprietor || null : null, allowed,
+      const pendingAt = pharmacy.marketplace_rereview_required_at;
+      const marketplaceReviewIsCurrent = pharmacy.can_edit === true && String(pharmacy.id) === scope
+        && typeof pendingAt === 'string' && Number.isFinite(Date.parse(pendingAt)) ? sameSession : null;
+      setState({ scope, loading: false, record: allowed ? pharmacy.proprietor || null : null, allowed, marketplaceReviewIsCurrent,
         error: allowed ? '' : 'You no longer have access to this pharmacy’s proprietor details.' });
     } catch (error) {
       if (mounted.current && active.current === scope && serial === sequence.current && sameSession() && !abort.signal.aborted)
-        setState({ scope, loading: false, record: null, allowed: !unavailable(error), error: message(error) });
+        setState({ scope, loading: false, record: null, allowed: !unavailable(error), error: message(error), marketplaceReviewIsCurrent: null });
     }
   };
   useEffect(() => {
-    mounted.current = true; pending.current = false; setBusy(false); setCode(''); void refresh();
+    mounted.current = true; pending.current = false; setBusy(false); setCode('');
     return () => { mounted.current = false; sequence.current += 1; controller.current?.abort(); };
   }, [scope]);
+  useEffect(() => {
+    if (!focused) return;
+    void refresh();
+    const listener = AppState.addEventListener('change', nextState => { if (nextState === 'active') void refresh(); });
+    return () => listener.remove();
+  }, [focused, scope]);
   const run = async (operation: 'send_sms' | 'confirm_sms' | 'recheck_ahpra') => {
     if (pending.current || !mounted.current || active.current !== scope || state.scope !== scope || !state.record || !state.allowed) return;
     if (offline) { setState(previous => ({ ...previous, error: 'Reconnect before sending a confirmation request.' })); return; }
@@ -85,25 +97,27 @@ function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string |
     try {
       const record = await confirmPharmacyProprietor(pharmacyId, nominationId, operation, operation === 'confirm_sms' ? code : undefined);
       if (!mounted.current || active.current !== scope || serial !== sequence.current || !sameSession()) return;
-      setState({ scope, loading: false, record, allowed: true, error: '' });
+      setState(previous => ({ ...previous, scope, loading: false, record, allowed: true, error: '' }));
       if (record.confirmed_at) setCode('');
     } catch (error) {
       if (mounted.current && active.current === scope && serial === sequence.current && sameSession()) {
         const denied = unavailable(error);
         if (denied) setCode('');
-        setState(previous => ({ ...previous, record: denied ? null : previous.record, allowed: !denied, error: message(error) }));
+        setState(previous => ({ ...previous, record: denied ? null : previous.record, allowed: !denied,
+          marketplaceReviewIsCurrent: denied ? null : previous.marketplaceReviewIsCurrent, error: message(error) }));
       }
     } finally {
       if (mounted.current && active.current === scope && serial === sequence.current) { pending.current = false; setBusy(false); }
     }
   };
-  const current = state.scope === scope ? state : { scope, loading: true, record: null, error: '', allowed: true };
+  const current = state.scope === scope ? state : { scope, loading: true, record: null, error: '', allowed: true, marketplaceReviewIsCurrent: null };
   const record = current.record;
   return <View style={{ padding: 16, gap: 12, marginVertical: 12, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12 }}>
     <Text variant="titleMedium">Proprietor confirmation</Text>
     {slow && <Text accessibilityLiveRegion="polite">This is taking longer than usual. Please keep this page open.</Text>}
     {current.loading ? <ActivityIndicator accessibilityLabel="Loading proprietor confirmation" /> : <>
       {current.error ? <HelperText type="error" visible>{current.error}</HelperText> : null}
+      {current.allowed && current.marketplaceReviewIsCurrent?.() && <View style={{ gap: 4 }}><Text variant="titleSmall">Marketplace review</Text><Text accessibilityLiveRegion="polite">New trades for ordinary goods are paused for this pharmacy while your updated details are reviewed. You can still message and arrange pickups for existing agreements.</Text></View>}
       {current.allowed && record ? <>
         <Text>{record.first_name} {record.last_name} · {record.ahpra_number}</Text>
         <Text accessibilityLiveRegion="polite">{record.verified ? 'Proprietor confirmation and AHPRA check complete.' : 'Proprietor checks are incomplete.'}</Text>

@@ -64,7 +64,7 @@ function textOf(node) {
   if (typeof node.type === 'function') return textOf(node.type(node.props));
   return textOf(node.props && node.props.children);
 }
-function boardHarness(screenWidth = 360, fontScale = 1) {
+function boardHarness(screenWidth = 360, fontScale = 1, actor = null) {
   const navigation = [];
   const slots = [];
   let index = 0;
@@ -83,6 +83,11 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
   Card.Content = 'Card.Content';
   paper.Card = Card;
   const cancellation = load('features/cancellations/CancellationLink.tsx', {
+    '@chemisttasker/shared-core': load('../shared-core/src/policy/accessPolicy.ts', {
+      '../constants/capabilities': load('../shared-core/src/constants/capabilities.ts', {}),
+      '../constants/roles': load('../shared-core/src/constants/roles.ts', {}),
+    }),
+    '@/context/AuthContext': { useAuth: () => ({ user: actor }) },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native-paper': paper,
     'expo-router': { useRouter: () => ({ push: target => navigation.push(target) }) },
@@ -173,6 +178,18 @@ test('assigned boards execute the real cancellation control with the current pha
         : '/booking-cancellations']);
     }
   }
+});
+
+test('the actual native shift card opens a direct no-show report only for its owner', () => {
+  const owner = { id: 91, role: 'OWNER', memberships: [{ pharmacy_id: 7, role: 'OWNER' }] };
+  const h = boardHarness(360, 1, owner);
+  const actions = buttons(openDates(h, 'confirmed'), 'Report a no-show');
+  assert.equal(actions.length, 1);
+  actions[0].props.onPress();
+  assert.deepEqual(h.navigation, ['/booking-cancellations?pharmacy_id=7&shift_id=12&intent=report_no_show']);
+  assert.equal(buttons(openDates(boardHarness(360, 1, owner), 'history'), 'Report a no-show').length, 0);
+  const other = boardHarness(360, 1, { ...owner, memberships: [{ pharmacy_id: 8, role: 'OWNER' }] });
+  assert.equal(buttons(openDates(other, 'confirmed'), 'Report a no-show').length, 0);
 });
 
 test('R status_pill: exact confirmed and partially booked history summaries before expanding', () => {
@@ -266,7 +283,8 @@ test('C profile_rate: existing callbacks keep the exact user and slot ids and ra
 
 // Exercise the complete containers, preserving hook state and effect cleanup across renders.
 function containerHarness(mode, overrides = {}) {
-  const state = { surface: { scopeKey: 'a', persona: 'owner', scopedPharmacyId: null }, user: { role: 'OWNER' } };
+  const state = { surface: { scopeKey: 'a', persona: 'owner', scopedPharmacyId: null, ready: true, canManageShifts: true },
+    user: { role: 'OWNER', id: 1 }, session: 0, focused: true, allowed: [7] };
   const slots = [], effects = [];
   let cursor = 0;
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
@@ -305,9 +323,13 @@ function containerHarness(mode, overrides = {}) {
     './OwnerAssignedShiftBoard': { default: 'Board' }, './useShiftSurface': { useShiftSurface: () => state.surface },
     './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
     '@/features/ratings/PharmacyWorkerBlockControl': { default: 'PharmacyWorkerBlockControl' },
-    '@/utils/authSession': { getSessionGeneration: () => 0 },
-    './confirmedPayroll': payroll, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
-    'expo-router': { useRouter: () => ({ push: x => calls.navigation.push(x) }) },
+    '@/utils/authSession': { getSessionGeneration: () => state.session },
+    './confirmedPayroll': payroll, '@/context/AuthContext': { useAuth: () => ({ user: state.user,
+      hasCapability: (cap, id) => cap === 'MANAGE_ROSTER' && state.allowed.includes(id) }) },
+    'expo-router': { useRouter: () => ({ push: x => calls.navigation.push(x) }),
+      useFocusEffect: action => react.useEffect(() => state.focused ? action() : undefined, [action, state.focused]) },
+    './historyShiftCopyRoute': load('roles/shared/shifts/historyShiftCopyRoute.ts', {}),
+    './BookingHistoryOutcomes': { BookingHistorySections: ({ children }) => children },
     '@/utils/chatRoutes': load('utils/chatRoutes.ts', {}),
     '../chat/hooks': { startDirectChat: args => { calls.chats.push(args); return overrides.chat(args); } },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
@@ -507,8 +529,16 @@ function shiftsScreenHarness(who) {
   const core = Object.fromEntries(['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts',
     'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService', 'getRepeatWorkPrompt', 'submitRepeatWorkResponse',
     'createRatingService', 'viewAssignedShiftProfileService', 'activateShiftOfferPayrollService'].map(name => [name, count(name)]));
+  if (who.confirmedResponses) core.fetchMyConfirmedShifts = async () => {
+    const index = calls.fetchMyConfirmedShifts || 0;
+    calls.fetchMyConfirmedShifts = index + 1;
+    const response = who.confirmedResponses[index];
+    if (response instanceof Error) throw response;
+    return response ?? [];
+  };
   const router = { push() {}, setParams() {} };
   const expo = { useRouter: () => router, usePathname: () => who.pathname,
+    useFocusEffect: action => react.useEffect(action, [action]),
     useLocalSearchParams: () => ({ section: who.section }) };
   const workspace = { workspace: who.workspace ?? 'internal', canUsePlatform: true, selectedPharmacyId: 7, isLoading: false };
   const policy = load('roles/shared/shifts/shiftSurface.ts', {});
@@ -535,6 +565,8 @@ function shiftsScreenHarness(who) {
     '@/components/ui': { ContentState: 'ContentState', IconTile: 'IconTile', ScalePressable: 'ScalePressable', tabPanelProps: () => ({}) },
     '@/constants/tokens': screenTokens, './OwnerAssignedShiftBoard': { default: 'Board' },
     './useShiftSurface': surfaceHook, './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
+    './historyShiftCopyRoute': load('roles/shared/shifts/historyShiftCopyRoute.ts', {}),
+    './BookingHistoryOutcomes': { BookingHistorySections: ({ children }) => children },
     '@/features/ratings/PharmacyWorkerBlockControl': { default: 'PharmacyWorkerBlockControl' },
     '@/utils/authSession': { getSessionGeneration: () => 0 },
     './confirmedPayroll': load('roles/shared/shifts/confirmedPayroll.ts', {}),
@@ -619,6 +651,34 @@ test('C Shifts tab: owner, org admin with manage_roster and an admin with MANAGE
 });
 
 
+test('worker confirmed shifts hide raw read errors, allow retry and retain the list on refresh failure', async () => {
+  const internalText = 'Internal upstream transport detail';
+  const failure = Object.assign(new Error('Internal transport exception'), {
+    response: { data: { detail: internalText } },
+  });
+  const h = shiftsScreenHarness({ role: 'PHARMACIST', pathname: '/pharmacist/shifts',
+    section: 'confirmed', confirmedResponses: [failure, [{ id: 109, pharmacy: 7 }], failure] });
+  let tree = await h.open();
+  const state = find(tree, x => x.type === 'ContentState')[0];
+  assert.equal(state?.props.kind, 'error');
+  assert.equal(state.props.title, 'Could not load confirmed shifts');
+  assert.equal(state.props.description, 'Try again to check your confirmed shifts.');
+  assert.doesNotMatch(JSON.stringify(tree), /Internal (upstream|transport)/);
+  state.props.onAction();
+  tree = await h.open();
+  assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
+  assert.equal(find(tree, x => x.type === 'Snackbar')[0]?.props.visible, false);
+  const scrollView = find(tree, x => x.type === 'ScrollView')[0];
+  scrollView.props.refreshControl.props.onRefresh();
+  tree = await h.open();
+  assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
+  const notice = find(tree, x => x.type === 'Snackbar')[0];
+  assert.equal(notice.props.visible, true);
+  assert.equal(textOf(notice), 'Could not refresh your confirmed shifts.');
+  assert.doesNotMatch(JSON.stringify(tree), /Internal (upstream|transport)/);
+  assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 3 });
+});
+
 test('manager exposes booked-change controls only on confirmed board with the real assignment identity', () => {
   const change = { assignmentId: 31, version: 'v1', offerId: 52, date: '2026-11-08' };
   const h = boardHarness();
@@ -631,4 +691,81 @@ test('manager exposes booked-change controls only on confirmed board with the re
   assert.equal(controls[0].props.side, 'manager');
   const history = boardHarness();
   assert.equal(history.find(openCard(history, 'history', { shifts }), x => x.type === 'BookingChanges').length, 0);
+});
+
+const copyLabel = 'Copy to new draft';
+const copyable = { ...sample, canCopyForNewPost: true };
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('native copy control is History-only and does not expand a card or alter the original', () => {
+  const board = boardHarness(390);
+  const copied = [];
+  const copyProps = { shifts: [copyable, { ...sample, id: 71, canCopyForNewPost: false }, { ...sample, id: 72 }],
+    onCopyShift: row => copied.push(row.id), canCopyShift: row => row.canCopyForNewPost === true };
+  const history = board.render(props('history', copyProps));
+  assert.equal(buttons(history, copyLabel).length, 1);
+  let stopped = false;
+  buttons(history, copyLabel)[0].props.onPress({ stopPropagation() { stopped = true; } });
+  assert.deepEqual(copied, [copyable.id]);
+  assert.equal(stopped, true);
+  assert.equal(buttons(board.render(props('confirmed', copyProps)), copyLabel).length, 0);
+});
+
+test('authorized manager History entry opens the correct existing copy wizard via IDs and never writes', async () => {
+  for (const persona of ['owner', 'organization', 'admin']) {
+    const harness = containerHarness('history', { fetchHistoryShifts: async () => [
+      copyable, { ...sample, id: 71, canCopyForNewPost: false }, { ...sample, id: 72 },
+    ] });
+    harness.state.surface = { ...harness.state.surface, persona, scopedPharmacyId: persona === 'admin' ? 7 : null };
+    harness.render(); await flush();
+    const board = one(harness.render(), 'Board').props;
+    const [allowed, denied, unknown] = board.shifts;
+    assert.equal(board.canCopyShift(allowed), true);
+    assert.equal(board.canCopyShift(denied), false);
+    assert.equal(board.canCopyShift(unknown), false);
+    board.onCopyShift(denied); board.onCopyShift(unknown);
+    board.onCopyShift(allowed); board.onCopyShift(allowed);
+    assert.deepEqual(plain(harness.calls.navigation), [{
+      pathname: persona === 'admin' ? '/admin/[pharmacyId]/post-shift' : '/' + persona + '/post-shift',
+      params: { copyFromShiftId: String(copyable.id), pharmacyId: '7' },
+    }]);
+    assert.deepEqual(harness.calls.saved, []);
+    assert.deepEqual(harness.calls.activation, []);
+    harness.unmount();
+  }
+});
+
+test('held native copy actions cannot bypass missing site rights, blur or renewed session', async () => {
+  for (const change of ['rights', 'focus', 'session', 'account', 'site', 'worker']) {
+    const h = containerHarness('history', { fetchHistoryShifts: async () => [copyable] });
+    h.render(); await flush();
+    const original = one(h.render(), 'Board').props;
+    assert.ok(original.canCopyShift(copyable));
+    if (change === 'rights') h.state.allowed = [];
+    if (change === 'focus') h.state.focused = false;
+    if (change === 'session') h.state.session++;
+    if (change === 'account') h.state.user = { ...h.state.user, id: 99 };
+    if (change === 'site') h.state.surface = { ...h.state.surface, scopedPharmacyId: 88 };
+    if (change === 'worker') h.state.surface = { ...h.state.surface, persona: 'pharmacist' };
+    if (change !== 'session') h.render();
+    original.onCopyShift(copyable);
+    assert.deepEqual(h.calls.navigation, [], change);
+  }
+});
+
+test('copy route accepts only its strict canonical IDs and rejects duplicate or mixed form/checkout params', () => {
+  const { readHistoryShiftCopyParams } = load('roles/shared/shifts/historyShiftCopyRoute.ts', {});
+  assert.equal(readHistoryShiftCopyParams({ pharmacyId: '7' }), null);
+  assert.deepEqual(plain(readHistoryShiftCopyParams({ copyFromShiftId: '12', pharmacyId: '7' })), {
+    kind: 'history', sourceId: 12, pharmacyId: 7,
+  });
+  for (const invalid of [
+    { copyFromShiftId: ['12', '13'] }, { copyFromShiftId: '../12' }, { copyFromShiftId: '012' },
+    { pharmacyId: ['7'] }, { pharmacyId: '9007199254740992' },
+    { pharmacy_id: '8' }, { edit: '12' }, { dates: '2026-12-12' }, { embedded: '1' },
+    { start: '10:00' }, { employment_type: 'LOCUM' }, { role: 'PHARMACIST' }, { visibility: 'PLATFORM' },
+    { dedicated_user: '91' }, { posting_checkout: '1' }, { posting_purchase_id: 'some-purchase-ref' }, { patternId: 'abc' },
+  ]) {
+    assert.equal(readHistoryShiftCopyParams({ copyFromShiftId: '12', pharmacyId: '7', ...invalid }).kind, 'invalid');
+  }
 });

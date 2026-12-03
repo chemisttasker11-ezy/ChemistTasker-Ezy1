@@ -462,19 +462,23 @@ class WorkerCancellationApprovalTests(WorkerRequestFixture, TestCase):
         self.assertEqual(result.state, 'resolved')
 
     def test_support_reminders_require_current_independent_reviewer_and_never_legacy_explorer_admin(self):
-        from shifts.cancellation_notifications import authorize_support_alert, emit_due_support_reminders
+        from shifts.cancellation_notifications import authorize_support_alert, due_key, emit_due_support_reminders
         case = self.cancel()
         type(self.worker).objects.filter(pk=self.worker.pk).update(is_staff=True, is_superuser=True)
         make_user('EXPLORER', is_staff=True, is_superuser=True)
         due = self.now + timedelta(days=5)
         with patch('django.utils.timezone.now', return_value=due):
             emit_due_support_reminders(now=due)
-            event = AlertEvent.objects.select_related('user').get(kind='booking_cancellation_support_due')
-            self.assertEqual(event.user_id, self.support.pk)
-            self.assertTrue(authorize_support_alert(event))
+            events = AlertEvent.objects.select_related('user').filter(kind='booking_cancellation_support_due')
+            expected_keys = {due_key(case)}
+            if case.support_first_review_due_at is not None and case.support_first_review_due_at <= due:
+                expected_keys.add(due_key(case, 'first-review'))
+            self.assertSetEqual(set(events.values_list('event_key', flat=True)), expected_keys)
+            self.assertEqual(set(events.values_list('user_id', flat=True)), {self.support.pk})
+            self.assertTrue(all(map(authorize_support_alert, events)))
             PharmacyAdmin.objects.create(user=self.support, pharmacy=self.pharmacy,
                 admin_level=PharmacyAdmin.AdminLevel.MANAGER, is_active=True)
-            self.assertFalse(authorize_support_alert(event))
+            self.assertFalse(any(map(authorize_support_alert, events)))
 
     def test_frozen_original_owner_is_recused_after_ownership_transfer(self):
         case = self.cancel()

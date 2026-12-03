@@ -160,26 +160,27 @@ class EmailOtpTests(TestCase):
 
 
 class MobileOtpDisplaySettingsTests(SimpleTestCase):
-    def test_display_mode_is_limited_to_test_environments(self):
+    def test_runtime_settings_never_enable_display_from_the_environment(self):
         cases = [
-            ("local", "True", None, True),
-            ("local", "True", "False", False),
-            ("local", "False", None, False),
-            ("staging", "False", "True", True),
-            ("staging", "False", "False", False),
-            ("vps", "False", "True", False),
-            ("production", "True", "True", False),
-            ("prod", "True", "True", False),
-            ("unknown", "True", "True", False),
+            ("local", "True", None),
+            ("local", "True", "True"),
+            ("local", "False", None),
+            ("test", "True", "True"),
+            ("staging", "False", "True"),
+            ("vps", "False", "True"),
+            ("production", "True", "True"),
+            ("prod", "True", "True"),
+            ("unknown", "True", "True"),
         ]
         # CI runs manage.py from the repository root, so give the child process
         # the backend directory explicitly or `core` cannot be imported.
         backend_dir = str(Path(__file__).resolve().parents[1])
-        for app_env, debug, flag, expected in cases:
+        for app_env, debug, flag in cases:
             with self.subTest(app_env=app_env, debug=debug, flag=flag):
                 environment = {**os.environ, "APP_ENV": app_env, "DEBUG": debug,
                                "DJANGO_ENV_FILE": "/nonexistent/otp-settings-test.env",
                                "DJANGO_CACHE_URL": "redis://127.0.0.1:6379/15",
+                               "MOBILE_OTP_SYNTHETIC_RECIPIENTS": "ignored-environment-value",
                                "PYTHONPATH": os.pathsep.join(
                                    filter(None, [backend_dir, os.environ.get("PYTHONPATH")]))}
                 environment.pop("MOBILE_OTP_DISPLAY_IN_APP", None)
@@ -187,15 +188,15 @@ class MobileOtpDisplaySettingsTests(SimpleTestCase):
                     environment["MOBILE_OTP_DISPLAY_IN_APP"] = flag
                 result = subprocess.run(
                     [sys.executable, "-c",
-                     "from core.settings import MOBILE_OTP_DISPLAY_IN_APP; "
-                     "print('display=' + str(MOBILE_OTP_DISPLAY_IN_APP))"],
+                     "from core.settings import MOBILE_OTP_SYNTHETIC_RECIPIENTS; "
+                     "print('synthetic-only-default=' + str(MOBILE_OTP_SYNTHETIC_RECIPIENTS == frozenset()))"],
                     env=environment, cwd=backend_dir, capture_output=True, text=True, timeout=30,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr[-2000:])
-                self.assertIn(f"display={expected}", result.stdout.splitlines())
+                self.assertIn("synthetic-only-default=True", result.stdout.splitlines())
 
 
-@override_settings(DEBUG=False, MOBILE_OTP_DISPLAY_IN_APP=False, MOBILEMESSAGE_SENDER="CT",
+@override_settings(DEBUG=False, MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset(), MOBILEMESSAGE_SENDER="CT",
                    MOBILEMESSAGE_USERNAME="u", MOBILEMESSAGE_PASSWORD="p")
 class MobileOtpTests(TestCase):
     IDENTITY = {"first_name": "Ann", "last_name": "Lee", "username": "ann.lee"}
@@ -234,9 +235,9 @@ class MobileOtpTests(TestCase):
         self.assertEqual((again.status_code, resend.status_code), (429, 429))
         sms.assert_not_called()
 
-    @override_settings(MOBILE_OTP_DISPLAY_IN_APP=True)
-    def test_display_mobile_otp_skips_sms_and_does_not_log_or_print_the_secret(self):
-        user = make_user("PHARMACIST", is_otp_verified=True)
+    @override_settings(MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset({("synthetic-otp@example.test", "61491570006")}))
+    def test_exact_synthetic_pair_skips_sms_and_does_not_log_or_print_the_secret(self):
+        user = User.objects.create_user(email="synthetic-otp@example.test", role="PHARMACIST", is_otp_verified=True)
         client = self.client_for(user)
         with mock.patch("users.api_otp.generate_otp", return_value="123456"), \
                 mock.patch("users.api_otp._send_mobile_otp_sms") as sms, \
@@ -245,7 +246,7 @@ class MobileOtpTests(TestCase):
             response, _ = post(
                 client,
                 "mobile/request-otp/",
-                {"mobile_number": "0412345678", **self.IDENTITY},
+                {"mobile_number": "0491 570 006", **self.IDENTITY},
             )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["debug_otp"], "123456")
@@ -277,6 +278,46 @@ class MobileOtpTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.is_mobile_verified)
         self.assertIsNone(user.mobile_otp_code)
+
+    @override_settings(MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset({("synthetic-otp@example.test", "61491570006")}))
+    def test_nonmatching_account_or_destination_use_sms_on_request_and_resend(self):
+        for email, entered, normalized in (
+            ("nonmatching-otp@example.test", "0491 570 006", "61491570006"),
+            ("synthetic-otp@example.test", "0491 570 007", "61491570007"),
+        ):
+            with self.subTest(email=email, destination=normalized):
+                user = User.objects.create_user(email=email, role="PHARMACIST", is_otp_verified=True)
+                client = self.client_for(user)
+                with mock.patch("users.api_otp._send_mobile_otp_sms", return_value=True) as sms:
+                    response, _ = post(client, "mobile/request-otp/", {
+                        **self.IDENTITY, "mobile_number": entered, "username": f"test.otp.{normalized[-1]}",
+                    })
+                    self.assertEqual((response.status_code, response.data), (200, {"detail": "OTP sent successfully"}))
+                    user.refresh_from_db()
+                    user.mobile_otp_created_at = timezone.now() - timedelta(seconds=61)
+                    user.save(update_fields=["mobile_otp_created_at"])
+                    response, _ = post(client, "mobile/resend-otp/", {})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertNotIn("debug_otp", response.data)
+                self.assertEqual([(call.kwargs["action"], call.kwargs["user_id"], call.kwargs["mobile_number"])
+                                  for call in sms.call_args_list],
+                                 [("send", user.id, normalized), ("resend", user.id, normalized)])
+
+    @override_settings(MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset({("synthetic-otp@example.test", "61491570006")}))
+    def test_resend_checks_pending_destination_not_previously_verified_number(self):
+        user = User.objects.create_user(
+            email="synthetic-otp@example.test", role="PHARMACIST",
+            mobile_number="61491570006", is_mobile_verified=True, pending_mobile_number="61491570007",
+        )
+        with mock.patch("users.api_otp._send_mobile_otp_sms", return_value=True) as sms:
+            response, _ = post(self.client_for(user), "mobile/resend-otp/", {})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("debug_otp", response.data)
+        sms.assert_called_once()
+        self.assertEqual(sms.call_args.kwargs["mobile_number"], "61491570007")
+        user.refresh_from_db()
+        self.assertEqual((user.mobile_number, user.pending_mobile_number, user.is_mobile_verified),
+                         ("61491570006", "61491570007", True))
 
     def test_provider_failure_is_a_502(self):
         user = make_user("PHARMACIST", is_otp_verified=True)

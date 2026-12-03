@@ -28,6 +28,7 @@ import DashboardContentState from "../../components/dashboard/DashboardContentSt
 import { Hint } from "../../components/ui/Hint";
 import { Pill } from "../../components/ui/Pill";
 import { humanizeEnum } from "../../utils/labels";
+import { getSessionGeneration } from "../../../landing_next/shared/browser-session";
 
 const cardSx = { borderRadius: "var(--ct-card-radius)", border: "1px solid var(--ct-border-color)", boxShadow: "none", bgcolor: "var(--ct-surface-bg)", overflow: "hidden" };
 const cardTitleSx = { fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 19, lineHeight: 1.25, color: "var(--ct-text-primary)" };
@@ -46,7 +47,11 @@ export interface WorkerRosterShift {
   end_time: string;
   role: string;
   is_acknowledged: boolean;
+  can_acknowledge?: boolean;
+  published_at?: string | null;
 }
+
+type RenderedWorkerRoster = { account: string; generation: number; verifiedWorker: boolean; shifts: WorkerRosterShift[] };
 
 // The cover-terms API is snake_case; the shared terms dialog reads the camelCase offer preview.
 const camelize = (value: unknown): unknown =>
@@ -151,11 +156,18 @@ export default function WorkerAttendancePage() {
   }, [pinModalOpen]);
 
   // Published Roster Shifts state
-  const [rosterShifts, setRosterShifts] = useState<WorkerRosterShift[]>([]);
+  const rosterGeneration = getSessionGeneration();
+  const [renderedRoster, setRenderedRoster] = useState<RenderedWorkerRoster | null>(null);
+  const rosterRef = useRef<RenderedWorkerRoster | null>(null);
+  const rosterRequest = useRef(0);
+  const ackInFlight = useRef<symbol | null>(null);
+  const currentRoster = renderedRoster?.account === accountKey && renderedRoster.generation === rosterGeneration ? renderedRoster : null;
+  const rosterShifts = currentRoster?.shifts ?? [];
   const [loadingShifts, setLoadingShifts] = useState(false);
   const [shiftsFailed, setShiftsFailed] = useState(false);
   const [statusFailed, setStatusFailed] = useState(false);
   const [acknowledgingPeriodId, setAcknowledgingPeriodId] = useState<number | null>(null);
+  const [rosterNotice, setRosterNotice] = useState<{ severity: 'info' | 'error' | 'success'; text: string } | null>(null);
 
   const handleUpdatePin = async () => {
     if (!pinPharmacyId) { setPinSaveError('Select a pharmacy.'); return; }
@@ -201,16 +213,32 @@ export default function WorkerAttendancePage() {
 
   // Fetch published roster shifts for the worker
   const fetchRosterShifts = async () => {
+    if (accountRef.current !== accountKey || getSessionGeneration() !== rosterGeneration) return;
+    const request = ++rosterRequest.current;
+    rosterRef.current = null;
+    const isCurrent = () => request === rosterRequest.current && accountRef.current === accountKey && getSessionGeneration() === rosterGeneration;
     try {
       setLoadingShifts(true);
-      const data = await rosterV2.getWorkerRoster({});
-      setRosterShifts((data as any)?.shifts || []);
+      const data = await rosterV2.getWorkerRoster({}) as { worker_id?: number; shifts?: WorkerRosterShift[] };
+      if (!isCurrent()) return;
+      if (!Array.isArray(data?.shifts) || data.shifts.some(row => typeof row?.start_time !== 'string' || typeof row?.end_time !== 'string' || typeof row?.slot_date !== 'string') ||
+        (user?.id != null && String(data.worker_id) !== String(user.id))) throw new Error('Unexpected roster response');
+      const next = {
+        account: accountKey, generation: rosterGeneration,
+        verifiedWorker: user?.id != null && String(data?.worker_id) === String(user.id),
+        shifts: data.shifts,
+      };
+      rosterRef.current = next;
+      setRenderedRoster(next);
       setShiftsFailed(false);
-    } catch (err: any) {
-      console.error("Failed to load worker published roster", err);
-      setShiftsFailed(true);
+      return next;
+    } catch {
+      if (isCurrent()) {
+        setRenderedRoster(null);
+        setShiftsFailed(true);
+      }
     } finally {
-      setLoadingShifts(false);
+      if (isCurrent()) setLoadingShifts(false);
     }
   };
 
@@ -250,28 +278,66 @@ export default function WorkerAttendancePage() {
     }
   };
 
-  // Acknowledge a published roster period
-  const handleAcknowledgePeriod = async (periodId: number) => {
+  // Send only the version this worker could review in the fully rendered roster.
+  const handleAcknowledgePeriod = async (periodId: number, publishedAt: string, snapshot: RenderedWorkerRoster | null) => {
+    if (!snapshot || !snapshot.verifiedWorker || rosterRef.current !== snapshot || ackInFlight.current ||
+      accountRef.current !== snapshot.account || getSessionGeneration() !== snapshot.generation) return;
+    const action = Symbol();
+    ackInFlight.current = action;
+    const isCurrent = () => ackInFlight.current === action && accountRef.current === snapshot.account && getSessionGeneration() === snapshot.generation;
+    setAcknowledgingPeriodId(periodId);
+    setRosterNotice(null);
     try {
-      setAcknowledgingPeriodId(periodId);
-      await rosterV2.acknowledge({
-        period_id: periodId,
-        notes: "Acknowledged via Worker Attendance Dashboard",
-      });
-      setSuccessMsg("Roster shifts acknowledged successfully!");
-      await fetchRosterShifts();
+      const receipt = await rosterV2.acknowledge({ period_id: periodId, published_at: publishedAt }) as { status?: string; period_id?: number };
+      if (!isCurrent()) return;
+      if (receipt?.status !== 'ACKNOWLEDGED' || receipt.period_id !== periodId) {
+        setRosterNotice({ severity: 'error', text: 'We could not confirm your acknowledgement. Check the updated roster before trying again.' });
+        await fetchRosterShifts();
+        return;
+      }
+      const refreshed = await fetchRosterShifts();
+      if (!isCurrent() || !refreshed || rosterRef.current !== refreshed) return;
+      const reviewedRows = refreshed.shifts.filter((row) => row.period_id === periodId);
+      if (reviewedRows.length && reviewedRows.every((row) => row.published_at === publishedAt && row.is_acknowledged)) {
+        setRosterNotice({ severity: 'success', text: 'Roster acknowledged.' });
+      } else {
+        setRosterNotice({ severity: 'info', text: 'Your roster changed. Review the updated shifts before acknowledging this week.' });
+      }
     } catch (err: any) {
-      setErrorMsg(err?.message || "Failed to acknowledge shifts.");
+      if (!isCurrent()) return;
+      if (err?.status === 409) {
+        setRosterNotice({ severity: 'info', text: 'Your roster changed. Review the updated shifts before acknowledging this week.' });
+        await fetchRosterShifts();
+      } else if ([401, 403, 404].includes(err?.status)) {
+        rosterRef.current = null;
+        setRenderedRoster(null);
+        setShiftsFailed(true);
+      } else {
+        setRosterNotice({ severity: 'error', text: 'We could not confirm your acknowledgement. Check your connection and try again.' });
+      }
     } finally {
-      setAcknowledgingPeriodId(null);
+      if (isCurrent()) {
+        ackInFlight.current = null;
+        setAcknowledgingPeriodId(null);
+      }
     }
   };
 
   useEffect(() => {
     fetchStatus();
-    fetchRosterShifts();
     fetchCovers();
   }, []);
+
+  useEffect(() => {
+    setRosterNotice(null);
+    setAcknowledgingPeriodId(null);
+    void fetchRosterShifts();
+    return () => {
+      rosterRequest.current++;
+      rosterRef.current = null;
+      ackInFlight.current = null;
+    };
+  }, [accountKey, rosterGeneration]);
 
   // Live stopwatch timer
   useEffect(() => {
@@ -410,13 +476,26 @@ export default function WorkerAttendancePage() {
 
   const isClockedIn = statusInfo?.has_active_session;
   const isOnBreak = statusInfo?.is_on_break;
-  const toAcknowledge = rosterShifts.filter((shift) => !shift.is_acknowledged).length;
-  // One acknowledgement covers the whole published week, so offer it once per week.
-  const firstShiftOfPeriod = new Set(
-    rosterShifts
-      .filter((shift, index) => shift.period_id && rosterShifts.findIndex((s) => s.period_id === shift.period_id) === index)
-      .map((shift) => shift.assignment_id),
-  );
+  const shiftsByPeriod = new Map<number, WorkerRosterShift[]>();
+  for (const shift of rosterShifts) {
+    if (shift.period_id == null) continue;
+    const group = shiftsByPeriod.get(shift.period_id) ?? [];
+    group.push(shift);
+    shiftsByPeriod.set(shift.period_id, group);
+  }
+  const acknowledgementByAssignment = new Map<number, { periodId: number; publishedAt: string }>();
+  if (currentRoster?.verifiedWorker) {
+    for (const [periodId, shifts] of shiftsByPeriod) {
+      const first = shifts[0];
+      const publishedAt = first.published_at;
+      if (typeof publishedAt === 'string' && Number.isFinite(Date.parse(publishedAt)) &&
+        shifts.every(row => row.can_acknowledge === true && !row.is_acknowledged && row.published_at === publishedAt)) {
+        acknowledgementByAssignment.set(first.assignment_id, { periodId, publishedAt });
+      }
+    }
+  }
+  const toAcknowledge = acknowledgementByAssignment.size;
+
   const shownCovers = covers.filter((cover) =>
     cover.status === "APPROVED"
     && (cover.engagement_terms_accepted_at || cover.engagement_terms_preview.payment_profile_incomplete
@@ -693,6 +772,7 @@ export default function WorkerAttendancePage() {
         </Stack>
 
         <Box>
+          {currentRoster && rosterNotice && <Alert severity={rosterNotice.severity} sx={{ mb: 1.25 }}>{rosterNotice.text}</Alert>}
           {loadingShifts && rosterShifts.length === 0 ? (
             <DashboardContentState compact kind="loading" title="Loading your published shifts…" />
           ) : shiftsFailed ? (
@@ -717,6 +797,7 @@ export default function WorkerAttendancePage() {
               {rosterShifts.map((shift) => {
                 const timeBand = `${shift.start_time.slice(0, 5)} – ${shift.end_time.slice(0, 5)}`;
                 const isAck = shift.is_acknowledged;
+                const acknowledgement = acknowledgementByAssignment.get(shift.assignment_id);
                 const acknowledging = acknowledgingPeriodId === shift.period_id;
 
                 return (
@@ -753,15 +834,15 @@ export default function WorkerAttendancePage() {
                         <Pill tone="green" label="Acknowledged" />
                       ) : (
                         <>
-                          <Pill tone="amber" label="Not acknowledged" />
-                          {shift.period_id && firstShiftOfPeriod.has(shift.assignment_id) && (
+                          {shift.can_acknowledge === false ? <Pill tone="neutral" label="Read-only roster" /> : <Pill tone="amber" label="Not acknowledged" />}
+                          {acknowledgement && (
                             <Hint title="Tells your manager you've seen this week's roster.">
                               <span>
                                 <Button
                                   variant="contained"
                                   size="small"
-                                  onClick={() => handleAcknowledgePeriod(shift.period_id!)}
-                                  disabled={acknowledging}
+                                  onClick={() => void handleAcknowledgePeriod(acknowledgement.periodId, acknowledgement.publishedAt, currentRoster)}
+                                  disabled={loadingShifts || acknowledgingPeriodId !== null}
                                   startIcon={acknowledging ? <CircularProgress size={14} color="inherit" /> : undefined}
                                   sx={{ minHeight: 40 }}
                                 >

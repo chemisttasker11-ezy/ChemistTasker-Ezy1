@@ -140,6 +140,12 @@ export function updateOrganizationHubProfile(id: number | string, data: FormData
 }
 export async function fetchHubContext() {
     const response = await getHubContext();
+    if (!response || typeof response !== 'object' || !Array.isArray(response.pharmacies)
+        || !Array.isArray(response.organizations) || !Array.isArray(response.community_groups)
+        || !Array.isArray(response.organization_groups)
+        || (response.chemisttasker_hubs !== undefined && !Array.isArray(response.chemisttasker_hubs))) {
+        throw new Error('Could not load Hub context.');
+    }
     return mapContext(response);
 }
 export async function fetchHubPosts(scope: HubScopeSelection, options: {

@@ -27,6 +27,7 @@ import {
 } from './shiftsScreenLogic';
 import { useShiftSurface } from './useShiftSurface';
 import { BookedShiftsState, PharmacyDetailsDialog, WorkerBookedShiftCard } from './WorkerBookedShifts';
+import { BookingHistorySections } from './BookingHistoryOutcomes';
 
 const STAR_WORDS = ['', 'Poor', 'Below expectations', 'Good', 'Very good', 'Excellent'];
 
@@ -176,20 +177,12 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
 
   const displayedShifts = filterWorkerShiftsByWorkspace(shifts, surface.workspace, selectedPharmacyId);
 
-  if (!loading && error && shifts.length === 0) {
-    return (
-      <ContentState
-        kind="error"
-        title="Could not load shift history"
-        description={error}
-        onAction={() => void loadShifts()}
-      />
-    );
-  }
+  // Worker outcome receipts are account-wide and may be anonymous. Never
+  // display them under a specific internal pharmacy without a server scope.
+  const allowAccountOutcomes = surface.ready && (surface.persona === 'pharmacist' || surface.persona === 'otherstaff')
+    && !(surface.workspace === 'internal' && selectedPharmacyId != null);
 
-  return (
-    <View style={{ flex: 1 }}>
-      {loading && shifts.length === 0 ? (
+  const shiftHistory = loading && shifts.length === 0 ? (
         <ContentState kind="loading" />
       ) : displayedShifts.length === 0 ? (
         <BookedShiftsState mode="history" loading={false} />
@@ -243,7 +236,16 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
             );
           })}
         </ScrollView>
-      )}
+      );
+
+  return (
+    <View style={{ flex: 1 }}>
+      <BookingHistorySections side="worker" scopeKey={surface.scopeKey} enabled={allowAccountOutcomes}>
+        {!loading && error && shifts.length === 0 ? (
+          <ContentState kind="error" title="Could not load shift history" description={error}
+            onAction={() => void loadShifts()} />
+        ) : shiftHistory}
+      </BookingHistorySections>
 
       <PharmacyDetailsDialog pharmacy={pharmacy ?? null} onDismiss={() => setPharmacy(null)} />
 

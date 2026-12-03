@@ -10,7 +10,15 @@
 {% endif %}
 {% endblock %}
 
-{% block nav-global %}{% endblock %}
+{% block nav-global %}
+{% url 'otpadmin:payment_review_queue' as flagged_payments_url %}
+{% if has_permission and perms.billing.view_shiftpayment and flagged_payments_url %}
+<nav aria-label="Reports and reviews" style="padding:0 1em">
+  <span>Reports and reviews:</span>
+  <a href="{{ flagged_payments_url }}">Flagged payments</a>
+</nav>
+{% endif %}
+{% endblock %}
 
 {% block extrahead %}
 {{ block.super }}

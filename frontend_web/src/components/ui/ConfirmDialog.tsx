@@ -9,6 +9,7 @@ export function ConfirmDialog({
   confirmLabel,
   busyLabel,
   busy,
+  confirmDisabled = false,
   destructive = true,
   onConfirm,
   onClose,
@@ -19,6 +20,7 @@ export function ConfirmDialog({
   confirmLabel: string;
   busyLabel: string;
   busy: boolean;
+  confirmDisabled?: boolean;
   destructive?: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -35,7 +37,7 @@ export function ConfirmDialog({
           variant="contained"
           color={destructive ? "error" : "primary"}
           onClick={onConfirm}
-          disabled={busy}
+          disabled={busy || confirmDisabled}
           startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
           sx={{ minHeight: 40 }}
         >

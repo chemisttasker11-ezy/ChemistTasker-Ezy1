@@ -182,3 +182,24 @@ test('both public shift boards pass the verified counter-offer guard', async () 
   const source = await readFile(new URL('../../PublicShiftsView.tsx', import.meta.url), 'utf8');
   assert.deepEqual(publicBoardGuards(source), [true, true]);
 });
+
+
+test('an explicit role mismatch prevents opening a counter offer and stops a stale open form before saving a request', async () => {
+  const w = world(), hook = await offerHook(w);
+  const reason = 'Your account is not eligible for this role.';
+  let blocked = true;
+  hook.params.applicationUnavailableReason = () => blocked ? reason : undefined;
+  hook.render();
+  await hook.open();
+  assert.equal(hook.current.counterOfferOpen, false);
+  blocked = false;
+  await hook.open();
+  assert.equal(hook.current.counterOfferOpen, true);
+  blocked = true;
+  await hook.current.handleSubmitCounterOffer();
+  hook.render();
+  assert.equal(hook.current.counterOfferError, reason);
+  assert.equal(w.calls.length, 0);
+  assert.equal(savedIntents([...w.data.entries()]).length, 0);
+  hook.unmount();
+});

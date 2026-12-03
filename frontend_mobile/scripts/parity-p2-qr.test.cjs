@@ -68,3 +68,71 @@ test('QR encodes the web URL for each kind and renders a matrix', () => {
  assert.equal(mod.exports.shareQrTarget('organization','../bad','https://example.com'),null);
  assert.equal(mod.exports.shareQrTarget('worker','ABCD','chemisttasker.com.au'),null);
 });
+
+test('Vite and Expo refuse invalid explicit invite expiries without creating a link', async () => {
+  for (const mobile of [false, true]) for (const manager of ['LocumManager', 'StaffManager']) {
+    const root = path.resolve(__dirname, mobile ? '../roles/shared/pharmacies' : '../../frontend_web/src/pages/dashboard/sidebar/owner');
+    const calls = [], state = [];
+    let cursor = 0;
+    const react = {
+      useState(initial) {
+        const i = cursor++;
+        if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial;
+        return [state[i], next => { state[i] = typeof next === 'function' ? next(state[i]) : next; }];
+      },
+      useEffect() {}, useMemo: fn => fn(), useCallback: fn => fn, useId: () => ':test:',
+    };
+    const jsx = (type, props) => ({ type, props: props || {} });
+    const named = new Proxy({ useTheme: () => ({ breakpoints: { down: () => false } }), useMediaQuery: () => false },
+      { get: (target, key) => key in target ? target[key] : key });
+    const stubUi = new Proxy({ employmentLabel: x => x, roleLabel: x => x, roleTone: () => '' },
+      { get: (target, key) => key in target ? target[key] : key });
+    const load = name => {
+      const code = ts.transpileModule(fs.readFileSync(path.join(root, name), 'utf8'), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+      }).outputText;
+      const mod = { exports: {} };
+      vm.runInNewContext(code, { module: mod, exports: mod.exports, process, URL, window: { location: { origin: 'https://example.test' } }, require: id => {
+        if (id === 'react') return react;
+        if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
+        if (['@mui/material', 'react-native-paper', 'lucide-react'].includes(id)) return named;
+        if (id === 'react-native') return { StyleSheet: { create: x => x }, View: 'View', FlatList: 'FlatList', ScrollView: 'ScrollView' };
+        if (id.includes('AuthContext')) return { useAuth: () => ({}) };
+        if (id === 'react-router-dom') return { useNavigate: () => () => {} };
+        if (id === 'expo-router') return { useRouter: () => ({}) };
+        if (id === './inviteUtils') return { normalizeEmail: x => x || '', formatExistingUserRole: () => '' };
+        if (id === './types') return { surfaceTokens: {}, requiredUserRoleForMembership: () => '', coerceRole: x => x, coerceWorkType: x => x };
+        if (id === './teamUi') return stubUi;
+        if (id === '@chemisttasker/shared-core') return { createMembershipInviteLinkService: async body => {
+          calls.push({ ...body }); return { token: 'exampleABC' };
+        } };
+        return { __esModule: true, default: 'Stub',
+          ...Object.fromEntries(['ShareQr', 'Pill', 'BrandActivityIndicator', 'PendingDirectInvitationsPanel'].map(k => [k, k])) };
+      } });
+      return mod.exports;
+    };
+    const ui = mobile ? null : load('teamUi.tsx');
+    const Component = load(manager + '.tsx').default;
+    const nodes = value => Array.isArray(value) ? value.flatMap(nodes) : value?.props ? [value, ...nodes(value.props.children)] : [];
+    const render = () => { cursor = 0; return nodes(Component({ pharmacyId: 7, memberships: [], onMembershipsChanged() {} })); };
+    const webDialog = tree => tree.find(node => node.type === 'InviteLinkDialog').props;
+    const field = tree => mobile ? tree.find(node => node.type === 'TextInput' && node.props.label === 'Expiry (days)').props :
+      nodes(ui.InviteLinkDialog(webDialog(tree))).find(node => node.type === 'TextField' && node.props.label === 'Custom days').props;
+    const go = tree => mobile ? tree.find(node => node.type === 'Button' && node.props.children === 'Generate').props.onPress() : webDialog(tree).onGenerate();
+    const set = (tree, raw) => mobile ? field(tree).onChangeText(raw) : field(tree).onChange({ target: { value: raw } });
+    const error = tree => mobile ? tree.find(node => node.type === 'HelperText')?.props.children : field(tree).helperText;
+    await go(render());
+    assert.equal(calls.at(-1)?.expires_in_days, 14, manager + ' default');
+    for (const raw of ['', '0', '-1', '3.5', '1e2', 'garbage', '9007199254740992']) {
+      set(render(), raw); await go(render());
+      assert.equal(calls.length, 1, manager + ' invalid duration ' + JSON.stringify(raw));
+      assert.match(error(render()), /whole number.*1 day/, manager);
+    }
+    set(render(), ' 42 ');
+    assert.equal(error(render()), undefined, manager + ' correction clears error');
+    await go(render());
+    assert.deepEqual(calls.at(-1), { pharmacy: 7, category: manager === 'StaffManager' ? 'FULL_PART_TIME' : 'LOCUM_CASUAL', expires_in_days: 42 });
+    assert.match(mobile ? render().find(node => node.type === 'TextInput' && node.props.label === 'Invite Link').props.value :
+      webDialog(render()).link, /\/membership\/apply\/exampleABC$/);
+  }
+});

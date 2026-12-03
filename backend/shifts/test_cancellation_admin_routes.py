@@ -54,6 +54,28 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         self.assertNotIn('invoice_id', row.after)
         self.assertNotIn('replacement_worker_id', row.after)
 
+    def test_first_review_uses_protected_post_without_deciding_or_sending(self):
+        client = self.client_for()
+        self.assertContains(client.get(self.url), 'Record first support review without deciding the case')
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.support_first_reviewed_at)
+        data = {**self.data(client), 'outcome': 'first_review'}
+        self.assertEqual(client.post(self.url, {**data, 'csrfmiddlewaretoken': ''}).status_code, 403)
+        self.assertContains(client.post(self.url, {**data, 'reason_code': ''}), 'This field is required')
+        with patch('shifts.cancellation_admin.record_domain_action', side_effect=RuntimeError('Synthetic ledger outage')):
+            with self.assertRaises(RuntimeError):
+                client.post(self.url, data)
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.support_first_reviewed_at)
+        self.assertEqual(client.post(self.url, data).status_code, 302)
+        self.assertEqual(client.post(self.url, data).status_code, 302)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.state, 'cancelled')
+        self.assertIsNotNone(self.case.support_first_reviewed_at)
+        self.assertIsNone(self.case.resolved_at)
+        self.assertEqual(self.case.actions.filter(kind='support_first_review').count(), 1)
+        self.assertEqual(DomainAction.objects.filter(operation='support_first_review').count(), 1)
+
     def test_domain_history_failure_rolls_back_case_and_canonical_action(self):
         client = self.client_for(); data = self.data(client)
         with patch('shifts.cancellation_admin.record_domain_action', side_effect=RuntimeError('Synthetic domain ledger outage')):

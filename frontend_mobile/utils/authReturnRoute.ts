@@ -127,6 +127,11 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
 let currentSessionReturnRoute: string | null = null;
 
 export function updateSessionReturnRoute(pathname: string, params: Record<string, string | string[] | undefined>, segments: readonly string[]) {
+  // An unmatched link is not a legitimate post-authentication destination.
+  if (segments[0] === '+not-found') {
+    currentSessionReturnRoute = null;
+    return;
+  }
   const dynamicKeys = new Set(segments.filter(segment => segment.startsWith('['))
     .map(segment => segment.slice(1, -1).replace(/^\.\.\./, '')));
   const query = new URLSearchParams();

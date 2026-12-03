@@ -32,8 +32,13 @@ class UserAvailabilityViewSet(viewsets.ModelViewSet):
         mark_availability_changed(self.request.user)
 
     @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        # Wait before fetching and validating the target, so PATCH merges with
+        # the committed row and cannot recreate a row deleted while it waited.
+        get_user_model().objects.select_for_update(no_key=True).get(pk=request.user.pk)
+        return super().update(request, *args, **kwargs)
+
     def perform_update(self, serializer):
-        get_user_model().objects.select_for_update(no_key=True).get(pk=self.request.user.pk)
         serializer.save()
         mark_availability_changed(self.request.user)
 

@@ -1,7 +1,7 @@
 """Viewer-specific published pay policy; agreed assignment terms remain separate."""
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from organizations.access import user_can_manage_pharmacy
-from organizations.chains import active_owner_chains_for_pharmacy
+from organizations.chains import active_owner_chain_peer_pharmacy_ids
 
 
 PUBLISHED_PAY_FIELDS = {
@@ -22,8 +22,7 @@ def published_rates_visible(user, pharmacy):
     )
     if staff.filter(pharmacy=pharmacy).exists():
         return False
-    chains = active_owner_chains_for_pharmacy(pharmacy)
-    return not staff.filter(pharmacy__chains__in=chains).exists()
+    return not staff.filter(pharmacy_id__in=active_owner_chain_peer_pharmacy_ids(pharmacy)).exists()
 
 
 def project_published_rates(data, *, user, pharmacy):

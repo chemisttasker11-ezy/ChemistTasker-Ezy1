@@ -63,7 +63,7 @@ class RosterRevisionTests(TestCase):
         from zoneinfo import ZoneInfo
         from client_profile.models import Shift, ShiftSlot, ShiftSlotAssignment
         from workforce.models import CoverageRequirement, WorkforceLeaveRequest
-        from workforce.roster.revisions import _coverage_for_week
+        from workforce.roster.coverage import coverage_for_week
 
         CoverageRequirement.objects.create(pharmacy=self.pharmacy, weekday=0, start_time=time(9), end_time=time(17),
                                            role="PHARMACIST", minimum_staff=1)
@@ -77,7 +77,7 @@ class RosterRevisionTests(TestCase):
                 start_at=datetime.combine(slot.date, leave_start, tzinfo=ZoneInfo("Australia/Brisbane")),
                 end_at=datetime.combine(slot.date, leave_end, tzinfo=ZoneInfo("Australia/Brisbane")),
             )
-        row = _coverage_for_week(self.pharmacy, self.period.week_start, [assignment])[0]
+        row = coverage_for_week(self.pharmacy, self.period.week_start, [assignment])[0]
         assignment.refresh_from_db()
         self.assertEqual(assignment.user_id, worker.pk)
         self.assertEqual(assignment.slot_id, slot.pk)
@@ -135,14 +135,14 @@ class RosterRevisionTests(TestCase):
     def test_overnight_assignment_covers_following_day_without_becoming_a_new_assignment(self):
         from datetime import time
         from workforce.models import CoverageRequirement
-        from workforce.roster.revisions import _coverage_for_week
+        from workforce.roster.coverage import coverage_for_week
 
         CoverageRequirement.objects.create(
             pharmacy=self.pharmacy, weekday=1, start_time=time(0), end_time=time(2),
             role="PHARMACIST", minimum_staff=1,
         )
         assignment = self.make_coverage_assignment(self.period.week_start, time(22), time(2))
-        row = _coverage_for_week(self.pharmacy, self.period.week_start, [assignment])[0]
+        row = coverage_for_week(self.pharmacy, self.period.week_start, [assignment])[0]
         self.assertEqual((row["is_covered"], row["scheduled_staff"]), (True, 1))
         self.assertEqual(row["assignment_ids"], [assignment.pk])
         assignment.refresh_from_db()
@@ -212,7 +212,7 @@ class RosterRevisionTests(TestCase):
     def test_overlapping_assignments_for_same_worker_do_not_double_count_staffing(self):
         from datetime import time
         from workforce.models import CoverageRequirement
-        from workforce.roster.revisions import _coverage_for_week
+        from workforce.roster.coverage import coverage_for_week
 
         monday = self.period.week_start
         CoverageRequirement.objects.create(
@@ -221,13 +221,13 @@ class RosterRevisionTests(TestCase):
         )
         first = self.make_coverage_assignment(monday, time(8), time(11))
         second = self.make_coverage_assignment(monday, time(9), time(12), worker=first.user)
-        row = _coverage_for_week(self.pharmacy, monday, [first, second])[0]
+        row = coverage_for_week(self.pharmacy, monday, [first, second])[0]
         self.assertEqual((row["scheduled_staff"], row["shortfall"]), (1, 1))
         self.assertFalse(row["is_covered"])
         worker = get_user_model().objects.create(
             username="independent_worker", email="independent@example.invalid", role="PHARMACIST",
         )
         third = self.make_coverage_assignment(monday, time(9), time(10), worker=worker)
-        row = _coverage_for_week(self.pharmacy, monday, [first, second, third])[0]
+        row = coverage_for_week(self.pharmacy, monday, [first, second, third])[0]
         self.assertEqual((row["scheduled_staff"], row["shortfall"]), (2, 0))
         self.assertTrue(row["is_covered"])

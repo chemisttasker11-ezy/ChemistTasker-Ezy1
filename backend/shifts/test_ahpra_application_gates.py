@@ -1,8 +1,10 @@
 """AHPRA gates public applications while preserving internal member access."""
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.core.cache import caches
+from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -289,6 +291,192 @@ class AhpraApplicationGateTests(TestCase):
                            'rejected': {'registration_status': 'Registered', 'registration_type': 'General',
                                         'profession': 'Nursing'}}.get(state, {}),
         )
+
+    def synthetic_group_post(self):
+        from organizations.models import Organization, Pharmacy
+
+        organization = Organization.objects.create(name='Synthetic booking group')
+        pharmacy = self.shift.pharmacy
+        pharmacy.organization = organization
+        pharmacy.save(update_fields=['organization'])
+        self.member(Pharmacy.objects.create(name='Synthetic group peer', owner=pharmacy.owner,
+                                            organization=organization))
+        self.shift.visibility = 'ORG_CHAIN'
+        self.shift.rate_type = 'FIXED'
+        self.shift.fixed_rate = self.slot.rate = Decimal('75.00')
+        self.shift.save(update_fields=['visibility', 'rate_type', 'fixed_rate'])
+        self.slot.save(update_fields=['rate'])
+
+    def test_confirmed_group_registration_stop_does_not_prevent_sending_offer(self):
+        from shifts.test_shift_actions_contract import booking_terms_for_contract, queued_emails
+
+        self.synthetic_group_post()
+        self.offer.delete()
+        self.set_state('suspended')
+        with queued_emails():
+            offered = client_for(self.shift.created_by).post(f'/api/v1/shifts/{self.shift.pk}/accept_user/',
+                {'user_id': self.user.pk, 'slot_id': self.slot.pk}, format='json')
+        self.assertEqual(offered.status_code, 200, offered.data)
+        self.assertEqual(offered.data['worker_credentials'], {'ok': False, 'code': 'ahpra_suspended'})
+        offer = ShiftOffer.objects.get(pk=offered.data['offer_id'])
+
+        for register_status in ('Suspended', 'Cancelled'):
+            with self.subTest(status=register_status), transaction.atomic():
+                AhpraCheck.objects.filter(pk=self.check.pk).update(
+                    outcome='rejected', register_data={'registration_status': register_status},
+                )
+                with queued_emails(), patch('shifts.engagement.build_shift_engagement_terms',
+                                           side_effect=booking_terms_for_contract):
+                    response = self.client.post(f'/api/v1/shift-offers/{offer.pk}/accept/', {}, format='json')
+                self.assertEqual(response.status_code, 403, response.data)
+                self.assertEqual(response.data.get('code'), 'ahpra_suspended')
+                offer.refresh_from_db()
+                self.assertEqual(offer.status, ShiftOffer.Status.PENDING)
+                self.assertFalse(ShiftSlotAssignment.objects.filter(shift=self.shift).exists())
+
+    def test_group_booking_checks_latest_confirmed_status_without_widening_adverse_class(self):
+        from shifts.test_shift_actions_contract import booking_terms_for_contract, confirm_free_booking, queued_emails
+
+        self.synthetic_group_post()
+        # Surrendered shares the existing warning classification; it is not the new hard stop.
+        AhpraCheck.objects.filter(pk=self.check.pk).update(
+            outcome='rejected', register_data={'registration_status': 'Surrendered'},
+        )
+        self.assertEqual(ahpra_state(self.profile)['state'], 'suspended')
+        with queued_emails(), patch('shifts.engagement.build_shift_engagement_terms',
+                                   side_effect=booking_terms_for_contract):
+            accepted = self.client.post(f'/api/v1/shift-offers/{self.offer.pk}/accept/', {}, format='json')
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.set_state('suspended')
+        with queued_emails():
+            confirmation = confirm_free_booking(self.shift.created_by, self.offer)
+        self.assertEqual(confirmation.status_code, 400, confirmation.data)
+        self.assertEqual(confirmation.data.get('code'), 'candidate_ahpra_ineligible')
+        self.assertFalse(ShiftSlotAssignment.objects.filter(shift=self.shift).exists())
+        self.set_state('not_found')
+        with queued_emails():
+            confirmation = confirm_free_booking(self.shift.created_by, self.offer)
+        self.assertEqual(confirmation.status_code, 200, confirmation.data)
+        self.assertTrue(ShiftSlotAssignment.objects.filter(shift=self.shift, source_offer=self.offer).exists())
+        self.set_state('suspended')
+        with queued_emails():
+            replay = confirm_free_booking(self.shift.created_by, self.offer)
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertTrue(replay.data.get('replayed'))
+        self.assertEqual(ShiftSlotAssignment.objects.filter(shift=self.shift, source_offer=self.offer).count(), 1)
+
+    def test_confirmed_group_stop_does_not_replace_own_pharmacy_authority(self):
+        from shifts.test_shift_actions_contract import booking_terms_for_contract, queued_emails
+
+        self.synthetic_group_post()
+        self.member(self.shift.pharmacy)
+        self.set_state('suspended')
+        with queued_emails(), patch('shifts.engagement.build_shift_engagement_terms',
+                                   side_effect=booking_terms_for_contract):
+            response = self.client.post(f'/api/v1/shift-offers/{self.offer.pk}/accept/', {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.offer.refresh_from_db()
+        self.assertNotEqual(self.offer.status, ShiftOffer.Status.PENDING)
+
+    def accepted_synthetic_group_checkout(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        from shifts.test_shift_actions_contract import booking_terms_for_contract, queued_emails
+
+        configure_platform_invoice_contract(self)
+        self.synthetic_group_post()
+        owner = self.shift.created_by
+        owner.date_joined = timezone.now() - timedelta(days=100)
+        owner.save(update_fields=['date_joined'])
+        with queued_emails(), patch('shifts.engagement.build_shift_engagement_terms',
+                                   side_effect=booking_terms_for_contract), \
+                patch('billing.utils.get_billing_state_for_pharmacy', return_value='PAYMENT_REQUIRED'):
+            accepted = self.client.post(f'/api/v1/shift-offers/{self.offer.pk}/accept/', {}, format='json')
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        return client_for(owner), f'/api/v1/billing/charge-fulfillment/{self.shift.pk}/', {'offer_ids': [self.offer.pk]}
+
+    def test_confirmed_group_stop_declines_new_checkout_without_discarding_saved_attempt(self):
+        from billing.models import FulfillmentCheckout
+
+        payer, path, payload = self.accepted_synthetic_group_checkout()
+        with patch('billing.views.get_billing_state_for_account', return_value='PAYMENT_REQUIRED'), \
+                patch('billing.posted_trial.is_billing_active', return_value=True), \
+                patch('billing.shift_payments.open_checkout', return_value='https://checkout.example.test/synthetic') as opened:
+            self.set_state('suspended')
+            refused = payer.post(path, payload, format='json')
+            self.assertEqual(refused.status_code, 403, refused.data)
+            self.assertEqual(refused.data.get('code'), 'candidate_ahpra_ineligible')
+            self.assertFalse(FulfillmentCheckout.objects.filter(shift=self.shift).exists())
+            opened.assert_not_called()
+
+            self.set_state('not_found')
+            first = payer.post(path, payload, format='json')
+            self.assertEqual(first.status_code, 200, first.data)
+            self.set_state('suspended')
+            replay = payer.post(path, payload, format='json')
+            self.assertEqual(replay.status_code, 200, replay.data)
+            self.assertEqual(first.data['checkout_id'], replay.data['checkout_id'])
+            self.assertEqual(FulfillmentCheckout.objects.filter(shift=self.shift).count(), 1)
+            self.assertEqual(str(opened.call_args.args[0].pk), first.data['checkout_id'])
+
+    def test_confirmed_group_stop_gates_proven_unsent_checkout_not_provider_recovery(self):
+        from billing.models import FulfillmentCheckout
+
+        payer, path, payload = self.accepted_synthetic_group_checkout()
+        saved_url = 'https://checkout.example.test/synthetic-open'
+        with patch('billing.views.get_billing_state_for_account', return_value='PAYMENT_REQUIRED'), \
+                patch('billing.posted_trial.is_billing_active', return_value=True), \
+                patch('billing.stripe_support.stripe.checkout.Session.create',
+                      return_value={'id': 'cs_synthetic_group', 'url': saved_url}) as provider:
+            # Model a normal interruption between saved preparation and any send.
+            with patch('billing.shift_payments.open_checkout', return_value='not-dispatched'):
+                prepared = payer.post(path, payload, format='json')
+            self.assertEqual(prepared.status_code, 200, prepared.data)
+            attempt = FulfillmentCheckout.objects.get(pk=prepared.data['checkout_id'])
+            self.assertEqual(attempt.state, FulfillmentCheckout.State.PREPARED)
+            self.assertIn('d02_payment_due_at', attempt.parameters)
+            self.assertNotIn('d02_first_send_claim', attempt.parameters)
+            self.assertFalse(attempt.stripe_session_id or attempt.checkout_url or attempt.payment_id)
+            provider.assert_not_called()
+
+            self.set_state('suspended')
+            blocked = payer.post(path, payload, format='json')
+            self.assertEqual((blocked.status_code, blocked.data.get('code')), (403, 'candidate_ahpra_ineligible'),
+                             blocked.data)
+            provider.assert_not_called()
+            attempt.refresh_from_db()
+            self.assertEqual(attempt.state, FulfillmentCheckout.State.PREPARED)
+            self.assertNotIn('d02_first_send_claim', attempt.parameters)
+            self.assertTrue(attempt.reservations.filter(active=True).exists())
+
+            # Once a legitimate dispatch may have happened, the exact saved
+            # request remains recoverable even if credentials later stop new work.
+            self.set_state('not_found')
+            provider.side_effect = TimeoutError
+            unknown = payer.post(path, payload, format='json')
+            self.assertEqual(unknown.status_code, 503, unknown.data)
+            attempt.refresh_from_db()
+            self.assertEqual(attempt.state, FulfillmentCheckout.State.UNKNOWN)
+            self.assertNotIn('d02_first_send_claim', attempt.parameters)
+            self.assertTrue(attempt.reservations.filter(active=True).exists())
+            self.set_state('suspended')
+            provider.side_effect = None
+            opened = payer.post(path, payload, format='json')
+            self.assertEqual(opened.status_code, 200, opened.data)
+            self.assertEqual(opened.data['checkout_id'], str(attempt.pk))
+            attempt.refresh_from_db()
+            self.assertEqual((attempt.state, attempt.stripe_session_id),
+                             (FulfillmentCheckout.State.OPEN, 'cs_synthetic_group'))
+            recovered = payer.post(path, payload, format='json')
+            self.assertEqual(recovered.status_code, 200, recovered.data)
+            self.assertEqual((recovered.data['checkout_id'], recovered.data['url']), (str(attempt.pk), saved_url))
+            self.assertTrue(attempt.reservations.filter(active=True).exists())
+            self.assertEqual(provider.call_count, 2)
+            first_send, retry = provider.call_args_list
+            self.assertEqual(first_send.kwargs, retry.kwargs)
 
     @override_settings(ADMINS=[], ADMIN_EMAILS=[])
     def test_wrong_profession_record_revokes_verified_user_and_refuses_public_work(self):

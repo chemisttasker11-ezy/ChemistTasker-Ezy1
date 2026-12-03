@@ -1,10 +1,13 @@
 from dataclasses import asdict, dataclass, field
 
+from django.db import transaction
 from django.utils import timezone
 from django.db.models import Q
+from rest_framework.exceptions import PermissionDenied
 
 from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, OwnerOnboarding, PharmacistOnboarding
 from organizations.models import Pharmacy
+from organizations.publication_scope import PublicationScopeChanged, lock_publication_rows
 from .models import IdentityVerification, MarketplaceRestriction, MarketplaceTermsAcceptance
 
 CURRENT_TERMS_VERSION = "2026-09"
@@ -81,6 +84,47 @@ def pharmacy_trade_blocker(pharmacy):
     return None
 
 
+def pharmacy_rereview_blocker(pharmacy):
+    if pharmacy and pharmacy.marketplace_rereview_required_at is not None:
+        return {
+            "code": "PHARMACY_VERIFICATION_REQUIRED",
+            "message": "Verify the pharmacy’s updated business details before starting new Marketplace trades.",
+        }
+    return None
+
+
+def require_current_pharmacy_trade(*pharmacy_ids, actor=None):
+    """Check new trading under a fresh pharmacy lock; never gate existing commitments."""
+    ids = {value for value in pharmacy_ids if value is not None}
+    if not ids:
+        return
+    if not transaction.get_connection().in_atomic_block:
+        raise RuntimeError('Marketplace approval requires the trade transaction.')
+    # Organization edits may hold the pharmacy before they need other rows.
+    # Use the established no-wait lock to avoid reversing that wait order.
+    rows = lock_publication_rows(Pharmacy.objects.select_for_update(nowait=True, no_key=True)
+                                 .filter(pk__in=ids).order_by("pk")
+                                 .only("owner_id", "marketplace_rereview_required_at"))
+    if len(rows) != len(ids):
+        raise PublicationScopeChanged()
+    for row in rows:
+        if blocker := pharmacy_rereview_blocker(row):
+            # The reason is private to the owner of this pharmacy, not its counterpart.
+            if actor is not None and row.owner_id and row.owner.user_id == actor.pk:
+                raise PermissionDenied(blocker)
+            raise PermissionDenied({"code": "TRADE_UNAVAILABLE", "message": "This Marketplace trade is not available right now."})
+
+
+def verified_marketplace_pharmacies(user, profile=None):
+    if user.role != "OWNER":
+        return Pharmacy.objects.none()
+    profile = profile or _onboarding(user)
+    if not profile:
+        return Pharmacy.objects.none()
+    restricted = active_restrictions().filter(pharmacy_id__isnull=False).values("pharmacy_id")
+    return Pharmacy.objects.filter(owner=profile, verified=True).exclude(pk__in=restricted)
+
+
 def evaluate_marketplace_access(user):
     if not getattr(user, "is_authenticated", False):
         return AccessDecision(False, False, None, None, [{"code": "LOGIN_REQUIRED", "message": "Sign in to trade."}])
@@ -111,8 +155,8 @@ def evaluate_marketplace_access(user):
         blockers.append(blocker)
     eligible = []
     if user.role == "OWNER" and profile:
-        restricted = active_restrictions().filter(pharmacy_id__isnull=False).values('pharmacy_id')
-        for pharmacy in Pharmacy.objects.filter(owner=profile, verified=True).exclude(pk__in=restricted).only("id", "name", "suburb", "state"):
+        for pharmacy in verified_marketplace_pharmacies(user, profile).filter(
+                marketplace_rereview_required_at__isnull=True).only("id", "name", "suburb", "state"):
             eligible.append({"id": pharmacy.id, "label": pharmacy.name, "suburb": pharmacy.suburb or "", "state": pharmacy.state or ""})
     base_ok = not blockers
     return AccessDecision(base_ok, base_ok and bool(eligible), role, ROLE_LABELS.get(role, "Verified member"), blockers, eligible)

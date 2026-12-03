@@ -8,7 +8,9 @@ const text=tree=>tree.map(words).join(' ');
 const apiModule=load('../shared-core/src/domains/billing/postingPurchases.ts',{'../../transport/application':{fetchApi:async()=>{throw Error('No real network in this test');}}});
 const draftsModule=load('../shared-core/src/domains/shifts/privateDrafts.ts',{'../../transport/operational':{operationalRequest:async()=>{throw Error('No real network in this test');}}});
 const storeModule=load('../shared-core/src/domains/billing/postingPurchaseRecovery.ts',{'./postingPurchases':apiModule});
-const commandModule=load('../shared-core/src/domains/billing/postingPurchaseController.ts',{'../shifts/privateDrafts':draftsModule});
+const commandModule=load('../shared-core/src/domains/billing/postingPurchaseController.ts',{
+  '../shifts/privateDrafts':draftsModule,'./postingPurchases':apiModule,
+});
 const presentation=load('../shared-core/src/domains/billing/postingPurchasePresentation.ts',{
   '../../constants/roles':load('../shared-core/src/constants/roles.ts',{}),
   '../shifts/audience':load('../shared-core/src/domains/shifts/audience.ts',{}),
@@ -54,8 +56,10 @@ function harness(platform,options={}) {
   let current;
   function Page(){
     current=hook({userId:env.userId,pharmacyId:env.pharmacyId,surface:'owner',enabled:env.enabled,applicable:env.applicable,
-      params:env.params,search:new URLSearchParams(env.params).toString(),scopeKey:`owner:${env.pharmacyId}:${env.userId}`,formSignature:env.formSignature,onDraftSaved(){}});
-    return jsx(Panel,{controller:current.controller,view:current.view,formSignature:env.formSignature,onReview(){},onAnother(){}});
+      params:env.params,search:new URLSearchParams(env.params).toString(),scopeKey:`owner:${env.pharmacyId}:${env.userId}`,
+      formSignature:env.formSignature,freshCopyDraftId:env.freshCopyDraftId,onDraftSaved(){}});
+    return jsx(Panel,{controller:current.controller,view:current.view,formSignature:env.formSignature,
+      freshDraft:!!env.freshCopyDraftId,onReview(){},onAnother(){}});
   }
   const settle=async()=>{let tree=await engine.settle(Page);if(platform==='native'){engine.focus();tree=await engine.settle(Page);}return tree;};
   const blur=()=>platform==='web'?windowEvents.get('blur')?.():engine.blur();
@@ -64,6 +68,21 @@ function harness(platform,options={}) {
   const button=(tree,label)=>{const row=tree.find(row=>row.type==='Button'&&words(row.props.children)===label);assert.ok(row,`Missing ${label}`);return row;};
   return {engine,env,data,events,opened,api,Page,settle,blur,focus,click,button,get current(){return current;}};
 }
+
+test('fresh native purchase scope neither hydrates nor offers discovery of an earlier draft purchase', async () => {
+  const h=harness('native',{env:{freshCopyDraftId:id(4)}});
+  const key=storeModule.postingPurchaseStorageScope({ environment:'https://synthetic.invalid/api/v1',
+    userId:9,pharmacyId:7,platform:'mobile',surface:'owner' });
+  const retained=JSON.stringify({version:1,scope:key,purchaseId:id(2),pending:null,draftWrite:null,savedDraft:null});
+  h.data.set(key,retained);
+  const tree=await h.settle();
+  assert.match(text(tree), /return to Shift Centre/);
+  assert.ok(!tree.some(node=>node.type==='Button'&&words(node.props.children)==='My saved purchases'));
+  assert.equal(h.current.view.purchase,null);
+  assert.equal(h.events.length,0);
+  assert.equal(h.data.get(key),retained);
+  h.engine.unmount();
+});
 
 for(const platform of ['web','native']) {
   test(`actual ${platform} retained details display labels without rewriting the purchase snapshot`,async()=>{

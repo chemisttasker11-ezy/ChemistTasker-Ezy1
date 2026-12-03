@@ -29,7 +29,8 @@ function mount(platform: string, initial?: any) {
   const exports: any = {};
   const dependencies: Record<string, any> = {
     react: hooks.react, '@mui/material': new Proxy({}, { get: (_, key) => key }),
-    'react-native': { View: 'View' },
+    'expo-router': { useIsFocused: () => true },
+    'react-native': { View: 'View', AppState: { addEventListener: () => ({ remove() {} }) } },
     'react-native-paper': { Text: 'Text', Button: 'Button', TextInput: 'TextInput', ActivityIndicator: 'ActivityIndicator', HelperText: 'HelperText', Checkbox: { Item: 'CheckboxItem' } },
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 77 } }) },
     '@react-native-community/netinfo': { useNetInfo: () => ({ isConnected: online, isInternetReachable: online }) },

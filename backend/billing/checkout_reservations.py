@@ -4,31 +4,43 @@ from hashlib import sha256
 import json
 import logging
 from urllib.parse import urlencode, urlsplit, urlunsplit
+from uuid import uuid4
 
 from django.db import transaction
 from django.db.models import Q
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import APIException, ValidationError
 
-from shifts.assignment import check_shift_offer_credentials
+from shifts.assignment import (
+    check_shift_offer_credentials, has_group_pharmacist_registration_gate, require_new_group_booking_registration,
+)
 from shifts.booking import (ensure_worker_booking_available, lock_booking_offers, lock_booking_participants,
                             require_booking_accounts_active, validate_posted_booking_credentials)
 from shifts.engagement import shift_engagement_terms_version, validate_accepted_shift_commercial_rates
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers, resolve_current_index
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.notifications import notify_shift_users, shift_manager_recipients
-from shifts.payment_deadlines import offer_payment_deadline
+from shifts.payment_deadlines import applicable_booking_deadline, offer_payment_deadline
 from shifts.pricing import expand_shift_slots
 from shifts.occurrences import accepted_occurrence_pairs, accepted_occurrences, booking_occurrence_id, uses_posted_booking_policy
+from .booking_terms_assent import BOOKING_TERMS_ASSENT, accept_booking_terms
 from .models import FulfillmentCheckout, FulfillmentReservation
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value
 from .checkout_prices import fulfillment_amount_cents, fulfillment_line_items, locum_fulfillment_line_item, locum_quote_line_items
+from .checkout_release_proof import recorded_release_keys
 from .platform_invoices import add_invoice_parameters, verified_invoice_configuration, verify_saved_invoice_configuration
 from .utils import user_can_pay_shift_charge_for_pharmacy
 
 BOOKING_POLICY = "posted-v1"
+_D02_CUTOFF = 'd02_payment_due_at'
+_D02_SEND_CLAIM = 'd02_first_send_claim'
+PAID_RELEASE_REVIEW = {
+    'code': 'paid_booking_release_review_required',
+    'detail': 'This work has an earlier paid booking. Ask support to review its cancellation before booking it again.',
+}
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +53,10 @@ class CheckoutConflict(APIException):
 class CheckoutUncertain(APIException):
     status_code = 503
     default_code = "checkout_uncertain"
+
+
+class DatedPaymentWindowClosed(CheckoutConflict):
+    """Raised by our own last check, before invoking the provider SDK."""
 
 
 def occurrence_keys(offer):
@@ -62,26 +78,26 @@ def selection_fingerprint(offers, *, freeze_terms=False):
 
 
 def release_cancelled_paid_work(shift_id):
-    """Free occurrences whose paid booking no longer exists. The caller holds the shift lock.
-
-    A refund alone never frees work: only removed assignments do, and never while an offer awaits finalization.
-    """
-    for attempt in FulfillmentCheckout.objects.filter(original_shift_id=shift_id, state=FulfillmentCheckout.State.COMPLETE):
+    """Free only dated paid work with an exact recorded release; caller holds the shift lock."""
+    attempts = FulfillmentCheckout.objects.filter(
+        original_shift_id=shift_id, state=FulfillmentCheckout.State.COMPLETE,
+        shift_id=shift_id, payment__payment_type='fulfillment', reservations__active=True,
+    ).select_related('shift').distinct()
+    for attempt in attempts:
         if ShiftOffer.objects.filter(pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT).exists():
+            continue
+        released_keys = recorded_release_keys(shift_id, attempt.shift.pharmacy_id, attempt.offer_ids)
+        if not released_keys:
             continue
         booked = {f"{row.shift_id}:{row.slot_id}:{row.slot_date or row.slot.date}" for row in
                   ShiftSlotAssignment.objects.filter(source_offer_id__in=attempt.offer_ids,
                                                      cover_released_at__isnull=True).select_related("slot")}
-        # A slotless shift is booked by its accepted offer alone: it never gets an assignment row.
-        whole_owned = bool(booked) or ShiftOffer.objects.filter(
-            pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED).exists()
-        released = [row.pk for row in attempt.reservations.filter(active=True)
-                    if not (whole_owned if row.occurrence_key.endswith(":whole") else row.occurrence_key in booked)]
-        if released:
-            FulfillmentReservation.objects.filter(pk__in=released).update(active=False)
+        # Slotless legacy work has no occurrence evidence; a bare declined
+        # offer is not a recorded cancellation of a paid whole-post booking.
+        attempt.reservations.filter(active=True, occurrence_key__in=released_keys - booked).update(active=False)
 
 
-def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
+def prepare_checkout(*, shift_id, actor, offer_ids, parameters, consent_data=None):
     assert_can_create_shift_charge("fulfillment")
     parameters = json.loads(json.dumps(parameters))
     quoted_amount = parameters.pop('quoted_amount_cents', None)
@@ -117,7 +133,8 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         if len(offers) != len(offer_ids):
             raise ValidationError("The selected offers changed. Refresh before checkout.")
         now = timezone.now()
-        if any(offer.pay_by_at and offer.pay_by_at <= now for offer in offers):
+        if any((deadline := applicable_booking_deadline(offer, paid=True)) and deadline <= now
+               for offer in offers):
             raise CheckoutConflict("The payment deadline has passed. Refresh the shift.")
         explicit_occurrences = parameters.pop('booking_occurrences', None)
         validate_full_booking_selection(offers, explicit_occurrences)
@@ -165,6 +182,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
                     raise CheckoutConflict({'code': 'locum_worker_checkout_in_progress',
                         'detail': 'This worker has a pending checkout on this post. Complete or expire it before selecting more dates.',
                         'checkout_id': str(attempt.pk)})
+        quote = None
         if canonical_fee:
             from .subscriptions import get_subscription_for_account
             from .subscription_grace import subscription_is_active
@@ -210,6 +228,8 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
             if (attempt.offer_ids == sorted(offer_ids) and attempt.parameter_hash == fingerprint
                     and old_hash == selection_hash):
                 return attempt
+            if attempt.state == FulfillmentCheckout.State.COMPLETE:
+                raise CheckoutConflict(PAID_RELEASE_REVIEW)
             if (posted and attempt.parameters.get('metadata', {}).get('booking_policy') == BOOKING_POLICY
                     and attempt.state != FulfillmentCheckout.State.COMPLETE):
                 continue
@@ -217,6 +237,34 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
                 "detail": "An overlapping checkout already exists. Complete or explicitly expire it before changing the selection or platform.",
                 "checkout_id": str(attempt.pk),
             })
+        # Existing attempts keep their recovery path; only start new checkout for eligible work.
+        for offer in offers:
+            require_new_group_booking_registration(offer.user, shift, manager=True)
+        from shifts.cancellation_agreement import (
+            cancellation_consent_enabled, dated_selection_offer_ids, manager_cancellation_consent,
+            persist_manager_cancellation_consent,
+        )
+
+        cancellation_active = cancellation_consent_enabled()
+        evidence = manager_cancellation_consent(
+            shift=shift, actor=actor, offers=offers, dated_offer_ids=dated_selection_offer_ids(shift, offers),
+            tender='card', data=consent_data or {},
+        ) if cancellation_active else None
+        terms_assent = accept_booking_terms(
+            consent_data, shift=shift, actor=actor, posted=posted, quote=quote,
+            amount_cents=amount_cents, selection_hash=selection_hash,
+        ) if not cancellation_active else None
+        if terms_assent is not None:
+            # New-attempt evidence is persisted with the reservation. Keep it
+            # out of both request identity and provider metadata.
+            parameters[BOOKING_TERMS_ASSENT] = terms_assent
+        if posted and amount_cents > 0 and any(offer.payment_due_at for offer in offers):
+            # Application-only: neither the request/selection hashes nor the
+            # provider's payload changes. It survives independent offer edits.
+            parameters[_D02_CUTOFF] = min(
+                deadline for offer in offers
+                if (deadline := applicable_booking_deadline(offer, paid=True)) is not None
+            ).isoformat()
         attempt = FulfillmentCheckout.objects.create(
             shift=shift, original_shift_id=shift.pk, actor=actor,
             offer_ids=sorted(offer_ids), parameters=parameters, parameter_hash=fingerprint,
@@ -241,7 +289,110 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters):
         FulfillmentReservation.objects.bulk_create([
             FulfillmentReservation(checkout=attempt, occurrence_key=key) for key in sorted(requested)
         ])
+        persist_manager_cancellation_consent(evidence, operation_key=f'card:{attempt.pk}')
         return attempt
+
+
+def _dated_checkout_deadline_passed(attempt, now):
+    if _D02_CUTOFF not in attempt.parameters:
+        return False
+    raw = attempt.parameters[_D02_CUTOFF]
+    try:
+        due = parse_datetime(raw) if isinstance(raw, str) else None
+    except (TypeError, ValueError, OverflowError):
+        due = None
+    if not attempt.expected_amount_cents or due is None or due.utcoffset() is None:
+        raise CheckoutUncertain("The recorded payment window needs support review.")
+    return due <= now
+
+
+def _locked_attempt(attempt):
+    Shift.objects.select_for_update().filter(pk=attempt.original_shift_id).first()
+    return FulfillmentCheckout.objects.select_for_update().get(pk=attempt.pk)
+
+
+def _has_provider_evidence(attempt):
+    return bool(attempt.stripe_session_id or attempt.checkout_url or attempt.provider_expires_at or attempt.payment_id)
+
+
+def _proven_unsent_prepared(attempt):
+    return (_D02_CUTOFF in attempt.parameters and attempt.state == FulfillmentCheckout.State.PREPARED
+            and _D02_SEND_CLAIM not in attempt.parameters and not _has_provider_evidence(attempt))
+
+
+def _retire_unsent_locked(attempt):
+    attempt.parameters.pop(_D02_SEND_CLAIM, None)
+    attempt.state = FulfillmentCheckout.State.EXPIRED
+    attempt.save(update_fields=['state', 'parameters', 'updated_at'])
+    attempt.reservations.filter(active=True).update(active=False)
+
+
+def _retire_due_unclaimed(attempt):
+    if _D02_CUTOFF not in attempt.parameters:
+        return
+    with transaction.atomic(durable=True):
+        current = _locked_attempt(attempt)
+        if _proven_unsent_prepared(current) and _dated_checkout_deadline_passed(current, timezone.now()):
+            _retire_unsent_locked(current)
+
+
+def _claim_d02_first_send(attempt):
+    if _D02_CUTOFF not in attempt.parameters:
+        return attempt, None
+    # Mark the exact first sender durably before any possible provider I/O.
+    # A concurrent retry cannot send while this exclusive claim is present.
+    claim = None
+    with transaction.atomic(durable=True):
+        shift = Shift.objects.select_for_update().filter(pk=attempt.original_shift_id).first()
+        group_gate = shift is not None and has_group_pharmacist_registration_gate(shift)
+        selected = None
+        if group_gate:
+            observed = FulfillmentCheckout.objects.get(pk=attempt.pk)
+            if (_proven_unsent_prepared(observed)
+                    and not _dated_checkout_deadline_passed(observed, timezone.now())):
+                # Keep the booking lock order: Shift, credential profiles,
+                # offers, then checkout. Recheck durable send proof below.
+                ids = set(observed.offer_ids)
+                selected = {offer.pk: offer for offer in lock_booking_offers(shift, offer_ids=ids)
+                            if offer.pk in ids and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT}
+        current = FulfillmentCheckout.objects.select_for_update().get(pk=attempt.pk)
+        due = _dated_checkout_deadline_passed(current, timezone.now())
+        if due and _proven_unsent_prepared(current):
+            _retire_unsent_locked(current)
+        if current.state not in (FulfillmentCheckout.State.COMPLETE, FulfillmentCheckout.State.EXPIRED):
+            if _D02_SEND_CLAIM in current.parameters and not due:
+                raise CheckoutUncertain("Checkout is still pending. Retry this unchanged request later.")
+            if not due and _proven_unsent_prepared(current):
+                if group_gate:
+                    if (not selected or current.shift_id != shift.pk
+                            or set(current.offer_ids) != selected.keys()):
+                        raise CheckoutConflict("The reserved work is no longer payable. Refresh the shift.")
+                    for offer in selected.values():
+                        require_new_group_booking_registration(offer.user, shift, manager=True)
+                claim = str(uuid4())
+                current.parameters[_D02_SEND_CLAIM] = claim
+                current.state = FulfillmentCheckout.State.UNKNOWN
+                current.save(update_fields=['state', 'parameters', 'updated_at'])
+    if due:
+        raise DatedPaymentWindowClosed("The payment deadline has passed. Refresh the shift.")
+    return current, claim
+
+
+def _finish_d02_first_send(attempt, claim, *, proven_unsent=False):
+    if claim is None:
+        return
+    with transaction.atomic(durable=True):
+        current = _locked_attempt(attempt)
+        if (current.parameters.get(_D02_SEND_CLAIM) != claim
+                or current.state != FulfillmentCheckout.State.UNKNOWN or _has_provider_evidence(current)):
+            return  # A signed callback or authoritative recovery owns the outcome.
+        if proven_unsent:
+            _retire_unsent_locked(current)
+        else:
+            # A possibly-sent request stays UNKNOWN. Same-key retries until
+            # the stored deadline are permitted once this live claim ends.
+            current.parameters.pop(_D02_SEND_CLAIM)
+            current.save(update_fields=['parameters', 'updated_at'])
 
 
 def open_checkout(attempt):
@@ -251,17 +402,32 @@ def open_checkout(attempt):
         raise CheckoutConflict("This checkout has already been paid. Refresh the shift.")
     if attempt.state == FulfillmentCheckout.State.EXPIRED:
         raise CheckoutConflict("This checkout has expired. Refresh before creating another checkout.")
+    if _dated_checkout_deadline_passed(attempt, timezone.now()):
+        _retire_due_unclaimed(attempt)
+        raise DatedPaymentWindowClosed("The payment deadline has passed. Refresh the shift.")
     payable = ShiftOffer.objects.filter(pk__in=attempt.offer_ids, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
-    if payable.exclude(pay_by_at__lte=timezone.now()).count() != len(attempt.offer_ids):
+    now = timezone.now()
+    if payable.exclude(Q(payment_due_at__lte=now) |
+                       Q(payment_due_at__isnull=True, pay_by_at__lte=now)).count() != len(attempt.offer_ids):
+        _retire_due_unclaimed(attempt)
         raise CheckoutConflict("The reserved work is no longer payable. Refresh the shift.")
     assert_can_create_shift_charge("fulfillment")
     verify_saved_invoice_configuration(attempt.parameters)
     if attempt.checkout_url:
+        if _dated_checkout_deadline_passed(attempt, timezone.now()):
+            raise CheckoutConflict("The payment deadline has passed. Refresh the shift.")
         return attempt.checkout_url
     if timezone.now() - attempt.created_at >= timedelta(hours=23):
         raise CheckoutUncertain("The provider outcome requires reconciliation before another checkout can be created.")
+    attempt, claim = _claim_d02_first_send(attempt)
+    if attempt.state in (FulfillmentCheckout.State.COMPLETE, FulfillmentCheckout.State.EXPIRED):
+        raise CheckoutConflict("Checkout state changed. Refresh the shift before continuing.")
+    if attempt.checkout_url:
+        if _dated_checkout_deadline_passed(attempt, timezone.now()):
+            raise DatedPaymentWindowClosed("The payment deadline has passed. Refresh the shift.")
+        return attempt.checkout_url
     try:
-        session = _create_provider_session(attempt)
+        session = _create_provider_session(attempt, first_send_claim=claim)
         session_id = stripe_object_value(session, "id")
         url = stripe_object_value(session, "url")
         if not isinstance(session_id, str) or not session_id or not isinstance(url, str) or not url:
@@ -279,13 +445,25 @@ def open_checkout(attempt):
                 if isinstance(expires, (int, float)):
                     current.provider_expires_at = datetime.fromtimestamp(expires, tz=datetime_timezone.utc)
                 current.state = FulfillmentCheckout.State.OPEN
-                current.save(update_fields=["stripe_session_id", "checkout_url", "provider_expires_at", "state", "updated_at"])
+                update_fields = ["stripe_session_id", "checkout_url", "provider_expires_at", "state", "updated_at"]
+                if claim is not None and current.parameters.get(_D02_SEND_CLAIM) == claim:
+                    current.parameters.pop(_D02_SEND_CLAIM)
+                    update_fields.append('parameters')
+                current.save(update_fields=update_fields)
         if orphaned:
             # A delayed request resumed after operator recovery: its new session must never be payable.
             _expire_orphaned_session(attempt.pk, session_id)
         if refused:
             raise CheckoutConflict("Checkout state changed. Refresh the shift before continuing.")
+        # A slow gateway response can cross the new D02 boundary. Keep the
+        # exact provider receipt for the existing expiry/reconciliation path,
+        # but do not hand out a link that is already outside its paid window.
+        if _dated_checkout_deadline_passed(attempt, timezone.now()):
+            raise CheckoutConflict("The payment deadline has passed. Refresh the shift.")
         return url
+    except DatedPaymentWindowClosed:
+        _finish_d02_first_send(attempt, claim, proven_unsent=True)
+        raise
     except CheckoutConflict:
         raise
     except Exception:
@@ -293,12 +471,21 @@ def open_checkout(attempt):
         FulfillmentCheckout.objects.filter(pk=attempt.pk, state=FulfillmentCheckout.State.PREPARED).update(
             state=FulfillmentCheckout.State.UNKNOWN,
         )
+        _finish_d02_first_send(attempt, claim)
         raise CheckoutUncertain("Checkout acceptance is uncertain. Retry this unchanged request; do not create another payment.")
 
 
-def _create_provider_session(attempt):
+def _create_provider_session(attempt, *, first_send_claim=None):
     provider_parameters = {key: value for key, value in attempt.parameters.items()
-                           if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at')}
+                           if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at', BOOKING_TERMS_ASSENT,
+                                          _D02_CUTOFF, _D02_SEND_CLAIM)}
+    if _D02_CUTOFF in attempt.parameters:
+        latest = FulfillmentCheckout.objects.only('state', 'parameters', 'expected_amount_cents').get(pk=attempt.pk)
+        if (latest.state != FulfillmentCheckout.State.UNKNOWN
+                or latest.parameters.get(_D02_SEND_CLAIM) != first_send_claim):
+            raise CheckoutUncertain("Checkout state changed before provider dispatch.")
+        if _dated_checkout_deadline_passed(latest, timezone.now()):
+            raise DatedPaymentWindowClosed("The payment deadline has passed. Refresh the shift.")
     return stripe.checkout.Session.create(
         **provider_parameters, idempotency_key=f"shift-fulfillment:{attempt.pk}",
     )
@@ -337,12 +524,18 @@ def expire_checkout(attempt, *, recover=False):
     """Keep reservations until the provider confirms expiry and no payment."""
     with transaction.atomic():
         # Same order as preparation/webhook: shift, then attempt/reservations.
-        Shift.objects.select_for_update().filter(pk=attempt.original_shift_id).first()
-        current = FulfillmentCheckout.objects.select_for_update().get(pk=attempt.pk)
+        current = _locked_attempt(attempt)
         if current.state == FulfillmentCheckout.State.COMPLETE or current.payment_id:
             raise CheckoutConflict("This checkout has already been paid.")
         if current.state == FulfillmentCheckout.State.EXPIRED:
             return
+        if _D02_CUTOFF in current.parameters:
+            _dated_checkout_deadline_passed(current, timezone.now())  # malformed evidence must not release
+            if _proven_unsent_prepared(current):
+                _retire_unsent_locked(current)
+                return
+            if _D02_SEND_CLAIM in current.parameters and not current.stripe_session_id:
+                raise CheckoutUncertain("Checkout dispatch may already be in progress; reconcile the exact request.")
         session_id = current.stripe_session_id
         if not session_id and recover and timezone.now() - current.created_at < timedelta(hours=23):
             # Replay the original key if a lost acknowledgment left the session ID unknown.
@@ -420,20 +613,32 @@ def expire_payment_reservation(shift_id, offer_id, *, now=None):
             return
         cancelled = offer.status == ShiftOffer.Status.DECLINED and offer.pay_by_at is not None
         reserved_at = offer.engagement_terms_accepted_at or offer.updated_at
-        if not cancelled and (offer.status != ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
-                              or (offer.pay_by_at or offer_payment_deadline(offer, reserved_at)) > now):
+        if not cancelled and offer.status != ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT:
             return
+        generic_due = offer.pay_by_at or offer_payment_deadline(offer, reserved_at)
+        paid_due = applicable_booking_deadline(offer, paid=True) or generic_due
+        if not cancelled and paid_due > now:
+            return
+        # A card attempt can be retired at D02 without closing an accepted
+        # offer that can still be lawfully confirmed without a fee.
+        closing_offer = cancelled or generic_due <= now
         for attempt in shift.fulfillment_checkouts.exclude(state=FulfillmentCheckout.State.EXPIRED):
-            if offer_id not in attempt.offer_ids:
+            if offer_id not in attempt.offer_ids or (not closing_offer and not attempt.expected_amount_cents):
                 continue
             try:
-                expire_checkout(attempt, recover=True)
+                # Never replay creation for an unknown new positive attempt
+                # after any exact selected offer's D02, even when the whole
+                # offer is now due. Known sessions can still be reconciled.
+                recover = closing_offer and not _dated_checkout_deadline_passed(attempt, now)
+                expire_checkout(attempt, recover=recover)
             except CheckoutConflict:
                 return  # Stripe or the ledger still owns the booking.
             except Exception as exc:
                 log.warning("Could not confirm expiry for checkout %s (%s); retaining its holds", attempt.pk, type(exc).__name__)
                 return
 
+        if not closing_offer:
+            return
         if not cancelled:
             release_expired_offer(shift, offer)
 
@@ -518,10 +723,11 @@ def assert_occurrences_open(shift, offer):
         raise ValidationError({'code': 'booking_selection_unavailable', 'detail': 'The selection is already booked.'})
 
 
-def guard_fulfillment(*, offer, checkout_id=None, payment_completed_at=None):
+def guard_fulfillment(*, offer, checkout_id=None, payment_completed_at=None, paid_with_pills=False):
     """Called under the booking owner's shift lock, including free/pill booking."""
+    deadline = applicable_booking_deadline(offer, paid=paid_with_pills or payment_completed_at is not None)
     if (checkout_id is None and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
-            and offer.pay_by_at and offer.pay_by_at <= (payment_completed_at or timezone.now())):
+            and deadline and deadline <= (payment_completed_at or timezone.now())):
         raise ValidationError({'code': 'payment_deadline_passed', 'detail': 'The payment deadline has passed.'})
     release_cancelled_paid_work(offer.shift_id)
     keys = occurrence_keys(offer)
@@ -550,6 +756,8 @@ def guard_fulfillment(*, offer, checkout_id=None, payment_completed_at=None):
         if attempt.state == FulfillmentCheckout.State.COMPLETE and not active and offer.pk not in attempt.offer_ids:
             continue  # Paid work already released by cancellation owns nothing any more.
         if keys & active or whole in keys or whole in active or offer.pk in attempt.offer_ids:
+            if attempt.state == FulfillmentCheckout.State.COMPLETE:
+                raise ValidationError(PAID_RELEASE_REVIEW)
             raise ValidationError({
                 "code": "checkout_reserved",
                 "detail": "This work has an active or paid card checkout. Expire an unpaid checkout or reconcile its payment before using another payment route.",

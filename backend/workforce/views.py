@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 
+from django.core import signing
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime, parse_time
@@ -45,6 +47,7 @@ from .models import (
     Timesheet,
     TimesheetCheck,
     TimesheetCheckDecision,
+    TimesheetDetailReadAudit,
     TimesheetPeriod,
     WorkforceLeaveRequest,
 )
@@ -68,6 +71,9 @@ from .timesheets import (
     serialize_timesheet,
     submit_timesheet,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def _validation_response(exc, default_status=status.HTTP_400_BAD_REQUEST):
@@ -807,16 +813,46 @@ class TimesheetDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
+        own_only = request.query_params.get("own_only") == "1"
         try:
-            timesheet = Timesheet.objects.select_related("period__pharmacy", "user", "membership").get(pk=pk)
+            rows = Timesheet.objects.select_related("period__pharmacy", "user", "membership")
+            if own_only:
+                rows = rows.filter(user=request.user)
+            timesheet = rows.get(pk=pk)
             if (
-                timesheet.needs_rebuild
+                not own_only
+                and timesheet.needs_rebuild
                 and timesheet.period.status != TimesheetPeriod.Status.LOCKED
                 and can_manage_pharmacy(request.user, timesheet.period.pharmacy)
             ):
                 build_timesheet(timesheet.pk, actor=request.user)
                 timesheet.refresh_from_db()
-            return Response(serialize_timesheet(timesheet, detail=True, user=request.user))
+            payload = serialize_timesheet(timesheet, detail=True, user=request.user)
+            if own_only:
+                payload["comments"] = [row for row in payload["comments"] if row["worker_visible"]]
+                payload["comments_count"] = len(payload["comments"])
+            elif request.method == "GET" and (
+                # The serializer only returns another worker's sheet to an authorized manager.
+                # A later authority change must not leave an already-authorized response unaudited.
+                timesheet.user_id != request.user.pk
+                or any(not row["worker_visible"] for row in payload["comments"])
+                or can_manage_pharmacy(request.user, timesheet.period.pharmacy)
+            ):
+                try:
+                    with transaction.atomic():
+                        TimesheetDetailReadAudit.objects.create(
+                            actor_id=request.user.pk,
+                            pharmacy_id=timesheet.period.pharmacy_id,
+                            timesheet_id=timesheet.pk,
+                        )
+                except DatabaseError:
+                    logger.error("Could not record a manager timesheet-detail read.")
+                    return Response(
+                        {"error": "We couldn't open this timesheet right now. Please try again."},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        headers={"Cache-Control": "private, no-store"},
+                    )
+            return Response(payload, headers={"Cache-Control": "private, no-store"})
         except Timesheet.DoesNotExist:
             return Response({"error": "Timesheet not found."}, status=status.HTTP_404_NOT_FOUND)
         except DjangoPermissionDenied as exc:
@@ -980,19 +1016,61 @@ class TimesheetCommentView(APIView):
 
 class MyHoursView(APIView):
     permission_classes = [permissions.IsAuthenticated]
+    history_page_size = 50
+    history_cursor_salt = "workforce.my-hours.history.v1"
+
+    @staticmethod
+    def private(data, *, response_status=status.HTTP_200_OK):
+        return Response(data, status=response_status, headers={"Cache-Control": "private, no-store"})
 
     def get(self, request):
         qs = Timesheet.objects.filter(user=request.user).select_related("period__pharmacy", "user", "membership")
-        if request.query_params.get("pharmacy_id"):
-            qs = qs.filter(period__pharmacy_id=request.query_params["pharmacy_id"])
-        if request.query_params.get("period_id"):
-            qs = qs.filter(period_id=request.query_params["period_id"])
-        rows = []
-        for timesheet in qs.order_by("-period__start_date", "period__pharmacy__name")[:100]:
-            rows.append({
-                **serialize_timesheet(timesheet, user=request.user),
-                "pharmacy": {"id": timesheet.period.pharmacy_id, "name": timesheet.period.pharmacy.name},
-                "start_date": str(timesheet.period.start_date),
-                "end_date": str(timesheet.period.end_date),
-            })
-        return Response(rows)
+        filters = {}
+        for name, field in (("pharmacy_id", "period__pharmacy_id"), ("period_id", "period_id"),
+                            ("timesheet_id", "pk")):
+            value = request.query_params.get(name)
+            if value in (None, ""):
+                continue
+            if not value.isascii() or not value.isdigit() or len(value) > 19 or not 0 < int(value) < 2**63:
+                return self.private({"error": f"Valid {name} is required."}, response_status=status.HTTP_400_BAD_REQUEST)
+            filters[field] = int(value)
+        qs = qs.filter(**filters)
+        cursor = request.query_params.get("cursor")
+        if request.query_params.get("history") != "1":
+            if cursor is not None:
+                return self.private({"error": "Invalid hours history cursor."}, response_status=status.HTTP_400_BAD_REQUEST)
+            # Old clients use the unwrapped recent list on dashboard cards.
+            return self.private([self.row(item) for item in qs.order_by("-period__start_date", "period__pharmacy__name")[:100]])
+
+        scope = {"user": request.user.pk, "filters": filters}
+        if cursor is not None:
+            try:
+                if len(cursor) > 500:
+                    raise ValueError("Invalid cursor length")
+                decoded = signing.loads(cursor, salt=self.history_cursor_salt)
+                if decoded["scope"] != scope:
+                    raise ValueError("Invalid scope")
+                before = parse_date(decoded["date"])
+                last_id = decoded["id"]
+                if before is None or type(last_id) is not int or last_id <= 0:
+                    raise ValueError("Invalid anchor")
+            except (KeyError, TypeError, ValueError, signing.BadSignature):
+                return self.private({"error": "Invalid hours history cursor."}, response_status=status.HTTP_400_BAD_REQUEST)
+            qs = qs.filter(Q(period__start_date__lt=before) | Q(period__start_date=before, pk__lt=last_id))
+
+        candidates = list(qs.order_by("-period__start_date", "-pk")[:self.history_page_size + 1])
+        page = candidates[:self.history_page_size]
+        next_cursor = None
+        if len(candidates) > len(page):
+            last = page[-1]
+            next_cursor = signing.dumps({"scope": scope, "date": last.period.start_date.isoformat(), "id": last.pk},
+                                        salt=self.history_cursor_salt)
+        return self.private({"items": [self.row(item) for item in page], "next_cursor": next_cursor})
+
+    def row(self, timesheet):
+        return {
+            **serialize_timesheet(timesheet, user=self.request.user),
+            "pharmacy": {"id": timesheet.period.pharmacy_id, "name": timesheet.period.pharmacy.name},
+            "start_date": str(timesheet.period.start_date),
+            "end_date": str(timesheet.period.end_date),
+        }

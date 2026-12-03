@@ -1,4 +1,4 @@
-import { fetchApi } from '../../transport/application';
+import { fetchApi, getSessionGeneration } from '../../transport/application';
 
 export type CancellationKind = 'cancel' | 'mutual' | 'no_show';
 export type CancellationParty = 'worker' | 'pharmacy';
@@ -22,6 +22,26 @@ export interface CancellationPreview {
   policy_version: string; preview_token: string;
   manager_approval_required?: boolean; approval_mode?: 'standard' | 'urgent';
 }
+export interface WholePostPreviewDate {
+  slot_id: number;
+  date: string;
+  start_at: string;
+}
+export interface WholePostCancellationPreview {
+  shift_id: number;
+  worker_previews: Array<Omit<CancellationPreview, 'preview_token' | 'party' | 'kind'> & {
+    party: 'pharmacy';
+    kind: 'cancel';
+  }>;
+  unassigned_future_occurrences: WholePostPreviewDate[];
+  checkout_review_occurrences: WholePostPreviewDate[];
+  released_booking_occurrences: Array<Omit<WholePostPreviewDate, 'start_at'> & { assignment_id: number }>;
+  blocked_assignments: Array<{ assignment_id: number; reason: string }>;
+  completed_assignment_ids: number[];
+  has_offers_awaiting_payment: boolean;
+  payment_review_note: string;
+}
+
 export interface BookingCancellationCase {
   id: string; shift_id: number | null; pharmacy_id: number | null; worker_id: number | null;
   pharmacy_name?: string; worker_name?: string;
@@ -35,6 +55,7 @@ export interface BookingCancellationCase {
   can_request_remedy: boolean; can_release_no_show: boolean; can_waive_replacement: boolean; can_decline_replacement: boolean;
   can_review_worker_request?: boolean; can_withdraw_worker_request?: boolean; approval_requires_attestation?: boolean;
   available_remedies: Array<'refund' | 'repost'>; repost_audiences: string[]; invoice_id: number | null;
+  platform_booking_fee_refund_amount_cents?: number;
   invoice_workspace?: 'issued' | 'received' | null;
   referral_url: string | null; replacement_worker_id: number | null; replacement_review_url: string | null;
   actions: Array<{ id: number; kind: string; summary: string; before: Record<string, unknown>; after: Record<string, unknown>; created_at: string }>;
@@ -51,7 +72,7 @@ export interface CancellationReliability {
 export interface CancellationBoard {
   cases: BookingCancellationCase[]; bookings: CancellableBooking[]; reliability: CancellationReliability;
 }
-export interface CancellationFilters { pharmacy_id?: number; worker_id?: number }
+export interface CancellationFilters { pharmacy_id?: number; worker_id?: number; shift_id?: number; intent?: 'report_no_show' }
 export interface CancellationSelection { assignment_ids: number[]; kind: CancellationKind; party: CancellationParty }
 export interface CancellationActionInput {
   action: CancellationActionName; message?: string; evidence?: string; target_visibility?: string;
@@ -81,6 +102,23 @@ export const bookingCancellations = {
     { token, request_key: requestKey, consent: true }),
 };
 
+/** GET-only: no confirmation token or permission to mutate a booking. */
+export async function fetchWholePostCancellationPreview(
+  shiftId: number,
+  { signal, expectedSessionGeneration }: { signal?: AbortSignal; expectedSessionGeneration?: number } = {},
+): Promise<WholePostCancellationPreview> {
+  if (!Number.isSafeInteger(shiftId) || shiftId <= 0) throw new Error('A current posting is required.');
+  const generation = getSessionGeneration();
+  if (expectedSessionGeneration !== undefined && expectedSessionGeneration !== generation) {
+    throw new Error('Session changed before loading the whole-post preview.');
+  }
+  if (signal?.aborted) throw new Error('Whole-post preview request was cancelled.');
+  const preview = await fetchApi<WholePostCancellationPreview>(`/shifts/${shiftId}/whole-post-cancellation-preview/`, { method: 'GET', signal });
+  if (signal?.aborted) throw new Error('Whole-post preview request was cancelled.');
+  if (generation !== getSessionGeneration()) throw new Error('Session changed while loading the whole-post preview.');
+  return preview;
+}
+
 export function cancellationErrorMessage(error: unknown): string {
   const value = error as { status?: number; message?: string; payload?: Record<string, unknown> };
   if (value?.status === 401) return 'Your session expired. Sign in again to review your bookings.';
@@ -105,7 +143,9 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
   isCurrent: () => boolean; isOnline: () => boolean; newRequestKey: () => string;
   onChange: (state: CancellationControllerState) => void; filters?: CancellationFilters;
 }) {
-  let state: CancellationControllerState = { ...initialCancellationState, selected: [] };
+  const reporting = filters.intent === 'report_no_show';
+  let state: CancellationControllerState = { ...initialCancellationState, selected: [],
+    ...(reporting ? { kind: 'no_show', party: 'pharmacy' } : {}) };
   let active = true, running = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const attempts = new Map<string, string>();
@@ -145,6 +185,10 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
     if (!rows.length || rows.length !== state.selected.length || rows.some(row => row.shift_id !== rows[0].shift_id || row.worker_id !== rows[0].worker_id)) {
       publish({ error: 'Select occurrences for one worker on one posting.' }); return null;
     }
+    if (reporting && (state.kind !== 'no_show' || state.party !== 'pharmacy'
+      || !filters.shift_id || rows.some(row => row.shift_id !== filters.shift_id))) {
+      publish({ error: 'Select confirmed work from this posting to report a no-show.' }); return null;
+    }
     if (rows.some(row => !row.parties.includes(state.party) || (state.kind === 'no_show' ? !row.can_report_no_show || state.party !== 'pharmacy' : !row.can_cancel))) {
       publish({ error: 'Choose an available action and booking party for every selected occurrence.' }); return null;
     }
@@ -180,10 +224,10 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
       if (!editable()) return;
       const selected = [...new Set(ids)];
       const first = state.data?.bookings.find(row => row.assignment_id === selected[0]);
-      publish({ selected, party: first?.parties.includes(state.party) ? state.party : first?.party ?? 'worker', preview: null, error: '', success: '' });
+      publish({ selected, party: reporting ? 'pharmacy' : first?.parties.includes(state.party) ? state.party : first?.party ?? 'worker', preview: null, error: '', success: '' });
     },
-    setKind(kind: CancellationKind) { if (editable()) publish({ kind, preview: null, error: '' }); },
-    setParty(party: CancellationParty) { if (editable()) publish({ party, preview: null, error: '' }); },
+    setKind(kind: CancellationKind) { if (editable() && !reporting) publish({ kind, preview: null, error: '' }); },
+    setParty(party: CancellationParty) { if (editable() && !reporting) publish({ party, preview: null, error: '' }); },
     setReason(reason: string) { if (editable()) publish({ reason, error: '' }); },
     previewSelection() {
       if (!editable()) return Promise.resolve();

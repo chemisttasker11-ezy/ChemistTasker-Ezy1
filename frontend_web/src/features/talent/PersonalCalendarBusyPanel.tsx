@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Paper, Stack, Typography } from '@mui/material';
-import { personalCalendar, type CalendarBusyInterval } from '@chemisttasker/shared-core';
+import { calendarZonedTime, personalCalendar, type CalendarBusyInterval } from '@chemisttasker/shared-core';
 import { useAuth } from '../../contexts/AuthContext';
 import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
 
@@ -41,6 +41,9 @@ function BusyTimes({ accountId }: { accountId: number }) {
     return () => { active.current = false; request.current++; window.removeEventListener('focus', refresh); };
   }, [load]);
 
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const displayTime = (value: string) => Number.isFinite(Date.parse(value)) ? calendarZonedTime(value, timezone) : 'Time unavailable';
+
   return <Paper variant="outlined" sx={{ p: 2, mb: 3 }} aria-label="Personal calendar busy times">
     <Stack spacing={1.5}>
       <Typography variant="h6">Personal calendar busy times</Typography>
@@ -49,10 +52,12 @@ function BusyTimes({ accountId }: { accountId: number }) {
       {loading && <Typography role="status">Loading private busy times…</Typography>}
       {error && <Alert severity="error">{error}</Alert>}
       {notice && <Alert severity="success">{notice}</Alert>}
-      {conflicts > 0 && <Alert severity="warning">{conflicts} confirmed work occurrence{conflicts === 1 ? '' : 's'} overlap personal busy time. Review the affected work with the other party.</Alert>}
+      {conflicts > 0 && <Alert severity="warning">{conflicts === 1
+        ? 'Your calendar overlaps with 1 scheduled work period. Your work schedule hasn’t changed.'
+        : `Your calendar overlaps with ${conflicts} scheduled work periods. Your work schedule hasn’t changed.`}</Alert>}
       {!loading && !error && !rows.length && <Typography>No personal busy times are imported for the next 180 days or previous 7 days.</Typography>}
       {rows.slice(0, 40).map((row, index) => <Typography key={`${row.start_at}:${row.end_at}:${index}`}>
-        Unavailable · {new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}
+        Unavailable · {displayTime(row.start_at)} – {displayTime(row.end_at)}
       </Typography>)}
       {rows.length > 40 && <Typography>Showing the first 40 intervals. All imported intervals still apply to availability.</Typography>}
       <Button onClick={() => void load(true)} disabled={loading}>Refresh private busy times</Button>

@@ -11,7 +11,9 @@ function hooks() {
     useRef(initial: any) { return state[index++] ??= { current: initial }; },
     useEffect(fn: () => any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((v, i) => v !== old[i])) effects.push(() => { cleanup[id]?.(); cleanup[id] = fn(); }); state[id] = deps; },
   };
-  return { react, render(component: any, props: any) { index = 0; const tree = component(props); while (effects.length) effects.shift()!(); return tree; }, unmount() { cleanup.forEach(fn => fn?.()); } };
+  // The component now establishes its session guard in a layout effect.
+  const lifecycleReact = { ...react, useLayoutEffect: react.useEffect };
+  return { react: lifecycleReact, render(component: any, props: any) { index = 0; const tree = component(props); while (effects.length) effects.shift()!(); return tree; }, unmount() { cleanup.forEach(fn => fn?.()); } };
 }
 const nodes = (tree: any, name: string): any[] => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(item => nodes(item, name)) : [...(tree.type === name ? [tree.props] : []), ...nodes(tree.props?.children, name)];
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));

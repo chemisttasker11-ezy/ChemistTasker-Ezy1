@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from organizations.timezone import get_pharmacy_timezone
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role
-from shifts.assignment import check_shift_offer_credentials
+from shifts.assignment import check_shift_offer_credentials, require_new_group_booking_registration
 from shifts.booking import ensure_worker_booking_available, lock_booking_profiles, lock_booking_participants, validate_posted_booking_credentials
 from shifts.engagement import KIND_STAFF_EMPLOYMENT, staff_assignment_defaults, shift_engagement_terms_version
 from shifts.events import before_fulfillment, publish_booking_alert, publish_active_shift_alert, local_path
@@ -125,6 +125,8 @@ def _lock_roster_revisions(shift, occurrences):
 def _check_fulfillment_credentials(offer, occurrences):
     try:
         credentials = check_shift_offer_credentials(offer.user, offer.shift, manager=True, schedule_recheck=False)
+        if credentials and credentials.get('code') == 'ahpra_suspended':
+            require_new_group_booking_registration(offer.user, offer.shift, manager=True)
     except ShiftActionRefused as exc:
         # Paid fulfillment reconciles a refused booking through its existing validation path.
         raise ValidationError(exc.detail) from exc
@@ -132,7 +134,7 @@ def _check_fulfillment_credentials(offer, occurrences):
     validate_posted_booking_credentials(offer, occurrences)
 
 
-def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_completed_at=None):
+def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_completed_at=None, paid_with_pills=False):
     """
     Finalize a worker-confirmed offer by creating slot assignments exactly once.
     Safe to call multiple times (idempotent for already assigned slots).
@@ -158,6 +160,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
         list(ShiftSlot.objects.select_for_update().filter(shift=shift).order_by('pk'))
         before_fulfillment.send(
             sender=ShiftOffer, offer=offer, checkout_id=checkout_id, payment_completed_at=payment_completed_at,
+            paid_with_pills=paid_with_pills,
         )
         occurrences = list(accepted_occurrences(offer, expand_shift_slots(shift)))
         accepted_pairs = accepted_occurrence_pairs(offer)
@@ -241,6 +244,12 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
                 from shifts.commercial_rates import validate_commercial_rate
                 validate_commercial_rate(rate, shift=shift, required=True, reason=reason)
 
+            assignment_terms = {
+                **(staff_defaults.get('engagement_terms_snapshot', offer.engagement_terms_snapshot) or {}),
+                'booking_site': booking_site(shift.pharmacy),
+            }
+            # Keep raw consent evidence on the offer, not in invoice-facing assignment terms.
+            assignment_terms.pop('cancellation_policy_worker_consent', None)
             try:
                 assn = ShiftSlotAssignment.objects.create(
                     shift=shift,
@@ -253,10 +262,7 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
                     payment_preference_snapshot=staff_defaults.get('payment_preference_snapshot', offer.payment_preference_snapshot),
                     settlement_channel=staff_defaults.get('settlement_channel', offer.settlement_channel),
                     engagement_kind=staff_defaults.get('engagement_kind', offer.engagement_kind),
-                    engagement_terms_snapshot={
-                        **(staff_defaults.get('engagement_terms_snapshot', offer.engagement_terms_snapshot) or {}),
-                        'booking_site': booking_site(shift.pharmacy),
-                    },
+                    engagement_terms_snapshot=assignment_terms,
                     engagement_terms_accepted_at=staff_defaults.get('engagement_terms_accepted_at', offer.engagement_terms_accepted_at),
                     payroll_activated_at=offer.payroll_activated_at,
                     source_offer=offer,

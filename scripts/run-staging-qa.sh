@@ -17,10 +17,11 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== JavaScript / TypeScript QA =="
-docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc '
+docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   -e SHARED_CORE_AUDIT_BASE   node:22-bookworm   bash -lc '
     set -euo pipefail
     cp -a /src /work
     cd /work
+    node --test scripts/audit-shared-core-boundary.test.mjs scripts/resolve-staging-qa-base.test.mjs
 
     cd shared-core
     npm ci
@@ -64,6 +65,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       src/pages/attendance/WorkerCoverTerms.test.mjs \
       src/features/ratings/ShiftCompletionReviewsPage.test.mjs \
       src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs \
+      src/pages/dashboard/sidebar/ActiveShiftsPage/utils/candidateCivilDates.test.mjs \
       src/features/shifts/postLifecycle.test.mjs \
       src/features/booking-notes/bookingNotes.test.mjs \
       src/pages/marketplaceAlerts.test.mjs \
@@ -71,7 +73,10 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/post-shift-time-validation.test.mjs \
       scripts/talent-storage.test.mjs \
       shared/postShift/m4CalendarPreview.test.mjs \
+      shared/postShift/PrivatePostingDrafts.test.mjs \
       shared/postShift/m4CalendarTimezoneIsolation.test.mjs \
+      shared/postShift/useShiftDescriptionTemplate.test.mjs \
+      src/pages/dashboard/sidebar/WorkerShiftDetailPage.test.mjs \
       src/layouts/m4TopBarAccountRace.test.mjs \
       src/pages/attendance/m4Correction.test.mjs \
       src/pages/dashboard/shiftCenter/m4Explorer.test.mjs \
@@ -129,6 +134,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/leave-balance-presentation.test.cjs \
       scripts/posting-purchase-clients.test.cjs \
       scripts/workforce-request-isolation.test.cjs \
+      scripts/roster-outside-cover.test.cjs \
       scripts/roster-hours-warning.test.cjs \
       scripts/m4-attendance.test.cjs \
       scripts/my-roster-global-scope.test.cjs \
@@ -182,6 +188,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/employment-lifecycle.test.cjs \
       scripts/applicant-pagination.test.cjs \
       scripts/shift-board-next24.test.cjs \
+      scripts/offer-overlap-warning.test.cjs \
       scripts/marketplace-relist.test.cjs \
       scripts/marketplace-agreement.test.cjs \
       scripts/marketplace-notifications.test.cjs \
@@ -194,11 +201,15 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       features/parity/marketplaceReviewAccountRace.test.mjs \
       features/parity/marketplaceReviewSubmission.test.mjs \
       scripts/m4-marketplace-step-races.test.cjs \
+      roles/shared/shifts/PostShiftScreen.patterns.test.mjs \
+      roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs \
+      roles/shared/shifts/PostingPatterns.component.test.mjs \
       roles/shared/shifts/PostShiftScreen.replay.test.mjs \
       roles/shared/shifts/ShiftsBoard/hooks/useCounterOffers.replay.test.mjs \
       features/parity/marketplaceReplay.test.mjs \
       scripts/public-hub-browser-handoff.test.cjs \
       scripts/m4-public-hubs.test.cjs \
+      scripts/hub-context-recovery.test.cjs \
       features/explore/webLinks.test.mjs \
       utils/notificationHubRouting.test.mjs \
       scripts/received-ratings.test.cjs \
@@ -430,6 +441,7 @@ docker run --rm \
     workforce.tests.test_award_updates \
     ratings.test_completion_reviews \
     workforce.tests.test_member_removal \
+    workforce.tests.test_cover_vacancies \
     shifts.test_clashing_intents \
     shifts.test_unfilled_reminders \
     shifts.test_booking_reminders \

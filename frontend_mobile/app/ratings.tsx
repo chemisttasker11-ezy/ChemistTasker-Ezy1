@@ -67,6 +67,12 @@ function RatingsContent({ accountId, pharmacyId }: { accountId: number; pharmacy
           <Text>{data.summary.count} {data.summary.count === 1 ? 'review' : 'reviews'}</Text>
           {(data.summary.wouldWorkAgainYes != null || data.summary.wouldWorkAgainNo != null) && <Text>Would work together again: {data.summary.wouldWorkAgainYes ?? 0} yes · {data.summary.wouldWorkAgainNo ?? 0} no</Text>}
         </Card.Content></Card>
+        {!pharmacyId && data.summary.reliability ? <Card><Card.Content>
+          <Text variant="titleLarge" accessibilityRole="header">Public booking reliability</Text>
+          <Text>{data.summary.reliability.completedBookings} completed {data.summary.reliability.completedBookings === 1 ? 'shift' : 'shifts'} from job posts.</Text>
+          <Text>{data.summary.reliability.qualifyingIncidents} {data.summary.reliability.qualifyingIncidents === 1 ? 'incident' : 'incidents'} confirmed after review in the past 6 months.</Text>
+          <Text>{data.summary.reliability.warningActive ? 'A reliability warning is active.' : 'No active reliability warning.'} Reliability is separate from star ratings and repeat-work feedback.</Text>
+        </Card.Content></Card> : null}
         {data.results.length === 0 ? <Text>No feedback is available on this page.</Text> : null}
         {data.results.map(row => <Card key={row.id}><Card.Content>
           <Text variant="titleMedium">{row.stars} out of 5</Text>

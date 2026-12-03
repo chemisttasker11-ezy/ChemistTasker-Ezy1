@@ -9,6 +9,23 @@ WORKFLOW = ROOT / '.github/workflows/native_mobile_acceptance.yml'
 SEED = 'from testing.native_engine_fixture import seed_native_engine; seed_native_engine()'
 VERIFY = 'from testing.native_engine_fixture import verify_native_engine; verify_native_engine()'
 CONSENT = 'I have reviewed this retained posting, price and all purchase terms[.]'
+IOS_QUOTE_ENTRY = (
+    '- runFlow:\n    when:\n      platform: iOS\n'
+    '    commands:\n      - scrollUntilVisible:\n'
+    '          element:\n            text: "^Posting purchase$"\n'
+    '          direction: UP\n          timeout: 30000\n          centerElement: true\n'
+    '      - assertVisible:\n          id: "posting-purchase-review"\n          enabled: true\n'
+    '      - tapOn:\n          id: "posting-purchase-review"\n          enabled: true'
+)
+ANDROID_QUOTE_ENTRY = (
+    '- runFlow:\n    when:\n      platform: Android\n'
+    '    commands:\n      - tapOn: "Review posting price and terms"'
+)
+QUOTE_READY = (
+    '- extendedWaitUntil:\n'
+    '    visible: "Review this saved posting, its upfront price and every term below[.].*"\n'
+    '    timeout: 30000'
+)
 
 
 def require_flow(flow):
@@ -21,7 +38,12 @@ def require_flow(flow):
                              'tapOn', 'takeScreenshot', 'stopApp', 'launchApp'}
     prompt = ('- runFlow:\n    when:\n      visible: \'Open in .*ChemistTasker.*\'\n'
               '    commands:\n      - tapOn: "Open"')
-    assert flow.count('- runFlow:') == flow.count(prompt) == 4, 'Only the actual OS link prompt may be conditional.'
+    assert flow.count(prompt) == 4 and flow.count('- runFlow:') == 6, (
+        'Only the actual OS link prompts and mandatory platform entry paths may be conditional.'
+    )
+    assert f'{IOS_QUOTE_ENTRY}\n{ANDROID_QUOTE_ENTRY}\n{QUOTE_READY}' in flow, (
+        'On iOS anchor above the clickable review control before pressing it; preserve Android and require the quote on both.'
+    )
     assert all(int(value) == 30000 for value in re.findall(r'timeout: (\d+)', flow)), 'Mandatory limits stay at 30 seconds.'
     assert flow.count('- stopApp\n') == flow.count('- launchApp:\n    clearState: false\n') == 1
     assert flow.count('- tapOn: "Save purchase and continue"') == 1
@@ -93,6 +115,21 @@ def require_workflow(workflow):
 class NativeEngineConfigurationTests(unittest.TestCase):
     def test_actual_installed_flow_preserves_all_observations(self):
         require_flow(FLOW.read_text())
+
+    def test_posting_review_anchor_cannot_be_replaced_by_a_label_tap_or_skip_quote(self):
+        flow = FLOW.read_text()
+        for original, changed in (
+            ('text: "^Posting purchase$"', 'text: "Review posting price and terms"'),
+            ('          direction: UP', '          direction: DOWN'),
+            ('      - tapOn:\n          id: "posting-purchase-review"\n          enabled: true',
+             '      - tapOn: "Review posting price and terms"'),
+            (QUOTE_READY, ''),
+        ):
+            with self.subTest(original=original), self.assertRaises(AssertionError):
+                require_flow(flow.replace(original, changed, 1))
+        panel = (ROOT / 'frontend_mobile/roles/shared/shifts/PostingPurchasePanel.tsx').read_text()
+        self.assertEqual(panel.count('testID="posting-purchase-review"'), 1)
+        self.assertIn('<Button testID="posting-purchase-review" disabled={blocked} onPress={()=>void onReview()}>', panel)
 
     def test_commitment_receipt_requires_identity_kind_signed_amount_and_unit(self):
         flow = FLOW.read_text()

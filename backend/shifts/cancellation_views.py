@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import permissions, serializers
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -35,6 +35,10 @@ def case_projection(case, actor):
     remedies = (['refund'] if case.platform_remedy == 'choice_required' else []) \
         + (['repost'] if audiences and case.platform_remedy in ('choice_required', 'pills_returned', 'no_show_pending') else []) \
         if remedy_eligible else []
+    bundle_refund = cancellation_services().pharmacy_bundle_refund_preview(case, actor=actor) \
+        if pharmacy_actor and case.initiator == 'pharmacy' and case.kind == 'cancel' else None
+    if bundle_refund is not None:
+        remedies.append('refund')
     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
     remaining = remaining_work_context(case, now=now)
@@ -61,8 +65,7 @@ def case_projection(case, actor):
             'remaining_work': remaining,
             'can_prepare_remaining': pharmacy_actor and remaining is not None and remaining['reason'] is None,
             'replacement_occurrences': replacement_projection(case),
-            'can_respond': case.kind == 'no_show' and case.state == 'response_due' and actor.pk == case.worker_id
-                           and case.response_due_at is not None and now <= case.response_due_at,
+            'can_respond': service.can_submit_no_show_response(case, actor, now=now),
             'can_dispute': case.state in ('cancelled', 'disputed', 'response_due'),
             'can_appeal': case.state != 'awaiting_agreement' and case.appeal_until is not None and now <= case.appeal_until,
             'can_release_no_show': pharmacy_actor and case.kind == 'no_show' and case.cancelled_at is None
@@ -71,6 +74,7 @@ def case_projection(case, actor):
             'can_withdraw_worker_request': pending_worker_request and actor.pk == case.worker_id,
             'approval_requires_attestation': pending_worker_request and service.worker_request_requires_attestation(case, now=now),
             'can_request_remedy': bool(remedies), 'available_remedies': remedies,
+            **({'platform_booking_fee_refund_amount_cents': bundle_refund} if bundle_refund is not None else {}),
             'can_invoice': beneficiary and service.approved_pharmacy_cancellation_pay(case)
                            and case.cancelled_at is not None and case.fee_amount > 0
                            and case.fee_state == 'assessed' and case.state != 'disputed' and case.invoice_id is None,
@@ -79,7 +83,8 @@ def case_projection(case, actor):
                          and actor.pk != case.original_actor_id and
                          ((case.initiator == 'worker' and actor.pk != case.worker_id) or
                           (case.initiator == 'pharmacy' and actor.pk == case.worker_id)),
-            'actions': [{'id': action.pk, 'kind': action.kind, 'summary': action.summary,
+            'actions': [{'id': action.pk, 'kind': action.kind,
+                         'summary': 'Support recorded an initial review.' if action.kind == 'support_first_review' else action.summary,
                          'before': action.before, 'after': action.after,
                          'created_at': action.created_at} for action in case.actions.all()]}
 
@@ -113,18 +118,30 @@ class BookingCancellationsView(PrivateCancellationView):
             cover_released_at__isnull=True, shift__is_roster_container=False,
         ).select_related('slot', 'shift__pharmacy', 'user', 'source_offer').order_by('slot_date', 'pk')
         for key, case_field, booking_field in [('pharmacy_id', 'pharmacy_id', 'shift__pharmacy_id'),
-                                              ('worker_id', 'worker_id', 'user_id')]:
+                                              ('worker_id', 'worker_id', 'user_id'), ('shift_id', 'shift_id', 'shift_id')]:
             if key in request.query_params:
-                field = serializers.IntegerField(min_value=1)
-                value = field.run_validation(request.query_params[key])
+                values = request.query_params.getlist(key)
+                if len(values) != 1:
+                    raise ValidationError({key: 'Choose one booking scope.'})
+                field = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+                value = field.run_validation(values[0])
                 cases, bookings = cases.filter(**{case_field: value}), bookings.filter(**{booking_field: value})
+        intents = request.query_params.getlist('intent')
+        reporting = intents == ['report_no_show'] and 'shift_id' in request.query_params
+        if intents and not reporting:
+            raise ValidationError({'intent': 'Choose a posting to report a no-show.'})
+        if reporting:
+            # An explicit shift-card report is pharmacy-side only. Keep the
+            # same persisted pharmacy authority, never infer from a clock.
+            cases = cases.filter(pharmacy_id__in=pharmacies).exclude(worker=actor)
+            bookings = bookings.filter(shift__pharmacy_id__in=pharmacies).exclude(user=actor)
         available = []
         occupied = set(cases.filter(occurrences__active=True).values_list('occurrences__original_assignment_id', flat=True))
         for row in bookings:
             if row.pk in occupied or not cancellable_posted_assignment(row):
                 continue
             try:
-                facts = occurrence_financial_facts(row, now, fee_applies=row.user_id != actor.pk)
+                facts = occurrence_financial_facts(row, now, fee_applies=not reporting and row.user_id != actor.pk)
                 from datetime import datetime
                 ended = datetime.fromisoformat(facts['end_at']) <= now
                 pharmacy_actor = row.user_id != actor.pk and row.shift.pharmacy_id in pharmacies
@@ -132,14 +149,17 @@ class BookingCancellationsView(PrivateCancellationView):
                     continue
             except (ValueError, TypeError, serializers.ValidationError):
                 continue
+            can_report = pharmacy_actor and datetime.fromisoformat(facts['start_at']) <= now
+            if reporting and not can_report:
+                continue
             available.append({**facts, 'worker_id': row.user_id, 'pharmacy_id': row.shift.pharmacy_id,
                               'worker_name': row.user.get_full_name().strip() or 'Booked worker',
                               'pharmacy_name': row.shift.pharmacy.name,
-                              'can_cancel': not ended,
-                              'can_report_no_show': pharmacy_actor and datetime.fromisoformat(facts['start_at']) <= now,
+                              'can_cancel': not reporting and not ended,
+                              'can_report_no_show': can_report,
                               'parties': (['worker'] if row.user_id == actor.pk else []) + (['pharmacy'] if pharmacy_actor else []),
                               'party': 'worker' if row.user_id == actor.pk else 'pharmacy'})
-        return Response({'cases': [case_projection(case, actor) for case in cases], 'bookings': available,
+        return Response({'cases': [case_projection(case, actor) for case in (cases.filter(kind='no_show') if reporting else cases)], 'bookings': available,
                          'reliability': cancellation_services().reliability_summary(actor.pk)})
 
 

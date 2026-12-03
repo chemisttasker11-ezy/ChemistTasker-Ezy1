@@ -14,8 +14,10 @@ from django.utils import timezone
 from django.utils.html import format_html
 from rest_framework.exceptions import APIException
 
-from shifts.booking_cancellation import (audit_state, require_independent_support_reviewer,
-                                         resolve_cancellation_case, respond_to_pending_worker_request)
+from shifts.booking_cancellation import (
+    audit_state, record_first_support_review, require_independent_support_reviewer,
+    resolve_cancellation_case, respond_to_pending_worker_request,
+)
 from shifts.cancellation_models import BookingCancellation, CancellationAction
 from support.audit import record_admin_request
 from support.admin_history import require_admin_permission
@@ -35,23 +37,26 @@ def permitted_reviewer(request, permission, case=None):
 class ResolutionForm(forms.Form):
     outcome = forms.ChoiceField(choices=(('uphold', 'Uphold after review'), ('waive', 'Waive after reviewing evidence'),
                                         ('reject_no_show', 'Reject the no-show report'),
-                                        ('reply_pending', 'Respond to an unanswered worker request')))
+                                        ('reply_pending', 'Respond to an unanswered worker request'),
+                                        ('first_review', 'Record first support review without deciding the case')))
     summary = forms.CharField(max_length=4000, widget=forms.Textarea(attrs={'rows': 5}),
-        help_text='This explanation is shared with both booking parties. Keep private evidence out of it.')
+        help_text='First review: internal rationale, visible only to authorized support. For a decision or worker-request reply, '
+                  'the explanation is shared with both booking parties. Keep private evidence out of it.')
     request_key = forms.UUIDField(widget=forms.HiddenInput)
     reason_code = forms.ChoiceField(choices=(("", "Choose a reason"), *REASONS), label='Administration reason')
 
-    def __init__(self, *args, pending_request=False, **kwargs):
+    def __init__(self, *args, pending_request=False, pending_review=False, **kwargs):
         super().__init__(*args, **kwargs)
         if not self.is_bound:
             # Bound retries still reach the canonical idempotency check if a
             # manager decided the booking after a support response committed.
             self.fields['outcome'].choices = [choice for choice in self.fields['outcome'].choices
-                if (choice[0] == 'reply_pending') == pending_request]
+                if (pending_review if choice[0] == 'first_review' else
+                    (choice[0] == 'reply_pending') == pending_request)]
 
 
 class SupportDueFilter(admin.SimpleListFilter):
-    title = 'support response'
+    title = 'operational support response'
     parameter_name = 'support_due'
 
     def lookups(self, request, model_admin):
@@ -62,6 +67,40 @@ class SupportDueFilter(admin.SimpleListFilter):
             return queryset.filter(support_due_at__lte=timezone.now())
         if self.value() == 'waiting':
             return queryset.filter(support_due_at__gt=timezone.now())
+        return queryset
+
+
+class FirstReviewDueFilter(admin.SimpleListFilter):
+    title = 'first support review'
+    parameter_name = 'first_review_status'
+
+    def lookups(self, request, model_admin):
+        return [('overdue', 'Review overdue'), ('waiting', 'Review scheduled'),
+                ('unconfigured', 'Calendar unconfigured')]
+
+    def queryset(self, request, queryset):
+        lookup = {'overdue': {'support_first_review_due_at__lte': timezone.now()},
+                  'waiting': {'support_first_review_due_at__gt': timezone.now()},
+                  'unconfigured': {'support_first_review_due_at__isnull': True,
+                                   'support_first_review_opened_at__isnull': False}}
+        if self.value() in lookup:
+            return queryset.exclude(state__in=('declined', 'withdrawn', 'resolved')).filter(
+                support_first_reviewed_at__isnull=True, **lookup[self.value()])
+        return queryset
+
+
+class AppealAnswerDueFilter(admin.SimpleListFilter):
+    title = 'appeal answer'
+    parameter_name = 'appeal_answer_status'
+
+    def lookups(self, request, model_admin):
+        return [('overdue', 'Answer overdue'), ('waiting', 'Answer scheduled')]
+
+    def queryset(self, request, queryset):
+        lookup = {'overdue': {'appeal_response_due_at__lte': timezone.now()},
+                  'waiting': {'appeal_response_due_at__gt': timezone.now()}}
+        if self.value() in lookup:
+            return queryset.filter(appeal_responded_at__isnull=True, **lookup[self.value()])
         return queryset
 
 
@@ -89,8 +128,9 @@ class CancellationActionInline(admin.TabularInline):
 @admin.register(BookingCancellation)
 class BookingCancellationAdmin(admin.ModelAdmin):
     list_display = ('id', 'created_at', 'kind', 'state', 'worker_id', 'pharmacy_id',
-                    'fee_amount', 'fee_state', 'incident_state', 'support_due_at')
-    list_filter = (SupportDueFilter, 'kind', 'state', 'fee_state', 'incident_state', 'public_origin')
+                    'fee_amount', 'fee_state', 'incident_state', 'support_first_review_due_at',
+                    'appeal_response_due_at', 'support_due_at')
+    list_filter = (FirstReviewDueFilter, AppealAnswerDueFilter, SupportDueFilter, 'kind', 'state', 'fee_state', 'incident_state', 'public_origin')
     search_fields = ('id', 'worker_id', 'pharmacy_id')
     readonly_fields = tuple(field.name for field in BookingCancellation._meta.fields) + ('review_actions',)
     inlines = (CancellationActionInline,)
@@ -134,8 +174,11 @@ class BookingCancellationAdmin(admin.ModelAdmin):
         actor = permitted_reviewer(request, 'shifts.change_bookingcancellation', case)
         if actor is None:
             raise PermissionDenied
+        pending_review = (case.support_first_review_opened_at is not None and case.support_first_reviewed_at is None
+                          and case.state not in ('declined', 'withdrawn', 'resolved'))
         form = ResolutionForm(request.POST if request.method == 'POST' else None,
-                              initial={'request_key': uuid4()}, pending_request=case.state == 'awaiting_approval')
+                              initial={'request_key': uuid4()}, pending_request=case.state == 'awaiting_approval',
+                              pending_review=pending_review)
         if request.method == 'POST' and form.is_valid():
             try:
                 with transaction.atomic():
@@ -144,6 +187,9 @@ class BookingCancellationAdmin(admin.ModelAdmin):
                     if data['outcome'] == 'reply_pending':
                         data.pop('outcome')
                         case = respond_to_pending_worker_request(actor, case_id=case.pk, **data)
+                    elif data['outcome'] == 'first_review':
+                        data.pop('outcome')
+                        case = record_first_support_review(actor, case_id=case.pk, **data)
                     else:
                         case = resolve_cancellation_case(actor, case_id=case.pk, **data)
                     action = case.actions.get(original_actor_id=actor.pk, request_key=data['request_key'])
@@ -159,7 +205,7 @@ class BookingCancellationAdmin(admin.ModelAdmin):
         response = TemplateResponse(request, 'admin/shifts/bookingcancellation/resolve.html', {
             **self.admin_site.each_context(request), 'opts': self.model._meta, 'original': case,
             'title': 'Respond to worker cancellation request' if case.state == 'awaiting_approval' else 'Review booking cancellation',
-            'pending_request': case.state == 'awaiting_approval', 'form': form,
+            'pending_request': case.state == 'awaiting_approval', 'pending_review': pending_review, 'form': form,
             'case_url': reverse(f'{self.admin_site.name}:shifts_bookingcancellation_change', args=[case.pk]),
         })
         response['Cache-Control'] = 'private, no-store'

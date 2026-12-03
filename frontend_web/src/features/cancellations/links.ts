@@ -7,18 +7,23 @@ export const positiveId = (value: unknown): value is number => typeof value === 
 
 export function cancellationFilters(params: URLSearchParams): CancellationFilters | null {
   const result: CancellationFilters = {};
-  for (const key of ['pharmacy_id', 'worker_id'] as const) {
+  for (const key of ['pharmacy_id', 'worker_id', 'shift_id'] as const) {
     const values = params.getAll(key);
     if (!values.length) continue;
     if (values.length !== 1 || !/^[1-9]\d*$/.test(values[0]) || !positiveId(Number(values[0]))) return null;
     result[key] = Number(values[0]);
+  }
+  const intent = params.getAll('intent');
+  if (intent.length) {
+    if (intent.length !== 1 || intent[0] !== 'report_no_show' || !result.shift_id) return null;
+    result.intent = 'report_no_show';
   }
   return result;
 }
 
 export function cancellationBoardPath(filters: CancellationFilters = {}) {
   const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) if (positiveId(value)) query.set(key, String(value));
+  for (const [key, value] of Object.entries(filters)) if (positiveId(value) || (key === 'intent' && value === 'report_no_show')) query.set(key, String(value));
   return `/dashboard/booking-cancellations${query.size ? `?${query}` : ''}`;
 }
 

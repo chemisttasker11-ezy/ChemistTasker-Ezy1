@@ -451,7 +451,7 @@ export default function SetAvailabilityPage() {
           }}
         />
         <Typography variant="body2" sx={{ mt: 0.75, ml: 4, color: DNA.muted, fontWeight: 700 }}>
-          By checking this box, you will get an instant notification when a public shift matches any availability dates and times you add.
+          Turn this on before you save a time slot to hear about matching public shifts.
         </Typography>
       </Paper>
 

@@ -5,6 +5,7 @@ from django.core.exceptions import ValidationError
 import uuid
 from datetime import timedelta
 from shifts.agreement_models import BookingAgreement, BookingAgreementDelivery  # domain-owned model registration
+from shifts.cancellation_agreement_models import BookingCancellationConsent
 from shifts.withdrawal_models import ShiftOfferWithdrawal
 from shifts.closure_models import ShiftOpportunityClosure
 from shifts.requirement_models import ShiftOfferRequirementRevision
@@ -27,6 +28,24 @@ class ShiftPostingDraft(models.Model):
     class Meta:
         app_label = 'client_profile'
         indexes = [models.Index(fields=['user', 'pharmacy', 'deleted_at'], name='shift_draft_private_scope')]
+
+
+class ShiftPostingTemplate(models.Model):
+    """Author-private, date-free starter for a new form; never a payable draft."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    name = models.CharField(max_length=80)
+    name_key = models.CharField(max_length=240, editable=False)
+    draft = models.JSONField(default=dict)
+    clock_windows = models.JSONField(default=list)
+    settings = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        app_label = 'shifts'
+        constraints = [models.UniqueConstraint(fields=['user', 'pharmacy', 'name_key'],
+                                               name='posting_template_private_name')]
 
 
 # Shift Model - Represents an available shift in a pharmacy
@@ -83,6 +102,9 @@ class Shift(models.Model):
     # A roster container keeps its creation history when first advertised as
     # outside cover. Billing uses the actual later publication for trial rules.
     marketplace_posted_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Actual first public publication, independent of due dates and later edits.
+    public_published_at = models.DateTimeField(null=True, blank=True, editable=False)
+    public_published_pharmacy_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
     role_needed = models.CharField(max_length=50, choices=ROLE_CHOICES)
     employment_type = models.CharField(
         max_length=20, choices=EMPLOYMENT_TYPE_CHOICES, default='LOCUM'
@@ -635,6 +657,10 @@ class ShiftProfileAccessAudit(models.Model):
         related_name='performed_profile_access_events'
     )
     action = models.CharField(max_length=32, choices=Action.choices)
+    # Reveal audits retain the requested slot separately; these are the
+    # immutable resolved interest and pharmacy at the point of disclosure.
+    resolved_interest_id = models.PositiveBigIntegerField(null=True, blank=True)
+    revealed_pharmacy_id = models.PositiveBigIntegerField(null=True, blank=True)
     request_ip = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -777,6 +803,7 @@ class ShiftOffer(models.Model):
     )
     expires_at = models.DateTimeField(null=True, blank=True)
     pay_by_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    payment_due_at = models.DateTimeField(null=True, blank=True, editable=False, db_index=True)
     last_buzzed_at = models.DateTimeField(null=True, blank=True)
     payment_preference_snapshot = models.CharField(max_length=10, blank=True)
     settlement_channel = models.CharField(max_length=16, blank=True)
@@ -1017,6 +1044,9 @@ class SuspensionRepostCredit(models.Model):
     slot_id = models.PositiveBigIntegerField()
     work_date = models.DateField()
     cancelled_assignment_id = models.PositiveBigIntegerField(unique=True)
+    # Set by the AHPRA cancellation only. Older unbound credits and M8 fee
+    # remedies cannot identify a specific paid checkout on their own.
+    suspension_source_offer_id = models.PositiveBigIntegerField(null=True, blank=True)
     used_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:

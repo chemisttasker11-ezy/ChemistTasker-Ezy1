@@ -14,6 +14,7 @@ export type DesktopKioskStatus = {
   installation_id: string | null;
   pharmacy_id: number | null;
   pharmacy_name: string | null;
+  pharmacy_timezone?: string | null;
 };
 
 export const isDesktopKiosk = () => Boolean(window.__TAURI_INTERNALS__?.invoke);

@@ -75,14 +75,22 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
       return;
     }
     try {
-      const result = await workforce.getTimesheet(timesheetId);
-      if (current()) setData(result);
+      const result = await workforce.getTimesheet(timesheetId, managerMode ? undefined : { ownOnly: true });
+      if (!managerMode && (!user?.id || result.worker?.id !== user.id)) {
+        throw new Error('That timesheet is not available in your own history.');
+      }
+      if (current()) {
+        const comments = managerMode ? result.comments : result.comments.filter(row => row.worker_visible);
+        setData({ ...result, comments, comments_count: comments.length });
+      }
     } catch (failure: any) {
-      if (current()) setError(failure?.response?.data?.detail || failure?.message || 'Unable to load the timesheet.');
+      if (current()) setError(!managerMode && (failure?.status === 404 || failure?.response?.status === 404)
+        ? 'That timesheet is not available in your own history.'
+        : failure?.response?.data?.detail || failure?.message || 'Unable to load the timesheet.');
     } finally {
       if (current()) setLoading(false);
     }
-  }, [timesheetId, valid, accountKey]);
+  }, [timesheetId, valid, accountKey, managerMode, user?.id]);
 
   useFocusEffect(useCallback(() => {
     void load();

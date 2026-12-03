@@ -79,6 +79,9 @@ class ExplorerPost(models.Model):
     reply_count = models.PositiveIntegerField(default=0)  # future-ready (comments)
     created_at  = models.DateTimeField(auto_now_add=True)
     updated_at  = models.DateTimeField(auto_now=True)
+    # Professional replacements may inherit an older feed position without
+    # changing when this particular card was created or expires.
+    feed_rank_at = models.DateTimeField(blank=True, null=True)
     # Explicit renewal clock; edits and engagement counters never reset it.
     renewed_at = models.DateTimeField(blank=True, null=True)
     # A separate confirmation clock for undated availability (not pitch renewal).
@@ -157,6 +160,14 @@ class ExplorerPost(models.Model):
             expiry = self.availability_expires_at
             return expiry is None or expiry > now
         return latest_date >= (today or timezone.localdate())
+
+
+class ProfessionalTalentRank(models.Model):
+    """Short-lived feed ordering metadata, never a copy of a deleted card."""
+
+    author = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
+    rank_at = models.DateTimeField()
+    expires_at = models.DateTimeField(db_index=True)
 
 
 class PitchCreateRequest(models.Model):

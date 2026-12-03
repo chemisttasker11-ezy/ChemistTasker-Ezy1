@@ -1,7 +1,7 @@
 import type { SupportEntry } from '@chemisttasker/shared-core';
 import { ShiftContextFields } from '../PharmacyProfileFields';
-import type { Dispatch, ReactNode, SetStateAction } from 'react';
-import { Box, Button, ButtonBase, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { Alert, Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { BedDouble, Car, Siren } from 'lucide-react';
 import { RoleTile } from '../RoleTile';
 import type { PharmacyOption, ShiftDescriptionTemplate } from './helpers';
@@ -17,11 +17,17 @@ type Props = {
   scopedPharmacyId: number | null;
   roleNeeded: string;
   setRoleNeeded: Setter<string>;
+  roleLocked?: boolean;
   employmentType: string;
+  showCasualChoice?: boolean;
   setEmploymentType: Setter<string>;
   descriptionTemplateLoading: boolean;
   descriptionTemplate: ShiftDescriptionTemplate | null;
   descriptionTemplateSaving: boolean;
+  descriptionTemplateError: string;
+  descriptionTemplateDeleting: boolean;
+  retryDescriptionTemplate: () => void;
+  handleDeleteDescriptionTemplate: (templateId: number) => Promise<void>;
   handleUseDescriptionTemplate: () => void;
   handleSaveDescriptionTemplate: () => void | Promise<void>;
   description: string;
@@ -61,11 +67,14 @@ export function StepSection({ title, hint, children }: { title: string; hint?: s
 
 /** Details: who you need first, then what the shift involves, then extras. */
 export default function PostShiftDetailsStep({
-  pharmacies, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, employmentType, setEmploymentType,
-  descriptionTemplateLoading, descriptionTemplate, descriptionTemplateSaving, handleUseDescriptionTemplate,
+  pharmacies, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, roleLocked, employmentType, showCasualChoice, setEmploymentType,
+  descriptionTemplateLoading, descriptionTemplate, descriptionTemplateSaving, descriptionTemplateError, descriptionTemplateDeleting,
+  retryDescriptionTemplate, handleDeleteDescriptionTemplate, handleUseDescriptionTemplate,
   handleSaveDescriptionTemplate, description, setDescription, hasTravel, setHasTravel, hasAccommodation,
   setHasAccommodation, isUrgent, setIsUrgent, workloadTags, setWorkloadTags, supportOnShift, setSupportOnShift,
 }: Props) {
+  const [deleteTarget, setDeleteTarget] = useState<ShiftDescriptionTemplate | null>(null);
+  const confirmDelete = Boolean(deleteTarget && descriptionTemplate === deleteTarget && !descriptionTemplateLoading && !descriptionTemplateSaving);
   const pharmacyName = pharmacies.find(pharmacy => pharmacy.id === pharmacyId)?.name;
   const singlePharmacy = scopedPharmacyId != null || pharmacies.length === 1;
   const extras = [
@@ -88,7 +97,14 @@ export default function PostShiftDetailsStep({
             </TextField>
           )}
 
-          <Box role="radiogroup" aria-label="Role needed"
+          {roleLocked ? (
+            <Box>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                Role: {ROLES.find(role => role.value === roleNeeded)?.label ?? roleNeeded}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">To advertise a different role, create a new post.</Typography>
+            </Box>
+          ) : <Box role="radiogroup" aria-label="Role needed"
             sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 1 }}>
             {ROLES.map(role => {
               const on = roleNeeded === role.value;
@@ -106,13 +122,14 @@ export default function PostShiftDetailsStep({
                 </ButtonBase>
               );
             })}
-          </Box>
+          </Box>}
 
           <Box>
             <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.75 }}>Type of work</Typography>
             <ToggleButtonGroup exclusive value={employmentType} onChange={(_, next) => next && setEmploymentType(next)}
               aria-label="Type of work" sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 600, minHeight: 44, px: 2 } }}>
-              <ToggleButton value="LOCUM">{roleNeeded === 'PHARMACIST' ? 'Locum' : 'Casual'}</ToggleButton>
+              <ToggleButton value="LOCUM">{roleNeeded === 'PHARMACIST' || showCasualChoice ? 'Locum' : 'Casual'}</ToggleButton>
+              {showCasualChoice && <ToggleButton value="CASUAL">Casual</ToggleButton>}
               <ToggleButton value="PART_TIME">Part-time</ToggleButton>
               <ToggleButton value="FULL_TIME">Full-time</ToggleButton>
             </ToggleButtonGroup>
@@ -125,16 +142,42 @@ export default function PostShiftDetailsStep({
           label="Description" placeholder="For example: busy community pharmacy, two dispensary technicians, Webster packs on Tuesdays." />
         <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
           {descriptionTemplate?.description && (
-            <Button size="small" onClick={handleUseDescriptionTemplate} sx={{ textTransform: 'none', fontWeight: 600, minHeight: 36 }}>
+            <Button size="small" onClick={handleUseDescriptionTemplate} disabled={descriptionTemplateSaving}
+              sx={{ textTransform: 'none', fontWeight: 600, minHeight: 44 }}>
               Use saved description
             </Button>
           )}
           <Button size="small" onClick={handleSaveDescriptionTemplate}
-            disabled={descriptionTemplateLoading || descriptionTemplateSaving || !pharmacyId || !roleNeeded || !description.trim()}
-            sx={{ textTransform: 'none', fontWeight: 600, minHeight: 36 }}>
-            {descriptionTemplateSaving ? 'Saving…' : 'Save for future shifts'}
+            disabled={descriptionTemplateLoading || descriptionTemplateSaving || !!descriptionTemplateError || !pharmacyId || !roleNeeded || !description.trim()}
+            sx={{ textTransform: 'none', fontWeight: 600, minHeight: 44 }}>
+            {descriptionTemplateSaving && !descriptionTemplateDeleting ? 'Saving…' : 'Save for future shifts'}
           </Button>
+          {descriptionTemplate && <Button size="small" color="error" disabled={descriptionTemplateSaving}
+            onClick={() => setDeleteTarget(descriptionTemplate)}
+            sx={{ textTransform: 'none', minHeight: 44 }}>
+            {descriptionTemplateDeleting ? 'Deleting…' : 'Delete saved description'}
+          </Button>}
         </Stack>
+        {descriptionTemplateLoading && <Typography role="status" variant="body2" color="text.secondary">Loading saved description…</Typography>}
+        {descriptionTemplateError && <Alert severity="error" sx={{ mt: 1 }}
+          action={<Button size="small" onClick={retryDescriptionTemplate} sx={{ minHeight: 44 }}>Retry</Button>}>
+          {descriptionTemplateError} Your current description has been kept.
+        </Alert>}
+        <Dialog open={confirmDelete} onClose={() => setDeleteTarget(null)} aria-labelledby="delete-description-title" aria-describedby="delete-description-detail">
+          <DialogTitle id="delete-description-title">Delete saved description?</DialogTitle>
+          <DialogContent><DialogContentText id="delete-description-detail">
+            This removes the reusable description for this pharmacy and role. Your current shift description and published shifts will not change.
+          </DialogContentText></DialogContent>
+          <DialogActions>
+            <Button onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button color="error" onClick={() => {
+              if (!confirmDelete || !deleteTarget) return;
+              const id = deleteTarget.id;
+              setDeleteTarget(null);
+              void handleDeleteDescriptionTemplate(id);
+            }}>Delete template</Button>
+          </DialogActions>
+        </Dialog>
       </StepSection>
 
       <StepSection title="On the day" hint="Optional. Helps people judge the workload before they apply.">

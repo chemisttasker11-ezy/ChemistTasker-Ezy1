@@ -22,7 +22,7 @@ type Props = {
   setPairingMode: Dispatch<SetStateAction<PairingMode>>;
   activationError: string | null;
   setActivationError: Dispatch<SetStateAction<string | null>>;
-  requestNotificationSuccess: string | null;
+  requestNotificationFeedback: { severity: "info" | "warning"; text: string } | null;
   pairingCode: string;
   setPairingCode: Dispatch<SetStateAction<string>>;
   activationDeviceName: string;
@@ -48,7 +48,7 @@ export default function KioskActivationView({
   setPairingMode,
   activationError,
   setActivationError,
-  requestNotificationSuccess,
+  requestNotificationFeedback,
   pairingCode,
   setPairingCode,
   activationDeviceName,
@@ -119,9 +119,9 @@ export default function KioskActivationView({
               </Alert>
             )}
 
-            {requestNotificationSuccess && (
-              <Alert severity="success" sx={{ width: "100%", borderRadius: 2 }}>
-                {requestNotificationSuccess}
+            {requestNotificationFeedback && (
+              <Alert severity={requestNotificationFeedback.severity} sx={{ width: "100%", borderRadius: 2 }}>
+                {requestNotificationFeedback.text}
               </Alert>
             )}
 
@@ -221,13 +221,13 @@ export default function KioskActivationView({
                     <NotificationsActiveIcon sx={{ color: "#38bdf8", fontSize: 20, mt: 0.3 }} />
                     <Box>
                       <Typography variant="caption" fontWeight={700} sx={{ color: "white", display: "block" }}>
-                        How to receive the pairing code:
+                        How to get your pairing code:
                       </Typography>
                       <Typography variant="caption" sx={{ color: "#94a3b8", display: "block", mt: 0.3 }}>
                         1. Sign in to the <strong>Web Dashboard</strong> (Pharmacy Details → <strong>Pair new terminal</strong>) or open the mobile app.
                       </Typography>
                       <Typography variant="caption" sx={{ color: "#94a3b8", display: "block" }}>
-                        2. Generate the 6-digit pairing code for this pharmacy.
+                        2. Request a code for this pharmacy and check your registered email.
                       </Typography>
                       <Typography variant="caption" sx={{ color: "#94a3b8", display: "block" }}>
                         3. Enter the code above before the 15-minute countdown expires.
@@ -270,7 +270,7 @@ export default function KioskActivationView({
                           "&:hover": { borderColor: "#7dd3fc", bgcolor: "rgba(56, 189, 248, 0.08)" },
                         }}
                       >
-                        {isRequestingCode ? <CircularProgress size={16} color="inherit" /> : "Send Code Notification to Owner Phone"}
+                        {isRequestingCode ? <CircularProgress size={16} color="inherit" /> : "Request pairing code"}
                       </Button>
                     </Stack>
                   ))}
@@ -335,7 +335,7 @@ export default function KioskActivationView({
                   }}
                   sx={{ color: "#38bdf8", textTransform: "none" }}
                 >
-                  ← Switch back to 6-Digit Mobile Pairing Code
+                  Back to pairing code
                 </Button>
               </Stack>
             )}

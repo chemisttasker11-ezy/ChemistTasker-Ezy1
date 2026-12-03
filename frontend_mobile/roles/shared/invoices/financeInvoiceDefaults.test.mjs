@@ -30,5 +30,6 @@ test('screen calls the pure default merger and tracks edits',()=>{
  const editor=readFileSync(new URL('./FinanceInvoiceEditor.tsx',import.meta.url),'utf8');
  assert.match(editor,/editedDefaults\.current\.add\(key\)/);
  assert.match(editor,/mergeFinanceInvoiceDefaults\(current, defaults, editedDefaults\.current, Boolean\(previous\)\)/);
- assert.match(editor,/if \(active\) setError/);
+ assert.match(editor,/if \(active\) setDefaultsFailed\(true\)/);
+ assert.match(editor,/if \(active\) setSourceLoad\('error'\)/);
 });

@@ -12,7 +12,8 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 from organizations.access import user_can_manage_pharmacy
 from marketplace.models import MarketplaceAuditEvent, MarketplaceInternalTransfer, MarketplaceListing, MarketplaceRequestReceipt
 from marketplace.services import assert_listing_manager, can_read_listing, request_receipt
-from marketplace.policy import pharmacy_trade_blocker, user_restriction_blocker
+from marketplace.policy import (pharmacy_trade_blocker, pharmacy_rereview_blocker,
+                                require_current_pharmacy_trade, user_restriction_blocker)
 from marketplace.notification_port import record_marketplace_update
 
 
@@ -65,7 +66,8 @@ def transfer_payload(user, row):
     if row.listing.publication_status != 'PUBLISHED' or row.listing.availability_status != 'AVAILABLE':
         actions = [action for action in actions if action != 'authorise']
     source_trade = source_can_trade(row) if any(action in actions for action in ('authorise', 'dispatch')) else True
-    if 'authorise' in actions and (not source_trade or pharmacy_trade_blocker(row.destination_pharmacy)
+    if 'authorise' in actions and (not source_trade or pharmacy_rereview_blocker(row.source_pharmacy)
+            or pharmacy_rereview_blocker(row.destination_pharmacy) or pharmacy_trade_blocker(row.destination_pharmacy)
             or user_restriction_blocker(user)):
         actions.remove('authorise')
     if 'dispatch' in actions and not source_trade:
@@ -133,6 +135,7 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
                 or not listing.category.is_active or listing.category.is_medicine
                 or listing.reservations.filter(active=True).exists()):
             raise TransferConflict({'code': 'LISTING_UNAVAILABLE'})
+        require_current_pharmacy_trade(row.source_pharmacy_id, row.destination_pharmacy_id, actor=actor)
         listing.availability_status = 'RESERVED'
     elif action == 'receive':
         if listing.availability_status != 'RESERVED':

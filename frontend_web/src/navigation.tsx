@@ -145,7 +145,7 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
     if (canManageRoster) {
       children.push({ segment: "roster", title: "Internal Roster", icon: <CalendarCheck /> });
     }
-    if (canManageStaff || canManageRoster) {
+    if (canManageRoster) {
       children.push({ segment: "attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> });
     }
     navigation.push({
@@ -154,6 +154,8 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
       icon: <Pill />,
       children,
     });
+  } else if (canManageRoster) {
+    navigation.push({ segment: "dashboard/organization/attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> });
   }
 
   if (canManageStaff) {
@@ -291,6 +293,12 @@ export function getAdminNav({
     scopedPharmacyId != null ? `dashboard/admin/${scopedPharmacyId}` : "dashboard/admin";
 
   const buildPath = (suffix: string) => `${adminBase}/${suffix}`.replace(/\/+/g, "/");
+  // Attendance review uses roster authority at the selected pharmacy. A
+  // different assignment or the account's persona does not grant this action.
+  const canReviewAttendance = scopedPharmacyId != null && allAssignments.some(
+    (assignment) => assignment?.pharmacy_id === scopedPharmacyId
+      && assignment.capabilities?.includes(ADMIN_CAPABILITY_MANAGE_ROSTER),
+  );
 
   const isOwner = userRole === "OWNER";
   const canManageStaff =
@@ -328,6 +336,9 @@ export function getAdminNav({
   if (canManageStaff || canManageRoster) {
     navigation.push({ kind: "header" as const, title: "Manage Pharmacies and Shifts" });
     navigation.push({ segment: `dashboard/booking-cancellations${scopedPharmacyId ? `?pharmacy_id=${scopedPharmacyId}` : ''}`, title: "Cancellations and incidents", icon: <History /> });
+    if (canReviewAttendance) {
+      navigation.push({ segment: buildPath("attendance-reviews"), title: "Attendance Approvals", icon: <ClipboardCheck /> });
+    }
     if (canManageStaff) {
       const manageChildren: Navigation = [
         { segment: "my-pharmacies", title: "My Pharmacies", icon: <Store /> },
@@ -335,7 +346,6 @@ export function getAdminNav({
       if (canManageRoster) {
         manageChildren.push(
           { segment: "roster", title: "Internal Roster", icon: <CalendarCheck /> },
-          { segment: "attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> },
         );
       }
       navigation.push({

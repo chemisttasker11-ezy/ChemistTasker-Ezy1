@@ -68,7 +68,7 @@ def cancel_upcoming_assignments(user, *, reason='their AHPRA registration is pau
             SuspensionRepostCredit.objects.get_or_create(
                 cancelled_assignment_id=assignment.pk,
                 defaults=dict(pharmacy_id=assignment.shift.pharmacy_id, shift_id=assignment.shift_id,
-                              slot_id=assignment.slot_id, work_date=day),
+                              slot_id=assignment.slot_id, work_date=day, suspension_source_offer_id=offer.pk),
             )
     for offer in offers:
         future = [(entry['slot'], entry['date']) for entry in accepted_occurrences(offer, expand_shift_slots(offer.shift))

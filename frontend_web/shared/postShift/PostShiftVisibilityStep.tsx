@@ -1,7 +1,6 @@
 import { type Dispatch, type SetStateAction } from 'react';
 import { Alert, Box, ButtonBase, Chip, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import dayjs from 'dayjs';
-import { type ShiftEscalationPlan } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, formatPharmacyWallMinute, type ShiftEscalationPlan } from '@chemisttasker/shared-core';
 import { Check } from 'lucide-react';
 import { StepSection } from './PostShiftDetailsStep';
 
@@ -28,6 +27,13 @@ type Props = {
   notifyChainMembers: boolean;
   setNotifyChainMembers: Setter<boolean>;
   escalationDates: Record<string, string>;
+  wideningTimezone?: string | null;
+  manualWallEdits: Readonly<Record<string, string>>;
+  onEditManualTime: (tier: string, wall: string) => void;
+  onDiscardManualEdits: () => void;
+  manualEscalationProblem?: string;
+  manualEscalationOutOfOrder?: boolean;
+  automaticReviewPending?: boolean;
   setEscalationDates: Setter<Record<string, string>>;
   regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
   proprietorMessage?: string | null;
@@ -43,9 +49,18 @@ const AUDIENCE: Record<string, { label: string; hint: string }> = {
   PLATFORM: { label: 'Everyone on ChemistTasker', hint: 'All matching people on the platform.' },
 };
 const audience = (code: string) => AUDIENCE[code] ?? { label: code, hint: '' };
+export const postingAudienceLabel = (code: string) => audience(code).label;
 const AUTO_STEPS = [12, 24, 48];
 type EscalationMode = 'auto' | 'custom' | 'off';
-const formatWhen = (value: string) => dayjs(value).format('ddd D MMM, h:mm A');
+const offsetTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+const wallMinute = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+export function wideningInstantMs(value: string | undefined) {
+  if (!value || !offsetTime.test(value)) return null;
+  const day = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+  const instant = Date.parse(value);
+  return Number.isFinite(instant) && Number.isFinite(day.getTime())
+    && day.toISOString().slice(0, 10) === value.slice(0, 10) && Number(value.slice(11, 13)) < 24 ? instant : null;
+}
 
 function SwitchRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (value: boolean) => void }) {
   return (
@@ -65,8 +80,9 @@ export default function PostShiftVisibilityStep({
   isEmbedded, visibility, setVisibility, allowedVis, canPostAnonymously, postAnonymously, setPostAnonymously,
   escalationPlan, setEscalationPlan,
   showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, setNotifyPharmacyStaff,
-  notifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers, setNotifyChainMembers, escalationDates, setEscalationDates,
-  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage,
+  notifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers, setNotifyChainMembers, escalationDates, setEscalationDates, automaticReviewPending = false,
+  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, wideningTimezone,
+  manualWallEdits, onEditManualTime, onDiscardManualEdits, manualEscalationProblem, manualEscalationOutOfOrder,
 }: Props) {
   const startIdx = allowedVis.indexOf(visibility);
   const later = !isEmbedded && startIdx > -1 ? allowedVis.slice(startIdx + 1) : [];
@@ -81,12 +97,11 @@ export default function PostShiftVisibilityStep({
     setEscalationPlan(current => ({ ...current, everyHours: hours }));
   };
   const chooseMode = (next: EscalationMode) => {
+    if (next !== 'custom') onDiscardManualEdits();
     setEscalationPlan(current => ({ ...current, mode: next }));
     if (next === 'off') setEscalationDates({});
     if (next === 'auto') applyAuto(autoHours);
   };
-  const scheduled = later.map(code => escalationDates[code]).filter(Boolean);
-  const outOfOrder = scheduled.some((value, index) => index > 0 && value <= scheduled[index - 1]);
 
   return (
     <Stack spacing={2.5}>
@@ -129,9 +144,10 @@ export default function PostShiftVisibilityStep({
         </StepSection>
       )}
 
-      {later.length > 0 && (
+      {(later.length > 0 || automaticReviewPending || manualEscalationProblem) && (
         <StepSection title="Still not filled? Open it up later" hint="The audience widens one group at a time, and only while nobody has shown interest.">
           <Stack spacing={2}>
+            <Typography variant="body2" color="text.secondary">Widening times use the pharmacy’s local time.</Typography>
             <ToggleButtonGroup exclusive fullWidth value={mode} aria-label="How to open it up"
               onChange={(_, next: EscalationMode | null) => next && chooseMode(next)}
               sx={{ '& .MuiToggleButton-root': { textTransform: 'none', fontWeight: 600, minHeight: 44 } }}>
@@ -156,6 +172,14 @@ export default function PostShiftVisibilityStep({
                 {[visibility, ...later].map((code, index, all) => {
                   const first = index === 0;
                   const when = escalationDates[code];
+                  const instant = wideningInstantMs(when);
+                  const originalWall = when && wallMinute.test(when) ? when : '';
+                  const pendingWall = manualWallEdits[code];
+                  const shownTime = when && instant !== null ? formatPharmacyShiftInstant(when, wideningTimezone) : null;
+                  const inputWall = pendingWall ?? (when && instant !== null && wideningTimezone
+                    ? formatPharmacyWallMinute(when, wideningTimezone) : originalWall);
+                  const needsReview = when && instant === null;
+                  const blockedEdit = pendingWall !== undefined;
                   const last = index === all.length - 1;
                   return (
                     <Box component="li" key={code} sx={{ display: 'grid', gridTemplateColumns: '28px 1fr', columnGap: 1.5 }}>
@@ -171,14 +195,20 @@ export default function PostShiftVisibilityStep({
                           <Box>
                             <Typography sx={{ fontSize: 14.5, fontWeight: 700 }}>{audience(code).label}</Typography>
                             <Typography variant="body2" color="text.secondary">
-                              {first ? 'As soon as you post' : when ? formatWhen(when) : 'Not scheduled'}
+                              {first ? 'As soon as you post' : blockedEdit || needsReview ? 'Check this widening time'
+                                : when ? shownTime || 'Pharmacy local time unavailable' : automaticReviewPending && mode === 'auto' ? 'Calculated during Review' : 'Not scheduled'}
                             </Typography>
                           </Box>
                           {!first && mode === 'custom' && (
-                            <TextField type="datetime-local" size="small" label="Opens" value={when || ''} InputLabelProps={{ shrink: true }}
-                              inputProps={{ min: index > 1 ? escalationDates[all[index - 1]] || undefined : undefined }}
-                              sx={{ width: { xs: '100%', sm: 230 } }}
-                              onChange={event => setEscalationDates(dates => ({ ...dates, [code]: event.target.value }))} />
+                            <Stack spacing={0.5} sx={{ width: { xs: '100%', sm: 250 } }}>
+                              <TextField type="datetime-local" size="small" label="Opens" value={inputWall}
+                                InputLabelProps={{ shrink: true }} error={blockedEdit || Boolean(needsReview)}
+                                onChange={event => onEditManualTime(code, event.target.value)} />
+                              {needsReview && originalWall && !blockedEdit && <ButtonBase sx={{ justifyContent: 'flex-start' }}
+                                onClick={() => onEditManualTime(code, originalWall)}>Use this time</ButtonBase>}
+                              {(blockedEdit || needsReview || (when && !shownTime)) && <ButtonBase sx={{ justifyContent: 'flex-start' }}
+                                onClick={() => onEditManualTime(code, '')}>Clear time</ButtonBase>}
+                            </Stack>
                           )}
                         </Stack>
                       </Box>
@@ -187,9 +217,9 @@ export default function PostShiftVisibilityStep({
                 })}
               </Box>
             )}
-            {outOfOrder && (
+            {(manualEscalationProblem || manualEscalationOutOfOrder) && (
               <Typography role="alert" variant="body2" sx={{ color: 'error.main', fontWeight: 600 }}>
-                Each group should open after the one before it. Check the times above.
+                {manualEscalationProblem || 'Each group should open after the one before it. Check the times above.'}
               </Typography>
             )}
           </Stack>

@@ -26,7 +26,7 @@ export default function ShiftBoardPreview({ shift }: { shift: Shift }) {
     <div aria-label="Job board preview">
       <ShiftList
         processedShifts={[draft]}
-        clearAllFilters={noop}
+        emptyState={{ title: 'No shift preview available', description: 'Enter the shift details to review the job board card.' }}
         hideCounterOffer
         hideSaveToggle
         disableSlotActions
@@ -40,7 +40,6 @@ export default function ShiftBoardPreview({ shift }: { shift: Shift }) {
         expandedCards={expanded}
         selectedSlotIds={{}}
         toggleSlotSelection={noop}
-        clearSelection={noop}
         appliedShiftIds={none}
         appliedSlotIds={none}
         rejectedShiftIds={none}

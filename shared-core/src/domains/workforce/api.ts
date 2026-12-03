@@ -37,7 +37,8 @@ export const workforce = {
     // Reopen a locked period on purpose to fix a mistake; the superseded manifest is kept and re-locking adjusts it.
     correctTimesheetPeriod: (id: number | string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetPeriodCorrect(id), { method: 'POST', body: { reason } }),
     listTimesheets: (periodId: number | string, query: Record<string, unknown> = {}) => operationalRequest<WorkforceTimesheetRow[]>(API_ENDPOINTS.workforce.timesheets, { query: { period_id: periodId, ...query } }),
-    getTimesheet: (id: number | string) => operationalRequest<WorkforceTimesheetDetail>(API_ENDPOINTS.workforce.timesheet(id)),
+    getTimesheet: (id: number | string, options?: { ownOnly?: boolean }) => operationalRequest<WorkforceTimesheetDetail>(
+        API_ENDPOINTS.workforce.timesheet(id), options?.ownOnly ? { query: { own_only: 1 } } : undefined),
     recalculateTimesheet: (id: number | string) => operationalRequest(API_ENDPOINTS.workforce.timesheetRecalculate(id), { method: 'POST', body: {} }),
     addMissingPunch: (id: number | string, body: unknown) => operationalRequest<{
         timesheet: WorkforceTimesheetDetail;
@@ -56,4 +57,9 @@ export const workforce = {
     decideTimesheetCorrection: (id: number | string, requestId: number, body: { status: 'RESOLVED' | 'DECLINED'; manager_response: string }) => operationalRequest<WorkforceCorrectionRequest>(API_ENDPOINTS.workforce.timesheetCorrectionDecision(id, requestId), { method: 'POST', body }),
     decideTimesheetCheck: (id: number | string, decision: string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetCheckDecision(id), { method: 'POST', body: { decision, reason } }),
     getMyHours: (query?: Record<string, unknown>) => operationalRequest<WorkforceMyHoursRow[]>(API_ENDPOINTS.workforce.myHours, { query }),
+    getMyHoursHistory: async (query: { cursor?: string; timesheet_id?: number } = {}) => {
+        const page = await operationalRequest<{ items: WorkforceMyHoursRow[]; next_cursor: string | null } | WorkforceMyHoursRow[]>(
+            API_ENDPOINTS.workforce.myHours, { query: { ...query, history: 1 } });
+        return Array.isArray(page) ? { items: page, next_cursor: null } : page;
+    },
 };

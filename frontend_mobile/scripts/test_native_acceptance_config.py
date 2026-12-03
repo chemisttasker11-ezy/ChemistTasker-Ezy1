@@ -187,7 +187,7 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("no retry", result.stdout)
 
-    def controlled_preferences(self, operation, *, always=False, total_deadline=45):
+    def controlled_preferences(self, operation, *, always=False, total_deadline=45, denied_signals=()):
         """Use real subprocesses to exercise timeout, process-group cleanup and retry."""
         simulator = "12345678-1234-1234-1234-123456789abc"
         with tempfile.TemporaryDirectory() as directory:
@@ -226,6 +226,12 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
                    "CT_HANG_OPERATION": operation, "CT_ALWAYS_HANG": "1" if always else "0"}
             children = []
             real_popen = subprocess.Popen
+            real_killpg = os.killpg
+
+            def signal_group(pid, sig):
+                if sig in denied_signals:
+                    raise PermissionError(1, "Operation not permitted")
+                real_killpg(pid, sig)
 
             def start(*args, **kwargs):
                 self.assertTrue(kwargs.get("start_new_session"), "Never signal the test/CI process group.")
@@ -248,12 +254,19 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
             failure = None
             started = time.monotonic()
             with mock.patch.dict(os.environ, env), mock.patch.object(simulator_preferences.subprocess, "Popen", side_effect=start), \
+                    mock.patch.object(simulator_preferences.os, "killpg", side_effect=signal_group), \
                     redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 try:
                     simulator_preferences.configure(simulator, output, total_deadline=total_deadline,
                                                     command_timeout=0.2, cleanup_timeout=1)
                 except simulator_preferences.PreferenceFailure as error:
                     failure = error
+                except BaseException:
+                    for child in children:
+                        if child.poll() is None:
+                            child.kill()
+                            child.communicate(timeout=1)
+                    raise
             self.assertTrue(all(child.returncode is not None for child in children))
             observed = [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
             return failure, observed, [child.returncode for child in children], output.read_text() if output.exists() else None, time.monotonic() - started
@@ -276,6 +289,23 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
         self.assertEqual(exits, [-signal.SIGKILL, -signal.SIGKILL])
         self.assertIsNone(evidence)
 
+    def test_denied_group_kill_retries_only_after_the_owned_child_and_group_are_gone(self):
+        failure, calls, exits, evidence, _elapsed = self.controlled_preferences(
+            "write", denied_signals=(signal.SIGKILL,))
+        self.assertIsNone(failure)
+        self.assertEqual([call[4] for call in calls], ["write", "write", "read"])
+        self.assertEqual(calls[0], calls[1])
+        self.assertIn(-signal.SIGKILL, exits)
+        self.assertIn("com.apple.WebUI.AutoFillPasswords=0", evidence)
+
+    def test_denied_group_probe_refuses_retry_even_if_the_owned_child_was_reaped(self):
+        failure, calls, exits, evidence, _elapsed = self.controlled_preferences(
+            "write", denied_signals=(signal.SIGKILL, 0))
+        self.assertIn("refusing to retry", str(failure))
+        self.assertEqual([call[4] for call in calls], ["write"])
+        self.assertEqual(exits, [-signal.SIGKILL])
+        self.assertIsNone(evidence)
+
     def test_exhausted_shared_deadline_refuses_to_start_another_child(self):
         failure, calls, exits, evidence, _elapsed = self.controlled_preferences("read", total_deadline=0.03)
         self.assertEqual(failure.code, 124)
@@ -293,7 +323,7 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
         def command(command, timeout, cleanup_timeout, deadline):
             calls.append((command[5], timeout, deadline))
             if len(calls) == 2:
-                clock[0] += 10
+                clock[0] += 25
                 return subprocess.CompletedProcess(command, 0, b"", b"")
             clock[0] += timeout + 2 * cleanup_timeout
             raise subprocess.TimeoutExpired(command, timeout)
@@ -307,9 +337,34 @@ class IOSSimulatorPreferenceTests(unittest.TestCase):
                 simulator_preferences.configure("12345678-1234-1234-1234-123456789abc", output)
             self.assertEqual(raised.exception.code, 124)
             self.assertIn("deadline exhausted before read", str(raised.exception))
-            self.assertEqual(calls, [("write", 30.0, 1060.0), ("write", 26.0, 1060.0), ("read", 16.0, 1060.0)])
-            self.assertEqual(clock[0], 1060.0)
+            self.assertEqual(calls, [("write", 40.0, 1073.0), ("write", 29.0, 1073.0), ("read", 26.0, 1095.0)])
+            self.assertEqual(clock[0], 1095.0)
             self.assertFalse(output.exists())
+
+
+    def test_slow_cold_guest_write_still_requires_exact_readback(self):
+        clock = [1000.0]
+        calls = []
+
+        def command(command, timeout, cleanup_timeout, deadline):
+            operation = command[5]
+            calls.append((operation, timeout, deadline))
+            delay = 35 if operation == "write" else 2
+            if delay > timeout:
+                clock[0] += timeout + 2 * cleanup_timeout
+                raise subprocess.TimeoutExpired(command, timeout)
+            clock[0] += delay
+            return subprocess.CompletedProcess(command, 0, b"0\n" if operation == "read" else b"", b"")
+
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(simulator_preferences.time, "monotonic", side_effect=lambda: clock[0]), \
+                mock.patch.object(simulator_preferences, "_run_once", side_effect=command), \
+                redirect_stdout(io.StringIO()):
+            output = Path(directory) / "receipt.txt"
+            simulator_preferences.configure("12345678-1234-1234-1234-123456789abc", output)
+            self.assertEqual(calls, [("write", 40.0, 1073.0), ("read", 40.0, 1095.0)])
+            self.assertEqual(clock[0], 1037.0)
+            self.assertIn("AutoFillPasswords=0\n", output.read_text())
 
 
 class NativeAcceptanceConfigurationTests(unittest.TestCase):
@@ -395,6 +450,38 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
         self.assertEqual(2, invoice.count(android_dismiss))
         self.assertEqual(2, invoice.count(ios_dismiss))
         self.assertNotIn("hideKeyboard", invoice.replace(android_dismiss, ""))
+
+    def test_invoice_creation_proves_the_editor_opened_before_source_readiness(self):
+        workspace = (ROOT / "frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx").read_text(encoding="utf-8")
+        invoice = (ROOT / "frontend_mobile/.maestro/invoice-acceptance.yaml").read_text(encoding="utf-8")
+        # The hosted iOS hierarchy stayed on the list after a reported toolbar
+        # tap. Bind that control among two same-label actions and distinguish
+        # successful editor entry from data readiness in future diagnostics.
+        self.assertEqual(workspace.count('testID="invoice-create-toolbar"'), 1)
+        self.assertIn(
+            '<IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" '
+            'disabled={loading || busy} onPress={() => setEditor({ key: key() })}',
+            workspace,
+        )
+        self.assertIn('<Button mode="contained" onPress={() => setEditor({ key: key() })}>Create invoice</Button>', workspace)
+        self.assertIn(
+            '- extendedWaitUntil:\n'
+            '    visible:\n'
+            '      id: "^invoice-create-toolbar$"\n'
+            '      enabled: true\n'
+            '    timeout: 30000\n'
+            '- assertVisible: "Invoices & finances"\n'
+            '- tapOn:\n'
+            '    id: "^invoice-create-toolbar$"\n'
+            '    enabled: true\n'
+            '- assertVisible: "^New invoice$"\n'
+            '- extendedWaitUntil:\n'
+            '    visible: "Choose accepted shift"\n'
+            '    timeout: 30000\n'
+            '- tapOn: "Choose accepted shift"\n',
+            invoice,
+        )
+        self.assertNotIn('- tapOn: "Create invoice"', invoice)
 
     def test_invoice_edits_center_the_quantity_and_assert_its_value(self):
         invoice = (ROOT / "frontend_mobile/.maestro/invoice-acceptance.yaml").read_text(encoding="utf-8")

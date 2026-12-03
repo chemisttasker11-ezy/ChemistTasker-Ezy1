@@ -42,6 +42,7 @@ function base() {
     '../../constants/endpoints': endpoints, '../../transport/operational': operational,
   }).attendance;
   const core = { ...roster, attendance, ...load('../shared-core/src/utils/asyncScope.ts', {}),
+    getApiConfig: () => ({ baseURL: 'https://synthetic.invalid', getSessionGeneration: transport.getSessionGeneration }),
     fetchRosterOwnerMembersService: async () => [], isRosterMemberEligibleForRole: () => true,
     canManageKioskDevices: () => false, formatAttendanceMinutes: value => String(value) };
   const common = { react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@chemisttasker/shared-core': core };
@@ -80,6 +81,9 @@ function nativeRoster(editing = false) {
     '@/components/security/GuardedModal': { GuardedDatePickerInput:'DatePickerInput' },
     'expo-router': { useLocalSearchParams:()=>params,useRouter:()=>({push: value=>h.routes.push(value),replace:value=>h.routes.push(value)}) },
     '@/context/WorkspaceContext': { useWorkspace:()=>({selectedPharmacyId:42,selectedPharmacyName:'Pharmacy'}) },
+    '@/context/AuthContext': { useAuth:()=>({user:{id:17,role:'OWNER'}}) },
+    './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
+    './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
     './ParityUI': { ...ui,palette:{} }, './utils': load('features/parity/utils.ts',{}), '@/components/ui':{BrandLoader:'BrandLoader'},
     '@/features/workforce/TeamCover':{TeamCover:'TeamCover'}, '@/features/workforce/MemberWorkReview':es('MemberWorkReview'),
   });
@@ -150,19 +154,21 @@ test('Expo edit preserves an untouched legacy or current plan and sends only the
 
 function worker(native) {
   const h=base();
-  const routing=native ? {useLocalSearchParams:()=>({}),useRouter:()=>({})} : {useNavigate:()=>()=>{}};
+  const routing=native ? {useLocalSearchParams:()=>({}),useRouter:()=>({}),useFocusEffect:h.scheduler.useFocusEffect} : {useNavigate:()=>()=>{}};
   const auth={useAuth:()=>({user:{id:17},hasCapability:()=>false})};
   let Component;
   if(native) {
     const mod=load('features/parity/attendance.tsx',{...h.common,...h.native,
       'expo-router':routing,'expo-camera':{CameraView:'CameraView',useCameraPermissions:()=>[{granted:true},async()=>({granted:true})]},
       '@/context/WorkspaceContext':{useWorkspace:()=>({selectedPharmacyId:42})},'@/context/AuthContext':auth,
+      '@/utils/authSession':{getSessionGeneration:()=>0},
       './ParityUI':{...ui,palette:{}},'./utils':load('features/parity/utils.ts',{}),
       '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog':es('Terms')});
     Component=()=>jsx(mod.AttendanceParityScreen,{screen:'clock'});
   } else {
     const imports={...h.common,'@mui/material':mui,moment,'react-router-dom':routing,
       '../../contexts/AuthContext':auth,'lucide-react':names('CalendarCheck Clock Coffee FileText KeyRound LogOut Pause Play QrCode'),
+      '../../../landing_next/shared/browser-session':{getSessionGeneration:()=>0},
       '../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog':es('Terms'),
       '../../components/ui/PageHeader':es('PageHeader'),'../../components/ui/IconTile':es('IconTile'),
       '../../components/dashboard/DashboardContentState':es('DashboardContentState'),

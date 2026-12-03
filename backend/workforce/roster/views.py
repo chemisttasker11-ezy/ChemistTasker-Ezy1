@@ -18,7 +18,7 @@ from rest_framework.decorators import action
 from django.shortcuts import get_object_or_404
 from django.db.models import Count, Q
 from shifts.pricing import get_locked_rate_for_slot
-from shifts.limits import enforce_public_shift_daily_limit
+from shifts.limits import enforce_public_shift_daily_limit, first_publication_values
 from shifts.posting import validate_posting_window
 from shifts.notifications import notify_shift_users
 from shifts.engagement import keep_accepted_terms, staff_assignment_defaults
@@ -495,6 +495,7 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
         from organizations.regional_escalation import validate_region_selection
         region_data = {'visibility': start_visibility, 'escalation_region': request.data.get('escalation_region', '')}
         validate_region_selection(pharmacy, region_data)
+        publication = first_publication_values(pharmacy) if start_visibility == PUBLIC_LEVEL else {}
         new_shift = Shift.objects.create(
             pharmacy=pharmacy,
             role_needed=role_needed,
@@ -506,6 +507,7 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
             created_by=requesting_user,
             description=description,
             **rate_kwargs,
+            **publication,
         )
 
         new_slot = ShiftSlot.objects.create(

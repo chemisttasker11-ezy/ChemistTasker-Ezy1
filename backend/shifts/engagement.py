@@ -9,7 +9,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from memberships.models import FAVORITE_STAFF_EMPLOYMENT_TYPES, Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
-from organizations.chains import active_owner_chains_for_pharmacy
+from organizations.chains import active_owner_chain_peer_pharmacy_ids
 from shifts.access import staff_membership_can_claim_role
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
 
@@ -46,7 +46,7 @@ def outside_booking_source(user, pharmacy):
     if memberships.filter(pharmacy=pharmacy, employment_type__in=FAVORITE_STAFF_EMPLOYMENT_TYPES).exists():
         return "FAVOURITE"
     staff = memberships.filter(employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES)
-    if staff.filter(pharmacy__chains__in=active_owner_chains_for_pharmacy(pharmacy)).exists():
+    if staff.filter(pharmacy_id__in=active_owner_chain_peer_pharmacy_ids(pharmacy)).exists():
         return "CHAIN"
     if pharmacy.organization_id and staff.filter(pharmacy__organization_id=pharmacy.organization_id).exists():
         return "ORGANISATION"

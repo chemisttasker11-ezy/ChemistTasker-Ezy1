@@ -1,8 +1,9 @@
 // The worker's Shift Centre: History. Shifts the worker has done, with an invoice and a pharmacy rating for each.
 import { useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Rating, Skeleton, Snackbar, Stack, TextField, Typography } from "@mui/material";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../contexts/AuthContext";
+import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import {
   createRatingService,
   getRepeatWorkPrompt,
@@ -17,13 +18,35 @@ import PageHeader from "../../../components/ui/PageHeader";
 import { STAFF_SECTION_COPY, StaffShiftCentreTabs } from "../shiftCenter/StaffShiftCentreTabs";
 import { ACTION_ICONS, PharmacyDetailsDialog, WorkerBookedShiftBoard } from "../shiftCenter/WorkerBookedShifts";
 import { RowAction } from "../shiftCenter/ShiftCentreParts";
+import BookingOutcomes from "../shiftCenter/BookingOutcomes";
+import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
 
 const STAR_WORDS = ["", "Poor", "Below expectations", "Good", "Very good", "Excellent"];
 
 export default function MyHistoryShiftsPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, activePersona } = useAuth();
+  const { workspace, selectedPharmacyId } = useWorkspace();
+  const { pathname, search } = useLocation();
+  const query = new URLSearchParams(search);
+  const workspaces = query.getAll('workspace');
   const base = user?.role === "OTHER_STAFF" ? "/dashboard/otherstaff" : "/dashboard/pharmacist";
+  const myPlatformHistory = activePersona !== 'admin' && (user?.role === 'PHARMACIST' || user?.role === 'OTHER_STAFF')
+    && pathname.replace(/\/$/, '') === `${base}/shifts/history`
+    && workspace === 'platform' && selectedPharmacyId == null
+    && !['pharmacy_id', 'pharmacy', 'pharmacyId'].some(key => query.has(key));
+  const canViewMyOutcomes = myPlatformHistory && workspaces.length === 1 && workspaces[0] === 'platform';
+  const canOpenMyOutcomes = myPlatformHistory && workspaces.length === 0;
+  const historySession = getSessionGeneration();
+  const historyScope = JSON.stringify([user?.id, activePersona, workspace, selectedPharmacyId, pathname, search, historySession]);
+  const currentHistoryScope = useRef(historyScope);
+  currentHistoryScope.current = historyScope;
+  const openMyOutcomes = () => {
+    if (!canOpenMyOutcomes || currentHistoryScope.current !== historyScope || getSessionGeneration() !== historySession) return;
+    const newQuery = new URLSearchParams(search);
+    newQuery.set('workspace', 'platform');
+    navigate(`${base}/shifts/history?${newQuery}`);
+  };
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -123,6 +146,11 @@ export default function MyHistoryShiftsPage() {
             </>
           );
         }} />
+      <BookingOutcomes accountId={user?.id} scope={canViewMyOutcomes ? { side: 'worker' } : null}
+        unavailable={canOpenMyOutcomes ? 'See cancelled bookings, expired offers and no-show reports across pharmacies.'
+          : 'Booking outcomes across pharmacies aren’t shown in this History view.'}
+        unavailableAction={canOpenMyOutcomes && <Button variant="outlined" sx={{ alignSelf: 'flex-start', minHeight: 44 }}
+          onClick={openMyOutcomes}>Show my booking outcomes</Button>} />
 
       <PharmacyDetailsDialog pharmacy={pharmacy ?? null} onClose={() => setPharmacy(null)} />
 

@@ -318,6 +318,7 @@ function attendanceKeyHarness() {
     '@/context/AuthContext': {useAuth:()=>({user:{id:context.id,role:context.role},
       hasCapability:(capability,pharmacyId)=>capability==='MANAGE_ROSTER' &&
         pharmacyId===context.pharmacy && context.manager})},
+    '@/utils/authSession': {getSessionGeneration:()=>0},
     './ParityUI': {palette:{primary:'#00f',danger:'#f00'},
       ActionButtons:'ActionButtons',DataRow:'DataRow',EmptyState:'EmptyState',
       Field:'Field',InfoNote:'InfoNote',MetricGrid:'MetricGrid',

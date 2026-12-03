@@ -28,7 +28,7 @@ test('native public talent sends QR scope to server and reads only the requested
   const titles=collect(tree,'Text').map(x=>String(x.children)).join(' ');
   assert.match(titles,/Pharmacist/);
   assert.doesNotMatch(titles,/Personal phone|Private date of birth/);
-  const signIn=collect(tree,'Button').find(x=>x.children==='Sign in to contact talent');
+  const signIn=collect(tree,'Button').find(x=>x.children==='Sign in to continue.');
   assert.ok(signIn,'anonymous users are offered only a login handoff');
   signIn.onPress();
   assert.equal(app.routes.length,1);

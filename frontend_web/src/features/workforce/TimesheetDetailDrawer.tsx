@@ -151,6 +151,7 @@ function TimesheetDetailContent({
   onChanged,
   managerMode = true,
 }: TimesheetDrawerProps) {
+  const { user } = useAuth();
   const [data, setData] = useState<TimesheetDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -163,19 +164,31 @@ function TimesheetDetailContent({
   const [adjustingDay, setAdjustingDay] = useState<any | null>(null);
   const [recoveringDay, setRecoveringDay] = useState<any | null>(null);
 
+  const readDetail = async (id: number) => {
+    const result = await fetchTimesheetDetail(id, managerMode ? undefined : { ownOnly: true });
+    if (!managerMode && (!user?.id || result.worker?.id !== user.id)) {
+      throw new Error('That timesheet is not available in your own history.');
+    }
+    if (managerMode) return result;
+    const comments = result.comments.filter(row => row.worker_visible);
+    return { ...result, comments, comments_count: comments.length };
+  };
   const load = async () => {
     if (!timesheetId) return;
     setLoading(true);
+    setData(null);
     setActionError('');
     try {
-      setData(await fetchTimesheetDetail(timesheetId));
+      setData(await readDetail(timesheetId));
     } catch (error: any) {
-      setActionError(error?.response?.data?.error || error?.message || 'Unable to load timesheet.');
+      setActionError(!managerMode && (error?.status === 404 || error?.response?.status === 404)
+        ? 'That timesheet is not available in your own history.'
+        : error?.response?.data?.error || error?.message || 'Unable to load timesheet.');
     } finally {
       setLoading(false);
     }
   };
-  useEffect(() => { if (open) void load(); }, [open, timesheetId]);
+  useEffect(() => { if (open) void load(); }, [open, timesheetId, managerMode, user?.id]);
 
   const openBlockers = data?.effective_blocking_checks ?? data?.blocking_checks ?? 0;
   const days = useMemo(() => data?.snapshot?.days ?? [], [data]);
@@ -250,7 +263,7 @@ function TimesheetDetailContent({
         <Box sx={{ p: { xs: 2, md: 3 }, overflowY: 'auto', flex: 1 }} aria-busy={loading}>
           {!data && loading && <DashboardContentState compact kind="loading" title="Loading timesheet" />}
           {!data && !loading && actionError && (
-            <DashboardContentState compact kind="error" title="We couldn't load this timesheet" description="Check your connection and try again." actionLabel="Try again" onAction={() => void load()} />
+            <DashboardContentState compact kind="error" title="We couldn't load this timesheet" description={!managerMode && actionError === 'That timesheet is not available in your own history.' ? actionError : "Check your connection and try again."} actionLabel="Try again" onAction={() => void load()} />
           )}
           {data && actionError && <Alert severity="error" onClose={() => setActionError('')} sx={{ mb: 2 }}>{actionError}</Alert>}
           {data && <Stack spacing={3}>
@@ -364,7 +377,7 @@ function TimesheetDetailContent({
                     variant="outlined"
                     startIcon={spin('comment')}
                     sx={{ minHeight: 40 }}
-                    onClick={() => timesheetId && run('comment', async () => { await addTimesheetComment(timesheetId, comment, workerVisible); setComment(''); return fetchTimesheetDetail(timesheetId); })}
+                    onClick={() => timesheetId && run('comment', async () => { await addTimesheetComment(timesheetId, comment, workerVisible); setComment(''); return readDetail(timesheetId); })}
                   >
                     Add comment
                   </Button>

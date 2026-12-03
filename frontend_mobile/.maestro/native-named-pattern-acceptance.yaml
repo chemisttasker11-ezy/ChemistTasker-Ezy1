@@ -1,0 +1,165 @@
+appId: com.chemisttasker.app
+---
+# Optional separate smoke: run after the original Package C verifier, before
+# engine/purchase fixtures. The already-authenticated synthetic actor must be
+# in Pharmacist; the test selects its real Admin A assignment, not a fake token.
+# Validate the day number and editable weekday pay value against the installed
+# Android and iOS accessibility hierarchies; source/YAML checks alone do not.
+- extendedWaitUntil:
+    visible: "Switch workspace[.] Current: Pharmacist"
+    timeout: 30000
+- tapOn: "Switch workspace[.] Current: Pharmacist"
+- tapOn: "Admin, Native Pharmacy A"
+- extendedWaitUntil:
+    visible: "Administering pharmacy[.] Current: Native Pharmacy A|Administering pharmacy[.] Current: Native Pharmacy B"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Administering pharmacy[.] Current: Native Pharmacy B"
+    commands:
+      - tapOn: "Administering pharmacy[.] Current: Native Pharmacy B"
+      - tapOn: "^Native Pharmacy A$"
+- assertVisible: "Administering pharmacy[.] Current: Native Pharmacy A"
+- openLink: "frontendmobile://admin/__NATIVE_NAMED_PHARMACY__/post-shift"
+- runFlow:
+    when:
+      visible: "Open in .*ChemistTasker.*"
+    commands:
+      - tapOn: "^Open$"
+- extendedWaitUntil:
+    visible: "^Create a New Shift$"
+    timeout: 30000
+- tapOn: "^My saved drafts$"
+- extendedWaitUntil:
+    visible: "^Native named acceptance pre-existing private draft$"
+    timeout: 30000
+- tapOn: "^Close$"
+- tapOn: "^My shift patterns$"
+- extendedWaitUntil:
+    visible: "^Native named pattern weekday control$"
+    timeout: 30000
+- tapOn: "^Use Native named pattern weekday control$|^Use pattern$"
+- assertVisible: "Start a new draft[?]"
+- tapOn: "^Start new draft$"
+- extendedWaitUntil:
+    visible: "^New draft from Native named pattern weekday control$"
+    timeout: 30000
+- assertVisible: "^Saved time hints only: 07:05.*15:25$"
+- takeScreenshot: named-pattern-fresh-job-and-clock-hints
+- tapOn: "^Next$" # Details -> Skills
+- tapOn: "^Next$" # Skills -> Who sees it
+- tapOn: "^Next$" # Who sees it -> Dates
+- scrollUntilVisible:
+    element:
+      text: "Add at least one slot.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertNotVisible: "^Edit slot$"
+- assertNotVisible: "^Delete slot$"
+- tapOn: "^Next$"
+- assertVisible: "^Add at least one date before you continue[.]$"
+- takeScreenshot: named-pattern-no-inherited-slot
+# Pick the 14th of next month in the shipping calendar. Month selection is
+# intentionally relative to the device, so a UTC/Brisbane rollover cannot
+# make a fixed test date stale. The added date must be an actual slot row.
+- scrollUntilVisible:
+    element:
+      text: "^Next month$"
+    direction: UP
+    timeout: 30000
+    centerElement: true
+- tapOn: "^Next month$"
+- tapOn:
+    text: "^14$"
+    enabled: true
+- scrollUntilVisible:
+    element:
+      text: "^Add all$"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: "^Add all$"
+- scrollUntilVisible:
+    element:
+      text: "^[A-Za-z]{3}, 14th of [A-Za-z]+ 20[0-9]{2}.*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertVisible: "^[A-Za-z]{3}, 14th of [A-Za-z]+ 20[0-9]{2}.*"
+- assertVisible: "^Delete slot$"
+- takeScreenshot: named-pattern-added-new-device-date
+- tapOn: "^Next$" # Dates -> Pay
+- scrollUntilVisible:
+    element:
+      text: "^87[.]65$"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertVisible: "^87[.]65$"
+- takeScreenshot: named-pattern-retained-pay
+- tapOn: "^Next$" # Pay -> Review
+- scrollUntilVisible:
+    element:
+      text: "^Confirm widening times$"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    text: "^Post Shift$"
+    enabled: false
+- scrollUntilVisible:
+    element:
+      text: "^Starts with: Your pharmacy team$"
+    direction: UP
+    timeout: 30000
+    centerElement: true
+- assertVisible: "^Starts with: Your pharmacy team$"
+- assertVisible: "^Your favourite staff: 20[0-9]{2}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC$"
+- scrollUntilVisible:
+    element:
+      text: "^Confirm widening times$"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: "^Confirm widening times$"
+- assertVisible: "^Widening times confirmed$"
+- assertVisible:
+    text: "^Post Shift$"
+    enabled: true
+- takeScreenshot: named-pattern-explicit-widening-reviewed-no-post
+# No tap on Post Shift, payment or notification actions. End with a clean
+# local form; existing private draft must remain accessible and unchanged.
+- scrollUntilVisible:
+    element:
+      text: "^Start blank$"
+    direction: UP
+    timeout: 30000
+    centerElement: true
+- tapOn: "^Start blank$"
+- assertVisible: "Start a blank draft[?]"
+- tapOn: "^Start blank$"
+- extendedWaitUntil:
+    visible: "^My saved drafts$"
+    timeout: 30000
+- tapOn: "^My saved drafts$"
+- extendedWaitUntil:
+    visible: "^Native named acceptance pre-existing private draft$"
+    timeout: 30000
+- tapOn: "^Close$"
+# Restore Package C's authenticated Pharmacist persona and previously selected
+# Admin B scope so the caller's installed engine journey starts unchanged.
+- tapOn: "^Home tab$"
+- extendedWaitUntil:
+    visible: "Administering pharmacy[.] Current: Native Pharmacy A"
+    timeout: 30000
+- tapOn: "Administering pharmacy[.] Current: Native Pharmacy A"
+- tapOn: "^Native Pharmacy B$"
+- extendedWaitUntil:
+    visible: "Administering pharmacy[.] Current: Native Pharmacy B"
+    timeout: 30000
+- tapOn: "Switch workspace[.] Current: Admin"
+- tapOn: "^Pharmacist$"
+- extendedWaitUntil:
+    visible: "Switch workspace[.] Current: Pharmacist"
+    timeout: 30000

@@ -41,6 +41,10 @@ class PurchasedRecruitmentTermsHTTPTests(ApprovedRecruitmentFixture, TestCase):
         self.assertEqual(terms['pay_basis'], 'HOURLY')
         self.assertEqual(terms['recruitment_terms']['min_hourly_rate'], '31.00')
         self.assertEqual(terms['recruitment_terms']['max_hourly_rate'], '37.00')
+        self.assertEqual(terms['income_estimate'], {
+            'currency': 'AUD', 'scheduled_base_cents': None, 'gst_status': 'NOT_APPLICABLE',
+            'super_status': 'UNCONFIRMED', 'status': 'NOT_SCHEDULED',
+        })
         self.assertEqual(terms['recruitment_terms']['later_hire_fee_cents'], 0)
         self.assertIn('No additional successful-hire platform fee', terms['relationship_notice'])
         self.assertNotIn('casual_agreement', terms)
@@ -71,6 +75,9 @@ class PurchasedRecruitmentTermsHTTPTests(ApprovedRecruitmentFixture, TestCase):
         self.assertEqual(terms['recruitment_terms']['min_annual_salary'], '90000.00')
         self.assertEqual(terms['recruitment_terms']['max_annual_salary'], '110000.00')
         self.assertEqual(terms['recruitment_terms']['super_percent'], '12.00')
+        self.assertEqual(terms['income_estimate']['status'], 'NOT_SCHEDULED')
+        self.assertEqual(terms['income_estimate']['super_status'], 'ADVERTISED_RATE')
+        self.assertIsNone(terms['income_estimate']['scheduled_base_cents'])
         self.assertNotIn('invoice_notice', terms)
         accepted = self.accept(offer, worker_client, terms)
         self.assertEqual(accepted.status_code, 200, accepted.data)

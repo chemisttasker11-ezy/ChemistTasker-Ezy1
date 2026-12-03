@@ -15,10 +15,11 @@ function Snapshot({payload}:{payload:Record<string,unknown>}) {
     </Box>)}</Box>
   </Box>;
 }
-export default function PostingPurchasePanel({controller,view,formSignature,onReview,onAnother,disabled=false,vacancyCount='1',onVacancyCountChange}:{
+export default function PostingPurchasePanel({controller,view,formSignature,onReview,onAnother,disabled=false,vacancyCount='1',onVacancyCountChange,onOpenEarlier}:{
   controller:PostingPurchaseController|null;view:PostingPurchaseView;formSignature:string;onReview:()=>void|Promise<void>;
   onAnother:()=>void|Promise<void>;disabled?:boolean;
   vacancyCount?:string;onVacancyCountChange?:(value:string)=>void;
+  onOpenEarlier?:()=>void;
 }) {
   const purchase=view.purchase,quote=view.quote,selection=purchase?postingPurchaseSelection(purchase):null;
   const consentKey=quote?`quote:${quote.quote_token}`:view.pendingReview?`pending:${JSON.stringify(view.pendingReview)}`
@@ -51,7 +52,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
       {view.notice&&<Alert severity="info">{view.notice}</Alert>}
       {!controller&&<Alert severity="error">Choose an authorized pharmacy workspace before continuing with this posting purchase.</Alert>}
       {view.capability==='unavailable'&&<Alert severity="warning">Posting purchase availability could not be verified. Your form is kept; try again before submitting this full-time or part-time post.</Alert>}
-      {view.capability==='disabled'&&!purchase&&!view.hasPendingRequest&&<Typography>New posting purchases are not enabled. You can review any existing saved purchases here.</Typography>}
+      {view.capability==='disabled'&&!purchase&&!view.hasPendingRequest&&<Typography>{onOpenEarlier ? 'New posting purchases are not enabled.' : 'New posting purchases are not enabled. You can review any existing saved purchases here.'}</Typography>}
       {purchase&&<Alert severity={purchase.publication_state==='published'?'success':purchase.publication_state==='reconciliation'?'warning':'info'}>{postingPurchaseMessage(purchase)}</Alert>}
       {purchase?.recruitment&&<Typography>{purchase.recruitment.filled_vacancies} of {purchase.recruitment.vacancy_count} purchased vacancies filled.
         {purchase.recruitment.advertising_expires_at&&` Advertising ends ${new Date(purchase.recruitment.advertising_expires_at).toLocaleString('en-AU',{timeZoneName:'short'})}.`}</Typography>}
@@ -71,7 +72,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
       <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1}>
         {quote&&<Button variant="contained" disabled={blocked||changed||consent!==consentKey} onClick={()=>{if(mayConfirm())void controller?.confirm(formSignature,quote.quote_token);}}>Save purchase and continue</Button>}
         {!purchase&&!view.hasPendingRequest&&view.capability==='enabled'&&<Button disabled={blocked} onClick={()=>void onReview()}>{quote?'Review updated posting':'Review posting price and terms'}</Button>}
-        {view.hasPendingRequest&&<Button disabled={blocked||!!view.pendingReview&&consent!==consentKey} onClick={()=>{if(!blocked&&(!view.pendingReview||mayConfirm()))void controller?.retryPending();}}>Retry saved request</Button>}
+        {view.hasPendingRequest&&(!onOpenEarlier||Boolean(view.pendingReview))&&<Button disabled={blocked||!!view.pendingReview&&consent!==consentKey} onClick={()=>{if(!blocked&&(!view.pendingReview||mayConfirm()))void controller?.retryPending();}}>Retry saved request</Button>}
         {view.hasPendingRequest&&view.pendingReview&&<Button disabled={blocked} onClick={()=>void controller?.resolvePending()}>Resolve saved request</Button>}
         {activeAttempt&&selection&&!view.hasPendingRequest&&<Button variant="contained" disabled={blocked} onClick={()=>void controller?.resume(selection)}>Open secure payment</Button>}
         {activeAttempt&&selection&&!view.hasPendingRequest&&<Button disabled={blocked} onClick={()=>{if(window.confirm('Ask the payment provider to expire this attempt? Its current payment status will be checked first.'))void controller?.expire(selection);}}>Expire payment attempt</Button>}
@@ -85,16 +86,17 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
         </Button>}
         {canFinish&&!view.hasPendingRequest&&<Button disabled={blocked} onClick={()=>void onAnother()}>Start a new posting</Button>}
         <Button disabled={blocked} onClick={()=>void controller?.refresh()}>Check purchase status</Button>
-        {!view.hasPendingRequest&&<Button disabled={blocked} onClick={()=>void controller?.discover()}>My saved purchases</Button>}
+        {!onOpenEarlier&&!view.hasPendingRequest&&<Button disabled={blocked} onClick={()=>void controller?.discover()}>My saved purchases</Button>}
+        {onOpenEarlier&&view.hasRecovery&&!purchase&&!view.pendingReview&&<Button disabled={blocked} onClick={onOpenEarlier}>Review earlier posting</Button>}
       </Stack>
-      {view.purchases.length>0&&<Stack spacing={1} aria-label="Saved posting purchases">
+      {!onOpenEarlier&&view.purchases.length>0&&<Stack spacing={1} aria-label="Saved posting purchases">
         {view.purchases.map(row=><Stack key={row.id} direction="row" alignItems="center" spacing={1} sx={{minWidth:0}}>
           <Typography sx={{flex:1}}>Draft revision {row.draft_revision} · {row.payment_state} · {row.publication_state}</Typography>
           <Button disabled={blocked||view.hasPendingRequest} onClick={()=>void controller?.select(row.id)}>Review purchase</Button>
         </Stack>)}
         {view.nextBefore&&<Button disabled={blocked} onClick={()=>void controller?.discover(true)}>Load earlier purchases</Button>}
       </Stack>}
-      {view.discoveryLoaded&&!view.purchases.length&&<Typography>No saved posting purchases for this pharmacy.</Typography>}
+      {!onOpenEarlier&&view.discoveryLoaded&&!view.purchases.length&&<Typography>No saved posting purchases for this pharmacy.</Typography>}
     </Stack>
   </Paper>;
 }

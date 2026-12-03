@@ -1,7 +1,7 @@
 """Cancellation remedies reuse paid checkouts, M1 refunds and exact-day credits.
 
-An entirely cancelled checkout has an unambiguous full refund. Partial bundled
-allocation stays in support review until its commercial policy is approved.
+An entirely cancelled checkout has an unambiguous full refund. Only the
+approved, opt-in ordinary pharmacy bundle has an automatic partial amount.
 Requesting a remedy never calls a real provider inline.
 """
 import os
@@ -10,10 +10,11 @@ from uuid import NAMESPACE_URL, uuid5
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from billing.models import FulfillmentCheckout, ShiftPayment
+from billing.models import BookingCancellationRefund, FulfillmentCheckout, ShiftPayment
 from billing.payment_events import request_booking_refund, REFUND_RETRY_PENDING
 from billing.checkout_reservations import release_cancelled_paid_work
 from billing.release_guards import get_stripe_mode
@@ -25,10 +26,58 @@ from shifts.models import Shift, ShiftSlotAssignment, SuspensionRepostCredit
 from billing.cancellation_eligibility import complete_cancelled_payment as _complete_cancelled_payment, unreversed_remaining_payment
 
 
+def whole_post_checkout_review_scope(shift):
+    """Read recorded ownership only; no reconciliation, amounts or provider data."""
+    attempts = list(FulfillmentCheckout.objects.filter(original_shift_id=shift.pk).prefetch_related('reservations'))
+    dated_keys = set()
+    mapped_payments = set()
+    unknown_scope = False
+    for attempt in attempts:
+        if attempt.payment_id is not None:
+            mapped_payments.add(attempt.payment_id)
+        if attempt.state == FulfillmentCheckout.State.EXPIRED and attempt.payment_id is None:
+            continue
+        reservations = list(attempt.reservations.all())
+        if attempt.state in (FulfillmentCheckout.State.PREPARED, FulfillmentCheckout.State.OPEN,
+                             FulfillmentCheckout.State.UNKNOWN):
+            # Reclaiming a provider-uncertain attempt can leave only a subset
+            # active. The original recorded selection still needs review.
+            dated_keys.update(row.occurrence_key for row in reservations)
+            unknown_scope = unknown_scope or not reservations
+        else:
+            active_keys = {row.occurrence_key for row in reservations if row.active}
+            dated_keys.update(active_keys)
+            # A completed attempt can have all existing reservations correctly
+            # released after recorded cancellation.
+            if not active_keys and (not reservations or attempt.state != FulfillmentCheckout.State.COMPLETE):
+                unknown_scope = True
+    unattributed = shift.payments.filter(payment_type='fulfillment').exclude(pk__in=mapped_payments).filter(
+        Q(status__in=('pending', 'paid', 'partially_refunded')) | Q(reconciliation_required=True),
+    ).exists()
+    return dated_keys, unknown_scope or unattributed
+
+
+def pharmacy_bundle_refund_preview(case, *, actor):
+    """Read only an available pharmacy quote; the remedy route rechecks it under lock."""
+    from billing.cancellation_bundle_refunds import available_mode, enabled
+    from billing.cancellation_eligibility import confirmed_standard_bundle_refund_cents
+
+    if (not enabled() or case.platform_remedy != 'not_requested' or not case.pharmacy_id
+            or actor.pk == case.worker_id or not user_can_pay_shift_charge_for_pharmacy(actor, case.pharmacy)
+            or not available_mode()):
+        return None
+    return confirmed_standard_bundle_refund_cents(case) or None
+
+
 def request_platform_remedy(case, *, actor, remedy):
     """Caller holds the shift/case locks; canonical checkout owns the money."""
     if not case.pharmacy_id or not user_can_pay_shift_charge_for_pharmacy(actor, case.pharmacy):
         raise PermissionDenied('Current pharmacy payment authority is required.')
+    if case.initiator == 'pharmacy' and case.kind == 'cancel' and remedy == 'refund':
+        from billing.cancellation_bundle_refunds import enabled, prepare_pharmacy_bundle_refund
+
+        if enabled():
+            return prepare_pharmacy_bundle_refund(case)
     if not case.cancelled_at or not (case.initiator == 'worker' or case.kind == 'no_show') or case.kind == 'mutual':
         raise ValidationError({'remedy': 'Automatic remedies apply to confirmed worker cancellations only.'})
     if remedy not in ('refund', 'repost'):
@@ -80,15 +129,24 @@ def request_platform_remedy(case, *, actor, remedy):
     return case.platform_remedy
 
 
-@transaction.atomic
 def retry_cancellation_refund(case_id):
+    if getattr(settings, 'BILLING_CANCELLATION_REFUNDS_ENABLED', False) is not True:
+        return 'disabled'
+    command_id = BookingCancellationRefund.objects.filter(case_id=case_id).values_list('pk', flat=True).first()
+    if command_id:
+        from billing.cancellation_bundle_refunds import retry_bundle_refund
+
+        return retry_bundle_refund(command_id)
+    return _retry_full_cancellation_refund(case_id)
+
+
+@transaction.atomic
+def _retry_full_cancellation_refund(case_id):
     """Recover a persisted full-refund request using M1 provider idempotency.
 
     Deployment explicitly enables this consumer. A returned refund identifier
     means submitted, never settled; canonical webhook facts confirm settlement.
     """
-    if getattr(settings, 'BILLING_CANCELLATION_REFUNDS_ENABLED', False) is not True:
-        return 'disabled'
     mode = get_stripe_mode()
     environment = os.environ.get('APP_ENV', '').strip().lower()
     if ((mode == 'test' and environment not in ('test', 'local', 'dev', 'development', 'staging'))

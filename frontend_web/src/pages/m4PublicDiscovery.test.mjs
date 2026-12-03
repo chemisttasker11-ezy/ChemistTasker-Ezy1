@@ -44,6 +44,7 @@ function hooks() {
     useState(init){const i=index++;if(!(i in values))values[i]={value:typeof init==='function'?init():init};
       return [values[i].value,next=>{values[i].value=typeof next==='function'?next(values[i].value):next;}];},
     useRef(init){const i=index++;return values[i]||={current:init};},
+    useId(){const i=index++;return (values[i]||={value:`:test-${i}:`}).value;},
     useMemo(fn,deps){const i=index++;if(!(i in values)||!equal(values[i].deps,deps))
       values[i]={deps,value:fn()};return values[i].value;},
     useCallback(fn,deps){return react.useMemo(()=>fn,deps);},

@@ -8,8 +8,12 @@ from workforce.roster.periods import get_roster_period_assignments
 from users.presentation import user_display_name
 
 
+class RosterAcknowledgementStale(ValidationError):
+    """The submitted proof refers to a different whole-week publication."""
+
+
 @transaction.atomic
-def acknowledge_roster_period(roster_period, user, notes=""):
+def acknowledge_roster_period(roster_period, user, notes="", *, viewed_publication):
     """
     Worker records acknowledgement of their published shifts in a roster period.
     """
@@ -18,9 +22,20 @@ def acknowledge_roster_period(roster_period, user, notes=""):
         raise ValidationError("Cannot acknowledge an unpublished or draft roster period.")
 
     # Check that worker has at least one assignment in this period
-    has_assignment = get_roster_period_assignments(roster_period).filter(user=user).exists()
+    has_assignment = get_roster_period_assignments(roster_period).filter(
+        user=user, slot__unpublished_at__isnull=True,
+    ).exists()
     if not has_assignment:
         raise ValidationError("User has no assigned shifts in this roster period.")
+
+    if roster_period.published_at is None or viewed_publication != roster_period.published_at.isoformat():
+        raise RosterAcknowledgementStale("Refresh your roster and review the latest version before marking it as seen.")
+
+    existing = RosterAcknowledgement.objects.filter(
+        roster_period=roster_period, user=user, acknowledged_at__gte=roster_period.published_at,
+    ).first()
+    if existing is not None:
+        return existing
 
     ack, _ = RosterAcknowledgement.objects.update_or_create(
         roster_period=roster_period,

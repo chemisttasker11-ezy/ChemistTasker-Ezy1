@@ -28,7 +28,7 @@ const draft=():ShiftPostingDraft=>({pharmacyId:1,roleNeeded:'PHARMACIST',employm
 const signature=postingPurchaseDraftSignature(payload);
 const deferred=<T>()=>{let resolve!:(value:T)=>void;const promise=new Promise<T>(done=>{resolve=done;});return {promise,resolve};};
 
-function harness() {
+function harness(freshCopyDraftId?:string) {
   let next=1,current=true,applicable=true,formSignature=signature,locator:ReturnType<typeof parsePostingPurchaseReturn>={kind:'none'};
   const data=new Map<string,string>(),events:string[]=[];
   const storage={getItem:vi.fn(async(key:string)=>data.get(key)??null),setItem:vi.fn(async(key:string,value:string)=>{events.push('persist');data.set(key,value);}),removeItem:vi.fn(async(key:string)=>{data.delete(key);})};
@@ -42,12 +42,236 @@ function harness() {
     resume:vi.fn(async()=>{events.push('resume');return receipt({attempt:{id:id(3),state:'open',expires_at:null,checkout_url:'https://checkout.stripe.com/c/pay/synthetic'}});}),
     expire:vi.fn(async()=>receipt({attempt:{id:id(3),state:'expired',expires_at:null}})),replace:vi.fn(async()=>receipt({attempt:{id:id(4),state:'prepared',expires_at:null}}))};
   const open=vi.fn(async()=>{events.push('open');});
-  const controller=createPostingPurchaseController({scope,api,store,drafts,newKey:()=>id(next++),isCurrent:()=>current,
+  const controller=createPostingPurchaseController({scope,api,store,drafts,freshCopyDraftId,newKey:()=>id(next++),isCurrent:()=>current,
     isApplicable:()=>applicable,getReturn:()=>locator,getFormSignature:()=>formSignature,openCheckout:open});
   return {controller,api,store,storage,data,events,open,drafts,setCurrent:(value:boolean)=>{current=value;},setApplicable:(value:boolean)=>{applicable=value;},
     setSignature:(value:string)=>{formSignature=value;},setLocator:(value:typeof locator)=>{locator=value;},
-    review:()=>controller.review(draft(),payload,signature),confirm:()=>controller.confirm(signature,quote.quote_token)};
+    review:(savedDraft?:PrivatePostingDraft)=>controller.review(draft(),payload,signature,savedDraft),confirm:()=>controller.confirm(signature,quote.quote_token)};
 }
+
+describe('fresh copy posting purchase isolation',()=>{
+  const copyId=id(90);
+  const saved=(draftId=id(40),revision=4):PrivatePostingDraft=>({
+    id:draftId,pharmacy_id:1,revision,payload:{description:'Prior draft'} as PrivatePostingDraft['payload'],
+    created_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z',
+  });
+  const foreignPending={kind:'create' as const,quote,body:{pharmacy_id:1,draft_id:id(1),draft_revision:1,
+    posting_payload:payload,quote_token:quote.quote_token,request_key:id(8),platform:'web' as const,surface:'owner' as const}};
+  const foreignWrite={id:id(40),pharmacy_id:1,expected_revision:4,payload:saved().payload};
+
+  it.each([{pending:foreignPending},{purchaseId:id(2)},{draftWrite:foreignWrite}])(
+    'reports existing %j without resolving, writing or showing its purchase to a copy',
+    async retained=>{
+      const h=harness(copyId);
+      const original=await h.store.update(()=>true,r=>({...r,...retained}));
+      h.storage.setItem.mockClear();
+      await h.controller.activate();
+      expect(h.controller.getState()).toMatchObject({hasRecovery:true,purchase:null,purchases:[],pendingReview:null});
+      await h.controller.retryPending();
+      await h.controller.resolvePending();
+      await h.controller.select(id(2));
+      await h.controller.discover();
+      await h.review();
+      expect(h.controller.getState().error).toBeTruthy();
+      expect(h.storage.setItem).not.toHaveBeenCalled();
+      expect(await h.store.load()).toEqual(original);
+      for(const call of [h.api.request,h.api.get,h.api.list,h.api.create,h.api.resolve,h.api.resume,h.drafts.save,h.drafts.get,h.open])
+        expect(call).not.toHaveBeenCalled();
+    },
+  );
+  it('ignores foreign standalone and supplied drafts, saving at copy identity and revision zero',async()=>{
+    const h=harness(copyId),older=saved();
+    await h.store.update(()=>true,r=>({...r,savedDraft:older}));
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId});
+    await h.controller.activate();await h.review(saved(id(41)));
+    expect(h.drafts.save).toHaveBeenCalledOnce();
+    expect(h.drafts.save).toHaveBeenCalledWith(expect.objectContaining({id:copyId,expected_revision:0}));
+    expect(h.drafts.get).toHaveBeenCalledWith(copyId);
+    expect((await h.store.load()).savedDraft?.id).toBe(copyId);
+    expect(h.api.quote).toHaveBeenCalledWith({pharmacy_id:1,draft_id:copyId,draft_revision:1,posting_payload:payload});
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId,draft_revision:2});
+    await h.review();
+    expect(h.drafts.save).toHaveBeenLastCalledWith(expect.objectContaining({id:copyId,expected_revision:1}));
+  });
+  it('verifies the exact own manual save before quoting a newly edited copy',async()=>{
+    const h=harness(copyId),manual=saved(copyId,1);
+    const updated={...payload,description:'Edited after private save'},currentSignature=postingPurchaseDraftSignature(updated);
+    await h.store.update(()=>true,r=>({...r,savedDraft:saved()}));
+    h.drafts.get.mockResolvedValueOnce(manual);
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId,draft_revision:2,posting_payload:updated});
+    h.api.create.mockResolvedValueOnce(receipt({draft_id:copyId,draft_revision:2,posting_payload:updated}));
+    h.setSignature(currentSignature);
+    await h.controller.activate();
+    await h.controller.review({...draft(),description:updated.description},updated,currentSignature,manual);
+    expect(h.drafts.get).toHaveBeenNthCalledWith(1,copyId);
+    expect(h.drafts.save).toHaveBeenCalledWith(expect.objectContaining({id:copyId,expected_revision:1,
+      payload:expect.objectContaining({description:updated.description})}));
+    expect(h.api.quote).toHaveBeenCalledWith({pharmacy_id:1,draft_id:copyId,draft_revision:2,posting_payload:updated});
+    expect(h.api.create).not.toHaveBeenCalled();
+    await h.controller.confirm(currentSignature,quote.quote_token);
+    expect(h.controller.getState().purchase?.draft_id).toBe(copyId);
+    expect(h.open).not.toHaveBeenCalled();
+  });
+  it('refuses a same-ID supplied manual row that disagrees with the authenticated response',async()=>{
+    const h=harness(copyId),supplied=saved(copyId,1);
+    h.drafts.get.mockResolvedValueOnce({...supplied,payload:{...supplied.payload,description:'Other current content'}});
+    await h.controller.activate();await h.review(supplied);
+    expect(h.drafts.save).not.toHaveBeenCalled();
+    expect(h.api.quote).not.toHaveBeenCalled();
+    expect((await h.store.load()).draftWrite).toBeNull();
+  });
+  it('retries the exact write after a lost response on a verified manual revision',async()=>{
+    const h=harness(copyId),manual=saved(copyId,1),remoteSave=h.drafts.save.getMockImplementation()!;
+    h.drafts.get.mockResolvedValueOnce(manual);
+    h.drafts.save.mockImplementationOnce(async body=>{await remoteSave(body);throw new Error('lost draft response');});
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId,draft_revision:2});
+    await h.controller.activate();await h.review(manual);
+    const retained=(await h.store.load()).draftWrite;
+    expect(retained).toMatchObject({id:copyId,expected_revision:1});
+    await h.review(manual);
+    expect(h.drafts.get).toHaveBeenCalledTimes(2); // initial proof and final check, not stale revision GET before retry
+    expect(h.drafts.save).toHaveBeenLastCalledWith(retained);
+    expect(h.api.quote).toHaveBeenCalledOnce();
+  });
+  it.each([{pending:foreignPending},{purchaseId:id(2)},{draftWrite:foreignWrite},{savedDraft:saved(id(40),5)}])(
+    'refuses retention changes %j appearing after read but before the private draft write',
+    async change=>{
+      const h=harness(copyId);
+      await h.store.update(()=>true,r=>({...r,savedDraft:saved()}));
+      await h.controller.activate();
+      h.api.eligibility.mockImplementationOnce(async()=>{
+        await h.store.update(()=>true,r=>({...r,...change}));
+        return {pharmacy_id:1,enabled:true,purchase_required:true,reason:'external_advertising' as const};
+      });
+      await h.review();
+      expect(h.controller.getState().error).toBeTruthy();
+      expect(h.drafts.save).not.toHaveBeenCalled();
+      expect(h.api.quote).not.toHaveBeenCalled();
+      expect(await h.store.load()).toMatchObject(change);
+    },
+  );
+  it('retries only the exact copy-owned draft request after a lost save',async()=>{
+    const h=harness(copyId);
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId});
+    h.drafts.save.mockRejectedValueOnce(new Error('lost draft response'));
+    await h.controller.activate();await h.review();
+    const retained=(await h.store.load()).draftWrite;
+    expect(retained).toMatchObject({id:copyId,expected_revision:0});
+    await h.controller.review({...draft(),description:'Different draft form'},payload,signature);
+    expect(h.drafts.save).toHaveBeenCalledTimes(1);
+    expect((await h.store.load()).draftWrite).toEqual(retained);
+    await h.review();
+    expect(h.drafts.save).toHaveBeenLastCalledWith(retained);
+    expect((await h.store.load()).draftWrite).toBeNull();
+    expect(h.api.quote).toHaveBeenCalledOnce();
+  });
+  it('keeps a competing record received during draft save without resolving it or quoting',async()=>{
+    const h=harness(copyId),remoteSave=h.drafts.save.getMockImplementation()!;
+    h.drafts.save.mockImplementationOnce(async body=>{
+      const result=await remoteSave(body);
+      await h.store.update(()=>true,r=>({...r,pending:foreignPending}));
+      return result;
+    });
+    await h.controller.activate();await h.review();
+    expect(h.api.quote).not.toHaveBeenCalled();
+    expect((await h.store.load()).pending).toEqual(foreignPending);
+    expect((await h.store.load()).draftWrite?.id).toBe(copyId);
+    expect((await h.store.load()).savedDraft).toBeNull();
+  });
+  it('does not confirm a previously reviewed quote after another draft replaces the retained revision',async()=>{
+    const h=harness(copyId);
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId});
+    await h.controller.activate();await h.review();
+    const foreign=await h.store.update(()=>true,r=>({...r,savedDraft:saved()}));
+    await h.confirm();
+    expect(await h.store.load()).toEqual(foreign);
+    expect(h.api.create).not.toHaveBeenCalled();
+    expect(h.open).not.toHaveBeenCalled();
+  });
+  it('retains an indeterminate copy-only 409 without adopting the latest competing revision',async()=>{
+    const h=harness(copyId);
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId});
+    await h.controller.activate();await h.review();
+    const first=(await h.store.load()).savedDraft;
+    h.drafts.save.mockRejectedValueOnce({status:409});
+    h.drafts.get.mockResolvedValue({...saved(copyId,2),payload:{...saved().payload,description:'Other tab update'}});
+    await h.review();
+    const conflict=await h.store.load();
+    expect(conflict.savedDraft).toEqual(first);
+    expect(conflict.draftWrite).toMatchObject({id:copyId,expected_revision:1});
+    await h.controller.refresh();
+    expect(h.controller.getState()).toMatchObject({hasRecovery:true,pendingReview:null});
+    await h.review();
+    expect(h.drafts.get).toHaveBeenCalledTimes(1);
+    expect(h.drafts.save).toHaveBeenCalledTimes(2);
+    expect(h.api.quote).toHaveBeenCalledTimes(1);
+    expect(await h.store.load()).toEqual(conflict);
+  });
+  it('clears only a definitively rejected own draftWrite while keeping the current copy blocked',async()=>{
+    const h=harness(copyId);
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId});
+    await h.controller.activate();await h.review();
+    const prior=await h.store.load();
+    h.drafts.save.mockRejectedValueOnce({status:409,payload:{code:'DRAFT_CHANGED'}});
+    await h.review();
+    expect(await h.store.load()).toEqual(prior);
+    await h.controller.refresh();await h.review();
+    expect(h.controller.getState()).toMatchObject({hasRecovery:true,quote:null,pendingReview:null});
+    expect(h.drafts.save).toHaveBeenCalledTimes(2);
+    expect(h.drafts.get).toHaveBeenCalledTimes(1);
+    expect(h.api.quote).toHaveBeenCalledTimes(1);
+  });
+  it('preserves newer recovery data arriving before definitive rejection cleanup',async()=>{
+    const h=harness(copyId);
+    const changed={savedDraft:saved(),draftWrite:foreignWrite,pending:foreignPending};
+    await h.controller.activate();
+    h.drafts.save.mockImplementationOnce(async()=>{
+      await h.store.update(()=>true,r=>({...r,...changed}));
+      throw {status:409,payload:{code:'DRAFT_CHANGED'}};
+    });
+    await h.review();
+    expect(await h.store.load()).toMatchObject(changed);
+    expect(h.drafts.get).not.toHaveBeenCalled();
+    expect(h.api.quote).not.toHaveBeenCalled();
+  });
+  it('still supports explicit own purchase recovery after a lost response, without auto-resolving on refresh',async()=>{
+    const h=harness(copyId);
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId});
+    h.api.create.mockRejectedValueOnce(new Error('lost purchase receipt'));
+    await h.controller.activate();await h.review();await h.confirm();
+    h.storage.setItem.mockClear();
+    await h.controller.refresh();
+    expect(h.storage.setItem).not.toHaveBeenCalled();
+    expect(h.api.request).not.toHaveBeenCalled();
+    expect(h.controller.getState()).toMatchObject({hasPendingRequest:true,pendingReview:{postingPayload:payload},purchase:null});
+    h.api.create.mockResolvedValueOnce(receipt({draft_id:copyId}));
+    h.api.get.mockResolvedValue(receipt({draft_id:copyId}));
+    await h.controller.retryPending();
+    expect(h.controller.getState().purchase?.draft_id).toBe(copyId);
+    expect((await h.store.load()).pending).toBeNull();
+    expect(h.open).not.toHaveBeenCalled();
+    h.storage.setItem.mockClear();
+    await h.controller.refresh();
+    expect(h.storage.setItem).not.toHaveBeenCalled();
+    expect(h.controller.getState().purchase?.id).toBe(id(2));
+  });
+  it('withholds cached copy pending terms and explicit mutations after authority is lost',async()=>{
+    const h=harness(copyId);
+    h.api.quote.mockResolvedValue({...quote,draft_id:copyId});
+    h.api.create.mockRejectedValueOnce(new Error('lost receipt'));
+    await h.controller.activate();await h.review();await h.confirm();
+    const before=await h.store.load();
+    h.drafts.get.mockRejectedValue({status:403});
+    h.storage.setItem.mockClear();
+    await h.controller.refresh();await h.controller.retryPending();await h.controller.resolvePending();
+    expect(h.api.create).toHaveBeenCalledOnce();
+    expect(h.api.request).not.toHaveBeenCalled();
+    expect(h.api.resolve).not.toHaveBeenCalled();
+    expect(h.storage.setItem).not.toHaveBeenCalled();
+    expect(await h.store.load()).toEqual(before);
+    expect(h.controller.getState()).toMatchObject({hasRecovery:true,hasPendingRequest:false,pendingReview:null});
+  });
+});
 
 describe('posting purchase wire contract',()=>{
   it.each([{}, {enabled:null}, {enabled:1}, {enabled:'false'}])('rejects ambiguous capability %j',async value=>{

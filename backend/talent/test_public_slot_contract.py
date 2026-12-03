@@ -71,7 +71,7 @@ class AvailabilityBoundaryContractTests(TestCase):
             self.assertEqual(client.put(url, payload, format="json").status_code, 400)
             response = client.patch(url, {"recurring_end_date": str(self.day)}, format="json")
             self.assertEqual(response.status_code, 200, response.data)
-            self.assertEqual(client.post(PRIVATE_URL, {**payload, "recurring_end_date": str(self.day)},
+            self.assertEqual(client.post(PRIVATE_URL, {**payload, "recurring_end_date": str(self.day + timedelta(days=7))},
                                          format="json").status_code, 201)
 
     def test_weekday_types_on_create_put_and_unchanged_patch_for_both_roles(self):

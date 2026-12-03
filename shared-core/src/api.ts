@@ -156,6 +156,15 @@ export {
   fetchMyHistoryShifts,
   fetchWorkerShiftDetailService,
   fetchPosterShiftDetailService,
+  fetchPostingCopySeed,
+  getBookingReminderOccurrence,
+  type BookingReminderOccurrence,
+  type PostingCopySeed,
+  shiftPostingPatterns,
+  type PostingPatternSummary,
+  type PostingPatternDetails,
+  type PostingPatternInput,
+  type PostingPatternSettings,
   fetchShiftInterests,
   fetchShiftRejections,
   fetchSavedShifts,
@@ -342,6 +351,7 @@ export {
   createFriendPillReferralService,
   createShiftPillReferralService,
   claimPillReferralService,
+  getPillsCancellationReview,
   payShiftWithPills,
 } from './domains/rewards/api';
 export * from './domains/auth/browserOperations';

@@ -264,12 +264,12 @@ class RosterServicesTests(unittest.TestCase):
 
         # Cannot acknowledge while DRAFT
         with self.assertRaises(ValidationError):
-            acknowledge_roster_period(period, self.pharmacist)
+            acknowledge_roster_period(period, self.pharmacist, viewed_publication=None)
 
         period, _ = publish_roster_period(period, self.owner_user)
 
         # Worker acknowledges
-        ack = acknowledge_roster_period(period, self.pharmacist, notes="All good, ready!")
+        ack = acknowledge_roster_period(period, self.pharmacist, notes="All good, ready!", viewed_publication=period.published_at.isoformat())
         self.assertEqual(ack.roster_period, period)
         self.assertEqual(ack.user, self.pharmacist)
         self.assertEqual(ack.notes, "All good, ready!")

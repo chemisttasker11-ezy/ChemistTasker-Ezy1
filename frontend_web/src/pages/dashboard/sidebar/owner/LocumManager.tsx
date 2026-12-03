@@ -177,6 +177,7 @@ export default function LocumManager({
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkExpiry, setLinkExpiry] = useState("14");
   const [linkValue, setLinkValue] = useState("");
+  const [linkExpiryError, setLinkExpiryError] = useState('');
   const [linkSubmitting, setLinkSubmitting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<Locum | null>(null);
   const showSkeleton = loading && memberships.length === 0;
@@ -416,14 +417,21 @@ export default function LocumManager({
 
   const openLinkDialog = () => {
     setLinkExpiry("14");
+    setLinkExpiryError('');
     setLinkValue("");
     setLinkOpen(true);
   };
 
   const handleGenerateLink = async () => {
+    const rawDays = linkExpiry.trim();
+    const expires = Number(rawDays);
+    if (!/^\d+$/.test(rawDays) || !Number.isSafeInteger(expires) || expires < 1) {
+        setLinkExpiryError('Enter a whole number of at least 1 day.');
+        return;
+    }
+    setLinkExpiryError('');
     setLinkSubmitting(true);
     try {
-      const expires = Number(linkExpiry) || 14;
       const res = await createMembershipInviteLinkService({
         pharmacy: pharmacyId,
         category: "LOCUM_CASUAL",
@@ -638,7 +646,8 @@ export default function LocumManager({
         title="Invite link for favourite locums"
         audience={`Share it with locums and Shift Heroes you'd like on ${pharmacyName || "this pharmacy"}'s favourites. You review every application first.`}
         expiry={linkExpiry}
-        onExpiry={setLinkExpiry}
+        expiryError={linkExpiryError}
+        onExpiry={value => { setLinkExpiry(value); setLinkExpiryError(''); }}
         link={linkValue}
         generating={linkSubmitting}
         onGenerate={handleGenerateLink}

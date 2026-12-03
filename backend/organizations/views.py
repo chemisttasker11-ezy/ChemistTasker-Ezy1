@@ -494,9 +494,7 @@ class ChainViewSet(viewsets.ModelViewSet):
         if not pharm:
             raise NotFound("That pharmacy does not exist.")
 
-        self.get_serializer(chain).validate_pharmacy_ids([pharm])
-
-        chain.pharmacies.add(pharm)
+        self.get_serializer(chain).attach_pharmacy(pharm)
         return Response({'status': 'Pharmacy added', 'pharmacy': pharm.name})
 
     @action(detail=True, methods=['post'])
@@ -506,7 +504,7 @@ class ChainViewSet(viewsets.ModelViewSet):
         pharm = chain.pharmacies.filter(id=pid).first()
         if not pharm:
             raise NotFound("That pharmacy is not part of this chain.")
-        chain.pharmacies.remove(pharm)
+        self.get_serializer(chain).detach_pharmacy(pharm)
         return Response({'status': 'Pharmacy removed', 'pharmacy': pharm.name})
 
     @action(detail=True, methods=['post'])

@@ -14,7 +14,7 @@ from rest_framework.exceptions import ValidationError
 
 from organizations.chains import active_owner_chains_for_pharmacy
 from shifts.access import ShiftActionRefused
-from shifts.limits import enforce_public_shift_daily_limit
+from shifts.limits import enforce_public_shift_daily_limit, first_publication_values
 from shifts.models import Shift, ShiftOffer
 
 COMMUNITY_LEVELS = ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN']
@@ -79,7 +79,9 @@ def resolve_current_index(shift, allowed_tiers):
         return idx
 
 
-def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True, timestamp=None):
+@transaction.atomic
+def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True, timestamp=None,
+                     notify_public_matches=True):
     target_visibility = allowed_tiers[target_index]
     from organizations.publication_scope import current_publication_pharmacy
     from organizations.regional_escalation import require_current_region
@@ -89,12 +91,21 @@ def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True, 
     target_index = allowed_tiers.index(target_visibility)
     require_current_region(shift, target_visibility)
     from organizations.proprietor_publication import is_advertised_shift, require_public_pharmacist_verification
-    if is_advertised_shift(shift):
+    advertised = is_advertised_shift(shift)
+    if advertised:
         require_public_pharmacist_verification(shift.pharmacy, shift.role_needed, target_visibility)
     from billing.posting_purchase_operations import require_posting_operation
     require_posting_operation(shift, 'audience', changes={'visibility': target_visibility},
                              locked=transaction.get_connection().in_atomic_block)
     update_fields = ['visibility', 'escalation_level']
+    became_public = shift.visibility != PUBLIC_LEVEL and target_visibility == PUBLIC_LEVEL
+    if became_public and advertised:
+        if shift.public_published_at is None:
+            for field, value in first_publication_values(shift.pharmacy).items():
+                setattr(shift, field, value)
+                update_fields.append(field)
+        else:
+            enforce_public_shift_daily_limit(shift.pharmacy)
     shift.visibility = target_visibility
     shift.escalation_level = target_index
 
@@ -109,6 +120,9 @@ def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True, 
 
     # Remove duplicates while preserving order
     shift.save(update_fields=list(dict.fromkeys(update_fields)))
+    if notify_public_matches and became_public and _has_open_posted_work(shift, timestamp or timezone.now()):
+        from shifts.announcements import record_public_availability_matches
+        record_public_availability_matches(shift.pk)
     return target_visibility
 
 
@@ -195,7 +209,7 @@ def auto_escalate_due_shifts(now, tiers_for=allowed_tiers):
                     continue  # Keep this audience unchanged; do not break unrelated posts/read paths.
 
 
-def escalate_shift(shift, *, allowed_tiers, target_visibility=None, actor=None):
+def escalate_shift(shift, *, allowed_tiers, target_visibility=None, actor=None, notify_public_matches=True):
     """Manager escalation uses the same confirmed-occurrence and privacy guard."""
     with transaction.atomic():
         shift = Shift.objects.select_for_update(of=('self',)).get(
@@ -233,7 +247,7 @@ def escalate_shift(shift, *, allowed_tiers, target_visibility=None, actor=None):
                 raise ShiftActionRefused('A moderated shift cannot be escalated to the public board.')
             enforce_public_shift_daily_limit(shift.pharmacy)
 
-        return apply_escalation(shift, allowed_tiers, target_index)
+        return apply_escalation(shift, allowed_tiers, target_index, notify_public_matches=notify_public_matches)
 
 
 def issue_share_token(shift):

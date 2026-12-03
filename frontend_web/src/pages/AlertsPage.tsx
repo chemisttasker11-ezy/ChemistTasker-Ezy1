@@ -29,8 +29,6 @@ function AlertsContent() {
   const [rows, setRows] = React.useState<Row[]>([]);
   const [page, setPage] = React.useState(1);
   const [more, setMore] = React.useState(false);
-  const [savingPreferences, setSavingPreferences] = React.useState(false);
-  const [preferences, setPreferences] = React.useState<Preferences | null>(null);
   const [error, setError] = React.useState('');
   const generation = React.useRef(0);
   const opening = React.useRef<number | null>(null);
@@ -53,7 +51,6 @@ function AlertsContent() {
   React.useEffect(() => {
     active.current = true;
     void load();
-    void getAlertPreferences().then(value => { if (active.current) setPreferences(value); }).catch(() => { if (active.current) setError('Alert preferences could not be loaded.'); });
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
     window.addEventListener('chemisttasker-alert-changed', refresh);
     document.addEventListener('visibilitychange', refresh);
@@ -63,13 +60,6 @@ function AlertsContent() {
   const read = async (ids?: number[]) => {
     try { await markAlertsRead(ids); if (!active.current) return; await load(); if (active.current) window.dispatchEvent(new Event('chemisttasker-alert-changed')); }
     catch { if (active.current) setError('Read status could not be saved. Try again.'); }
-  };
-  const change = async (category: string, key: 'app_enabled' | 'email_enabled', checked: boolean) => {
-    if (savingPreferences) return;
-    setSavingPreferences(true);
-    try { const result = await updateAlertPreferences(category, { [key]: checked }); if (active.current) setPreferences(result); }
-    catch { if (active.current) setError('Alert preferences could not be saved. Try again.'); }
-    finally { if (active.current) setSavingPreferences(false); }
   };
   const openAlert = async (row: Row) => {
     const marketplace = verifiedAccountAlertPath(row.action_url, row.payload);
@@ -101,7 +91,7 @@ function AlertsContent() {
       <Typography variant="h4" component="h1">{settingsView ? "Alert settings" : "Alerts"}</Typography>
       <Button onClick={() => settingsView ? navigate("/dashboard/alerts") : navigate("/dashboard/alerts/settings")}>{settingsView ? "Back to alerts" : "Settings"}</Button>
     </Stack>
-    {error && <Alert severity="error" sx={{ my: 2 }}>{error} <Button onClick={() => { if (settingsView) void getAlertPreferences().then(value => { if (active.current) { setPreferences(value); setError(""); } }).catch(() => { if (active.current) setError("Alert preferences could not be loaded."); }); else void load(); }}>Retry</Button></Alert>}
+    {!settingsView && error && <Alert severity="error" sx={{ my: 2 }}>{error} <Button onClick={() => void load()}>Retry</Button></Alert>}
     {!settingsView && loading && !rows.length && <Typography sx={{ my: 3 }}>Loading alerts…</Typography>}
     {!settingsView && !loading && !rows.length && !error && <Typography sx={{ my: 3 }}>No alerts yet.</Typography>}
     {!settingsView && <Button onClick={() => void read()}>Mark all read</Button>}
@@ -111,17 +101,59 @@ function AlertsContent() {
       {(verifiedAccountAlertPath(row.action_url, row.payload) !== undefined ? verifiedAccountAlertPath(row.action_url, row.payload) : safeAlertPath(row.action_url)) && <Button disabled={openingId != null} onClick={() => void openAlert(row)}>{openingId === row.id ? 'Checking…' : 'Open'}</Button>}
     </ListItem>)}</List>}
     {!settingsView && more && <Button onClick={() => void load(page + 1)}>Load older alerts</Button>}
-    {settingsView && <><Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
-    <Typography variant="body2">Confirmations, money, and security alerts are mandatory.</Typography>
-    {preferences && Object.entries(preferences.categories).map(([category, value]) => <Box key={category} sx={{ mt: 2 }}>
-      <Typography sx={{ textTransform: 'capitalize' }}>{category === 'hub_tags' ? 'Hub tag emails' : category}</Typography>
-      {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={savingPreferences} checked={value.app_enabled} onChange={e => void change(category, 'app_enabled', e.target.checked)} />} />}
-      <FormControlLabel label="Email" control={<Checkbox disabled={savingPreferences} checked={value.email_enabled} onChange={e => void change(category, 'email_enabled', e.target.checked)} />} />
-    </Box>)}</>}
+    {settingsView && user?.id != null && <AlertPreferencesSection />}
   </Box>;
 }
 
+function AlertPreferencesSection() {
+  const session = getSessionGeneration();
+  const active = React.useRef(false);
+  const request = React.useRef(0);
+  const pending = React.useRef(false);
+  const needsReload = React.useRef(true);
+  const [busy, setBusy] = React.useState(true);
+  const [preferences, setPreferences] = React.useState<Preferences | null>(null);
+  const [error, setError] = React.useState('');
 
+  const run = React.useCallback(async (operation: () => Promise<Preferences>, failure: string) => {
+    if (!active.current || session !== getSessionGeneration() || pending.current) return;
+    const attempt = ++request.current;
+    const current = () => active.current && session === getSessionGeneration() && attempt === request.current;
+    pending.current = true; setBusy(true);
+    try {
+      const result = await operation();
+      if (!current()) return;
+      needsReload.current = false; setPreferences(result); setError('');
+    } catch {
+      if (current()) { needsReload.current = true; setError(failure); }
+    } finally {
+      if (current()) { pending.current = false; setBusy(false); }
+    }
+  }, [session]);
+  const reload = React.useCallback(() => run(getAlertPreferences, 'Couldn’t load your alert settings. Try again.'), [run]);
+  React.useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; request.current++; pending.current = false; };
+  }, [session]);
+  React.useEffect(() => { void reload(); }, [reload]);
+
+  const change = (category: string, key: 'app_enabled' | 'email_enabled', checked: boolean) => {
+    if (!needsReload.current) void run(() => updateAlertPreferences(category, { [key]: checked }),
+      'Couldn’t confirm your change. Reload your settings before trying again.');
+  };
+  const disabled = busy || Boolean(error);
+  return <>
+    <Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
+    <Typography variant="body2">Confirmations, money, and security alerts are mandatory.</Typography>
+    {error && <Alert severity="error" sx={{ my: 2 }}>{error} <Button disabled={busy} onClick={() => void reload()}>Retry</Button></Alert>}
+    {busy && !preferences && !error && <Typography role="status" sx={{ my: 3 }}>Loading alert settings…</Typography>}
+    {preferences && Object.entries(preferences.categories).map(([category, value]) => <Box key={category} sx={{ mt: 2 }}>
+      <Typography sx={{ textTransform: 'capitalize' }}>{category === 'hub_tags' ? 'Hub tag emails' : category}</Typography>
+      {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={disabled} checked={value.app_enabled} onChange={e => change(category, 'app_enabled', e.target.checked)} />} />}
+      <FormControlLabel label="Email" control={<Checkbox disabled={disabled} checked={value.email_enabled} onChange={e => change(category, 'email_enabled', e.target.checked)} />} />
+    </Box>)}
+  </>;
+}
 
 function safeAlertPath(value: string | null): string | null {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;

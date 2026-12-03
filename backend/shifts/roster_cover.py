@@ -15,13 +15,19 @@ from shifts.models import Shift
 from shifts.posting import normalize_money_value, validate_posted_rates, validate_posting_window
 
 
-def prepare_roster_cover(shift, slot, *, visibility, fixed_rate=None):
+def prepare_roster_cover(shift, slot, *, visibility, fixed_rate=None, escalation_region=None):
     """Reuse the same Shift/Slot; never manufacture a booked assignment."""
     tiers = allowed_tiers(shift.pharmacy)
     if visibility == 'FULL_PART_TIME':
         raise ValidationError('Use the internal roster replacement path for your own team.')
     try:
         validate_visibility(shift.pharmacy, visibility, tiers)
+        region_values = {'visibility': visibility}
+        if visibility == 'REGION':
+            from organizations.regional_escalation import validate_region_selection
+            if escalation_region is not None:
+                region_values['escalation_region'] = escalation_region
+            validate_region_selection(shift.pharmacy, region_values, instance=shift)
         rate = normalize_money_value(fixed_rate, field_name='fixed_rate', slot_index=1)
         pharmacist = shift.role_needed == 'PHARMACIST'
         employment_type = 'LOCUM' if pharmacist else 'CASUAL'
@@ -39,6 +45,8 @@ def prepare_roster_cover(shift, slot, *, visibility, fixed_rate=None):
     if shift.offers.exists():
         raise ValidationError('This shift has offer history. Review it through the existing booking workflow.')
 
+    if visibility == 'REGION':
+        shift.escalation_region = region_values['escalation_region']
     shift.is_roster_container = False
     shift.dedicated_user = None
     shift.employment_type = employment_type

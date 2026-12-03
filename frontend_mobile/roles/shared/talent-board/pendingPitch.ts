@@ -35,8 +35,8 @@ export async function submitPendingPitch(store: ReturnType<typeof mobilePendingP
   }
 }
 
-export const mobilePendingIntentStore = (environment: string, userId: string | number, operation: string) => {
-  const store = createPendingIntentStore({ storage: AsyncStorage, lock, environment, userId, operation, newKey: idempotencyKey });
+export const mobilePendingIntentStore = (environment: string, userId: string | number, operation: string, newKey = idempotencyKey) => {
+  const store = createPendingIntentStore({ storage: AsyncStorage, lock, environment, userId, operation, newKey });
   return {
     ...store,
     saveRecovery: (key: string, resultId: number, pendingEdit: Record<string, unknown> | null) => lock(store.scope, async () => {
@@ -50,6 +50,14 @@ export const mobilePendingIntentStore = (environment: string, userId: string | n
       const intent = await store.load();
       if (!intent || intent.key !== key || intent.resultId) throw new Error('The pending intent changed.');
       await AsyncStorage.setItem(store.scope, JSON.stringify({ ...intent, rejected: true }));
+    }),
+    clearRejected: (key: string, stillCurrent: () => boolean) => lock(store.scope, async () => {
+      if (!stillCurrent()) return false;
+      const intent = await store.load() as Awaited<ReturnType<typeof store.load>> & { rejected?: boolean };
+      if (!intent || intent.key !== key || intent.rejected !== true || intent.resultId !== undefined
+          || !stillCurrent()) return false;
+      await AsyncStorage.removeItem(store.scope);
+      return true;
     }),
     clear: async (key: string) => {
       const intent = await store.load() as (Awaited<ReturnType<typeof store.load>> & { rejected?: boolean });

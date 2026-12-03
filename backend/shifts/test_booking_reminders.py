@@ -1,15 +1,18 @@
 from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 from django.test import TestCase
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
-from notifications.alerts import deliver_alert_email
+from notifications.alerts import deliver_alert_email, emit_alert
 from notifications.models import AlertEvent, AlertPreference
 from notifications.services import deliver_created_notification
 from shifts.booking_amendments import decide_amendment, propose_amendment
 from shifts.booking_cancellation import cancellation_preview, request_cancellation
+from shifts.emails import worker_offer_url
 from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_STAFF_EMPLOYMENT, KIND_SHIFT_EMPLOYMENT
+from shifts.events import local_path
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.reminders import emit_due_booking_reminders
 
@@ -42,6 +45,96 @@ class BookingReminderTests(TestCase):
     def run_at(self, instant):
         with patch("shifts.reminders.timezone.now", return_value=instant):
             emit_due_booking_reminders()
+
+    def test_repeated_offer_dates_have_distinct_recipient_scoped_destinations(self):
+        first = self.booking()
+        second = ShiftSlotAssignment.objects.create(
+            shift=first.shift, slot=first.slot, slot_date=first.slot_date + timedelta(days=1),
+            user=self.worker, source_offer=first.source_offer, engagement_kind=first.engagement_kind,
+            engagement_terms_snapshot=first.engagement_terms_snapshot,
+        )
+        ShiftSlotAssignment.objects.filter(pk=second.pk).update(assigned_at=first.assigned_at)
+        self.run_at(self.start - timedelta(hours=24))
+        self.run_at(self.start)
+        first_event = AlertEvent.objects.get(event_key=f"reminder:{first.pk}:initial:24h")
+        second_event = AlertEvent.objects.get(event_key=f"reminder:{second.pk}:initial:24h")
+        self.assertNotEqual(first_event.action_url, second_event.action_url)
+        worker = client_for(self.worker)
+        for booking, event, start in (
+            (first, first_event, self.start), (second, second_event, self.start + timedelta(days=1)),
+        ):
+            with self.subTest(assignment=booking.pk):
+                params = parse_qs(urlsplit(event.action_url).query)
+                self.assertEqual(params["offer_id"], [str(first.source_offer_id)])
+                self.assertEqual(params["reminder_assignment_id"], [str(booking.pk)])
+                self.assertEqual(params["reminder_version"], ["initial"])
+                url = f"/api/v1/booking-reminders/{booking.pk}/?version=initial"
+                result = worker.get(url)
+                self.assertEqual(result.status_code, 200, result.data)
+                self.assertEqual(result.data, {
+                    "assignment_id": booking.pk, "pharmacy_name": self.pharmacy.name,
+                    "start_at": start.isoformat(), "timezone": "Australia/Sydney",
+                })
+                self.assertIn("no-store", result["Cache-Control"])
+                self.assertEqual(client_for(self.owner).get(url).status_code, 404)
+                inbox = worker.get(f"/api/v1/alerts/{event.notification_id}/")
+                self.assertEqual(inbox.data["action_url"], event.action_url)
+
+        with patch("shifts.reminders.timezone.now", return_value=self.start), \
+                patch("notifications.alerts.send_mail", return_value=1) as email, \
+                patch("notifications.services._send_expo_push") as push:
+            deliver_alert_email(second_event.pk)
+            deliver_created_notification(second_event.notification)
+        self.assertIn(second_event.action_url, email.call_args.args[1])
+        self.assertEqual(push.call_args.kwargs["data"]["action_url"], second_event.action_url)
+
+        AlertEvent.objects.filter(pk=first_event.pk).update(action_url=second_event.action_url)
+        self.assertEqual(worker.get(f"/api/v1/alerts/{first_event.notification_id}/").status_code, 404)
+
+    def test_exact_link_rejects_ambiguous_versions_and_inactive_worker(self):
+        booking = self.booking()
+        endpoint = f"/api/v1/booking-reminders/{booking.pk}/"
+        client = client_for(self.worker)
+        for query in ("", "?version=", "?version=initial&version=initial", "?version=old"):
+            with self.subTest(query=query):
+                refused = client.get(endpoint + query)
+                self.assertEqual(refused.status_code, 404)
+                self.assertEqual(refused["Cache-Control"], "private, no-store")
+        self.assertEqual(
+            client.get(f"/api/v1/booking-reminders/{2**63}/?version=initial").status_code, 404,
+        )
+        self.worker.is_active = False
+        self.worker.save(update_fields=["is_active"])
+        self.assertEqual(client.get(endpoint + "?version=initial").status_code, 404)
+
+    def test_legacy_reminder_receipt_stays_readable_and_is_not_replaced_on_retry(self):
+        booking = self.booking()
+        key = f"reminder:{booking.pk}:initial:24h"
+        old_link = local_path(worker_offer_url(self.worker, booking.shift, booking.source_offer))
+        emit_alert(event_key=key, kind="booking_reminder_24h", recipient_ids=[self.worker.pk], action_url=old_link)
+        self.run_at(self.start - timedelta(hours=24))
+        event = AlertEvent.objects.get(event_key=key)
+        self.assertEqual(event.action_url, old_link)
+        inbox = client_for(self.worker).get(f"/api/v1/alerts/{event.notification_id}/")
+        self.assertEqual(inbox.status_code, 200)
+        self.assertEqual(inbox.data["action_url"], old_link)
+
+    def test_unpublished_occurrence_stops_dispatch_and_opening(self):
+        booking = self.booking()
+        due = self.start - timedelta(hours=24)
+        self.run_at(due)
+        event = AlertEvent.objects.get()
+        ShiftSlot.objects.filter(pk=booking.slot_id).update(unpublished_at=due)
+
+        self.run_at(self.start - timedelta(hours=2))
+        self.assertEqual(AlertEvent.objects.count(), 1)
+        with patch("shifts.reminders.timezone.now", return_value=due), \
+                patch("notifications.alerts.send_mail") as email:
+            deliver_alert_email(event.pk)
+        email.assert_not_called()
+        client = client_for(self.worker)
+        self.assertEqual(client.get(f"/api/v1/alerts/{event.notification_id}/").status_code, 404)
+        self.assertEqual(client.get(f"/api/v1/booking-reminders/{booking.pk}/?version=initial").status_code, 404)
 
     def test_dst_windows_once_and_only_for_confirmed_outside_relationship(self):
         outside = self.booking()
@@ -190,6 +283,8 @@ class BookingReminderTests(TestCase):
         dispatch_at = queued_at + timedelta(minutes=1)
         with patch("shifts.reminders.timezone.now", return_value=dispatch_at):
             self.assertEqual(client.get(alert_url).status_code, 200)
+            occurrence_url = f"/api/v1/booking-reminders/{booking.pk}/?version=initial"
+            self.assertEqual(client.get(occurrence_url).status_code, 200)
             preview = cancellation_preview(self.owner, shift_id=booking.shift_id,
                                            assignment_ids=[booking.pk], now=dispatch_at)
             request_cancellation(self.owner, shift_id=booking.shift_id, assignment_ids=[booking.pk],
@@ -204,6 +299,7 @@ class BookingReminderTests(TestCase):
             broadcast.assert_not_called()
             push.assert_not_called()
             self.assertEqual(client.get(alert_url).status_code, 404)
+            self.assertEqual(client.get(occurrence_url).status_code, 404)
         self.assertEqual(AlertEvent.objects.get(pk=reminder.pk).email_status, "skipped")
 
     def test_accepted_new_start_revokes_old_reminder_and_delivers_new_schedule_once(self):
@@ -223,6 +319,12 @@ class BookingReminderTests(TestCase):
 
         self.run_at(queued_at + timedelta(hours=1))
         new = AlertEvent.objects.get(event_key=f"reminder:{booking.pk}:{version}:24h")
+        client = client_for(self.worker)
+        occurrence_url = f"/api/v1/booking-reminders/{booking.pk}/?version="
+        self.assertEqual(client.get(occurrence_url + "initial").status_code, 404)
+        current = client.get(occurrence_url + version)
+        self.assertEqual(current.status_code, 200)
+        self.assertEqual(current.data["start_at"], (self.start + timedelta(hours=1)).isoformat())
         with patch("shifts.reminders.timezone.now", return_value=queued_at + timedelta(hours=1, minutes=1)), \
                 patch("notifications.alerts.send_mail", return_value=1) as send:
             deliver_alert_email(old.pk)

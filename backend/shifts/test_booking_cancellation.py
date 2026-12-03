@@ -65,12 +65,69 @@ class CancellationFixture:
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
 class CancellationTests(CancellationFixture, TestCase):
+    def test_scoped_owner_reports_contractor_at_booked_start_without_clock_in_evidence(self):
+        from attendance.models import AttendanceSession
+
+        start = self.now + timedelta(hours=23)
+        other_shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
+            role_needed='PHARMACIST', employment_type='LOCUM', visibility='PLATFORM')
+        with patch.object(self, 'shift', other_shift):
+            self.book(start)
+        board = f'/api/v1/booking-cancellations/?shift_id={self.shift.pk}&intent=report_no_show'
+        preview = f'/api/v1/shifts/{self.shift.pk}/cancellation-preview/'
+        report = f'/api/v1/shifts/{self.shift.pk}/cancellations/'
+        selection = {'assignment_ids': [self.assignment.pk], 'kind': 'no_show', 'party': 'pharmacy'}
+        client = client_for(self.owner)
+        with patch('django.utils.timezone.now', return_value=start - timedelta(seconds=1)):
+            self.assertEqual(client.get(board).data['bookings'], [])
+            self.assertEqual(client.post(preview, selection, format='json').status_code, 400)
+        with patch('django.utils.timezone.now', return_value=start):
+            self.assertFalse(AttendanceSession.objects.filter(assignment=self.assignment).exists())
+            for ineligible in (self.worker, self.other_owner):
+                self.assertEqual(client_for(ineligible).get(board).data['bookings'], [])
+            rows = client.get(board).data['bookings']
+            self.assertEqual([row['assignment_id'] for row in rows], [self.assignment.pk])
+            self.assertTrue(rows[0]['can_report_no_show'])
+            self.assertFalse(rows[0]['can_cancel'])
+            self.assertFalse(BookingCancellation.objects.exists())
+            reviewed = client.post(preview, selection, format='json')
+            self.assertEqual(reviewed.status_code, 200, reviewed.data)
+            self.assertFalse(BookingCancellation.objects.exists())
+            recorded = client.post(report, {**selection, 'preview_token': reviewed.data['preview_token'],
+                'request_key': str(uuid4()), 'reason': 'Synthetic manager confirmed the reported absence.'}, format='json')
+            self.assertEqual(recorded.status_code, 201, recorded.data)
+            self.assertEqual(recorded.data['state'], 'response_due')
+            case = BookingCancellation.objects.get()
+            self.assertEqual((case.response_due_at, case.support_due_at),
+                (start + timedelta(hours=48), start + timedelta(days=5)))
+            self.assertEqual((case.fee_amount, case.incident_state), (Decimal('0.00'), 'none'))
+            self.assertIsNone(case.cancelled_at)
+            self.assertIsNone(case.invoice_id)
+            self.assertFalse(AttendanceSession.objects.filter(assignment=self.assignment).exists())
+            self.assertIsNone(ShiftSlotAssignment.objects.get(pk=self.assignment.pk).cover_released_at)
+            self.assertEqual(client.get(board).data['bookings'], [])
+            self.assertEqual(len(client.get(board).data['cases']), 1)
+
     def test_all_exact_cutoffs_and_commencement_use_owner_policy(self):
         start = datetime(2027, 1, 3, 9, tzinfo=ZoneInfo('Australia/Brisbane'))
         for hours, expected in [(73, 0), (72, 0), (71.999, 5), (48, 5), (47.999, 10), (24, 10),
                                 (23.999, 15), (0.001, 15), (0, 20), (-1, 20)]:
             with self.subTest(hours=hours):
                 self.assertEqual(fee_percent(start, start - timedelta(hours=hours)), expected)
+
+    def test_reviewable_public_incident_counts_only_inside_72_hours(self):
+        for notice, eligible, worker_fee_band in [
+            (timedelta(hours=72), False, 0),
+            (timedelta(hours=72) - timedelta(seconds=1), True, 5),
+        ]:
+            with self.subTest(notice=notice):
+                assignment = self.book(self.now + notice)
+                preview = cancellation_preview(self.owner, shift_id=self.shift.pk,
+                    assignment_ids=[assignment.pk], now=self.now)
+                self.assertEqual(preview['occurrences'][0]['fee_percent'], worker_fee_band)
+                case = self.cancel(assignment=assignment)
+                self.assertIs(case.snapshot['occurrences'][0]['within_72_hours'], eligible)
+                self.assertEqual(case.incident_state, 'pending' if eligible else 'none')
 
     def test_dst_cutoff_compares_elapsed_instants_and_request_zone_does_not_change_fee(self):
         start = datetime(2027, 10, 4, 9, tzinfo=ZoneInfo('Australia/Sydney'))
@@ -264,6 +321,56 @@ class CancellationTests(CancellationFixture, TestCase):
         self.assignment.refresh_from_db()
         self.assertIsNone(self.assignment.cover_released_at)
 
+    def test_pharmacy_dispute_leaves_workers_one_reply_and_same_request_replay(self):
+        occurred = self.book(self.now - timedelta(hours=1))
+        case = self.cancel(actor=self.owner, assignment=occurred, kind='no_show')
+        url = f'/api/v1/booking-cancellations/{case.pk}/'
+        worker, owner = client_for(self.worker), client_for(self.owner)
+        self.assertTrue(worker.get(url).data['can_respond'])
+        wrong_party = owner.post(url, {'action': 'response', 'message': 'Not the worker',
+            'request_key': str(uuid4())}, format='json')
+        self.assertEqual(wrong_party.status_code, 400)
+        disputed = owner.post(url, {'action': 'dispute', 'message': 'Synthetic disputed facts',
+            'request_key': str(uuid4())}, format='json')
+        self.assertEqual((disputed.status_code, disputed.data['state']), (200, 'disputed'))
+        self.assertTrue(worker.get(url).data['can_respond'])
+        with self.assertRaises(ValidationError):
+            resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold',
+                summary='Still inside the reply window', request_key=uuid4(), now=self.now)
+        reply = {'action': 'response', 'message': 'Synthetic worker reply', 'request_key': str(uuid4())}
+        responded = worker.post(url, reply, format='json')
+        self.assertEqual(responded.status_code, 200, responded.data)
+        self.assertFalse(responded.data['can_respond'])
+        with patch('shifts.booking_cancellation.timezone.now', return_value=case.response_due_at + timedelta(seconds=1)):
+            self.assertEqual(worker.post(url, reply, format='json').status_code, 200)
+            self.assertEqual(worker.post(url, {**reply, 'request_key': str(uuid4())}, format='json').status_code, 400)
+        self.assertEqual(case.actions.filter(kind='response').count(), 1)
+
+    def test_disputed_no_show_does_not_accept_a_first_reply_after_deadline(self):
+        case = self.cancel(actor=self.owner, assignment=self.book(self.now - timedelta(hours=1)), kind='no_show')
+        url = f'/api/v1/booking-cancellations/{case.pk}/'
+        owner, worker = client_for(self.owner), client_for(self.worker)
+        self.assertEqual(owner.post(url, {'action': 'dispute', 'message': 'Synthetic dispute',
+            'request_key': str(uuid4())}, format='json').status_code, 200)
+        with patch('shifts.booking_cancellation.timezone.now', return_value=case.response_due_at + timedelta(seconds=1)):
+            self.assertFalse(worker.get(url).data['can_respond'])
+            self.assertEqual(worker.post(url, {'action': 'response', 'message': 'Too late',
+                'request_key': str(uuid4())}, format='json').status_code, 400)
+        self.assertFalse(case.actions.filter(kind='response').exists())
+
+    def test_appeal_after_early_dismissal_does_not_reopen_original_no_show_reply(self):
+        case = self.cancel(actor=self.owner, assignment=self.book(self.now - timedelta(hours=1)), kind='no_show')
+        resolve_cancellation_case(self.support, case_id=case.pk, outcome='reject_no_show',
+            summary='Synthetic early dismissal', request_key=uuid4(), now=self.now)
+        url = f'/api/v1/booking-cancellations/{case.pk}/'
+        owner, worker = client_for(self.owner), client_for(self.worker)
+        appeal = owner.post(url, {'action': 'appeal', 'message': 'Synthetic appeal',
+            'request_key': str(uuid4())}, format='json')
+        self.assertEqual((appeal.status_code, appeal.data['state']), (200, 'disputed'))
+        self.assertFalse(worker.get(url).data['can_respond'])
+        self.assertEqual(worker.post(url, {'action': 'response', 'message': 'Original reply still closed',
+            'request_key': str(uuid4())}, format='json').status_code, 400)
+
     def test_post_end_no_show_preserves_work_until_support_review(self):
         now = self.now + timedelta(days=2)
         with self.assertRaisesMessage(ValidationError, 'Completed work'):
@@ -391,13 +498,13 @@ class CancellationTests(CancellationFixture, TestCase):
 
     def test_support_deadline_emits_one_current_reviewer_receipt_and_revocation_hides_it(self):
         from notifications.models import AlertEvent
-        from shifts.cancellation_notifications import emit_due_support_reminders, authorize_support_alert
+        from shifts.cancellation_notifications import due_key, emit_due_support_reminders, authorize_support_alert
         case = self.cancel()
         due = self.now + timedelta(days=5)
         with patch('django.utils.timezone.now', return_value=due):
             emit_due_support_reminders(now=due)
             emit_due_support_reminders(now=due)
-            event = AlertEvent.objects.get(kind='booking_cancellation_support_due')
+            event = AlertEvent.objects.get(kind='booking_cancellation_support_due', event_key=due_key(case))
             self.assertEqual(event.user_id, self.support.pk)
             self.assertTrue(authorize_support_alert(event))
             self.assertNotIn(case.reason, event.notification.body)

@@ -18,8 +18,11 @@ function mount(native) {
     return next.promise || next;
   } };
   const serialization = load('../shared-core/src/utils/serialization.ts', { '../transport/application': transport });
-  const mappers = load('../shared-core/src/domains/shifts/mappers.ts', { '../../utils/serialization': serialization });
+  const agreementCodec = load('../shared-core/src/contracts/bookingCancellationAgreement.ts', {});
+  const mappers = load('../shared-core/src/domains/shifts/mappers.ts', { '../../utils/serialization': serialization,
+    '../../contracts/bookingCancellationAgreement': agreementCodec });
   const api = load('../shared-core/src/domains/shifts/api.ts', {
+    '../../contracts/bookingCancellationAgreement': agreementCodec,
     '../../utils/serialization': serialization, '../../transport/application': transport,
     '../../constants/endpoints': { API_ENDPOINTS: {} }, './mappers': mappers,
     ...Object.fromEntries(['offerRequirements', 'postLifecycle', 'bookingNotes'].map(name => [

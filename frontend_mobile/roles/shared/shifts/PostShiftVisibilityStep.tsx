@@ -3,9 +3,9 @@ import { type Dispatch, type SetStateAction } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Button, Chip, Surface, Switch, Text } from 'react-native-paper';
 import { Check } from 'lucide-react-native';
-import { type ShiftEscalationPlan } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, type ShiftEscalationPlan } from '@chemisttasker/shared-core';
 import { colors, radius, space, touch, type } from '@/constants/tokens';
-import { type VisibilityDates, type VisibilityTier } from './PostShiftScreen.helpers';
+import { explicitEscalationInstant, type VisibilityDates, type VisibilityTier } from './PostShiftScreen.helpers';
 import { styles } from './PostShiftScreen.styles';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
@@ -40,6 +40,8 @@ type Props = {
   setEscalationTimePicker: Setter<EscalationPickerState>;
   regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
   proprietorMessage?: string | null;
+  namedPattern?: boolean;
+  pharmacyTimeZone?: string | null;
 };
 
 /** Same plain names as the web step, widest last. */
@@ -57,24 +59,21 @@ const KEY: Record<string, keyof VisibilityDates> = {
 const AUTO_STEPS = [12, 24, 48];
 type Mode = 'auto' | 'custom' | 'off';
 
-const formatWhen = (value: string) => {
-  const date = new Date(value.length <= 10 ? `${value}T00:00:00` : value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: value.length > 10 ? 'numeric' : undefined, minute: value.length > 10 ? '2-digit' : undefined });
-};
-
 export default function PostShiftVisibilityStep({
   isEmbedded, canPostAnonymously, hideName, setHideName, allowedVis, initialAudience, setInitialAudience,
   notifyPharmacyStaff, showNotifyPharmacyStaff, setNotifyPharmacyStaff, notifyFavoriteStaff, showNotifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers,
   setNotifyChainMembers, showNotifyChainMembers, escalationDates, setEscalationDates, setEscalationPicker, setEscalationTimePicker,
   escalationPlan, setEscalationPlan,
-  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage,
+  regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, namedPattern = false, pharmacyTimeZone,
 }: Props) {
   const startIdx = allowedVis.indexOf(initialAudience as VisibilityTier);
   const later = startIdx > -1 ? allowedVis.slice(startIdx + 1) : [];
   const { mode, everyHours: autoHours } = escalationPlan;
-  const scheduled = later.map(tier => escalationDates[KEY[tier]]).filter((date): date is string => Boolean(date));
-  const outOfOrder = scheduled.some((date, index) => index > 0 && new Date(date).getTime() <= new Date(scheduled[index - 1]).getTime());
+  const scheduled = later.flatMap(tier => {
+    const value = escalationDates[KEY[tier]];
+    return value && explicitEscalationInstant(value) ? [Date.parse(value)] : [];
+  });
+  const outOfOrder = scheduled.some((date, index) => index > 0 && date <= scheduled[index - 1]);
 
   const applyAuto = (hours: number) => {
     setEscalationPlan(current => ({ ...current, everyHours: hours }));
@@ -143,6 +142,7 @@ export default function PostShiftVisibilityStep({
         <View style={s.section}>
           <Text style={s.h2}>Still not filled? Open it up later</Text>
           <Text style={s.muted}>The audience widens one group at a time, and only while nobody has shown interest.</Text>
+          {mode === 'custom' && <Text style={s.muted}>Choose dates and times in this pharmacy’s local time.</Text>}
           <SegmentedButtons value={mode} onValueChange={value => { if (value !== mode) chooseMode(value as Mode); }} style={{ marginTop: space.sm, minHeight: touch.min }}
             buttons={[
               {
@@ -179,6 +179,7 @@ export default function PostShiftVisibilityStep({
               {[allowedVis[startIdx], ...later].map((tier, index, all) => {
                 const first = index === 0;
                 const when = first ? '' : escalationDates[KEY[tier]] || '';
+                const display = when && formatPharmacyShiftInstant(when, pharmacyTimeZone);
                 return (
                   <View key={tier} style={s.stage}>
                     <View style={{ alignItems: 'center' }}>
@@ -189,7 +190,7 @@ export default function PostShiftVisibilityStep({
                     </View>
                     <View style={{ flex: 1, paddingBottom: space.md }}>
                       <Text style={s.title}>{AUDIENCE[tier].label}</Text>
-                      <Text style={s.muted}>{first ? 'As soon as you post' : when ? formatWhen(when) : 'Not scheduled'}</Text>
+                      <Text style={s.muted}>{first ? 'As soon as you post' : display || (when ? 'Review this date and time' : 'Not scheduled')}</Text>
                       {!first && mode === 'custom' ? (
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginTop: space.xxs }}>
                           <Button mode="outlined" compact icon="calendar" contentStyle={{ minHeight: touch.min }}
@@ -215,6 +216,11 @@ export default function PostShiftVisibilityStep({
               ) : null}
             </View>
           ) : null}
+        </View>
+      ) : !isEmbedded && namedPattern && mode === 'auto' ? (
+        <View style={s.section}>
+          <Text accessibilityRole="alert">There is no later audience to widen to from this selection.</Text>
+          <Button mode="outlined" onPress={() => chooseMode('off')}>Don't widen</Button>
         </View>
       ) : null}
 

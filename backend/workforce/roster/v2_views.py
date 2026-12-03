@@ -1,4 +1,5 @@
 """Roster V2 API: periods, validation, publication, worker acknowledgement, copy/templates, bulk edits, swap and cover requests, action audits."""
+from workforce.roster.acknowledgements import RosterAcknowledgementStale
 from workforce.roster.permissions import is_authorized_attendance_manager
 from organizations.models import Pharmacy
 from shifts.models import ShiftSlotAssignment, WorkerShiftRequest
@@ -40,6 +41,8 @@ from django.core.exceptions import (
     ValidationError as DjangoValidationError,
 )
 from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework import permissions, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -218,19 +221,25 @@ class RosterShiftUnpublishView(APIView):
 
 
 class RosterShiftRepublishView(APIView):
-    """POST attendance/roster/shift/republish/ {"slot_id": int, "notify": "worker" | "team" | "none"}."""
+    """Republish a shift, with optional review keys for retained approved leave."""
 
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
         from shifts.models import ShiftSlot
         from workforce.roster.publication import republish_roster_shift
+        from workforce.roster.publication_contract import RosterCommandConflict
 
         slot = get_object_or_404(ShiftSlot.objects.select_related("shift__pharmacy"), pk=request.data.get("slot_id"))
         try:
-            slot = republish_roster_shift(slot, request.user, notify=request.data.get("notify", "worker"))
+            slot = republish_roster_shift(slot, request.user, notify=request.data.get("notify", "worker"),
+                acknowledged_warning_keys=request.data.get("acknowledged_warning_keys", ()))
         except DjangoPermissionDenied as e:
             raise PermissionDenied("You are not authorized to change rosters for this pharmacy.")
+        except RosterCommandConflict as e:
+            return Response({**e.payload, "message": "Review the approved leave warning before republishing. "
+                             "If this version cannot show the review, use the web roster."},
+                            status=status.HTTP_409_CONFLICT)
         except DjangoValidationError as e:
             return Response({"error": " ".join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"slot_id": slot.pk, "is_unpublished": False})
@@ -252,6 +261,7 @@ class RosterArchiveView(APIView):
             return Response({"error": str(exc)}, status=400)
 
 
+@method_decorator(never_cache, name="dispatch")
 class WorkerPublishedRosterView(APIView):
     """
     GET /api/v1/attendance/roster/worker/
@@ -261,42 +271,31 @@ class WorkerPublishedRosterView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        start_date = request.query_params.get("start_date")
-        end_date = request.query_params.get("end_date")
-
-        from datetime import timedelta
-        from workforce.models import RosterAcknowledgement, RosterPeriod
+        try:
+            start = request.query_params.get("start_date")
+            end = request.query_params.get("end_date")
+            start_date = date.fromisoformat(start) if start else None
+            end_date = date.fromisoformat(end) if end else None
+        except ValueError:
+            return Response({"error": "Use valid dates to open your roster."}, status=status.HTTP_400_BAD_REQUEST)
+        if start_date and end_date and end_date < start_date:
+            return Response({"error": "Choose an end date on or after the start date."},
+                            status=status.HTTP_400_BAD_REQUEST)
 
         shifts = get_worker_published_roster(request.user, start_date=start_date, end_date=end_date)
-        weeks = {
-            (a.shift.pharmacy_id, a.slot_date - timedelta(days=a.slot_date.weekday()))
-            for a in shifts
-        }
-        periods = list(RosterPeriod.objects.filter(
-            pharmacy_id__in={key[0] for key in weeks},
-            week_start__in={key[1] for key in weeks},
-        )) if weeks else []
-        periods_by_week = {(period.pharmacy_id, period.week_start): period for period in periods}
         published_at_by_id = {
-            period.pk: period.published_at
-            for period in periods
-            if period.status == RosterPeriod.Status.PUBLISHED and period.published_at is not None
+            assignment.roster_week_id: assignment.roster_week_published_at
+            for assignment in shifts
+            if assignment.roster_week_status == RosterPeriod.Status.PUBLISHED
+            and assignment.roster_week_published_at is not None
         }
-        shift_items = []
-        for a in shifts:
-            monday = a.slot_date - timedelta(days=a.slot_date.weekday())
-            period = periods_by_week.get((a.shift.pharmacy_id, monday))
-            pid = period.pk if period else None
-            shift_items.append((a, pid, pid in published_at_by_id))
 
-        # A republished roster invalidates an acknowledgement of the prior publication.
-        # Managers apply this same published_at cutoff in get_roster_acknowledgement_status.
-        acked_period_ids = {
-            pid for pid, acknowledged_at in RosterAcknowledgement.objects.filter(
-                roster_period_id__in=published_at_by_id,
-                user=request.user,
-            ).values_list("roster_period_id", "acknowledged_at")
-            if acknowledged_at >= published_at_by_id[pid]
+        reviewable_period_ids = {
+            assignment.roster_week_id
+            for assignment in shifts
+            if assignment.roster_week_id in published_at_by_id
+            and (start_date is None or start_date <= assignment.roster_week_start)
+            and (end_date is None or end_date >= assignment.roster_week_start + timedelta(days=6))
         }
 
         return Response({
@@ -312,23 +311,26 @@ class WorkerPublishedRosterView(APIView):
                     "start_time": occurrence['start_time'],
                     "end_time": occurrence['end_time'],
                     "role": a.shift.role_needed,
-                    "is_acknowledged": pid in acked_period_ids and can_acknowledge,
-                    "can_acknowledge": can_acknowledge,
+                    "is_acknowledged": pid in published_at_by_id and a.roster_week_acknowledged,
+                    "can_acknowledge": pid in reviewable_period_ids,
+                    "published_at": published_at_by_id[pid].isoformat() if pid in reviewable_period_ids else None,
                     "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
                     "request_timing": assignment_request_window(a),
                     **planned_break_summary(a.slot, work_date=a.slot_date or a.slot.date,
                                             terms=a.engagement_terms_snapshot),
                 }
-                for a, pid, can_acknowledge in shift_items
+                for a in shifts
+                for pid in [a.roster_week_id]
                 for occurrence in [assignment_occurrence(a)]
             ],
         })
 
 
+@method_decorator(never_cache, name="dispatch")
 class WorkerAcknowledgeRosterView(APIView):
     """
     POST /api/v1/attendance/roster/acknowledge/
-    Body: {"period_id": int, "notes": str}
+    Body: {"period_id": int, "notes": str, "published_at": str}
     Worker records acknowledgement of their published shifts in a roster period.
     """
     permission_classes = [permissions.IsAuthenticated]
@@ -342,7 +344,9 @@ class WorkerAcknowledgeRosterView(APIView):
 
         period = get_object_or_404(RosterPeriod, pk=period_id)
         try:
-            ack = acknowledge_roster_period(period, user=request.user, notes=notes)
+            ack = acknowledge_roster_period(
+                period, user=request.user, notes=notes, viewed_publication=request.data.get("published_at"),
+            )
             return Response({
                 "status": "ACKNOWLEDGED",
                 "period_id": period.id,
@@ -350,6 +354,11 @@ class WorkerAcknowledgeRosterView(APIView):
                 "acknowledged_at": ack.acknowledged_at.isoformat(),
                 "notes": ack.notes,
             })
+        except RosterAcknowledgementStale as e:
+            return Response(
+                {"code": "ROSTER_ACK_PUBLICATION_CHANGED", "error": e.messages[0]},
+                status=status.HTTP_409_CONFLICT,
+            )
         except DjangoValidationError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 

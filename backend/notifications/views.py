@@ -11,10 +11,11 @@ from rest_framework.views import APIView
 from rest_framework.pagination import PageNumberPagination
 from notifications.models import Notification, NotificationPushPreference
 from rest_framework.response import Response
-from rest_framework.exceptions import NotAuthenticated, ValidationError
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied, ValidationError
 from rest_framework.decorators import action
 from notifications.services import alert_preferences, alert_queryset, mark_notifications_read, set_alert_preference
-from users.models import DeviceToken
+from users.authentication import CookieJWTAuthentication
+from users.models import DeviceToken, User
 from notifications.serializers import DeviceTokenSerializer, NotificationSerializer, NotificationPushPreferenceSerializer
 
 
@@ -66,19 +67,37 @@ class DeviceTokenViewSet(mixins.CreateModelMixin,
         if not token or not platform:
             raise ValidationError({"detail": "Both token and platform are required."})
 
-        user = require_notification_recipient(user.pk)
+        # Serialize against session revocation and erasure under the same User
+        # row lock, without blocking unrelated foreign-key recipient readers.
+        user = User.objects.select_for_update(no_key=True).filter(pk=user.pk).first()
+        if user is None or not user.is_active or user.deleted_at is not None:
+            raise PermissionDenied("This account is no longer active.")
+        auth = self.request.auth
+        sid = None
+        if auth is not None:
+            # Authentication ran before the lock; a logout/password change
+            # might have committed while this request was waiting for it.
+            CookieJWTAuthentication().get_user(auth)
+            sid = auth.get("sid") or None
 
-        log.info("Registering device token", extra={"user_id": getattr(user, "id", None), "platform": platform, "token_prefix": (token or "")[:8]})
-
-        # upsert by token to avoid duplicates
-        existing = DeviceToken.objects.filter(token=token).first()
-        if existing:
-            existing.platform = platform
-            existing.user = user
-            existing.active = True
-            existing.save(update_fields=["platform", "user", "active", "updated_at"])
-            return existing
-        serializer.save(user=user, active=True)
+        # One physical token, including across changes of account. Lock that
+        # row as well so the ownership read and update cannot interleave.
+        registration, created = DeviceToken.objects.select_for_update().get_or_create(
+            token=token,
+            defaults={"user": user, "platform": platform, "active": True, "session_id": sid},
+        )
+        if not created:
+            # An old access token without a stable SID must not unbind a newer
+            # registration (its own access JTI cannot identify a refresh family).
+            if registration.session_id and not sid:
+                raise NotAuthenticated(detail="Refresh your session before registering the device token.")
+            registration.platform = platform
+            registration.user = user
+            registration.active = True
+            registration.session_id = sid
+            registration.save(update_fields=["platform", "user", "active", "session_id", "updated_at"])
+        serializer.instance = registration
+        log.info("Registered device token", extra={"user_id": user.pk, "platform": platform})
 
 
 class NotificationPushPreferenceView(APIView):

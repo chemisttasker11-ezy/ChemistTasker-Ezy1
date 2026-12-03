@@ -84,7 +84,7 @@ async function publicBoard(page, expectedId, visible) {
   const heading = page.getByRole('heading', { name: PHARMACY, exact: true });
   if (visible) await expect(heading).toBeVisible();
   else {
-    await expect(page.getByRole('heading', { name: 'No shifts match your search', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'No shifts match your filters', exact: true })).toBeVisible();
     await expect(heading).toHaveCount(0);
   }
   await expect(page.getByRole('region', { name: 'Private pharmacy setting', exact: true })).toHaveCount(0);

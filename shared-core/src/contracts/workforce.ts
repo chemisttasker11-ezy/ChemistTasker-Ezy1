@@ -293,15 +293,18 @@ export interface LeaveAffectedAssignment {
   can_request_cover: boolean;
   role?: string;
   cover_audiences?: string[];
+  cover_regions?: string[];
   cover_vacancy?: { id: number; status: 'OPEN' | 'FILLED'; shift_id: number; audience: string } | null;
 }
 
-export interface MemberRemovalAssignment extends LeaveAffectedAssignment {
+export interface RosterCoverReview extends LeaveAffectedAssignment {
   worker_id: number;
   worker_name: string;
   kind: 'INTERNAL_ROSTER' | 'BOOKING';
   needs_unpublish: boolean;
 }
+
+export type MemberRemovalAssignment = RosterCoverReview;
 
 export interface MembershipRemovalImpact {
   membership_id: number;
@@ -317,8 +320,12 @@ export interface RosterCoverCommand {
   assignment_id: number;
   expected_start_at: string;
   expected_end_at: string;
+  expected_worker_id?: number;
+  expected_pharmacy_id?: number;
+  expected_role?: string;
   visibility: string;
   fixed_rate?: string;
+  escalation_region?: string;
 }
 
 export interface RosterCoverVacancy {

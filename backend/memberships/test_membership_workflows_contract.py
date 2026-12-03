@@ -6,7 +6,7 @@ Driven through the real endpoints; e-mails and tasks are captured at Celery send
 so the assertions hold while the workflows move to membership services.
 """
 from contextlib import contextmanager
-from datetime import time, timedelta
+from datetime import datetime, time, timedelta, timezone as datetime_timezone
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -447,6 +447,44 @@ class MembershipVisibilityTests(MembershipFixture):
 
 
 class InviteLinkTests(MembershipFixture):
+    def test_invite_link_defaults_only_when_expiry_is_omitted_and_honors_whole_days(self):
+        body = {"pharmacy": self.pharmacy.pk, "category": "LOCUM_CASUAL"}
+        now = datetime(2030, 1, 10, 9, 30, tzinfo=datetime_timezone.utc)
+        with mock.patch("memberships.views.timezone.now", return_value=now):
+            for duration, expected in (({}, 14), ({"expires_in_days": 3}, 3), ({"expires_in_days": " 5 "}, 5)):
+                with self.subTest(duration=duration):
+                    response, _ = self.call(self.owner, "post", "membership-invite-links/", {**body, **duration})
+                    self.assertEqual(response.status_code, 201, response.data)
+                    link = MembershipInviteLink.objects.get(pk=response.data["id"])
+                    self.assertEqual(link.expires_at, now + timedelta(days=expected))
+
+    def test_invalid_explicit_invite_link_durations_never_create_or_dispatch(self):
+        body = {"pharmacy": self.pharmacy.pk, "category": "FULL_PART_TIME"}
+        for invalid in (0, -1, True, False, 3.5, 3.0, None, "", "1.5", [], {}, 10**20):
+            with self.subTest(invalid=invalid):
+                response, work = self.call(self.owner, "post", "membership-invite-links/",
+                                           {**body, "expires_in_days": invalid})
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertIn("expires_in_days", response.data)
+                self.assertTrue(response.data["detail"])
+                self.assertFalse(MembershipInviteLink.objects.exists())
+                self.assertEqual(work, {"emails": [], "tasks": []})
+
+    def test_invite_link_rejects_only_unrepresentable_end_of_calendar_timestamp(self):
+        now = datetime(9999, 12, 30, 18, tzinfo=datetime_timezone.utc)
+        body = {"pharmacy": self.pharmacy.pk, "category": "FULL_PART_TIME"}
+        # UTC can represent the next day at 18:00, but the API's Sydney time cannot.
+        with timezone.override("Australia/Sydney"), mock.patch("memberships.views.timezone.now", return_value=now):
+            response, work = self.call(self.owner, "post", "membership-invite-links/", {**body, "expires_in_days": 1})
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn("expires_in_days", response.data)
+        self.assertFalse(MembershipInviteLink.objects.exists())
+        self.assertEqual(work, {"emails": [], "tasks": []})
+        with timezone.override("UTC"), mock.patch("memberships.views.timezone.now", return_value=now):
+            response, _ = self.call(self.owner, "post", "membership-invite-links/", {**body, "expires_in_days": 1})
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(MembershipInviteLink.objects.get(pk=response.data["id"]).expires_at, now + timedelta(days=1))
+
     def test_link_scope_is_immutable_but_owner_can_update_expiry(self):
         link = MembershipInviteLink.objects.create(
             pharmacy=self.pharmacy, created_by=self.owner, category="LOCUM_CASUAL",

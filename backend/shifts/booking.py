@@ -1,5 +1,6 @@
 """Worker booking locks and overlap checks shared by acceptance and fulfillment."""
-from datetime import datetime, timedelta, timezone as datetime_timezone
+from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.db.models import Q
@@ -7,7 +8,7 @@ from django.http import Http404
 from rest_framework.exceptions import ValidationError
 
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
-from shifts.occurrences import accepted_occurrences, uses_posted_booking_policy
+from shifts.occurrences import accepted_occurrences, assignment_occurrence, uses_posted_booking_policy
 from shifts.pricing import expand_shift_slots
 from organizations.timezone import get_booking_timezone
 
@@ -116,30 +117,88 @@ def _booking_interval(pharmacy, slot, day, offer, terms=None):
     )
 
 
-def ensure_worker_booking_available(offer, occurrences=None, *, excluding_assignment=None):
-    """Refuse overlaps with assignments or other unpaid holds while the worker is locked."""
+def _utc_interval(interval):
+    return tuple(moment.astimezone(datetime_timezone.utc) for moment in interval)
+
+
+def _overlaps(interval, proposed):
+    start, end = interval
+    return any(proposed_start < end and start < proposed_end for proposed_start, proposed_end in proposed)
+
+
+def _worker_assignments_near(worker_id, days):
+    # Allow for overnight work and local dates on either side of the date line.
+    nearby = (min(days) - timedelta(days=3), max(days) + timedelta(days=3))
+    return ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True, user_id=worker_id).filter(
+        Q(slot_date__range=nearby) | Q(slot_date__isnull=True, slot__date__range=nearby)
+    ).select_related('shift__pharmacy', 'slot', 'source_offer')
+
+
+def _worker_unpaid_offers(offer):
+    return ShiftOffer.objects.filter(
+        user_id=offer.user_id, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
+    ).exclude(pk=offer.pk).select_related('shift__pharmacy').prefetch_related('shift__slots')
+
+
+def _terms_interval(row, tz):
+    return _utc_interval(_work_interval(
+        tz, date.fromisoformat(str(row['date'])), time.fromisoformat(str(row['start_time'])),
+        time.fromisoformat(str(row['end_time'])),
+    ))
+
+
+def _assignment_interval(assignment):
+    row = assignment_occurrence(assignment)
+    return _terms_interval(row, ZoneInfo(row['timezone']))
+
+
+def has_worker_schedule_overlap(offer, terms):
+    """Advisory only. The caller must restrict this to the offer's worker."""
+    rows = terms.get('occurrences') or []
+    if not rows:
+        return False
+    zone = get_booking_timezone(offer.shift.pharmacy, terms)
+    proposed = [_terms_interval(row, zone) for row in rows]
+    days = [date.fromisoformat(row['date']) for row in rows]
+    for assignment in _worker_assignments_near(offer.user_id, days):
+        if _overlaps(_assignment_interval(assignment), proposed):
+            return True
+    for hold in _worker_unpaid_offers(offer):
+        snapshot = hold.engagement_terms_snapshot or {}
+        frozen = {(str(row.get('slot_id')), str(row.get('date'))): row
+                  for row in snapshot.get('occurrences') or [] if isinstance(row, dict)}
+        zone = get_booking_timezone(hold.shift.pharmacy, snapshot)
+        for row in accepted_occurrences(hold, expand_shift_slots(hold.shift)):
+            agreed = frozen.get((str(row['slot'].pk), str(row['date'])), {})
+            interval = _terms_interval({
+                'date': row['date'],
+                'start_time': agreed.get('start_time') or hold.offered_start_time or row['start_time'],
+                'end_time': agreed.get('end_time') or hold.offered_end_time or row['end_time'],
+            }, zone)
+            if _overlaps(interval, proposed):
+                return True
+    return False
+
+
+def ensure_worker_booking_available(offer, occurrences=None, *, excluding_assignment=None, posted_intent_only=False):
+    """Guard selected intervals; only a non-reserving posted intent may proceed with a clash."""
     if occurrences is None:
         occurrences = list(accepted_occurrences(offer, expand_shift_slots(offer.shift)))
     if not occurrences:
         return
 
     intervals = [
-        tuple(moment.astimezone(datetime_timezone.utc) for moment in _booking_interval(
+        _utc_interval(_booking_interval(
             offer.shift.pharmacy, row['slot'], row['date'], offer, offer.engagement_terms_snapshot,
         ))
         for row in occurrences
     ]
 
-    def check(interval, booking):
-        start, end = (moment.astimezone(datetime_timezone.utc) for moment in interval)
-        if any(proposed_start < end and start < proposed_end for proposed_start, proposed_end in intervals):
-            local_start, local_end = interval
+    def check(interval):
+        if _overlaps(interval, intervals):
             raise ValidationError({
                 'code': 'worker_booking_overlap',
-                'detail': (
-                    f'This booking overlaps {booking} from {local_start:%Y-%m-%d %H:%M %Z} '
-                    f'to {local_end:%Y-%m-%d %H:%M %Z}.'
-                ),
+                'detail': 'This booking overlaps another item in the worker’s schedule.',
             })
 
     intervals.sort()
@@ -150,30 +209,31 @@ def ensure_worker_booking_available(offer, occurrences=None, *, excluding_assign
                 'detail': 'The selected shifts overlap each other.',
             })
 
-    # Allow for overnight work and local dates on either side of the date line.
-    days = [row['date'] for row in occurrences]
-    nearby = (min(days) - timedelta(days=3), max(days) + timedelta(days=3))
-    assignments = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(user_id=offer.user_id).filter(
-        Q(slot_date__range=nearby) | Q(slot_date__isnull=True, slot__date__range=nearby)
-    ).select_related('shift__pharmacy', 'slot', 'source_offer')
+    # Q22 distinguishes a posted intent from a booking. Checkout and all
+    # assignment paths still use the hard overlap guard under the worker lock.
+    if posted_intent_only and uses_posted_booking_policy(offer):
+        return
+
+    assignments = _worker_assignments_near(offer.user_id, [row['date'] for row in occurrences])
     if excluding_assignment is not None:
         assignments = assignments.exclude(pk=excluding_assignment)
     for assignment in assignments:
-        check(_booking_interval(
-            assignment.shift.pharmacy, assignment.slot, assignment.slot_date or assignment.slot.date,
-            assignment.source_offer, assignment.engagement_terms_snapshot,
-        ), 'an assigned shift')
+        try:
+            interval = _assignment_interval(assignment)
+        except (KeyError, TypeError, ValueError):
+            raise ValidationError({
+                'code': 'worker_schedule_unavailable',
+                'detail': 'The worker’s schedule could not be checked. Review before confirming.',
+            }) from None
+        check(interval)
 
     if not offer.shift.is_roster_container:
         return
 
     # Payment expiry transitions the offer only after confirming the provider no longer owns the hold.
-    holds = ShiftOffer.objects.filter(
-        user_id=offer.user_id, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
-    ).exclude(pk=offer.pk).select_related('shift__pharmacy').prefetch_related('shift__slots')
-    for hold in holds:
+    for hold in _worker_unpaid_offers(offer):
         for row in accepted_occurrences(hold, expand_shift_slots(hold.shift)):
-            check(_booking_interval(hold.shift.pharmacy, row['slot'], row['date'], hold), 'an unpaid booking')
+            check(_utc_interval(_booking_interval(hold.shift.pharmacy, row['slot'], row['date'], hold)))
 
 
 def validate_posted_booking_credentials(offer, occurrences=None):

@@ -2,6 +2,7 @@
 from datetime import datetime, time, timedelta, timezone as utc_timezone
 from decimal import Decimal
 from unittest.mock import patch
+from uuid import uuid4
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -413,15 +414,33 @@ class CheckoutReservationTests(TestCase):
         self.assertEqual(second.reconciliation_reason, 'duplicate_paid_checkout_intent')
 
     def _replacement_after_paid_booking(self, *, cancel):
+        self._freeze_synthetic_outside_terms()
         self.charge()
         self.pay()
         if cancel:
-            # Same writes as shifts.cancellation.cancel_upcoming_assignments (AHPRA pause).
-            ShiftSlotAssignment.objects.filter(source_offer=self.offer).delete()
-            ShiftOffer.objects.filter(pk=self.offer.pk).update(status=ShiftOffer.Status.DECLINED)
+            self._record_paid_cancellation(ShiftSlotAssignment.objects.get(source_offer=self.offer))
         self.checkout.return_value = fixtures._StripeObject(id='cs_replacement', url='https://checkout.example.test/new')
         return ShiftOffer.objects.create(shift=self.shift, slot=self.slot, user=make_verified_pharmacist(),
                                          status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def _freeze_synthetic_outside_terms(self):
+        # Unlike the original raw-row fixture, this runs the normal M8
+        # authority and cannot cancel work which has already finished.
+        self.slot.date = timezone.localdate() + timedelta(days=14)
+        self.slot.save(update_fields=['date'])
+        self.offer.engagement_terms_snapshot = {'booking_source': 'PUBLIC'}
+        self.offer.engagement_terms_accepted_at = timezone.now()
+        self.offer.save(update_fields=['engagement_terms_snapshot', 'engagement_terms_accepted_at'])
+
+    def _record_paid_cancellation(self, assignment):
+        from shifts.booking_cancellation import cancellation_preview, request_cancellation
+
+        now = timezone.now()
+        scope = {'shift_id': self.shift.pk, 'assignment_ids': [assignment.pk], 'now': now}
+        preview = cancellation_preview(self.owner, **scope)
+        case = request_cancellation(self.owner, **scope, request_key=uuid4(), preview_token=preview['preview_token'],
+                                    reason='Synthetic pharmacy cancellation of booked work')
+        self.assertEqual(case.state, 'cancelled')
 
     def test_cancelled_paid_booking_frees_occurrence_for_card_replacement(self):
         replacement = self._replacement_after_paid_booking(cancel=True)
@@ -446,6 +465,7 @@ class CheckoutReservationTests(TestCase):
         self.assertFalse(ShiftSlotAssignment.objects.filter(source_offer=replacement).exists())
 
     def test_partial_recurrence_cancellation_frees_only_the_cancelled_date(self):
+        self._freeze_synthetic_outside_terms()
         self.slot.is_recurring, self.slot.recurring_days = True, list(range(7))
         self.slot.recurring_end_date = self.slot.date + timedelta(days=2)
         self.slot.save()
@@ -455,7 +475,7 @@ class CheckoutReservationTests(TestCase):
         self.pay(amount=7000)
         cancelled, kept = self.slot.date, self.slot.date + timedelta(days=1)
         self.assertTrue(ShiftSlotAssignment.objects.filter(source_offer=self.offer, slot_date=kept).exists())
-        ShiftSlotAssignment.objects.filter(source_offer=self.offer, slot_date=cancelled).delete()
+        self._record_paid_cancellation(ShiftSlotAssignment.objects.get(source_offer=self.offer, slot_date=cancelled))
         self.checkout.return_value = fixtures._StripeObject(id='cs_replacement', url='https://checkout.example.test/new')
         for work_date, expected in ((kept, 409), (cancelled, 200)):
             with self.subTest(work_date=work_date):
@@ -464,7 +484,7 @@ class CheckoutReservationTests(TestCase):
                     status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
                 self.assertEqual(self.charge(replacement).status_code, expected)
 
-    def test_paid_slotless_shift_stays_reserved_until_its_offer_is_cancelled(self):
+    def test_declined_offer_alone_does_not_release_paid_slotless_history(self):
         from billing.checkout_reservations import release_cancelled_paid_work
         self.slot.delete()  # A slotless shift is booked by its accepted offer and never gets an assignment.
         self.offer.refresh_from_db()
@@ -476,11 +496,14 @@ class CheckoutReservationTests(TestCase):
         self.assertTrue(FulfillmentReservation.objects.filter(active=True).exists())
         ShiftOffer.objects.filter(pk=self.offer.pk).update(status=ShiftOffer.Status.DECLINED)
         release_cancelled_paid_work(self.shift.pk)
-        self.assertFalse(FulfillmentReservation.objects.filter(active=True).exists())
+        self.assertTrue(FulfillmentReservation.objects.filter(active=True).exists())
         replacement = ShiftOffer.objects.create(shift=self.shift, user=make_verified_pharmacist(),
                                                 status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         self.checkout.return_value = fixtures._StripeObject(id='cs_replacement', url='https://checkout.example.test/new')
-        self.assertEqual(self.charge(replacement).status_code, 200)  # Released paid work no longer blocks.
+        refused = self.charge(replacement)
+        self.assertEqual(refused.status_code, 409)
+        self.assertEqual(refused.data['code'], 'paid_booking_release_review_required')
+        self.assertNotIn('checkout_id', refused.data)
 
     def test_late_payment_after_expiry_does_not_consume_new_reserved_work(self):
         self.charge()

@@ -78,7 +78,7 @@ const openMapWindow = (address: string) => {
 type ShiftListProps = {
   loading?: boolean;
   processedShifts: Shift[];
-  clearAllFilters: () => void;
+  emptyState: { title: string; description: string; actionLabel?: string; onAction?: () => void };
   hideCounterOffer?: boolean;
   onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload) => Promise<void> | void;
   onRejectShift?: (shift: Shift) => Promise<void> | void;
@@ -94,7 +94,6 @@ type ShiftListProps = {
   expandedCards: Record<number, boolean>;
   selectedSlotIds: Record<number, Set<number>>;
   toggleSlotSelection: (shiftId: number, slotId: number) => void;
-  clearSelection: (shiftId: number) => void;
   appliedShiftIds: Set<number>;
   appliedSlotIds: Set<number>;
   rejectedShiftIds: Set<number>;
@@ -120,7 +119,7 @@ type ShiftListProps = {
 const ShiftList: React.FC<ShiftListProps> = ({
   loading,
   processedShifts,
-  clearAllFilters,
+  emptyState,
   hideCounterOffer,
   onSubmitCounterOffer,
   onRejectShift,
@@ -136,7 +135,6 @@ const ShiftList: React.FC<ShiftListProps> = ({
   expandedCards,
   selectedSlotIds,
   toggleSlotSelection,
-  clearSelection,
   appliedShiftIds,
   appliedSlotIds,
   rejectedShiftIds,
@@ -163,13 +161,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
       <DashboardContentState kind="loading" title="Loading available shifts" />
     )}
     {!loading && processedShifts.length === 0 && (
-      <DashboardContentState
-        kind="empty"
-        title="No shifts match your search"
-        description="Try another location, role, date or rate to discover more opportunities."
-        actionLabel="Reset filters"
-        onAction={clearAllFilters}
-      />
+      <DashboardContentState kind="empty" {...emptyState} />
     )}
 
     {processedShifts.map((shift) => {
@@ -650,7 +642,6 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                             onClick={async () => {
                               const selectedIds = Array.from(selection);
                               await handleApplySlots(shift, selectedIds);
-                              clearSelection(shift.id);
                             }}
                           >
                             {isOffersMode ? `Confirm ${selection.size} Selected` : 'Apply for selected slots'}

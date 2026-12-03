@@ -15,6 +15,8 @@ def cancellation_history_facts(value):
     result = {key: value[key] for key in (
         'state', 'fee_state', 'incident_state', 'platform_remedy', 'cancelled_at',
         'response_due_at', 'appeal_until', 'support_due_at', 'resolved_at',
+        'support_first_review_opened_at', 'support_first_review_due_at', 'support_first_reviewed_at',
+        'appeal_response_due_at', 'appeal_responded_at',
     ) if key in value}
     if value.get('fee_amount') is not None:
         result['amount_cents'] = int(Decimal(str(value['fee_amount'])) * 100)
@@ -47,4 +49,4 @@ def cancellation_case_history(reference, subject, limit):
 
 
 def _support_action(kind):
-    return kind.startswith('resolution_') or kind == 'support_request_response'
+    return kind.startswith('resolution_') or kind in ('support_request_response', 'support_first_review')

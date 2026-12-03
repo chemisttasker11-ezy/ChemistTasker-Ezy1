@@ -61,6 +61,7 @@ type UseCounterOffersParams = {
     hideCounterOffer?: boolean;
     onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload, key?: string) => Promise<{ id: number }> | { id: number };
     counterOfferGuard?: () => boolean;
+    applicationUnavailableReason?: (shift: Shift) => string | undefined;
     onPageChange?: (page: number) => void;
     page?: number;
     clearSelection: (shiftId: number) => void;
@@ -79,6 +80,7 @@ export const useCounterOffers = ({
     hideCounterOffer,
     onSubmitCounterOffer,
     counterOfferGuard,
+    applicationUnavailableReason,
     onPageChange,
     page,
     clearSelection,
@@ -289,7 +291,7 @@ export const useCounterOffers = ({
     }, [shifts, isHydrated, currentUserId]);
 
     const openCounterOffer = async (shift: Shift, selectedSlots?: Set<number>) => {
-        if (!onSubmitCounterOffer || hideCounterOffer) return;
+        if (!onSubmitCounterOffer || hideCounterOffer || applicationUnavailableReason?.(shift)) return;
         lastOfferShiftId.current = shift.id;
         let ratePref = pharmacistRatePref;
         setCounterOfferTravelLocation(EMPTY_TRAVEL_LOCATION);
@@ -383,7 +385,7 @@ export const useCounterOffers = ({
             };
         });
         setCounterOfferSlots([...mapped, ...fallbackSlots]);
-        setCounterOfferOpen(true);
+        if (!applicationUnavailableReason?.(shift)) setCounterOfferOpen(true);
     };
 
     const closeCounterOffer = () => {
@@ -428,6 +430,13 @@ export const useCounterOffers = ({
         const callbackScope = `${scopeKey}:${currentUserId}`;
         if (scopeRef.current !== callbackScope || currentUserId == null) return;
         if (!counterOfferShift || !onSubmitCounterOffer) return;
+        const blockApplication = () => {
+            const reason = applicationUnavailableReason?.(counterOfferShift);
+            if (!reason) return false;
+            setCounterOfferError(reason);
+            return true;
+        };
+        if (blockApplication()) return;
         if (counterOfferGuard && !counterOfferGuard()) return;
         if (pendingCounterOffers.current.has(counterOfferShift.id)) return;
         pendingCounterOffers.current.add(counterOfferShift.id);
@@ -435,7 +444,7 @@ export const useCounterOffers = ({
         try {
             const store = mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', currentUserId, `shift.counter_offer.create:${counterOfferShift.id}`);
             const existingIntent = await store.load();
-            if (scopeRef.current !== callbackScope) return;
+            if (scopeRef.current !== callbackScope || blockApplication()) return;
             const canNegotiateRate = getShiftNegotiable(counterOfferShift);
             const slotOfferMap: Record<number, { rate: string; start: string; end: string }> = {};
             const hasRealSlots = (counterOfferShift.slots?.length ?? 0) > 0;
@@ -490,7 +499,7 @@ export const useCounterOffers = ({
             setCounterOfferError(null);
             let sentPayload = payload;
             const intent = existingIntent ?? await store.acquire(payload as unknown as Record<string, unknown>);
-            if (scopeRef.current !== callbackScope) return;
+            if (scopeRef.current !== callbackScope || blockApplication()) return;
             if (intent.resultId || (intent as typeof intent & { rejected?: boolean }).rejected) {
                 setCounterOfferError('Start another offer before sending again.');
                 setCounterSubmitting(false);

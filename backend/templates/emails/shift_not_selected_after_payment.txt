@@ -1,14 +1,13 @@
 Hi {{ user_first_name }},
 
-Thanks for confirming your availability for {{ pharmacy_name }}.
+Thanks for your interest in this shift at {{ pharmacy_name }}.
 
-This shift was finalized with another candidate, so no action is needed from you.
+Another candidate was selected, so no action is needed from you.
 
 Pharmacy: {{ pharmacy_name }}
 Role: {{ role_needed }}
 {% for slot in slot_details %}
-Shift: {{ slot.date|default:"Date TBC" }}{% if slot.time_range %} {{ slot.time_range }}{% endif %}
-{% if slot.rate %}Rate: ${{ slot.rate }}/hr{% endif %}
+Advertised shift: {{ slot.date|default:"Date TBC" }}{% if slot.time_range %} {{ slot.time_range }}{% endif %}
 {% endfor %}
 
 Keep an eye on other roles and new shifts here:

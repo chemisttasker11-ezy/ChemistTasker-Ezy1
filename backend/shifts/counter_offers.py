@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from users.task_dispatch import async_task
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role
-from shifts.payment_deadlines import posted_offer_deadline
+from shifts.payment_deadlines import dated_offer_start_has_passed, posted_offer_deadline
 from shifts.assignment import lock_shift_offer_credentials, slot_locked_for_shift_offer
 from shifts.emails import (
     build_counter_offer_shift_details,
@@ -141,14 +141,17 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
     if not offer_slots:
         raise ShiftActionRefused('Counter offer has no slots for this selection.')
 
+    now = timezone.now()
     for offer_slot in offer_slots:
         slot = offer_slot.slot
         slot_date = offer_slot.slot_date or getattr(slot, 'date', None)
+        start_time = offer_slot.proposed_start_time or getattr(slot, 'start_time', None)
+        if slot is not None and dated_offer_start_has_passed(shift, now, work_date=slot_date, start_time=start_time):
+            raise ShiftActionRefused('The selected shift date has already started.')
         if slot_locked_for_shift_offer(shift=shift, slot=slot, slot_date=slot_date, ignore_user=offer.user):
             raise ShiftActionRefused('One or more slots are no longer available.')
 
     created_offers = []
-    now = timezone.now()
     for offer_slot in offer_slots:
         slot = offer_slot.slot
         existing_offer = ShiftOffer.objects.filter(
@@ -176,14 +179,14 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
             existing_offer.offered_end_time = effective_end
             existing_offer.offered_rate = effective_rate
             existing_offer.counter_offer = offer
-            existing_offer.save(update_fields=[
-                "offered_slot_date",
-                "offered_start_time",
-                "offered_end_time",
-                "offered_rate",
-                "counter_offer",
-                "updated_at",
-            ])
+            update_fields = ["offered_slot_date", "offered_start_time", "offered_end_time",
+                             "offered_rate", "counter_offer", "updated_at"]
+            if not shift.is_roster_container and slot is not None and effective_date is not None:
+                deadline = posted_offer_deadline(shift, now, slot_id=slot.pk,
+                                                  work_date=effective_date, start_time=effective_start)
+                existing_offer.expires_at = min(existing_offer.expires_at or deadline, deadline)
+                update_fields.append("expires_at")
+            existing_offer.save(update_fields=update_fields)
             shift_offer = existing_offer
         else:
             shift_offer = ShiftOffer.objects.create(

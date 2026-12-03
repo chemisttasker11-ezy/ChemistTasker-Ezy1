@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { formatPharmacyShiftInstant } from "@chemisttasker/shared-core";
 import {
   Alert,
   Box,
@@ -53,6 +54,7 @@ type Props = {
   breakError: string | null;
   loadingActiveStaff: boolean;
   activeStaffList: KioskActiveStaff[];
+  pharmacyTimeZone: string | null;
   selectedStaffForBreak: KioskBreakStaff | null;
   setSelectedStaffForBreak: Dispatch<SetStateAction<KioskBreakStaff | null>>;
   handleSelectStaffForBreak: (staff: KioskActiveStaff) => void;
@@ -71,6 +73,7 @@ export default function KioskBreakDialog({
   breakError,
   loadingActiveStaff,
   activeStaffList,
+  pharmacyTimeZone,
   selectedStaffForBreak,
   setSelectedStaffForBreak,
   handleSelectStaffForBreak,
@@ -230,6 +233,7 @@ export default function KioskBreakDialog({
                 const isActionStart = breakActionType !== "END";
                 const cannotStart = isActionStart && staff.is_on_break;
                 const cannotEnd = !isActionStart && !staff.is_on_break;
+                const started = formatPharmacyShiftInstant(staff.started_at, pharmacyTimeZone);
 
                 return (
                   <Paper
@@ -277,8 +281,7 @@ export default function KioskBreakDialog({
                             {staff.worker_name}
                           </Typography>
                           <Typography variant="caption" sx={{ color: "#94a3b8" }}>
-                            {staff.role} • Clocked in at{" "}
-                            {new Date(staff.started_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                            {staff.role} • {started ? `Clocked in at ${started}` : "Clock-in time unavailable"}
                           </Typography>
                         </Box>
                       </Stack>

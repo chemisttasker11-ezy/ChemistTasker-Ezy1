@@ -380,3 +380,57 @@ test('native remaining-work form refuses missing, fractional and work-length unp
   }
   assert.equal(h.calls.filter(row => row.method === 'POST').length, 0); h.scheduler.unmount();
 });
+
+test('native case keeps the platform refund quote separate from worker pay and retries without an amount', async () => {
+  const eligible = record({ initiator: 'pharmacy', can_request_remedy: true, available_remedies: ['refund'],
+    platform_booking_fee_refund_amount_cents: 2000, fee_amount: '48.00',
+    snapshot: { ...preview, party: 'pharmacy', fee_amount: '48.00', fee_recipient: 'worker' } });
+  const owner = { id: 12, role: 'OWNER' };
+  const h = harness({ cases: [eligible] }); h.change(owner);
+  let nodes = await h.settle();
+  assert.ok(nodes.some(node => /Worker cancellation pay\s*:\s*\$48\.00/.test(text(node))));
+  click(nodes, 'Request platform refund'); nodes = await h.settle();
+  assert.ok(nodes.some(node => /\$20\.00\s*AUD is a partial refund of the platform booking fee/.test(text(node))));
+  assert.ok(nodes.some(node => text(node).includes('does not change any worker cancellation pay or invoice')));
+  assert.equal(h.calls.some(row => row.method === 'POST'), false);
+  h.write(() => Promise.reject(new Error('uncertain connection')));
+  click(nodes, 'Confirm this action'); nodes = await h.settle();
+  const request = h.calls.at(-1).body;
+  assert.deepEqual(request, { action: 'refund', request_key: 'uuid-1' });
+  h.write(() => Promise.resolve({ ...eligible, can_request_remedy: false, available_remedies: [],
+    platform_booking_fee_refund_amount_cents: undefined, platform_remedy: 'refund_pending' }));
+  click(nodes, 'Confirm this action'); nodes = await h.settle();
+  assert.deepEqual(h.calls.at(-1).body, request);
+  assert.ok(nodes.some(node => text(node).includes('refund pending')));
+  assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Request platform refund'), false);
+  h.scheduler.unmount();
+  for (const changes of [{ platform_booking_fee_refund_amount_cents: undefined },
+    { platform_booking_fee_refund_amount_cents: 0 }, { platform_booking_fee_refund_amount_cents: '2000' },
+    { can_request_remedy: false }, { available_remedies: [] }]) {
+    const read = harness({ cases: [{ ...eligible, ...changes }] }); read.change(owner);
+    const current = await read.settle();
+    assert.equal(current.some(node => node.type === 'Button' && text(node) === 'Request platform refund'), false);
+    read.scheduler.unmount();
+  }
+});
+
+test('focused native no-show report stays on the selected posting and waits for explicit submit', async () => {
+  const eligible = { ...board().bookings[0], party: 'pharmacy', parties: ['pharmacy'], can_cancel: false, can_report_no_show: true };
+  const h = harness({ params: { pharmacy_id: '21', shift_id: '31', intent: 'report_no_show' },
+    initial: { ...board(), bookings: [eligible, { ...eligible, assignment_id: 72, shift_id: 32 }] } });
+  let nodes = await h.settle();
+  assert.equal(h.calls[0].path, '/booking-cancellations/?pharmacy_id=21&shift_id=31&intent=report_no_show');
+  assert.equal(nodes.filter(node => node.type === 'Checkbox').length, 1);
+  assert.ok(nodes.some(node => text(node).includes('missing clock-in does not establish')));
+  assert.equal(h.calls.length, 1);
+  select(nodes); nodes = await h.settle();
+  assert.equal(nodes.filter(node => node.type === 'RadioGroup').length, 0);
+  input(nodes, 'Reason for the other party and support', 'Confirmed actual non-attendance.');
+  nodes = await h.settle();
+  click(nodes, 'Review no-show report'); nodes = await h.settle();
+  assert.deepEqual(h.calls[1].body, { assignment_ids: [71], kind: 'no_show', party: 'pharmacy' });
+  click(nodes, 'Submit no-show report'); nodes = await h.settle();
+  assert.equal(h.calls[2].body.kind, 'no_show');
+  assert.ok(nodes.some(node => text(node).includes('worker has 48 hours to respond')));
+  h.scheduler.unmount();
+});

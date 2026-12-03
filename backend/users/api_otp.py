@@ -86,6 +86,10 @@ def _restore_failed_mobile_otp_attempt(user_id, *, expected_code, expected_creat
         return True
 
 
+def _may_display_synthetic_mobile_otp(user, normalized_destination):
+    return (user.email, normalized_destination) in settings.MOBILE_OTP_SYNTHETIC_RECIPIENTS
+
+
 def _send_mobile_otp_sms(*, user_id, mobile_number, otp_code, action):
     from infrastructure.integrations.sms import send_sms
     return send_sms(
@@ -374,7 +378,7 @@ class RequestMobileOTPView(APIView):
             update_fields.extend(changed_identity_fields)
         user.save(update_fields=sorted(set(update_fields)))
 
-        if settings.MOBILE_OTP_DISPLAY_IN_APP:
+        if _may_display_synthetic_mobile_otp(user, normalized):
             # Test environments show the code in the app instead of sending SMS;
             # never duplicate the OTP or mobile number into process logs/stdout.
             return Response(
@@ -508,7 +512,8 @@ class ResendMobileOTPView(APIView):
             "mobile_otp_locked_until",
         ])
 
-        if settings.MOBILE_OTP_DISPLAY_IN_APP:
+        destination = user.pending_mobile_number or user.mobile_number
+        if _may_display_synthetic_mobile_otp(user, destination):
             # The caller explicitly receives the test-only OTP below; do not
             # persist that secret or the mobile number in logs/stdout.
             return Response(
@@ -521,7 +526,7 @@ class ResendMobileOTPView(APIView):
 
         delivered = _send_mobile_otp_sms(
             user_id=user.id,
-            mobile_number=user.pending_mobile_number or user.mobile_number,
+            mobile_number=destination,
             otp_code=otp_code,
             action="resend",
         )

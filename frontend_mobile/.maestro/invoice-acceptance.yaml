@@ -7,9 +7,15 @@ appId: com.chemisttasker.app
     commands:
       - tapOn: "Open"
 - extendedWaitUntil:
-    visible: "Invoices & finances"
+    visible:
+      id: "^invoice-create-toolbar$"
+      enabled: true
     timeout: 30000
-- tapOn: "Create invoice"
+- assertVisible: "Invoices & finances"
+- tapOn:
+    id: "^invoice-create-toolbar$"
+    enabled: true
+- assertVisible: "^New invoice$"
 - extendedWaitUntil:
     visible: "Choose accepted shift"
     timeout: 30000

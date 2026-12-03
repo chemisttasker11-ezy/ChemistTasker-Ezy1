@@ -4,7 +4,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 
-@override_settings(MOBILE_OTP_DISPLAY_IN_APP=True)
+@override_settings(MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset({("change@example.test", "61412222222")}))
 class ChangeMobileNumberTests(TestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user(

@@ -1,6 +1,6 @@
 """The inputs of a timesheet: the worker's active membership and employment engagements, rostered rows, leave
 and attendance sessions, and the workers of a period."""
-from datetime import date, timedelta
+from datetime import date, timedelta, timezone as datetime_timezone
 from django.db.models import Q
 from django.utils import timezone
 from attendance.approvals import get_effective_session_timeline
@@ -14,7 +14,6 @@ from workforce.models import (
     WorkforceLeaveRequest,
 )
 from attendance.models import AttendanceCorrection, AttendanceEvent, AttendanceSession, ProvisionalAttendance
-from workforce.roster.validation import work_interval
 from workforce.employment_terms import correspondence_profile
 from workforce.timesheet_core import _check, _local_date, _minutes, _period_bounds
 
@@ -214,6 +213,21 @@ def _session_overlap(start_bound, end_bound):
     )
 
 
+def _linked_scheduled_finish(session):
+    """Use only this worker's explicitly linked schedule; do not infer a match."""
+    assignment = session.assignment
+    if (assignment is None or assignment.user_id != session.user_id
+            or assignment.shift.pharmacy_id != session.pharmacy_id
+            or assignment.slot.shift_id != assignment.shift_id):
+        return None
+    from workforce.leave_staffing import assignment_interval
+
+    try:
+        return assignment_interval(assignment)[1]
+    except (KeyError, TypeError, ValueError):
+        return None  # Unusable schedule evidence cannot establish a finish.
+
+
 def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
     sessions = list(
         AttendanceSession.objects.filter(
@@ -223,7 +237,8 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
         .filter(_session_overlap(start_bound, end_bound))
         # Rejected hours are not payable ("won't be added"); the raw evidence stays in attendance for audit.
         .exclude(provisional_review__status=ProvisionalAttendance.Status.REJECTED)
-        .select_related("assignment", "assignment__slot", "assignment__shift", "pharmacy", "user")
+        .select_related("assignment__slot", "assignment__shift__pharmacy", "assignment__source_offer",
+                        "pharmacy", "user")
         .prefetch_related("events__corrections")
         .order_by("started_at", "pk")
     )
@@ -247,10 +262,16 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
                 "MISSING_CLOCK_IN", "BLOCKER", "Attendance session has no clock-in event.",
                 work_date=work_date, identity_parts=["session", session.pk], details={"session_id": session.pk},
             ))
+        scheduled_finish = _linked_scheduled_finish(session) if actual_end is None else None
         if actual_end is None:
+            missing_out_details = {"session_id": session.pk}
+            message = "Attendance session has no clock-out event."
+            if scheduled_finish is not None:
+                message += " Displayed time is capped at the scheduled finish until the missing punch is reviewed."
+                missing_out_details["scheduled_finish_at"] = scheduled_finish.isoformat()
             checks.append(_check(
-                "MISSING_CLOCK_OUT", "BLOCKER", "Attendance session has no clock-out event.",
-                work_date=work_date, identity_parts=["session", session.pk], details={"session_id": session.pk},
+                "MISSING_CLOCK_OUT", "BLOCKER", message,
+                work_date=work_date, identity_parts=["session", session.pk], details=missing_out_details,
             ))
         if session.is_provisional:
             checks.append(_check(
@@ -270,6 +291,9 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
         clipping_end = actual_end or min(now, end_bound)
         clipping_start = max(actual_start, start_bound)
         clipping_end = min(clipping_end, end_bound)
+        if scheduled_finish is not None:
+            # This is provisional display only, never an actual clock-out.
+            clipping_end = min(clipping_end, scheduled_finish.astimezone(datetime_timezone.utc))
 
         break_stack = []
         breaks = []

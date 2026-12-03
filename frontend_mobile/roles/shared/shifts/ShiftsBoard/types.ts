@@ -94,6 +94,7 @@ export type ShiftsBoardProps = {
     roleOptionsOverride?: string[];
     slotFilterMode?: SlotFilterMode;
     actionDisabledGuard?: (shift: Shift) => boolean;
+    applicationUnavailableReason?: (shift: Shift) => string | undefined;
     onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
     applyLabel?: string;
     disableSlotActions?: boolean;

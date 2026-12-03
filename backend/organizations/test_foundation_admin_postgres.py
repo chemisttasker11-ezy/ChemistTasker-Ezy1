@@ -11,6 +11,7 @@ from client_profile.characterization_support import client_for, make_assignment,
 from memberships.models import Membership
 from onboarding.models import OwnerOnboarding
 from organizations import foundation_history
+from organizations.chains import lock_chain_pharmacies
 from organizations.models import Chain, Organization, Pharmacy, PharmacyClaim
 from organizations.test_foundation_admin import FoundationRouteFixture
 from support.models import DomainAction
@@ -52,6 +53,30 @@ class FoundationHistoryPostgresTests(FoundationRouteFixture, TransactionTestCase
         self.assertLess(first(User), first(OwnerOnboarding))
         self.assertLess(first(OwnerOnboarding), first(Chain))
         self.assertIn('ORDER BY "users_user"."id" ASC', sqls[first(User)])
+
+    def test_waiting_admin_reactivation_sees_committed_normal_owner_attachment(self):
+        inactive = Chain.objects.create(owner=self.pharmacy.owner, name="Archived other site",
+                                       primary_contact_email="archive@example.test", is_active=False)
+        inactive.pharmacies.add(self.second)
+        admin_client = self.verified_client()
+        owner_client = client_for(self.owner)
+        data = self.foundation_data(admin_client, inactive, is_active="on")
+        attempted = Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                lock_chain_pharmacies([self.second.pk])
+                future = pool.submit(self.invoke, lambda: admin_client.post(self.url(inactive), data),
+                                     attempted, Pharmacy._meta.db_table)
+                self.assertTrue(attempted.wait(5)); self.assertFalse(future.done())
+                attached = owner_client.post(f"/api/v1/chains/{self.chain.pk}/add_pharmacy/",
+                                            {"pharmacy_id": self.second.pk}, format="json")
+                self.assertEqual(attached.status_code, 200, attached.data)
+            self.assertEqual(future.result(timeout=15), 400)
+        inactive.refresh_from_db()
+        self.assertFalse(inactive.is_active)
+        self.assertTrue(inactive.pharmacies.filter(pk=self.second.pk).exists())
+        self.assertTrue(self.chain.pharmacies.filter(pk=self.second.pk).exists())
+        self.assertFalse(DomainAction.objects.filter(category="foundation").exists())
 
     def test_actor_permission_lost_while_waiting_refuses_scalar_and_m2m_write(self):
         client = self.verified_client()
@@ -218,10 +243,13 @@ class FoundationHistoryPostgresTests(FoundationRouteFixture, TransactionTestCase
             if not release.wait(10): raise AssertionError("Synthetic history release deadline")
             return row
         def remove():
-            def observe_delete(execute, sql, params, many, context):
-                if f'DELETE FROM "{Chain.pharmacies.through._meta.db_table}"' in sql: attempted.set()
+            def observe_pharmacy_lock(execute, sql, params, many, context):
+                # Link mutations now wait at their shared Pharmacy lock before
+                # reaching the DELETE; history still fences the full write.
+                if f'FROM "{Pharmacy._meta.db_table}"' in sql and "FOR NO KEY UPDATE" in sql:
+                    attempted.set()
                 return execute(sql, params, many, context)
-            with connection.execute_wrapper(observe_delete):
+            with connection.execute_wrapper(observe_pharmacy_lock):
                 return api.post(f"/api/v1/chains/{self.chain.pk}/remove_pharmacy/", {"pharmacy_id": self.pharmacy.pk}, format="json")
         with patch.object(foundation_history, "record_domain_action", side_effect=hold_history), ThreadPoolExecutor(max_workers=2) as pool:
             first = pool.submit(self.invoke, lambda: client.post(self.url(self.chain), data), Event(), User._meta.db_table)

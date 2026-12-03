@@ -31,11 +31,16 @@ key appears in more than one file:
 | File | Contents |
 | --- | --- |
 | `staging.secrets.env` | Server-generated `STAGING_POSTGRES_PASSWORD` and `STAGING_DJANGO_SECRET_KEY` |
-| `staging.runtime.env` | Origin and behaviour switches: `STAGING_PUBLIC_URL`, `STAGING_ALLOWED_HOSTS`, `STAGING_RUN_MIGRATIONS`, `STAGING_MOBILE_OTP_DISPLAY_IN_APP`, `STAGING_EMAIL_BACKEND`, `STAGING_USE_AZURE_STORAGE` |
+| `staging.runtime.env` | Origin and behaviour switches: `STAGING_PUBLIC_URL`, `STAGING_ALLOWED_HOSTS`, `STAGING_RUN_MIGRATIONS`, `STAGING_EMAIL_BACKEND`, `STAGING_USE_AZURE_STORAGE` |
 | `staging.integrations.env` | Third-party credentials: reCAPTCHA secret, SMTP, Azure storage/OCR, ScrapingBee, MobileMessage, Stripe **test** keys |
 | `staging.web.env` | Browser build keys: `VITE_Maps_API_KEY`, `VITE_RECAPTCHA_SITE_KEY` |
 | `staging.mobile.env` | Expo staging builds only; not read by the server stack |
 | `staging.test-users.json` | Generated synthetic-user credentials |
+
+Mobile verification never returns a code on this staging stack. The old
+`STAGING_MOBILE_OTP_DISPLAY_IN_APP` key is no longer used. Use only sandbox or
+test SMS destinations for acceptance; a staging database alone does not
+establish that its accounts are synthetic.
 
 Production-only values (production `SECRET_KEY`, `PROD_DB`, admin path,
 security flags) do not belong in these files; staging sets its own security

@@ -1,0 +1,141 @@
+from datetime import date, datetime, time, timezone
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from client_profile.characterization_support import client_for, make_user
+from onboarding.models import PharmacistOnboarding
+from shifts.engagement import build_shift_engagement_terms, shift_engagement_terms_version
+from shifts.models import ShiftOffer, ShiftSlot
+from shifts.pay_review import estimate_offer_pay
+from shifts.test_shift_actions_contract import ShiftActionFixture
+
+
+class OfferPayReviewTests(ShiftActionFixture):
+    def setUp(self):
+        super().setUp()
+        self.pharmacy.timezone = 'Australia/Sydney'
+        self.pharmacy.save(update_fields=['timezone'])
+        self.candidate = self.worker(employment_type=None)
+        self.profile = PharmacistOnboarding.objects.get(user=self.candidate)
+        self.profile.payment_preference = 'ABN'
+        self.profile.abn = '51824753556'
+        self.profile.abn_verified = self.profile.abn_entity_confirmed = True
+        self.profile.gst_registered = self.profile.abn_gst_registered = True
+        self.profile.save()
+        self.post = self.shift(slots=0, payment_preference='ABN')
+        self.offer = ShiftOffer.objects.create(shift=self.post, user=self.candidate)
+        self.url = f'/api/v1/shift-offers/{self.offer.pk}/'
+
+    def add_slot(self, day, start, end, rate, **fields):
+        return ShiftSlot.objects.create(shift=self.post, date=day, start_time=start, end_time=end,
+                                        rate=rate, **fields)
+
+    def preview(self, user=None):
+        response = client_for(user or self.candidate).get(self.url)
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data['engagement_terms_preview']
+
+    def test_own_exact_review_is_decimal_and_excludes_only_unpaid_break(self):
+        self.add_slot(date(2026, 12, 14), time(22), time(6), '70.01', planned_breaks=[
+            {'kind': 'PAID', 'start_time': '23:00'}, {'kind': 'UNPAID', 'start_time': '02:00'},
+        ])
+        self.add_slot(date(2026, 12, 16), time(9), time(11), '80.00')
+        with patch('django.utils.timezone.now', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc)):
+            terms = self.preview()
+            canonical = build_shift_engagement_terms(shift=self.post, user=self.candidate, offer=self.offer)
+            self.assertEqual(terms['terms_version'], shift_engagement_terms_version(canonical))
+            self.assertEqual(terms['income_estimate'], {
+                'currency': 'AUD', 'scheduled_base_cents': 68508, 'gst_status': 'UNCONFIRMED',
+                'super_status': 'UNCONFIRMED', 'status': 'ESTIMATED',
+            })
+            self.assertNotIn('income_estimate', self.preview(self.owner) or {})
+            response = client_for(self.candidate).get('/api/v1/shift-offers/?status=PENDING')
+            rows = response.data.get('results', []) if isinstance(response.data, dict) else response.data
+            self.assertNotIn('income_estimate', rows[0]['engagement_terms_preview'])
+            self.assertEqual(client_for(make_user('PHARMACIST')).get(self.url).status_code, 404)
+            self.offer.status = ShiftOffer.Status.DECLINED
+            self.offer.save(update_fields=['status'])
+            self.assertNotIn('income_estimate', self.preview())
+
+    def test_tfn_review_never_guesses_super_and_gst_is_not_applicable(self):
+        self.profile.payment_preference = 'TFN'
+        self.profile.save(update_fields=['payment_preference'])
+        self.post.payment_preference = 'TFN'
+        self.post.save(update_fields=['payment_preference'])
+        self.pharmacy.state = 'NSW'
+        self.pharmacy.public_holiday_region = 'NSW_WALCHA'
+        self.pharmacy.save(update_fields=['state', 'public_holiday_region'])
+        self.add_slot(date(2026, 12, 15), time(9), time(17), '90.00')
+        with patch('django.utils.timezone.now', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc)):
+            self.assertEqual(self.preview()['income_estimate'], {
+                'currency': 'AUD', 'scheduled_base_cents': 72000, 'gst_status': 'NOT_APPLICABLE',
+                'super_status': 'UNCONFIRMED', 'status': 'ESTIMATED',
+            })
+
+    def test_legacy_dated_permanent_offer_is_not_a_scheduled_income_quote(self):
+        self.profile.payment_preference = 'TFN'
+        self.profile.save(update_fields=['payment_preference'])
+        self.post.payment_preference = 'TFN'
+        self.post.min_annual_salary, self.post.max_annual_salary = '90000.00', '110000.00'
+        self.post.super_percent = '12.00'
+        self.pharmacy.state = 'NSW'
+        self.pharmacy.public_holiday_region = 'NSW_WALCHA'
+        self.pharmacy.save(update_fields=['state', 'public_holiday_region'])
+        self.add_slot(date(2026, 12, 15), time(9), time(17), '90.00')
+        with patch('django.utils.timezone.now', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc)):
+            for employment_type in ('FULL_TIME', 'PART_TIME'):
+                with self.subTest(employment_type=employment_type):
+                    self.post.employment_type = employment_type
+                    self.post.save(update_fields=[
+                        'employment_type', 'payment_preference', 'min_annual_salary', 'max_annual_salary', 'super_percent',
+                    ])
+                    terms = self.preview()
+                    self.assertNotIn('recruitment_terms', terms)
+                    self.assertEqual(terms['occurrences'][0]['agreed_rate'], '90.00')
+                    self.assertEqual(terms['income_estimate']['status'], 'UNAVAILABLE')
+                    self.assertIsNone(terms['income_estimate']['scheduled_base_cents'])
+                    self.assertEqual(terms['income_estimate']['super_status'], 'UNCONFIRMED')
+
+    def test_nonexistent_or_ambiguous_local_time_does_not_generate_an_estimate(self):
+        for day in (date(2027, 4, 4), date(2027, 10, 3)):
+            with self.subTest(day=day):
+                slot = self.add_slot(day, time(2, 30), time(4), '70.00')
+                with patch('django.utils.timezone.now', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc)):
+                    self.assertEqual(self.preview()['income_estimate']['status'], 'UNAVAILABLE')
+                    self.assertIsNone(self.preview()['income_estimate']['scheduled_base_cents'])
+                slot.delete()
+
+    def test_estimate_does_not_change_consent_or_enter_the_accepted_snapshot(self):
+        slot = self.add_slot(date(2026, 12, 14), time(9), time(10), '70.00')
+        payload = {'engagement_terms_accepted': True, 'independent_contractor_status_confirmed': True}
+        client = client_for(self.candidate)
+        with patch('django.utils.timezone.now', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc)), \
+             patch('shifts.offers.notify_shift_users'), patch('shifts.offers.async_task'):
+            original = self.preview()
+            slot.rate = '80.00'
+            slot.save(update_fields=['rate'])
+            stale = client.post(self.url + 'accept/', {**payload, 'terms_version': original['terms_version']}, format='json')
+            self.assertEqual((stale.status_code, stale.data.get('code')), (409, 'TERMS_CHANGED'))
+            current = self.preview()
+            self.assertEqual(current['income_estimate']['scheduled_base_cents'], 8000)
+            accepted = client.post(self.url + 'accept/', {**payload, 'terms_version': current['terms_version']}, format='json')
+            self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.offer.refresh_from_db()
+        self.assertNotIn('income_estimate', self.offer.engagement_terms_snapshot)
+        self.assertEqual(self.offer.engagement_terms_snapshot['occurrences'][0]['agreed_rate'], '80.00')
+        self.assertFalse(self.offer.slot_assignments.exists())
+
+    def test_one_invalid_occurrence_never_returns_a_partial_total(self):
+        valid = {
+            'date': '2026-12-14', 'start_time': '09:00', 'end_time': '10:00',
+            'agreed_rate': '70.00', 'unpaid_break_minutes': 0,
+        }
+        for fields in ({'agreed_rate': None}, {'agreed_rate': 'NaN'}, {'unpaid_break_minutes': 60},
+                       {'start_time': '09:00+11:00'}, {'end_time': '09:00'}):
+            with self.subTest(fields=fields):
+                estimate = estimate_offer_pay(
+                    {'payment_preference': 'ABN', 'occurrences': [valid, {**valid, **fields}]},
+                    ZoneInfo('Australia/Sydney'), employment_type='LOCUM',
+                )
+                self.assertEqual(estimate['status'], 'UNAVAILABLE')
+                self.assertIsNone(estimate['scheduled_base_cents'])

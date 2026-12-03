@@ -14,9 +14,9 @@ describe('chain notification capability', () => {
     for (const value of [null,undefined,'',0,'bad',-1]) expect(isPrivateShiftBooking(value)).toBe(false);
   });
   it('schedules only available wider audiences using the chosen interval', () => {
-    const from=new Date(2026,9,12,9,0);
+    const from=new Date('2026-10-12T09:00:00+10:00');
     const dates=automaticShiftEscalationDates(['FULL_PART_TIME','LOCUM_CASUAL','PLATFORM'],'FULL_PART_TIME',12,from);
-    expect(dates).toEqual({LOCUM_CASUAL:'2026-10-12T21:00',PLATFORM:'2026-10-13T09:00'});
+    expect(dates).toEqual({LOCUM_CASUAL:'2026-10-12T11:00:00.000Z',PLATFORM:'2026-10-12T23:00:00.000Z'});
   });
   it('does not infer a chain from platform or organisation visibility', () => {
     expect(canNotifyShiftChainMembers(['FULL_PART_TIME', 'LOCUM_CASUAL', 'PLATFORM'], 'PLATFORM')).toBe(false);

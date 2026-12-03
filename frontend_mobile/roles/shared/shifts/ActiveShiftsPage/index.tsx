@@ -1,12 +1,12 @@
 // ActiveShiftsPage - Main Component
 // Mobile implementation aligned with web logic and hooks
 
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Alert, View, ScrollView, Linking } from 'react-native';
 import { Plus } from 'lucide-react-native';
 import { Text, Snackbar } from 'react-native-paper';
 import { ScalePressable } from '@/components/ui';
-import { colors } from '@/constants/tokens';
+import { colors, space } from '@/constants/tokens';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -20,8 +20,11 @@ import {
     payShiftWithPills,
     chargeShiftFulfillment,
     previewShiftFulfillment,
+    getPillsCancellationReview,
+    type CancellationAgreementReview,
     type FulfillmentFeePreview,
     postedBookingSelection,
+    selectedBookingPaymentCountdown,
     resumeFulfillmentCheckout,
     expireFulfillmentCheckout,
     getFulfillmentCheckoutStatus,
@@ -43,9 +46,12 @@ import { useShareShift } from './hooks/useShareShift';
 import { useShiftSurface } from '../useShiftSurface';
 import { shiftRoute } from '../shiftSurface';
 import { ContentState } from '@/components/ui/ContentState';
+import { getSessionGeneration } from '@/utils/authSession';
+import { CancellationPolicyConsent, CancellationPolicyReview, isCancellationPolicy } from '../cancellation-policy-review';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import CounterOfferDialog from './components/Dialogs/CounterOfferDialog';
 import ActiveShiftCards from './ActiveShiftCards';
+import { useBookingPaymentClock } from '../useBookingPaymentClock';
 
 // Utils
 import {
@@ -78,6 +84,37 @@ import {
     linkedShiftPharmacyToSelect,
 } from './utils/activeShiftRuntime';
 
+type CancellationConsent = { cancellationPolicyAccepted: true; cancellationAgreementToken: string };
+type ReviewedBooking = {
+    shift: Shift;
+    offerIds: number[];
+    context: string;
+    quote?: FulfillmentFeePreview;
+    paymentAgreementSelection?: { key: string; occurrenceIds: NonNullable<ReturnType<typeof postedBookingSelection>['occurrenceIds']> };
+    gated?: {
+        tender: 'card' | 'pills';
+        key: string;
+        occurrenceIds: NonNullable<ReturnType<typeof postedBookingSelection>['occurrenceIds']>;
+        agreement?: CancellationAgreementReview;
+        loading?: true;
+    };
+};
+const needsCancellationReview = (shift: Shift, offerIds: number[]) =>
+    shift.paymentOptions?.some(row => offerIds.includes(row.offerId) && row.cancellationAgreementReviewRequired === true) === true;
+function isCancellationReviewRejection(error: { status?: number; payload?: { code?: string }; response?: { data?: { code?: string } } } | null | undefined) {
+    const code = (error?.response?.data ?? error?.payload)?.code;
+    return (error?.status === 400 || error?.status === 409) &&
+        (code === 'cancellation_terms_changed' || code === 'worker_cancellation_review_required' || code === 'cancellation_agreement_required');
+}
+const cancellationSelection = (shift: Shift, offerIds: number[]) => {
+    const options = shift.paymentOptions?.filter(option => offerIds.includes(option.offerId)) ?? [];
+    if (!offerIds.length || options.length !== offerIds.length || options.some(option => !option.occurrences?.length)) return null;
+    return JSON.stringify([...options].sort((a, b) => a.offerId - b.offerId).map(row => [
+        row.offerId, row.confirmationMethod, row.cancellationAgreementReviewRequired, row.reducedDateProposal?.version,
+        row.occurrences.map(item => item.occurrenceId).sort(),
+    ]));
+};
+
 type ShiftSurface = ReturnType<typeof useShiftSurface>;
 
 type ActiveShiftsPageProps = {
@@ -107,20 +144,35 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
     const [snackbarMessage, setSnackbarMessage] = useState('');
     const [pillPayingShiftId, setPillPayingShiftId] = useState<number | null>(null);
     const [paymentSlotSelection, setPaymentSlotSelection] = useState<Record<number, number[]>>({});
-    const [bookingConfirmation, setBookingConfirmation] = useState<{ shift: Shift; offerIds: number[]; context: string; quote?: FulfillmentFeePreview } | null>(null);
+    const [bookingConfirmation, setBookingConfirmation] = useState<ReviewedBooking | null>(null);
+    const activeBooking = useRef<ReviewedBooking | null>(null);
+    const approvedBooking = useRef<ReviewedBooking | null>(null);
+    const [bookingConsent, setBookingConsent] = useState<ReviewedBooking | null>(null);
+    const updateBooking = useCallback((booking: ReviewedBooking | null) => {
+        activeBooking.current = booking;
+        approvedBooking.current = null;
+        setBookingConsent(null);
+        setBookingConfirmation(booking);
+    }, []);
+    const reviewRequest = useRef(0);
     const [confirmingBooking, setConfirmingBooking] = useState(false);
     // Do not start duplicate fulfilment attempts from rapid taps. The backend
     // remains responsible for durable payment/booking idempotency.
     const paymentBusyRef = useRef(false);
     // Buzz sends must lock synchronously, before a React state update can render.
     const buzzBusyRef = useRef(false);
-    const paymentContextRef = useRef(`${user?.id ?? 'anonymous'}:${surface.scopeKey}`);
-    const paymentContext = `${user?.id ?? 'anonymous'}:${surface.scopeKey}`;
+    const paymentSession = getSessionGeneration();
+    const paymentScope = [user?.id ?? 'anonymous', paymentSession, surface.scopeKey, surface.canManageShifts].join(':');
+    const paymentEpoch = useRef({ scope: paymentScope, epoch: 0 });
+    if (paymentEpoch.current.scope !== paymentScope) paymentEpoch.current = { scope: paymentScope, epoch: paymentEpoch.current.epoch + 1 };
+    const paymentContext = paymentScope + ':' + paymentEpoch.current.epoch;
+    const paymentContextRef = useRef(paymentContext);
     paymentContextRef.current = paymentContext;
-    useEffect(() => () => {
-        // The keyed Shift Centre can unmount without a final render.
-        // Ignore completions from payment attempts and recovery dialogs.
-        paymentContextRef.current = 'disposed';
+    const mountedPayment = useRef(true);
+    useLayoutEffect(() => {
+        mountedPayment.current = true;
+        // A keyed Shift Centre can unmount without a final render.
+        return () => { mountedPayment.current = false; };
     }, []);
 
     const showSnackbar = useCallback((msg: string) => {
@@ -185,6 +237,38 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         notificationKey,
         enabled: surface.canManageShifts,
     });
+    const paymentData = useRef({ shifts, paymentSlotSelection });
+    paymentData.current = { shifts, paymentSlotSelection };
+    const bookingKey = useCallback((shift: Shift, offerIds: number[]) => {
+        const live = paymentData.current.shifts.find(row => row.id === shift.id);
+        const explicitSelection = paymentData.current.paymentSlotSelection[shift.id];
+        if (!live || (explicitSelection
+            && (explicitSelection.length !== offerIds.length || !explicitSelection.every(id => offerIds.includes(id))))) return null;
+        return cancellationSelection(live, offerIds);
+    }, []);
+    const currentPaymentContext = useCallback((context: string) =>
+        mountedPayment.current && context === paymentContextRef.current && paymentSession === getSessionGeneration(), [paymentSession]);
+    const reviewedBooking = bookingConfirmation && activeBooking.current === bookingConfirmation && currentPaymentContext(bookingConfirmation.context)
+        && (!(bookingConfirmation.gated || bookingConfirmation.paymentAgreementSelection)
+            || bookingKey(bookingConfirmation.shift, bookingConfirmation.offerIds)
+                === (bookingConfirmation.gated?.key ?? bookingConfirmation.paymentAgreementSelection?.key))
+        ? bookingConfirmation : null;
+    if ((bookingConfirmation?.gated || bookingConfirmation?.paymentAgreementSelection)
+        && !reviewedBooking && activeBooking.current === bookingConfirmation) {
+        activeBooking.current = null;
+        approvedBooking.current = null;
+    }
+    const reviewedPaymentOptions = reviewedBooking && shifts.find(
+        (shift) => shift.id === reviewedBooking.shift.id)?.paymentOptions;
+    const paymentClock = useBookingPaymentClock(
+        Boolean(reviewedBooking?.quote?.dueAt)
+        || Boolean(reviewedPaymentOptions?.some((option) => option.payByAt || option.paymentDueAt))
+        || shifts.some((shift) => expandedShifts.has(shift.id)
+            && shift.paymentOptions?.some((option) => option.payByAt || option.paymentDueAt)),
+    );
+    const selectedCountdown = selectedBookingPaymentCountdown(
+        reviewedPaymentOptions || undefined, reviewedBooking?.offerIds ?? [], paymentClock, reviewedBooking?.quote,
+    );
     const { setSelectedPharmacyId, setSelectedPharmacyName } = useWorkspace();
     // A notification can link a shift at another pharmacy (select it) or a shift that is now fully booked (Confirmed).
     useEffect(() => {
@@ -214,14 +298,52 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             }
         }
     }, [shiftId, routeSlotId, shifts]);
-    const handlePayWithPills = useCallback(async (shift: Shift, offerIds: number[] = []) => {
-        if (paymentBusyRef.current) return;
-        const requestedContext = paymentContextRef.current;
-        const current = () => paymentContextRef.current === requestedContext;
+    const reviewCancellationBooking = useCallback(async (
+        shift: Shift, offerIds: number[], tender: 'card' | 'pills', context: string, reviewedQuote?: FulfillmentFeePreview,
+    ) => {
+        if (!surface.canManageShifts || !currentPaymentContext(context)) return;
+        const key = bookingKey(shift, offerIds);
+        const occurrenceIds = postedBookingSelection(shift, offerIds).occurrenceIds;
+        if (!key || cancellationSelection(shift, offerIds) !== key || !occurrenceIds || Object.values(occurrenceIds).some(ids => !ids.length)) {
+            showSnackbar('The selected dates changed. Refresh the shift and review the booking again.');
+            return;
+        }
+        const request = ++reviewRequest.current;
+        const current = () => currentPaymentContext(context) && reviewRequest.current === request && bookingKey(shift, offerIds) === key;
+        const booking: ReviewedBooking = { shift, offerIds: [...offerIds], context, gated: { key, tender, occurrenceIds } };
+        updateBooking({ ...booking, gated: { key, tender, occurrenceIds, loading: true } });
+        try {
+            const quote = tender === 'card'
+                ? reviewedQuote ?? await previewShiftFulfillment(shift.id, { offerIds, occurrenceIds })
+                : undefined;
+            const agreement = tender === 'card' ? quote?.cancellationAgreement : await getPillsCancellationReview(shift.id, offerIds, occurrenceIds);
+            if (!current()) return;
+            const understood = isCancellationPolicy(agreement?.policy)
+                && (agreement?.status === 'worker_review_required'
+                    || (agreement?.status === 'ready' && typeof agreement.token === 'string' && agreement.token.trim()));
+            if (!understood || !agreement) { updateBooking(booking); return; }
+            updateBooking({ ...booking, quote, gated: { key, tender, occurrenceIds, agreement } });
+        } catch {
+            if (current()) updateBooking(booking);
+        }
+    }, [bookingKey, currentPaymentContext, showSnackbar, surface.canManageShifts, updateBooking]);
+
+    const gateRequired = useCallback((shift: Shift, offerIds: number[]) => {
+        const live = paymentData.current.shifts.find(row => row.id === shift.id);
+        return needsCancellationReview(shift, offerIds) || Boolean(live && needsCancellationReview(live, offerIds));
+    }, []);
+    const handlePayWithPills = useCallback(async (shift: Shift, offerIds: number[] = [], reviewed?: ReviewedBooking, consent?: CancellationConsent) => {
+        const requestedContext = paymentContext;
+        const current = () => currentPaymentContext(requestedContext);
+        if (!surface.canManageShifts || !current() || paymentBusyRef.current) return;
+        const gated = gateRequired(shift, offerIds);
         paymentBusyRef.current = true;
         setPillPayingShiftId(shift.id);
         try {
-            const res = await payShiftWithPills(shift.id, offerIds, postedBookingSelection(shift, offerIds).occurrenceIds);
+            if (gated && !consent) { await reviewCancellationBooking(shift, offerIds, 'pills', requestedContext); return; }
+            const res = reviewed?.gated && consent
+                ? await payShiftWithPills(shift.id, offerIds, reviewed.gated.occurrenceIds, consent)
+                : await payShiftWithPills(shift.id, offerIds, postedBookingSelection(shift, offerIds).occurrenceIds);
             if (!current()) return;
             showSnackbar(res?.detail || 'Shift paid with pills.');
             await loadShifts();
@@ -229,35 +351,57 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             if (!current()) return;
             const data = err?.response?.data ?? err?.payload;
             const detail = Array.isArray(data?.detail) ? data.detail[0] : data?.detail;
+            if (isCancellationReviewRejection(err)) {
+                showSnackbar('Review the current cancellation pay policy before confirming.');
+                await reviewCancellationBooking(shift, offerIds, 'pills', requestedContext);
+                return;
+            }
             const message = data?.code === 'insufficient_pills'
                 ? `Not enough pills. You have ${data?.balance ?? 0}; this shift needs ${data?.required ?? 'more'} pills.`
-                : detail || err?.message || 'Failed to pay with pills.';
+                : reviewed?.gated
+                    ? 'Could not confirm the booking with Pills. Refresh the shift to check its status.'
+                    : detail || err?.message || 'Failed to pay with pills.';
             showSnackbar(message);
         } finally {
             paymentBusyRef.current = false;
             if (current()) setPillPayingShiftId(null);
         }
-    }, [loadShifts, showSnackbar]);
+    }, [currentPaymentContext, gateRequired, loadShifts, paymentContext, reviewCancellationBooking, showSnackbar, surface.canManageShifts]);
 
     const reviewCardPayment = useCallback(async (shift: Shift, offerIds: number[], context: string) => {
+        if (!currentPaymentContext(context)) return;
+        if (gateRequired(shift, offerIds)) return reviewCancellationBooking(shift, offerIds, 'card', context);
         try {
-            const quote = await previewShiftFulfillment(shift.id, {
-                offerIds, occurrenceIds: postedBookingSelection(shift, offerIds).occurrenceIds,
-            });
-            if (context === paymentContextRef.current) setBookingConfirmation({ shift, offerIds: [...offerIds], context, quote });
+            const key = bookingKey(shift, offerIds);
+            const occurrenceIds = postedBookingSelection(shift, offerIds).occurrenceIds;
+            const quote = await previewShiftFulfillment(shift.id, { offerIds, occurrenceIds });
+            if (!currentPaymentContext(context)) return;
+            if (quote.cancellationAgreement) return reviewCancellationBooking(shift, offerIds, 'card', context, quote);
+            if (quote.bookingAgreement) {
+                if (!key || !occurrenceIds || cancellationSelection(shift, offerIds) !== key || bookingKey(shift, offerIds) !== key) {
+                    showSnackbar('The selected dates changed. Refresh the shift and review the booking again.');
+                    return;
+                }
+                updateBooking({ shift, offerIds: [...offerIds], context, quote, paymentAgreementSelection: { key, occurrenceIds } });
+            } else updateBooking({ shift, offerIds: [...offerIds], context, quote });
         } catch (error: any) {
-            if (context === paymentContextRef.current) showSnackbar(error?.message || 'The booking fee could not be reviewed.');
+            if (currentPaymentContext(context)) showSnackbar(error?.message || 'The booking fee could not be reviewed.');
         }
-    }, [showSnackbar]);
+    }, [bookingKey, currentPaymentContext, gateRequired, reviewCancellationBooking, showSnackbar, updateBooking]);
 
-    const submitCardPayment = useCallback(async (shift: Shift, offerIds: number[] = [], quote?: FulfillmentFeePreview) => {
-        if (paymentBusyRef.current) return;
-        const requestedContext = paymentContextRef.current;
-        const current = () => paymentContextRef.current === requestedContext;
+    const submitCardPayment = useCallback(async (booking: ReviewedBooking, consent?: CancellationConsent) => {
+        const { shift, offerIds, quote, context: requestedContext } = booking;
+        const current = () => currentPaymentContext(requestedContext);
+        if (!current() || paymentBusyRef.current) return;
         paymentBusyRef.current = true;
         try {
             const res = await chargeShiftFulfillment(shift.id, { offerIds, ...postedBookingSelection(shift, offerIds),
-                ...(quote ? { quotedAmountCents: quote.amountCents, confirmationMethod: quote.confirmationMethod ?? undefined } : {}), platform: 'mobile' });
+                ...(quote ? { quotedAmountCents: quote.amountCents, confirmationMethod: quote.confirmationMethod ?? undefined } : {}),
+                ...(booking.gated && consent ? { occurrenceIds: booking.gated.occurrenceIds, ...consent } : {}),
+                ...(booking.paymentAgreementSelection && quote?.bookingAgreement ? {
+                    occurrenceIds: booking.paymentAgreementSelection.occurrenceIds,
+                    acceptBookingAgreement: true as const, bookingAgreementToken: quote.bookingAgreement.token,
+                } : {}), platform: 'mobile' });
             if (!current()) return;
             if (res?.url) {
                 await Linking.openURL(res.url);
@@ -295,38 +439,71 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                         { text: 'Expire unpaid and replace', onPress: () => void recover('expire') },
                         { text: 'Continue existing', onPress: () => void recover('resume') },
                     ]);
-            } else if (current() && data?.code === 'booking_fee_changed') {
-                showSnackbar('The booking fee changed. Review it and confirm again.');
+            } else if (current() && isCancellationReviewRejection(err)) {
+                showSnackbar('Review the current cancellation pay policy before confirming.');
+                await reviewCancellationBooking(shift, offerIds, 'card', requestedContext);
+            } else if (current() && (data?.code === 'booking_fee_changed' || data?.code === 'booking_agreement_required'
+                || data?.code === 'booking_agreement_inapplicable')) {
+                showSnackbar(data.code === 'booking_fee_changed' ? 'The booking fee changed. Review it and confirm again.'
+                    : 'Please review the current booking terms and confirm again.');
                 await reviewCardPayment(shift, offerIds, requestedContext);
-            } else if (current()) showSnackbar(err?.message || 'Failed to initiate payment.');
+            } else if (current()) showSnackbar(booking.gated
+                ? 'Could not confirm the booking. Refresh the shift to check its status.'
+                : err?.message || 'Failed to initiate payment.');
         } finally {
             paymentBusyRef.current = false;
         }
-    }, [loadShifts, showSnackbar, reviewCardPayment]);
+    }, [currentPaymentContext, loadShifts, showSnackbar, reviewCancellationBooking, reviewCardPayment]);
 
     const handlePayWithStripe = useCallback(async (shift: Shift, offerIds: number[] = []) => {
-        if (paymentBusyRef.current || !offerIds.length) return;
+        if (!surface.canManageShifts || !currentPaymentContext(paymentContext) || paymentBusyRef.current || !offerIds.length) return;
         const selection = postedBookingSelection(shift, offerIds);
         if (selection.mixed) return;
-        if (selection.confirmationMethod) {
-            setBookingConfirmation({ shift, offerIds: [...offerIds], context: paymentContextRef.current });
+        if (selection.confirmationMethod && !gateRequired(shift, offerIds)) {
+            updateBooking({ shift, offerIds: [...offerIds], context: paymentContext });
             return;
         }
         paymentBusyRef.current = true;
-        try { await reviewCardPayment(shift, offerIds, paymentContextRef.current); }
+        try { await reviewCardPayment(shift, offerIds, paymentContext); }
         finally { paymentBusyRef.current = false; }
-    }, [reviewCardPayment]);
+    }, [currentPaymentContext, gateRequired, paymentContext, reviewCardPayment, surface.canManageShifts, updateBooking]);
     const confirmBooking = useCallback(async () => {
-        if (!bookingConfirmation || bookingConfirmation.context !== paymentContextRef.current || paymentBusyRef.current) return;
+        const booking = reviewedBooking;
+        if (!booking || activeBooking.current !== booking || !currentPaymentContext(booking.context) || paymentBusyRef.current) return;
+        const gate = booking.gated;
+        if (!gate && gateRequired(booking.shift, booking.offerIds)) {
+            updateBooking(null);
+            showSnackbar('This booking now needs cancellation pay review. Select the dates again to review the current policy.');
+            return;
+        }
+        const paymentAgreement = booking.paymentAgreementSelection;
+        if (booking.quote?.bookingAgreement && (!paymentAgreement || approvedBooking.current !== booking
+            || bookingKey(booking.shift, booking.offerIds) !== paymentAgreement.key)) return;
+        let consent: CancellationConsent | undefined;
+        if (gate) {
+            const agreement = gate.agreement;
+            if (approvedBooking.current !== booking || agreement?.status !== 'ready'
+                || bookingKey(booking.shift, booking.offerIds) !== gate.key) return;
+            consent = { cancellationPolicyAccepted: true, cancellationAgreementToken: agreement.token };
+        }
         setConfirmingBooking(true);
-        try { await submitCardPayment(bookingConfirmation.shift, bookingConfirmation.offerIds, bookingConfirmation.quote); }
-        finally {
-            if (bookingConfirmation.context === paymentContextRef.current) {
+        try {
+            if (gate?.tender === 'pills') await handlePayWithPills(booking.shift, booking.offerIds, booking, consent);
+            else await submitCardPayment(booking, consent);
+        } finally {
+            if (currentPaymentContext(booking.context)) {
                 setConfirmingBooking(false);
-                setBookingConfirmation(current => current === bookingConfirmation ? null : current);
+                if (activeBooking.current === booking) updateBooking(null);
             }
         }
-    }, [bookingConfirmation, submitCardPayment]);
+    }, [bookingKey, currentPaymentContext, gateRequired, handlePayWithPills, reviewCancellationBooking, reviewedBooking, showSnackbar, submitCardPayment, updateBooking]);
+
+    const retryCancellationPreview = async (booking: ReviewedBooking) => {
+        if (!booking.gated || activeBooking.current !== booking || !currentPaymentContext(booking.context) || paymentBusyRef.current) return;
+        paymentBusyRef.current = true;
+        try { await reviewCancellationBooking(booking.shift, booking.offerIds, booking.gated.tender, booking.context); }
+        finally { paymentBusyRef.current = false; }
+    };
 
     const {
         counterOffersByShift,
@@ -830,14 +1007,14 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             setBuzzLoadingOfferId(offerId);
             try {
                 const result = await buzzShiftOffer(offerId);
-                if (context !== paymentContextRef.current) return;
+                if (!currentPaymentContext(context)) return;
                 Alert.alert(
                     'Buzz reminder',
                     result?.detail || "Reminder sent. We've gently nudged the candidate to confirm this shift.",
                     [{ text: 'Close' }]
                 );
             } catch (error) {
-                if (context !== paymentContextRef.current) return;
+                if (!currentPaymentContext(context)) return;
                 console.error('Failed to send confirmation reminder', error);
                 const message =
                     (error as any)?.response?.data?.detail ||
@@ -848,10 +1025,10 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                 await loadShifts();
             } finally {
                 buzzBusyRef.current = false;
-                if (context === paymentContextRef.current) setBuzzLoadingOfferId(null);
+                if (currentPaymentContext(context)) setBuzzLoadingOfferId(null);
             }
         },
-        [loadShifts]
+        [currentPaymentContext, loadShifts]
     );
 
     const toggleShiftExpansion = useCallback((targetShiftId: number) => {
@@ -1071,6 +1248,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                 <ActiveShiftCards
                     data={{
                         orderedShifts,
+                        paymentClock,
                         tabData,
                         counterOffersByShift,
                         counterOffersLoadingByShift,
@@ -1117,17 +1295,69 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             </ScrollView>
 
             <ConfirmDialog
-                open={Boolean(bookingConfirmation && bookingConfirmation.context === paymentContext)}
-                title={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
-                body={bookingConfirmation?.quote && !bookingConfirmation.quote.free
-                    ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
-                    : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
-                confirmLabel={bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
-                busyLabel="Confirming…"
-                busy={confirmingBooking}
+                open={Boolean(reviewedBooking)}
+                title={reviewedBooking?.gated
+                    ? reviewedBooking.gated.tender === 'pills' ? 'Review booking with Pills' : 'Review booking'
+                    : reviewedBooking?.quote && !reviewedBooking.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
+                body={reviewedBooking?.quote?.bookingAgreement ? (
+                    <View style={{ gap: space.sm }}>
+                        <Text>{'ChemistTasker platform fee: AUD $' + (reviewedBooking.quote.amountCents / 100).toFixed(2) + ' for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.'}</Text>
+                        {selectedCountdown ? <Text>{selectedCountdown}</Text> : null}
+                        <Text accessibilityRole="header">Booking payment terms</Text>
+                        <Text>{reviewedBooking.quote.bookingAgreement.documents.bookingPayment.text}</Text>
+                        <Text accessibilityRole="header">Cancellation terms</Text>
+                        <Text>{reviewedBooking.quote.bookingAgreement.documents.cancellation.text}</Text>
+                        <CancellationPolicyConsent checked={bookingConsent === reviewedBooking} disabled={confirmingBooking}
+                            label="I agree to the payment and cancellation terms for this booking."
+                            onToggle={() => {
+                                if (activeBooking.current !== reviewedBooking || !currentPaymentContext(reviewedBooking.context)
+                                    || paymentBusyRef.current || bookingKey(reviewedBooking.shift, reviewedBooking.offerIds)
+                                        !== reviewedBooking.paymentAgreementSelection?.key) return;
+                                approvedBooking.current = approvedBooking.current === reviewedBooking ? null : reviewedBooking;
+                                setBookingConsent(approvedBooking.current);
+                            }} />
+                    </View>
+                ) : reviewedBooking?.gated ? (
+                    <View style={{ gap: space.sm }}>
+                        {reviewedBooking.quote && !reviewedBooking.quote.free
+                            ? <Text>{'ChemistTasker platform fee: AUD $' + (reviewedBooking.quote.amountCents / 100).toFixed(2) + ' for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.'}</Text>
+                            : reviewedBooking.quote?.free ? <Text>The agreed worker pay still applies. There is no platform fee for this booking.</Text> : null}
+                        {selectedCountdown ? <Text>{selectedCountdown}</Text> : null}
+                        {reviewedBooking.gated.agreement ? <CancellationPolicyReview manager policy={reviewedBooking.gated.agreement.policy} /> : null}
+                        {reviewedBooking.gated.agreement?.status === 'ready' ? (
+                            <CancellationPolicyConsent checked={bookingConsent === reviewedBooking} disabled={confirmingBooking}
+                                onToggle={() => {
+                                    if (activeBooking.current !== reviewedBooking || !currentPaymentContext(reviewedBooking.context)
+                                        || !reviewedBooking.gated || paymentBusyRef.current
+                                        || bookingKey(reviewedBooking.shift, reviewedBooking.offerIds) !== reviewedBooking.gated.key) return;
+                                    approvedBooking.current = approvedBooking.current === reviewedBooking ? null : reviewedBooking;
+                                    setBookingConsent(approvedBooking.current);
+                                }} />
+                        ) : reviewedBooking.gated.loading ? <Text accessibilityLiveRegion="polite">Loading the current cancellation pay policy…</Text>
+                            : <Text accessibilityRole="alert">{reviewedBooking.gated.agreement?.status === 'worker_review_required'
+                            ? 'The worker needs to agree to the current cancellation pay policy before you can confirm this booking.'
+                            : 'Could not verify the current cancellation pay policy. Try reviewing again before you confirm.'}</Text>}
+                    </View>
+                ) : [
+                    reviewedBooking?.quote && !reviewedBooking.quote.free
+                        ? 'ChemistTasker platform fee: AUD $' + (reviewedBooking.quote.amountCents / 100).toFixed(2) + ' for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.'
+                        : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.',
+                    selectedCountdown,
+                ].filter(Boolean).join('\n\n')}
+                confirmLabel={reviewedBooking?.gated && reviewedBooking.gated.agreement?.status !== 'ready' ? 'Review again'
+                    : reviewedBooking?.gated?.tender === 'pills' ? 'Confirm with Pills'
+                    : reviewedBooking?.quote && !reviewedBooking.quote.free ? 'Continue to payment' : 'Confirm booking'}
+                busyLabel={reviewedBooking?.gated?.loading ? 'Loading…' : 'Confirming…'}
+                busy={confirmingBooking || Boolean(reviewedBooking?.gated?.loading)}
+                confirmDisabled={Boolean(reviewedBooking?.gated?.loading)
+                    || (Boolean(reviewedBooking?.quote?.bookingAgreement || reviewedBooking?.gated?.agreement?.status === 'ready')
+                        && bookingConsent !== reviewedBooking)}
                 destructive={false}
-                onClose={() => { if (!paymentBusyRef.current) setBookingConfirmation(null); }}
-                onConfirm={() => void confirmBooking()}
+                onClose={() => { if (!paymentBusyRef.current && activeBooking.current === reviewedBooking) updateBooking(null); }}
+                onConfirm={() => {
+                    if (reviewedBooking?.gated && reviewedBooking.gated.agreement?.status !== 'ready') void retryCancellationPreview(reviewedBooking);
+                    else void confirmBooking();
+                }}
             />
             <ConfirmDialog
                 open={deleteConfirmDialog.open}

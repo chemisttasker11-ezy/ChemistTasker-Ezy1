@@ -18,7 +18,7 @@ from memberships.models import Membership
 from notifications.models import Notification
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
 from organizations.models import Chain
-from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot
+from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from talent.models import UserAvailability
 
 API = "/api/v1/"
@@ -254,6 +254,52 @@ class AvailabilityMatchTests(ShiftPostingFixture):
             [(e["to"], e["subject"]) for e in sent if e["template"] == "emails/shift_availability_match.html"],
             [((match.email,), "New Pharmacist shift that matches your availability")],
         )
+
+    def test_overnight_public_availability_matches_on_start_date_and_keeps_existing_fences(self):
+        from shifts.announcements import find_availability_matched_shifts
+
+        following = DAY + timedelta(days=1)
+        rows = [
+            (DAY, time(19), time(23)),  # Same-day partial overlap
+            (DAY, time(19), time(22)),  # Inclusive start touch
+            (DAY, time(18), time(21)),  # Ends before shift starts
+            (following, time(1), time(4)),  # No new following-day matching policy
+            (DAY, time(19), time(23)),  # Following date is explicitly off
+            (DAY, time(19), time(23)),  # Existing confirmed booking overlaps
+        ]
+        candidates = []
+        for day, start, end in rows:
+            worker = make_user("PHARMACIST")
+            PharmacistOnboarding.objects.create(user=worker, open_to_travel=True, travel_states=["NSW"])
+            UserAvailability.objects.create(user=worker, date=day, start_time=start, end_time=end,
+                                            notify_new_shifts=True)
+            candidates.append(worker)
+        UserAvailability.objects.create(user=candidates[4], date=following, start_time=time.min,
+                                        end_time=time(23, 59), is_all_day=True, is_unavailable=True)
+        existing = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, role_needed="PHARMACIST")
+        slot = ShiftSlot.objects.create(shift=existing, date=DAY, start_time=time(21), end_time=time(23))
+        ShiftSlotAssignment.objects.create(shift=existing, slot=slot, slot_date=DAY, user=candidates[5])
+
+        response, sent = self.post_shift(visibility="PLATFORM", slots=[
+            {"date": str(DAY), "start_time": "22:00", "end_time": "06:00", "rate": "70"},
+        ])
+        self.assertEqual(response.status_code, 201, response.data)
+        recipients = {
+            address for email in sent if email["template"] == "emails/shift_availability_match.html"
+            for address in email["to"]
+        }
+        self.assertEqual(recipients, {worker.email for worker in candidates[:2]})
+        only_overnight = Shift.objects.filter(pk=response.data["id"])
+        self.assertEqual([bool(find_availability_matched_shifts(worker, only_overnight)) for worker in candidates],
+                         [True, True, False, False, False, False])
+
+    def test_public_overlap_preserves_equal_clock_and_same_day_end_touch(self):
+        from talent.availability_rules import positive_slot_matches
+
+        availability = UserAvailability(date=DAY, start_time=time(19), end_time=time(23))
+        self.assertTrue(positive_slot_matches(availability, DAY, time(22), time(22)))
+        self.assertFalse(positive_slot_matches(availability, DAY, time(18), time(18)))
+        self.assertTrue(positive_slot_matches(availability, DAY, time(18), time(19)))
 
     def test_member_shifts_do_not_email_available_workers(self):
         self.worker_available_on(DAY)

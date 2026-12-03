@@ -22,6 +22,14 @@ describe('leave balance exact presentation and approval contract', () => {
     expect(leaveBalanceAccountLines(account)).toEqual(['Posted: 12.345678 fixture-hours', 'Approved commitments: 4.1 fixture-hours', 'Available: 8.245678 fixture-hours']);
   });
 
+  it('uses singular hours only for exact positive or negative one in the canonical unit', () => {
+    expect(leaveBalanceQuantity('1.000000', 'hours')).toBe('1 hour');
+    expect(leaveBalanceQuantity('-1.000000', 'hours')).toBe('-1 hour');
+    expect(leaveBalanceQuantity('1.000001', 'hours')).toBe('1.000001 hours');
+    expect(leaveBalanceQuantity('0.000000', 'hours')).toBe('0 hours');
+    expect(leaveBalanceQuantity('1.000000', 'fixture-hours')).toBe('1 fixture-hours');
+  });
+
   it.each(['INSUFFICIENT', 'LEAVE_BALANCE_UNINITIALIZED', 'LEAVE_BALANCE_SOURCE_REQUIRED',
     'LEAVE_BALANCE_MEMBERSHIP_CHANGED', 'LEAVE_BALANCE_REFRESH_REQUIRED', 'EVIDENCE_REQUIRED'] as const)('%s cannot approve a configured account', status => {
     expect(leaveBalanceApprovalBlocked(estimate(status))).toBe(true);

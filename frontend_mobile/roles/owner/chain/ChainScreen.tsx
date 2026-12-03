@@ -5,7 +5,7 @@ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { Building2 } from 'lucide-react-native';
 import {
-  addPharmacyToChain, createChainService, deleteChainService, fetchChainPharmaciesService,
+  addPharmacyToChain, chainPharmacyUpdateMessage, createChainService, deleteChainService, fetchChainPharmaciesService,
   fetchChainsService, fetchMembershipsByPharmacy, fetchPharmaciesService,
   removePharmacyFromChain, updateChainService,
   type Chain, type MembershipSummary, type PharmacySummary,
@@ -173,8 +173,8 @@ export default function ChainScreen() {
       setNotice(add ? 'Pharmacy added to chain' : 'Pharmacy removed from chain');
       setShowAdd(false);
       await load(chain.id);
-    } catch {
-      setNotice('Could not update this chain pharmacy. Your other pharmacies are unchanged.');
+    } catch (error) {
+      setNotice(chainPharmacyUpdateMessage(error) ?? 'Could not update this chain pharmacy. Review the current links and try again.');
       await load(chain.id);
     } finally { setBusy(false); }
   };

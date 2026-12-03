@@ -1,6 +1,7 @@
 import type { OwnerShiftSummaryApi, ShiftApi, ShiftAssignmentApi, ShiftCounterOfferApi, ShiftCounterOfferSlotApi, ShiftInterestApi, ShiftMemberStatusApi, ShiftRatingCommentApi, ShiftRatingSummaryApi, ShiftShareLinkApi, ShiftSlotApi } from '../../types';
 /** Domain-owned operations extracted from the established shared API. */
 import { camelCaseKeysDeep, ensureArray } from '../../utils/serialization';
+import { requireValidCancellationReviewOption } from '../../contracts/bookingCancellationAgreement';
 const mapShiftSlot = (api: ShiftSlotApi) => camelCaseKeysDeep(api);
 const mapShiftAssignment = (api: ShiftAssignmentApi) => camelCaseKeysDeep(api);
 const mapShiftCounterOfferSlot = (api: ShiftCounterOfferSlotApi) => camelCaseKeysDeep(api);
@@ -45,6 +46,7 @@ export const mapShiftShareLink = (api: ShiftShareLinkApi) => camelCaseKeysDeep(a
 export const mapShiftRatingSummary = (api: ShiftRatingSummaryApi) => camelCaseKeysDeep(api);
 export const mapShiftRatingComment = (api: ShiftRatingCommentApi) => camelCaseKeysDeep(api);
 export const mapShift = (api: ShiftApi) => {
+    if (Array.isArray(api.payment_options)) api.payment_options.forEach(requireValidCancellationReviewOption);
     const base = camelCaseKeysDeep(api);
     return {
         ...base,

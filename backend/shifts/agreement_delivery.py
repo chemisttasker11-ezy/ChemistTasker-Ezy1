@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from shifts.agreement_documents import agreement_filename, render_agreement_pdf
 from shifts.agreements import agreement_access, agreement_party
+from shifts.engagement import shift_engagement_terms_version
 from shifts.models import BookingAgreementDelivery, ShiftOffer
 
 
@@ -23,11 +24,20 @@ def _readiness(delivery):
     offer = delivery.agreement.offer
     if delivery.recipient != delivery.user.email or not agreement_party(delivery.user, offer):
         return 'cancelled'
-    if agreement_access(delivery.user, offer):
-        return 'ready'
-    # Preserve the email intent without exposing identity or consuming retries.
-    # A losing/withdrawn anonymous offer never becomes permission to disclose.
-    return 'pending' if offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT else 'cancelled'
+    if offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT:
+        return 'pending'
+    if offer.status != ShiftOffer.Status.ACCEPTED or not agreement_access(delivery.user, offer):
+        return 'cancelled'
+    if not offer.slot_assignments.filter(
+        shift_id=offer.shift_id, user_id=offer.user_id, cover_released_at__isnull=True,
+    ).exists():
+        return 'cancelled'
+    source = delivery.agreement.source_key
+    if source.startswith('terms:') and source != f'terms:{shift_engagement_terms_version(offer.engagement_terms_snapshot)}':
+        # A revised set of dates displaced this pre-confirmation version. Keep it
+        # in agreement history; do not present it by email as the booked version.
+        return 'cancelled'
+    return 'ready'
 
 
 def _defer(row, state, *, prepared=False):
@@ -109,5 +119,6 @@ def deliver_pending_agreements(*, limit=50):
     BookingAgreementDelivery.objects.filter(status='preparing', claimed_at__lt=now - LEASE).update(status='pending', claim=None)
     BookingAgreementDelivery.objects.filter(status='sending', claimed_at__lt=now - LEASE).update(status='uncertain')
     ids = list(BookingAgreementDelivery.objects.filter(status__in=('pending', 'failed'), attempts__lt=MAX_ATTEMPTS)
+               .exclude(agreement__offer__status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
                .filter(Q(retry_at__isnull=True) | Q(retry_at__lte=now)).order_by('pk').values_list('pk', flat=True)[:limit])
     return [deliver_agreement(pk) for pk in ids]

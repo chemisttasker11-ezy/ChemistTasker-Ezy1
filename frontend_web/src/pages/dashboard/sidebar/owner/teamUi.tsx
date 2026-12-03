@@ -374,6 +374,7 @@ export function InviteLinkDialog({
   title,
   audience,
   expiry,
+  expiryError,
   onExpiry,
   link,
   generating,
@@ -385,6 +386,7 @@ export function InviteLinkDialog({
   title: string;
   audience: string;
   expiry: string;
+  expiryError: string;
   onExpiry: (value: string) => void;
   link: string;
   generating: boolean;
@@ -439,7 +441,9 @@ export function InviteLinkDialog({
               label="Custom days"
               value={EXPIRY_PRESETS.includes(expiry) ? "" : expiry}
               onChange={(e) => onExpiry(e.target.value)}
-              inputProps={{ min: 1, max: 90 }}
+              error={!!expiryError}
+              helperText={expiryError || undefined}
+              inputProps={{ min: 1, step: 1 }}
               disabled={generating}
               sx={{ width: 130, "& .MuiOutlinedInput-root": { minHeight: 40, borderRadius: "999px" } }}
             />

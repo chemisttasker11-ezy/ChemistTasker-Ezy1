@@ -98,6 +98,41 @@ class MarketplaceTestCase(TestCase):
         self.assertEqual(client.post(path, payload, format="json").status_code, 201)
         self.assertEqual(MarketplaceExchange.objects.count(), 2)
 
+    @override_settings(MARKETPLACE_CONTACT_ENABLED=True)
+    def test_enquiry_request_key_cannot_replay_a_different_listing(self):
+        from .models import MarketplaceExchange
+
+        first = self.listing()
+        second = self.listing()
+        buyer, pharmacy = self.enquiry_buyer()
+        client = APIClient()
+        client.force_authenticate(buyer)
+
+        def enquire(listing, request_id):
+            return client.post(
+                f"/api/v1/marketplace/listings/{listing.pk}/enquiries/",
+                {"buying_pharmacy": pharmacy.pk, "client_request_id": request_id, "message": "Available?"},
+                format="json",
+            )
+
+        request_id = str(uuid.uuid4())
+        created = enquire(first, request_id)
+        self.assertEqual(created.status_code, 201, created.data)
+        replay = enquire(first, request_id)
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data["id"], created.data["id"])
+
+        conflict = enquire(second, request_id)
+        self.assertEqual(conflict.status_code, 400, conflict.data)
+        self.assertEqual(conflict.data["client_request_id"], "REQUEST_ID_REUSED_WITH_DIFFERENT_LISTING")
+        self.assertEqual(MarketplaceExchange.objects.filter(listing=first).count(), 1)
+        self.assertFalse(MarketplaceExchange.objects.filter(listing=second).exists())
+
+        independently_created = enquire(second, str(uuid.uuid4()))
+        self.assertEqual(independently_created.status_code, 201, independently_created.data)
+        self.assertNotEqual(independently_created.data["id"], created.data["id"])
+        self.assertEqual(MarketplaceExchange.objects.filter(listing=second).count(), 1)
+
     def test_invalid_delivery_patch_rolls_back_title_audience_and_version(self):
         self.category.maximum_buyer_roles = ["OWNER", "PHARMACIST"]
         self.category.save(update_fields=("maximum_buyer_roles",))

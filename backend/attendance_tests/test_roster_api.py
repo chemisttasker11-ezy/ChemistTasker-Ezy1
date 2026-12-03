@@ -120,7 +120,7 @@ class RosterAPITests(unittest.TestCase):
         # Worker acknowledges
         ack_res = self.client.post(
             "/attendance/roster/acknowledge/",
-            {"period_id": self.period.id, "notes": "Confirmed schedule"},
+            {"period_id": self.period.id, "notes": "Confirmed schedule", "published_at": res.json()["shifts"][0]["published_at"]},
             format="json",
         )
         self.assertEqual(ack_res.status_code, 200)

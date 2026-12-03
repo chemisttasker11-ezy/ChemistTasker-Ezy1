@@ -485,9 +485,13 @@ class RemainingWindowConcurrencyTests(RemainingFixture, TransactionTestCase):
         executor = MigrationExecutor(connection)
         leaves = executor.loader.graph.leaf_nodes()
         try:
-            executor.migrate([('shifts', '0005_join_account_intents_worker_approval')])
-            self.assertEqual(ShiftSlotAssignment.objects.get(pk=assignment_id).engagement_terms_snapshot, original)
-            self.assertEqual(list(BookingCancellation.objects.get(pk=case_id).actions.values('id', 'before', 'after')), actions)
+            state = executor.migrate([('shifts', '0005_join_account_intents_worker_approval')])
+            # Read the rolled-back schema with its own models, not current fields
+            # such as the support clocks introduced by a later migration.
+            historical_assignment = state.apps.get_model('client_profile', 'ShiftSlotAssignment')
+            historical_case = state.apps.get_model('shifts', 'BookingCancellation')
+            self.assertEqual(historical_assignment.objects.get(pk=assignment_id).engagement_terms_snapshot, original)
+            self.assertEqual(list(historical_case.objects.get(pk=case_id).actions.values('id', 'before', 'after')), actions)
         finally:
             executor = MigrationExecutor(connection)
             executor.migrate(leaves)

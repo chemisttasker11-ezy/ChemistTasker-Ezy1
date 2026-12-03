@@ -67,8 +67,9 @@ class ChemistTaskerOTPAdminSite(OTPAdminSite):
         # constructed from this same site by ModelAdmin.get_inline_instances.
         for model_admin in self._registry.values():
             model_admin.admin_site = self
+        from billing.payment_reconciliation_admin import reconciliation_urls
         from onboarding.ahpra_test_lookup import lookup_urls
-        return lookup_urls(self) + super().get_urls()
+        return reconciliation_urls(self) + lookup_urls(self) + super().get_urls()
 
 
 otp_admin_site = ChemistTaskerOTPAdminSite(name="otpadmin")

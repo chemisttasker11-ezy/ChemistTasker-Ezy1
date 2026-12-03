@@ -5,6 +5,7 @@ from rest_framework.serializers import CharField, DateField, IntegerField
 
 from talent.booking_port import talent_booking_services
 from talent.models import ExplorerPost
+from talent.post_visibility import discoverable_talent_posts
 
 
 @transaction.atomic
@@ -16,11 +17,12 @@ def offer_to_talent_reference(*, actor, reference, shift_id, slot_id=None, slot_
     services = talent_booking_services()
     # Keep the existing shift-before-listing lock order.
     shift = services.lock_public_shift_for_manager(actor=actor, shift_id=shift_id)
-    post = ExplorerPost.objects.select_for_update(of=('self',)).select_related(
+    posts = discoverable_talent_posts(ExplorerPost.objects.select_for_update(of=('self',)).select_related(
         'author_user', 'explorer_profile__user',
-    ).filter(reference_code=reference, hidden_at__isnull=True).first()
-    if not post or not post.is_talent_board_visible():
+    ).filter(reference_code=reference))
+    if not posts:
         raise NotFound('This talent listing is unavailable.')
+    post = posts[0]
     candidate = post.author_user or (post.explorer_profile and post.explorer_profile.user)
     if not candidate or not candidate.is_active or candidate.pk == actor.pk:
         raise NotFound('This talent listing is unavailable.')

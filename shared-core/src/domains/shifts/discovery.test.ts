@@ -36,3 +36,22 @@ it('anonymous job-board transport preserves the same finite window filter indepe
     next_24_hours: 'true', only_urgent: 'true', page: '3', page_size: '10',
   });
 });
+
+it('viewer-specific job eligibility opts in to session auth without changing the public route or filters', async () => {
+  const requests: { url: string; token: string | null }[] = [];
+  configureApi({ baseURL: 'https://example.test/api/v1', getToken: async () => 'synthetic-explorer',
+    fetchImpl: (async (input, init) => {
+      const token = new Headers(init?.headers).get('authorization');
+      requests.push({ url: String(input), token });
+      return new Response(JSON.stringify({ count: 1, results: [{ id: 8, can_apply: token ? false : null }], next: null }),
+        { headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch });
+  const filters = { organization: 3, roles: ['PHARMACIST'], page: 2 };
+  await getPublicJobBoard(filters);
+  const withViewer = await getPublicJobBoard(filters, { viewerEligibility: true });
+  expect(requests[0].token).toBeNull();
+  expect(requests[1].token).toBe('Bearer synthetic-explorer');
+  expect(requests[1].url).toBe(requests[0].url);
+  expect(new URL(requests[1].url).pathname).toBe('/api/v1/public-job-board/');
+  expect(withViewer).toMatchObject({ results: [{ id: 8, can_apply: false }] });
+});

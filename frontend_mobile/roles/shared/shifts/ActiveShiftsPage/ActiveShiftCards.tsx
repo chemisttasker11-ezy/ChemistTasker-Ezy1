@@ -1,3 +1,4 @@
+import { ShiftNoShowLink } from '@/features/cancellations/CancellationLink';
 import React from 'react';
 import { ManagerOfferRequirements } from '@/features/offers/OfferRequirements';
 import { PostLifecycleControl } from '@/features/shifts/PostLifecycle';
@@ -31,7 +32,7 @@ import type {
   ShiftInterest,
   ShiftMemberStatus,
 } from '@chemisttasker/shared-core';
-import { bookingOptionsOverlap, getShiftAudienceLevel, postedBookingSelection } from '@chemisttasker/shared-core';
+import { bookingOptionPaymentCountdown, bookingOptionsOverlap, getShiftAudienceLevel, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingAgreements } from '../BookingAgreements';
 import { BookingNotes } from '@/features/booking-notes/BookingNotes';
@@ -71,6 +72,7 @@ const humanize = (value: string) => value.toLowerCase().replace(/_/g, ' ').repla
 
 type DataProps = {
   orderedShifts: Shift[];
+  paymentClock?: number;
   tabData: Record<string, any>;
   counterOffersByShift: Record<number, any[]>;
   counterOffersLoadingByShift: Record<number, boolean>;
@@ -542,6 +544,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                         <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                                         {Boolean(shift.slotAssignments?.length || shift.bookingChanges?.length) ? (
                                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                                                <ShiftNoShowLink shift={shift} />
                                                 <BookingAgreements shiftId={shift.id} />
                                                 <BookingNotes shiftId={shift.id} />
                                             </View>
@@ -589,6 +592,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                     {paymentRequiredOffers.map((item) => {
                                                         const checked = selectedPaymentOfferIds.includes(item.offerId);
                                                         const booking = bookingOptions.get(item.offerId);
+                                                        const countdown = data.paymentClock == null ? null : bookingOptionPaymentCountdown(booking, data.paymentClock);
                                                         const bundleSlots = booking?.occurrences ?? [];
                                                         return (
                                                             <View key={`${shift.id}-${item.offerId}`}>
@@ -632,6 +636,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                                                 </Text>
                                                                             </>
                                                                         )}
+                                                                    {countdown ? <Text style={styles.paymentSlotMeta}>{countdown}</Text> : null}
                                                                 </View>
                                                             </TouchableOpacity>
                                                             {booking && bundleSlots.length > 1 && (

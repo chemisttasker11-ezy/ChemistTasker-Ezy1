@@ -254,7 +254,6 @@ def verify_abn_task(model_name, object_pk, abn_number, first_name, last_name, em
         obj.abn_gst_from = parsed.get("abn_gst_from")
         obj.abn_gst_to = parsed.get("abn_gst_to")
         obj.abn_last_checked = timezone.now()
-        obj.abn_details_for = expected_abn
         if obj.abn_entity_confirmed:
             obj.abn_verified = True
 
@@ -267,9 +266,13 @@ def verify_abn_task(model_name, object_pk, abn_number, first_name, last_name, em
             "abn_gst_from",
             "abn_gst_to",
             "abn_last_checked",
-            "abn_details_for",
             "abn_verified",
         ]
+        # Only worker profiles persist this provenance field. Assigning it on
+        # a pharmacy creates a Python attribute, not a writable model field.
+        if any(field.attname == "abn_details_for" for field in Model._meta.concrete_fields):
+            obj.abn_details_for = expected_abn
+            updates.append("abn_details_for")
         if note_field and hasattr(obj, note_field):
             setattr(obj, note_field, note[:255])
             updates.append(note_field)

@@ -1,8 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from './AuthContext';
 import { getOnboardingDetail, hasFavoriteStaffMembership, hasInternalWorkspaceAccess, hasVerifiedWorkerProfile, resolveWorkspaceMode } from '@chemisttasker/shared-core';
-import { readPersonaSelection } from '@/utils/mobilePersona';
+import { resolveWorkspacePersona } from '@/utils/mobilePersona';
+import { getSessionGeneration } from '@/utils/authSession';
 
 type WorkspaceType = 'internal' | 'platform';
 
@@ -32,10 +33,9 @@ function isPlatformOnlyRole(role?: string | null): boolean {
 }
 
 async function storageKeys(user: any) {
-  const identity = user?.id ?? user?.email ?? user?.username;
+  const identity = user?.id;
   if (identity == null) return null;
-  const storedPersona = await readPersonaSelection(user);
-  const persona = storedPersona || `ROLE:${String(user?.role || 'UNKNOWN').toUpperCase()}`;
+  const persona = await resolveWorkspacePersona(user);
   const scope = `${String(identity)}:${persona}`;
   return {
     persona,
@@ -47,25 +47,30 @@ async function storageKeys(user: any) {
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { user, isLoading: authLoading } = useAuth();
+  const renderedGeneration = getSessionGeneration();
   const [workspacePreference, setWorkspacePreference] = useState<WorkspaceType>('platform');
-  const [activePersona, setActivePersona] = useState('');
+  const [loadedPersona, setLoadedPersona] = useState('');
+  const [loadedAccount, setLoadedAccount] = useState<number | null>(null);
+  const currentAccount = user?.id != null && loadedAccount === user.id;
+  const activePersona = currentAccount ? loadedPersona : '';
   const [selectedPharmacyId, setSelectedPharmacyIdState] = useState<number | null>(null);
   const [selectedPharmacyName, setSelectedPharmacyNameState] = useState<string | null>(null);
   const [storageLoading, setStorageLoading] = useState(true);
+  const workspaceLoad = useRef(0);
   const [verificationLoading, setVerificationLoading] = useState(true);
   const [workerVerified, setWorkerVerified] = useState(false);
   const canUseInternal = hasInternalWorkspaceAccess(user);
   const workerRole = isWorkerRole(user?.role);
   const platformOnlyRole = isPlatformOnlyRole(user?.role);
   const canUsePlatform = platformOnlyRole || (workerRole && (workerVerified || hasFavoriteStaffMembership(user)));
-  const workspace = resolveWorkspaceMode({
+  const workspace = activePersona === 'ORGANIZATION' ? 'internal' : resolveWorkspaceMode({
     role: user?.role,
     preferred: workspacePreference,
     hasInternal: canUseInternal,
     hasPlatform: canUsePlatform,
     persona: activePersona,
   });
-  const isLoading = storageLoading || verificationLoading;
+  const isLoading = storageLoading || verificationLoading || (user?.id != null && !currentAccount);
 
   useEffect(() => {
     const initialVerified = hasVerifiedWorkerProfile(user);
@@ -98,34 +103,40 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const reloadWorkspace = useCallback(async () => {
+    if (renderedGeneration !== getSessionGeneration()) return;
+    const request = ++workspaceLoad.current;
+    const current = () => request === workspaceLoad.current && renderedGeneration === getSessionGeneration();
     setStorageLoading(true);
     try {
       const keys = await storageKeys(user);
+      if (!current()) return;
       if (!keys) {
         setWorkspacePreference('platform');
-        setActivePersona('');
+        setLoadedPersona('');
         setSelectedPharmacyIdState(null);
         setSelectedPharmacyNameState(null);
         return;
       }
       const values = await AsyncStorage.multiGet([keys.workspace, keys.pharmacyId, keys.pharmacyName]);
+      if (!current()) return;
       const storedWorkspace = values[0][1];
       const rawPharmacyId = values[1][1];
       const parsedPharmacyId = Number(rawPharmacyId);
-      setActivePersona(keys.persona);
+      setLoadedPersona(keys.persona);
       setWorkspacePreference(storedWorkspace === 'internal' ? 'internal' : 'platform');
       setSelectedPharmacyIdState(rawPharmacyId != null && Number.isFinite(parsedPharmacyId) && parsedPharmacyId > 0 ? parsedPharmacyId : null);
       setSelectedPharmacyNameState(values[2][1] || null);
     } catch (error) {
+      if (!current()) return;
       console.error('Failed to load workspace:', error);
       setWorkspacePreference('platform');
-      setActivePersona('');
+      setLoadedPersona('');
       setSelectedPharmacyIdState(null);
       setSelectedPharmacyNameState(null);
     } finally {
-      setStorageLoading(false);
+      if (current()) { setLoadedAccount(user?.id ?? null); setStorageLoading(false); }
     }
-  }, [user]);
+  }, [renderedGeneration, user]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -133,7 +144,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [authLoading, reloadWorkspace]);
 
   const setWorkspace = useCallback(async (newWorkspace: WorkspaceType) => {
-    const targetWorkspace = resolveWorkspaceMode({
+    if (renderedGeneration !== getSessionGeneration()) return;
+    const targetWorkspace = activePersona === 'ORGANIZATION' ? 'internal' : resolveWorkspaceMode({
       role: user?.role,
       preferred: newWorkspace,
       hasInternal: canUseInternal,
@@ -142,9 +154,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     });
     setWorkspacePreference(targetWorkspace);
     const keys = await storageKeys(user);
-    if (!keys) return;
+    if (!keys || renderedGeneration !== getSessionGeneration()) return;
     try {
       await AsyncStorage.setItem(keys.workspace, targetWorkspace);
+      if (renderedGeneration !== getSessionGeneration()) return;
       if (targetWorkspace === 'platform' || !canUseInternal) {
         setSelectedPharmacyIdState(null);
         setSelectedPharmacyNameState(null);
@@ -153,12 +166,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Failed to save workspace:', error);
     }
-  }, [activePersona, canUseInternal, canUsePlatform, user]);
+  }, [renderedGeneration, activePersona, canUseInternal, canUsePlatform, user]);
 
   const setSelectedPharmacyId = useCallback(async (pharmacyId: number | null) => {
+    if (renderedGeneration !== getSessionGeneration()) return;
     setSelectedPharmacyIdState(pharmacyId);
     const keys = await storageKeys(user);
-    if (!keys) return;
+    if (!keys || renderedGeneration !== getSessionGeneration()) return;
     try {
       if (pharmacyId == null) {
         await AsyncStorage.removeItem(keys.pharmacyId);
@@ -168,12 +182,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Failed to save selected pharmacy:', error);
     }
-  }, [user]);
+  }, [renderedGeneration, user]);
 
   const setSelectedPharmacyName = useCallback(async (pharmacyName: string | null) => {
+    if (renderedGeneration !== getSessionGeneration()) return;
     setSelectedPharmacyNameState(pharmacyName);
     const keys = await storageKeys(user);
-    if (!keys) return;
+    if (!keys || renderedGeneration !== getSessionGeneration()) return;
     try {
       if (!pharmacyName) {
         await AsyncStorage.removeItem(keys.pharmacyName);
@@ -183,7 +198,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Failed to save selected pharmacy name:', error);
     }
-  }, [user]);
+  }, [renderedGeneration, user]);
 
   useEffect(() => {
     if (authLoading || isLoading || workspacePreference === workspace) return;
@@ -199,9 +214,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         isLoading,
         canUseInternal,
         canUsePlatform,
-        selectedPharmacyId,
+        selectedPharmacyId: currentAccount ? selectedPharmacyId : null,
         setSelectedPharmacyId,
-        selectedPharmacyName,
+        selectedPharmacyName: currentAccount ? selectedPharmacyName : null,
         setSelectedPharmacyName,
       }}
     >

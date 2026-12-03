@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from shifts.announcements import (
+    PUBLIC_AVAILABILITY_EVENT_PREFIX, availability_match_path, public_availability_shift,
     _get_location_line_for_email, _get_pharmacy_display_name, _posted_shift_recipients,
     find_availability_matched_shifts,
 )
@@ -13,6 +14,20 @@ from shifts.rate_visibility import published_rates_visible
 
 
 AUDIENCES = frozenset({'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'})
+
+
+def authorize_public_availability_alert(event):
+    if not event.event_key.startswith(PUBLIC_AVAILABILITY_EVENT_PREFIX):
+        return False
+    raw_id = event.event_key[len(PUBLIC_AVAILABILITY_EVENT_PREFIX):]
+    if not raw_id.isascii() or not raw_id.isdecimal() or len(raw_id) > 19 or raw_id.startswith('0'):
+        return False
+    shift = public_availability_shift(int(raw_id))
+    user = event.user
+    return (shift is not None and user.is_active and user.deleted_at is None
+            and user.pk != shift.created_by_id and event.action_url == availability_match_path(shift, user)
+            and bool(find_availability_matched_shifts(user, Shift.objects.filter(pk=shift.pk),
+                                                     limit=1, notification_only=True)))
 
 
 def authorize_shift_update_email(*, template_name, recipient_list, context, cc=None):

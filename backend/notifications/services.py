@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Iterable, Optional, Sequence
 import logging
+import re
+
 import requests
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -50,9 +52,12 @@ def _broadcast(user_id: int, event_type: str, payload: dict):
 
 
 
-def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional[dict] = None) -> None:
+def _send_expo_push(
+    tokens: Sequence[str], title: str, body: str, data: Optional[dict] = None, *, timeout=5,
+) -> bool:
+    """Attempt once; return True only when the client failed before connecting."""
     if not tokens:
-        return
+        return False
     payloads = []
     for token in tokens:
         payloads.append({
@@ -63,22 +68,31 @@ def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional
             "sound": "default",
         })
     try:
-        response = requests.post(
-            "https://exp.host/--/api/v2/push/send",
-            json=payloads,
-            timeout=5,
-        )
+        try:
+            response = requests.post(
+                "https://exp.host/--/api/v2/push/send",
+                json=payloads,
+                timeout=timeout,
+                # A redirected connection can fail after the first server
+                # accepted the batch. Never follow a redirect.
+                allow_redirects=False,
+            )
+        except requests.exceptions.ConnectTimeout:
+            # Requests distinguishes this documented pre-connect, retryable
+            # failure from ReadTimeout and generic connection errors.
+            logger.warning("Expo push transport could not connect for %d devices", len(payloads))
+            return True
         # Push is a disposable transport; record failure without exposing tokens or
-        # changing durable in-app notifications, and without automatic duplicate retries.
+        # changing durable in-app notifications. HTTP/ticket outcomes are not replayed.
         if not (200 <= response.status_code < 300):
             logger.warning("Expo push transport returned HTTP %s for %d devices",
                            response.status_code, len(payloads))
-            return
+            return False
         try:
             tickets = response.json()
         except ValueError:
             logger.warning("Expo push transport returned invalid ticket JSON for %d devices", len(payloads))
-            return
+            return False
         rows = tickets.get("data") if isinstance(tickets, dict) else None
         if isinstance(rows, list):
             rejected = sum(isinstance(item, dict) and item.get("status") == "error" for item in rows)
@@ -87,6 +101,7 @@ def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional
     except Exception:
         # An outbound push failure cannot roll back notification state or another recipient.
         logger.warning("Expo push transport unavailable for %d devices", len(payloads))
+    return False
 
 
 @transaction.atomic
@@ -155,6 +170,59 @@ def _current_notification_for_delivery(notification):
     return Notification.objects.filter(pk=notification.pk, user_id=user.pk).first()
 
 
+# The legacy producers do not yet emit through the financial catalogue.
+_LEGACY_INVOICE_KINDS = frozenset({'invoice_issue', 'invoice_revision_requested', 'invoice_approved_for_payment'})
+_LEGACY_PAYMENT_KINDS = frozenset({
+    'shift_payment_refund_required', 'shift_payment_expired',
+    'shift_payment_finalized_owner', 'shift_payment_finalized_worker',
+})
+_POSITIVE_ID = r'[1-9][0-9]{0,18}'
+_MONEY_PUSH_PATH = re.compile(
+    r'/dashboard/(?:alerts|invoices|owner/overview\?view=billing'
+    rf'|organization/overview\?billing=1(?:&pharmacy_id={_POSITIVE_ID})?'
+    rf'|(?:pharmacist|otherstaff|explorer|owner|organization|admin/{_POSITIVE_ID})'
+    rf'/(?:shifts|invoice)/{_POSITIVE_ID})'
+)
+
+
+def _push_content(notification):
+    # Import at dispatch: the catalogue itself calls this delivery service.
+    from notifications.alerts import CATALOGUE
+
+    payload = notification.payload or {}
+    kind, legacy = payload.get('kind'), payload.get('notification_kind')
+    definition = CATALOGUE.get(kind) if isinstance(kind, str) else None
+    catalogued_money = definition is not None and definition[0] == 'money'
+    legacy_invoice = isinstance(kind, str) and kind in _LEGACY_INVOICE_KINDS
+    legacy_payment = isinstance(legacy, str) and legacy in _LEGACY_PAYMENT_KINDS
+    if not (catalogued_money or legacy_invoice or legacy_payment or payload.get('category') == 'money'):
+        return notification.title, notification.body, {**payload}, notification.action_url
+
+    # GM22-23: amounts remain in the authenticated inbox/email, never in
+    # device preview text or arbitrary push extras. Copy only routing metadata.
+    data = {'category': 'money'}
+    if catalogued_money or legacy_invoice:
+        data['kind'] = kind
+    if catalogued_money:
+        data['important'] = definition[1]
+    elif type(payload.get('important')) is bool:
+        data['important'] = payload['important']
+    if legacy_payment:
+        data['notification_kind'] = legacy
+        for field in ('shift_id', 'offer_id'):
+            if type(payload.get(field)) is int and payload[field] > 0:
+                data[field] = payload[field]
+    if kind in ('subscription_payment_failed', 'subscription_grace_ended'):
+        if type(payload.get('pharmacy_id')) is int and payload['pharmacy_id'] > 0:
+            data['pharmacy_id'] = payload['pharmacy_id']
+    title = definition[2] if catalogued_money else 'Financial update'
+    # Existing money links contain only fixed controls and numeric IDs. Do
+    # not let an unexpected query/fragment carry a note or amount to Expo.
+    action_url = notification.action_url or ''
+    safe_path = action_url if _MONEY_PUSH_PATH.fullmatch(action_url) else ''
+    return title, 'Open ChemistTasker for details.', data, safe_path
+
+
 @transaction.atomic
 def _deliver_notification(notification: Notification) -> None:
     notification = _current_notification_for_delivery(notification)
@@ -177,12 +245,36 @@ def _deliver_notification(notification: Notification) -> None:
         tokens = list(
             DeviceToken.objects.filter(user_id=notification.user_id, active=True).values_list("token", flat=True)
         )
-        push_data = {**(notification.payload or {}), 'notification_id': notification.pk}
-        if notification.action_url:
-            # Native routing consumes the same durable destination as the inbox.
-            # A domain payload cannot replace the persisted action path.
-            push_data['action_url'] = notification.action_url
-        _send_expo_push(tokens, title=notification.title, body=notification.body, data=push_data)
+        title, body, push_data, push_path = _push_content(notification)
+        push_data['notification_id'] = notification.pk
+        if push_path:
+            # Do not let domain payload data replace the persisted destination.
+            push_data['action_url'] = push_path
+        connect_failed = _send_expo_push(tokens, title=title, body=body, data=push_data)
+        if connect_failed is True and notification.type == Notification.Type.ALERT:
+            try:
+                with transaction.atomic():
+                    current = _current_notification_for_delivery(notification)
+                    if (current is None or current.type != notification.type
+                            or current.payload != notification.payload or current.title != notification.title
+                            or current.body != notification.body or current.action_url != notification.action_url
+                            or not push_allowed_for_notification(current)
+                            or not notification_is_authorized(current, dispatch=True)):
+                        return
+                    active = set(DeviceToken.objects.filter(
+                        user_id=current.user_id, active=True, token__in=tokens,
+                    ).values_list("token", flat=True))
+            except Exception:
+                # A retry is best-effort and must fail closed if its current
+                # eligibility cannot be rechecked.
+                logger.warning("Expo alert retry eligibility could not be verified")
+                return
+            # Never add a new device to an old batch. There is no loop, delayed
+            # resend, or retry on the second result.
+            _send_expo_push(
+                [token for token in tokens if token in active],
+                title=title, body=body, data=push_data, timeout=(1, 2),
+            )
 
 
 @transaction.atomic

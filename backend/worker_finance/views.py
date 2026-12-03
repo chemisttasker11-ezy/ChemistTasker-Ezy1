@@ -313,7 +313,7 @@ class InvoiceViewSet(PrivateFinanceMixin, viewsets.ViewSet):
         # SMTP timeout: acceptance may have occurred even when the response was lost.
         from .documents import render_pdf
         try:
-            attachment = render_pdf(record)
+            attachment = render_pdf(record, for_delivery=True)
             number = serialize_record(record)['number']
             message = EmailMessage(subject=f'{number} from {record.payload["issuer_name"]}',
                                    body=f'Please find attached {number}.\nPayment instructions are in the document.',

@@ -106,8 +106,15 @@ async function reviewQuote(page) {
 
 test('owner retains an uncertain exact request across reload, then explicitly reauthorizes before checkout',async({page})=>{
   const {state,calls}=await fixture(page,'owner',{lost:true});await fillPosting(page);await reviewQuote(page);
+  const lostCreate = page.waitForEvent('requestfailed', request =>
+    request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/billing/posting-purchases/');
   await panel(page).getByRole('button',{name:'Save purchase and continue',exact:true}).click();
-  await expect(panel(page).getByText(/An earlier request needs verification/)).toBeVisible();expect(calls.create).toHaveLength(1);
+  await expect(panel(page).getByText(/An earlier request needs verification/)).toBeVisible();
+  const failed = await lostCreate;
+  expect(calls.create).toHaveLength(1);
+  expect(failed.postDataJSON()).toEqual(calls.create[0]);
+  expect(calls.persisted).toHaveLength(1);
+  expect(calls.persisted[0]).toHaveLength(1);
   expect(calls.persisted[0][0].pending.body).toEqual(calls.create[0]);expect(calls.create[0]).toMatchObject({platform:'web',surface:'owner'});
   expect(calls.resume).toHaveLength(0);await page.reload();
   await expect(panel(page).getByText(/Your posting purchase is saved/)).toBeVisible();expect(calls.create).toHaveLength(1);expect(calls.resume).toHaveLength(0);

@@ -304,7 +304,7 @@ test('stale minimatch and nested deepmerge copies fail while allowed root copies
     const cliMatcher = path.join(folder, 'node_modules', '@expo', 'cli', 'node_modules', 'minimatch', 'package.json');
     writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.1"}');
     assert.throws(() => assertNoStaleCopies(folder), /Stale nested copies/);
-    writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.5"}');
+    writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.8"}');
     assertNoStaleCopies(folder);
     rmSync(path.join(folder, 'node_modules', '@expo', 'cli'), { recursive: true });
     assertNoStaleCopies(folder);
@@ -489,7 +489,7 @@ test('qs comma serialization handles hostile toString data and retains Places qu
 
 test('upgraded security dependencies preserve supported APIs and reject invalid OIDs', () => {
   const forge = require('node-forge');
-  assert.equal(require('node-forge/package.json').version, '1.4.3');
+  assert.equal(require('node-forge/package.json').version, '1.4.4');
   assert.throws(() => forge.asn1.oidToDer('0.42.840.113549.1.1.1'), /invalid oid|out of range/i);
   const { createRequire } = require('node:module');
   const { globSync, globStream } = createRequire(require.resolve('@expo/cli/package.json'))('glob');

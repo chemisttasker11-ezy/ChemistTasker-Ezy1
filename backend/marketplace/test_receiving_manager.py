@@ -1,16 +1,20 @@
 """GM21-Q13: receiving managers decide ordinary internal transfers."""
-from types import SimpleNamespace
-from threading import Barrier
+from queue import Queue
+from threading import Event, Thread
 from unittest import skipUnless
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.db import connection
+from django.db import close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.utils import timezone
 
 from client_profile.characterization_support import make_user
 from marketplace.agreement_terms import listing_terms
-from marketplace.models import MarketplaceAuditEvent, MarketplaceExchange, MarketplaceInternalTransfer, MarketplaceListing
+from marketplace.models import (
+    MarketplaceAuditEvent, MarketplaceExchange, MarketplaceInternalTransfer, MarketplaceListing,
+    MarketplaceNotificationOutbox, MarketplaceRequestReceipt,
+)
 from marketplace.services import accept_exchange
 from marketplace.test_replay import API, ReplayFixture, run_parallel
 from organizations.models import Organization, Pharmacy, PharmacyAdmin
@@ -185,15 +189,54 @@ class ReceivingManagerConcurrencyTests(TransferFixture, TransactionTestCase):
         self.assertEqual(MarketplaceInternalTransfer.objects.filter(state='AUTHORISED').count(), 1)
         self.assertEqual(MarketplaceAuditEvent.objects.filter(action='TRANSFER_AUTHORISE').count(), 1)
 
-    def test_negative_control_without_common_listing_lock_allows_double_consent(self):
-        decisions, both_read = self.competing_decisions(), Barrier(2)
-        def unlocked_get(**kwargs):
-            row = MarketplaceListing.objects.get(**kwargs)
-            both_read.wait(timeout=5)
-            return row
-        with patch('marketplace.transfers.MarketplaceListing.objects.select_for_update',
-                   return_value=SimpleNamespace(get=unlocked_get)):
-            results = run_parallel(self, [lambda user=user, row=row: self.act(user, row, 'authorise') for user, row in decisions])
-        self.assertEqual(sorted(code for code, _ in results), [200, 200], results)
-        self.assertEqual(MarketplaceInternalTransfer.objects.filter(state='AUTHORISED').count(), 2,
-                         'Negative control must demonstrate the protection supplied by the common stock lock.')
+    def test_receiving_consent_respects_a_concurrent_destination_review(self):
+        row, key = self.propose(), uuid4()
+        listing_version = MarketplaceListing.objects.get(pk=self.listing_id).version
+        locked, release, failures = Event(), Event(), Queue()
+
+        def edit_destination():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    destination = Pharmacy.objects.select_for_update(no_key=True).get(pk=self.destination.pk)
+                    destination.marketplace_rereview_required_at = timezone.now()
+                    destination.save(update_fields=["marketplace_rereview_required_at"])
+                    locked.set()
+                    if not release.wait(20):
+                        raise AssertionError("The test did not release the pharmacy writer.")
+            except BaseException as error:
+                failures.put(error)
+            finally:
+                close_old_connections()
+
+        def assert_no_consent():
+            transfer = MarketplaceInternalTransfer.objects.get(pk=row["id"])
+            self.assertEqual((transfer.state, transfer.version), ("PROPOSED", row["version"]))
+            listing = MarketplaceListing.objects.get(pk=self.listing_id)
+            self.assertEqual((listing.availability_status, listing.version), ("AVAILABLE", listing_version))
+            self.assertFalse(MarketplaceAuditEvent.objects.filter(
+                action="TRANSFER_AUTHORISE", target_type="internal_transfer", target_id=str(transfer.pk)).exists())
+            self.assertFalse(MarketplaceRequestReceipt.objects.filter(
+                actor=self.manager, action="TRANSFER_AUTHORISE", client_request_id=key).exists())
+            self.assertFalse(MarketplaceNotificationOutbox.objects.filter(event_type="transfer_authorised").exists())
+
+        writer = Thread(target=edit_destination, daemon=True)
+        writer.start()
+        try:
+            self.assertTrue(locked.wait(10), "The pharmacy writer did not acquire its lock.")
+            busy = self.act(self.manager, row, "authorise", key=key)
+            self.assertEqual(busy.status_code, 409, busy.data)
+            self.assertEqual(busy.data["detail"].code, "publication_scope_changed")
+            assert_no_consent()
+        finally:
+            release.set()
+            writer.join(10)
+        self.assertFalse(writer.is_alive())
+        if not failures.empty():
+            raise failures.get()
+
+        denied = self.act(self.manager, row, "authorise", key=key)
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertEqual(denied.data["code"], "TRADE_UNAVAILABLE")
+        self.assertEqual(set(denied.data), {"code", "message"})
+        assert_no_consent()

@@ -79,7 +79,8 @@ class ShiftVisibilitySafetyTests(TestCase):
         booked = make_user('PHARMACIST')
         pending = make_user('PHARMACIST')
         ShiftSlotAssignment.objects.create(shift=self.shift, slot=self.slot, slot_date=SOON, user=booked)
-        ShiftOffer.objects.create(shift=self.shift, slot=self.slot, user=pending,
+        pay_by = datetime.combine(SOON, time(8), timezone.utc)
+        ShiftOffer.objects.create(shift=self.shift, slot=self.slot, user=pending, pay_by_at=pay_by,
                                   status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         for viewer, assigned, awaiting in [(self.worker, [], []), (booked, [booked.id], []),
                                            (pending, [], [pending.id]), (self.owner, [booked.id], [pending.id])]:
@@ -87,6 +88,8 @@ class ShiftVisibilitySafetyTests(TestCase):
             self.assertEqual(response.status_code, 200, response.data)
             self.assertEqual([row['user_id'] for row in response.data['slot_assignments']], assigned)
             self.assertEqual([row['candidate_user_id'] for row in response.data['payment_options']], awaiting)
+            self.assertEqual([row['pay_by_at'] for row in response.data['payment_options']],
+                             [pay_by.isoformat()] if awaiting else [])
 
     def test_c021_n6_public_detail_hides_internal_documents_from_browsers(self):
         self.pharmacy.sops = 'private/sop.pdf'

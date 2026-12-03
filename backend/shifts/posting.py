@@ -9,16 +9,17 @@ from datetime import date
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
-from shifts.announcements import announce_availability_matches, announce_posted_shift
+from shifts.announcements import announce_availability_matches, announce_posted_shift, record_public_availability_matches
 from shifts.assignment import check_shift_offer_credentials, offer_dedicated_shift
 from shifts.booking import lock_booking_profiles, lock_booking_participants, require_current_booking_manager
 from shifts.emails import send_shift_updated_notifications
 from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, validate_visibility
-from shifts.limits import enforce_public_shift_daily_limit
-from shifts.models import Shift, ShiftOffer, ShiftSlot
+from shifts.limits import enforce_public_shift_daily_limit, first_publication_values
+from shifts.models import Shift, ShiftCounterOffer, ShiftOffer, ShiftSlot
 from shifts.notifications import notify_worker_credentials
 from organizations.timezone import get_pharmacy_timezone
 
@@ -153,11 +154,6 @@ def post_shift(
             validated_data['payment_preference'] = 'TFN'
 
     chosen = validated_data.get('visibility')
-    if chosen == 'PLATFORM':
-        enforce_public_shift_daily_limit(pharmacy)
-        if not validated_data.get('escalate_to_platform'):
-            validated_data['escalate_to_platform'] = timezone.now()
-
     # Index of that choice becomes the escalation_level
     validated_data['escalation_level'] = allowed_tiers.index(chosen)
     validated_data['created_by']       = created_by
@@ -176,6 +172,11 @@ def post_shift(
         from billing.posting_purchase_publication import require_paid_posting_purchase
         require_paid_posting_purchase(purchase_id=posting_purchase_id, actor=created_by,
             pharmacy=pharmacy, posting_payload=request_data, employment_type=employment_type)
+        if chosen == 'PLATFORM':
+            publication = first_publication_values(pharmacy)
+            validated_data.update(publication)
+            if not validated_data.get('escalate_to_platform'):
+                validated_data['escalate_to_platform'] = publication['public_published_at']
         shift = Shift.objects.create(**validated_data)
         dedicated_user = getattr(shift, 'dedicated_user', None)
         if dedicated_user:
@@ -211,6 +212,16 @@ def post_shift(
             notify_worker_credentials(shift, dedicated_user, credentials)
 
     return shift
+
+
+def role_change_requires_new_post(shift):
+    """Once an ordinary vacancy has been advertised, its role is immutable."""
+    if shift.is_roster_container or shift.dedicated_user_id is not None:
+        return False
+    # Withdrawal or preparing another slot does not erase an advertisement's
+    # original identity. Private prepared cover has only unpublished slots.
+    return (shift.withdrawn_at is not None or shift.marketplace_posted_at is not None
+            or shift.slots.filter(unpublished_at__isnull=True).exists() or not shift.slots.exists())
 
 
 def revise_shift(
@@ -310,6 +321,21 @@ def revise_shift(
             require_current_booking_manager(instance, actor)
             if moving:
                 require_current_booking_manager(target_scope, actor)
+        if (validated_data.get('role_needed', instance.role_needed) != instance.role_needed
+                and role_change_requires_new_post(instance)):
+            raise serializers.ValidationError({'role_needed': 'Create a new post to advertise a different role.'})
+        # The ordinary posting editor replaces every slot, even when the payload repeats
+        # one unchanged. Keep exact references while applicants/quotes are still active.
+        # This does not implement re-confirmation of changed advertisement terms (GM-10-Q06).
+        if (slots_data is not None and role_change_requires_new_post(instance)
+                and instance.slots.filter(
+                    Q(slot_interests__isnull=False)
+                    | Q(counter_offer_slots__offer__status=ShiftCounterOffer.Status.PENDING)
+                    | Q(offers__status=ShiftOffer.Status.PENDING)
+                ).exists()):
+            raise serializers.ValidationError({
+                'slots': 'An application or pending offer refers to an existing slot. Keep the current slots to save other edits.',
+            })
         validate_region_selection(current_pharmacy, validated_data, instance=instance)
         if new_vis == 'REGION' or validated_data.get('escalate_to_region'):
             lock_region_authorities(current_pharmacy)
@@ -321,6 +347,7 @@ def revise_shift(
                 current_pharmacy,
                 validated_data.get('role_needed', instance.role_needed), new_vis,
             )
+        became_public = instance.visibility != 'PLATFORM' and new_vis == 'PLATFORM'
         if moving or new_vis != instance.visibility:
             pharmacy = current_pharmacy
             allowed_tiers = pharmacy_allowed_tiers(pharmacy)
@@ -346,6 +373,15 @@ def revise_shift(
             for slot in slots_data:
                 ShiftSlot.objects.create(shift=instance, **slot)
 
+        if became_public and not instance.public_hidden_at and is_advertised_shift(instance):
+            if instance.public_published_at is None:
+                publication = first_publication_values(current_pharmacy, pending_shift_id=instance.pk)
+                for field, value in publication.items():
+                    setattr(instance, field, value)
+                instance.save(update_fields=publication)
+            else:
+                enforce_public_shift_daily_limit(current_pharmacy)
+
         if apply_rates_to_pharmacy and instance.role_needed == 'PHARMACIST':
             sync_pharmacy_rate_defaults(
                 instance.pharmacy,
@@ -353,6 +389,8 @@ def revise_shift(
                 request_data=rate_request_data,
             )
 
+        if became_public and _has_open_posted_work(instance, timezone.now()):
+            record_public_availability_matches(instance.pk)
         transaction.on_commit(lambda: send_shift_updated_notifications(instance), robust=True)
     return instance
 

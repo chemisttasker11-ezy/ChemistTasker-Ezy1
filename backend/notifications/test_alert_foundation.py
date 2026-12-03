@@ -142,3 +142,35 @@ class AlertFoundationTests(TestCase):
         self.assertEqual(response.data['marked'], 0)
         alert.refresh_from_db()
         self.assertIsNone(alert.read_at)
+
+    def test_catalogue_financial_alert_retains_private_inbox_and_email_amount_not_expo_preview(self):
+        from users.models import DeviceToken
+
+        DeviceToken.objects.create(user=self.user, platform='android', token='ExponentPushToken[synthetic-money]')
+        AlertPreference.objects.create(user=self.user, category='money', app_enabled=False, email_enabled=False)
+        amount = 'A$876.54'
+        path = '/dashboard/alerts'
+        with (
+            patch('notifications.alerts.resolve_alert_content', return_value=f'Refund recorded: {amount}'),
+            patch('notifications.alerts.queue_alert_email', side_effect=deliver_alert_email),
+            patch('notifications.alerts.authorize_alert_delivery', return_value=True),
+            patch('notifications.services.authorize_alert_delivery', return_value=True),
+            patch('notifications.alerts.send_mail', return_value=1) as smtp,
+            patch('notifications.services.requests.post') as expo,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            expo.return_value.status_code = 200
+            expo.return_value.json.return_value = {'data': [{'status': 'ok'}]}
+            emit_alert(event_key='synthetic:refund:1', kind='platform_refund_recorded',
+                       recipient_ids=[self.user.pk], action_url=path)
+        event = AlertEvent.objects.get()
+        self.assertEqual(event.email_status, 'sent')
+        self.assertIn(amount, event.notification.body)
+        self.assertIn(amount, smtp.call_args.args[1])
+        self.assertEqual(expo.call_count, 1)
+        message = expo.call_args.kwargs['json'][0]
+        self.assertNotIn(amount, str(message))
+        self.assertEqual(message['data'], {
+            'kind': 'platform_refund_recorded', 'category': 'money', 'important': True,
+            'notification_id': event.notification_id, 'action_url': path,
+        })

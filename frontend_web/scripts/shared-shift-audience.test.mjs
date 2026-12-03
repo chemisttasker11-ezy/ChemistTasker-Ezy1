@@ -38,6 +38,7 @@ function sourceModule(file, imports = {}) {
   return module.exports;
 }
 const handoffPolicy = sourceModule(new URL('shared-core/src/domains/shifts/sharedHandoff.ts', root));
+const nativeEligibility = sourceModule(new URL('frontend_mobile/roles/shared/shifts/publicApplicationEligibility.ts', root));
 const nativeRoutes = sourceModule(new URL('frontend_mobile/roles/shared/shifts/publicShiftRoute.ts', root), {
   '@chemisttasker/shared-core': handoffPolicy,
   '@/utils/mobilePersona': { readPersonaSelection: async () => null,
@@ -75,6 +76,7 @@ function panel(platform, initialUser = null) {
     '@/constants/tokens': { colors: {}, font: { inter: {}, outfit: {} }, radius: {}, space: {}, type: { titleMedium: {}, headlineMedium: {}, bodyMedium: {}, labelLarge: {} } },
     './ShiftSummary': { ShiftSummary: 'ShiftSummary' },
     './publicShiftRoute': nativeRoutes,
+    './publicApplicationEligibility': nativeEligibility,
   };
   const path = native ? 'frontend_mobile/roles/shared/shifts/SharedShiftLandingScreen.tsx'
     : platform === 'Next' ? 'frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx'
@@ -146,3 +148,16 @@ for (const platform of ['Vite', 'Next', 'Expo']) {
     assert.deepEqual(p.navigations, [platform === 'Expo' ? '/admin/shifts/77' : '/dashboard/admin/42/shifts/77']); p.unmount();
   });
 }
+
+test('Expo ineligible worker can read a public shared shift without opening an application', async () => {
+  const p = panel('Expo', { id: 1, role: 'PHARMACIST' });
+  p.render();
+  p.loads[0].resolve({ id: 42, role_needed: 'PHARMACIST', visibility: 'PLATFORM', can_apply: false,
+    description: 'Public shift details remain visible.', slots: [] });
+  await tick(); const tree = p.render(); await tick();
+  assert.match(JSON.stringify(tree), /Public shift details remain visible/);
+  assert.match(JSON.stringify(tree), /your account isn't eligible for this role/);
+  assert.equal(p.button(tree, 'Apply'), undefined);
+  assert.equal(p.navigations.length, 0);
+  p.unmount();
+});

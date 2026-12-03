@@ -18,7 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from attendance.credentials import (
     activate_kiosk_device,
-    generate_kiosk_pairing_code,
+    issue_kiosk_pairing_code,
     generate_signed_pharmacy_qr,
     get_pairing_notice_code,
     get_pin_notice_code,
@@ -44,15 +44,21 @@ from attendance.transitions import (
     start_break,
 )
 from attendance.protocol import sync_offline_batch
+from attendance.offline_extension import optional_extension_policy, optional_worker_extension
 from memberships.models import Membership
 from organizations.models import Pharmacy
-from organizations.timezone import get_pharmacy_timezone
+from organizations.timezone import get_known_pharmacy_timezone, get_pharmacy_timezone
 from attendance.models import AttendanceEvent, AttendanceSession, KioskDevice, WorkerPIN
 from attendance.api_support import (_confirm_opposite, _confirmation_session_id,
     _get_kiosk_device_from_request, _unexpected_error_response)
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
+
+
+def _terminal_pharmacy_timezone(device: KioskDevice) -> str | None:
+    zone = get_known_pharmacy_timezone(device.pharmacy)
+    return zone.key if zone is not None else None
 
 
 class KioskNoticeCodeView(APIView):
@@ -107,6 +113,7 @@ class KioskActivateView(APIView):
                 "device_name": device.device_name,
                 "pharmacy_id": pharmacy.id,
                 "pharmacy_name": pharmacy.name,
+                "pharmacy_timezone": _terminal_pharmacy_timezone(device),
                 "activated_at": device.activated_at.isoformat(),
                 "installation_id": str(device.installation_id),
             }, status=status.HTTP_201_CREATED)
@@ -122,7 +129,7 @@ class KioskRequestPairingCodeView(APIView):
     """
     POST /api/v1/attendance/kiosk/pairing/request/
     Owner or Manager requests a single-use 6-digit pairing code.
-    Dispatches a push notification to their mobile app and records an in-app alert.
+    Emails the issuer and records a generic in-app alert after acceptance.
     """
     permission_classes = [permissions.IsAuthenticated]
 
@@ -182,7 +189,7 @@ class KioskRequestPairingCodeView(APIView):
         pharmacy = get_object_or_404(Pharmacy, id=pharmacy_id)
 
         try:
-            code = generate_kiosk_pairing_code(
+            code, email_accepted = issue_kiosk_pairing_code(
                 user=request.user,
                 pharmacy=pharmacy,
                 device_name=device_name,
@@ -191,7 +198,9 @@ class KioskRequestPairingCodeView(APIView):
             return Response({
                 "success": True,
                 "client_kind": client_kind,
-                "message": f"Pairing code sent to your mobile device for {pharmacy.name}.",
+                "message": ("Check your registered email for the pairing code." if email_accepted
+                            else "The code was created, but the email could not be sent."),
+                "email_delivery": "ACCEPTED" if email_accepted else "FAILED",
                 "expires_in_seconds": 900,
                 "pairing_code": code,
                 "pharmacy_id": pharmacy.id,
@@ -237,6 +246,7 @@ class KioskPairWithCodeView(APIView):
                 "device_name": device.device_name,
                 "pharmacy_id": device.pharmacy.id,
                 "pharmacy_name": device.pharmacy.name,
+                "pharmacy_timezone": _terminal_pharmacy_timezone(device),
                 "activated_at": device.activated_at.isoformat(),
                 "installation_id": str(device.installation_id),
                 "server_time": timezone.now().isoformat(),
@@ -267,7 +277,11 @@ class KioskOfflineSyncView(APIView):
             )
             result["device_revoked"] = bool(device.revoked_at or not device.is_active)
             if not result["device_revoked"]:
-                result["max_offline_hours"] = int(getattr(settings, "KIOSK_MAX_OFFLINE_HOURS", 24))
+                standard_hours = int(getattr(settings, "KIOSK_MAX_OFFLINE_HOURS", 24))
+                result["max_offline_hours"] = standard_hours
+                extension = optional_extension_policy(device, standard_hours)
+                if extension:
+                    result.update(extension, pharmacy_id=device.pharmacy_id)
             return Response(result, status=status.HTTP_200_OK)
         except (DjangoPermissionDenied, PermissionDenied) as exc:
             return Response({"error": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
@@ -288,11 +302,14 @@ class KioskConfigView(APIView):
             now = timezone.now()
             device.last_seen_at = now
             device.save(update_fields=["last_seen_at"])
+            standard_hours = int(getattr(settings, "KIOSK_MAX_OFFLINE_HOURS", 24))
             return Response({
                 "device_id": str(device.installation_id),
                 "pharmacy_id": device.pharmacy_id,
+                "pharmacy_timezone": _terminal_pharmacy_timezone(device),
                 "server_time": now.isoformat(),
-                "max_offline_hours": int(getattr(settings, "KIOSK_MAX_OFFLINE_HOURS", 24)),
+                "max_offline_hours": standard_hours,
+                **optional_extension_policy(device, standard_hours),
             })
         except (DjangoPermissionDenied, PermissionDenied) as exc:
             return Response({"error": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
@@ -395,6 +412,20 @@ class ManagerWorkerPinsView(APIView):
         return Response({"status": "ok"})
 
 
+def _worker_enrollment_refusal(device, body, *, definitive=False, status_code=status.HTTP_400_BAD_REQUEST):
+    response = Response(body, status=status_code)
+    if device.client_kind == "NATIVE_OFFLINE":
+        # Existing bodies remain intact. A version without denial metadata
+        # distinguishes an unclassified result from the older API shape.
+        response["X-Kiosk-Offline-Denial-Version"] = "1"
+        if definitive:
+            # No worker or PIN identity is disclosed.
+            response["X-Kiosk-Offline-Worker-Denied-At"] = timezone.now().isoformat()
+            response["X-Kiosk-Offline-Denial-Device"] = str(device.installation_id)
+            response["X-Kiosk-Offline-Denial-Pharmacy"] = str(device.pharmacy_id)
+    return response
+
+
 class KioskWorkerEnrolView(APIView):
     """Verify an established worker PIN without creating attendance."""
 
@@ -420,21 +451,23 @@ class KioskWorkerEnrolView(APIView):
             )
             if not is_valid or membership is None:
                 if reason == "PIN_LOCKED":
-                    return Response(
-                        {"error": "Worker PIN is temporarily locked.", "locked": True},
-                        status=status.HTTP_400_BAD_REQUEST,
+                    return _worker_enrollment_refusal(
+                        device, {"error": "Worker PIN is temporarily locked.", "locked": True},
+                        definitive=True,
                     )
-                return Response(
-                    {"error": "Invalid worker identifier or PIN.", "locked": False},
-                    status=status.HTTP_400_BAD_REQUEST,
+                return _worker_enrollment_refusal(
+                    device, {"error": "Invalid worker identifier or PIN.", "locked": False},
+                    definitive=reason in {
+                        "WORKER_NOT_FOUND_OR_NO_PIN", "WORKER_PIN_NOT_FOUND", "PIN_DISABLED", "INVALID_PIN",
+                    },
                 )
 
             worker = membership.user
             active_session = get_active_session_status(worker)
             if active_session and active_session["pharmacy_id"] != device.pharmacy_id:
-                return Response(
-                    {"error": "Worker has an active attendance session at another pharmacy."},
-                    status=status.HTTP_409_CONFLICT,
+                return _worker_enrollment_refusal(
+                    device, {"error": "Worker has an active attendance session at another pharmacy."},
+                    definitive=True, status_code=status.HTTP_409_CONFLICT,
                 )
             verified_at = timezone.now()
             max_offline_hours = int(getattr(settings, "KIOSK_MAX_OFFLINE_HOURS", 24))
@@ -452,6 +485,7 @@ class KioskWorkerEnrolView(APIView):
                 "offline_valid_until": (verified_at + timedelta(hours=max_offline_hours)).isoformat(),
                 "credential_generation": credential_generation,
                 "max_offline_hours": max_offline_hours,
+                **optional_worker_extension(device, verified_at, max_offline_hours),
             })
         except (DjangoPermissionDenied, PermissionDenied) as exc:
             return Response({"error": str(exc)}, status=status.HTTP_401_UNAUTHORIZED)
@@ -479,6 +513,7 @@ class KioskQRView(APIView):
                 "expires_at": qr_data["expires_at"].isoformat(),
                 "pharmacy_id": qr_data["pharmacy_id"],
                 "pharmacy_name": device.pharmacy.name,
+                "pharmacy_timezone": _terminal_pharmacy_timezone(device),
                 "refresh_interval_seconds": 30,
             })
         except (DjangoPermissionDenied, PermissionDenied) as e:

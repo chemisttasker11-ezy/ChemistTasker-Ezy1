@@ -139,6 +139,20 @@ test('R: Explorer native screen has only Public even through stale Community/Con
   assert.deepEqual(app.render().mounted, ['public']);
 });
 
+test('Expo Explorer can open the all-role public board without changing the eligible shifts tab', () => {
+  const app = mount();
+  const view = app.render();
+  const links = collect(view.tree, node => node.props?.accessibilityLabel === 'Browse all public shifts');
+  assert.equal(links.length, 1);
+  assert.equal(links[0].props.accessibilityRole, 'link');
+  links[0].props.onPress();
+  assert.deepEqual(app.navigated, ['/shifts/public-board']);
+  assert.deepEqual(app.render().mounted, ['public']);
+  app.state.role = 'PHARMACIST';
+  app.state.pathname = '/pharmacist/shifts';
+  assert.deepEqual(collect(app.render().tree, node => node.props?.accessibilityLabel === 'Browse all public shifts'), []);
+});
+
 test('R: changing role from worker to Explorer unmounts personal history before rerender', () => {
   const app = mount();
   app.state.role = 'PHARMACIST';

@@ -207,6 +207,7 @@ class TaskIdentityContractTests(SimpleTestCase):
             **LEGACY_BEAT,
             "optional-availability-review-reminders": ("talent.tasks.send_due_availability_reviews", {"queue": "notifications"}),
             "completed-shift-manager-reviews": ("ratings.tasks.send_due_completion_reviews", {"queue": "notifications"}),
+            "shift-audience-escalations-every-five-minutes": ("shifts.tasks.process_due_audience_escalations", {"queue": "notifications"}),
             "unfilled-shift-reminders-every-five-minutes": ("shifts.tasks.send_due_unfilled_reminders", {"queue": "notifications"}),
             "cancellation-support-deadlines-every-five-minutes": ("shifts.tasks.send_due_cancellation_support_reminders", {"queue": "notifications"}),
             "retry-booking-cancellation-refunds": ("billing.tasks.retry_booking_cancellation_refunds", {}),

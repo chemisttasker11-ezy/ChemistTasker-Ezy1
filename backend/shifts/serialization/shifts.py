@@ -13,7 +13,10 @@ from organizations.access import user_can_manage_pharmacy
 from organizations.timezone import get_pharmacy_timezone
 from organizations.serializers import PharmacySerializer, user_can_view_full_pharmacy
 from shifts.pharmacy_visibility import project_shift_pharmacy, should_mask_shift_pharmacy
-from shifts.posting import ensure_escalation_stamps, normalize_money_value, normalize_slots_payload, post_shift, revise_shift
+from shifts.posting import (
+    ensure_escalation_stamps, normalize_money_value, normalize_slots_payload, post_shift,
+    revise_shift, role_change_requires_new_post,
+)
 from shifts.travel import haversine_km
 from shifts.rate_visibility import project_published_rates, published_rates_visible
 from .slots import ShiftSlotSerializer
@@ -227,8 +230,14 @@ class ShiftSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         user = getattr(request, 'user', None) if request else None
         data['pharmacy_detail'] = project_shift_pharmacy(instance, user, data.get('pharmacy_detail'))
-        if not user_can_manage_pharmacy(user, instance.pharmacy):
+        can_manage = user_can_manage_pharmacy(user, instance.pharmacy)
+        if not can_manage:
             data.pop('escalation_region', None)
+        elif getattr(self.context.get('view'), 'action', None) == 'retrieve':
+            data['role_change_requires_new_post'] = role_change_requires_new_post(instance)
+        if (history_copy_as_of := self.context.get('history_copy_as_of')) is not None:
+            from shifts.posting_copy import copy_clock_windows
+            data['can_copy_for_new_post'] = can_manage and bool(copy_clock_windows(instance, now=history_copy_as_of))
         if not user_can_view_full_pharmacy(user, instance.pharmacy):
             for field in PharmacySerializer.file_fields:
                 data.get('pharmacy_detail', {}).pop(field, None)
@@ -501,10 +510,12 @@ class ShiftSerializer(serializers.ModelSerializer):
             status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
         ).select_related('slot', 'user').order_by('offered_slot_date', 'offered_start_time', 'created_at')
         viewer = getattr(self.context.get('request'), 'user', None)
-        if not user_can_manage_pharmacy(viewer, shift.pharmacy):
+        can_manage = user_can_manage_pharmacy(viewer, shift.pharmacy)
+        if not can_manage:
             offers = offers.filter(user_id=getattr(viewer, 'pk', None))
 
         from billing.confirmation_options import displayed_confirmation_method
+        from shifts.cancellation_agreement import cancellation_consent_enabled, manager_review_required
         from shifts.occurrences import booking_occurrence_id
         from shifts.reduced_dates import active_reduced_date_proposal, booking_occurrences
 
@@ -512,6 +523,10 @@ class ShiftSerializer(serializers.ModelSerializer):
         for offer in offers:
             user = offer.user
             name = user.get_full_name() or user.email or getattr(user, 'username', '') or 'Participant'
+            occurrences = booking_occurrences(offer)
+            review_required = can_manage and cancellation_consent_enabled() and manager_review_required(
+                shift, offer, has_dated_selection=bool(occurrences),
+            )
             options.append({
                 'offer_id': offer.id,
                 'slot_id': offer.slot_id,
@@ -527,8 +542,11 @@ class ShiftSerializer(serializers.ModelSerializer):
                     'date': str(row['date']),
                     'start_time': str(offer.offered_start_time or row['start_time']),
                     'end_time': str(offer.offered_end_time or row['end_time']),
-                } for row in booking_occurrences(offer)],
+                } for row in occurrences],
+                **({'cancellation_agreement_review_required': True} if review_required else {}),
                 'confirmation_method': displayed_confirmation_method(shift, offer, actor=viewer),
+                'pay_by_at': offer.pay_by_at.isoformat() if offer.pay_by_at else None,
+                'payment_due_at': offer.payment_due_at.isoformat() if offer.payment_due_at else None,
                 'reduced_date_proposal': (
                     {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
                     if (proposal := active_reduced_date_proposal(offer)) else None

@@ -36,13 +36,16 @@ for (const mode of ['dark', 'light']) test(`desktop title and approved logo stay
   await installApiFixture(page, roleUsers.pharmacist, reviewApi());
     await page.setViewportSize({ width: 1440, height: 960 });
     await page.addInitScript(value => localStorage.setItem('ct-theme-mode', value), mode);
-    await page.goto('/dashboard/pharmacist/invoice');
+    // Contrast is measured on an exact authorized Internal workspace, not the verified worker's default Platform.
+    await page.goto('/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101');
     await expect(page.getByText('Invoices', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
     const header = page.getByRole('banner');
     const title = header.getByText('Manage Invoices', { exact: true });
     const workspace = header.getByText('Internal Workspace', { exact: true });
     await expect(title).toBeVisible();
+    await expect(workspace).toBeVisible();
+    await expect(header.getByRole('button', { name: /Select pharmacy workspace\. Smoke Pharmacy\./ })).toBeVisible();
     const background = await header.evaluate(node => getComputedStyle(node).backgroundColor);
     for (const label of [workspace, title]) {
       const colour = await label.evaluate(node => getComputedStyle(node).color);

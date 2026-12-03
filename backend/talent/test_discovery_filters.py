@@ -29,9 +29,10 @@ class TalentDiscoveryTests(TestCase):
                 role_category='PHARMACIST', role_title='PHARMACIST', location_state='VIC')
 
     def post(self, title, *, latitude=None, longitude=None, rate=None, skills=None, **fields):
-        user = make_user('PHARMACIST')
+        user = make_user('PHARMACIST', is_mobile_verified=True)
         PharmacistOnboarding.objects.create(user=user, latitude=latitude, longitude=longitude,
-            rate_preference={'weekday': rate} if rate else {}, skills=skills or [])
+            rate_preference={'weekday': rate} if rate else {}, skills=skills or [],
+            verified=True, ahpra_verified=True)
         return ExplorerPost.objects.create(author_user=user, headline=title, body=f'{title} pharmacy help',
             role_category='PHARMACIST', role_title='PHARMACIST', work_types=['LOCUM'],
             location_suburb='Sydney', location_state='NSW', availability_days=[self.day],
