@@ -1,0 +1,436 @@
+diff --git a/frontend_web/e2e/frontend-chat.spec.mjs b/frontend_web/e2e/frontend-chat.spec.mjs
+index 00fa4f23..e3722971 100644
+--- a/frontend_web/e2e/frontend-chat.spec.mjs
++++ b/frontend_web/e2e/frontend-chat.spec.mjs
+@@ -346,16 +346,17 @@ test('conversation and its options are separate keyboard actions', async ({ page
+   await page.setViewportSize({ width: 1440, height: 900 });
+   const writes = [];
+   await installApiFixture(page, roleUsers.pharmacist, async (route, { path, method }) => {
+-    if (path.endsWith('/rooms/')) return json(route, collection([room(11, 'Team One'), room(12, 'Team Two')]));
++    if (path.endsWith('/rooms/')) return json(route, collection([{ ...room(11, 'Team One'), unread_count: 1 }, room(12, 'Team Two')]));
+     if (path.endsWith('/rooms/11/')) return json(route, room(11, 'Team One'));
+     if (path.endsWith('/rooms/11/messages/') && method === 'GET') return json(route, collection([message(20, 'Authorized history')]));
+     if (path.includes('/rooms/') && method !== 'GET') writes.push(path);
+     return undefined;
+   });
+   await page.goto('/dashboard/pharmacist/chat');
+-  const conversation = page.getByRole('button', { name: 'Team One', exact: true });
++  const conversation = page.getByRole('button', { name: 'Team One, 1 unread', exact: true });
+   const options = page.getByRole('button', { name: 'Options for Team One', exact: true });
+   await expect(conversation.getByRole('button')).toHaveCount(0);
++  await expect(conversation.getByText('Unread messages', { exact: true })).toBeVisible();
+   await expect(options).toBeVisible();
+   await options.press('Enter');
+   await expect(page.getByRole('menuitem', { name: 'Pin conversation' })).toBeVisible();
+diff --git a/frontend_web/e2e/frontend-workforce-coverage-recovery.spec.mjs b/frontend_web/e2e/frontend-workforce-coverage-recovery.spec.mjs
+new file mode 100644
+index 00000000..607db22c
+--- /dev/null
++++ b/frontend_web/e2e/frontend-workforce-coverage-recovery.spec.mjs
+@@ -0,0 +1,92 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const secondPharmacy = { id: 102, name: 'Second Branch Community Pharmacy' };
++const owner = {
++  ...roleUsers.owner,
++  pharmacies: [...roleUsers.owner.pharmacies, secondPharmacy],
++  memberships: [...roleUsers.owner.memberships, { ...roleUsers.owner.memberships[0], id: 1021, pharmacy_id: 102, pharmacy_name: secondPharmacy.name }],
++};
++const routePath = '/dashboard/workforce/settings?pharmacy_id=101';
++const firstRule = { id: 20, weekday: 0, start_time: '09:00', end_time: '17:00', role: 'PHARMACIST', minimum_staff: 2, active: true };
++
++async function fixture(page, user, respond) {
++  await page.route(/^https?:\/\/(?!127\.0\.0\.1(?::|\/)|localhost(?::|\/))/, route => route.abort());
++  await installApiFixture(page, user, (route, request) => {
++    if (request.method === 'GET' && request.path.endsWith('/pharmacies/')) return json(route, owner.pharmacies);
++    if (request.method === 'GET' && request.path.endsWith('/workforce/work-settings/')) return json(route, []);
++    if (request.method === 'GET' && request.path.endsWith('/workforce/payroll-configuration/')) {
++      return json(route, { use_chemisttasker_payroll: false });
++    }
++    if (request.path.includes('/workforce/coverage-requirements/')) return respond(route, request);
++  });
++}
++
++test('coverage retrieval failure is recoverable without changing rules, and a pharmacy switch shows no stale rules', async ({ page }, testInfo) => {
++  const reads = [];
++  const writes = [];
++  let resolveSecond;
++  const second = new Promise(resolve => { resolveSecond = resolve; });
++  await fixture(page, owner, async (route, { method, url }) => {
++    if (method !== 'GET') {
++      writes.push(method);
++      return json(route, {}, 500);
++    }
++    const pharmacy = url.searchParams.get('pharmacy_id');
++    reads.push(pharmacy);
++    if (pharmacy === '102') {
++      await second;
++      return json(route, []);
++    }
++    return reads.filter(id => id === '101').length === 1
++      ? json(route, { detail: 'Synthetic coverage unavailable' }, 503)
++      : json(route, [firstRule]);
++  });
++  await page.setViewportSize({ width: 390, height: 960 });
++  await page.goto(routePath);
++  const baseline = process.env.CT_COVERAGE_BEFORE === '1';
++  if (baseline) {
++    await expect(page.getByText('Request failed with status 503')).toBeVisible();
++    await expect(page.getByText(/No coverage rules are configured/)).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Add rule' })).toBeEnabled();
++  } else {
++    await expect(page.getByRole('alert').filter({ hasText: 'Couldn’t load coverage rules' })).toBeVisible();
++    await expect(page.getByText(/No coverage rules/)).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Reload coverage rules' })).toBeInViewport({ ratio: 1 });
++  }
++  for (const width of [390, 1440]) {
++    await page.setViewportSize({ width, height: 960 });
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: testInfo.outputPath(`${baseline ? 'before' : 'after'}-coverage-error-${width}.png`), animations: 'disabled' });
++  }
++  if (baseline) return;
++  await page.setViewportSize({ width: 320, height: 960 });
++  const reload = page.getByRole('button', { name: 'Reload coverage rules' });
++  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  expect((await reload.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  await reload.focus();
++  await page.keyboard.press('Enter');
++  await expect(page.getByRole('heading', { name: 'Coverage rules' })).toBeFocused();
++  await expect(page.getByText('Monday · 09:00–17:00')).toBeVisible();
++  const select = page.getByRole('combobox', { name: 'Pharmacy' });
++  await select.click();
++  await page.getByRole('option', { name: secondPharmacy.name }).click();
++  await expect(page.getByRole('status').filter({ hasText: 'Loading coverage rules' })).toBeVisible();
++  await expect(page.getByText('Monday · 09:00–17:00')).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0);
++  resolveSecond();
++  await expect(page.getByText(/No coverage rules yet/)).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Add rule' })).toBeEnabled();
++  expect(reads).toEqual(['101', '101', '102']);
++  expect(writes).toEqual([]);
++});
++
++test('server-denied roster coverage is distinct from failure or empty and offers no mutation', async ({ page }) => {
++  await fixture(page, owner, (route) => json(route, { detail: 'Not authorised for this pharmacy' }, 403));
++  await page.goto(routePath);
++  await expect(page.getByText('You don’t have permission to manage coverage rules for this pharmacy.')).toBeVisible();
++  await expect(page.getByText(/No coverage rules/)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Reload coverage rules' })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Add rule' })).toHaveCount(0);
++});
+diff --git a/frontend_web/src/features/workforce/WorkforceSettingsPage.tsx b/frontend_web/src/features/workforce/WorkforceSettingsPage.tsx
+index f364aa52..32835319 100644
+--- a/frontend_web/src/features/workforce/WorkforceSettingsPage.tsx
++++ b/frontend_web/src/features/workforce/WorkforceSettingsPage.tsx
+@@ -21,9 +21,9 @@ import {
+   TextField,
+   Typography,
+ } from '@mui/material';
+-import { STAFF_ROLE_OPTIONS, attendance, canManageKioskDevices, fetchPharmaciesService } from '@chemisttasker/shared-core';
++import { ApiError, STAFF_ROLE_OPTIONS, attendance, canManageKioskDevices, fetchPharmaciesService } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
+-import type { WorkforcePayrollConfiguration, WorkforceWorkSettings } from '@chemisttasker/shared-core';
++import type { WorkforceCoverageRequirement, WorkforcePayrollConfiguration, WorkforceWorkSettings } from '@chemisttasker/shared-core';
+ import EmploymentEngagementsPanel from './EmploymentEngagementsPanel';
+ import {
+   createCoverageRequirement,
+@@ -36,6 +36,10 @@ import {
+ } from './api';
+ 
+ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
++type CoverageResult = { scope: string } & (
++  | { status: 'ready'; rows: WorkforceCoverageRequirement[] }
++  | { status: 'failed' | 'restricted' }
++);
+ 
+ export default function WorkforceSettingsPage() {
+   const { hasCapability, user } = useAuth();
+@@ -43,7 +47,9 @@ export default function WorkforceSettingsPage() {
+   const [pharmacies, setPharmacies] = useState<Array<{ id: number; name: string }>>([]);
+   const [pharmacyId, setPharmacyId] = useState<number | null>(initialPharmacy);
+   const [tab, setTab] = useState(new URLSearchParams(window.location.search).get('tab') === 'employment' ? 2 : 0);
+-  const [coverage, setCoverage] = useState<any[]>([]);
++  const [coverageResult, setCoverageResult] = useState<CoverageResult | null>(null);
++  const [coverageRevision, setCoverageRevision] = useState(0);
++  const coverageHeading = useRef<HTMLHeadingElement>(null);
+   const [staff, setStaff] = useState<WorkforceWorkSettings[]>([]);
+   const [payrollConfig, setPayrollConfig] = useState<WorkforcePayrollConfiguration | null>(null);
+   const [kioskDevices, setKioskDevices] = useState<any[]>([]);
+@@ -65,6 +71,26 @@ export default function WorkforceSettingsPage() {
+       : hasCapability('MANAGE_STAFF')
+   );
+   const canManageKiosk = pharmacyId != null && canManageKioskDevices(user, pharmacyId);
++  const coverageScope = JSON.stringify([user?.id, pharmacyId, coverageRevision]);
++  const coverage = canManageRoster && coverageResult?.scope === coverageScope ? coverageResult : null;
++  const reloadCoverage = () => setCoverageRevision(revision => revision + 1);
++
++  useEffect(() => {
++    if (!pharmacyId || !canManageRoster) return;
++    let current = true;
++    void listCoverageRequirements(pharmacyId).then((rows) => {
++      if (current) {
++        setCoverageResult(Array.isArray(rows)
++          ? { scope: coverageScope, status: 'ready', rows }
++          : { scope: coverageScope, status: 'failed' });
++      }
++    }).catch((err) => {
++      if (current) {
++        setCoverageResult({ scope: coverageScope, status: err instanceof ApiError && err.status === 403 ? 'restricted' : 'failed' });
++      }
++    });
++    return () => { current = false; };
++  }, [canManageRoster, coverageScope, pharmacyId]);
+ 
+   useEffect(() => {
+     fetchPharmaciesService({}).then((rows: any[]) => {
+@@ -82,14 +108,12 @@ export default function WorkforceSettingsPage() {
+     }
+     setError('');
+     try {
+-      const [coverageRows, staffRows, payroll, kiosks] = await Promise.all([
+-        canManageRoster ? listCoverageRequirements(pharmacyId) : Promise.resolve([]),
++      const [staffRows, payroll, kiosks] = await Promise.all([
+         canManageStaff ? listWorkSettings(pharmacyId) : Promise.resolve([]),
+         canManageStaff ? getPayrollConfiguration(pharmacyId) : Promise.resolve(null),
+         canManageKiosk ? attendance.getManagerKioskDevices(pharmacyId) : Promise.resolve({ devices: [] }),
+       ]);
+       if (sequence !== loadSequence.current) return;
+-      setCoverage(coverageRows);
+       setStaff(staffRows);
+       setPayrollConfig(payroll);
+       setKioskDevices(Array.isArray((kiosks as any)?.devices) ? (kiosks as any).devices : []);
+@@ -98,7 +122,7 @@ export default function WorkforceSettingsPage() {
+         setError(err?.response?.data?.error || err?.message || 'Unable to load workforce settings.');
+       }
+     }
+-  }, [canManageRoster, canManageStaff, canManageKiosk, pharmacyId]);
++  }, [canManageStaff, canManageKiosk, pharmacyId]);
+   useEffect(() => { void load(); }, [load]);
+   useEffect(() => {
+     if (!canManageRoster && tab === 0) setTab(1);
+@@ -121,65 +145,69 @@ export default function WorkforceSettingsPage() {
+     <Container maxWidth="lg" sx={{ py: 3 }}>
+       <Stack spacing={2.5}>
+         <Box>
+-          <Typography variant="h4" fontWeight={900} color="#06214A">Workforce settings</Typography>
+-          <Typography color="text.secondary">Roster coverage, contracted hours, and dated employment/pay terms. Employment engagements preserve the Award correspondence and agreed rates used for payroll history.</Typography>
++          <Typography component="h1" variant="h4" fontWeight={800} color="text.primary">Workforce settings</Typography>
++          <Typography color="text.secondary">Set staffing minimums, contracted hours and employment terms for each pharmacy.</Typography>
+         </Box>
+-        <FormControl size="small" sx={{ maxWidth: 320 }}><InputLabel>Pharmacy</InputLabel><Select value={pharmacyId ?? ''} label="Pharmacy" onChange={(e) => setPharmacyId(Number(e.target.value))}>{pharmacies.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}</Select></FormControl>
++        <FormControl size="small" sx={{ maxWidth: 320 }}><InputLabel id="workforce-pharmacy">Pharmacy</InputLabel><Select labelId="workforce-pharmacy" value={pharmacyId ?? ''} label="Pharmacy" onChange={(e) => { setCoverageResult(null); setCoverageOpen(false); setPharmacyId(Number(e.target.value)); }}>{pharmacies.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}</Select></FormControl>
+         {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+         {kioskMessage && <Alert severity="success" onClose={() => setKioskMessage('')}>{kioskMessage}</Alert>}
+ 
+-        {pharmacyId && payrollConfig && (
+-          <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+-            <Stack spacing={1.5}>
+-              <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" gap={2} alignItems={{ md: 'center' }}>
+-                <Box>
+-                  <Typography fontWeight={900}>Use ChemistTasker Payroll</Typography>
+-                  <Typography variant="body2" color="text.secondary">
+-                    Optional. Leave this off while you continue using your existing payroll system; ChemistTasker will still manage rosters, attendance and timesheets.
+-                  </Typography>
+-                </Box>
+-                <FormControlLabel
+-                  control={(
+-                    <Switch
+-                      checked={payrollConfig.use_chemisttasker_payroll}
+-                      disabled={payrollSaving}
+-                      onChange={async (_, checked) => {
+-                        setPayrollSaving(true);
+-                        setError('');
+-                        try {
+-                          const next = await updatePayrollConfiguration(pharmacyId, checked);
+-                          setPayrollConfig(next);
+-                        } catch (err: any) {
+-                          setError(err?.message || 'Unable to update payroll configuration.');
+-                        } finally {
+-                          setPayrollSaving(false);
+-                        }
+-                      }}
+-                    />
+-                  )}
+-                  label={payrollConfig.use_chemisttasker_payroll ? 'Enabled' : 'Disabled'}
+-                />
+-              </Stack>
+-              {payrollConfig.use_chemisttasker_payroll ? (
+-                <Alert severity="info">
+-                  <strong>Before ChemistTasker processes payroll:</strong> each TFN staff member needs dated employment terms with employment type, Award classification and Award/above-award rates; part-time staff also need agreed ordinary hours. The worker must complete TFN and super fund name, USI and member number in onboarding. ABN workers continue through invoicing.
+-                </Alert>
+-              ) : (
+-                <Alert severity="success">
+-                  Timesheet-only mode: Award classifications and ChemistTasker pay rates are not required. Approved hours remain available for export/hand-off to your existing payroll process. ABN shift workers continue through invoicing.
+-                </Alert>
+-              )}
+-            </Stack>
+-          </Paper>
+-        )}
+         <Paper variant="outlined" sx={{ borderRadius: 3 }}>
+           <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable" scrollButtons="auto"><Tab label="Coverage requirements" disabled={!canManageRoster} /><Tab label="Contracted hours" disabled={!canManageStaff} /><Tab label="Employment & pay" disabled={!canManageStaff} /><Tab label="Kiosk devices" disabled={!canManageKiosk} /></Tabs>
+           <Box sx={{ p: 2 }}>
+-            {tab === 0 && <Stack spacing={1.5}>
+-              <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography fontWeight={900}>Coverage rules</Typography><Button variant="contained" disabled={!canManageRoster} onClick={() => setCoverageOpen(true)}>Add rule</Button></Stack>
+-              {!coverage.length && <Alert severity="info">No coverage rules are configured. This is not evidence that the roster has adequate staffing.</Alert>}
+-              {coverage.map((row) => <Paper key={row.id} variant="outlined" sx={{ p: 1.5 }}><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}><Box flex={1}><Typography fontWeight={800}>{DAYS[row.weekday]} · {row.start_time}–{row.end_time}</Typography><Typography variant="body2">{row.role.replaceAll('_', ' ')} · minimum {row.minimum_staff}</Typography></Box><Button color="error" onClick={async () => { await deleteCoverageRequirement(row.id); await load(); }}>Delete</Button></Stack></Paper>)}
+-            </Stack>}
++            {tab === 0 && canManageRoster && (
++              <Stack component="section" aria-labelledby="coverage-rules-heading" spacing={2}>
++                <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1.5}>
++                  <Typography component="h2" id="coverage-rules-heading" ref={coverageHeading} tabIndex={-1} variant="h6" fontWeight={750}>
++                    Coverage rules
++                  </Typography>
++                  {coverage?.status === 'ready' && (
++                    <Button variant="contained" sx={{ minHeight: 44, flexShrink: 0 }} onClick={() => setCoverageOpen(true)}>
++                      Add rule
++                    </Button>
++                  )}
++                </Stack>
++                <Typography variant="body2" color="text.secondary">
++                  Set the minimum number of staff you need in each role, by day and time.
++                </Typography>
++                {pharmacyId == null && <Typography color="text.secondary">Select a pharmacy to see its coverage rules.</Typography>}
++                {pharmacyId != null && !coverage && <Typography role="status">Loading coverage rules…</Typography>}
++                {coverage?.status === 'restricted' && (
++                  <Alert severity="warning">You don’t have permission to manage coverage rules for this pharmacy.</Alert>
++                )}
++                {coverage?.status === 'failed' && (
++                  <Stack spacing={1} alignItems="flex-start">
++                    <Alert severity="error">Couldn’t load coverage rules for this pharmacy.</Alert>
++                    <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => { coverageHeading.current?.focus(); reloadCoverage(); }}>
++                      Reload coverage rules
++                    </Button>
++                  </Stack>
++                )}
++                {coverage?.status === 'ready' && (
++                  <>
++                    {!coverage.rows.length && (
++                      <Alert severity="info">
++                        No coverage rules yet. Add your first rule to start checking staffing levels against a minimum.
++                      </Alert>
++                    )}
++                    {coverage.rows.map((row) => (
++                      <Paper key={row.id} variant="outlined" sx={{ p: 1.5 }}>
++                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
++                          <Box flex={1}>
++                            <Typography fontWeight={750}>{DAYS[row.weekday]} · {row.start_time}–{row.end_time}</Typography>
++                            <Typography variant="body2" color="text.secondary">
++                              {STAFF_ROLE_OPTIONS.find(option => option.value === row.role)?.label || row.role.replaceAll('_', ' ')}
++                              {' · Minimum '}{row.minimum_staff}
++                            </Typography>
++                          </Box>
++                          <Button color="error" onClick={async () => { await deleteCoverageRequirement(row.id); reloadCoverage(); }}>Delete</Button>
++                        </Stack>
++                      </Paper>
++                    ))}
++                  </>
++                )}
++              </Stack>
++            )}
+             {tab === 1 && <Stack spacing={1.5}>
+               <Alert severity="info">Contracted hours are displayed for comparison in timesheets. Leave blank when unknown rather than inventing a value.</Alert>
+               {staff.map((row) => <Paper key={row.membership_id} variant="outlined" sx={{ p: 1.5 }}><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}><Box flex={1}><Typography fontWeight={800}>{row.worker_name}</Typography><Typography variant="body2" color="text.secondary">{row.role} · {row.employment_type}</Typography></Box><TextField size="small" label="Contracted h/week" defaultValue={row.contracted_weekly_minutes == null ? '' : (row.contracted_weekly_minutes / 60).toFixed(2)} onBlur={(e) => saveHours(row.membership_id, e.target.value)} sx={{ width: 190 }} /></Stack></Paper>)}
+@@ -244,6 +272,50 @@ export default function WorkforceSettingsPage() {
+             )}
+           </Box>
+         </Paper>
++        {pharmacyId && payrollConfig && (
++          <Paper variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
++            <Stack spacing={1.5}>
++              <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" gap={2} alignItems={{ md: 'center' }}>
++                <Box>
++                  <Typography fontWeight={900}>Use ChemistTasker Payroll</Typography>
++                  <Typography variant="body2" color="text.secondary">
++                    Optional. Leave this off while you continue using your existing payroll system; ChemistTasker will still manage rosters, attendance and timesheets.
++                  </Typography>
++                </Box>
++                <FormControlLabel
++                  control={(
++                    <Switch
++                      checked={payrollConfig.use_chemisttasker_payroll}
++                      disabled={payrollSaving}
++                      onChange={async (_, checked) => {
++                        setPayrollSaving(true);
++                        setError('');
++                        try {
++                          const next = await updatePayrollConfiguration(pharmacyId, checked);
++                          setPayrollConfig(next);
++                        } catch (err: any) {
++                          setError(err?.message || 'Unable to update payroll configuration.');
++                        } finally {
++                          setPayrollSaving(false);
++                        }
++                      }}
++                    />
++                  )}
++                  label={payrollConfig.use_chemisttasker_payroll ? 'Enabled' : 'Disabled'}
++                />
++              </Stack>
++              {payrollConfig.use_chemisttasker_payroll ? (
++                <Alert severity="info">
++                  <strong>Before ChemistTasker processes payroll:</strong> each TFN staff member needs dated employment terms with employment type, Award classification and Award/above-award rates; part-time staff also need agreed ordinary hours. The worker must complete TFN and super fund name, USI and member number in onboarding. ABN workers continue through invoicing.
++                </Alert>
++              ) : (
++                <Alert severity="success">
++                  Timesheet-only mode: Award classifications and ChemistTasker pay rates are not required. Approved hours remain available for export/hand-off to your existing payroll process. ABN shift workers continue through invoicing.
++                </Alert>
++              )}
++            </Stack>
++          </Paper>
++        )}
+       </Stack>
+       <Dialog open={!!revokeDevice} onClose={() => !revokeBusy && setRevokeDevice(null)} maxWidth="sm" fullWidth>
+         <DialogTitle>Revoke kiosk terminal?</DialogTitle>
+@@ -279,7 +351,7 @@ export default function WorkforceSettingsPage() {
+         </DialogActions>
+       </Dialog>
+ 
+-      <Dialog open={coverageOpen} onClose={() => setCoverageOpen(false)} maxWidth="sm" fullWidth>
++      <Dialog open={coverageOpen && coverage?.status === 'ready'} onClose={() => setCoverageOpen(false)} maxWidth="sm" fullWidth>
+         <DialogTitle>Add coverage requirement</DialogTitle>
+         <DialogContent dividers><Stack spacing={2} pt={0.5}>
+           <FormControl><InputLabel>Day</InputLabel><Select value={coverageForm.weekday} label="Day" onChange={(e) => setCoverageForm((f) => ({ ...f, weekday: Number(e.target.value) }))}>{DAYS.map((day, index) => <MenuItem key={day} value={index}>{day}</MenuItem>)}</Select></FormControl>
+@@ -287,7 +359,7 @@ export default function WorkforceSettingsPage() {
+           <FormControl><InputLabel>Role</InputLabel><Select value={coverageForm.role} label="Role" onChange={(e) => setCoverageForm((f) => ({ ...f, role: String(e.target.value) }))}>{STAFF_ROLE_OPTIONS.map((row) => <MenuItem key={row.value} value={row.value}>{row.label}</MenuItem>)}</Select></FormControl>
+           <TextField type="number" label="Minimum staff" value={coverageForm.minimum_staff} inputProps={{ min: 1 }} onChange={(e) => setCoverageForm((f) => ({ ...f, minimum_staff: Number(e.target.value) }))} />
+         </Stack></DialogContent>
+-        <DialogActions><Button onClick={() => setCoverageOpen(false)}>Cancel</Button><Button variant="contained" disabled={!pharmacyId} onClick={async () => { if (!pharmacyId) return; await createCoverageRequirement({ pharmacy_id: pharmacyId, ...coverageForm }); setCoverageOpen(false); await load(); }}>Add rule</Button></DialogActions>
++        <DialogActions><Button onClick={() => setCoverageOpen(false)}>Cancel</Button><Button variant="contained" disabled={!pharmacyId} onClick={async () => { if (!pharmacyId || coverage?.status !== 'ready') return; await createCoverageRequirement({ pharmacy_id: pharmacyId, ...coverageForm }); setCoverageOpen(false); reloadCoverage(); }}>Add rule</Button></DialogActions>
+       </Dialog>
+     </Container>
+   );
+diff --git a/frontend_web/src/pages/dashboard/sidebar/chat/ChatListItem.tsx b/frontend_web/src/pages/dashboard/sidebar/chat/ChatListItem.tsx
+index 9a91030e..df98bc2c 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/chat/ChatListItem.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/chat/ChatListItem.tsx
+@@ -53,13 +53,12 @@ export const ChatListItem: FC<ChatListItemProps> = ({
+ 
+   const isPinnable = true;
+   const lastMessage = room.last_message;
++  const unread = room.unread_count || 0;
+   const preview =
+     lastMessage?.is_deleted ? 'This message was deleted' :
+     (previewOverride && previewOverride.trim()) ||
+     (lastMessage?.body?.trim()) ||
+-    (lastMessage ? '📎 Attachment' : 'No messages yet');
+-
+-  const unread = room.unread_count || 0;
++    (lastMessage ? '📎 Attachment' : unread ? 'Unread messages' : 'No message preview');
+   const fromMe = Boolean(lastMessage && room.my_membership_id && lastMessage.sender === room.my_membership_id);
+   const stamp = listTimeLabel(lastMessage?.created_at || room.updated_at);
+   const label = `${displayName}${unread ? `, ${unread} unread` : ''}${room.is_pinned ? ', pinned' : ''}`;
+diff --git a/frontend_web/src/pages/dashboard/sidebar/chat/ChatSidebar.tsx b/frontend_web/src/pages/dashboard/sidebar/chat/ChatSidebar.tsx
+index fcadd155..e233ed0f 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/chat/ChatSidebar.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/chat/ChatSidebar.tsx
+@@ -540,7 +540,7 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
+ 
+   const renderUnreadAvatar = useCallback(
+     (room: ChatRoom) => {
+-      const preview = getLatestMessage(room.id)?.body || room.last_message?.body || 'No messages yet.';
++      const preview = getLatestMessage(room.id)?.body || room.last_message?.body || 'Unread messages';
+       const initials =
+         getDisplayName(room)
+           .split(/\s+/)
