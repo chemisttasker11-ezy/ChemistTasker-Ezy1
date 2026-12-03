@@ -90,6 +90,7 @@ type ReviewedBooking = {
     offerIds: number[];
     context: string;
     quote?: FulfillmentFeePreview;
+    paymentAgreementSelection?: { key: string; occurrenceIds: NonNullable<ReturnType<typeof postedBookingSelection>['occurrenceIds']> };
     gated?: {
         tender: 'card' | 'pills';
         key: string;
@@ -248,9 +249,12 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
     const currentPaymentContext = useCallback((context: string) =>
         mountedPayment.current && context === paymentContextRef.current && paymentSession === getSessionGeneration(), [paymentSession]);
     const reviewedBooking = bookingConfirmation && activeBooking.current === bookingConfirmation && currentPaymentContext(bookingConfirmation.context)
-        && (!bookingConfirmation.gated || bookingKey(bookingConfirmation.shift, bookingConfirmation.offerIds) === bookingConfirmation.gated.key)
+        && (!(bookingConfirmation.gated || bookingConfirmation.paymentAgreementSelection)
+            || bookingKey(bookingConfirmation.shift, bookingConfirmation.offerIds)
+                === (bookingConfirmation.gated?.key ?? bookingConfirmation.paymentAgreementSelection?.key))
         ? bookingConfirmation : null;
-    if (bookingConfirmation?.gated && !reviewedBooking && activeBooking.current === bookingConfirmation) {
+    if ((bookingConfirmation?.gated || bookingConfirmation?.paymentAgreementSelection)
+        && !reviewedBooking && activeBooking.current === bookingConfirmation) {
         activeBooking.current = null;
         approvedBooking.current = null;
     }
@@ -368,16 +372,22 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         if (!currentPaymentContext(context)) return;
         if (gateRequired(shift, offerIds)) return reviewCancellationBooking(shift, offerIds, 'card', context);
         try {
-            const quote = await previewShiftFulfillment(shift.id, {
-                offerIds, occurrenceIds: postedBookingSelection(shift, offerIds).occurrenceIds,
-            });
+            const key = bookingKey(shift, offerIds);
+            const occurrenceIds = postedBookingSelection(shift, offerIds).occurrenceIds;
+            const quote = await previewShiftFulfillment(shift.id, { offerIds, occurrenceIds });
             if (!currentPaymentContext(context)) return;
             if (quote.cancellationAgreement) return reviewCancellationBooking(shift, offerIds, 'card', context, quote);
-            updateBooking({ shift, offerIds: [...offerIds], context, quote });
+            if (quote.bookingAgreement) {
+                if (!key || !occurrenceIds || cancellationSelection(shift, offerIds) !== key || bookingKey(shift, offerIds) !== key) {
+                    showSnackbar('The selected dates changed. Refresh the shift and review the booking again.');
+                    return;
+                }
+                updateBooking({ shift, offerIds: [...offerIds], context, quote, paymentAgreementSelection: { key, occurrenceIds } });
+            } else updateBooking({ shift, offerIds: [...offerIds], context, quote });
         } catch (error: any) {
             if (currentPaymentContext(context)) showSnackbar(error?.message || 'The booking fee could not be reviewed.');
         }
-    }, [currentPaymentContext, gateRequired, reviewCancellationBooking, showSnackbar, updateBooking]);
+    }, [bookingKey, currentPaymentContext, gateRequired, reviewCancellationBooking, showSnackbar, updateBooking]);
 
     const submitCardPayment = useCallback(async (booking: ReviewedBooking, consent?: CancellationConsent) => {
         const { shift, offerIds, quote, context: requestedContext } = booking;
@@ -387,7 +397,11 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         try {
             const res = await chargeShiftFulfillment(shift.id, { offerIds, ...postedBookingSelection(shift, offerIds),
                 ...(quote ? { quotedAmountCents: quote.amountCents, confirmationMethod: quote.confirmationMethod ?? undefined } : {}),
-                ...(booking.gated && consent ? { occurrenceIds: booking.gated.occurrenceIds, ...consent } : {}), platform: 'mobile' });
+                ...(booking.gated && consent ? { occurrenceIds: booking.gated.occurrenceIds, ...consent } : {}),
+                ...(booking.paymentAgreementSelection && quote?.bookingAgreement ? {
+                    occurrenceIds: booking.paymentAgreementSelection.occurrenceIds,
+                    acceptBookingAgreement: true as const, bookingAgreementToken: quote.bookingAgreement.token,
+                } : {}), platform: 'mobile' });
             if (!current()) return;
             if (res?.url) {
                 await Linking.openURL(res.url);
@@ -428,8 +442,10 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             } else if (current() && isCancellationReviewRejection(err)) {
                 showSnackbar('Review the current cancellation pay policy before confirming.');
                 await reviewCancellationBooking(shift, offerIds, 'card', requestedContext);
-            } else if (current() && data?.code === 'booking_fee_changed') {
-                showSnackbar('The booking fee changed. Review it and confirm again.');
+            } else if (current() && (data?.code === 'booking_fee_changed' || data?.code === 'booking_agreement_required'
+                || data?.code === 'booking_agreement_inapplicable')) {
+                showSnackbar(data.code === 'booking_fee_changed' ? 'The booking fee changed. Review it and confirm again.'
+                    : 'Please review the current booking terms and confirm again.');
                 await reviewCardPayment(shift, offerIds, requestedContext);
             } else if (current()) showSnackbar(booking.gated
                 ? 'Could not confirm the booking. Refresh the shift to check its status.'
@@ -460,6 +476,9 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
             showSnackbar('This booking now needs cancellation pay review. Select the dates again to review the current policy.');
             return;
         }
+        const paymentAgreement = booking.paymentAgreementSelection;
+        if (booking.quote?.bookingAgreement && (!paymentAgreement || approvedBooking.current !== booking
+            || bookingKey(booking.shift, booking.offerIds) !== paymentAgreement.key)) return;
         let consent: CancellationConsent | undefined;
         if (gate) {
             const agreement = gate.agreement;
@@ -1280,7 +1299,25 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                 title={reviewedBooking?.gated
                     ? reviewedBooking.gated.tender === 'pills' ? 'Review booking with Pills' : 'Review booking'
                     : reviewedBooking?.quote && !reviewedBooking.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
-                body={reviewedBooking?.gated ? (
+                body={reviewedBooking?.quote?.bookingAgreement ? (
+                    <View style={{ gap: space.sm }}>
+                        <Text>{'ChemistTasker platform fee: AUD $' + (reviewedBooking.quote.amountCents / 100).toFixed(2) + ' for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.'}</Text>
+                        {selectedCountdown ? <Text>{selectedCountdown}</Text> : null}
+                        <Text accessibilityRole="header">Booking payment terms</Text>
+                        <Text>{reviewedBooking.quote.bookingAgreement.documents.bookingPayment.text}</Text>
+                        <Text accessibilityRole="header">Cancellation terms</Text>
+                        <Text>{reviewedBooking.quote.bookingAgreement.documents.cancellation.text}</Text>
+                        <CancellationPolicyConsent checked={bookingConsent === reviewedBooking} disabled={confirmingBooking}
+                            label="I agree to the payment and cancellation terms for this booking."
+                            onToggle={() => {
+                                if (activeBooking.current !== reviewedBooking || !currentPaymentContext(reviewedBooking.context)
+                                    || paymentBusyRef.current || bookingKey(reviewedBooking.shift, reviewedBooking.offerIds)
+                                        !== reviewedBooking.paymentAgreementSelection?.key) return;
+                                approvedBooking.current = approvedBooking.current === reviewedBooking ? null : reviewedBooking;
+                                setBookingConsent(approvedBooking.current);
+                            }} />
+                    </View>
+                ) : reviewedBooking?.gated ? (
                     <View style={{ gap: space.sm }}>
                         {reviewedBooking.quote && !reviewedBooking.quote.free
                             ? <Text>{'ChemistTasker platform fee: AUD $' + (reviewedBooking.quote.amountCents / 100).toFixed(2) + ' for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.'}</Text>
@@ -1313,7 +1350,8 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                 busyLabel={reviewedBooking?.gated?.loading ? 'Loading…' : 'Confirming…'}
                 busy={confirmingBooking || Boolean(reviewedBooking?.gated?.loading)}
                 confirmDisabled={Boolean(reviewedBooking?.gated?.loading)
-                    || (reviewedBooking?.gated?.agreement?.status === 'ready' && bookingConsent !== reviewedBooking)}
+                    || (Boolean(reviewedBooking?.quote?.bookingAgreement || reviewedBooking?.gated?.agreement?.status === 'ready')
+                        && bookingConsent !== reviewedBooking)}
                 destructive={false}
                 onClose={() => { if (!paymentBusyRef.current && activeBooking.current === reviewedBooking) updateBooking(null); }}
                 onConfirm={() => {

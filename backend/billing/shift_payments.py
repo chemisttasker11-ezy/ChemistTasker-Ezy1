@@ -15,6 +15,7 @@ from shifts.finalize import offer_occurrence_key
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
 from shifts.payment_deadlines import applicable_booking_deadline
 
+from .booking_terms_assent import review_booking_terms, synthetic_documents as booking_terms_test_documents
 from .checkout_context import _shift_checkout_return_urls
 from .fulfillment import _finalize_pending_offers_for_shift, _normalize_offer_ids, _normalize_slot_ids
 from .stripe_support import stripe
@@ -163,8 +164,14 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
             shift=shift, actor=user, offers=selected_offers, dated_offer_ids=dated_selection_offer_ids(shift, selected_offers),
             tender=tender,
         ) if consent_candidate else None
+        amount = fulfillment_amount_cents(lines)
+        booking_agreement = review_booking_terms(
+            shift=shift, actor=user, posted=modern, quote=quote, amount_cents=amount,
+            selection_hash=selection_fingerprint(selected_offers, freeze_terms=True),
+        ) if modern and not free and not consent_enabled and booking_terms_test_documents() else None
         return Response({'free': free, 'confirmation_method': method, 'currency': 'AUD',
-            'amount_cents': fulfillment_amount_cents(lines),
+            'amount_cents': amount,
+            **({'booking_agreement': booking_agreement} if booking_agreement is not None else {}),
             **({'cancellation_agreement': cancellation} if cancellation is not None else {}),
             **({'due_at': due_at.isoformat()} if due_at and any(offer.payment_due_at for offer in selected_offers) else {})})
     if method and (modern or method in ('covered_days', 'posting_purchase', 'internal_recruitment')) and confirmation_method is None:
@@ -329,7 +336,7 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
         session_kwargs['payment_intent_data'] = {'receipt_email': getattr(billing_contact, 'email', None) or user.email}
         attempt = prepare_checkout(
             shift_id=shift.pk, actor=user, offer_ids=offer_ids, parameters=session_kwargs,
-            **({'consent_data': data} if consent_enabled else {}),
+            consent_data=data,
         )
         return Response({'url': open_checkout(attempt), 'checkout_id': str(attempt.pk)})
     except APIException:

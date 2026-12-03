@@ -338,3 +338,95 @@ for (const previewFailure of ['null','malformed','network']) {
     h.unmount();
   });
 }
+
+test('Vite same booking confirmation displays both versioned terms with one unchecked choice and cannot bypass re-review', async () => {
+  const { load, createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
+  const engine = createHookScheduler();
+  const base = '../frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/';
+  const location = { search: '', href: '' };
+  const shift = { id: 5, paymentOptions: [{ offerId: 12, occurrences: [{ occurrenceId: '4:2026-12-09' }] }] };
+  const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
+  const checkout = [];
+  let version = 1;
+  const react = engine.react;
+  const runtime = { jsx, jsxs: jsx, Fragment: 'Fragment' };
+  const { useShiftPaymentActions } = transpile('../hooks/useShiftPaymentActions.ts', {
+    react, '@chemisttasker/shared-core': {
+      postedBookingSelection,
+      previewShiftFulfillment: async () => ({ free: false, amountCents: 3000, currency: 'AUD', confirmationMethod: null,
+        bookingAgreement: { token: 'unified-' + version, documents: {
+          bookingPayment: { version: 'p' + version, text: 'Synthetic payment version ' + version },
+          cancellation: { version: 'c' + version, text: 'Synthetic cancellation version ' + version },
+        } } }),
+      chargeShiftFulfillment: async (_, payload) => {
+        checkout.push(payload);
+        if (version === 1) { version = 2; throw { status: 400, payload: { code: 'booking_agreement_required' } }; }
+        return { url: 'https://checkout.stripe.com/test' };
+      },
+    },
+  }, { window: { location } });
+  const stub = {};
+  const mui = new Proxy({}, { get: (_, key) => key === 'useTheme' ? () => ({ palette: {} }) : key });
+  const { ConfirmDialog } = load('../frontend_web/src/components/ui/ConfirmDialog.tsx', {
+    'react/jsx-runtime': runtime, '@mui/material': mui,
+  }, {}, ts);
+  const { default: Page } = load(base + 'index.tsx', {
+    react, 'react/jsx-runtime': runtime,
+    '@mui/material': mui, '@mui/icons-material': { Close: 'Close' }, '@mui/utils': {},
+    'react-router-dom': { useLocation: () => location, useNavigate: () => () => {} },
+    '@chemisttasker/shared-core': {},
+    '../../../../contexts/AuthContext': { useAuth: () => ({ user: { id: 1 }, activePersona: 'owner' }) },
+    '../../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'pharmacy' }) },
+    '../../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => {} },
+    '../BookingPaymentCountdown': { BookingPaymentClock: 'Clock', SelectedBookingPaymentCountdown: 'Countdown' },
+    '../../../../components/ui/ConfirmDialog': { ConfirmDialog },
+    './ActiveShiftsList': { __esModule: true, default: 'ActiveShiftsList' },
+    './ActiveShiftsDialogs': { __esModule: true, default: 'ActiveShiftsDialogs' },
+    './hooks/useShiftSlotAttention': { useShiftSlotAttention: () => stub },
+    './hooks/useOfferDecisions': { useOfferDecisions: () => stub },
+    './hooks/useShiftPaymentActions': { useShiftPaymentActions },
+    './hooks/useCandidateReview': { useCandidateReview: () => stub },
+    './hooks/useShiftsData': { useShiftsData: () => ({ shifts: [shift], loadShifts: async () => {} }) },
+    './hooks/useTabData': { useTabData: () => stub },
+    './hooks/useCounterOffers': { useCounterOffers: () => ({ counterOffersByShift: { 5: {} } }) },
+    './hooks/useRevealInterest': { useRevealInterest: () => stub },
+    './hooks/useShiftActions': { useShiftActions: () => stub },
+    './hooks/useShareShift': { useShareShift: () => stub },
+    './utils/activeShiftRuntime': { toFiniteNumber: value => value === null ? null : Number(value) },
+    './utils/shiftHelpers': {},
+  }, {}, ts);
+  async function mount() { return engine.settle(() => jsx(Page, { title: 'Active Shifts' })); }
+  let nodes = await mount();
+  await nodes.find(n => n.type === 'ActiveShiftsList').props.actions.handlePayWithStripe(shift, [12]);
+  nodes = await mount();
+  const getTermsChoice = () => {
+    const choices = nodes.filter(n => n.type === 'FormControlLabel');
+    assert.equal(choices.length, 1);
+    assert.equal(choices[0].props.label, 'I agree to the payment and cancellation terms for this booking.');
+    return choices[0].props.control.props;
+  };
+  const confirm = () => nodes.find(n => n.type === 'Button' && n.props.children === 'Continue to payment').props;
+  const screenText = () => nodes.filter(n => n.type === 'Typography' && typeof n.props.children === 'string').map(n => n.props.children);
+  assert.equal(getTermsChoice().checked, false);
+  assert.equal(confirm().disabled, true);
+  assert.ok(screenText().includes('Synthetic payment version 1'));
+  assert.ok(screenText().includes('Synthetic cancellation version 1'));
+  confirm().onClick(); assert.deepEqual(checkout, []);
+  getTermsChoice().onChange(null, true); nodes = await mount();
+  assert.equal(confirm().disabled, false);
+  confirm().onClick(); nodes = await mount();
+  assert.equal(checkout.length, 1);
+  assert.equal(checkout[0].bookingAgreementToken, 'unified-1');
+  assert.equal(getTermsChoice().checked, false);
+  assert.equal(confirm().disabled, true);
+  assert.ok(screenText().includes('Synthetic cancellation version 2'));
+  confirm().onClick(); assert.equal(checkout.length, 1);
+  getTermsChoice().onChange(null, true); nodes = await mount();
+  confirm().onClick(); await mount();
+  assert.equal(checkout.length, 2);
+  assert.equal(checkout[1].acceptBookingAgreement, true);
+  assert.equal(checkout[1].bookingAgreementToken, 'unified-2');
+  assert.equal(checkout[1].cancellationAgreementToken, undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(checkout[1].occurrenceIds)), { 12: ['4:2026-12-09'] });
+  engine.unmount();
+});

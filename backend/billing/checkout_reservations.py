@@ -25,6 +25,7 @@ from shifts.notifications import notify_shift_users, shift_manager_recipients
 from shifts.payment_deadlines import applicable_booking_deadline, offer_payment_deadline
 from shifts.pricing import expand_shift_slots
 from shifts.occurrences import accepted_occurrence_pairs, accepted_occurrences, booking_occurrence_id, uses_posted_booking_policy
+from .booking_terms_assent import BOOKING_TERMS_ASSENT, accept_booking_terms
 from .models import FulfillmentCheckout, FulfillmentReservation
 from .release_guards import assert_can_create_shift_charge
 from .stripe_support import stripe, stripe_object_value
@@ -181,6 +182,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters, consent_data=Non
                     raise CheckoutConflict({'code': 'locum_worker_checkout_in_progress',
                         'detail': 'This worker has a pending checkout on this post. Complete or expire it before selecting more dates.',
                         'checkout_id': str(attempt.pk)})
+        quote = None
         if canonical_fee:
             from .subscriptions import get_subscription_for_account
             from .subscription_grace import subscription_is_active
@@ -243,10 +245,19 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters, consent_data=Non
             persist_manager_cancellation_consent,
         )
 
+        cancellation_active = cancellation_consent_enabled()
         evidence = manager_cancellation_consent(
             shift=shift, actor=actor, offers=offers, dated_offer_ids=dated_selection_offer_ids(shift, offers),
             tender='card', data=consent_data or {},
-        ) if cancellation_consent_enabled() else None
+        ) if cancellation_active else None
+        terms_assent = accept_booking_terms(
+            consent_data, shift=shift, actor=actor, posted=posted, quote=quote,
+            amount_cents=amount_cents, selection_hash=selection_hash,
+        ) if not cancellation_active else None
+        if terms_assent is not None:
+            # New-attempt evidence is persisted with the reservation. Keep it
+            # out of both request identity and provider metadata.
+            parameters[BOOKING_TERMS_ASSENT] = terms_assent
         if posted and amount_cents > 0 and any(offer.payment_due_at for offer in offers):
             # Application-only: neither the request/selection hashes nor the
             # provider's payload changes. It survives independent offer edits.
@@ -466,7 +477,8 @@ def open_checkout(attempt):
 
 def _create_provider_session(attempt, *, first_send_claim=None):
     provider_parameters = {key: value for key, value in attempt.parameters.items()
-                           if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at', _D02_CUTOFF, _D02_SEND_CLAIM)}
+                           if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at', BOOKING_TERMS_ASSENT,
+                                          _D02_CUTOFF, _D02_SEND_CLAIM)}
     if _D02_CUTOFF in attempt.parameters:
         latest = FulfillmentCheckout.objects.only('state', 'parameters', 'expected_amount_cents').get(pk=attempt.pk)
         if (latest.state != FulfillmentCheckout.State.UNKNOWN

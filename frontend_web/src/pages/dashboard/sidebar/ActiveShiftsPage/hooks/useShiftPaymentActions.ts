@@ -110,6 +110,8 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
                 offerIds, ...payment,
                 ...(quote ? { quotedAmountCents: quote.amountCents, confirmationMethod: quote.confirmationMethod ?? undefined } : {}),
                 ...consent,
+                ...(quote?.bookingAgreement
+                    ? { acceptBookingAgreement: true as const, bookingAgreementToken: quote.bookingAgreement.token } : {}),
             });
             if (!isCurrent(ctx)) return;
             if (res?.url) {
@@ -125,8 +127,10 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
             const data = err?.response?.data ?? err?.payload;
             if (err?.status === 409 && data?.checkout_id) {
                 setCheckoutConflict({ ...request, checkoutId: data.checkout_id });
-            } else if (data?.code === 'booking_fee_changed') {
-                showSnackbar('The booking fee changed. Review it and confirm again.');
+            } else if (data?.code === 'booking_fee_changed' || data?.code === 'booking_agreement_required'
+                || data?.code === 'booking_agreement_inapplicable') {
+                showSnackbar(data.code === 'booking_fee_changed' ? 'The booking fee changed. Review it and confirm again.'
+                    : 'Please review the current booking terms and confirm again.');
                 await reviewPayment(request);
             } else if (cancellationReviewError(data?.code)) {
                 showSnackbar('The cancellation policy or its acceptance changed. Review it and confirm again.');
@@ -165,7 +169,7 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
         const agreement = bookingConfirmation.cancellationAgreement;
         if (agreement?.status === 'worker_review_required'
             || (bookingConfirmation.reviewRequired && agreement?.status !== 'ready')
-            || (agreement?.status === 'ready' && accepted !== true)) return;
+            || ((agreement?.status === 'ready' || bookingConfirmation.quote?.bookingAgreement) && accepted !== true)) return;
         const consent = agreement?.status === 'ready' && accepted === true
             ? { cancellationPolicyAccepted: true as const, cancellationAgreementToken: agreement.token } : undefined;
         const ctx = bookingConfirmation.context;
@@ -210,7 +214,7 @@ export function useShiftPaymentActions(loadShifts: () => Promise<void>, showSnac
                 setCheckoutConflict(null);
                 // A no-fee path still requires the explicit confirmation step.
                 if (checkoutConflict.payment.confirmationMethod && !checkoutConflict.reviewRequired
-                    && !checkoutConflict.cancellationAgreement) setPending(checkoutConflict);
+                    && !checkoutConflict.cancellationAgreement && !checkoutConflict.quote?.bookingAgreement) setPending(checkoutConflict);
                 else await reviewPayment(checkoutConflict);
             }
         } catch (err: any) {

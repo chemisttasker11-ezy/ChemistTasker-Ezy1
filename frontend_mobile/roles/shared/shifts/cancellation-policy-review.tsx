@@ -44,15 +44,15 @@ export function CancellationPolicyReview({ policy, label = 'Cancellation pay', m
     );
 }
 
-export function CancellationPolicyConsent({ checked, onToggle, disabled = false }: {
-    checked: boolean; onToggle: () => void; disabled?: boolean;
+export function CancellationPolicyConsent({ checked, onToggle, disabled = false, label = cancellationConsentLabel }: {
+    checked: boolean; onToggle: () => void; disabled?: boolean; label?: string;
 }) {
     const Icon = checked ? SquareCheck : Square;
     return <ScalePressable static pressBg haptic="selection" disabled={disabled}
         onPress={onToggle} accessibilityRole="checkbox" accessibilityState={{ checked, disabled }}
-        accessibilityLabel={cancellationConsentLabel} style={styles.checkbox}>
+        accessibilityLabel={label} style={styles.checkbox}>
         <Icon size={22} color={checked ? colors.accentStrong : colors.textSecondary} strokeWidth={2} />
-        <Text style={styles.label}>{cancellationConsentLabel}</Text>
+        <Text style={styles.label}>{label}</Text>
     </ScalePressable>;
 }
 

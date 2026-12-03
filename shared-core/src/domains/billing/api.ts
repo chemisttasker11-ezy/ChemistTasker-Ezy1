@@ -75,13 +75,39 @@ export function updateSubscriptionSeats(payload: {
         })
     });
 }
+type BookingAgreementConsent = { acceptBookingAgreement: true; bookingAgreementToken: string };
+type BookingAgreementDocument = { version: string; text: string };
+type BookingAgreementReview = {
+    token: string;
+    documents: { bookingPayment: BookingAgreementDocument; cancellation: BookingAgreementDocument };
+};
+const bookingAgreementError = () => new Error('The booking terms could not be verified. Refresh and review the booking again.');
+const exactValue = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value === value.trim();
+function readBookingAgreement(value: unknown): BookingAgreementReview {
+    const review = value as { token?: unknown; documents?: { booking_payment?: unknown; cancellation?: unknown } } | undefined;
+    const readDocument = (doc: unknown) => {
+        const row = doc as Partial<BookingAgreementDocument> | undefined;
+        if (!exactValue(row?.version) || typeof row?.text !== 'string' || !row.text.trim()) throw bookingAgreementError();
+        return { version: row.version, text: row.text };
+    };
+    if (!exactValue(review?.token)) throw bookingAgreementError();
+    return { token: review.token, documents: {
+        bookingPayment: readDocument(review.documents?.booking_payment),
+        cancellation: readDocument(review.documents?.cancellation),
+    } };
+}
 export function chargeShiftFulfillment(shiftId: number | string, payload?: {
     offerIds?: number[];
     occurrenceIds?: BookingOccurrenceSelection;
     confirmationMethod?: BookingConfirmationMethod;
     quotedAmountCents?: number;
     platform?: 'mobile' | 'web';
-} & Partial<CancellationAgreementConsent>) {
+} & Partial<CancellationAgreementConsent & BookingAgreementConsent>) {
+    const cancellation = cancellationAgreementConsentBody(payload);
+    const hasBookingConsent = payload?.acceptBookingAgreement !== undefined || payload?.bookingAgreementToken !== undefined;
+    if (hasBookingConsent && (payload?.acceptBookingAgreement !== true || !exactValue(payload.bookingAgreementToken)
+        || 'cancellation_policy_accepted' in cancellation || !Number.isSafeInteger(payload.quotedAmountCents)
+        || (payload.quotedAmountCents ?? 0) <= 0 || payload.confirmationMethod)) throw bookingAgreementError();
     // The backend requires an explicit offer selection via offer_ids.
     return fetchApi<{ url?: string; free?: boolean; message?: string; checkoutId?: string }>(`/billing/charge-fulfillment/${shiftId}/`, {
         method: 'POST',
@@ -91,7 +117,8 @@ export function chargeShiftFulfillment(shiftId: number | string, payload?: {
             ...(payload.confirmationMethod ? { confirmation_method: payload.confirmationMethod } : {}),
             ...(payload.quotedAmountCents != null ? { quoted_amount_cents: payload.quotedAmountCents } : {}),
             ...(payload.platform ? { platform: payload.platform } : {}),
-            ...cancellationAgreementConsentBody(payload),
+            ...cancellation,
+            ...(hasBookingConsent ? { accept_booking_agreement: true, booking_agreement_token: payload?.bookingAgreementToken } : {}),
         }) } : {})
     });
 }
@@ -102,6 +129,7 @@ export interface FulfillmentFeePreview {
     confirmationMethod: BookingConfirmationMethod | null;
     dueAt?: string | null;
     cancellationAgreement?: CancellationAgreementReview | null;
+    bookingAgreement?: BookingAgreementReview;
 }
 export interface ShiftPostingFeePreview {
     currency: 'AUD';
@@ -137,7 +165,7 @@ export async function previewShiftFulfillment(shiftId: number | string, payload:
 }): Promise<FulfillmentFeePreview> {
     const generation = getSessionGeneration();
     const result = await fetchApi<{ free: boolean; currency: string; amount_cents: number;
-        confirmation_method: BookingConfirmationMethod | null; due_at?: string | null }>(`/billing/charge-fulfillment/${shiftId}/preview/`, {
+        confirmation_method: BookingConfirmationMethod | null; due_at?: string | null; booking_agreement?: unknown }>(`/billing/charge-fulfillment/${shiftId}/preview/`, {
         method: 'POST', cache: 'no-store', body: JSON.stringify({ offer_ids: payload.offerIds,
             ...(payload.occurrenceIds ? { occurrence_ids: payload.occurrenceIds } : {}) }),
     });
@@ -149,12 +177,16 @@ export async function previewShiftFulfillment(shiftId: number | string, payload:
         throw new Error('The booking fee could not be verified. Refresh and review the booking again.');
     }
     const cancellationAgreement = readCancellationAgreementEnvelope(result);
-    if (cancellationAgreement !== undefined && generation !== getSessionGeneration()) {
+    const advertisedBookingAgreement = Object.prototype.hasOwnProperty.call(result, 'booking_agreement');
+    if (advertisedBookingAgreement && (result.free || cancellationAgreement !== undefined)) throw bookingAgreementError();
+    const bookingAgreement = advertisedBookingAgreement ? readBookingAgreement(result.booking_agreement) : undefined;
+    if ((cancellationAgreement !== undefined || bookingAgreement) && generation !== getSessionGeneration()) {
         throw new Error('Booking review is no longer current.');
     }
     return { free: result.free, currency: 'AUD', amountCents: result.amount_cents,
         confirmationMethod: result.confirmation_method ?? null,
         ...(cancellationAgreement !== undefined ? { cancellationAgreement } : {}),
+        ...(bookingAgreement ? { bookingAgreement } : {}),
         ...(result.due_at !== undefined ? { dueAt: typeof result.due_at === 'string' ? result.due_at : null } : {}) };
 }
 /** Explicit recovery actions preserve the server's original provider request. */

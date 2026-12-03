@@ -1373,3 +1373,50 @@ test('Expo stale legacy waiver closes without writing when a fresh row already r
   assert.equal(h.calls.previews.length, 1);
   assert.equal(dialog().props.confirmDisabled, true);
 });
+
+test('Expo same card confirmation shows both documents with one checkbox, and changed terms need a fresh choice', async () => {
+  const shift = linkedShift({ paymentOptions: [bookingOption(81, 34, '2026-11-20')] });
+  let actions, version = 1;
+  const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
+    preview: async () => ({ free: false, currency: 'AUD', amountCents: 5000, confirmationMethod: null,
+      bookingAgreement: { token: 'unified-' + version, documents: {
+        bookingPayment: { version: 'p' + version, text: 'Synthetic payment version ' + version },
+        cancellation: { version: 'c' + version, text: 'Synthetic cancellation version ' + version },
+      } },
+    }),
+    checkout: () => {
+      if (version === 1) { version = 2; throw { status: 400, payload: { code: 'booking_agreement_required' } }; }
+      return { url: 'https://checkout.stripe.com/reviewed' };
+    },
+  });
+  h.render();
+  await actions.handlePayWithStripe(shift, [81]);
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.open);
+  const choices = () => collect(dialog().props.body, n => n.props?.accessibilityRole === 'checkbox');
+  assert.equal(dialog().props.confirmLabel, 'Continue to payment');
+  assert.equal(dialog().props.confirmDisabled, true);
+  assert.equal(choices().length, 1);
+  assert.equal(choices()[0].props.accessibilityState.checked, false);
+  assert.match(JSON.stringify(dialog().props.body), /Synthetic payment version 1/);
+  assert.match(JSON.stringify(dialog().props.body), /Synthetic cancellation version 1/);
+  dialog().props.onConfirm(); assert.deepEqual(h.calls.checkout, []);
+  choices()[0].props.onPress();
+  assert.equal(dialog().props.confirmDisabled, false);
+  h.finishCheckout();
+  dialog().props.onConfirm();
+  await h.flush();
+  assert.equal(h.calls.checkout.length, 1);
+  assert.equal(h.calls.checkout[0][1].bookingAgreementToken, 'unified-1');
+  assert.deepEqual(plain(h.calls.checkout[0][1].occurrenceIds), { 81: ['34:2026-11-20'] });
+  assert.equal(choices().length, 1);
+  assert.equal(choices()[0].props.accessibilityState.checked, false);
+  assert.equal(dialog().props.confirmDisabled, true);
+  assert.match(JSON.stringify(dialog().props.body), /Synthetic cancellation version 2/);
+  dialog().props.onConfirm(); assert.equal(h.calls.checkout.length, 1);
+  choices()[0].props.onPress(); dialog().props.onConfirm();
+  await h.flush();
+  assert.equal(h.calls.checkout.length, 2);
+  assert.equal(h.calls.checkout[1][1].acceptBookingAgreement, true);
+  assert.equal(h.calls.checkout[1][1].bookingAgreementToken, 'unified-2');
+  assert.equal(h.calls.checkout[1][1].cancellationAgreementToken, undefined);
+});

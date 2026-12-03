@@ -146,6 +146,12 @@
       "to": "shifts",
       "sources": [
         {
+          "path": "billing/booking_terms_assent.py",
+          "line": 14,
+          "import": "shifts.booking",
+          "kind": "module"
+        },
+        {
           "path": "billing/cancellation_bundle_refunds.py",
           "line": 22,
           "import": "shifts.cancellation_models",
@@ -453,19 +459,19 @@
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 241,
+          "line": 243,
           "import": "shifts.cancellation_agreement",
           "kind": "delayed"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 559,
+          "line": 571,
           "import": "shifts.events",
           "kind": "delayed"
         },
         {
           "path": "billing/checkout_reservations.py",
-          "line": 561,
+          "line": 573,
           "import": "shifts.events",
           "kind": "delayed"
         },
@@ -639,31 +645,31 @@
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 133,
+          "line": 134,
           "import": "shifts.occurrences",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 139,
+          "line": 140,
           "import": "shifts.engagement",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 145,
+          "line": 146,
           "import": "shifts.booking",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 183,
+          "line": 190,
           "import": "shifts.booking",
           "kind": "delayed"
         },
         {
           "path": "billing/shift_payments.py",
-          "line": 252,
+          "line": 259,
           "import": "shifts.emails",
           "kind": "delayed"
         },

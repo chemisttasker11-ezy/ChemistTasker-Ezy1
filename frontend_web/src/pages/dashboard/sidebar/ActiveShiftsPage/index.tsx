@@ -187,6 +187,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         );
     const [cancellationAcceptedFor, setCancellationAcceptedFor] = useState<typeof bookingConfirmation>(null);
     const cancellationAgreement = bookingConfirmation?.cancellationAgreement;
+    const bookingAgreement = bookingConfirmation?.quote?.bookingAgreement;
     const cancellationAccepted = Boolean(bookingConfirmation && cancellationAcceptedFor === bookingConfirmation);
     const pillsReview = bookingConfirmation?.channel === 'pills';
     const confirmationOptions = bookingConfirmation?.shift.paymentOptions?.filter(
@@ -368,7 +369,16 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                             : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
                         {bookingConfirmation && <SelectedBookingPaymentCountdown options={currentPaymentOptions}
                             offerIds={bookingConfirmation.offerIds} quote={bookingConfirmation.quote} />}
-                        {cancellationAgreement && <div>
+                        {bookingAgreement && <>
+                            <Typography component="h3" fontWeight={700}>Booking payment terms</Typography>
+                            <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mb: 2 }}>{bookingAgreement.documents.bookingPayment.text}</Typography>
+                            <Typography component="h3" fontWeight={700}>Cancellation terms</Typography>
+                            <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{bookingAgreement.documents.cancellation.text}</Typography>
+                            <FormControlLabel control={<Checkbox checked={cancellationAccepted} disabled={confirmingBooking}
+                                onChange={(_, checked) => setCancellationAcceptedFor(checked ? bookingConfirmation : null)} />}
+                                label="I agree to the payment and cancellation terms for this booking." />
+                        </>}
+                        {!bookingAgreement && cancellationAgreement && <div>
                             <Typography component="h3" fontWeight={700}>Cancellation pay</Typography>
                             <Typography>If your pharmacy cancels a confirmed shift and cancellation pay applies, it is based on the worker’s agreed pay for the cancelled work, not the platform fee.</Typography>
                             <ul>
@@ -392,7 +402,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                     busy={confirmingBooking}
                     destructive={false}
                     confirmDisabled={cancellationAgreement?.status === 'worker_review_required'
-                        || (cancellationAgreement?.status === 'ready' && !cancellationAccepted)}
+                        || (Boolean(bookingAgreement || cancellationAgreement?.status === 'ready') && !cancellationAccepted)}
                     onClose={() => { setCancellationAcceptedFor(null); cancelBookingConfirmation(); }}
                     onConfirm={() => void confirmBooking(cancellationAccepted)}
                 />
