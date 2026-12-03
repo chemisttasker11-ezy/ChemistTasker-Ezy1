@@ -1,0 +1,5 @@
+# Exact production-preview check for email verification
+
+No product change since checkpoint 049 at source 4352b17e82d054a816b3d821963097b8809adf4d, expected tree 017b4739ca8079d78463ce711250da9a6d8c0ed9. Recovery applies 012, 019 and 049 patches to immutable Phase 3 base 3a20cda85026d9940505b4589e3ba1231c405126.
+
+The local Next production build and exact browser scenario passed at 390 and 1440: invalid-email resend cannot call the service; failure preserves the code; retry reports actual uncertainty, and synthetic verification reaches sign-in. The [390px local production view](visual/wave-06/public-otp-390-production-local.png) contains synthetic data with no dev overlay. See [the paired dev-preview comparison and remaining scope](PHASE4_WAVE_06_BROWSE_SIGNUP_AND_CHAT.md). Exact Vite production and app TypeScript also passed, with targeted room read and denied-403 synthetic cases. Other chat evidence in checkpoint 049 remains independently scoped to the matching lane source. No real email, remote gate or release.
