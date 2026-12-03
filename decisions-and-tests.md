@@ -232,3 +232,11 @@ D10 brings Worker Home onto authoritative booked occurrence dates and known phar
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 034
+
+Independent closeout found D05 ordinary Expo private draft replacement could discard an unverified pending save and mint a new ID, unlike Web. New CTA guard and handler retain exact first request, provide a direct instruction to retry it, allow new drafts after verification and preserve named/same-site and current-session handling. D07 stale L fixture and orphan field expected a GST and total not produced by the authoritative R estimate; mounted both-client proof now checks exact scheduled base, separately and truthfully unconfirmed GST/super, and explicit consent. No policy or actual settlement changes. D10 Next reuses existing unique pharmacy wall minute conversion; avoids guessing DST-fold/gap instants, retains the booked row and independently verified directions, and suppresses calendar/location time actions when the instant cannot be verified. No cutoff or attendance changes. Additional focused tests and a rerun of exact active journeys remain in progress. No hosted gates/deploy, confirmed separately from future polishing.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

@@ -3279,7 +3279,7 @@ index f776744f..e77cb863 100644
            "kind": "delayed"
          },
 diff --git a/frontend_mobile/app/next-shifts.tsx b/frontend_mobile/app/next-shifts.tsx
-index d865a8bc..3caa6426 100644
+index d865a8bc..9b3d0c77 100644
 --- a/frontend_mobile/app/next-shifts.tsx
 +++ b/frontend_mobile/app/next-shifts.tsx
 @@ -9,7 +9,8 @@ import { fetchMyConfirmedShifts } from '@chemisttasker/shared-core';
@@ -3365,7 +3365,7 @@ index d865a8bc..3caa6426 100644
    // The booked wall clock belongs to the pharmacy. Never re-interpret it using device time zone.
    const formatDate=(wall:string)=>new Date(wall.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-AU',{
     weekday:'short',day:'numeric',month:'short',timeZone:'UTC'
-@@ -175,27 +182,30 @@ function ScopedNextShifts({userId}:{userId?:number}) {
+@@ -175,27 +182,32 @@ function ScopedNextShifts({userId}:{userId?:number}) {
     </Text>:null}
     {message?<Text accessibilityRole="alert" style={styles.warning}>{message}</Text>:null}
     {loading&&!rows.length?<ActivityIndicator accessibilityLabel="Loading confirmed shifts"/>:null}
@@ -3383,9 +3383,11 @@ index d865a8bc..3caa6426 100644
        <Text>{dates(row)}</Text>
 -      <Text style={styles.muted}>Pharmacy time zone: {row.timeZone}</Text>
 +      <Text style={row.timeZone===null?styles.warning:styles.muted}>
-+       {row.timeZone===null?unavailablePharmacyTimezone:`Pharmacy time zone: ${row.timeZone}`}
++       {row.timeZone===null
++        ? row.unverifiedTimeZone ? `Booked time could not be verified in ${row.unverifiedTimeZone}` : unavailablePharmacyTimezone
++        : `Pharmacy time zone: ${row.timeZone}`}
 +      </Text>
-+      {row.timeZone===null?<Text style={styles.muted}>This is the booked local date and time. Calendar and attendance actions need a verified pharmacy time zone.</Text>:null}
++      {row.timeZone===null?<Text style={styles.muted}>This is the booked local date and time. Calendar and attendance actions need a verified booking time.</Text>:null}
        <Text style={styles.muted}>{row.address||'Pharmacy address not supplied'}</Text>
        <View style={styles.actions}>
 -       {row.assignmentId && row.arrivalStampAvailable ? <Link asChild href={{ pathname: '/attendance/location', params: { assignment_id: String(row.assignmentId) } } as any}>
@@ -3470,11 +3472,12 @@ index 273477f8..91869f30 100644
 + assert.equal(rows[1].start,'2027-01-09T23:00:00.000Z');
 +});
 diff --git a/frontend_mobile/features/nextShift/nextShiftModel.ts b/frontend_mobile/features/nextShift/nextShiftModel.ts
-index 37303bfa..93c08051 100644
+index 37303bfa..9a869768 100644
 --- a/frontend_mobile/features/nextShift/nextShiftModel.ts
 +++ b/frontend_mobile/features/nextShift/nextShiftModel.ts
-@@ -1,10 +1,18 @@
- import type { Shift } from '@chemisttasker/shared-core';
+@@ -1,10 +1,20 @@
+-import type { Shift } from '@chemisttasker/shared-core';
++import { remainingWorkStartInstant, type Shift } from '@chemisttasker/shared-core';
 +import { confirmedShiftDisplayTimezone } from './confirmedShiftTimezone';
  
 -export type OfflineShift = {
@@ -3490,11 +3493,44 @@ index 37303bfa..93c08051 100644
 +export type ConfirmedShiftDisplayRow = OfflineShift | (ShiftDisplay & {
 + start: null; end: null; timeZone: null;
 + assignmentId?: number; arrivalStampAvailable?: never;
++ /** For display only: the known zone could not produce unique booked instants. */
++ unverifiedTimeZone?: string;
 +});
  const STATE_ZONE: Record<string,string> = {
   QLD:'Australia/Brisbane', NSW:'Australia/Sydney', ACT:'Australia/Sydney',
   VIC:'Australia/Melbourne', TAS:'Australia/Hobart', SA:'Australia/Adelaide',
-@@ -52,13 +60,13 @@ function nextDate(date:string):string{
+@@ -26,39 +36,24 @@ function zoneFor(state?: string | null, explicit?: string | null): string | null
+  try {new Intl.DateTimeFormat('en-AU',{timeZone:zone});return zone;}
+  catch{return null;}
+ }
+-/** Resolve a pharmacy-local wall clock to an instant, including Australian DST.
+- * Nonexistent spring-forward wall times are rejected rather than silently shifted.
+- */
++/** Resolve the booked minute uniquely before adding any supplied seconds. */
+ function zonedInstant(date:string,time:string,zone:string):string|null {
+- if(!validDate(date)||!validTime(time))return null;
+- const [year,month,day]=date.split('-').map(Number);
+- const [hour,minute,second=0]=time.split(':').map(Number);
+- const desired=Date.UTC(year,month-1,day,hour,minute,second);
+- const formatter=new Intl.DateTimeFormat('en-AU',{
+-  timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',
+-  hourCycle:'h23'
+- });
+- let epoch=desired;
+- for(let i=0;i<4;i++){
+-  const map=Object.fromEntries(formatter.formatToParts(new Date(epoch)).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));
+-  const wall=Date.UTC(map.year,map.month-1,map.day,map.hour,map.minute,map.second);
+-  epoch+=desired-wall;
+- }
+- const parts=Object.fromEntries(formatter.formatToParts(new Date(epoch)).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));
+- if(parts.year!==year||parts.month!==month||parts.day!==day||parts.hour!==hour||parts.minute!==minute||parts.second!==second)return null;
+- return new Date(epoch).toISOString();
++ const minute=remainingWorkStartInstant(`${date}T${time.slice(0,5)}`,zone);
++ if(!minute)return null;
++ const seconds=Number(time.slice(6));
++ return seconds ? new Date(Date.parse(minute)+seconds*1000).toISOString() : minute;
+ }
+ function nextDate(date:string):string{
   return new Date(Date.parse(date+'T00:00:00Z')+86400000).toISOString().slice(0,10);
  }
  
@@ -3511,7 +3547,7 @@ index 37303bfa..93c08051 100644
   for(const shift of shifts){
    if(!Number.isSafeInteger(shift?.id)||shift.id<=0)continue;
    const pharmacy=shift.pharmacyDetail;
-@@ -68,30 +76,42 @@ export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | strin
+@@ -68,30 +63,45 @@ export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | strin
     if(!Number.isSafeInteger(occurrence.slotId)||occurrence.slotId<=0)continue;
     const date=occurrence.date||'',from=occurrence.startTime||'',to=occurrence.endTime||'';
     if(!validDate(date)||!validTime(from)||!validTime(to)||from.slice(0,5)===to.slice(0,5))continue;
@@ -3540,7 +3576,10 @@ index 37303bfa..93c08051 100644
 +   const zone=displayZone===undefined?zoneFor(pharmacy?.state,occurrence.timezone):displayZone;
 +   if(!zone)continue;
 +   const start=zonedInstant(date,from,zone),end=zonedInstant(endDate,to,zone);
-+   if(!start||!end||Date.parse(end)<=Date.parse(start))continue;
++   if(!start||!end||Date.parse(end)<=Date.parse(start)){
++    rows.push({...display,start:null,end:null,timeZone:null,unverifiedTimeZone:zone});
++    continue;
++   }
 +   rows.push({...display,start,end,timeZone:zone,
 +    ...(assignmentId ? { arrivalStampAvailable: occurrence.arrivalStampAvailable===true } : {}),
     });
@@ -3567,7 +3606,7 @@ index 37303bfa..93c08051 100644
   const wall=(value:string)=>value.replace(/[-:]/g,'');
   const query=new URLSearchParams({
    action:'TEMPLATE',text:shift.role+' — '+shift.pharmacy,
-@@ -101,6 +121,6 @@ export function calendarEditorUrl(shift:OfflineShift):string{
+@@ -101,6 +111,6 @@ export function calendarEditorUrl(shift:OfflineShift):string{
   });
   return 'https://calendar.google.com/calendar/render?'+query.toString();
  }
@@ -5166,7 +5205,7 @@ index 9e488ce6..20aa789f 100644
            </View>
          </View>
 diff --git a/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs b/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
-index 40981702..986db5b0 100644
+index 40981702..c31b408d 100644
 --- a/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
 +++ b/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
 @@ -29,14 +29,17 @@ function setup() {
@@ -5283,8 +5322,24 @@ index 40981702..986db5b0 100644
  });
  
  test('older private draft presses and unfinished preflight respect current disabled state',async()=>{
+@@ -169,3 +196,15 @@ test('an older save press uses the latest preflight rather than an older allow d
+   h.props.canSaveFresh=async()=>false;h.render();oldPress();await flush();
+   assert.equal(h.writes.length,0);assert.equal(h.phases.at(-1),'idle');
+ });
++
++
++test('ordinary draft with an unverified save cannot replace its pending draft id',async()=>{
++  const h=setup();h.props.freshDraftId=undefined;
++  const saveNew=()=>h.nodes(h.render(),'Button').find(b=>b.children==='Save as new draft');
++  const staleNew=saveNew();assert.equal(staleNew.disabled,false);
++  h.button().onPress();await flush();h.fail(new Error('Connection lost'));await flush();
++  h.edit('Newer edits');assert.equal(saveNew().disabled,true);
++  staleNew.onPress();await flush();assert.equal(h.writes.length,1);
++  h.button().onPress();await flush();assert.deepEqual(h.writes[1],h.writes[0]);
++  h.succeed();await flush();assert.equal(saveNew().disabled,false);
++});
 diff --git a/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx b/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx
-index 7b29825d..4b5ce334 100644
+index 7b29825d..d376e0cc 100644
 --- a/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx
 +++ b/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx
 @@ -1,22 +1,21 @@
@@ -5327,18 +5382,22 @@ index 7b29825d..4b5ce334 100644
    const running = useRef(false), alive = useRef(false);
    const operation = useRef(0);
    const conflictRef = useRef(false), [freshConflict, setFreshConflict] = useState(false);
-@@ -75,14 +75,16 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+@@ -74,15 +74,18 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+     if (current()) { setRows(next); setOpen(true); }
    });
    const save = (asNew = false) => {
-     if (cannotSaveNewDraft()) return;
+-    if (cannotSaveNewDraft()) return;
++    if (cannotSaveNewDraft() || (asNew && pending.current !== null)) return;
 +    const requestedHours = liveAutomaticWidening.current;
      return run(async current => {
 -      // A previous ambiguous write can be reconciled, never replaced with an incomplete automatic plan.
 -      if (cannotSaveNewDraft()) return;
+-      if (asNew && !freshDraftId) { selected.current = null; pending.current = null; }
 +      // A previous ambiguous write can only replay its exact payload. If an
 +      // initial save's widening changed during preflight, require a new press.
 +      if (cannotSaveNewDraft() || (!pending.current && requestedHours !== liveAutomaticWidening.current)) return;
-       if (asNew && !freshDraftId) { selected.current = null; pending.current = null; }
++      if (asNew && pending.current !== null) return;
++      if (asNew && !freshDraftId) selected.current = null;
        if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
          && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
        pending.current ??= { id: selected.current?.id ?? freshDraftId ?? idempotencyKey(), pharmacy_id: pharmacyId,
@@ -5347,7 +5406,7 @@ index 7b29825d..4b5ce334 100644
        const submitted = pending.current;
        const row = await privatePostingDrafts.save(submitted);
        if (!current()) return;
-@@ -92,8 +94,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+@@ -92,8 +95,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
        }
        selected.current = row; pending.current = null;
        if (freshDraftId) onFreshDraftSaved?.(row);
@@ -5358,7 +5417,7 @@ index 7b29825d..4b5ce334 100644
          ? 'The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.'
          : 'Draft saved privately until you delete it.');
      });
-@@ -104,7 +106,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+@@ -104,7 +107,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
      Alert.alert('Load saved draft?', 'This replaces the form you are currently editing.', [
        { text: 'Cancel', style: 'cancel' },
        { text: 'Load', onPress: async () => {
@@ -5367,12 +5426,13 @@ index 7b29825d..4b5ce334 100644
          try {
            await onRestore(row);
            if (!current()) return;
-@@ -132,10 +134,10 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+@@ -132,10 +135,11 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
        <Button disabled={disabled || busy || freshConflict || cannotSaveNewDraft()} loading={busy} onPress={() => void save()}>Save private draft</Button>
        {!freshDraftId ? <>
          <Button disabled={disabled || busy} onPress={() => void browse()}>My saved drafts</Button>
 -        <Button disabled={disabled || busy} onPress={() => void save(true)}>Save as new draft</Button>
-+        <Button disabled={disabled || busy || cannotSaveNewDraft()} onPress={() => void save(true)}>Save as new draft</Button>
++        <Button disabled={disabled || busy || pending.current !== null || cannotSaveNewDraft()} onPress={() => void save(true)}>Save as new draft</Button>
++        {!busy && pending.current !== null && <Text accessibilityLiveRegion="polite">Retry Save private draft before starting a new draft.</Text>}
        </> : null}
      </View>
 -    {cannotSaveNewDraft() && <Text accessibilityLiveRegion="polite">{automaticWideningNotice}</Text>}
@@ -8772,7 +8832,7 @@ index e957d95b..3bf0d3bf 100644
  }
  
 diff --git a/shared-core/src/types.ts b/shared-core/src/types.ts
-index 76c9b5fe..9be1c254 100644
+index 76c9b5fe..43b7f91a 100644
 --- a/shared-core/src/types.ts
 +++ b/shared-core/src/types.ts
 @@ -872,6 +872,12 @@ export interface ShiftApi {
@@ -8797,16 +8857,7 @@ index 76c9b5fe..9be1c254 100644
      }>;
      slot_assignments?: ShiftAssignmentApi[];
      pending_payment_slot_ids?: number[];
-@@ -1075,6 +1083,8 @@ export interface ShiftEngagementTermsApi {
-     engagement_kind?: 'STAFF_EMPLOYMENT' | 'SHIFT_EMPLOYMENT' | 'INDEPENDENT_CONTRACTOR' | string;
-     settlement_channel?: 'PAYROLL' | 'INVOICE' | 'TIMESHEET_ONLY' | string;
-     payment_preference?: 'TFN' | 'ABN' | string;
-+    /** Scheduled Australian-dollar pay derived from the offered occurrences, before any separate super. */
-+    pay_preview?: { gst: string; total: string; super_review_required: boolean; super_percent: string | null };
-     payroll_enabled?: boolean;
-     payroll_requested?: boolean;
-     payroll_setup_status?: 'READY' | 'DEFERRED' | 'NOT_USED' | string;
-@@ -1169,7 +1179,7 @@ export interface ShiftBookingOptionApi {
+@@ -1169,7 +1177,7 @@ export interface ShiftBookingOptionApi {
      end_time?: string | null;
      candidate_name: string;
      candidate_email?: string;
@@ -8815,7 +8866,7 @@ index 76c9b5fe..9be1c254 100644
      confirmation_method?: BookingConfirmationMethod | null;
      /** Only on a payment option that must be reviewed before confirmation. */
      cancellation_agreement_review_required?: true;
-@@ -1212,6 +1222,7 @@ export interface ShiftOfferApi {
+@@ -1212,6 +1220,7 @@ export interface ShiftOfferApi {
      shift_detail?: ShiftApi;
      slot?: number | null;
      slot_detail?: ShiftSlotApi | null;
@@ -8824,26 +8875,27 @@ index 76c9b5fe..9be1c254 100644
      status?: "PENDING" | "ACCEPTED_AWAITING_PAYMENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
      engagement_terms_preview?: ShiftEngagementTermsApi | null;
 diff --git a/shared-core/test-support/coverTermsHarness.mjs b/shared-core/test-support/coverTermsHarness.mjs
-index 8270a9d4..de1f9aac 100644
+index 8270a9d4..9260d59e 100644
 --- a/shared-core/test-support/coverTermsHarness.mjs
 +++ b/shared-core/test-support/coverTermsHarness.mjs
-@@ -282,6 +282,19 @@ export function coverTermsTests(platform) {
+@@ -282,6 +282,20 @@ export function coverTermsTests(platform) {
      await ui.consent(1); await ui.click(ui.confirm());
      assert.equal(ui.calls.filter(call => call[0] === 'accept')[1][2].termsVersion, 'v-updated-82.50');
    });
-+  if (platform === 'web') {
-+    test('web worker offer review shows GST and scheduled total separately from super', async () => {
-+      const ui = await mount(platform, { dialogOnly: true, dialogTerms: {
-+        ...camelTerms,
-+        payPreview: { gst: '84.50', total: '929.50', superReviewRequired: true, superPercent: null },
-+      } });
-+      const copy = text(ui.dialog());
-+      assert.match(copy, /Final 73\.50\/hr/);
-+      assert.match(copy, /GST:\s*\$84\.50/);
-+      assert.match(copy, /Total for the shift before separate super:\s*\$929\.50/);
-+      assert.match(copy, /Super:\s*Pharmacy to review separately/);
-+    });
-+  }
++  test(`${platform} worker offer review separates scheduled base from unconfirmed GST and super`, async () => {
++    const ui = await mount(platform, { dialogOnly: true, dialogTerms: {
++      ...camelTerms,
++      incomeEstimate: { currency: 'AUD', scheduledBaseCents: 14700, gstStatus: 'UNCONFIRMED',
++        superStatus: 'UNCONFIRMED', status: 'ESTIMATED' },
++    } });
++    const copy = text(ui.dialog()).replace(/\s+/g, ' ');
++    assert.match(copy, /73\.50\/hr/);
++    assert.match(copy, /Estimated scheduled base pay \(AUD\): \$147\.00/);
++    assert.match(copy, /GST: Not confirmed/);
++    assert.match(copy, /Super: Amount not confirmed/);
++    assert.doesNotMatch(copy, /Total for the shift|\$0\.00/);
++    assert.ok(ui.confirm().props.disabled);
++  });
    test(`${platform} failed changed-terms refresh removes stale acceptance and offers retry`, async () => {
      const ui = await mount(platform, { termsChanged: true, refreshError: true }); await ui.open();
      await ui.consent(0); await ui.consent(1); await ui.click(ui.confirm());
