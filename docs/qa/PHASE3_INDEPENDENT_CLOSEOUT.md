@@ -36,4 +36,3 @@ and designated provider and configured notification checks remain open.
 GM17-Q09 needs authoritative preacceptance GST and super inputs. The five owner
 policy decisions remain in the original handover. No production activation,
 merge, or deployment is part of this closeout.
-

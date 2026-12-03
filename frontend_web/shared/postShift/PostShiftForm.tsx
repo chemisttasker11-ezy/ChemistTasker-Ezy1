@@ -848,7 +848,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     setFreshWriteBlocked(blocked);
   };
   const [seedBaseline, setSeedBaseline] = useState<string | null>(null);
-  const [freshCopyDraftId, setFreshCopyDraftId] = useState(() => copySite !== null ? globalThis.crypto?.randomUUID?.() : undefined);
+  const [freshCopyDraftId, setFreshCopyDraftId] = useState<string | undefined>(() => copySite !== null ? globalThis.crypto?.randomUUID?.() : undefined);
   const copyBlocked = copySite !== null && copyState !== 'applied';
   const trackFreshDraft = (row: PrivatePostingDraft) => {
     if (row.id === freshCopyDraftId && row.pharmacy_id === copySite && copy?.isCurrent()
