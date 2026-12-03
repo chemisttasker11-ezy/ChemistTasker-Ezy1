@@ -65,6 +65,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   -e SHARED_CORE_AUDIT_BASE  
       src/pages/attendance/WorkerCoverTerms.test.mjs \
       src/features/ratings/ShiftCompletionReviewsPage.test.mjs \
       src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs \
+      src/pages/dashboard/sidebar/ActiveShiftsPage/utils/candidateCivilDates.test.mjs \
       src/features/shifts/postLifecycle.test.mjs \
       src/features/booking-notes/bookingNotes.test.mjs \
       src/pages/marketplaceAlerts.test.mjs \
