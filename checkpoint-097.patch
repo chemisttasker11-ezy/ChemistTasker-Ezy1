@@ -1,0 +1,76 @@
+diff --git a/frontend_mobile/roles/shared/dashboard/managerHomeLogic.test.mjs b/frontend_mobile/roles/shared/dashboard/managerHomeLogic.test.mjs
+index 75b3f648..425b8358 100644
+--- a/frontend_mobile/roles/shared/dashboard/managerHomeLogic.test.mjs
++++ b/frontend_mobile/roles/shared/dashboard/managerHomeLogic.test.mjs
+@@ -157,10 +157,14 @@ test('legacy organization role never grants Invite; roster-only retains its own
+   assert.equal(allowed.pharmacies, true);
+ });
+ 
++// dashboardScope also exports usePersonaSwitch, which imports the native session module.
++// These tests exercise dashboard scope, not persona switching: make accidental session reads fail.
++const scopedOnlySession = { getSessionGeneration: () => assert.fail('Unexpected persona-session read in dashboard-scope fixture') };
+ const dashboardScope = loadTs('./dashboardScope.tsx', {
+   react: {}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
+   'react-native-paper': {}, 'expo-router': {}, '@chemisttasker/shared-core': { ORG_PORTAL_ROLES: [] },
+   '@/context/AuthContext': {}, '@/context/WorkspaceContext': {}, '@/utils/mobilePersona': {},
++  '@/utils/authSession': scopedOnlySession,
+   '@/roles/shared/forms/UnsavedChangesRegistryProvider': {},
+   '@/roles/shared/shifts/shiftSurface': loadTs('../shifts/shiftSurface.ts', {}),
+ });
+@@ -213,6 +217,7 @@ function scopedDashboardHook({ role = 'OWNER', pharmacyId = 1, pharmacies = [{ i
+     },
+     '@/context/AuthContext': { useAuth: () => ({ user }) }, '@/context/WorkspaceContext': { useWorkspace: () => workspace },
+     '@/utils/mobilePersona': {}, '@/roles/shared/forms/UnsavedChangesRegistryProvider': {},
++    '@/utils/authSession': scopedOnlySession,
+     '@/roles/shared/shifts/shiftSurface': {},
+   });
+   return {
+@@ -480,13 +485,15 @@ test('inbox distinguishes failed requests from successfully empty queues', async
+   }
+ });
+ 
+-test('admin render hides prior pharmacy data immediately, even before effects run, and gates loaded candidates', () => {
++const adminHomeMetrics = loadTs('./adminHomeMetrics.ts', {});
++test('admin render hides prior account and pharmacy data immediately, before effects, and gates loaded candidates', () => {
+   const snapshot = {
+-    scopeKey: '1:true:true', invitations: [], active: [], roster: [], pills: null, dashboard: {},
++    scopeKey: '7:1:true:true', invitations: [], active: [], roster: [], unavailable: false,
++    pills: { balance: null, cost: null }, counts: { open: null, upcoming: null },
+     inbox: { attendance: { count: 2, names: ['Omar'] }, timesheets: { count: 3, names: ['Sara'] }, failed: false },
+   };
+-  function render(pharmacyId, capabilities, loaded = snapshot) {
+-    const states = [loaded, false, false, now];
++  function render(pharmacyId, capabilities, loaded = snapshot, userId = 7) {
++    const states = [loaded, false, now, {}];
+     const home = loadTs('../../../app/admin/index.tsx', {
+       react: {
+         useState: () => [states.shift(), () => {}], useMemo: (fn) => fn(), useCallback: (fn) => fn,
+@@ -494,7 +501,8 @@ test('admin render hides prior pharmacy data immediately, even before effects ru
+       },
+       'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useRouter: () => ({ push: () => {} }) },
+       'lucide-react-native': {}, '@chemisttasker/shared-core': {}, '@/components/ui': {},
+-      '@/context/AuthContext': { useAuth: () => ({ hasCapability: (cap) => capabilities.includes(cap) }) },
++      'react-native': native, '@/constants/tokens': tokens, '@/roles/shared/dashboard/adminHomeMetrics': adminHomeMetrics,
++      '@/context/AuthContext': { useAuth: () => ({ user: { id: userId }, hasCapability: (cap) => capabilities.includes(cap) }) },
+       '@/context/AdminWorkspaceContext': { useAdminWorkspace: () => ({ activePharmacyId: pharmacyId, activePharmacyName: 'Pharmacy' }) },
+       '@/components/ChooseAccountTypeCard': {}, '@/roles/shared/dashboard/managerHomeLogic': exports,
+       '@/roles/shared/dashboard/ManagerHome': {
+@@ -509,7 +517,9 @@ test('admin render hides prior pharmacy data immediately, even before effects ru
+   assert.equal(render(2, allowed).step, null);
+   assert.equal(render(2, allowed).loading, true);
+   assert.equal(render(1, []).step, null);
+-  const restricted = { ...snapshot, scopeKey: '2:false:false' };
++  assert.equal(render(1, allowed, snapshot, 8).step, null);
++  assert.equal(render(1, allowed, snapshot, 8).loading, true);
++  const restricted = { ...snapshot, scopeKey: '7:2:false:false' };
+   assert.equal(render(2, [], restricted).step.key, 'chat');
+   assert.equal(render(2, ['MANAGE_COMMUNICATIONS'], restricted).step.key, 'hub');
+ });
+@@ -583,6 +593,7 @@ test('manager Home initial load and refresh each fetch the dashboard once withou
+       },
+       'react/jsx-runtime': { jsx, jsxs: jsx },
+       'expo-router': { useRouter: () => router }, 'lucide-react-native': {}, '@/components/ui': {},
++      'react-native': native, '@/constants/tokens': tokens, '@/roles/shared/dashboard/adminHomeMetrics': adminHomeMetrics,
+       '@chemisttasker/shared-core': {
+         getOnboardingDetail: read, getPendingPharmacyAdminInvitations: read, fetchShiftOffersService: read,
+         fetchActiveShifts: read, fetchConfirmedShifts: read, fetchPharmaciesService: read,

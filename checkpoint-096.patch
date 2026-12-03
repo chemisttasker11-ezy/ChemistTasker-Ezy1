@@ -1,0 +1,33 @@
+diff --git a/frontend_web/e2e/frontend-gst-worksheet.spec.mjs b/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
+index e65c9c8f..6701b887 100644
+--- a/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
++++ b/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
+@@ -84,6 +84,8 @@ test('worksheet is independent of an unavailable invoice list and recovers from
+     await capture(page, info, 'related-list-outage', 390);
+     return;
+   }
++  await expect(page.getByRole('button', { name: 'Calculate' })).toBeEnabled();
++  await capture(page, info, 'related-list-outage', 390);
+   await page.getByRole('button', { name: 'Calculate' }).click();
+   await expect(page.getByText("Couldn't calculate the worksheet. Your dates and GST basis are unchanged.")).toBeVisible();
+   await expect(page.getByRole('button', { name: 'Download worksheet (CSV)' })).toHaveCount(0);
+@@ -156,3 +158,19 @@ test('a rejected or mismatched worksheet cannot expose an export', async ({ page
+   expect(fx.worksheetQueries).toHaveLength(2);
+   expect(fx.writes).toEqual([]);
+ });
++
++test('matched worksheet service outage', async ({ page }, info) => {
++  const fx = await fixture(page, {
++    listsFail: false,
++    reply: async route => json(route, { detail: 'Synthetic worksheet service outage' }, 503),
++  });
++  await page.goto(basUrl);
++  await page.getByRole('button', { name: 'Calculate' }).click();
++  await expect(page.getByText(baseline
++    ? 'Request failed with status 503'
++    : "Couldn't calculate the worksheet. Your dates and GST basis are unchanged.", { exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Download worksheet (CSV)' })).toHaveCount(0);
++  expect(fx.worksheetQueries).toHaveLength(1);
++  expect(fx.writes).toEqual([]);
++  await capture(page, info, 'same-service-outage', 390);
++});
