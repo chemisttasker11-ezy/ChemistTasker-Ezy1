@@ -274,3 +274,11 @@ Shared draft/purchase controller now distinguishes the private scope-busy 409 fr
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 040
+
+Test-only evidence follow-up: real exact scope-busy 409 fixture now asserts both the public corrective explanation and typed DRAFT_SCOPE_BUSY. Dedicated Shared Core ordinary and named-copy pending request tests pass after excluding normal initialization reads from the no-extra-read assertion; entire three-module purchase/draft/export cohort 115/115. Original corrected test setup failure receipts were retained locally. Isolated PostgreSQL 36/36 exercised private writer authority, existing/foreign conflicts and committed exact retry before the final wire-only follow-up; exact post-wire PostgreSQL continues. No changed production source since checkpoint 039. Next finish final local gates and matching handover, then only one new review PR; separate polishing is not started.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
