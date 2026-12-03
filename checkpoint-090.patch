@@ -1,0 +1,71 @@
+diff --git a/frontend_web/e2e/frontend-gst-worksheet.spec.mjs b/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
+index 1c97b8e1..d5ebfc64 100644
+--- a/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
++++ b/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
+@@ -1,4 +1,5 @@
+ import { test, expect } from '@playwright/test';
++import { readFile, writeFile } from 'node:fs/promises';
+ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
+ 
+ const basUrl = '/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101&tool=bas';
+@@ -32,6 +33,15 @@ async function capture(page, info, name, width) {
+   await page.evaluate(() => document.fonts.ready);
+   await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++  if (process.env.CT_AXE_PATH) {
++    await page.evaluate(source => { if (!window.axe) (0, eval)(source); }, await readFile(process.env.CT_AXE_PATH, 'utf8'));
++    const { violations } = await page.evaluate(() => window.axe.run('main [role=tabpanel]', {
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
++    }));
++    const results = violations.map(item => ({ id: item.id, impact: item.impact, nodes: item.nodes.map(node => node.target) }));
++    await writeFile(info.outputPath(name + '-axe.json'), JSON.stringify(results, null, 2));
++    if (!baseline) expect(results).toEqual([]);
++  }
+ }
+ 
+ for (const [width, mode] of [[390, 'dark'], [1440, 'light']]) {
+@@ -118,3 +128,27 @@ test('changing the period discards an in-flight estimate and invalid dates do no
+   expect(fx.reads).toEqual([]);
+   expect(fx.writes).toEqual([]);
+ });
++
++test('a rejected or mismatched worksheet cannot expose an export', async ({ page }) => {
++  test.skip(baseline);
++  let calls = 0;
++  const fx = await fixture(page, {
++    listsFail: false,
++    reply: async (route, query) => {
++      calls++;
++      if (calls === 1) return json(route, { ...report, ...query, end: '2025-01-01' });
++      if (calls === 2) return json(route, { detail: 'Synthetic authority refusal' }, 403);
++      return json(route, { ...report, ...query });
++    },
++  });
++  await page.goto(basUrl);
++  await page.getByRole('button', { name: 'Calculate' }).click();
++  await expect(page.getByRole('button', { name: 'Try calculation again' })).toBeEnabled();
++  await expect(page.getByRole('button', { name: 'Download worksheet (CSV)' })).toHaveCount(0);
++  await page.getByRole('button', { name: 'Try calculation again' }).click();
++  await expect(page.getByText('This account does not have access to calculate a GST worksheet.')).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Calculate' })).toBeDisabled();
++  await expect(page.getByRole('button', { name: 'Download worksheet (CSV)' })).toHaveCount(0);
++  expect(fx.worksheetQueries).toHaveLength(2);
++  expect(fx.writes).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/finance/GstWorksheet.tsx b/frontend_web/src/pages/finance/GstWorksheet.tsx
+index 680bc7a9..7592ea29 100644
+--- a/frontend_web/src/pages/finance/GstWorksheet.tsx
++++ b/frontend_web/src/pages/finance/GstWorksheet.tsx
+@@ -97,10 +97,10 @@ export default function GstWorksheet() {
+       <Stack component="form" noValidate onSubmit={calculate} spacing={1.5}>
+         <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: '1fr 1fr 1.4fr auto' }, alignItems: 'start' }}>
+           <TextField id="gst-period-start" type="date" label="Period start" size="small" InputLabelProps={{ shrink: true }}
+-            inputRef={startInput} value={dates.start} error={invalid?.field === 'start'} helperText={invalid?.field === 'start' ? invalid.text : undefined}
++            inputRef={startInput} FormHelperTextProps={{ role: 'alert' }} value={dates.start} error={invalid?.field === 'start'} helperText={invalid?.field === 'start' ? invalid.text : undefined}
+             onChange={event => { setDates({ ...dates, start: event.target.value }); clearResult(); }} />
+           <TextField id="gst-period-end" type="date" label="Period end" size="small" InputLabelProps={{ shrink: true }}
+-            inputRef={endInput} value={dates.end} error={invalid?.field === 'end'} helperText={invalid?.field === 'end' ? invalid.text : undefined}
++            inputRef={endInput} FormHelperTextProps={{ role: 'alert' }} value={dates.end} error={invalid?.field === 'end'} helperText={invalid?.field === 'end' ? invalid.text : undefined}
+             onChange={event => { setDates({ ...dates, end: event.target.value }); clearResult(); }} />
+           <TextField id="gst-basis" select label="GST basis" size="small" value={basis}
+             onChange={event => { setBasis(event.target.value as Basis); clearResult(); }}>

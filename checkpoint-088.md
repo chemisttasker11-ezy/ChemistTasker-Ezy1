@@ -1,0 +1,3 @@
+# Wave 13 worker GST worksheet, source-only
+
+Restore 087 then apply 088. Parent 3cf129b436dad2b50b0e990313e83b16cbf64c98, product 36d66bfc479947f3df7e899cedfcb6c17b69d72e tree eb9be03128154eaf069399f0e6de02ec01d81540. Isolated finance source/tests 9a84de37ac113252e81977edf41965d7f13738d1. Real production Vite synthetic baseline showed an unrelated list 503 could veto the GST worksheet and present an invoice error; UI now has a dedicated scoped read-only estimate with true denial, read recovery, matching period/basis and exact current-source CSV. No shared tax calculations, backend authority or real financial/provider activity changed. Actual final regression and design proof pending.

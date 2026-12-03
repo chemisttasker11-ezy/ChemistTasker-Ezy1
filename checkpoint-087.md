@@ -1,0 +1,3 @@
+# Wave 13 public organization profile, source-only
+
+Apply 087 after 084; skip evidence-only 085 and 086. Product parent 965cdf93f5748151341aca1e73de03e5c6a6a971, product 3cf129b436dad2b50b0e990313e83b16cbf64c98 tree 91866fa88d164db549760b8dcd0d50a4796de994. Isolated public source ec8356cf137b23d87072a2245c07fce4ab6fb142 plus specs feb49be4798a808ca73da1b7cb3e77b68b75c56e. Synthetic local profile 503 and 404 previously showed the same generic missing route. A temporary unavailability can now retry the same profile; a truly missing profile can return directly to public shifts, and a real profile has one scoped shift action. Actual final rerender and independent review in progress. Public read-only, no changed providers or authority.

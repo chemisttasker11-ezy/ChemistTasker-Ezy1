@@ -1,0 +1,494 @@
+diff --git a/frontend_web/e2e/frontend-gst-worksheet.spec.mjs b/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
+new file mode 100644
+index 00000000..1c97b8e1
+--- /dev/null
++++ b/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
+@@ -0,0 +1,120 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const basUrl = '/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101&tool=bas';
++const baseline = process.env.CT_WORKSHEET_BASELINE === '1';
++const report = {
++  start: '2026-07-01', end: '2026-12-03', basis: 'cash',
++  G1: '1000.00', '1A': '100.00', '1B': '20.00', estimated_gst_net: '80.00',
++  expenses_needing_evidence: [4], excluded_legacy_invoice_count: 3,
++  lodgement_ready: false, warnings: ['One expense is missing a receipt.'],
++};
++
++async function fixture(page, { listsFail, reply = async (route, query) => json(route, { ...report, ...query }) }) {
++  const reads = [], writes = [], worksheetQueries = [];
++  await page.clock.setFixedTime(new Date('2026-12-03T03:00:00Z'));
++  await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), route => route.abort());
++  await installApiFixture(page, roleUsers.pharmacist, async (route, { path, url, method }) => {
++    if (!path.includes('/finance/')) return;
++    if (method !== 'GET') { writes.push(path); return json(route, { detail: 'Read-only fixture' }, 405); }
++    if (path.endsWith('/finance/bas-worksheet/')) {
++      const query = Object.fromEntries(url.searchParams);
++      worksheetQueries.push(query);
++      return reply(route, query);
++    }
++    reads.push(path);
++    return listsFail ? json(route, { detail: 'Synthetic list outage' }, 503)
++      : json(route, { results: [], count: 0, next: null, previous: null });
++  });
++  return { reads, writes, worksheetQueries };
++}
++async function capture(page, info, name, width) {
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
++  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++}
++
++for (const [width, mode] of [[390, 'dark'], [1440, 'light']]) {
++  test(`worksheet task and estimate at ${width}`, async ({ page }, info) => {
++    await page.setViewportSize({ width, height: 960 });
++    await page.addInitScript(value => localStorage.setItem('ct-theme-mode', value), mode);
++    const fx = await fixture(page, { listsFail: false });
++    await page.goto(basUrl);
++    await expect(page.getByRole('heading', { level: 1, name: baseline ? 'Invoices' : 'GST worksheet' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Calculate' })).toBeEnabled();
++    await capture(page, info, '01-ready', width);
++    await page.getByRole('button', { name: 'Calculate' }).click();
++    await expect(page.getByText('$80.00', { exact: true })).toBeVisible();
++    await expect(page.getByText('One expense is missing a receipt.')).toBeVisible();
++    await capture(page, info, '02-estimate', width);
++    const downloadPromise = page.waitForEvent('download');
++    await page.getByRole('button', { name: 'Download worksheet (CSV)' }).click();
++    expect((await downloadPromise).suggestedFilename()).toBe('gst-worksheet-DRAFT.csv');
++    expect(fx.worksheetQueries).toEqual([{ start: '2026-07-01', end: '2026-12-03', basis: 'cash' }]);
++    if (!baseline) expect(fx.reads).toEqual([]);
++    expect(fx.writes).toEqual([]);
++  });
++}
++
++test('worksheet is independent of an unavailable invoice list and recovers from its own read error', async ({ page }, info) => {
++  let calls = 0;
++  const fx = await fixture(page, {
++    listsFail: true,
++    reply: async (route, query) => ++calls === 1
++      ? json(route, { detail: 'Synthetic worksheet outage' }, 503)
++      : json(route, { ...report, ...query }),
++  });
++  await page.goto(basUrl);
++  if (baseline) {
++    await expect(page.getByText("Your invoices didn't load", { exact: true })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Calculate' })).toHaveCount(0);
++    expect(fx.reads.length).toBe(4);
++    await capture(page, info, 'related-list-outage', 390);
++    return;
++  }
++  await page.getByRole('button', { name: 'Calculate' }).click();
++  await expect(page.getByText("Couldn't calculate the worksheet. Your dates and GST basis are unchanged. Try again.")).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Download worksheet (CSV)' })).toHaveCount(0);
++  await expect(page.getByText('Synthetic worksheet outage')).toHaveCount(0);
++  await capture(page, info, 'worksheet-outage', 390);
++  await page.getByRole('button', { name: 'Try calculation again' }).press('Enter');
++  await expect(page.getByText('$80.00', { exact: true })).toBeVisible();
++  expect(fx.worksheetQueries).toEqual([
++    { start: '2026-07-01', end: '2026-12-03', basis: 'cash' },
++    { start: '2026-07-01', end: '2026-12-03', basis: 'cash' },
++  ]);
++  expect(fx.reads).toEqual([]);
++  expect(fx.writes).toEqual([]);
++});
++
++test('changing the period discards an in-flight estimate and invalid dates do not read', async ({ page }) => {
++  test.skip(baseline);
++  let release;
++  const held = new Promise(resolve => { release = resolve; });
++  let calls = 0;
++  const fx = await fixture(page, {
++    listsFail: false,
++    reply: async (route, query) => ++calls === 1
++      ? (await held, await json(route, { ...report, ...query, estimated_gst_net: '900.00' }))
++      : json(route, { ...report, ...query }),
++  });
++  await page.goto(basUrl);
++  await page.getByLabel('Period end').fill('2026-06-30');
++  await page.getByRole('button', { name: 'Calculate' }).click();
++  await expect(page.getByText('End date must be on or after the start date.')).toBeVisible();
++  await expect(page.getByLabel('Period end')).toBeFocused();
++  expect(fx.worksheetQueries).toEqual([]);
++  await page.getByLabel('Period end').fill('2026-09-30');
++  await page.getByRole('button', { name: 'Calculate' }).click();
++  await expect.poll(() => fx.worksheetQueries.length).toBe(1);
++  await page.getByLabel('Period end').fill('2026-12-03');
++  release();
++  await expect(page.getByRole('button', { name: 'Calculate' })).toBeEnabled();
++  await expect(page.getByRole('button', { name: 'Download worksheet (CSV)' })).toHaveCount(0);
++  await page.getByRole('button', { name: 'Calculate' }).click();
++  await expect(page.getByText('$80.00', { exact: true })).toBeVisible();
++  await expect(page.getByText('$900.00')).toHaveCount(0);
++  expect(fx.worksheetQueries.map(query => query.end)).toEqual(['2026-09-30', '2026-12-03']);
++  expect(fx.reads).toEqual([]);
++  expect(fx.writes).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/finance/FinanceWorkspace.tsx b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+index c13dcf96..225dd80d 100644
+--- a/frontend_web/src/pages/finance/FinanceWorkspace.tsx
++++ b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+@@ -1,4 +1,4 @@
+-import { finance, financeStatus, invoiceCsvRows, expenseCsvRows, worksheetCsvRows, type FinanceCustomer, type FinanceExpense, type FinanceInvoice, type FinanceItem, type FinanceWorksheet } from '@chemisttasker/shared-core';
++import { finance, financeStatus, invoiceCsvRows, expenseCsvRows, type FinanceCustomer, type FinanceExpense, type FinanceInvoice, type FinanceItem } from '@chemisttasker/shared-core';
+ import {
+   Alert, Box, Button, CircularProgress,
+   Divider,
+@@ -24,7 +24,7 @@ import SectionCard from '../../components/ui/SectionCard';
+ import { formatDay } from '../dashboard/sidebar/Invoices/invoiceParts';
+ import { buildInvoiceStats, filterInvoicesByTimeframe, INVOICE_TIMEFRAME_OPTIONS, type InvoiceTimeframe } from '../dashboard/sidebar/Invoices/invoiceStats';
+ import { CustomerEditor, ExpenseEditor, ItemEditor, PaymentEditor } from './Editors';
+-import { dollars, download, downloadCsv, errorMessage, today } from './helpers';
++import { dollars, download, downloadCsv, errorMessage } from './helpers';
+ import InvoiceComposer from './InvoiceComposer';
+ 
+ import { receivedKey, receivedOrder, receivedTabs, statusKey, statusTabs, type ReceivedKey, type StatusKey } from './invoiceFilters';
+@@ -33,6 +33,7 @@ import InvoiceReminderDialog from './InvoiceReminderDialog';
+ import InvoiceReviewDrawer, { type ReviewAction } from './InvoiceReviewDrawer';
+ import { Empty, InvoiceRow, ReceivedInvoiceRow, rowTitle, rowMeta, amountSx } from './InvoiceRows';
+ import { useFinanceData } from './useFinanceData';
++import GstWorksheet from './GstWorksheet';
+ 
+ type Editor = { kind: 'customer'; value?: FinanceCustomer } | { kind: 'item'; value?: FinanceItem }
+   | { kind: 'invoice'; value?: FinanceInvoice; prefillShiftId?: number } | { kind: 'expense'; value?: FinanceExpense }
+@@ -48,7 +49,12 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   const availableTools = receivedMode ? ownerTools : workerTools;
+   const requested = params.get('tool');
+   const tool = availableTools.find(value => value === requested) || (receivedMode ? 'received' : 'invoices');
+-  const { customers, items, invoices, receivedInvoices, expenses, loading, loadFailed, reload, retry } = useFinanceData(receivedMode);
++  const linkInvoice = params.get('invoice');
++  const linkShift = params.get('shift') ?? params.get('shiftId');
++  const linkNew = params.get('new');
++  // Explicit invoice deep links still take precedence. A plain worksheet does not need finance lists.
++  const worksheetSelected = tool === 'bas' && !linkInvoice && !linkShift && !linkNew;
++  const { customers, items, invoices, receivedInvoices, expenses, loading, loadFailed, reload, retry } = useFinanceData(receivedMode, !worksheetSelected);
+   const [busy, setBusy] = useState(false);
+   const running = useRef(false);
+   const [invoiceStatus, setInvoiceStatus] = useState<StatusKey>('all');
+@@ -67,12 +73,6 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   const [historyDocument, setHistoryDocument] = useState<FinanceInvoice | null>(null);
+   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+   const [reviewAction, setReviewAction] = useState<ReviewAction | null>(null);
+-  const [worksheet, setWorksheet] = useState<FinanceWorksheet | null>(null);
+-  const worksheetGen = useRef(0);
+-  const [periodStart, setPeriodStart] = useState(`${Number(today().slice(0, 4)) - (Number(today().slice(5, 7)) < 7 ? 1 : 0)}-07-01`);
+-  const [periodEnd, setPeriodEnd] = useState(today()); const [basis, setBasis] = useState<'cash' | 'accrual'>('cash');
+-
+-  const load = async () => { await reload(); setWorksheet(null); };
+   useEffect(() => {
+     if (receivedMode) setHistoryInvoice(current => current ? receivedInvoices.find(invoice => invoice.id === current.id) ?? null : null);
+   }, [receivedMode, receivedInvoices]);
+@@ -82,7 +82,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   };
+   const refreshAfterMutation = async (success = 'Saved.') => {
+     setNotice(success);
+-    try { await load(); } catch (failure) { setError(`The change was saved, but the list didn't refresh. Use Refresh. ${errorMessage(failure)}`); }
++    try { await reload(); } catch (failure) { setError(`The change was saved, but the list didn't refresh. Use Refresh. ${errorMessage(failure)}`); }
+   };
+   const refreshAfterSave = () => refreshAfterMutation();
+   const copy = (label: string, value: string) => {
+@@ -91,9 +91,6 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   // The URL owns which invoice is open: ?invoice=<id> (composer for the issuer, review for the recipient),
+   // ?shift=<id> (or ?shiftId=) a new invoice prefilled from that accepted shift, ?new=1 a blank one. Links work on
+   // first load and while the page is open; a link that arrives during a failed load opens after Try again.
+-  const linkInvoice = params.get('invoice');
+-  const linkShift = params.get('shift') ?? params.get('shiftId');
+-  const linkNew = params.get('new');
+   const linkKey = `${linkInvoice ?? ''}|${linkShift ?? ''}|${linkNew ?? ''}`;
+   const linkRequest = useRef(0);
+   const historyKey = `${receivedMode ? linkKey : 'issued'}:${historyInvoice?.id ?? ''}`;
+@@ -101,7 +98,6 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   if (historyScope.current.key !== historyKey) historyScope.current = { key: historyKey };
+   useEffect(() => () => {
+     linkRequest.current += 1;
+-    worksheetGen.current += 1;
+     historyScope.current = { key: '' };
+   }, []);
+   const setLink = (link: { invoice?: string | number; shift?: string | number; new?: boolean } | null) => {
+@@ -220,13 +216,13 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+ 
+   return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}>
+     <PageHeader
+-      title="Invoices"
+-      subtitle={receivedMode
++      title={worksheetSelected ? "GST worksheet" : "Invoices"}
++      subtitle={worksheetSelected ? "Estimate GST from your recorded sales and expenses." : receivedMode
+         ? 'Review and track invoices from locums and contractors at your pharmacy.'
+         : 'Create, send and track invoices for your shifts. Your customers, expenses and GST worksheet are here too.'}
+-      actions={<>
++      actions={worksheetSelected ? undefined : <>
+         {headerPills}
+-        <Button variant="outlined" disabled={busy || loading} startIcon={busy ? <CircularProgress size={15} color="inherit" /> : <RefreshCw size={15} />} onClick={() => void run(load, 'Up to date.')} sx={{ minHeight: 44 }}>Refresh</Button>
++        <Button variant="outlined" disabled={busy || loading} startIcon={busy ? <CircularProgress size={15} color="inherit" /> : <RefreshCw size={15} />} onClick={() => void run(reload, 'Up to date.')} sx={{ minHeight: 44 }}>Refresh</Button>
+         {!receivedMode && <Button variant="contained" disabled={loading || busy} startIcon={<Plus size={16} />} onClick={() => setLink({ new: true })} sx={{ minHeight: 44 }}>New invoice</Button>}
+       </>}
+     >
+@@ -236,10 +232,10 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+     </PageHeader>
+ 
+     <Stack spacing={2} role="tabpanel" id={`finance-panel-${tool}`} aria-labelledby={availableTools.length > 1 ? `finance-tab-${tool}` : undefined}>
+-      {error && <Alert severity="error" onClose={() => setError('')} role="alert">{error}</Alert>}
+-      {notice && <Alert severity="success" onClose={() => setNotice('')} role="status">{notice}</Alert>}
++      {!worksheetSelected && error && <Alert severity="error" onClose={() => setError('')} role="alert">{error}</Alert>}
++      {!worksheetSelected && notice && <Alert severity="success" onClose={() => setNotice('')} role="status">{notice}</Alert>}
+ 
+-      {loading ? <DashboardContentState kind="loading" title={receivedMode ? 'Loading received invoices' : 'Loading your invoices'} /> : loadFailed ? (
++      {worksheetSelected ? <GstWorksheet /> : loading ? <DashboardContentState kind="loading" title={receivedMode ? 'Loading received invoices' : 'Loading your invoices'} /> : loadFailed ? (
+         <DashboardContentState kind="error" title={receivedMode ? "Received invoices didn't load" : "Your invoices didn't load"} description={`Nothing has changed. Check your connection and try again. (${loadFailed})`} actionLabel="Try again" onAction={retry} />
+       ) : <>
+         {tool === 'invoices' && <>
+@@ -355,28 +351,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+           </Box>)}</Box> : <Empty title="No expenses yet" detail="Record travel, accommodation, registration, training and other business costs, with their receipts." actionLabel="Add expense" onAction={() => setEditor({ kind: 'expense' })} />}
+         </SectionCard>}
+ 
+-        {tool === 'bas' && <SectionCard dense title="GST worksheet">
+-          <Stack spacing={2.5}>
+-            <Alert severity="warning">A starting point only: not a full BAS, not lodged for you and not tax advice. Older invoices and unsupported adjustments are left out.</Alert>
+-            <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1.4fr auto' }, alignItems: 'center' }}>
+-              <TextField type="date" label="Period start" InputLabelProps={{ shrink: true }} value={periodStart} onChange={event => { setPeriodStart(event.target.value); worksheetGen.current += 1; setWorksheet(null); }} />
+-              <TextField type="date" label="Period end" InputLabelProps={{ shrink: true }} value={periodEnd} onChange={event => { setPeriodEnd(event.target.value); worksheetGen.current += 1; setWorksheet(null); }} />
+-              <TextField select label="GST basis" value={basis} onChange={event => { setBasis(event.target.value as 'cash' | 'accrual'); worksheetGen.current += 1; setWorksheet(null); }}><MenuItem value="cash">Cash: payments received</MenuItem><MenuItem value="accrual">Accrual: invoices issued</MenuItem></TextField>
+-              <Button variant="contained" disabled={busy} startIcon={busy ? <CircularProgress size={15} color="inherit" /> : undefined} onClick={() => void run(async () => { const request = ++worksheetGen.current; const result = await finance.worksheet(periodStart, periodEnd, basis); if (request === worksheetGen.current) setWorksheet(result); })}>Calculate</Button>
+-            </Box>
+-            {worksheet && <>
+-              <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: '1fr auto', rowGap: 1, columnGap: 2, maxWidth: 520 }}>
+-                {[['G1 · Total sales', worksheet.G1], ['1A · GST on sales', worksheet['1A']], ['1B · GST credits (estimate)', worksheet['1B']], ['GST to pay or refund (estimate)', worksheet.estimated_gst_net]].map(([label, value]) => <Box key={label} sx={{ display: 'contents' }}>
+-                  <Typography component="dt" sx={{ color: 'var(--ct-text-secondary)', fontSize: 14 }}>{label}</Typography>
+-                  <Typography component="dd" sx={{ m: 0, textAlign: 'right', color: 'var(--ct-text-primary)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{dollars(value)}</Typography>
+-                </Box>)}
+-              </Box>
+-              <Typography sx={rowMeta}>Older invoices left out: {worksheet.excluded_legacy_invoice_count}. Expenses to check for receipts: {worksheet.expenses_needing_evidence.length || 'none'}. These checks don't mean the period is ready to lodge.</Typography>
+-              {worksheet.warnings.map(warning => <Typography key={warning} sx={rowMeta}>{warning}</Typography>)}
+-               <Button startIcon={<Download size={15} />} sx={{ alignSelf: 'flex-start' }} onClick={() => downloadCsv('gst-worksheet-DRAFT.csv', worksheetCsvRows(worksheet))}>Download worksheet (CSV)</Button>
+-            </>}
+-          </Stack>
+-        </SectionCard>}
++
+       </>}
+     </Stack>
+ 
+diff --git a/frontend_web/src/pages/finance/GstWorksheet.tsx b/frontend_web/src/pages/finance/GstWorksheet.tsx
+new file mode 100644
+index 00000000..680bc7a9
+--- /dev/null
++++ b/frontend_web/src/pages/finance/GstWorksheet.tsx
+@@ -0,0 +1,142 @@
++import { ApiError, finance, worksheetCsvRows, type FinanceWorksheet } from '@chemisttasker/shared-core';
++import { Alert, Box, Button, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
++import { Download } from 'lucide-react';
++import { useEffect, useRef, useState, type FormEvent } from 'react';
++import SectionCard from '../../components/ui/SectionCard';
++import { formatDay } from '../dashboard/sidebar/Invoices/invoiceParts';
++import { dollars, downloadCsv, today } from './helpers';
++
++type Basis = FinanceWorksheet['basis'];
++type FieldError = { field: 'start' | 'end'; text: string };
++type Failure = 'unavailable' | 'invalid-period' | 'restricted';
++const basisLabel: Record<Basis, string> = { cash: 'Cash: payments received', accrual: 'Accrual: invoices issued' };
++const errors: Record<Failure, string> = {
++  unavailable: "Couldn't calculate the worksheet. Your dates and GST basis are unchanged. Try again.",
++  'invalid-period': 'Check your dates and GST basis. The reporting period can’t exceed 366 days.',
++  restricted: 'This account does not have access to calculate a GST worksheet.',
++};
++const captions = [
++  ['G1 · Total sales', 'G1'],
++  ['1A · GST on sales', '1A'],
++  ['1B · GST credits (estimate)', '1B'],
++  ['GST to pay or refund (estimate)', 'estimated_gst_net'],
++] as const;
++
++function defaultPeriod() {
++  const end = today();
++  const firstYear = Number(end.slice(0, 4)) - (Number(end.slice(5, 7)) < 7 ? 1 : 0);
++  return { start: `${firstYear}-07-01`, end };
++}
++
++export default function GstWorksheet() {
++  const [dates, setDates] = useState(defaultPeriod);
++  const [basis, setBasis] = useState<Basis>('cash');
++  const [pending, setPending] = useState(false);
++  const [failure, setFailure] = useState<Failure | null>(null);
++  const [invalid, setInvalid] = useState<FieldError | null>(null);
++  const [worksheet, setWorksheet] = useState<FinanceWorksheet | null>(null);
++  const request = useRef(0);
++  const running = useRef(false);
++  const startInput = useRef<HTMLInputElement>(null);
++  const endInput = useRef<HTMLInputElement>(null);
++  useEffect(() => () => { request.current += 1; }, []);
++
++  const clearResult = () => {
++    request.current += 1;
++    setWorksheet(null);
++    setFailure(null);
++    setInvalid(null);
++  };
++
++  async function calculate(event: FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    if (running.current || failure === 'restricted') return;
++    const { start, end } = dates;
++    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
++    let issue: FieldError | null = null;
++    if (!datePattern.test(start)) issue = { field: 'start', text: 'Enter a start date.' };
++    else if (!datePattern.test(end)) issue = { field: 'end', text: 'Enter an end date.' };
++    else if (end < start) issue = { field: 'end', text: 'End date must be on or after the start date.' };
++    if (issue) {
++      setInvalid(issue);
++      (issue.field === 'start' ? startInput : endInput).current?.focus();
++      return;
++    }
++
++    const id = ++request.current;
++    running.current = true;
++    setPending(true);
++    setInvalid(null);
++    setFailure(null);
++    setWorksheet(null);
++    try {
++      const result = await finance.worksheet(start, end, basis);
++      if (request.current !== id) return;
++      // Do not show or export a result for a different period, basis or malformed amount.
++      if (result?.start !== start || result.end !== end || result.basis !== basis
++        || !captions.every(([, key]) => typeof result[key] === 'string' && result[key].trim() && Number.isFinite(Number(result[key])))
++        || !Array.isArray(result.expenses_needing_evidence) || !Array.isArray(result.warnings)
++        || !Number.isInteger(result.excluded_legacy_invoice_count)) {
++        setFailure('unavailable');
++        return;
++      }
++      setWorksheet(result);
++    } catch (error) {
++      if (request.current === id) {
++        setFailure(error instanceof ApiError && error.status === 403 ? 'restricted'
++          : error instanceof ApiError && error.status === 400 ? 'invalid-period' : 'unavailable');
++      }
++    } finally {
++      running.current = false;
++      setPending(false);
++    }
++  }
++
++  return <Stack spacing={2}>
++    <SectionCard dense title="Choose a reporting period">
++      <Stack component="form" noValidate onSubmit={calculate} spacing={1.5}>
++        <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: '1fr 1fr 1.4fr auto' }, alignItems: 'start' }}>
++          <TextField id="gst-period-start" type="date" label="Period start" size="small" InputLabelProps={{ shrink: true }}
++            inputRef={startInput} value={dates.start} error={invalid?.field === 'start'} helperText={invalid?.field === 'start' ? invalid.text : undefined}
++            onChange={event => { setDates({ ...dates, start: event.target.value }); clearResult(); }} />
++          <TextField id="gst-period-end" type="date" label="Period end" size="small" InputLabelProps={{ shrink: true }}
++            inputRef={endInput} value={dates.end} error={invalid?.field === 'end'} helperText={invalid?.field === 'end' ? invalid.text : undefined}
++            onChange={event => { setDates({ ...dates, end: event.target.value }); clearResult(); }} />
++          <TextField id="gst-basis" select label="GST basis" size="small" value={basis}
++            onChange={event => { setBasis(event.target.value as Basis); clearResult(); }}>
++            <MenuItem value="cash">{basisLabel.cash}</MenuItem><MenuItem value="accrual">{basisLabel.accrual}</MenuItem>
++          </TextField>
++          <Button type="submit" variant="contained" disabled={pending || failure === 'restricted'} startIcon={pending ? <CircularProgress size={15} color="inherit" /> : undefined}
++            sx={{ minHeight: 44 }}>
++            {pending ? 'Calculating…' : failure === 'unavailable' ? 'Try calculation again' : 'Calculate'}
++          </Button>
++        </Box>
++        {failure && <Alert severity="error" role="alert">{errors[failure]}</Alert>}
++        <Typography role="status" sx={{ color: 'var(--ct-text-secondary)', fontSize: 13, '&:empty': { display: 'none' } }}>
++          {pending ? 'Calculating the worksheet.' : worksheet ? 'Worksheet estimate is ready below.' : ''}
++        </Typography>
++        <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 13 }}>
++          Estimate only. This is not a full BAS or tax advice, and nothing is lodged. Older invoices and unsupported adjustments are left out.
++        </Typography>
++      </Stack>
++    </SectionCard>
++    {worksheet && <SectionCard dense title="Worksheet estimate" subtitle={`${formatDay(worksheet.start)} to ${formatDay(worksheet.end)} · ${basisLabel[worksheet.basis]}`}>
++      <Stack spacing={1.5}>
++        <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', rowGap: 1, columnGap: 2, maxWidth: 520 }}>
++          {captions.map(([label, key]) => <Box key={key} sx={{ display: 'contents' }}>
++            <Typography component="dt" sx={{ color: 'var(--ct-text-secondary)', fontSize: 14, fontWeight: key === 'estimated_gst_net' ? 600 : undefined }}>{label}</Typography>
++            <Typography component="dd" sx={{ m: 0, textAlign: 'right', color: 'var(--ct-text-primary)', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{dollars(worksheet[key])}</Typography>
++          </Box>)}
++        </Box>
++        <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 13 }}>
++          Older invoices left out: {worksheet.excluded_legacy_invoice_count}. Expenses to check for receipts: {worksheet.expenses_needing_evidence.length || 'none'}. These checks don’t mean the period is ready to lodge.
++        </Typography>
++        {worksheet.warnings.length > 0 && <Box component="ul" sx={{ m: 0, pl: 2.5, color: 'var(--ct-text-secondary)', fontSize: 13 }}>
++          {worksheet.warnings.map((warning, index) => <li key={index}>{warning}</li>)}
++        </Box>}
++        <Button variant="outlined" startIcon={<Download size={15} />} sx={{ alignSelf: 'flex-start', minHeight: 44 }}
++          onClick={() => downloadCsv('gst-worksheet-DRAFT.csv', worksheetCsvRows(worksheet))}>Download worksheet (CSV)</Button>
++      </Stack>
++    </SectionCard>}
++  </Stack>;
++}
+diff --git a/frontend_web/src/pages/finance/m4WorksheetDownload.test.mjs b/frontend_web/src/pages/finance/m4WorksheetDownload.test.mjs
+index 2bc176d6..8e918460 100644
+--- a/frontend_web/src/pages/finance/m4WorksheetDownload.test.mjs
++++ b/frontend_web/src/pages/finance/m4WorksheetDownload.test.mjs
+@@ -116,7 +116,8 @@ async function worksheetUi(raceField, exportTool) {
+     },
+     './Editors': { CustomerEditor: 'CustomerEditor', ExpenseEditor: 'ExpenseEditor',
+       ItemEditor: 'ItemEditor', PaymentEditor: 'PaymentEditor' },
+-    './helpers': helpers,
++    './helpers': { ...helpers, today: () => worksheet.end },
++    './GstWorksheet': { default: 'GstWorksheet' },
+     './InvoiceComposer': { default: placeholders.InvoiceComposer },
+     './invoiceFilters': {
+       receivedKey: () => 'all', receivedOrder: {}, receivedTabs: [],
+@@ -131,7 +132,7 @@ async function worksheetUi(raceField, exportTool) {
+       loading: false, loadFailed: null, reload: async () => {}, retry: () => {},
+     }) },
+   };
+-  const actual = load('./FinanceWorkspace.tsx', modules);
++  const actual = load(exportTool ? './FinanceWorkspace.tsx' : './GstWorksheet.tsx', modules);
+   const render = () => { cursor = 0; return nodes(actual.default({})); };
+   const control = (label) => render().find(node => node.type === 'Button'
+     && nodes(node.props.children).length === 0
+@@ -153,18 +154,21 @@ async function worksheetUi(raceField, exportTool) {
+     assert.deepEqual(revoked, ['blob:worksheet']);
+     return;
+   }
++  const submit = () => render().find(node => node.props.component === 'form')
++    .props.onSubmit({ preventDefault() {} });
+   if (raceField) {
+-    control('Calculate').props.onClick();
++    void submit();
+     const labels = { start: 'Period start', end: 'Period end', basis: 'GST basis' };
+-    render().find(n => n.type === 'TextField' && n.props.label === labels[raceField])
+-      .props.onChange({ target: { value: raceField === 'basis' ? 'accrual' : '2026-10-01' } });
++    const field = () => render().find(n => n.type === 'TextField' && n.props.label === labels[raceField]);
++    field().props.onChange({ target: { value: raceField === 'basis' ? 'accrual' : '2026-08-01' } });
+     resolvePending(worksheet);
+     for (let i = 0; i < 10; i++) await Promise.resolve();
+     assert.equal(!!control('Download worksheet (CSV)'), false, raceField);
++    field().props.onChange({ target: { value: worksheet[raceField] } });
+   }
+   const calculate = control('Calculate');
+   assert.ok(calculate, 'real Calculate button must be rendered');
+-  calculate.props.onClick();
++  await submit();
+   for (let i = 0; i < 10; i++) await Promise.resolve();
+   const download = control('Download worksheet (CSV)');
+   assert.ok(download, 'real draft worksheet download button must be rendered');
+diff --git a/frontend_web/src/pages/finance/useFinanceData.ts b/frontend_web/src/pages/finance/useFinanceData.ts
+index dc7a287f..6f2a92f0 100644
+--- a/frontend_web/src/pages/finance/useFinanceData.ts
++++ b/frontend_web/src/pages/finance/useFinanceData.ts
+@@ -3,7 +3,7 @@ import { finance, type FinanceCustomer, type FinanceExpense, type FinanceInvoice
+ import { errorMessage } from './helpers';
+ 
+ /** One owner for list requests. Mode changes, retries and refreshes invalidate older replies. */
+-export function useFinanceData(receivedMode: boolean) {
++export function useFinanceData(receivedMode: boolean, enabled = true) {
+   const generation = useRef(0);
+   const [customers, setCustomers] = useState<FinanceCustomer[]>([]);
+   const [items, setItems] = useState<FinanceItem[]>([]);
+@@ -29,12 +29,13 @@ export function useFinanceData(receivedMode: boolean) {
+   }, [receivedMode]);
+ 
+   useEffect(() => {
++    if (!enabled) return;
+     let active = true;
+     setLoading(true); setLoadFailed('');
+     reload().catch(error => { if (active) setLoadFailed(errorMessage(error)); })
+       .finally(() => { if (active) setLoading(false); });
+     return () => { active = false; generation.current += 1; };
+-  }, [reload, attempt]);
++  }, [reload, attempt, enabled]);
+ 
+   return { customers, items, invoices, receivedInvoices, expenses, loading, loadFailed, reload, retry: () => setAttempt(n => n + 1) };
+ }

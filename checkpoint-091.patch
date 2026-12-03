@@ -1,0 +1,44 @@
+diff --git a/frontend_web/e2e/frontend-public-organisation-recovery.spec.mjs b/frontend_web/e2e/frontend-public-organisation-recovery.spec.mjs
+index 3446c430..4a2e98f8 100644
+--- a/frontend_web/e2e/frontend-public-organisation-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-organisation-recovery.spec.mjs
+@@ -51,7 +51,7 @@ for (const width of [320, 390, 1440]) {
+     await expect(profileContent.getByRole('link', { name: 'Browse public shifts' })).toHaveAttribute('href', '/shifts/public-board');
+     expect(await profileContent.getByRole('button', { name: 'Reload profile' }).evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+-    expect(reads).toEqual([{ path: `/api/v1/organizations/public/${slug}/`, verb: 'GET' }]);
++    expect(reads).toEqual([{ path: `/api/platform/organizations/public/${slug}/`, verb: 'GET' }]);
+     expect(axeScript, 'Use the existing axe-core script with this explicit suite').toBeTruthy();
+     await page.addScriptTag({path: axeScript});
+     const findings = await page.evaluate(() => window.axe.run('section[aria-labelledby="organisation-title"]'));
+@@ -71,7 +71,7 @@ test('keyboard retry issues one additional same-profile GET and restores the sco
+   await expect(link).toHaveCount(1);
+   await expect(link).toHaveAttribute('href','/shifts/public-board?organization=17');
+   await expect(page.getByRole('heading',{name:'About this organisation'})).toBeVisible();
+-  expect(reads).toEqual(Array(2).fill({path:`/api/v1/organizations/public/${slug}/`,verb:'GET'}));
++  expect(reads).toEqual(Array(2).fill({path:`/api/platform/organizations/public/${slug}/`,verb:'GET'}));
+   await link.click();
+   await expect(page).toHaveURL(origin + '/shifts/public-board?organization=17');
+   await expect.poll(() => boardReads.some(read => read.organization === '17' && read.verb === 'GET')).toBeTruthy();
+diff --git a/frontend_web/landing_next/migrated/pages/PublicOrganizationPage.tsx b/frontend_web/landing_next/migrated/pages/PublicOrganizationPage.tsx
+index 2102de69..27fae938 100644
+--- a/frontend_web/landing_next/migrated/pages/PublicOrganizationPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/PublicOrganizationPage.tsx
+@@ -113,7 +113,7 @@ export default function PublicOrganizationPage() {
+ 
+   return (
+     <Container component="section" aria-labelledby="organisation-title" maxWidth="md" sx={{ py: { xs: 4, sm: 6, md: 8 } }}>
+-      <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: 3, overflow: "hidden" }}>
++      <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "var(--ct-radius-lg)", overflow: "hidden" }}>
+         {org?.cover_image_url && (
+           <Box component="img" src={org.cover_image_url} alt="" decoding="async"
+             sx={{ width: "100%", height: { xs: 120, sm: 175 }, display: "block", objectFit: "cover", bgcolor: "action.hover" }} />
+@@ -130,7 +130,7 @@ export default function PublicOrganizationPage() {
+               : loading ? "Loading the organisation profile…"
+               : missing ? "This link doesn’t point to an available organisation profile. You can still browse public pharmacy shifts."
+               : unavailable ? "You can still browse public pharmacy shifts."
+-              : "The profile couldn’t be loaded right now. Reload this profile or explore other public shifts."}
++              : "Try again, or browse public pharmacy shifts instead."}
+           </Typography>
+           {org ? (
+             <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ width: { xs: "100%", sm: "auto" }, alignItems: { xs: "stretch", sm: "center" } }}>
