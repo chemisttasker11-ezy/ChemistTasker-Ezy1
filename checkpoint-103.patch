@@ -1,0 +1,88 @@
+diff --git a/frontend_web/e2e/frontend-talent-pitch-read-recovery.spec.mjs b/frontend_web/e2e/frontend-talent-pitch-read-recovery.spec.mjs
+index 97ea4c7f..e0064adb 100644
+--- a/frontend_web/e2e/frontend-talent-pitch-read-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-talent-pitch-read-recovery.spec.mjs
+@@ -39,6 +39,15 @@ async function openDraft({ page, baseURL }, options = {}) {
+ async function toAvailability(dialog) {
+   const tab = dialog.getByRole('tab', { name: 'Time Availability' });
+   await expect(tab).toBeEnabled();
++  const bounds = await dialog.getByRole('tablist').boundingBox();
++  const tabs = await dialog.getByRole('tab').all();
++  expect(tabs).toHaveLength(3);
++  for (const step of tabs) {
++    const box = await step.boundingBox();
++    expect(box.x).toBeGreaterThanOrEqual(bounds.x - 1);
++    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
++    expect(box.height).toBeGreaterThanOrEqual(44);
++  }
+   await tab.click();
+   await expect(dialog.getByText('Your Time Slots', { exact: true })).toBeVisible();
+ }
+@@ -53,7 +62,7 @@ for (const width of [390, 1440]) {
+     await expect(retry).toBeVisible();
+     await expect(dialog.getByRole('alert')).toContainText('couldn’t load your saved pitch details');
+     await expect(dialog.getByText(/Internal fixture message|Request failed with status|Review saved pitches/)).toHaveCount(0);
+-    await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
++    await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0);
+     expect(reads).toEqual({ mine: 1, calendar: 0 });
+     await retry.focus();
+     await page.keyboard.press('Enter');
+@@ -119,7 +128,7 @@ test('a definite pitch access denial does not offer another read or a publish ac
+   });
+   await expect(dialog.getByRole('alert')).toContainText('current account can’t open');
+   await expect(dialog.getByRole('button', { name: 'Reload pitch' })).toHaveCount(0);
+-  await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
++  await expect(dialog.getByRole('button', { name: 'Next', exact: true })).toHaveCount(0);
+   await dialog.getByRole('button', { name: 'Back to Talent Board', exact: true }).click();
+   await expect(dialog).not.toBeVisible();
+   expect(reads).toEqual({ mine: 1, calendar: 0 });
+diff --git a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/PitchDialog.tsx b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/PitchDialog.tsx
+index dbbb4a28..601b4716 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/PitchDialog.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/PitchDialog.tsx
+@@ -357,7 +357,7 @@ export default function PitchDialog(props: {
+         {pitchRead === "unavailable" && (
+           <Alert severity="warning" sx={{ mt: 1, "& .MuiAlert-message": { minWidth: 0 } }}>
+             <Stack spacing={1} alignItems="flex-start">
+-              <Typography variant="body2">We couldn’t load your saved pitch details. Reload before editing or posting.</Typography>
++              <Typography variant="body2">We couldn’t load your saved pitch details. Reload to continue.</Typography>
+               <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => { titleRef.current?.focus(); onReloadPitch(); }}>Reload pitch</Button>
+             </Stack>
+           </Alert>
+@@ -382,8 +382,11 @@ export default function PitchDialog(props: {
+         <Tabs
+           value={tabIndex}
+           onChange={(_, next) => setTabIndex(next)}
+-          sx={{ mb: 2 }}
+-          centered
++          variant="fullWidth"
++          sx={{
++            mb: 2,
++            "& .MuiTab-root": { minWidth: 0, minHeight: 48, px: { xs: 0.5, sm: 1 }, whiteSpace: "normal", lineHeight: 1.2 },
++          }}
+         >
+           <Tab label="Basic Info" />
+           <Tab label="Location & Travel" />
+@@ -897,12 +900,16 @@ export default function PitchDialog(props: {
+             Delete Pitch
+           </Button>
+         )}
+-        <Button onClick={handleBackTab} disabled={pitchSaving || tabIndex === 0}>
+-          Back
+-        </Button>
+-        <Button onClick={handleNextTab} disabled={pitchSaving || saveDisabled} variant="contained">
+-          {pitchSaving ? "Saving..." : pendingSave ? "Retry pending pitch" : tabIndex === lastTabIndex ? (existingPostId ? "Update Availability" : "Post Availability") : "Next"}
+-        </Button>
++        {pitchRead === "idle" && (
++          <>
++            <Button onClick={handleBackTab} disabled={pitchSaving || tabIndex === 0}>
++              Back
++            </Button>
++            <Button onClick={handleNextTab} disabled={pitchSaving || saveDisabled} variant="contained">
++              {pitchSaving ? "Saving..." : pendingSave ? "Retry pending pitch" : tabIndex === lastTabIndex ? (existingPostId ? "Update Availability" : "Post Availability") : "Next"}
++            </Button>
++          </>
++        )}
+         <Button onClick={onClose} disabled={pitchSaving} sx={pitchRead === "denied" ? { minHeight: 44 } : undefined}>
+           {pitchRead === "denied" ? "Back to Talent Board" : "Cancel"}
+         </Button>

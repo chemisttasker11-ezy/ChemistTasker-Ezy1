@@ -1,0 +1,3 @@
+# Wave 15 Availability local recovery — source only
+
+Restore 103 then apply 104. Product parent 80c5a71737a1226ac17744122e78c55a665d6cc7, product 79325326293971d5847f8d4e12045aa8df561397, tree e45dfd5a77f00228b930f84ea9eca273ab5378ef. Isolated Expo c0f95b2aa0df201e421991c0b8452251bcbc12b5. Actual 320/390 RNW probe measured the only read retry 892px above the disabled Add, and keyboard focus was lost after success. Source adds local guarded scoped read at blocked Add and saved-slot error, canonical disabled appearance and deliberate recovery focus. Original typed draft, saved slots, Dates Off, location, offline/write queue and authorization unchanged. Exact final browser/mounted proof remains separate; no installed evidence.

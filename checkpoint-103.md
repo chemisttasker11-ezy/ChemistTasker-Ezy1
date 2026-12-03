@@ -1,0 +1,3 @@
+# Wave 15 peer-led dialog hierarchy — source-only
+
+Restore through 102 then apply 103. Product 80c5a71737a1226ac17744122e78c55a665d6cc7 tree bb2e7d54a6201ed7d95966b5bf0d64785ef2e9cc, isolated 22342ead2dbb852085e0187466f8c2faab05a5f3. Real 390px pitch composer inherited clipped step labels; dialog-specific columns now preserve complete text and 48px action depth. While the form is unavailable due to unsuccessful initial read, only useful recovery/exit remains. Dates, visibility, defaults, server authority and replay invariants unchanged. Scope pending final matched rerender and independent review.
