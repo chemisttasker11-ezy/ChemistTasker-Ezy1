@@ -1,0 +1,3 @@
+# Wave 8 source and evidence recovery
+
+Product a7f5f695d2ec643cb6cff99a7eaac193020ee8ae, tree 53b29963600a07073a1272476f38d3e7cc743a68, incremental after 057. Reconstruct from immutable 3a20cda85026d9940505b4589e3ba1231c405126 using 012,019,049,051,052,053,054,055,056,057,058 in order. Last increment clarifies the safe account check label and saves equivalent viewport fixtures. Tracked source is clean. See the [Wave 8 report](PHASE4_WAVE_08_HUB_AND_ACCOUNT.md) and [scoped screen-state evidence](PHASE4_WAVE_08_SCREEN_STATE_EVIDENCE.csv). No PR updates, merging, deployment, live-provider use or hosted acceptance.
