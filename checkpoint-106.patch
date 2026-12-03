@@ -1,0 +1,69 @@
+diff --git a/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx b/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
+index 01c755a9..775fd2d9 100644
+--- a/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
++++ b/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
+@@ -497,7 +497,7 @@ export function SetAvailabilityInner() {
+   type AvailabilityRetry = { accountKey: string; origin: RetryOrigin; keyboardFocus: Element | null };
+   const availabilityRetryRef = useRef<AvailabilityRetry | null>(null);
+   const restoreAvailabilityFocusRef = useRef<AvailabilityRetry | null>(null);
+-  const saveSlotRef = useRef<React.ComponentRef<typeof Button>>(null);
++  const saveSlotRef = useRef<View>(null!);
+   const savedSlotsHeadingRef = useRef<View>(null);
+ 
+   const retrySavedAvailability = (origin: RetryOrigin) => {
+@@ -1112,7 +1112,7 @@ export function SetAvailabilityInner() {
+             ? renderSavedSlotsRecovery('composer')
+             : <Text accessibilityLiveRegion="polite" style={styles.hint}>Checking your saved time slots before you can add a slot…</Text>
+             : null}
+-          <Button ref={saveSlotRef} mode="contained" onPress={handleAddEntry} disabled={isBusy || saveBlockedBySavedSlots} loading={loading} style={saveBlockedBySavedSlots ? styles.readBlockedButton : styles.primaryButton} labelStyle={styles.primaryButtonLabel}>
++          <Button touchableRef={saveSlotRef} mode="contained" onPress={handleAddEntry} disabled={isBusy || saveBlockedBySavedSlots} loading={loading} style={saveBlockedBySavedSlots ? styles.readBlockedButton : styles.primaryButton} labelStyle={styles.primaryButtonLabel}>
+             {editingEntry ? 'Save slot changes' : isOffline ? 'Save time slot for sync' : 'Add Time Slot'}
+           </Button>
+           {editingEntry ? <Button disabled={loading} onPress={() => unsaved.confirmDiscard(() => {
+diff --git a/frontend_mobile/scripts/availability-unsaved-guard.test.cjs b/frontend_mobile/scripts/availability-unsaved-guard.test.cjs
+index 6715f328..ae3ee41e 100644
+--- a/frontend_mobile/scripts/availability-unsaved-guard.test.cjs
++++ b/frontend_mobile/scripts/availability-unsaved-guard.test.cjs
+@@ -409,6 +409,42 @@ test('successful availability retry preserves notification edited after failure'
+   assert.equal(harness.getGuard().isDirty, true);
+ });
+ 
++test('composer and saved slots retry share one read and do not replace the draft', async () => {
++  const harness = createTestHarness();
++  let reads = 0;
++  harness.setFetchAvailability(async () => { reads += 1; throw new Error('initial failure'); });
++  harness.render();
++  await harness.runEffects();
++  let tree = harness.render();
++  const byId = (id) => harness.find(tree, (n) => n.props?.testID === id);
++  const add = () => harness.find(tree, (n) => n.props?.children === 'Add Time Slot');
++  const composerRetry = 'availability-retry-before-save';
++  const listRetry = 'availability-retry-saved-slots';
++  assert.equal(add().props.disabled, true);
++  harness.find(tree, (n) => n.props?.label === 'Notes').props.onChangeText('Keep this draft');
++  tree = harness.render();
++  let resolve;
++  harness.setFetchAvailability(() => { reads += 1; return new Promise((done) => { resolve = done; }); });
++  byId(composerRetry).props.onPress();
++  byId(listRetry).props.onPress();
++  tree = harness.render();
++  await harness.runEffects();
++  tree = harness.render();
++  assert.equal(byId(listRetry).props.accessibilityState.busy, true);
++  byId(listRetry).props.onPress();
++  tree = harness.render();
++  await harness.runEffects();
++  assert.equal(reads, 2);
++  resolve([{ id: 7, date: '2027-02-11', startTime: '09:00', endTime: '17:00' }]);
++  await harness.runEffects();
++  tree = harness.render();
++  assert.equal(add().props.disabled, false);
++  assert.equal(byId(composerRetry), null);
++  assert.equal(byId(listRetry), null);
++  assert.equal(harness.getGuard().value.slotDraft.currentEntry.notes, 'Keep this draft');
++  assert.equal(harness.createCalls.length, 0);
++});
++
+ test('availability location save retains dirty indication for later address selection', async () => {
+   const harness = createTestHarness();
+   harness.render();

@@ -1,0 +1,3 @@
+# Wave 14 container-aware Support review queue — source only
+
+Restore through 104 then apply 105. Parent 79325326293971d5847f8d4e12045aa8df561397, product a4a5bd7a8fa48145b95f987dfa7ac62f742db0f5 tree 3609de9123cc03e57a66112a34cfc109e1e36d85. Isolated 219328b25309512c65b597afe97694e08edb2439. Actual expanded Django sidebar at 768 leaves about 429px for the formerly desktop grid: breaks date/timezone, decimal amount and some labels. Queue reflows from its own actual width, reusing the same CSS and DOM with older-browser viewport fallback. No HTML roles/data, handler, permission or any payment change. Exact matching sidebar states and wide controls still being verified. 

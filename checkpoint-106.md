@@ -1,0 +1,3 @@
+# Wave 15 local recovery guard and keyboard test — source-only
+
+Restore 105 then apply 106. Product parent a4a5bd7a8fa48145b95f987dfa7ac62f742db0f5, product 3fdf096c8b74c99664b7f2964b927366face7f48, tree d2ec9333fce14d443f694d46f27a6f1cb0a0b6c5. Includes isolated Expo aa8ca3b1 and f55340d850908b88d435d1fe7a48afbd0055d22c. A faithful touchable ref restores keyboard focus after explicit retry only if the user's focus has not moved. Mounted and RNW scenarios exercise coalescing, one GET and no mutation, date/notes retained and true empty distinct. Full final peer visual and installed evidence not inferred. 
