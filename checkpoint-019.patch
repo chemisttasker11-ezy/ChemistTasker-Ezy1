@@ -1,0 +1,2390 @@
+diff --git a/backend/billing/payment_reconciliation_admin.py b/backend/billing/payment_reconciliation_admin.py
+index fd4af9d3..c35392c4 100644
+--- a/backend/billing/payment_reconciliation_admin.py
++++ b/backend/billing/payment_reconciliation_admin.py
+@@ -1,4 +1,6 @@
+ """Platform support's OTP-admin view of flagged payments."""
++from urllib.parse import urlencode
++
+ from django import forms
+ from django.core.exceptions import ValidationError
+ from django.core.paginator import Paginator
+@@ -42,6 +44,16 @@ class ReviewDecisionForm(forms.Form):
+         self.fields["decision"].choices = (("", "Choose a decision"), *allowed_decisions)
+ 
+ 
++def queue_context(include_history, page):
++    """Only retain the queue's two display controls, never an arbitrary return URL."""
++    params = {}
++    if include_history:
++        params["history"] = "1"
++    if page > 1:
++        params["page"] = page
++    return f"?{urlencode(params)}" if params else ""
++
++
+ def reconciliation_urls(admin_site):
+     def url(name, *args):
+         return reverse(f"{admin_site.name}:{name}", args=args)
+@@ -55,11 +67,12 @@ def reconciliation_urls(admin_site):
+         payments = list(page.object_list)
+         details = decision_details_many(payments)
+         now = timezone.now()
++        suffix = queue_context(include_history, page.number)
+         return TemplateResponse(request, "admin/billing/reconciliation_queue.html", {
+             **admin_site.each_context(request), "title": "Flagged payments", "page": page,
+             "include_history": include_history, "queue_url": url("payment_review_queue"),
+             "rows": [(payment, details[payment.pk], review_label(details[payment.pk], now),
+-                      url("payment_review_detail", payment.pk)) for payment in payments],
++                      url("payment_review_detail", payment.pk) + suffix) for payment in payments],
+         })
+ 
+     @require_http_methods(["GET", "HEAD", "POST"])
+@@ -70,6 +83,11 @@ def reconciliation_urls(admin_site):
+         if payment is None:
+             raise Http404("Flagged payment not found.")
+         current = decision_details(payment)
++        requested_page = request.GET.get("page", "")
++        page = (int(requested_page) if requested_page.isascii() and
++                requested_page.isdecimal() and len(requested_page) <= 6 else 1)
++        suffix = queue_context(request.GET.get("history") == "1", page)
++        detail_url = url("payment_review_detail", payment_id) + suffix
+         form = None
+         conflict = None
+         status = 200
+@@ -83,7 +101,7 @@ def reconciliation_urls(admin_site):
+                     form = None
+                     status = 409
+                 else:
+-                    return redirect(url("payment_review_detail", payment_id))
++                    return redirect(detail_url)
+             else:
+                 status = 400
+         elif actor.has_perm("billing.change_shiftpayment") and current.can_record:
+@@ -93,8 +111,8 @@ def reconciliation_urls(admin_site):
+             "payment": payment, "review": current, "form": form,
+             "review_status": review_label(current, timezone.now()),
+             "refund_status": REVIEW_STATES.get(current.refund_state), "conflict": conflict,
+-            "detail_url": url("payment_review_detail", payment_id),
+-            "queue_url": url("payment_review_queue"),
++            "detail_url": detail_url,
++            "queue_url": url("payment_review_queue") + suffix,
+             "payment_url": url("billing_shiftpayment_change", payment.pk),
+             "history": [(event, dict(DECISION_CHOICES).get(event.decision, "Decision recorded"))
+                         for event in current.history],
+diff --git a/backend/billing/test_payment_reconciliation_admin.py b/backend/billing/test_payment_reconciliation_admin.py
+index f2f8044f..8ded34fc 100644
+--- a/backend/billing/test_payment_reconciliation_admin.py
++++ b/backend/billing/test_payment_reconciliation_admin.py
+@@ -84,6 +84,37 @@ class PaymentReconciliationAdminTests(TestCase):
+         self.assertContains(client.get(self.queue, {"history": "1"}), f"Payment #{self.flagged.pk}")
+         self.assertContains(client.get(self.detail), "Recorded decisions")
+ 
++    def test_review_round_trip_preserves_history_page_without_repeating_a_decision(self):
++        ShiftPayment.objects.bulk_create([
++            ShiftPayment(owner=self.payer, payment_type="fulfillment", payment_method="card",
++                         amount_aud=Decimal("50.00"), status="paid", reconciliation_required=True,
++                         reconciliation_reason=self.flagged.reconciliation_reason)
++            for _ in range(41)
++        ])
++        client = self.as_user(self.support, csrf=True)
++        current = client.get(self.queue, {"history": "1", "page": "2"})
++        self.assertContains(current, "Page 2 of 2")
++        payment = current.context["rows"][0][0]
++        detail = reverse("otpadmin:payment_review_detail", args=[payment.pk])
++        detail_from_queue, return_queue = detail + "?history=1&page=2", self.queue + "?history=1&page=2"
++        self.assertEqual(current.context["rows"][0][3], detail_from_queue)
++
++        page = client.get(detail_from_queue)
++        self.assertEqual(page.context["queue_url"], return_queue)
++        self.assertContains(page, "It does not issue a refund")
++        version = page.context["form"].initial["version"]
++        payload = {"decision": "REFUND", "version": version,
++                   "csrfmiddlewaretoken": client.cookies["csrftoken"].value}
++        result = client.post(detail_from_queue, payload)
++        self.assertRedirects(result, detail_from_queue)
++        conflict = client.post(detail_from_queue, payload)
++        self.assertContains(conflict, "Reload current payment details", status_code=409)
++        self.assertEqual(conflict.context["detail_url"], detail_from_queue)
++        self.assertEqual(conflict.context["queue_url"], return_queue)
++        self.assertIsNone(conflict.context["form"])
++        self.assertContains(client.get(return_queue), "Page 2 of 2")
++        self.assertEqual(DomainAction.objects.filter(category="payment", target_reference=str(payment.pk)).count(), 1)
++
+     def test_view_only_staff_cannot_post_a_decision(self):
+         view_permission = Permission.objects.get(content_type__app_label="billing", codename="view_shiftpayment")
+         self.support.user_permissions.set([view_permission])
+diff --git a/backend/shifts/test_cancellation_admin_routes.py b/backend/shifts/test_cancellation_admin_routes.py
+index cecec2dd..83ef3833 100644
+--- a/backend/shifts/test_cancellation_admin_routes.py
++++ b/backend/shifts/test_cancellation_admin_routes.py
+@@ -54,6 +54,24 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
+         self.assertNotIn('invoice_id', row.after)
+         self.assertNotIn('replacement_worker_id', row.after)
+ 
++    def test_unavailable_no_show_decision_links_to_current_case_without_submitting_again(self):
++        assignment = self.book(self.now - timedelta(minutes=15))
++        self.case = self.cancel(actor=self.owner, assignment=assignment, kind='no_show')
++        self.url = reverse('otpadmin:shifts_bookingcancellation_resolve', args=[self.case.pk])
++        case_url = reverse('otpadmin:shifts_bookingcancellation_change', args=[self.case.pk])
++        client = self.client_for()
++        before = self.case.actions.count()
++        response = client.post(self.url, self.data(client))
++        self.assertContains(response, 'The worker must receive the full 48-hour no-show response window.')
++        self.assertContains(response, f'<a href="{case_url}">Review the latest case and decisions</a>', html=True)
++        self.assertContains(response, 'Opening the case history does not submit this form.')
++        self.assertContains(response, 'Reviewed both parties without private evidence disclosure.')
++        self.assertEqual(client.get(case_url).status_code, 200)
++        self.case.refresh_from_db()
++        self.assertEqual(self.case.state, 'response_due')
++        self.assertEqual(self.case.actions.count(), before)
++        self.assertFalse(DomainAction.objects.filter(operation='resolution_uphold').exists())
++
+     def test_first_review_uses_protected_post_without_deciding_or_sending(self):
+         client = self.client_for()
+         self.assertContains(client.get(self.url), 'Record first support review without deciding the case')
+diff --git a/backend/templates/admin/shifts/bookingcancellation/resolve.html b/backend/templates/admin/shifts/bookingcancellation/resolve.html
+index 2b3035ce..c41517fd 100644
+--- a/backend/templates/admin/shifts/bookingcancellation/resolve.html
++++ b/backend/templates/admin/shifts/bookingcancellation/resolve.html
+@@ -7,6 +7,10 @@
+ <p><a href="{{ case_url }}">Return to case history</a></p>
+ <form method="post">{% csrf_token %}
+   {{ form.as_p }}
++  {% if form.non_field_errors %}
++  <p class="help">Check the current case before trying again. Opening the case history does not submit this form.</p>
++  <p><a href="{{ case_url }}">Review the latest case and decisions</a></p>
++  {% endif %}
+   <div class="submit-row"><input type="submit" value="{% if pending_request %}Record support response{% elif pending_review %}Record support action{% else %}Record reviewed decision{% endif %}" class="default"></div>
+ </form>
+ {% endblock %}
+diff --git a/frontend_mobile/features/parity/marketplace.tsx b/frontend_mobile/features/parity/marketplace.tsx
+index b3a9253b..8fa66ff6 100644
+--- a/frontend_mobile/features/parity/marketplace.tsx
++++ b/frontend_mobile/features/parity/marketplace.tsx
+@@ -14,6 +14,7 @@ import{asArray,dateLabel,errorMessage,idempotencyKey,money,replaceUnderscore,toN
+ import{clearMarketplaceDraft,emptyMarketplaceDraft,loadMarketplaceDraft,loadSettledMarketplaceDraft,patchMarketplaceDraft,loadMarketplaceIntent,pendingMarketplaceIntent,saveMarketplaceIntent,releaseMarketplaceIntent,recoverMarketplaceIntent,UNREADABLE_INTENT,type MarketplaceMobileDraft,type MarketplacePendingIntent}from'./marketplaceDraft';
+ import{browseModes,browseQuery,categorySlug,normalizeBrowseMode,enquiryValidation,appendBrowsePage,nextBrowsePage,type BrowseMode}from'./marketplaceBrowseModel';
+ import { MarketplaceAccessResolution } from './MarketplaceAccessResolution';
++import { ContentState } from '@/components/ui/ContentState';
+ 
+ type MarketplaceScreen='browse'|'filters'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
+ const api=chemistTaskerApi.marketplace;
+@@ -31,21 +32,34 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+  const[listings,setListings]=useState<MarketplacePublicListing[]>([]),[listing,setListing]=useState<MarketplacePublicListing|null>(null),[categories,setCategories]=useState<MarketplaceCategory[]>([]),[options,setOptions]=useState<MarketplaceListingOptions|null>(null),[mine,setMine]=useState<MarketplaceDashboardListing[]>([]),[exchanges,setExchanges]=useState<MarketplaceExchange[]>([]),[exchange,setExchange]=useState<MarketplaceExchange|null>(null);
+  const[draft,setDraft]=useState<MarketplaceMobileDraft>(emptyMarketplaceDraft()),[query,setQuery]=useState(String(params.search||'')),[categoryFilter,setCategoryFilter]=useState(String(params.category||'')),[modeFilter,setModeFilter]=useState<BrowseMode>(normalizeBrowseMode(params.mode)),[listingCount,setListingCount]=useState<number|null>(null),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState('');
+  const[nextPage,setNextPage]=useState<number|null>(null),[loadingMore,setLoadingMore]=useState(false),[moreError,setMoreError]=useState('');
++ const [browseResultKey,setBrowseResultKey]=useState<string|null>(null);
++ const browseKey=JSON.stringify([query.trim(),categoryFilter,modeFilter]);
++ const browseStatus=browseResultKey!==browseKey?'loading':error?'error':'ready';
++ const hasBrowseFilters=Boolean(query.trim()||categoryFilter||modeFilter);
++ const browseDescription=[
++   query.trim()?'Search: '+query.trim():'',
++   categoryFilter?'Category: '+(categories.find(category=>categorySlug(category)===categoryFilter)?.name||'selected category'):'',
++   modeFilter?browseModes.find(mode=>mode.value===modeFilter)?.label:'',
++ ].filter(Boolean).join(' · ');
++ const clearBrowseFilters=()=>{
++   setQuery('');setCategoryFilter('');setModeFilter('');
++   if(params.search!==undefined||params.category!==undefined||params.mode!==undefined)router.replace('/marketplace' as any);
++ };
+  const requestRef=useRef(0),moreRequestRef=useRef(0),moreBusyRef=useRef(false);
+  useEffect(()=>{setQuery(String(params.search||''));setCategoryFilter(String(params.category||''));setModeFilter(normalizeBrowseMode(params.mode));},[params.search,params.category,params.mode]);
+  const load=useCallback(async()=>{const request=++requestRef.current;
+-   if(screen==='browse'||screen==='filters'){moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
++   if(screen==='browse'||screen==='filters'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
+    if(screen!=='browse'&&screen!=='filters')setLoading(true);setError('');try{
+-   if(screen==='browse'||screen==='filters'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));}}
++   if(screen==='browse'||screen==='filters'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
+    if(screen==='item'||screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
+    if(['seller','category','details','photos','audience','review'].includes(screen)){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(request===requestRef.current){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
+    if(screen==='mine'||screen==='mine-detail'){const result=await api.getDashboard();if(request===requestRef.current)setMine(asArray(result));}
+    if(screen==='exchanges'||screen==='exchange-detail'){const result=await api.listExchanges();if(request===requestRef.current)setExchanges(asArray(result));if(screen==='exchange-detail'&&id){const detail=await api.getExchange(id);if(request===requestRef.current)setExchange(detail);}}
+- }catch(e){if(request===requestRef.current){setError(errorMessage(e,'Unable to load Marketplace.'));if(screen==='browse'||screen==='filters'){setListings([]);setListingCount(null);}}}finally{if(request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,draftScope]);
++ }catch(e){if(request===requestRef.current){if(screen==='browse'||screen==='filters'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}else setError(errorMessage(e,'Unable to load Marketplace.'));}}finally{if(request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope]);
+  useEffect(()=>{void load();return()=>{requestRef.current+=1;moreRequestRef.current+=1;};},[load]);
+ 
+  const loadMore=async()=>{
+-   if(screen!=='browse'||nextPage===null||moreBusyRef.current)return;
++   if(screen!=='browse'||browseStatus!=='ready'||nextPage===null||moreBusyRef.current)return;
+    const parentRequest=requestRef.current;
+    const pageNumber=nextPage;
+    const moreRequest=++moreRequestRef.current;
+@@ -76,9 +90,15 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+  if(screen==='filters')return <ParityPage title="Marketplace filters" subtitle="Narrow approved ordinary goods by category and exchange type." loading={loading} error={error} onRetry={load}><Searchbar value={query} onChangeText={setQuery} placeholder="Search Marketplace"/><Section title="Categories"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Chip selected={!categoryFilter} onPress={()=>setCategoryFilter('')}>All</Chip>{categories.map(category=><Chip key={category.id} selected={categoryFilter===categorySlug(category)} onPress={()=>setCategoryFilter(categorySlug(category))}>{category.name}</Chip>)}</View></Section><Section title="Exchange type"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{browseModes.map(mode=><Chip key={mode.value||'all'} selected={modeFilter===mode.value} onPress={()=>setModeFilter(mode.value)}>{mode.label}</Chip>)}</View></Section><ActionButtons><Button mode="outlined" onPress={()=>{setQuery('');setCategoryFilter('');setModeFilter('');}}>Clear filters</Button><Button mode="contained" onPress={()=>router.replace({pathname:'/marketplace',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Show results</Button></ActionButtons></ParityPage>;
+  if(screen==='mine')return <ParityPage title="My Marketplace listings" subtitle="Manage publication and audience escalation." loading={loading} error={error} onRetry={load} right={<IconButton icon="plus" onPress={()=>router.push('/marketplace/new/seller' as any)}/>}><Section title="Listings">{mine.length?mine.map(row=><DataRow key={row.id} title={row.title} subtitle={(row.category?.name||'Marketplace')+' · '+(row.current_circle||'Private')+' · updated '+dateLabel(row.updated_at)} status={replaceUnderscore(row.publication_status)+' / '+replaceUnderscore(row.availability_status)} onPress={()=>router.push(('/marketplace/mine/'+row.id) as any)}/>):<EmptyState title="No listings yet" body="Create your first Marketplace listing." actionLabel="Add item" onAction={()=>router.push('/marketplace/new/seller' as any)}/>}</Section></ParityPage>;
+  if(screen==='exchanges')return <ParityPage title="My exchanges" subtitle="Enquiries, agreed terms and transfer state." loading={loading} error={error} onRetry={load}><Section title="Exchanges">{exchanges.length?exchanges.map(row=><DataRow key={row.id} title={row.listing_title||'Marketplace exchange'} subtitle={replaceUnderscore(row.state)+' · updated '+dateLabel(row.updated_at)} status={replaceUnderscore(row.state)} onPress={()=>router.push(('/marketplace/exchanges/'+row.id) as any)}/>):<EmptyState title="No exchanges" body="Marketplace enquiries and agreed exchanges will appear here."/>}</Section></ParityPage>;
+- return <ParityPage title="Marketplace" subtitle="Tools, books, fixtures, workwear and approved non-medicine goods." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing} right={<IconButton icon="plus" onPress={()=>router.push('/marketplace/new/seller' as any)}/>}><Searchbar value={query} onChangeText={setQuery} onSubmitEditing={()=>void load()} placeholder="Search listings"/><ActionButtons><Button mode="outlined" icon="filter-variant" onPress={()=>router.push({pathname:'/marketplace/filters',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Filters</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/mine' as any)}>My listings</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/exchanges' as any)}>Exchanges</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/transfers' as any)}>Internal transfers</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/catalogue' as any)}>Catalogue suggestions</Button></ActionButtons><Section title={listingCount===null?'Approved listings':`${listingCount} approved ${listingCount===1?'listing':'listings'}`} description={[categoryFilter?'Category selected':'',modeFilter||''].filter(Boolean).join(' · ')||undefined}>{listings.length?listings.map(row=><ListingCard key={row.id} row={row} onPress={()=>router.push(('/marketplace/items/'+row.id) as any)}/>):<EmptyState title="No listings found" body="Try a different search or category."/>}
+- {moreError?<InfoNote title="More listings unavailable" tone="warning">{moreError}</InfoNote>:null}
+- {(nextPage!==null||loadingMore)?<Button mode="outlined" icon="chevron-down" loading={loadingMore} disabled={loadingMore||nextPage===null} onPress={()=>void loadMore()}>Load more listings</Button>:null}</Section></ParityPage>;
++ return <ParityPage title="Marketplace" subtitle="Tools, books, fixtures, workwear and approved non-medicine goods." error={browseStatus==='error'?error:''} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing} right={<IconButton icon="plus" onPress={()=>router.push('/marketplace/new/seller' as any)}/>}><Searchbar value={query} onChangeText={setQuery} onSubmitEditing={()=>void load()} placeholder="Search listings"/><ActionButtons><Button mode="outlined" icon="filter-variant" onPress={()=>router.push({pathname:'/marketplace/filters',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Filters</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/mine' as any)}>My listings</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/exchanges' as any)}>Exchanges</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/transfers' as any)}>Internal transfers</Button><Button mode="outlined" onPress={()=>router.push('/marketplace/catalogue' as any)}>Catalogue suggestions</Button></ActionButtons><Section title={browseStatus!=='ready'||listingCount===null?'Approved listings':`${listingCount} approved ${listingCount===1?'listing':'listings'}`} description={browseDescription||undefined}>
++ {browseStatus==='loading'?<ContentState kind="loading" title="Checking approved listings" compact/>:null}
++ {browseStatus==='ready'?<>
++   {listings.length?listings.map(row=><ListingCard key={row.id} row={row} onPress={()=>router.push(('/marketplace/items/'+row.id) as any)}/>)
++     :hasBrowseFilters?<EmptyState title="No listings match your filters" body="Clear your search and filters to see all approved goods." actionLabel="Clear filters" onAction={clearBrowseFilters}/>
++     :<EmptyState title="No listings yet" body="New approved goods will appear here once published."/>}
++   {moreError?<InfoNote title="More listings unavailable" tone="warning">{moreError}</InfoNote>:null}
++   {(nextPage!==null||loadingMore)?<Button mode="outlined" icon="chevron-down" loading={loadingMore} disabled={loadingMore||nextPage===null} onPress={()=>void loadMore()}>{moreError?'Retry loading more listings':'Load more listings'}</Button>:null}
++ </>:null}</Section></ParityPage>;
+ }
+ 
+ function ListingCard({row,onPress}:{row:MarketplacePublicListing;onPress:()=>void}){const image=row.images?.[0]?.derivative_url;return <Card mode="outlined" onPress={onPress} style={{overflow:'hidden'}}>{image?<Image source={{uri:image}} style={{width:'100%',height:170,backgroundColor:'#EEF2FF'}} resizeMode="cover"/>:null}<Card.Content style={{gap:6,paddingTop:12}}><Text variant="titleMedium">{row.title}</Text><Text variant="bodySmall" style={{color:palette.muted}}>{row.summary||row.description}</Text><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Chip compact>{row.category?.name||replaceUnderscore(row.mode)}</Chip><Text variant="titleSmall">{row.mode==='FREE'?'Free':row.mode==='SWAP'?'Swap':money(row.item_amount)}</Text></View></Card.Content></Card>;}
+diff --git a/frontend_mobile/features/parity/marketplaceBrowseModel.test.mjs b/frontend_mobile/features/parity/marketplaceBrowseModel.test.mjs
+index 5ad5c2bc..c7eb4f26 100644
+--- a/frontend_mobile/features/parity/marketplaceBrowseModel.test.mjs
++++ b/frontend_mobile/features/parity/marketplaceBrowseModel.test.mjs
+@@ -41,3 +41,4 @@ test('marketplace browse append preserves previous results, replaces overlapping
+ 
+ // Execute mounted Marketplace regressions through the repository's existing mobile CI test entry.
+ import '../../scripts/m4-marketplace-review.test.cjs';
++import '../../scripts/marketplace-browse-recovery.test.cjs';
+diff --git a/frontend_mobile/roles/organization/invite.tsx b/frontend_mobile/roles/organization/invite.tsx
+index 27f2c761..1c4bd4e9 100644
+--- a/frontend_mobile/roles/organization/invite.tsx
++++ b/frontend_mobile/roles/organization/invite.tsx
+@@ -15,6 +15,7 @@ import {
+   TextInput,
+ } from 'react-native-paper';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
++import { ContentState } from '@/components/ui';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import {
+   deleteOrganizationMembership,
+@@ -101,6 +102,8 @@ const memberName = (member: OrganizationMember) => {
+ export default function OrganizationInviteScreen() {
+   const { user } = useAuth();
+   const [loading, setLoading] = useState(true);
++  const [metadataAttempt, setMetadataAttempt] = useState(0);
++  const [metadataReadyFor, setMetadataReadyFor] = useState<string | null>(null);
+   const [membersLoading, setMembersLoading] = useState(false);
+   const [submitting, setSubmitting] = useState(false);
+   const [savingMember, setSavingMember] = useState(false);
+@@ -143,6 +146,8 @@ export default function OrganizationInviteScreen() {
+     [orgMembership]
+   );
+   const canInvite = orgCapabilities(user).invite;
++  const metadataScope = JSON.stringify([orgId, user?.id, orgMembership?.role, orgMembership?.region]);
++  const metadataReady = !loading && metadataReadyFor === metadataScope;
+ 
+   const eligibleRoles = useMemo(
+     () =>
+@@ -200,18 +205,19 @@ export default function OrganizationInviteScreen() {
+     }
+   }, [orgId]);
+ 
+-  const loadMetadata = useCallback(async () => {
++  const loadMetadata = useCallback(async (isCurrent: () => boolean) => {
+     if (!orgId) {
+       setLoading(false);
+       return;
+     }
+     setLoading(true);
+-    setError('');
++    setMetadataReadyFor(null);
+     try {
+       const [roleResponse, pharmaciesResponse] = await Promise.all([
+         getOrganizationRoleDefinitions(),
+         fetchAccessibleOrganizationPharmacies(orgId),
+       ]);
++      if (!isCurrent()) return;
+       const adminLevels: AdminLevelDefinition[] = (roleResponse as any)?.admin_levels ?? [];
+       const roles: RoleDefinition[] = (roleResponse as any)?.roles ?? [];
+       const levelMap = adminLevels.reduce<Record<string, AdminLevelDefinition>>((acc, level) => {
+@@ -226,17 +232,19 @@ export default function OrganizationInviteScreen() {
+       setRoleDefinitions(roles);
+       setAdminLevelMap(levelMap);
+       setPharmacies(pharmacyList);
+-      if (!selectedRole && roles.length) {
+-        setSelectedRole(isScopedAdmin ? orgMembership?.role ?? roles[0].key : roles[0].key);
++      if (roles.length) {
++        setSelectedRole((value) => value || (isScopedAdmin ? orgMembership?.role ?? roles[0].key : roles[0].key));
+       }
+       if (isRegionAdmin) setRegion(orgMembership?.region ?? '');
++      setMetadataReadyFor(metadataScope);
+       await loadMembers();
+-    } catch (err: any) {
+-      setError(err?.response?.data?.detail || 'Unable to load organization invite data.');
++    } catch {
++      // Invitation options have their own read-only recovery below.
++      if (isCurrent()) setMetadataReadyFor(null);
+     } finally {
+-      setLoading(false);
++      if (isCurrent()) setLoading(false);
+     }
+-  }, [loadMembers, orgId, selectedRole, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region]);
++  }, [loadMembers, orgId, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region, metadataScope]);
+ 
+   useEffect(() => {
+     if (eligibleRoles.length && !eligibleRoles.some((role) => role.key === selectedRole)) {
+@@ -245,8 +253,10 @@ export default function OrganizationInviteScreen() {
+   }, [eligibleRoles, selectedRole]);
+ 
+   useEffect(() => {
+-    void loadMetadata();
+-  }, [loadMetadata]);
++    let active = true;
++    void loadMetadata(() => active);
++    return () => { active = false; };
++  }, [loadMetadata, metadataAttempt]);
+ 
+   useEffect(() => {
+     if (!selectedRoleDefinition) return;
+@@ -296,7 +306,7 @@ export default function OrganizationInviteScreen() {
+   };
+ 
+   const handleInvite = async () => {
+-    if (!canInvite) return;
++    if (!canInvite || !metadataReady) return;
+     const validation = validateInvite();
+     if (validation) {
+       setError(validation);
+@@ -510,6 +520,17 @@ export default function OrganizationInviteScreen() {
+                 <Card.Content style={styles.formContent}>
+                   {loading ? (
+                     <ActivityIndicator />
++                  ) : !metadataReady ? (
++                    <ContentState
++                      kind="error"
++                      title="Couldn't load invitation options"
++                      description="No invitation was sent by this check. Retry to load the current roles and pharmacies."
++                      actionLabel="Retry invitation options"
++                      onAction={() => {
++                        setLoading(true);
++                        setMetadataAttempt((value) => value + 1);
++                      }}
++                    />
+                   ) : (
+                     <>
+                       <TextInput
+diff --git a/frontend_mobile/roles/shared/AccountLifecyclePanel.tsx b/frontend_mobile/roles/shared/AccountLifecyclePanel.tsx
+index 208a8de2..b431b0bf 100644
+--- a/frontend_mobile/roles/shared/AccountLifecyclePanel.tsx
++++ b/frontend_mobile/roles/shared/AccountLifecyclePanel.tsx
+@@ -23,21 +23,29 @@ export default function AccountLifecyclePanel() {
+   const [loadedFor, setLoadedFor] = useState<number | string | null>(null);
+   const generation = useRef(0);
+   const busyRef = useRef(false);
++  const needsReview = useRef(true);
+   const scope = useRef(user?.id);
+   if (scope.current !== user?.id) { scope.current = user?.id; generation.current++; }
+   const load = async () => {
++    if (busyRef.current || user?.id == null || scope.current !== user?.id) return;
++    needsReview.current = true;
+     const current = ++generation.current;
+     setLoading(true); setError('');
+     try {
+       const result = await getAccountLifecycle();
+-      if (current === generation.current) setStatus(result);
++      if (current === generation.current) { setStatus(result); needsReview.current = false; }
+     } catch (err: any) {
+-      if (current === generation.current) setError(err?.message || 'Could not check your account. Please retry.');
++      if (current === generation.current) {
++        const payload = err?.payload ?? err?.response?.data;
++        const statusCode = err?.status ?? err?.response?.status;
++        setError(payload?.detail || (statusCode ? null : err?.message) || 'Could not check your account.');
++      }
+     } finally {
+       if (current === generation.current) { setLoading(false); setLoadedFor(user?.id ?? null); }
+     }
+   };
+   useEffect(() => {
++    needsReview.current = true;
+     setStatus(null); setReason(''); setConfirmation(''); setDeleting(false); setSuccess(''); setBusy(false); busyRef.current = false;
+     if (user?.id != null) void load();
+     return () => { generation.current++; };
+@@ -54,8 +62,10 @@ export default function AccountLifecyclePanel() {
+     // and navigation belong to that new session, even after this panel unmounts.
+     if (!remaining?.user && signedOutGeneration === getSessionGeneration()) router.replace('/login');
+   };
++  const renderedGeneration = generation.current;
+   const run = async (action: Action) => {
+-    if (busyRef.current || user?.id == null) return;
++    if (busyRef.current || needsReview.current || renderedGeneration !== generation.current
++        || user?.id == null || scope.current !== user?.id || !status || status.state === 'DELETED') return;
+     if (action === 'delete' && (!deleting || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE')) return;
+     const current = generation.current;
+     busyRef.current = true; setBusy(true); setError(''); setSuccess('');
+@@ -68,7 +78,13 @@ export default function AccountLifecyclePanel() {
+     } catch (err: any) {
+       if (current !== generation.current) return;
+       const payload = err?.payload ?? err?.response?.data;
+-      setError(payload?.detail || err?.message || 'The change could not be confirmed. Check your account and retry.');
++      const errorStatus = err?.status ?? err?.response?.status;
++      // This exact conflict is a definitive rejection with work to resolve,
++      // not an uncertain write that needs a status read first.
++      const hasBookingBlock = errorStatus === 409 && payload?.code === 'account_bookings_outstanding'
++        && Array.isArray(payload.booking_obligations) && payload.booking_obligations.length > 0;
++      if (errorStatus !== 400 && errorStatus !== 422 && !hasBookingBlock) needsReview.current = true;
++      setError(payload?.detail || (errorStatus ? null : err?.message) || 'The change could not be confirmed.');
+       if (Array.isArray(payload?.booking_obligations)) setStatus(old => old ? { ...old, booking_obligations: payload.booking_obligations } : old);
+     } finally {
+       if (current === generation.current) { busyRef.current = false; setBusy(false); }
+@@ -81,9 +97,14 @@ export default function AccountLifecyclePanel() {
+   return <Card mode="outlined"><Card.Content style={{ gap: 14 }}>
+     <Text variant="titleLarge">Pause or delete your account</Text>
+     {(loading || loadedFor !== user.id) ? <Text accessibilityRole="text">Checking account options…</Text> : <>
+-      {!!error && <View accessibilityRole="alert"><Text style={{ color: theme.colors.error }}>{error}</Text><Button disabled={busy} onPress={load}>Check again</Button></View>}
++      {!!error && <View>
++        <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{error}</Text>
++        {needsReview.current && <Text>Check your current account status before making another change. Checking does not change your account.</Text>}
++        <Button disabled={busy} onPress={load}>Check account status</Button>
++      </View>}
+       {!!success && <Text accessibilityRole="alert">{success}</Text>}
+-      {!status ? <Button onPress={load}>Try again</Button> : status.state === 'DELETION_PENDING' ? <>
++      {!status || needsReview.current ? null : status.state === 'DELETED' ?
++        <Text>This account has been deleted.</Text> : status.state === 'DELETION_PENDING' ? <>
+         <Text>Your deletion request is saved. The 30-day waiting period ends {status.deletion_due_at ? new Date(status.deletion_due_at).toLocaleString() : 'on the date in your confirmation'}.</Text>
+         <Text>You can cancel before personal data is erased. New work and connections remain paused.</Text>
+         {status.cleanup_pending && <><Text accessibilityRole="alert">Closing interests and offers is still pending.</Text><Button disabled={busy} onPress={() => run('retry_cleanup')}>Retry closing interests and offers</Button></>}
+@@ -101,8 +122,8 @@ export default function AccountLifecyclePanel() {
+           <Button mode="contained" buttonColor={theme.colors.error} disabled={busy || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE' || bookings.length > 0} onPress={() => run('delete')}>Request deletion</Button>
+         </>}
+       </>}
+-      {bookings.length > 0 && <View><Text accessibilityRole="alert">Resolve {bookings.length} confirmed booking{bookings.length === 1 ? '' : 's'} before requesting deletion.</Text><Button disabled={busy} onPress={() => router.push('/booking-cancellations' as never)}>Review cancellations</Button></View>}
+-      {roster.length > 0 && <Text>You have {roster.length} internal roster assignment{roster.length === 1 ? '' : 's'}. Tell your pharmacy about your plans. These employment assignments remain in your work history.</Text>}
++      {!needsReview.current && status?.state !== 'DELETED' && bookings.length > 0 && <View><Text accessibilityRole="alert">Resolve {bookings.length} confirmed booking{bookings.length === 1 ? '' : 's'} before requesting deletion.</Text><Button disabled={busy} onPress={() => router.push('/booking-cancellations' as never)}>Review cancellations</Button></View>}
++      {!needsReview.current && status?.state !== 'DELETED' && roster.length > 0 && <Text>You have {roster.length} internal roster assignment{roster.length === 1 ? '' : 's'}. Tell your pharmacy about your plans. These employment assignments remain in your work history.</Text>}
+       {busy && <Text accessibilityRole="text">Saving your account choice…</Text>}
+     </>}
+   </Card.Content></Card>;
+diff --git a/frontend_mobile/roles/shared/chat/ChatSidebar.tsx b/frontend_mobile/roles/shared/chat/ChatSidebar.tsx
+index 457e9f2b..6699256c 100644
+--- a/frontend_mobile/roles/shared/chat/ChatSidebar.tsx
++++ b/frontend_mobile/roles/shared/chat/ChatSidebar.tsx
+@@ -175,7 +175,9 @@ export default function ChatSidebar({
+       ) : null}
+       {listForFilter.length === 0 && !(pharmacyTeams.length > 0 && (filter === 'all' || filter === 'group')) ? (
+         <View style={styles.empty}>
+-          <Text>No conversations found</Text>
++          <Text accessibilityLiveRegion="polite">{search.trim() ? 'No conversations match' : 'No conversations found'}</Text>
++          {search.trim() ? <Button onPress={() => onSearchChange('')}>Clear search</Button>
++            : filter !== 'all' && rooms.length > 0 ? <Button onPress={() => setFilter('all')}>Show all conversations</Button> : null}
+         </View>
+       ) : (
+         <ScrollView>
+diff --git a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+index ab29e5f8..aceb8742 100644
+--- a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
++++ b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+@@ -227,6 +227,8 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+   const visibleIssued = invoices.filter(i =>
+     (status === 'All' || financeStatus(i) === status) &&
+     matches(i.number, i.payload.customer?.name || '', i.payload.reference));
++  const visibleReceived = receivedInvoices.filter(i => matches(i.number, i.payload.issuer_name, i.payload.customer?.name || '', i.last_review_note || ''));
++  const clearInvoiceFilters = () => { setSearch(''); setStatus('All'); };
+   const panel = { padding: space.lg, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceBg, marginBottom: space.md };
+   const customerForm = (initial?: FinanceCustomer) => {
+     const value: FinanceCustomerInput = initial || { name: '', legal_name: '', abn: '', contact_name: '', email: '', phone: '', address: '', payment_terms_days: 14, notes: '', active: true };
+@@ -289,16 +291,24 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+         <View style={{ flexDirection: 'row', gap: 24, marginBottom: 20 }}><View><Text variant="labelMedium">Balance due</Text><Text variant="titleLarge">{money(invoices.filter(i => !i.voided && i.kind === 'invoice').reduce((sum, i) => sum + Number(i.balance), 0))}</Text></View><View><Text variant="labelMedium">Saved</Text><Text variant="titleLarge">{invoices.filter(i => financeStatus(i) === 'Saved').length}</Text></View></View>
+         <ResponsiveSegmentedButtons accessibilityLabel="Invoice status" value={status} onValueChange={setStatus} buttons={['All', 'Saved', 'Sent', 'Approved for payment', 'Revision requested', 'Overdue', 'Part paid', 'Paid'].map(value => ({ value, label: value }))} />
+         {visibleIssued.map(i => <Surface key={i.id} elevation={0} style={panel}><View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text variant="titleMedium">{i.number}</Text><Text>{i.payload.customer?.name}</Text></View><Chip compact>{financeStatus(i)}</Chip></View><View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 16 }}><Text variant="bodySmall">Due {i.payload.due_date}</Text><Text variant="titleMedium">{money(i.balance)}</Text></View><Button mode="outlined" onPress={() => { setHistoryDocument(null); setHistoryError(''); setSelected(i); }}>View invoice</Button></Surface>)}
++        {!error && invoices.length > 0 && !visibleIssued.length && <View style={{ ...panel, gap: space.sm }}>
++          <Text accessibilityLiveRegion="polite" variant="titleMedium">No invoices match your filters</Text>
++          <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={clearInvoiceFilters}>Clear filters</Button>
++        </View>}
+         {!error && !invoices.length && <View style={{ padding: space['2xl'], alignItems: 'center', gap: space.md }}><Text variant="titleMedium" style={{ alignSelf: 'stretch', textAlign: 'center' }}>Create your first invoice</Text><Text>Save a customer and an item, then bill your work.</Text><Button mode="contained" onPress={() => setEditor({ key: key() })}>Create invoice</Button></View>}
+       </>}
+       {tab === 'Received' && <>
+         <Text style={{ marginBottom: 12, color: theme.colors.onSurfaceVariant }}>Sent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.</Text>
+-        {receivedInvoices.filter(i => matches(i.number, i.payload.issuer_name, i.payload.customer?.name || '', i.last_review_note || '')).map(i => <Surface key={i.id} elevation={0} style={panel}>
++        {visibleReceived.map(i => <Surface key={i.id} elevation={0} style={panel}>
+           <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text variant="titleMedium">{i.number}</Text><Text>{i.payload.issuer_name}</Text><Text variant="bodySmall">{i.payload.customer?.name} · revision {i.version}</Text></View><Chip compact>{financeStatus(i)}</Chip></View>
+           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 12 }}><Text>Payable</Text><Text variant="titleMedium">{money(i.calculation.payable)}</Text></View>
+           {i.last_review_note ? <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginBottom: 8 }}>{i.last_review_note}</Text> : null}
+           <Button mode="outlined" onPress={() => { setHistoryDocument(null); setHistoryError(''); setSelected(i); }}>Review invoice</Button>
+         </Surface>)}
++        {!error && receivedInvoices.length > 0 && !visibleReceived.length && <View style={{ ...panel, gap: space.sm }}>
++          <Text accessibilityLiveRegion="polite" variant="titleMedium">No received invoices match your search</Text>
++          <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => setSearch('')}>Clear search</Button>
++        </View>}
+         {!error && !receivedInvoices.length && <View style={{ padding: space['2xl'], alignItems: 'center' }}><Text variant="titleMedium">No received invoices yet</Text><Text>Internal invoices will appear after the contractor sends them.</Text></View>}
+       </>}
+       {tab === 'Customers' && <><Button icon="plus" onPress={() => customerForm()} style={{ marginBottom: 16 }}>Create customer</Button>{customers.filter(c => matches(c.name, c.abn)).map(c => <Surface key={c.id} elevation={0} style={panel}><Text variant="titleMedium">{c.name}</Text><Text>{c.email || 'No invoice email'}</Text><Text variant="bodySmall">{c.payment_terms_days}-day terms · ABN {c.abn || 'not supplied'}</Text>{c.abn_checked_at && c.abn_result ? <View style={{ marginVertical: space.sm }}>
+diff --git a/frontend_mobile/roles/shared/memberships/MagicMembershipApplyScreen.tsx b/frontend_mobile/roles/shared/memberships/MagicMembershipApplyScreen.tsx
+index 73590c79..a63c9e7e 100644
+--- a/frontend_mobile/roles/shared/memberships/MagicMembershipApplyScreen.tsx
++++ b/frontend_mobile/roles/shared/memberships/MagicMembershipApplyScreen.tsx
+@@ -16,13 +16,17 @@ import {
+ } from './magicApply';
+ 
+ export default function MagicMembershipApplyScreen() {
+-  const router = useRouter();
+   const { token: tokenParam } = useLocalSearchParams<{token:string}>();
+   const token = typeof tokenParam === 'string' ? tokenParam : '';
++  return <MembershipApplication key={token} token={token} />;
++}
++
++function MembershipApplication({ token }: { token: string }) {
++  const router = useRouter();
+   const { user, isLoading: authLoading } = useAuth();
+   const [info, setInfo] = useState<MagicMembershipInfo | null>(null);
+   const [loading, setLoading] = useState(true);
+-  const [loadError, setLoadError] = useState('');
++  const [loadError, setLoadError] = useState<{ message: string; retryable: boolean } | null>(null);
+   const [reloadKey, setReloadKey] = useState(0);
+   const [form, setForm] = useState<MagicMembershipForm>(newMagicMembershipForm);
+   const [dobOpen, setDobOpen] = useState(false);
+@@ -40,11 +44,11 @@ export default function MagicMembershipApplyScreen() {
+   useEffect(() => {
+     let current = true;
+     setLoading(true);
+-    setLoadError('');
++    setLoadError(null);
+     setInfo(null);
+     if (!token) {
+       setLoading(false);
+-      setLoadError('The membership invitation link is missing its token.');
++      setLoadError({ message: 'This invitation is missing its link. Ask the pharmacy for a new invitation.', retryable: false });
+       return () => { current = false; };
+     }
+     void browserMagicMembershipInfo<MagicMembershipInfo>(options, token)
+@@ -54,11 +58,13 @@ export default function MagicMembershipApplyScreen() {
+       .catch((error: any) => {
+         if (!current) return;
+         const status = error?.status ?? error?.response?.status;
+-        setLoadError(status === 410
+-          ? 'This invitation has expired. Ask the pharmacy for a new link.'
+-          : status === 404
+-            ? 'This invitation is invalid.'
+-            : 'Could not load your invitation. Check the connection and retry.');
++        if (status === 410) {
++          setLoadError({ message: 'This invitation has expired. Ask the pharmacy for a new link.', retryable: false });
++        } else if (status === 404) {
++          setLoadError({ message: 'This invitation is invalid. Ask the pharmacy for a new link.', retryable: false });
++        } else {
++          setLoadError({ message: "Couldn't load your invitation. Try again to stay with this invitation.", retryable: true });
++        }
+       })
+       .finally(() => {
+         if (current) setLoading(false);
+@@ -115,8 +121,16 @@ export default function MagicMembershipApplyScreen() {
+   if (loadError || !info) {
+     return <SafeAreaView edges={['top','bottom','left','right']} style={styles.screen}>
+       <ContentState kind="error" title="Invitation unavailable"
+-        description={loadError || 'Could not load this invitation.'}
+-        actionLabel="Try again" onAction={() => setReloadKey((value) => value + 1)} />
++        description={loadError?.message || "Couldn't load this invitation."}
++        actionLabel={loadError?.retryable === false ? 'Back to ChemistTasker' : 'Retry invitation'}
++        onAction={() => {
++          if (loadError?.retryable === false) {
++            router.replace('/');
++            return;
++          }
++          setLoading(true);
++          setReloadKey((value) => value + 1);
++        }} />
+     </SafeAreaView>;
+   }
+ 
+diff --git a/frontend_mobile/scripts/chat-empty-filter.test.cjs b/frontend_mobile/scripts/chat-empty-filter.test.cjs
+new file mode 100644
+index 00000000..78865120
+--- /dev/null
++++ b/frontend_mobile/scripts/chat-empty-filter.test.cjs
+@@ -0,0 +1,37 @@
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const { load, jsx, createHookScheduler } = require('./m4-notification-harness.cjs');
++
++test('the Expo sidebar offers local actions to clear search and return to all conversations', async () => {
++  const scheduler = createHookScheduler();
++  const native = Object.fromEntries(['View','FlatList','ScrollView'].map(name => [name, name]));
++  const paper = Object.fromEntries(['Searchbar','Button','Text','Divider','Chip','IconButton'].map(name => [name, name]));
++  const Sidebar = load('roles/shared/chat/ChatSidebar.tsx', {
++    react: { __esModule: true, default: scheduler.react, ...scheduler.react },
++    'react/jsx-runtime': { jsx, jsxs: jsx },
++    'react-native': { ...native, StyleSheet: { create: value => value } },
++    'react-native-paper': { ...paper, useTheme: () => ({ colors: {} }), Menu: { Item: 'MenuItem' } },
++    './ChatListItem': { __esModule: true, default: 'ChatListItem' },
++    './displayName': { displayNameFromUser() {} },
++    '@chemisttasker/shared-core': {},
++  }).default;
++  const room = { id: 11, title: 'Team One', type: 'GROUP' };
++  let search = 'missing';
++  const visits = [];
++  const root = () => jsx(Sidebar, { rooms: [room], search, onSearchChange: value => { search = value; visits.push(value); },
++    onNewChat: () => assert.fail('no chat should be created'), onRefresh: () => assert.fail('no refresh should run') });
++  const button = (nodes, type, label) => nodes.find(node => node.type === type && node.props.children === label);
++  let nodes = await scheduler.settle(root);
++  button(nodes, 'Button', 'Clear search').props.onPress();
++  nodes = await scheduler.settle(root);
++  assert.deepEqual(visits, ['']);
++  assert.ok(nodes.some(node => node.type === 'ChatListItem' && node.props.room.id === 11));
++  button(nodes, 'Chip', 'DMs').props.onPress();
++  nodes = await scheduler.settle(root);
++  assert.ok(!nodes.some(node => node.type === 'ChatListItem'));
++  button(nodes, 'Button', 'Show all conversations').props.onPress();
++  nodes = await scheduler.settle(root);
++  assert.ok(nodes.some(node => node.type === 'ChatListItem' && node.props.room.id === 11));
++  assert.deepEqual(visits, ['']);
++  scheduler.unmount();
++});
+diff --git a/frontend_mobile/scripts/m4-finance.test.cjs b/frontend_mobile/scripts/m4-finance.test.cjs
+index aa0f40ba..3ac056f3 100644
+--- a/frontend_mobile/scripts/m4-finance.test.cjs
++++ b/frontend_mobile/scripts/m4-finance.test.cjs
+@@ -360,6 +360,43 @@ const click = async (app, label) => {
+   await action.props.onPress(); await app.h.flush();
+ };
+ 
++test('issued invoice empty filters have a local reset without refetching', async () => {
++  const app = financeWorkspace();
++  let reads = 0;
++  app.finance.invoices = async () => { reads += 1; return app.list; };
++  let nodes = await app.render();
++  nodes.find(node => node.type === 'Searchbar').props.onChangeText('unmatched');
++  nodes.find(node => node.type === 'ResponsiveSegmentedButtons').props.onValueChange('Paid');
++  nodes = await app.render();
++  assert.ok(nodes.some(node => text(node) === 'No invoices match your filters'));
++  assert.equal(button(nodes, 'View invoice'), undefined);
++  await click(app, 'Clear filters');
++  nodes = await app.render();
++  assert.equal(nodes.find(node => node.type === 'Searchbar').props.value, '');
++  assert.equal(nodes.find(node => node.type === 'ResponsiveSegmentedButtons').props.value, 'All');
++  assert.ok(button(nodes, 'View invoice'));
++  assert.equal(reads, 1);
++  app.h.unmount();
++});
++
++test('received invoice empty search can be cleared without refetching or opening a record', async () => {
++  const app = financeWorkspace();
++  app.state.receivedMode = true;
++  let reads = 0;
++  app.finance.receivedInvoices = async () => { reads += 1; return [invoice(999, 'SYNTHETIC-RECEIVED')]; };
++  let nodes = await app.render();
++  nodes.find(node => node.type === 'Searchbar').props.onChangeText('unmatched');
++  nodes = await app.render();
++  assert.ok(nodes.some(node => text(node) === 'No received invoices match your search'));
++  assert.equal(button(nodes, 'Review invoice'), undefined);
++  await click(app, 'Clear search');
++  nodes = await app.render();
++  assert.ok(button(nodes, 'Review invoice'));
++  assert.deepEqual(app.calls, []);
++  assert.equal(reads, 1);
++  app.h.unmount();
++});
++
+ test('logout unmount invalidates an in-flight private invoice PDF before another account mounts', async () => {
+   const app = financeWorkspace(), pending = later();
+   app.finance.pdf = () => pending.promise;
+diff --git a/frontend_mobile/scripts/m4-marketplace-harness.cjs b/frontend_mobile/scripts/m4-marketplace-harness.cjs
+index 8bf8035b..4ab3afa7 100644
+--- a/frontend_mobile/scripts/m4-marketplace-harness.cjs
++++ b/frontend_mobile/scripts/m4-marketplace-harness.cjs
+@@ -211,6 +211,8 @@ function createMarketplace(shared = {}) {
+     return value;
+   }
+   const api = {
++    listListings: async query => { calls.push({ step: 'listings', owner: env.user?.id, query }); return take('listings', { results: [], count: 0, next: null }); },
++    listCategories: async () => take('categories', []),
+     lookupCatalogue: async query => { calls.push({ step: 'lookup', owner: env.user?.id, query }); return take('lookup', { results: [] }); },
+     getListingOptions: async () => ({
+       can_trade_personally: true, can_trade_for_pharmacy: true, blockers: [],
+@@ -299,6 +301,7 @@ function createMarketplace(shared = {}) {
+     '@chemisttasker/shared-core': sharedCore,
+     'expo-file-system': fileSystem,
+     './ParityUI': widgets,
++    '@/components/ui/ContentState': { ContentState: 'ContentState' },
+     './utils': utils,
+     './marketplaceDraft': draftModule,
+     './marketplaceBrowseModel': model,
+diff --git a/frontend_mobile/scripts/marketplace-browse-recovery.test.cjs b/frontend_mobile/scripts/marketplace-browse-recovery.test.cjs
+new file mode 100644
+index 00000000..83bd008f
+--- /dev/null
++++ b/frontend_mobile/scripts/marketplace-browse-recovery.test.cjs
+@@ -0,0 +1,73 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const { createMarketplace, deferred } = require('./m4-marketplace-harness.cjs');
++
++const empty = nodes => nodes.find(node => node.type === 'EmptyState');
++const page = nodes => nodes.find(node => node.type === 'ParityPage');
++
++test('mounted Marketplace keeps search available during loading and retries an error instead of showing false empty results', async () => {
++  const h = createMarketplace();
++  h.env.screen = 'browse';
++  h.env.params = { search: 'uniforms', category: 'workwear', mode: 'SELL' };
++  const waiting = deferred();
++  h.queue('listings', waiting);
++  let nodes = await h.render();
++  assert.ok(nodes.some(node => node.type === 'Searchbar' && node.props.value === 'uniforms'));
++  assert.ok(nodes.some(node => node.type === 'ContentState' && node.props.kind === 'loading'));
++  assert.equal(empty(nodes), undefined);
++
++  waiting.reject(Error('Synthetic service outage'));
++  nodes = await h.render();
++  assert.equal(page(nodes).props.error, 'Marketplace listings could not load.');
++  assert.equal(empty(nodes), undefined);
++  h.queue('listings', { results: [], count: 0, next: null });
++  page(nodes).props.onRetry();
++  nodes = await h.render();
++  assert.equal(page(nodes).props.error, '');
++  assert.equal(empty(nodes)?.props.title, 'No listings match your filters');
++  assert.equal(h.callsOf('listings').length, 2);
++  assert.deepEqual(h.callsOf('listings').map(call => ({ ...call.query })), [
++    { search: 'uniforms', category: 'workwear', mode: 'SELL' },
++    { search: 'uniforms', category: 'workwear', mode: 'SELL' },
++  ]);
++  h.unmount();
++});
++
++test('mounted Marketplace clear filters leads back to the unfiltered goods list without creating a listing', async () => {
++  const h = createMarketplace();
++  h.env.screen = 'browse';
++  h.env.params = { search: 'not a match', category: 'books', mode: 'FREE' };
++  let nodes = await h.render();
++  const emptyResults = empty(nodes);
++  assert.equal(emptyResults.props.title, 'No listings match your filters');
++  assert.equal(emptyResults.props.actionLabel, 'Clear filters');
++
++  emptyResults.props.onAction();
++  nodes = await h.render();
++  assert.equal(empty(nodes)?.props.title, 'No listings yet');
++  assert.equal(empty(nodes)?.props.actionLabel, undefined);
++  assert.equal(nodes.find(node => node.type === 'Searchbar').props.value, '');
++  assert.deepEqual({ ...h.callsOf('listings').at(-1).query }, {});
++  assert.equal(h.callsOf('listings').length, 2);
++  assert.equal(h.callsOf('create').length, 0);
++  assert.deepEqual(h.nav, [['replace', '/marketplace', 1001]]);
++  h.unmount();
++});
++
++test('mounted Marketplace does not label a new search empty while its response is pending', async () => {
++  const h = createMarketplace();
++  h.env.screen = 'browse';
++  let nodes = await h.render();
++  assert.equal(empty(nodes)?.props.title, 'No listings yet');
++  const waiting = deferred();
++  h.queue('listings', waiting);
++  nodes.find(node => node.type === 'Searchbar').props.onChangeText('pharmacy books');
++  nodes = await h.render();
++  assert.equal(empty(nodes), undefined);
++  assert.ok(nodes.some(node => node.type === 'ContentState' && node.props.kind === 'loading'));
++  waiting.resolve({ results: [], count: 0, next: null });
++  nodes = await h.render();
++  assert.equal(empty(nodes)?.props.title, 'No listings match your filters');
++  assert.equal(h.callsOf('listings').length, 2);
++  h.unmount();
++});
+diff --git a/frontend_mobile/scripts/membership-invitation-recovery.test.cjs b/frontend_mobile/scripts/membership-invitation-recovery.test.cjs
+new file mode 100644
+index 00000000..53923d12
+--- /dev/null
++++ b/frontend_mobile/scripts/membership-invitation-recovery.test.cjs
+@@ -0,0 +1,116 @@
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const { load, jsx, createHookScheduler } = require('./m4-notification-harness.cjs');
++
++function harness(initialToken, getInfo) {
++  const scheduler = createHookScheduler();
++  const reads = [];
++  const routes = [];
++  const modules = {
++    react: scheduler.react,
++    'react/jsx-runtime': { jsx, jsxs: jsx },
++    'react-native': { ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: (styles) => styles } },
++    'expo-router': {
++      useLocalSearchParams: () => ({ token: initialToken }),
++      useRouter: () => ({ replace: (href) => routes.push(href) }),
++    },
++    '@/components/security/GuardedModal': { GuardedDatePickerModal: 'DatePickerModal' },
++    'react-native-paper': { Button: 'Button', Chip: 'Chip', Surface: 'Surface', Text: 'Text', TextInput: 'TextInput' },
++    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
++    '@chemisttasker/shared-core': {
++      browserMagicMembershipInfo: async (_options, token) => {
++        reads.push(token);
++        return getInfo(reads.length);
++      },
++      browserSubmitMagicMembership: async () => { assert.fail('Retry must not submit a membership application'); },
++    },
++    '@/context/AuthContext': { useAuth: () => ({ user: null, isLoading: false }) },
++    '@/components/ui': { ContentState: 'ContentState' },
++    '@/constants/tokens': {
++      colors: { status: { red: {} } }, font: { outfit: {}, inter: {} }, radius: {}, space: {}, touch: {},
++      type: { headlineMedium: {}, titleLarge: {}, bodyMedium: {}, bodySmall: {} },
++    },
++    '@/utils/apiUrl': { resolveApiBaseUrl: () => 'https://example.test/api/v1' },
++    './magicApply': { newMagicMembershipForm: () => ({ role: 'PHARMACIST' }), membershipRoles: [], roleClassificationOptions: {} },
++  };
++  const Screen = load('roles/shared/memberships/MagicMembershipApplyScreen.tsx', modules).default;
++  return { render: () => scheduler.settle(Screen), reads, routes };
++}
++
++test('actual Expo invite screen retries a transient read using the same token only', async () => {
++  const h = harness('synthetic-invitation', (attempt) => {
++    if (attempt === 1) throw { status: 503 };
++    return { pharmacy_name: 'Synthetic Pharmacy', category: 'LOCUM_CASUAL' };
++  });
++  const error = (await h.render()).find((node) => node.type === 'ContentState');
++  assert.equal(error.props.actionLabel, 'Retry invitation');
++  error.props.onAction();
++  const latest = await h.render();
++  assert.ok(latest.some((node) => node.type === 'Text' && node.props.children === 'Synthetic Pharmacy'));
++  assert.deepEqual(h.reads, ['synthetic-invitation', 'synthetic-invitation']);
++  assert.deepEqual(h.routes, []);
++});
++
++for (const [label, code, message] of [
++  ['expired', 410, 'This invitation has expired.'],
++  ['invalid', 404, 'This invitation is invalid.'],
++  ['missing', null, 'This invitation is missing its link.'],
++]) {
++  test(`actual Expo ${label} invite offers a safe exit, not a retry`, async () => {
++    const h = harness(code ? 'synthetic-invitation' : '', () => { throw { status: code }; });
++    const state = (await h.render()).find((node) => node.type === 'ContentState');
++    assert.match(state.props.description, new RegExp(message.replace('.', '\\.')));
++    assert.equal(state.props.actionLabel, 'Back to ChemistTasker');
++    state.props.onAction();
++    assert.deepEqual(h.routes, ['/']);
++    assert.equal(h.reads.length, code ? 1 : 0);
++  });
++}
++
++test('actual Expo organization invite screen retries options without sending', async () => {
++  const scheduler = createHookScheduler();
++  const calls = [];
++  const paper = Object.fromEntries(['Button', 'Checkbox', 'Chip', 'HelperText', 'IconButton', 'Modal', 'Portal', 'Snackbar', 'Text', 'TextInput'].map((name) => [name, name]));
++  paper.Card = Object.assign('Card', { Content: 'CardContent' });
++  paper.Menu = Object.assign('Menu', { Item: 'MenuItem' });
++  let ready = false;
++  const user = { id: 3, role: 'ORG_ADMIN', memberships: [{ organization_id: 301, role: 'ORG_ADMIN', capabilities: ['invite_staff'] }] };
++  const Screen = load('roles/organization/invite.tsx', {
++    react: scheduler.react,
++    'react/jsx-runtime': { jsx, jsxs: jsx },
++    'react-native': {
++      FlatList: ({ ListHeaderComponent }) => ListHeaderComponent,
++      ScrollView: 'ScrollView', TouchableOpacity: 'TouchableOpacity', View: 'View',
++      StyleSheet: { create: (value) => value },
++    },
++    'react-native-paper': paper,
++    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
++    '@/components/ui': { ContentState: 'ContentState' },
++    '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Loader' },
++    '@/context/AuthContext': { useAuth: () => ({ user }) },
++    '@/roles/shared/dashboard/ManagerHome': { orgCapabilities: () => ({ invite: true }) },
++    '@/roles/shared/pharmacies/types': { surfaceTokens: {} },
++    '@chemisttasker/shared-core': {
++      canDelegateOrganizationRole: () => true,
++      canDelegateOrganizationAdminLevel: () => true,
++      getOrganizationRoleDefinitions: async () => {
++        calls.push('roles');
++        if (!ready) throw new Error('Synthetic failure');
++        return { roles: [{ key: 'CHIEF_ADMIN', label: 'Chief Admin', allowed_admin_levels: ['FULL_ADMIN'] }],
++          admin_levels: [{ key: 'FULL_ADMIN', label: 'Full Admin' }] };
++      },
++      fetchAccessibleOrganizationPharmacies: async (id) => { calls.push(`pharmacies:${id}`); return []; },
++      getOrganizationMemberships: async ({ organization }) => { calls.push(`members:${organization}`); return []; },
++      inviteOrgUser: async () => { assert.fail('Retry must not send an invitation'); },
++    },
++  }).default;
++  const prior = await scheduler.settle(Screen);
++  const state = prior.find((node) => node.type === 'ContentState');
++  assert.equal(state.props.actionLabel, 'Retry invitation options');
++  assert.equal(prior.some((node) => node.type === 'TextInput' && node.props.label === 'Email'), false);
++  ready = true;
++  state.props.onAction();
++  const recovered = await scheduler.settle(Screen);
++  assert.ok(recovered.some((node) => node.type === 'TextInput' && node.props.label === 'Email'));
++  assert.deepEqual(calls, ['roles', 'pharmacies:301', 'roles', 'pharmacies:301', 'members:301']);
++});
+diff --git a/frontend_web/e2e/frontend-account-lifecycle-recovery.spec.mjs b/frontend_web/e2e/frontend-account-lifecycle-recovery.spec.mjs
+new file mode 100644
+index 00000000..3f2b3ca1
+--- /dev/null
++++ b/frontend_web/e2e/frontend-account-lifecycle-recovery.spec.mjs
+@@ -0,0 +1,50 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const active = {
++  state: 'ACTIVE', can_participate: true, waiting_days: 30, financial_retention_years: 7,
++  paused_at: null, requested_at: null, deletion_due_at: null, erased_at: null, cleanup_pending: false,
++  booking_obligations: [], cancellation_path: '/dashboard/booking-cancellations', detail: 'Your account is active.',
++};
++const pending = {
++  ...active, state: 'DELETION_PENDING', can_participate: false,
++  requested_at: '2030-01-01T05:00:00Z', deletion_due_at: '2030-01-31T05:00:00Z',
++};
++
++test('an interrupted deletion can be checked without resending or falsely confirming the request', async ({ page }) => {
++  let reads = 0;
++  const writes = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
++    if (!path.endsWith('/account/')) return undefined;
++    if (method === 'GET') {
++      reads++;
++      if (reads === 1) return json(route, active);
++      if (reads === 2) return json(route, { detail: 'Account status is temporarily unavailable.' }, 503);
++      return json(route, pending);
++    }
++    writes.push({ method, body: route.request().postDataJSON() });
++    return json(route, { detail: 'Request interrupted before the result reached this screen.' }, 503);
++  });
++
++  await page.goto('/dashboard/pharmacist/onboarding');
++  await page.getByRole('button', { name: 'I prefer to delete my account', exact: true }).click();
++  await page.getByRole('textbox', { name: 'Reason for leaving' }).fill('Synthetic account lifecycle review');
++  await page.getByRole('textbox', { name: 'Type DELETE to request deletion' }).fill('DELETE');
++  const deletion = page.getByRole('button', { name: 'Request deletion in 30 days', exact: true });
++  await deletion.click();
++
++  await expect(page.getByText('Checking does not change your account.', { exact: false })).toBeVisible();
++  await expect(page.getByText(/Your deletion request is saved\./)).toHaveCount(0);
++  await expect(deletion).toHaveCount(0);
++  const checkStatus = page.getByRole('button', { name: 'Check account status', exact: true });
++  await checkStatus.focus();
++  await page.keyboard.press('Enter');
++  await expect(page.getByText('Could not check your account.', { exact: false })).toBeVisible();
++  await expect(deletion).toHaveCount(0);
++  expect(writes).toHaveLength(1);
++  await checkStatus.click();
++  await expect(page.getByText(/Your deletion request is saved\./)).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Cancel deletion and keep my account', exact: true })).toBeVisible();
++  expect(reads).toBe(3);
++  expect(writes).toEqual([{ method: 'DELETE', body: { reason: 'Synthetic account lifecycle review', pause_offered: true } }]);
++});
+diff --git a/frontend_web/e2e/frontend-chat.spec.mjs b/frontend_web/e2e/frontend-chat.spec.mjs
+index da43845c..4bbd0b15 100644
+--- a/frontend_web/e2e/frontend-chat.spec.mjs
++++ b/frontend_web/e2e/frontend-chat.spec.mjs
+@@ -48,13 +48,37 @@ async function openChat(page, { messages = [message(20, 'Original message')], fa
+   return { sends, edits, reports, moreCalls: () => moreCalls };
+ }
+ 
++test('an empty conversation filter offers a direct return to the same list', async ({ page }) => {
++  await page.setViewportSize({ width: 390, height: 844 });
++  const roomCalls = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
++    if (path.endsWith('/rooms/')) {
++      roomCalls.push(method);
++      return json(route, collection([room(11, 'Team One')]));
++    }
++  });
++  await page.goto('/dashboard/pharmacist/chat');
++  await expect(page.getByText('Team One', { exact: true })).toBeVisible();
++  await page.getByRole('button', { name: 'DM', exact: true }).click();
++  await expect(page.getByText('No direct messages', { exact: true })).toBeVisible();
++  const before = [...roomCalls];
++  await page.getByRole('button', { name: 'Show all conversations' }).press('Enter');
++  await expect(page.getByText('Team One', { exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
++  expect(roomCalls).toEqual(before);
++  expect(roomCalls.every(method => method === 'GET')).toBe(true);
++});
++
+ test('reopening a cached room fetches missed messages before marking it read', async ({ page }) => {
+   const messages = [message(20, 'Already seen')];
+   await openChat(page, { messages });
+   await expect(page.getByRole('log').getByText('Already seen', { exact: true })).toBeVisible();
++  const back = page.getByRole('button', { name: 'Back to conversations', exact: true });
++  if (await back.isVisible()) await back.click();
+   await page.getByText('Team Two', { exact: true }).click();
+   await expect(page.getByRole('log').getByText('Already seen', { exact: true })).toHaveCount(0);
+   messages.unshift(message(21, 'Arrived while closed'));
++  if (await back.isVisible()) await back.click();
+   await page.getByText('Team One', { exact: true }).click();
+   await expect(page.getByRole('log').getByText('Arrived while closed', { exact: true })).toBeVisible();
+   await expect(page.getByRole('log').getByText('Already seen', { exact: true })).toBeVisible();
+diff --git a/frontend_web/e2e/frontend-invoice-history-recovery.spec.mjs b/frontend_web/e2e/frontend-invoice-history-recovery.spec.mjs
+new file mode 100644
+index 00000000..313ab674
+--- /dev/null
++++ b/frontend_web/e2e/frontend-invoice-history-recovery.spec.mjs
+@@ -0,0 +1,93 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { reviewApi, reviewInvoice } from './support/reviewFixture.mjs';
++
++test('J08: invoice history verifies the selected revision and is read-only until returning to the current invoice', async ({ page }) => {
++  await page.setViewportSize({ width: 390, height: 960 });
++  let revisionReads = 0;
++  const writes = [], pdfReads = [];
++  const older = { ...reviewInvoice, version: 1, is_current: false,
++    calculation: { ...reviewInvoice.calculation, payable: '55.00' } };
++  const current = { ...reviewInvoice, version: 2,
++    revisions: [{ version: 1, invoice_status: 'sent', created_at: '2026-10-11T04:00:00Z', calculation: older.calculation }] };
++  const fallback = reviewApi();
++  await installApiFixture(page, roleUsers.owner, async (route, ctx) => {
++    if (!ctx.path.includes('/finance/')) return fallback(route, ctx);
++    if (ctx.method !== 'GET') writes.push([ctx.method, ctx.path]);
++    if (ctx.path.endsWith('/finance/received-invoices/')) return json(route, { results: [current], count: 1, next: null, previous: null });
++    if (ctx.path.endsWith('/finance/received-invoices/41/revisions/1/')) {
++      revisionReads += 1;
++      return json(route, revisionReads === 1 ? { ...older, version: 3 } : older);
++    }
++    if (ctx.path.endsWith('/finance/received-invoices/41/revisions/1/pdf/')) {
++      pdfReads.push(ctx.path);
++      await route.fulfill({ status: 200, contentType: 'application/pdf', body: '%PDF-1.4\n% Synthetic fixture only' });
++      return true;
++    }
++    return fallback(route, ctx);
++  });
++  await page.goto('/dashboard/owner/invoice?invoice=41');
++  const approve = page.getByRole('button', { name: 'Approve for payment', exact: true });
++  await expect(approve).toBeEnabled();
++  const open = page.getByRole('button', { name: 'View revision 1', exact: true });
++  await open.press('Enter');
++  await expect(page.getByRole('alert').filter({ hasText: "This invoice revision couldn't be verified." }).last()).toBeVisible();
++  await expect(page.getByText('Revision 3 is read-only.', { exact: false })).toHaveCount(0);
++  await expect(approve).toBeEnabled();
++
++  await open.press('Enter');
++  await expect(page.getByText('Revision 1 is read-only.', { exact: false })).toBeVisible();
++  await expect(page.getByText(/^From Smoke Worker · \$55\.00 ·/)).toBeVisible();
++  await expect(approve).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Mark as paid', exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Ask for changes', exact: true })).toHaveCount(0);
++  const pdf = page.getByRole('button', { name: 'Download this revision', exact: true });
++  await expect(pdf).toBeEnabled();
++  const [download] = await Promise.all([page.waitForEvent('download'), pdf.press('Enter')]);
++  expect(download.suggestedFilename()).toBe('INV-0041-v1.pdf');
++  expect(pdfReads).toEqual(['/api/v1/finance/received-invoices/41/revisions/1/pdf/']);
++
++  await page.getByRole('button', { name: 'Show current invoice', exact: true }).press('Enter');
++  await expect(approve).toBeEnabled();
++  await expect(page.getByText(/^From Smoke Worker · \$100\.00 ·/)).toBeVisible();
++  expect(revisionReads).toBe(2);
++  expect(writes).toEqual([]);
++});
++
++test('J08: leaving a revision loading view keeps the next invoice current', async ({ page }) => {
++  await page.setViewportSize({ width: 390, height: 960 });
++  let release;
++  const held = new Promise(resolve => { release = resolve; });
++  let requested = false;
++  const older = { ...reviewInvoice, version: 1, is_current: false };
++  const first = { ...reviewInvoice, version: 2, revisions: [{
++    version: 1, invoice_status: 'sent', created_at: '2026-10-11T04:00:00Z', calculation: older.calculation,
++  }] };
++  const second = { ...reviewInvoice, id: 42, number: 'INV-0042',
++    payload: { ...reviewInvoice.payload, issuer_name: 'Second contractor' }, revisions: [] };
++  const fallback = reviewApi();
++  await installApiFixture(page, roleUsers.owner, async (route, ctx) => {
++    if (ctx.path.endsWith('/finance/received-invoices/')) return json(route, { results: [first, second], count: 2, next: null, previous: null });
++    if (ctx.path.endsWith('/finance/received-invoices/41/revisions/1/')) {
++      requested = true;
++      await held;
++      return json(route, older);
++    }
++    return fallback(route, ctx);
++  });
++  await page.goto('/dashboard/owner/invoice');
++  await page.getByRole('button', { name: /^Review INV-0041 from / }).click();
++  await page.getByRole('button', { name: 'View revision 1', exact: true }).click();
++  await expect.poll(() => requested).toBe(true);
++  await page.goBack();
++  await expect(page).not.toHaveURL(/invoice=41/);
++  const receipt = page.waitForResponse(r => r.url().endsWith('/finance/received-invoices/41/revisions/1/'));
++  release();
++  await receipt;
++  const reviewSecond = page.getByRole('button', { name: 'Review INV-0042 from Second contractor' });
++  await expect(reviewSecond).toBeEnabled();
++  await reviewSecond.click();
++  await expect(page.getByRole('heading', { name: 'INV-0042', exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Approve for payment', exact: true })).toBeEnabled();
++  await expect(page.getByRole('button', { name: 'Download this revision', exact: true })).toHaveCount(0);
++});
+diff --git a/frontend_web/e2e/frontend-membership-invitation-recovery.spec.mjs b/frontend_web/e2e/frontend-membership-invitation-recovery.spec.mjs
+new file mode 100644
+index 00000000..193349d7
+--- /dev/null
++++ b/frontend_web/e2e/frontend-membership-invitation-recovery.spec.mjs
+@@ -0,0 +1,43 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const worker = { ...roleUsers.pharmacist, memberships: [] };
++const token = 'synthetic-invitation';
++
++test('J01: transient invitation failure retries the same link without applying', async ({ page }) => {
++  const attempts = [];
++  let ready = false;
++  await installApiFixture(page, worker, (route, { path, method }) => {
++    if (path.endsWith(`/magic/memberships/${token}/`)) {
++      attempts.push([path, method]);
++      if (!ready) return json(route, { detail: 'Synthetic interruption' }, 503);
++      return json(route, { pharmacy: 101, pharmacy_name: 'Synthetic Pharmacy', category: 'LOCUM_CASUAL', payroll_enabled: false });
++    }
++  });
++
++  const path = `/membership/apply/${token}`;
++  await page.goto(path);
++  const retry = page.getByRole('button', { name: 'Retry invitation' });
++  await expect(page.getByRole('alert').filter({ has: retry })).toContainText("Couldn't load your invitation");
++  const previousCount = attempts.length;
++  expect(previousCount).toBeGreaterThan(0);
++  ready = true;
++  await retry.focus();
++  await page.keyboard.press('Enter');
++
++  await expect(page.getByRole('heading', { name: 'Synthetic Pharmacy' })).toBeVisible();
++  await expect(retry).toHaveCount(0);
++  expect(new URL(page.url()).pathname).toBe(path);
++  expect(attempts.length).toBeGreaterThan(previousCount);
++  expect(attempts.every(([url, method]) => url.endsWith(`/${token}/`) && method === 'GET')).toBe(true);
++});
++
++test('J01: expired invitation explains how to continue without retrying', async ({ page }) => {
++  await installApiFixture(page, worker, (route, { path }) => {
++    if (path.endsWith(`/magic/memberships/${token}/`)) return json(route, { detail: 'Expired' }, 410);
++  });
++  await page.goto(`/membership/apply/${token}`);
++  await expect(page.getByRole('alert')).toContainText('This invitation has expired. Ask the pharmacy for a new link.');
++  await expect(page.getByRole('button', { name: 'Retry invitation' })).toHaveCount(0);
++  await expect(page.getByRole('link', { name: 'Login', exact: true })).toHaveAttribute('href', '/login');
++});
+diff --git a/frontend_web/e2e/frontend-organization-invite-recovery.spec.mjs b/frontend_web/e2e/frontend-organization-invite-recovery.spec.mjs
+new file mode 100644
+index 00000000..41725a9a
+--- /dev/null
++++ b/frontend_web/e2e/frontend-organization-invite-recovery.spec.mjs
+@@ -0,0 +1,53 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test('J02: organization invitation options reload without sending an invitation', async ({ page }) => {
++  const roleReads = [];
++  const invitationWrites = [];
++  let ready = false;
++  const organizer = { ...roleUsers.organization, memberships: roleUsers.organization.memberships.map((row) => ({
++    ...row, capabilities: [...row.capabilities, 'invite_staff'],
++  })) };
++
++  await installApiFixture(page, organizer, (route, { method, path }) => {
++    if (path.endsWith('/users/organization-role-definitions/')) {
++      roleReads.push(method);
++      if (!ready) return json(route, { detail: 'Synthetic failure' }, 503);
++      return json(route, {
++        roles: [{
++          key: 'CHIEF_ADMIN', label: 'Chief Admin', description: 'Synthetic organization role',
++          default_admin_level: 'FULL_ADMIN', allowed_admin_levels: ['FULL_ADMIN'],
++          requires_job_title: false, requires_region: false, requires_pharmacies: true, capabilities: [],
++        }],
++        admin_levels: [{ key: 'FULL_ADMIN', label: 'Full Admin', description: '', capabilities: [] }],
++      });
++    }
++    if (path.endsWith('/pharmacies/')) {
++      return json(route, [
++        { id: 101, name: 'In-scope Pharmacy', organization: 301 },
++        { id: 202, name: 'Out-of-scope Pharmacy', organization: 302 },
++      ]);
++    }
++    if (path.endsWith('/users/invite-org-user/')) {
++      invitationWrites.push(method);
++      return json(route, { detail: 'Unexpected invitation write' }, 405);
++    }
++  });
++
++  await page.goto('/dashboard/organization/invite');
++  const retry = page.getByRole('button', { name: 'Retry invitation options' });
++  await expect(retry).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Send Invite' })).toHaveCount(0);
++
++  const readsBeforeRetry = roleReads.length;
++  ready = true;
++  await retry.focus();
++  await page.keyboard.press('Enter');
++
++  await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
++  await expect(page.getByRole('combobox', { name: 'Organization Role' })).toContainText('Chief Admin');
++  await expect(retry).toHaveCount(0);
++  expect(roleReads.length).toBeGreaterThan(readsBeforeRetry);
++  expect(roleReads.every((method) => method === 'GET')).toBe(true);
++  expect(invitationWrites).toHaveLength(0);
++});
+diff --git a/frontend_web/e2e/frontend-owner-setup-recovery.spec.mjs b/frontend_web/e2e/frontend-owner-setup-recovery.spec.mjs
+new file mode 100644
+index 00000000..fa902643
+--- /dev/null
++++ b/frontend_web/e2e/frontend-owner-setup-recovery.spec.mjs
+@@ -0,0 +1,58 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const newOwner = {
++  ...roleUsers.owner,
++  username: 'new-owner',
++  memberships: [],
++  pharmacies: [],
++};
++
++for (const stage of [
++  {
++    label: 'owner setup',
++    path: '/setup/owner/onboarding',
++    nextHeading: 'Profile',
++    profile: {},
++  },
++  {
++    label: 'pharmacy setup',
++    path: '/setup/owner/pharmacies',
++    nextHeading: 'Add your pharmacy',
++    profile: { submitted_for_verification: true, number_of_pharmacies: 1 },
++  },
++]) {
++  test(`J02: ${stage.label} offers a read-only retry in the same step`, async ({ page }) => {
++    const calls = [];
++    let unavailable = true;
++    await installApiFixture(page, newOwner, (route, { path, method }) => {
++      if (path.endsWith('/owner/onboarding/me/')) {
++        calls.push(method);
++        if (unavailable) return json(route, { detail: 'Synthetic temporarily unavailable.' }, 503);
++        return json(route, stage.profile);
++      }
++      if (path.endsWith('/pharmacies/')) {
++        calls.push(method);
++        return json(route, []);
++      }
++    });
++
++    await page.goto(stage.path);
++    const retry = page.getByRole('button', { name: 'Try again' });
++    await expect(page.getByRole('alert').filter({ has: retry })).toContainText(`Couldn't load ${stage.label}`);
++    await expect(page.getByRole('heading', { name: stage.nextHeading, exact: true })).toHaveCount(0);
++    const readsBeforeRetry = calls.length;
++    expect(readsBeforeRetry).toBeGreaterThan(0);
++    expect(calls.every((method) => method === 'GET')).toBe(true);
++
++    unavailable = false;
++    await retry.focus();
++    await page.keyboard.press('Enter');
++
++    await expect(page.getByRole('heading', { name: stage.nextHeading, exact: true })).toBeVisible();
++    await expect(retry).toHaveCount(0);
++    expect(new URL(page.url()).pathname).toBe(stage.path);
++    expect(calls.length).toBeGreaterThan(readsBeforeRetry);
++    expect(calls.every((method) => method === 'GET')).toBe(true);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-public-polish.spec.mjs b/frontend_web/e2e/frontend-public-polish.spec.mjs
+new file mode 100644
+index 00000000..1c1d69ab
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-polish.spec.mjs
+@@ -0,0 +1,80 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json } from './support/apiFixture.mjs';
++
++test.skip(process.env.CT_RUN_PUBLIC_POLISH !== '1', 'Run against the local Next public site');
++
++async function anonymous(page, extra = () => undefined) {
++  const origin = new URL(process.env.CT_PUBLIC_POLISH_ORIGIN || 'http://127.0.0.1:43979').origin;
++  // Keep these acceptance journeys synthetic, including embeds and third-party scripts.
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++  await installApiFixture(page, null, (route, request) => {
++    const { path, method } = request;
++    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
++      return json(route, { detail: 'No active account' }, 401);
++    }
++    if (method !== 'GET' && method !== 'HEAD') return json(route, {});
++    return extra(route, request);
++  });
++}
++
++test('public role choices keep the selected role and lead into real signup choices', async ({ page }) => {
++  await anonymous(page);
++  await page.goto('/');
++  const workspaces = page.locator('#workspaces');
++  await expect(workspaces.getByRole('link', { name: 'Create a pharmacy team account' })).toBeVisible();
++  const selected = workspaces.getByRole('button', { name: 'Show Pharmacy Assistant benefits' });
++  await page.clock.install();
++  await page.clock.fastForward(8000);
++  await expect(selected).toHaveAttribute('aria-pressed', 'true');
++  await page.getByRole('link', { name: 'Owner', exact: true }).first().press('Enter');
++  const owner = workspaces.getByRole('link', { name: 'Create a pharmacy owner account' });
++  await expect(owner).toHaveAttribute('href', '/register?role=OWNER');
++  await owner.press('Enter');
++  await expect(page).toHaveURL(/\/register\?role=OWNER$/, { timeout: 30000 });
++  await expect(page.getByRole('radio', { name: /^Pharmacy owner/ })).toBeChecked();
++  await expect(page.getByRole('link', { name: /privacy policy/i }).first()).toBeVisible();
++  await expect(page.getByRole('link', { name: /terms of service/i }).first()).toBeVisible();
++});
++
++test('public manager choice gives invite guidance and newcomer opens Explorer without inventing a manager role', async ({ page }) => {
++  await anonymous(page);
++  await page.goto('/');
++  const workspaces = page.locator('#workspaces');
++  await workspaces.getByRole('button', { name: 'Show Pharmacy Manager benefits' }).press('Enter');
++  await expect(workspaces.getByText(/Manager access comes from your pharmacy owner/)).toBeVisible();
++  await expect(workspaces.getByRole('link', { name: 'Sign in to my workspace' })).toHaveAttribute('href', '/login');
++  await page.getByRole('link', { name: 'New to pharmacy', exact: true }).first().press('Enter');
++  await expect(page).toHaveURL(/\/register\?role=EXPLORER$/, { timeout: 30000 });
++  await expect(page.getByRole('radio', { name: /New to pharmacy in Australia/ })).toBeChecked();
++  await expect(page.getByRole('group', { name: 'Which describes you best?' })).toBeVisible();
++});
++
++test('public Talent distinguishes a failed read, a filtered empty board and an unavailable reference', async ({ page }) => {
++  const attempts = [];
++  let fail = false;
++  await anonymous(page, (route, { path, url }) => {
++    if (!path.endsWith('/explorer-posts/public-feed/')) return undefined;
++    attempts.push(url.searchParams);
++    return fail ? json(route, { detail: 'Service unavailable' }, 503)
++      : json(route, { count: 0, results: [], facets: { roles: [], states: [], role_skills: {}, software: [] } });
++  });
++  await page.goto('/talent/public-board');
++  await expect(page.getByRole('link', { name: 'Browse public shifts' })).toHaveAttribute('href', '/shifts/public-board');
++  fail = true;
++  await page.getByRole('textbox', { name: 'Search talent' }).fill('Brisbane');
++  await expect(page.getByRole('heading', { name: 'We couldn’t load talent profiles' })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Reset filters' })).toHaveCount(0);
++  const firstSearch = attempts.at(-1).toString();
++  fail = false;
++  await page.getByRole('button', { name: 'Try again' }).press('Enter');
++  await expect(page.getByRole('heading', { name: 'No candidates found' })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Reset filters' })).toBeVisible();
++  await expect(page.getByRole('textbox', { name: 'Search talent' })).toHaveValue('Brisbane');
++  expect(attempts.at(-1).toString()).toBe(firstSearch);
++  await page.goto('/talent/public-board?reference_code=QRSYNTH1');
++  await expect(page.getByRole('heading', { name: 'This talent profile is unavailable' })).toBeVisible();
++  expect(attempts.at(-1).get('reference_code')).toBe('QRSYNTH1');
++  await page.getByRole('link', { name: 'Browse public talent' }).press('Enter');
++  await expect(page).toHaveURL(/\/talent\/public-board$/);
++  await expect(page.getByRole('link', { name: 'Browse public shifts' })).toBeVisible();
++});
+diff --git a/frontend_web/landing_next/app/landing-page.tsx b/frontend_web/landing_next/app/landing-page.tsx
+index 55a823f6..3f144b60 100644
+--- a/frontend_web/landing_next/app/landing-page.tsx
++++ b/frontend_web/landing_next/app/landing-page.tsx
+@@ -34,13 +34,14 @@ function Logo({ footer = false }: { footer?: boolean }) { return <Link href={pub
+ function LinkButton({ children, path, secondary = false }: { children: React.ReactNode; path: string; secondary?: boolean }) { return <Link className={`button ${secondary ? 'secondary' : 'primary'}`} href={path}>{children}<ArrowUpRight size={17} /></Link>; }
+ 
+ export default function LandingPage() {
+-  const {user,status}=useSession();
+-  const startPath=status==='anonymous'?publicRoutes.register:publicRoutes.dashboard;
++  const {user,status,reload}=useSession();
++  const startPath=user?publicRoutes.dashboard:publicRoutes.register;
+   const [reduceMotion, setReduceMotion] = useState(false);
+   const [staffRole, setStaffRole] = useState(4);
+-  const [staffAuto, setStaffAuto] = useState(true);
+   const staffRailRef = useRef<HTMLDivElement>(null);
+   const activeStaff = staffPersonas[staffRole];
++  const roleSignupLabel = activeStaff.signupRole === 'OWNER' ? 'Create a pharmacy owner account'
++    : activeStaff.signupRole === 'PHARMACIST' ? 'Create a pharmacist account' : 'Create a pharmacy team account';
+   const orderedStaff = staffPersonas.map((_, position) => {
+     const offset = position - Math.floor(staffPersonas.length / 2);
+     const index = (staffRole + offset + staffPersonas.length) % staffPersonas.length;
+@@ -55,12 +56,6 @@ export default function LandingPage() {
+     return () => media.removeEventListener('change', sync);
+   }, []);
+ 
+-  useEffect(() => {
+-    if (!staffAuto || reduceMotion) return;
+-    const timer = window.setTimeout(() => setStaffRole(current => (current + 1) % staffPersonas.length), 7500);
+-    return () => window.clearTimeout(timer);
+-  }, [staffRole, staffAuto, reduceMotion]);
+-
+   useEffect(() => {
+     const rail = staffRailRef.current;
+     const selected = rail?.querySelector<HTMLElement>('[aria-pressed="true"]');
+@@ -81,7 +76,7 @@ export default function LandingPage() {
+               <h1>Locum shifts.<br/>Pharmacy teams.<br/><span>Better together.</span></h1>
+               <p className="hero-description">Find pharmacy work, discover talent and keep availability, teams and everyday workforce admin connected in one pharmacy-focused platform.</p>
+               <div className="button-row"><LinkButton path={publicRoutes.publicShifts}>Find a Shift</LinkButton><LinkButton path={publicRoutes.publicTalent} secondary>Find Talent</LinkButton></div>
+-              <div className="hero-personas" aria-label="Explore ChemistTasker workspaces"><a href="#workspaces" data-persona="owner" onClick={()=>{setStaffRole(0);setStaffAuto(false)}}><i/>Owner</a><a href="#workspaces" data-persona="pharmacist" onClick={()=>{setStaffRole(2);setStaffAuto(false)}}><i/>Pharmacist</a><a href="#workspaces" data-persona="other-staff" onClick={()=>{setStaffRole(4);setStaffAuto(false)}}><i/>Pharmacy team</a><a href="#workspaces" data-persona="explorer" onClick={()=>{setStaffRole(6);setStaffAuto(false)}}><i/>New to pharmacy</a></div>
++              <div className="hero-personas" aria-label="Explore ChemistTasker workspaces"><a href="#workspaces" data-persona="owner" onClick={()=>setStaffRole(0)}><i/>Owner</a><a href="#workspaces" data-persona="pharmacist" onClick={()=>setStaffRole(2)}><i/>Pharmacist</a><a href="#workspaces" data-persona="other-staff" onClick={()=>setStaffRole(4)}><i/>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`} data-persona="explorer"><i/>New to pharmacy</Link></div>
+             </div>
+             <div className="hero-visual">
+               <div className="photo-main"><Image src="/assets/pharmacist-priya.jpg" alt="Pharmacy professional in a bright community pharmacy" fill priority sizes="(max-width: 880px) 86vw, 44vw"/><span className="photo-caption"><span className="tiny-dot"/> People at the heart of pharmacy.</span></div>
+@@ -135,7 +130,7 @@ export default function LandingPage() {
+                 data-distance={distance}
+                 aria-pressed={active}
+                 aria-label={`Show ${persona.label} benefits`}
+-                onClick={() => { setStaffRole(index); setStaffAuto(false); }}
++                onClick={() => setStaffRole(index)}
+               >
+                 <span className="staff-persona-figure">
+                   <img className="staff-persona-image" src={persona.image} alt="" aria-hidden="true" loading={distance < 2 ? 'eager' : 'lazy'} />
+@@ -157,8 +152,15 @@ export default function LandingPage() {
+           <div className="role-copy persona-copy" key={`copy-${staffRole}`}>
+             <h3>Made for your role.</h3>
+             <ul className="check-list">{activeStaff.benefits.map(benefit => <li key={benefit}><Check/>{benefit}</li>)}</ul>
++            {status === 'anonymous' && !activeStaff.signupRole &&
++              <p>Manager access comes from your pharmacy owner’s invitation. Open the invitation to join. If you’ve already joined, sign in.</p>}
+             <div className="persona-actions">
+-              <LinkButton path={startPath}>{user ? 'Open my workspace' : `Explore the ${activeStaff.label.toLowerCase()} workspace`}</LinkButton>
++              {status === 'authenticated' && <LinkButton path={publicRoutes.dashboard}>Open my workspace</LinkButton>}
++              {status === 'anonymous' && (activeStaff.signupRole
++                ? <LinkButton path={`${publicRoutes.register}?role=${activeStaff.signupRole}`}>{roleSignupLabel}</LinkButton>
++                : <LinkButton path="/login">Sign in to my workspace</LinkButton>)}
++              {status === 'loading' && <span role="status">Checking your session…</span>}
++              {status === 'unavailable' && <button type="button" className="button secondary" onClick={() => void reload()}>Retry account check</button>}
+               <Link className="text-link persona-secondary" href={activeStaff.secondaryPath}>{activeStaff.secondary}<ArrowRight size={18}/></Link>
+             </div>
+           </div>
+@@ -202,8 +204,8 @@ export default function LandingPage() {
+       <JournalTeaser/>
+ 
+       <section className="section container faq-section"><div><p className="eyebrow">A FEW THINGS YOU MIGHT BE WONDERING</p><h2>Let’s clear things up.</h2><p>Getting started should feel simple.</p></div><div className="faq-list">{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
+-      <section className="container final-cta"><div><p className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p><h2>A more connected pharmacy.<br/>A better working day.</h2><p>Bring your people and your plans together with ChemistTasker.</p></div><LinkButton path={startPath}>{user?'Open my dashboard':'Explore your workspace'}</LinkButton><div className="cta-circle" aria-hidden="true"/></section>
++      <section className="container final-cta"><div><p className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p><h2>A more connected pharmacy.<br/>A better working day.</h2><p>Bring your people and your plans together with ChemistTasker.</p></div><LinkButton path={startPath}>{user?'Open my dashboard':'Create an account'}</LinkButton><div className="cta-circle" aria-hidden="true"/></section>
+     </main>
+-    <footer className="container footer"><div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h4>Platform</h4><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h4>Your workspace</h4><a href="#workspaces" onClick={()=>{setStaffRole(0);setStaffAuto(false)}}>Owner</a><a href="#workspaces" onClick={()=>{setStaffRole(2);setStaffAuto(false)}}>Pharmacist</a><a href="#workspaces" onClick={()=>{setStaffRole(4);setStaffAuto(false)}}>Pharmacy team</a><a href="#workspaces" onClick={()=>{setStaffRole(6);setStaffAuto(false)}}>New to pharmacy</a></div><div><h4>Ready when you are</h4><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} ChemistTasker. All rights reserved.</span><div><Link href={publicRoutes.privacy}>Privacy policy</Link><Link href={publicRoutes.terms}>Terms of service</Link></div><span>People. Pharmacy. Possibility.</span></div></footer>
++    <footer className="container footer"><div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h4>Platform</h4><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h4>Your workspace</h4><a href="#workspaces" onClick={()=>setStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>setStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>setStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h4>Ready when you are</h4><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} ChemistTasker. All rights reserved.</span><div><Link href={publicRoutes.privacy}>Privacy policy</Link><Link href={publicRoutes.terms}>Terms of service</Link></div><span>People. Pharmacy. Possibility.</span></div></footer>
+   </>;
+ }
+diff --git a/frontend_web/landing_next/app/persona-data.ts b/frontend_web/landing_next/app/persona-data.ts
+index 3d1f8188..82627cdf 100644
+--- a/frontend_web/landing_next/app/persona-data.ts
++++ b/frontend_web/landing_next/app/persona-data.ts
+@@ -1,5 +1,6 @@
+ export const staffPersonas = [
+   {
++    signupRole: 'OWNER',
+     label: 'Pharmacy Owner', image: '/assets/personas/pharmacy-owner.webp', accent: '#06214A', group: 'owner',
+     short: 'People, rosters and cover.', heading: 'See the gap. Keep the pharmacy moving.',
+     detail: 'Bring staffing, rosters and shift cover into one view, whether you run one pharmacy or several.',
+@@ -10,6 +11,7 @@ export const staffPersonas = [
+     secondary: 'Find talent', secondaryPath: '/talent/public-board',
+   },
+   {
++    signupRole: null,
+     label: 'Pharmacy Manager', image: '/assets/personas/retail-manager.webp', accent: '#0878B7', group: 'owner',
+     short: 'The working day in view.', heading: 'Make each shift easier to coordinate.',
+     detail: 'Keep the day-to-day picture of staffing, availability and team communication close to the roster.',
+@@ -20,6 +22,7 @@ export const staffPersonas = [
+     secondary: 'Find talent', secondaryPath: '/talent/public-board',
+   },
+   {
++    signupRole: 'PHARMACIST',
+     label: 'Pharmacist', image: '/assets/personas/pharmacist-photo.jpg', accent: '#5222B8', group: 'pharmacist',
+     short: 'Shifts and availability.', heading: 'Keep your next shift within reach.',
+     detail: 'Find pharmacy work, show when you are available and keep confirmed work organised in one professional space.',
+@@ -30,6 +33,7 @@ export const staffPersonas = [
+     secondary: 'Find a shift', secondaryPath: '/shifts/public-board',
+   },
+   {
++    signupRole: 'PHARMACIST',
+     label: 'Locum Pharmacist', image: '/assets/personas/locum-pharmacist-photo.jpg', accent: '#6845BF', group: 'pharmacist',
+     short: 'Flexible work, less admin.', heading: 'Move from opportunity to invoice.',
+     detail: 'Find flexible pharmacy work and keep availability, confirmed shifts and invoicing connected.',
+@@ -40,6 +44,7 @@ export const staffPersonas = [
+     secondary: 'Find a shift', secondaryPath: '/shifts/public-board',
+   },
+   {
++    signupRole: 'OTHER_STAFF',
+     label: 'Pharmacy Assistant', image: '/assets/personas/pharmacy-assistant-photo.jpg', accent: '#BB129E', group: 'other-staff',
+     short: 'Roster and team context.', heading: 'Know what your day looks like.',
+     detail: 'See your roster, share availability and follow the pharmacy updates that matter to your team.',
+@@ -50,6 +55,7 @@ export const staffPersonas = [
+     secondary: 'Explore community', secondaryPath: '/hubs',
+   },
+   {
++    signupRole: 'OTHER_STAFF',
+     label: 'Dispensary Technician', image: '/assets/personas/dispensary-technician-photo.jpg', accent: '#C019A8', group: 'other-staff',
+     short: 'The team plan, clearly.', heading: 'Stay close to the team plan.',
+     detail: 'Keep rostered work, availability and pharmacy communication together in a role-aware workspace.',
+@@ -60,6 +66,7 @@ export const staffPersonas = [
+     secondary: 'Explore community', secondaryPath: '/hubs',
+   },
+   {
++    signupRole: 'OTHER_STAFF',
+     label: 'Intern Pharmacist', image: '/assets/personas/intern-photo.jpg', accent: '#008F9E', group: 'explorer',
+     short: 'Work, learning and progress.', heading: 'Grow your experience with a clear next step.',
+     detail: 'Explore opportunities while keeping your work, learning and developing professional profile connected.',
+@@ -70,6 +77,7 @@ export const staffPersonas = [
+     secondary: 'Open learning', secondaryPath: '/learning',
+   },
+   {
++    signupRole: 'OTHER_STAFF',
+     label: 'Pharmacy Student', image: '/assets/personas/pharmacy-student-photo.jpg', accent: '#008F9E', group: 'explorer',
+     short: 'Explore, learn, connect.', heading: 'Find a starting point in pharmacy.',
+     detail: 'Explore public opportunities, learning and community while building a profile for the path ahead.',
+@@ -80,6 +88,7 @@ export const staffPersonas = [
+     secondary: 'Open learning', secondaryPath: '/learning',
+   },
+   {
++    signupRole: 'OTHER_STAFF',
+     label: 'Junior Pharmacy Staff', image: '/assets/personas/junior-staff.png', accent: '#008F9E', group: 'explorer',
+     short: 'Start with the essentials.', heading: 'Start the day knowing what comes next.',
+     detail: 'Keep rostered work, availability and team updates easy to find as you build pharmacy experience.',
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx
+index 34ae5aea..e5b382d9 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx
+@@ -4,7 +4,7 @@ import { normalizeVerification, projectPublicTalentCandidate, resolveTalentBooki
+ import { BadgeGuideLink } from '@chemisttasker/shared-ui/VerificationBadges';
+ import SkillIcon from '@/public/skill-icon';
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+-import { useNavigate, useLocation } from "@/public/navigation";
++import { Link, useNavigate, useLocation } from "@/public/navigation";
+ import { Box, Button, Chip, Divider, Drawer, IconButton, InputAdornment, Paper, Stack, Pagination, TextField, Typography } from "@mui/material";
+ import {
+   Add as AddIcon,
+@@ -110,8 +110,9 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+   const pageSize = 10;
+   const [saveError, setSaveError] = useState<string | null>(null);
+   const serverFeed = externalPosts == null;
++  const referenceCode = new URLSearchParams(location.search).get('reference_code');
+   const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
+-    params: talentFeedParams(filters, page, pageSize, new URLSearchParams(location.search).get('reference_code')) });
++    params: talentFeedParams(filters, page, pageSize, referenceCode) });
+   const posts = externalPosts ?? feed.posts;
+   const loading = externalLoading ?? feed.loading;
+   const error = externalError ?? saveError ?? feed.error;
+@@ -889,7 +890,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+             <Button onClick={() => navigate(`/dashboard/${isPharmacist ? "pharmacist" : "otherstaff"}/onboarding`)}>Open public profile</Button>
+           </Paper>
+         )}
+-        {error && (
++        {error && (!publicPresentation || pagedCandidates.length > 0) && (
+           <Typography color="error" variant="body2" sx={{ mb: 2 }}>
+             {error}
+           </Typography>
+@@ -924,7 +925,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+               <Box>
+                 <Typography component="h2" sx={{ fontFamily: "Outfit, sans-serif", fontWeight: 700, fontSize: { xs: 26, md: 30 }, color: "#06123A", lineHeight: 1.2 }}>Browse pharmacy talent</Typography>
+                 <Typography sx={{ mt: 0.5, fontSize: 14, color: "#445474" }}>
+-                  <Box component="span" aria-live="polite">{loading ? "Finding published profiles…" : resultCount === 1 ? "1 profile matches your search" : resultCount + " profiles match your search"}</Box>
++                  <Box component="span" aria-live="polite">{loading ? "Finding published profiles…" : error ? "Results are unavailable" : resultCount === 1 ? "1 profile matches your search" : resultCount + " profiles match your search"}</Box>
+                   <Box component="span" sx={{ display: "inline-block", ml: 1 }}><BadgeGuideLink /></Box>
+                 </Typography>
+               </Box>
+@@ -1079,16 +1080,34 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+               ))
+               ) : (
+                 !loading && (
+-                  <Paper variant="outlined" sx={{ p: 4, textAlign: "center" }}>
+-                    <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
+-                      {publicPresentation && candidates.length === 0 && activeFilterCount === 0 ? "No profiles published yet" : "No candidates found"}
+-                    </Typography>
+-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+-                      {publicPresentation && candidates.length === 0 && activeFilterCount === 0 ? "Check back for new profiles or explore other opportunities." : "Try a broader search or clear your filters to see more profiles."}
+-                    </Typography>
+-                    <Button variant="outlined" onClick={clearAllFilters}>
+-                      Reset Filters
+-                    </Button>
++                  <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, textAlign: "center" }}>
++                    {publicPresentation && error ? (
++                      <>
++                        <Typography component="h3" variant="h6" fontWeight={700} sx={{ mb: 1 }}>We couldn’t load talent profiles</Typography>
++                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
++                          {serverFeed ? "Try loading the results again. Your search and filters will stay in place." : "Please check back shortly."}
++                        </Typography>
++                        {serverFeed && <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => void reload()}>Try again</Button>}
++                      </>
++                    ) : publicPresentation && activeFilterCount === 0 ? (
++                      <>
++                        <Typography component="h3" variant="h6" fontWeight={700} sx={{ mb: 1 }}>
++                          {referenceCode ? "This talent profile is unavailable" : "No profiles published yet"}
++                        </Typography>
++                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
++                          {referenceCode ? "You can return to the talent board to see other published profiles." : "You can still browse public shifts."}
++                        </Typography>
++                        <Button component={Link} to={referenceCode ? "/talent/public-board" : "/shifts/public-board"} variant="outlined" sx={{ minHeight: 44 }}>
++                          {referenceCode ? "Browse public talent" : "Browse public shifts"}
++                        </Button>
++                      </>
++                    ) : (
++                      <>
++                        <Typography component="h3" variant="h6" fontWeight={700} sx={{ mb: 1 }}>No candidates found</Typography>
++                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Try a broader search or clear your filters to see more profiles.</Typography>
++                        <Button variant="outlined" sx={{ minHeight: 44 }} onClick={clearAllFilters}>Reset filters</Button>
++                      </>
++                    )}
+                   </Paper>
+                 )
+               )}
+diff --git a/frontend_web/scripts/account-lifecycle.test.mjs b/frontend_web/scripts/account-lifecycle.test.mjs
+index 152550d2..df81643f 100644
+--- a/frontend_web/scripts/account-lifecycle.test.mjs
++++ b/frontend_web/scripts/account-lifecycle.test.mjs
+@@ -82,15 +82,50 @@ for (const native of [false, true]) {
+     assert.match(JSON.stringify(native ? p.alerts : p.notices), /30-day|DELETION_PENDING/);
+     p.unmount();
+   });
+-  test(`${label} network failures retain a recoverable choice without acknowledging deletion`, async () => {
++  test(`${label} interrupted deletion requires a read-only status check before any deliberate retry`, async () => {
+     const p = panel(native); p.render(); p.loads[0].reject(new Error('Offline')); await tick();
+     assert.match(JSON.stringify(p.render()), /Offline/);
+-    p.click('Try again'); p.loads[1].resolve(active); await tick();
+-    p.fillDeletion(); p.click(deleteLabel); p.saves[0].reject(new Error('Connection interrupted')); await tick();
++    assert.equal(p.button('Try again'), undefined);
++    p.click('Check account status'); p.loads[1].resolve(active); await tick();
++    p.fillDeletion();
++    const retainedDelete = p.button(deleteLabel)[native ? 'onPress' : 'onClick'];
++    p.click(deleteLabel); p.saves[0].reject(new Error('Connection interrupted')); await tick();
+     assert.equal(p.logouts.length, 0); assert.match(JSON.stringify(p.render()), /Connection interrupted/);
++    assert.equal(p.button(deleteLabel), undefined);
++    retainedDelete(); assert.equal(p.saves.length, 1);
++    p.click('Check account status'); p.loads[2].reject(new Error('Still offline')); await tick();
++    assert.equal(p.button(deleteLabel), undefined); assert.equal(p.saves.length, 1);
++    p.click('Check account status'); p.loads[3].resolve(active); await tick();
++    assert.equal(p.saves.length, 1); assert.match(JSON.stringify(p.render()), /Moving on/);
++    retainedDelete(); assert.equal(p.saves.length, 1);
+     p.click(deleteLabel); assert.equal(p.saves.length, 2);
+     p.saves[1].resolve(pending); await tick(); assert.equal(p.logouts.length, 1); p.unmount();
+   });
++  test(`${label} checking an interrupted deletion shows an already recorded request without sending it again`, async () => {
++    const p = panel(native); await p.start(); p.fillDeletion(); p.click(deleteLabel);
++    p.saves[0].reject(new Error('Connection interrupted')); await tick();
++    p.click('Check account status'); p.loads[1].resolve(pending); await tick();
++    assert.match(JSON.stringify(p.render()), /deletion request is saved/);
++    assert.ok(p.button(native ? 'Cancel deletion' : 'Cancel deletion and keep my account'));
++    assert.equal(p.button(deleteLabel), undefined); assert.equal(p.saves.length, 1);
++    assert.equal(p.logouts.length, 0); p.unmount();
++  });
++  test(`${label} a validated booking rejection still leads straight to cancellation review`, async () => {
++    const p = panel(native); await p.start(); p.fillDeletion(); p.click(deleteLabel);
++    p.saves[0].reject({ status: 409, payload: { code: 'account_bookings_outstanding', detail: 'Resolve confirmed work first.',
++      booking_obligations: [{ kind: 'BOOKING', assignment_id: 1, shift_id: 2, pharmacy_id: 3 }] } });
++    await tick();
++    assert.equal(p.button(deleteLabel).disabled, true);
++    p.click('Review cancellations');
++    assert.deepEqual(p.routes, [native ? '/booking-cancellations' : '/dashboard/booking-cancellations']);
++    assert.equal(p.loads.length, 1); p.unmount();
++  });
++  test(`${label} a verified deleted account is shown as closed with no lifecycle choices`, async () => {
++    const p = panel(native); await p.start({ ...active, state: 'DELETED', can_participate: false, erased_at: '2026-12-03T10:00:00Z' });
++    assert.match(JSON.stringify(p.render()), /This account has been deleted/);
++    assert.equal(p.button(pauseLabel), undefined);
++    assert.equal(p.button('I prefer to delete my account'), undefined); p.unmount();
++  });
+   test(`${label} canonical booking obligations keep deletion disabled and lead to cancellation review`, async () => {
+     const p = panel(native); await p.start({ ...active, booking_obligations: [{ kind: 'BOOKING', assignment_id: 1, shift_id: 2, pharmacy_id: 3 }] });
+     p.fillDeletion(); assert.equal(p.button(deleteLabel).disabled, true);
+diff --git a/frontend_web/shared/AccountLifecyclePanel.tsx b/frontend_web/shared/AccountLifecyclePanel.tsx
+index b1d7e7b4..8ba8654c 100644
+--- a/frontend_web/shared/AccountLifecyclePanel.tsx
++++ b/frontend_web/shared/AccountLifecyclePanel.tsx
+@@ -18,29 +18,39 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+   const [loadedFor, setLoadedFor] = useState<typeof accountId>(null);
+   const generation = useRef(0);
+   const busyRef = useRef(false);
++  const needsReview = useRef(true);
+   const scope = useRef(accountId);
+   if (scope.current !== accountId) { scope.current = accountId; generation.current++; }
+ 
+   const load = useCallback(async () => {
++    if (busyRef.current || accountId == null || scope.current !== accountId) return;
++    needsReview.current = true;
+     const current = ++generation.current;
+     setLoading(true); setError('');
+     try {
+       const next = await getAccountLifecycle();
+-      if (current === generation.current) setStatus(next);
++      if (current === generation.current) { setStatus(next); needsReview.current = false; }
+     } catch (err: any) {
+-      if (current === generation.current) setError(err?.message || 'Could not check your account. Please retry.');
++      if (current === generation.current) {
++        const payload = err?.payload ?? err?.response?.data;
++        const statusCode = err?.status ?? err?.response?.status;
++        setError(payload?.detail || (statusCode ? null : err?.message) || 'Could not check your account.');
++      }
+     } finally {
+       if (current === generation.current) { setLoading(false); setLoadedFor(accountId); }
+     }
+   }, [accountId]);
+   useEffect(() => {
++    needsReview.current = true;
+     setStatus(null); setReason(''); setConfirmation(''); setDeleting(false); setSuccess(''); setBusy(false); busyRef.current = false;
+     if (accountId != null) void load();
+     return () => { generation.current++; };
+   }, [accountId, load]);
+ 
++  const renderedGeneration = generation.current;
+   const run = async (action: Action) => {
+-    if (busyRef.current || accountId == null) return;
++    if (busyRef.current || needsReview.current || renderedGeneration !== generation.current
++        || accountId == null || scope.current !== accountId || !status || status.state === 'DELETED') return;
+     if (action === 'delete' && (!deleting || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE')) return;
+     busyRef.current = true; setBusy(true); setError(''); setSuccess('');
+     const current = generation.current;
+@@ -53,7 +63,13 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+     } catch (err: any) {
+       if (current !== generation.current) return;
+       const payload = err?.payload ?? err?.response?.data;
+-      setError(payload?.detail || err?.message || 'The change could not be confirmed. Check your account and retry.');
++      const errorStatus = err?.status ?? err?.response?.status;
++      // This exact conflict is a definitive rejection with work to resolve,
++      // not an uncertain write that needs a status read first.
++      const hasBookingBlock = errorStatus === 409 && payload?.code === 'account_bookings_outstanding'
++        && Array.isArray(payload.booking_obligations) && payload.booking_obligations.length > 0;
++      if (errorStatus !== 400 && errorStatus !== 422 && !hasBookingBlock) needsReview.current = true;
++      setError(payload?.detail || (errorStatus ? null : err?.message) || 'The change could not be confirmed.');
+       if (Array.isArray(payload?.booking_obligations)) setStatus(old => old ? { ...old, booking_obligations: payload.booking_obligations } : old);
+     } finally {
+       if (current === generation.current) { busyRef.current = false; setBusy(false); }
+@@ -67,9 +83,12 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+   const pending = status?.state === 'DELETION_PENDING';
+   return <Stack spacing={2} sx={{ p: { xs: 2, sm: 3 }, border: 1, borderColor: 'divider', borderRadius: 2 }}>
+     <Typography variant="h6">Pause or delete your account</Typography>
+-    {error && <Alert severity="error" action={<Button disabled={busy} onClick={load}>Check again</Button>}>{error}</Alert>}
++    {error && <Alert severity="error" action={<Button disabled={busy} onClick={load}>Check account status</Button>}>
++      {error}
++      {needsReview.current && <Typography variant="body2">Check your current account status before making another change. Checking does not change your account.</Typography>}
++    </Alert>}
+     {success && <Alert severity="success">{success}</Alert>}
+-    {!status ? <Button onClick={load}>Try again</Button> : <>
++    {!status || needsReview.current ? null : status.state === 'DELETED' ? <Alert severity="info">This account has been deleted.</Alert> : <>
+       {pending ? <>
+         <Alert severity="info">Your deletion request is saved. The 30-day waiting period ends {status.deletion_due_at ? new Date(status.deletion_due_at).toLocaleString() : 'on the date shown in your confirmation'}.</Alert>
+         <Typography>You can cancel this request before personal data is erased. New work and connections remain paused.</Typography>
+diff --git a/frontend_web/src/pages/MembershipApplyPage.tsx b/frontend_web/src/pages/MembershipApplyPage.tsx
+index 5a27f1ce..034ac175 100644
+--- a/frontend_web/src/pages/MembershipApplyPage.tsx
++++ b/frontend_web/src/pages/MembershipApplyPage.tsx
+@@ -76,11 +76,16 @@ const STUDENT_YEAR_OPTIONS = [
+ 
+ export default function MembershipApplyPage() {
+   const { token } = useParams<{ token: string }>();
++  return <MembershipApplication key={token} token={token} />;
++}
++
++function MembershipApplication({ token }: { token?: string }) {
+   const { user, isLoading: authLoading } = useAuth();
+ 
+   const [loadingInfo, setLoadingInfo] = useState(true);
+   const [info, setInfo] = useState<MagicInfo | null>(null);
+-  const [infoError, setInfoError] = useState<string | null>(null);
++  const [infoError, setInfoError] = useState<{ message: string; retryable: boolean } | null>(null);
++  const [readAttempt, setReadAttempt] = useState(0);
+   const [submitting, setSubmitting] = useState(false);
+   const [submitError, setSubmitError] = useState<string | null>(null);
+   const [submitted, setSubmitted] = useState(false);
+@@ -161,26 +166,37 @@ export default function MembershipApplyPage() {
+ 
+   useEffect(() => {
+     let mounted = true;
+-    (async () => {
+-      try {
+-        if (!token) throw new Error('Missing token');
+-        setLoadingInfo(true);
+-        setInfoError(null);
+-        const data = await browserMagicMembershipInfo<MagicInfo>({ baseUrl: API_BASE_URL }, token);
++    setLoadingInfo(true);
++    setInfoError(null);
++    setInfo(null);
++    if (!token) {
++      setInfoError({ message: 'This invitation is missing its link. Ask the pharmacy for a new invitation.', retryable: false });
++      setLoadingInfo(false);
++      return;
++    }
++    void browserMagicMembershipInfo<MagicInfo>({ baseUrl: API_BASE_URL }, token)
++      .then((data) => {
+         if (mounted) setInfo(data);
+-      } catch (err: any) {
+-        const status = err?.response?.status ?? err?.status;
+-        if (status === 410) setInfoError('This link has expired. Please contact the pharmacy to request a new link.');
+-        else if (status === 404) setInfoError('This link is invalid.');
+-        else setInfoError('Unable to load link information. Please try again later.');
+-      } finally {
++      })
++      .catch((error: unknown) => {
++        if (!mounted) return;
++        const failure = error as { status?: number; response?: { status?: number } } | null;
++        const status = failure?.status ?? failure?.response?.status;
++        if (status === 410) {
++          setInfoError({ message: 'This invitation has expired. Ask the pharmacy for a new link.', retryable: false });
++        } else if (status === 404) {
++          setInfoError({ message: 'This invitation is invalid. Ask the pharmacy for a new link.', retryable: false });
++        } else {
++          setInfoError({ message: "Couldn't load your invitation. Try again to stay with this invitation.", retryable: true });
++        }
++      })
++      .finally(() => {
+         if (mounted) setLoadingInfo(false);
+-      }
+-    })();
++      });
+     return () => {
+       mounted = false;
+     };
+-  }, [token]);
++  }, [token, readAttempt]);
+ 
+   useEffect(() => {
+     if (!user || !isAuthenticatedWorker) return;
+@@ -296,7 +312,7 @@ export default function MembershipApplyPage() {
+       return (
+         <AuthLayout title="Join This Pharmacy">
+           <Box textAlign="center" mt={4}>
+-            <CircularProgress />
++            <CircularProgress aria-label="Loading your invitation" />
+           </Box>
+         </AuthLayout>
+       );
+@@ -305,7 +321,24 @@ export default function MembershipApplyPage() {
+     if (infoError) {
+       return (
+         <AuthLayout title="Join This Pharmacy">
+-          <Alert severity="error" sx={{ mb: 2 }}>{infoError}</Alert>
++          <Alert severity="error" sx={{ mb: 2 }}>
++            <Stack spacing={1} alignItems="flex-start">
++              <span>{infoError.message}</span>
++              {infoError.retryable && (
++                <Button
++                  type="button"
++                  variant="outlined"
++                  sx={{ minHeight: 44 }}
++                  onClick={() => {
++                    setLoadingInfo(true);
++                    setReadAttempt((value) => value + 1);
++                  }}
++                >
++                  Retry invitation
++                </Button>
++              )}
++            </Stack>
++          </Alert>
+           <Typography variant="body2">
+             Back to{' '}
+             <Link component={RouterLink} to="/login" fontWeight="bold" color="#00a99d">
+diff --git a/frontend_web/src/pages/dashboard/organization/InviteStaffPage.tsx b/frontend_web/src/pages/dashboard/organization/InviteStaffPage.tsx
+index 75a4fea4..aa89185b 100644
+--- a/frontend_web/src/pages/dashboard/organization/InviteStaffPage.tsx
++++ b/frontend_web/src/pages/dashboard/organization/InviteStaffPage.tsx
+@@ -142,6 +142,8 @@ const isOrgMembership = (membership: OrgMembership | PharmacyMembership | null |
+ export default function InviteStaffPage() {
+   const { user } = useAuth();
+   const [loading, setLoading] = useState(true);
++  const [metadataAttempt, setMetadataAttempt] = useState(0);
++  const [metadataReadyFor, setMetadataReadyFor] = useState<string | null>(null);
+   const [error, setError] = useState<string>('');
+   const [message, setMessage] = useState<string>('');
+   const [warning, setWarning] = useState<string>('');
+@@ -191,6 +193,8 @@ export default function InviteStaffPage() {
+   const isScopedAdmin = isRegionAdmin || orgMembership?.role === 'CHIEF_ADMIN';
+   const inviterCapabilities = new Set(orgMembership?.capabilities ?? []);
+   const canInvite = inviterCapabilities.has('invite_staff');
++  const metadataScope = JSON.stringify([orgId, user?.id, orgMembership?.role, orgMembership?.region]);
++  const metadataReady = !loading && metadataReadyFor === metadataScope;
+ 
+   const eligibleRoles = useMemo(
+     () =>
+@@ -272,7 +276,7 @@ export default function InviteStaffPage() {
+ 
+     let isMounted = true;
+     setLoading(true);
+-    setError('');
++    setMetadataReadyFor(null);
+ 
+     const fetchMetadata = async () => {
+       try {
+@@ -308,11 +312,10 @@ export default function InviteStaffPage() {
+           setSelectedRole(isScopedAdmin ? orgMembership?.role ?? roleDefs[0].key : roleDefs[0].key);
+         }
+         if (isRegionAdmin) setRegion(orgMembership?.region ?? '');
+-      } catch (err) {
+-        console.error(err);
+-        if (isMounted) {
+-          setError('Unable to load organization role metadata.');
+-        }
++        setMetadataReadyFor(metadataScope);
++      } catch {
++        // The form displays a scoped, read-only recovery when role or pharmacy options fail.
++        if (isMounted) setMetadataReadyFor(null);
+       } finally {
+         if (isMounted) {
+           setLoading(false);
+@@ -324,7 +327,7 @@ export default function InviteStaffPage() {
+     return () => {
+       isMounted = false;
+     };
+-  }, [orgId, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region]);
++  }, [orgId, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region, metadataAttempt, metadataScope]);
+ 
+   useEffect(() => {
+     if (!roleDefinition) return;
+@@ -393,6 +396,7 @@ export default function InviteStaffPage() {
+   }
+ 
+   const handleInvite = async () => {
++    if (!canInvite || !metadataReady) return;
+     if (!roleDefinition) {
+       setError('Select an organization role.');
+       return;
+@@ -627,8 +631,20 @@ export default function InviteStaffPage() {
+             <CardContent>
+               {loading ? (
+                 <Box display="flex" justifyContent="center" py={4}>
+-                  <CircularProgress />
++                  <CircularProgress aria-label="Loading invitation options" />
+                 </Box>
++              ) : !metadataReady ? (
++                <Alert severity="error">
++                  <Stack spacing={1} alignItems="flex-start">
++                    <span>Couldn't load invitation roles or pharmacies. No invitation was sent by this check.</span>
++                    <Button type="button" variant="outlined" sx={{ minHeight: 44 }} onClick={() => {
++                      setLoading(true);
++                      setMetadataAttempt((value) => value + 1);
++                    }}>
++                      Retry invitation options
++                    </Button>
++                  </Stack>
++                </Alert>
+               ) : (
+                 <Box component="form" noValidate autoComplete="off">
+                   <TextField
+diff --git a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
+index 24268e38..b80505b7 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
+@@ -891,8 +891,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+           kind="error"
+           title="We couldn't load talent profiles"
+           description="Check your connection and try again."
+-          actionLabel={publicMode ? undefined : "Try again"}
+-          onAction={publicMode ? undefined : () => { void reload(); }}
++          actionLabel={serverFeed ? "Try again" : undefined}
++          onAction={serverFeed ? () => { void reload(); } : undefined}
+         />
+       );
+     }
+@@ -948,7 +948,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+           </Alert>
+         )}
+         {error && pagedCandidates.length > 0 && (
+-          <Alert severity="warning" sx={{ mb: 2 }} action={publicMode ? undefined : <Button color="inherit" size="small" onClick={() => { void reload(); }}>Try again</Button>}>
++          <Alert severity="warning" sx={{ mb: 2 }} action={serverFeed ? <Button color="inherit" size="small" onClick={() => { void reload(); }}>Try again</Button> : undefined}>
+             We couldn't refresh talent profiles. Showing the last results.
+           </Alert>
+         )}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/chat/ChatSidebar.tsx b/frontend_web/src/pages/dashboard/sidebar/chat/ChatSidebar.tsx
+index 7a719ff8..fcadd155 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/chat/ChatSidebar.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/chat/ChatSidebar.tsx
+@@ -861,7 +861,10 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
+               <Button variant="contained" onClick={onNewChat} sx={{ mt: 1, minHeight: 40, display: { xs: 'inline-flex', md: 'none' } }}>Start a conversation</Button>
+             )}
+             {rooms.length > 0 && searchQuery.trim() && (
+-              <Button onClick={() => setSearchQuery('')} sx={{ mt: 0.5 }}>Clear search</Button>
++              <Button onClick={() => setSearchQuery('')} sx={{ mt: 0.5, minHeight: 44 }}>Clear search</Button>
++            )}
++            {rooms.length > 0 && !searchQuery.trim() && filter !== 'all' && (
++              <Button onClick={() => setFilter('all')} sx={{ mt: 0.5, minHeight: 44 }}>Show all conversations</Button>
+             )}
+           </Box>
+         )}
+diff --git a/frontend_web/src/pages/finance/FinanceWorkspace.tsx b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+index e2df6d22..aa2b3b1b 100644
+--- a/frontend_web/src/pages/finance/FinanceWorkspace.tsx
++++ b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+@@ -95,7 +95,14 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   const linkNew = params.get('new');
+   const linkKey = `${linkInvoice ?? ''}|${linkShift ?? ''}|${linkNew ?? ''}`;
+   const linkRequest = useRef(0);
+-  useEffect(() => () => { linkRequest.current += 1; worksheetGen.current += 1; }, []);
++  const historyKey = `${receivedMode ? linkKey : 'issued'}:${historyInvoice?.id ?? ''}`;
++  const historyScope = useRef({ key: historyKey });
++  if (historyScope.current.key !== historyKey) historyScope.current = { key: historyKey };
++  useEffect(() => () => {
++    linkRequest.current += 1;
++    worksheetGen.current += 1;
++    historyScope.current = { key: '' };
++  }, []);
+   const setLink = (link: { invoice?: string | number; shift?: string | number; new?: boolean } | null) => {
+     const opening = Boolean(link);
+     setParams(current => {
+@@ -141,18 +148,38 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   // Pharmacy side: the review panel follows ?invoice= like the issuer's composer. The issuer's history panel is local.
+   const openHistory = (invoice: FinanceInvoice) => { setMenu(null); if (receivedMode) setLink({ invoice: invoice.id }); else { setHistoryInvoice(invoice); setHistoryDocument(null); } };
+   const closeHistory = () => { if (busy) return; if (receivedMode) setLink(null); else { setHistoryInvoice(null); setHistoryDocument(null); } };
+-  const openRevision = (invoice: FinanceInvoice, version: number) => void run(async () => {
+-    const document = receivedMode
+-      ? await finance.receivedRevision(invoice.id, version)
+-      : await finance.invoiceRevision(invoice.id, version);
+-    setHistoryDocument(document);
+-  });
+-  const downloadRevision = (invoice: FinanceInvoice, version: number) => void run(async () => {
+-    const blob = receivedMode
+-      ? await finance.receivedRevisionPdf(invoice.id, version)
+-      : await finance.invoiceRevisionPdf(invoice.id, version);
+-    download(blob, `${invoice.number}-v${version}.pdf`);
+-  });
++  const openRevision = (invoice: FinanceInvoice, version: number) => {
++    const scope = historyScope.current;
++    if (historyInvoice?.id !== invoice.id) return;
++    void run(async () => {
++      try {
++        const document = receivedMode
++          ? await finance.receivedRevision(invoice.id, version)
++          : await finance.invoiceRevision(invoice.id, version);
++        if (historyScope.current !== scope) return;
++        if (document.id !== invoice.id || document.version !== version) {
++          throw new Error("This invoice revision couldn't be verified.");
++        }
++        setHistoryDocument(document);
++      } catch (failure) {
++        if (historyScope.current === scope) throw failure;
++      }
++    });
++  };
++  const downloadRevision = (invoice: FinanceInvoice, version: number) => {
++    const scope = historyScope.current;
++    if (historyInvoice?.id !== invoice.id) return;
++    void run(async () => {
++      try {
++        const blob = receivedMode
++          ? await finance.receivedRevisionPdf(invoice.id, version)
++          : await finance.invoiceRevisionPdf(invoice.id, version);
++        if (historyScope.current === scope) download(blob, `${invoice.number}-v${version}.pdf`);
++      } catch (failure) {
++        if (historyScope.current === scope) throw failure;
++      }
++    });
++  };
+   const matches = (...values: (string | undefined)[]) => values.join(' ').toLowerCase().includes(search.toLowerCase());
+   const serviceInvoices = invoices.filter(invoice => invoice.kind === 'invoice' && !invoice.voided);
+   const snapshotInvoices = filterInvoicesByTimeframe(serviceInvoices.map(invoice => ({
+diff --git a/frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx b/frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx
+index 957ae603..77e5c594 100644
+--- a/frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx
++++ b/frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx
+@@ -27,7 +27,8 @@ type Props = {
+   onPdf: (invoice: FinanceInvoice) => void; onOpenInvoice: (invoice: FinanceInvoice) => void; onReview: (action: ReviewAction) => void;
+   onReminder: (invoice: FinanceInvoice) => void;
+ };
+-export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument, receivedMode, busy, error, notice, onClose, clearError, clearNotice, clearDocument, copy, openRevision, downloadRevision, onPdf, onOpenInvoice, onReview, onReminder }: Props) {
++export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument: selectedDocument, receivedMode, busy, error, notice, onClose, clearError, clearNotice, clearDocument, copy, openRevision, downloadRevision, onPdf, onOpenInvoice, onReview, onReminder }: Props) {
++  const historyDocument = selectedDocument?.id === reviewInvoice?.id ? selectedDocument : null;
+   const shown = historyDocument || reviewInvoice;
+   const reviewKey = reviewInvoice ? receivedKey(reviewInvoice) : null;
+   const historicalReview = reviewInvoice?.is_current === false;
+@@ -37,20 +38,20 @@ export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument, re
+         <Stack direction="row" alignItems="flex-start" spacing={1.5} sx={{ px: { xs: 2, sm: 3 }, pt: 2.5, pb: 2, borderBottom: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)' }}>
+           <Box sx={{ minWidth: 0, flex: 1 }}>
+             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+-              <Typography id="finance-review-title" component="h2" sx={{ color: 'var(--ct-text-primary)', fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 24 }}>{reviewInvoice.number}</Typography>
+-              <FinanceStatusPill invoice={reviewInvoice} />
++              <Typography id="finance-review-title" component="h2" sx={{ color: 'var(--ct-text-primary)', fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 24 }}>{shown.number}</Typography>
++              <FinanceStatusPill invoice={shown} />
+             </Stack>
+-            <Typography sx={rowMeta}>{receivedMode ? `From ${reviewInvoice.payload.issuer_name}` : `To ${reviewInvoice.payload.customer?.name || 'customer'}`} · {dollars(reviewInvoice.calculation.payable)} · {dueText(reviewInvoice)}</Typography>
++            <Typography sx={rowMeta}>{receivedMode ? `From ${shown.payload.issuer_name}` : `To ${shown.payload.customer?.name || 'customer'}`} · {dollars(shown.calculation.payable)} · {dueText(shown)}</Typography>
+           </Box>
+           <IconButton aria-label="Close" onClick={onClose} disabled={busy} sx={{ width: 44, height: 44 }}><X size={20} /></IconButton>
+         </Stack>
+         <Stack spacing={2} sx={{ px: { xs: 2, sm: 3 }, py: 2.5, flex: 1 }}>
+           {error && <Alert severity="error" onClose={clearError}>{error}</Alert>}
+           {notice && <Alert severity="success" onClose={clearNotice}>{notice}</Alert>}
+-          {historicalReview && <Alert severity="info">The contractor saved a newer version but hasn't sent it yet. This is the last one they sent, so it can't be approved or changed here.</Alert>}
+-          {receivedMode && reviewKey === 'waiting' && reviewInvoice.last_review_note ? <Alert severity="warning">You asked for changes: {reviewInvoice.last_review_note}</Alert> : null}
+-          {!receivedMode && reviewInvoice.has_unsent_revision && <Alert severity="info">You have a newer saved version that hasn't been sent. The pharmacy only sees sent versions.</Alert>}
+-          {historyDocument && <Alert severity="info" action={<Button color="inherit" onClick={clearDocument}>Show current</Button>}>You're looking at revision {historyDocument.version}.</Alert>}
++          {!historyDocument && historicalReview && <Alert severity="info">The contractor saved a newer version but hasn't sent it yet. This is the last one they sent, so it can't be approved or changed here.</Alert>}
++          {!historyDocument && receivedMode && reviewKey === 'waiting' && reviewInvoice.last_review_note ? <Alert severity="warning">You asked for changes: {reviewInvoice.last_review_note}</Alert> : null}
++          {!historyDocument && !receivedMode && reviewInvoice.has_unsent_revision && <Alert severity="info">You have a newer saved version that hasn't been sent. The pharmacy only sees sent versions.</Alert>}
++          {historyDocument && <Alert severity="info" action={<Button color="inherit" disabled={busy} onClick={clearDocument}>Show current invoice</Button>}>Revision {historyDocument.version} is read-only. Review the current invoice to take action.</Alert>}
+           <InvoiceDocument invoice={shown} onCopy={copy} />
+           <SectionCard dense title="History">
+             {reviewInvoice.revisions?.length ? <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+@@ -59,14 +60,16 @@ export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument, re
+                   <Typography sx={{ ...rowTitle, fontSize: 14 }}>Revision {revision.version}{historyDocument?.version === revision.version ? ' · showing' : ''}</Typography>
+                   <Typography sx={{ ...rowMeta, fontSize: 12.5 }}>{[revision.invoice_status.replaceAll('_', ' ').replace(/^\w/, c => c.toUpperCase()), new Date(revision.created_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }), dollars(revision.calculation.payable)].join(' · ')}</Typography>
+                 </Box>
+-                <Button disabled={busy} onClick={() => openRevision(reviewInvoice, revision.version)}>View</Button>
++                <Button aria-label={`View revision ${revision.version}`} disabled={busy} onClick={() => openRevision(reviewInvoice, revision.version)}>View</Button>
+                 <Tooltip title="Download this revision"><IconButton aria-label={`Download revision ${revision.version} PDF`} disabled={busy} onClick={() => downloadRevision(reviewInvoice, revision.version)} sx={{ width: 40, height: 40 }}><Download size={17} /></IconButton></Tooltip>
+               </Stack>)}
+             </Box> : <Typography sx={rowMeta}>No earlier revisions.</Typography>}
+           </SectionCard>
+         </Stack>
+         <Stack direction={{ xs: 'column-reverse', sm: 'row' }} spacing={1} justifyContent="flex-end" sx={{ position: 'sticky', bottom: 0, px: { xs: 2, sm: 3 }, py: 1.75, borderTop: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)' }}>
+-          {receivedMode ? <>
++          {historyDocument ? (
++            <Button variant="outlined" startIcon={<Download size={15} />} disabled={busy} onClick={() => downloadRevision(historyDocument, historyDocument.version)} sx={{ minHeight: 44 }}>Download this revision</Button>
++          ) : receivedMode ? <>
+             <Button variant="outlined" disabled={busy || historicalReview || reviewInvoice.status === 'paid'} onClick={() => onReview({ invoice: reviewInvoice, kind: 'paid', note: '' })} sx={{ minHeight: 44 }}>Mark as paid</Button>
+             <Button variant="outlined" color="warning" disabled={busy || historicalReview} onClick={() => onReview({ invoice: reviewInvoice, kind: 'revise', note: '' })} sx={{ minHeight: 44 }}>Ask for changes</Button>
+             <Tooltip title={reviewInvoice.status === 'paid' ? 'Already paid' : reviewKey === 'approved' ? 'Already approved' : ''}><span style={{ display: 'flex' }}>
+diff --git a/frontend_web/src/pages/m4PublicDiscovery.test.mjs b/frontend_web/src/pages/m4PublicDiscovery.test.mjs
+index d7d71523..1e5d8707 100644
+--- a/frontend_web/src/pages/m4PublicDiscovery.test.mjs
++++ b/frontend_web/src/pages/m4PublicDiscovery.test.mjs
+@@ -354,6 +354,34 @@ for (const next of [false,true]) test(`R blank public title survives Pharmacist
+   assert.equal(card.candidate.role,'Pharmacist');
+ });
+ 
++for (const next of [false,true]) test(`public feed retry keeps the selected Talent scope on ${next?'Next':'Vite'}`,async()=>{
++  let failed=false;
++  const requests=[];
++  const view=mountedTalentBoard(next,{},async params=>{
++    requests.push(JSON.parse(JSON.stringify(params)));
++    if(failed) throw new Error('Synthetic service failure');
++    return {count:0,results:[],facets:{roles:['Intern'],states:[],work_types:[],role_skills:{},software:[]}};
++  });
++  const props={publicMode:true,publicPresentation:next};
++  let tree=await view.renderWithProps(props);
++  const filters=nodes(tree,'FiltersSidebar')[0];
++  failed=true;
++  filters.onChange({...filters.filters,roles:['Intern']});
++  tree=await view.renderWithProps(props);
++  const recovery=next
++    ? nodes(tree,'Button').find(button=>button.children==='Try again')?.onClick
++    : nodes(tree,'DashboardContentState').find(state=>state.kind==='error'&&state.actionLabel==='Try again')?.onAction;
++  assert.equal(typeof recovery,'function');
++  assert.equal(nodes(tree,'Button').some(button=>button.children==='Reset filters'),false,'outage must not appear as an empty search');
++  assert.deepEqual(requests.at(-1),{page:1,page_size:10,roles:'["Intern"]',reference_code:'REF-22'});
++  failed=false;
++  recovery();
++  tree=await view.renderWithProps(props);
++  assert.deepEqual(requests.at(-1),requests.at(-2),'only the same scoped Talent read repeats');
++  assert.equal(nodes(tree,'FiltersSidebar')[0].filters.roles[0],'Intern');
++  assert.equal(!next||nodes(tree,'Button').some(button=>button.children==='Reset filters'),true,'a settled empty search still allows filter reset');
++});
++
+ function realLogin(next, rawNext, verified=true) {
+   const ui=hooks(), navigations=[], announcements=[], storage=new Map();
+   const search='?next='+encodeURIComponent(rawNext);
+diff --git a/frontend_web/src/pages/setup/OwnerSetupOnboardingPage.tsx b/frontend_web/src/pages/setup/OwnerSetupOnboardingPage.tsx
+index 36dadab0..12b8ecf3 100644
+--- a/frontend_web/src/pages/setup/OwnerSetupOnboardingPage.tsx
++++ b/frontend_web/src/pages/setup/OwnerSetupOnboardingPage.tsx
+@@ -1,61 +1,12 @@
+-import { useEffect, useState } from "react";
+-import { Alert, Box, CircularProgress, Container, Paper, Toolbar } from "@mui/material";
++import { Box, Container, Paper, Toolbar } from "@mui/material";
+ import { alpha } from "@mui/material/styles";
+ import { Navigate } from "react-router-dom";
+ import OwnerOnboarding from "../onboarding/OwnerOnboarding";
+-import { getOwnerSetupStatus, ownerSetupPaths } from "../../utils/ownerSetup";
+-import { useAuth } from "../../contexts/AuthContext";
++import { ownerSetupPaths } from "../../utils/ownerSetup";
++import OwnerSetupReadBoundary from "./OwnerSetupReadBoundary";
+ import logoBanner from "../../assets/clipsnap-edit-6-1-2026.png";
+ 
+ export default function OwnerSetupOnboardingPage() {
+-  const { user } = useAuth();
+-  const [nextPath, setNextPath] = useState<string | null>(null);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState("");
+-
+-  useEffect(() => {
+-    let active = true;
+-    void getOwnerSetupStatus(user)
+-      .then((status) => {
+-        if (!active) return;
+-        if (!status.nextPath) {
+-          setNextPath("/dashboard/owner/overview");
+-          return;
+-        }
+-        if (status.nextPath && status.nextPath !== ownerSetupPaths.onboarding) {
+-          setNextPath(status.nextPath);
+-        }
+-      })
+-      .catch((err: any) => {
+-        if (!active) return;
+-        setError(err?.message || "Unable to load owner setup.");
+-      })
+-      .finally(() => {
+-        if (active) setLoading(false);
+-      });
+-    return () => {
+-      active = false;
+-    };
+-  }, [user]);
+-
+-  if (nextPath) {
+-    return <Navigate to={nextPath} replace />;
+-  }
+-
+-  const content = loading ? (
+-    <Box sx={{ minHeight: "60vh", display: "grid", placeItems: "center" }}>
+-      <CircularProgress />
+-    </Box>
+-  ) : error ? (
+-    <Box sx={{ maxWidth: 760, mx: "auto", p: 3 }}>
+-      <Alert severity="error">{error}</Alert>
+-    </Box>
+-  ) : (
+-    <Paper elevation={0} sx={{ bgcolor: "transparent", py: { xs: 2, md: 3 } }}>
+-      <OwnerOnboarding standalone onSuccessPath={ownerSetupPaths.pharmacies} />
+-    </Paper>
+-  );
+-
+   return (
+     <Box sx={{ minHeight: "100vh", bgcolor: "#F4F7FB" }}>
+       <Box
+@@ -82,7 +33,21 @@ export default function OwnerSetupOnboardingPage() {
+           </Toolbar>
+         </Container>
+       </Box>
+-      {content}
++      <OwnerSetupReadBoundary subject="owner setup">
++        {(status) => {
++          if (!status.nextPath) {
++            return <Navigate to="/dashboard/owner/overview" replace />;
++          }
++          if (status.nextPath !== ownerSetupPaths.onboarding) {
++            return <Navigate to={status.nextPath} replace />;
++          }
++          return (
++            <Paper elevation={0} sx={{ bgcolor: "transparent", py: { xs: 2, md: 3 } }}>
++              <OwnerOnboarding standalone onSuccessPath={ownerSetupPaths.pharmacies} />
++            </Paper>
++          );
++        }}
++      </OwnerSetupReadBoundary>
+     </Box>
+   );
+ }
+diff --git a/frontend_web/src/pages/setup/OwnerSetupPharmaciesPage.tsx b/frontend_web/src/pages/setup/OwnerSetupPharmaciesPage.tsx
+index 5682aeed..febc0230 100644
+--- a/frontend_web/src/pages/setup/OwnerSetupPharmaciesPage.tsx
++++ b/frontend_web/src/pages/setup/OwnerSetupPharmaciesPage.tsx
+@@ -1,68 +1,12 @@
+-import { useEffect, useState } from "react";
+-import { Alert, Box, CircularProgress, Container, Paper, Toolbar } from "@mui/material";
++import { Box, Container, Paper, Toolbar } from "@mui/material";
+ import { alpha } from "@mui/material/styles";
+ import { Navigate } from "react-router-dom";
+ import PharmacyPage from "../dashboard/sidebar/PharmacyPage";
+-import { getOwnerSetupStatus, ownerSetupPaths } from "../../utils/ownerSetup";
+-import { useAuth } from "../../contexts/AuthContext";
++import { ownerSetupPaths } from "../../utils/ownerSetup";
++import OwnerSetupReadBoundary from "./OwnerSetupReadBoundary";
+ import logoBanner from "../../assets/clipsnap-edit-6-1-2026.png";
+ 
+ export default function OwnerSetupPharmaciesPage() {
+-  const { user } = useAuth();
+-  const [redirectPath, setRedirectPath] = useState<string | null>(null);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState("");
+-  const [targetPharmacyCount, setTargetPharmacyCount] = useState(1);
+-
+-  useEffect(() => {
+-    let active = true;
+-    void getOwnerSetupStatus(user)
+-      .then((status) => {
+-        if (!active) return;
+-        setTargetPharmacyCount(status.numberOfPharmacies);
+-        if (!status.onboardingComplete) {
+-          setRedirectPath(ownerSetupPaths.onboarding);
+-          return;
+-        }
+-        if (status.pharmaciesCount > 0) {
+-          setRedirectPath("/dashboard/owner/overview");
+-        }
+-      })
+-      .catch((err: any) => {
+-        if (!active) return;
+-        setError(err?.message || "Unable to load pharmacy setup.");
+-      })
+-      .finally(() => {
+-        if (active) setLoading(false);
+-      });
+-    return () => {
+-      active = false;
+-    };
+-  }, [user]);
+-
+-  if (redirectPath) {
+-    return <Navigate to={redirectPath} replace />;
+-  }
+-
+-  const content = loading ? (
+-    <Box sx={{ minHeight: "60vh", display: "grid", placeItems: "center" }}>
+-      <CircularProgress />
+-    </Box>
+-  ) : error ? (
+-    <Box sx={{ maxWidth: 760, mx: "auto", p: 3 }}>
+-      <Alert severity="error">{error}</Alert>
+-    </Box>
+-  ) : (
+-    <Paper elevation={0} sx={{ bgcolor: "transparent", py: { xs: 2, md: 3 } }}>
+-      <PharmacyPage
+-        standalone
+-        onNeedsOnboardingPath={ownerSetupPaths.onboarding}
+-        onCompletePath="/dashboard/owner/overview"
+-        targetPharmacyCount={targetPharmacyCount}
+-      />
+-    </Paper>
+-  );
+-
+   return (
+     <Box sx={{ minHeight: "100vh", bgcolor: "#F4F7FB" }}>
+       <Box
+@@ -89,7 +33,26 @@ export default function OwnerSetupPharmaciesPage() {
+           </Toolbar>
+         </Container>
+       </Box>
+-      {content}
++      <OwnerSetupReadBoundary subject="pharmacy setup">
++        {(status) => {
++          if (!status.onboardingComplete) {
++            return <Navigate to={ownerSetupPaths.onboarding} replace />;
++          }
++          if (status.pharmaciesCount > 0) {
++            return <Navigate to="/dashboard/owner/overview" replace />;
++          }
++          return (
++            <Paper elevation={0} sx={{ bgcolor: "transparent", py: { xs: 2, md: 3 } }}>
++              <PharmacyPage
++                standalone
++                onNeedsOnboardingPath={ownerSetupPaths.onboarding}
++                onCompletePath="/dashboard/owner/overview"
++                targetPharmacyCount={status.numberOfPharmacies}
++              />
++            </Paper>
++          );
++        }}
++      </OwnerSetupReadBoundary>
+     </Box>
+   );
+ }
+diff --git a/frontend_web/src/pages/setup/OwnerSetupReadBoundary.tsx b/frontend_web/src/pages/setup/OwnerSetupReadBoundary.tsx
+new file mode 100644
+index 00000000..e3fce863
+--- /dev/null
++++ b/frontend_web/src/pages/setup/OwnerSetupReadBoundary.tsx
+@@ -0,0 +1,57 @@
++import { useEffect, useState, type ReactNode } from "react";
++import { Box } from "@mui/material";
++import DashboardContentState from "../../components/dashboard/DashboardContentState";
++import { useAuth, type User } from "../../contexts/AuthContext";
++import { getOwnerSetupStatus, type OwnerSetupStatus } from "../../utils/ownerSetup";
++
++type SetupRead = {
++  user: User | null | undefined;
++  attempt: number;
++  status: OwnerSetupStatus | null;
++};
++
++export default function OwnerSetupReadBoundary({
++  subject,
++  children,
++}: {
++  subject: "owner setup" | "pharmacy setup";
++  children: (status: OwnerSetupStatus) => ReactNode;
++}) {
++  const { user } = useAuth();
++  const [attempt, setAttempt] = useState(0);
++  const [result, setResult] = useState<SetupRead | null>(null);
++
++  useEffect(() => {
++    let active = true;
++    void getOwnerSetupStatus(user)
++      .then((status) => {
++        if (active) setResult({ user, attempt, status });
++      })
++      .catch(() => {
++        if (active) setResult({ user, attempt, status: null });
++      });
++    return () => {
++      active = false;
++    };
++  }, [attempt, user]);
++
++  // A previous session's or attempt's result is not authority to show the form.
++  const current = result?.user === user && result?.attempt === attempt ? result : null;
++  if (current?.status) return <>{children(current.status)}</>;
++
++  return (
++    <Box sx={{ maxWidth: 760, mx: "auto", p: 3 }}>
++      {current ? (
++        <DashboardContentState
++          kind="error"
++          title={`Couldn't load ${subject}`}
++          description="This check didn't change your setup. Try again to see where you left off."
++          actionLabel="Try again"
++          onAction={() => setAttempt((value) => value + 1)}
++        />
++      ) : (
++        <DashboardContentState kind="loading" title={`Checking ${subject}…`} />
++      )}
++    </Box>
++  );
++}
