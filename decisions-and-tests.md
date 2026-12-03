@@ -224,3 +224,11 @@ D10 Worker Confirmed display source batch: wire adds optional per-occurrence dis
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 033
+
+D10 brings Worker Home onto authoritative booked occurrence dates and known pharmacy time for countdown/clock actions; keeps Confirmed navigation when timing is unavailable without hiding work or changing payment/roster/evidence authority. Adds mounted Confirmed/Next and Home test coverage plus offline and browser fallback checks. Isolated exact lanes: 54/54 backend+ASGI, 69/69 Expo Confirmed+Next (15/15 subset on Honolulu and Los Angeles), Web 35/35 mounted (new route suite checked additional overseas timezone), Home 22/22 with Explorer consumer (14 Home in Sydney), no installed devices or full acceptance. Both web production builds and combined type checks were run during this batch; attach exact subtree receipts after verifying results. Local 030 migrated PostgreSQL cohort discovered 221 and hit two test fixture errors: old reminder positive device absent, fixed in 032 after source import; public-match fixture not ABN-verified so canonical durable receipt was correctly absent, fixed here with synthetic fixture only. Rerun on exact source, keep result history, no weakening authorization or real providers. No hosted gates/deploy. Reconciliation still in progress; attach no separate polishing work yet.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

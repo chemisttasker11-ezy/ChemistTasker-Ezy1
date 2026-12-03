@@ -361,9 +361,14 @@ A	docs/qa/phase3-local-handover-20261203/evidence/session-resume-other-site-red-
 A	docs/qa/phase3-local-handover-20261203/evidence/source-history.txt
 M	frontend_mobile/app/next-shifts.tsx
 A	frontend_mobile/features/nextShift/confirmedShiftTimezone.ts
+M	frontend_mobile/features/nextShift/nextShiftModel.test.mjs
 M	frontend_mobile/features/nextShift/nextShiftModel.ts
+M	frontend_mobile/features/nextShift/offlineConfirmedShifts.test.mjs
 M	frontend_mobile/features/nextShift/offlineConfirmedShifts.ts
 M	frontend_mobile/features/notifications/NotificationsScreen.tsx
+M	frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+M	frontend_mobile/roles/shared/dashboard/workerHomeLogic.test.mjs
+M	frontend_mobile/roles/shared/dashboard/workerHomeLogic.ts
 M	frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
 M	frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
 M	frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
@@ -374,9 +379,11 @@ M	frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
 M	frontend_mobile/roles/shared/shifts/WorkerBookedShifts.tsx
 M	frontend_mobile/roles/shared/shifts/submissionReplay.test-support.mjs
 M	frontend_mobile/scripts/gm01-auth-clients.test.cjs
+M	frontend_mobile/scripts/m4-next-shifts-guard.test.cjs
 M	frontend_mobile/scripts/m4-notification-harness.cjs
 M	frontend_mobile/scripts/m4-notifications.test.cjs
 M	frontend_mobile/scripts/m5-active-shifts.test.cjs
+M	frontend_mobile/scripts/m5-assigned-boards.test.cjs
 M	frontend_mobile/scripts/public-shift-eligibility.test.cjs
 M	frontend_web/e2e/frontend-alert-preferences-seeded.spec.mjs
 M	frontend_web/e2e/frontend-breadth.spec.mjs
@@ -400,6 +407,7 @@ M	frontend_web/src/features/shifts/postLifecycle.test.mjs
 M	frontend_web/src/pages/AlertsPage.tsx
 M	frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx
 M	frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
+A	frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.test.mjs
 M	frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.tsx
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs
