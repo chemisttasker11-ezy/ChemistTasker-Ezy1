@@ -56,3 +56,11 @@ Widening now retains remote authoritative publication scope, pharmacy day quota,
 Exact index still has 10 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 009
+
+Canonical shared contracts keep expiry/session validation, worker-only pay estimate and signed cancellation consent; legacy acknowledgement payloads discarded. The payment-option manager's frozen optional rate is a display value scoped to an authorized manager, not an estimated or charge amount. Relative automatic private draft API and client flows preserve only the cadence (not generated instants) and require new review after restore, separately from paid checkout capture. The manager Web dialog retains original and proposed dates as separate choices and presents independent proofs together without one proof standing in for another; enabling dual signed preview/submit for the documented test-card scope is still pending in the backend/shared transport. D03 local Vite mounted alert cohort passed 39 and Expo scoped 94. Earlier isolated SQLite alert cohort initially passed 55 before newer revoked-session changes, so the later exact test run is still required. No remote gates and no candidate branch yet. Next: last Expo test conflicts, shared-core build, exact local original-day/expiry browser checks and builds, then wider review and local acceptance evidence.
+
+Exact index still has 1 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

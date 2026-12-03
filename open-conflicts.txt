@@ -1,10 +1,1 @@
-backend/shifts/serialization/shifts.py
 frontend_mobile/scripts/m5-post-shift-components.test.cjs
-frontend_web/src/features/offers/offerRequirements.test.mjs
-frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
-shared-core/src/domains/billing/api.ts
-shared-core/src/domains/rewards/api.ts
-shared-core/src/domains/shifts/api.test.ts
-shared-core/src/domains/shifts/api.ts
-shared-core/src/types.ts
-shared-core/test-support/coverTermsHarness.mjs
