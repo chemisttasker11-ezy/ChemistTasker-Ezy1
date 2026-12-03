@@ -141,3 +141,11 @@ V019 exact combined source tree c606424a866c4a75a01abfc576731e11780728d3. Manage
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 020
+
+V020 exact combined source 1005c62090524e8300773d926ebebad636281dfb. Optional member widening now records the existing durable alert receipt with one recipient/site/shift/target-tier identity, rechecks previous/current scope and viable work, skips worker-specific booked/conflicting dated work, and uses the current preference and authorized delivery path. Prior member widening-only SMTP jobs are held; ordinary direct-post and public availability paths remain separate. Source backed up before final replay and integration assertions, do not treat as passed. Expo edit authorization/payload suite 102 scoped tests passed (actual shared builder and legal notice visibility, session/origin and site/permission fences). Continue fixture and PostgreSQL tests, exact final fresh builds and authenticated browser acceptance, complete owner and source semantic audit. This is still workflow-free backup only.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

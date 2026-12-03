@@ -237,6 +237,21 @@ index 00000000..799dbe5b
 +    ]
 +
 +    operations = []
+diff --git a/backend/composition/foundation_services.py b/backend/composition/foundation_services.py
+index 9ae61fda..957a0653 100644
+--- a/backend/composition/foundation_services.py
++++ b/backend/composition/foundation_services.py
+@@ -192,6 +192,10 @@ def configure_foundation_services():
+     configure_email_delivery_policy('emails/shift_updated.html', _live(opportunity_delivery, 'authorize_shift_update_email'))
+     configure_alert_delivery_policy('public_shift_availability_match',
+                                     _live(opportunity_delivery, 'authorize_public_availability_alert'))
++    configure_alert_content(opportunity_delivery.MEMBER_WIDENING_ALERT,
++                            _live(opportunity_delivery, 'member_widening_alert_content'))
++    configure_alert_delivery_policy(opportunity_delivery.MEMBER_WIDENING_ALERT,
++                                    _live(opportunity_delivery, 'authorize_member_widening_alert'))
+     events.booking_alert.connect(
+         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
+     )
 diff --git a/backend/core/settings.py b/backend/core/settings.py
 index eca63806..79da9d87 100644
 --- a/backend/core/settings.py
@@ -257,10 +272,18 @@ index eca63806..79da9d87 100644
          'task': 'onboarding.tasks.retry_gov_id_deletions',
          'schedule': crontab(minute='*/15'),
 diff --git a/backend/notifications/alerts.py b/backend/notifications/alerts.py
-index 92151d55..4bfce2ea 100644
+index 92151d55..fcbeb04e 100644
 --- a/backend/notifications/alerts.py
 +++ b/backend/notifications/alerts.py
-@@ -88,13 +88,30 @@ CATALOGUE = {
+@@ -41,6 +41,7 @@ CATALOGUE = {
+     'booking_cancellation_support_due': ('moderation', True, 'A cancellation case needs a support response'),
+     'booking_reliability_warning': ('confirmations', True, 'Your public booking reliability needs attention'),
+     'urgent_replacement_match': ('offers', False, 'An urgent replacement shift matches your availability'),
++    'member_shift_widened': ('offers', False, 'New shift available to your group'),
+     'public_shift_availability_match': ('offers', False, 'A shift that matches your availability is now public'),
+     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
+     'application_not_selected': ('offers', False, 'A shift you applied for was filled'),
+@@ -88,13 +89,30 @@ CATALOGUE = {
  SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
  APP_ONLY_KINDS = frozenset({'referee_request', 'referee_declined', 'pill_balance_changed', 'pill_booking_returned', 'rating_received', 'rating_updated',
                              'repeat_feedback_received'})
@@ -294,7 +317,7 @@ index 92151d55..4bfce2ea 100644
  
  
  def emit_alert_for_current_recipients(*, recipient_ids, **kwargs):
-@@ -159,10 +176,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
+@@ -159,10 +177,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
                      raise ValueError('Event key already used for another alert kind')
                  continue
              pref = AlertPreference.objects.filter(user=user, category=category).first()
@@ -306,7 +329,7 @@ index 92151d55..4bfce2ea 100644
              if app_enabled:
                  event.notification = Notification.objects.create(
                      user=user, type=Notification.Type.ALERT, title=title,
-@@ -210,11 +224,8 @@ def _deliver_current_alert_email(event):
+@@ -210,11 +225,8 @@ def _deliver_current_alert_email(event):
      if definition is None:
          return  # Unknown historical kind remains uncertain; no delivery.
      category, mandatory, title = definition
@@ -320,6 +343,46 @@ index 92151d55..4bfce2ea 100644
          AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
          return
      try:
+@@ -246,7 +258,7 @@ def _deliver_current_alert_email(event):
+                 return
+             body = event.notification.body
+         path = event.action_url
+-        if event.kind in BOOKING_REMINDER_KINDS or event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'public_shift_availability_match'):
++        if event.kind in BOOKING_REMINDER_KINDS or event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'public_shift_availability_match', 'member_shift_widened'):
+             # The domain authorizer has just matched this exact finite path to
+             # the persisted receipt and current recipient, including terms.
+             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path
+diff --git a/backend/notifications/content_port.py b/backend/notifications/content_port.py
+index bb91ff4f..b2312cef 100644
+--- a/backend/notifications/content_port.py
++++ b/backend/notifications/content_port.py
+@@ -3,7 +3,7 @@ from collections.abc import Callable
+ 
+ 
+ CONTENT_KINDS = frozenset({'referee_request', 'referee_declined', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'duplicate_payment_refund', 'pill_balance_changed', 'credential_problem', 'shift_completion_review_due', 'offer_withdrawn', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
+-                         'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'})
++                         'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'member_shift_widened'})
+ _providers: dict[str, Callable] = {}
+ 
+ 
+diff --git a/backend/notifications/delivery_port.py b/backend/notifications/delivery_port.py
+index 58472f02..f397a439 100644
+--- a/backend/notifications/delivery_port.py
++++ b/backend/notifications/delivery_port.py
+@@ -12,11 +12,11 @@ BOOKING_REMINDER_KINDS = frozenset({'booking_reminder_24h', 'booking_reminder_2h
+ GUARDED_KINDS = frozenset({'referee_request', 'referee_declined', 'booking_reliability_warning', 'booking_cancellation_support_due', 'urgent_replacement_match', 'booking_cancellation_update', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'duplicate_payment_refund', 'pill_balance_changed', 'credential_problem', 'availability_review_due', 'shift_completion_review_due', 'hub_tag', 'chat_report_created', 'chat_report_assigned',
+                            'subscription_payment_failed', 'subscription_grace_ended', 'offer_withdrawn',
+                            'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
+-                           'roster_cover_invited', 'roster_cover_responded', 'unfilled_shift_reminder_48h', 'booking_reminder_24h', 'booking_reminder_2h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'public_shift_availability_match'})
++                           'roster_cover_invited', 'roster_cover_responded', 'unfilled_shift_reminder_48h', 'booking_reminder_24h', 'booking_reminder_2h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'public_shift_availability_match', 'member_shift_widened'})
+ # These receipts are re-authorized for inbox reads, WebSocket delivery and push,
+ # as well as email. The owning domain never imports the notification transport.
+ CURRENT_ACCESS_KINDS = frozenset({'referee_request', 'referee_declined', 'booking_reliability_warning', 'booking_cancellation_support_due', 'urgent_replacement_match', 'booking_cancellation_update', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'duplicate_payment_refund', 'pill_balance_changed', 'credential_problem', 'availability_review_due', 'shift_completion_review_due', 'hub_tag', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',
+-                           'roster_cover_invited', 'roster_cover_responded', 'unfilled_shift_reminder_48h', 'booking_reminder_24h', 'booking_reminder_2h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'})
++                           'roster_cover_invited', 'roster_cover_responded', 'unfilled_shift_reminder_48h', 'booking_reminder_24h', 'booking_reminder_2h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'member_shift_widened'})
+ GUARDED_EMAIL_TEMPLATES = frozenset({'emails/pharmacy_claim_request.html', 'emails/pharmacy_claim_response.html', 'emails/referee_declined_candidate.html', 'emails/referee_request.html', 'emails/referee_reminder.html', 'emails/shift_posted.html', 'emails/shift_availability_match.html', 'emails/shift_updated.html', 'emails/contact_us.html'})
+ 
+ _email_policies: dict[str, Callable] = {}
 diff --git a/backend/notifications/services.py b/backend/notifications/services.py
 index c9689ff4..06e6a6dd 100644
 --- a/backend/notifications/services.py
@@ -886,18 +949,27 @@ index f2d5a522..13474033 100644
  OCCURRENCE_FIELDS = (
      'slot_id', 'date', 'start_time', 'end_time', 'agreed_rate', 'posted_rate', 'award_floor_rate',
 diff --git a/backend/shifts/announcements.py b/backend/shifts/announcements.py
-index 637c4eb6..ceba522c 100644
+index 637c4eb6..59f4507b 100644
 --- a/backend/shifts/announcements.py
 +++ b/backend/shifts/announcements.py
-@@ -28,6 +28,7 @@ from talent.availability_rules import positive_slot_matches, saved_availability_
+@@ -7,6 +7,7 @@ import logging
+ from datetime import date, datetime, time
+ from decimal import Decimal
+ 
++from django.db import transaction
+ from django.db.models import Q
+ from django.utils import timezone
+ 
+@@ -28,6 +29,8 @@ from talent.availability_rules import positive_slot_matches, saved_availability_
  logger = logging.getLogger(__name__)
  
  SHIFT_EMAIL_RECIPIENT_CAP = 50
 +MEMBER_NOTICE_CHOICES = ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members')
++MEMBER_WIDENING_ALERT = 'member_shift_widened'
  
  
  def _collect_membership_users(shift, pharmacy_ids, employment_types):
-@@ -317,12 +318,16 @@ def _posted_shift_recipients(
+@@ -317,12 +320,16 @@ def _posted_shift_recipients(
      notify_pharmacy_staff=False,
      notify_favorite_staff=False,
      notify_chain_members=False,
@@ -914,7 +986,7 @@ index 637c4eb6..ceba522c 100644
      visibility_rules = {
          'FULL_PART_TIME': {'notify_pharmacy_staff'},
          'LOCUM_CASUAL': {'notify_pharmacy_staff', 'notify_favorite_staff'},
-@@ -331,7 +336,7 @@ def _posted_shift_recipients(
+@@ -331,7 +338,7 @@ def _posted_shift_recipients(
          'ORG_CHAIN': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
          'PLATFORM': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
      }
@@ -923,7 +995,7 @@ index 637c4eb6..ceba522c 100644
      if getattr(shift, "post_anonymously", False):
          anonymous_rules = {
              'FULL_PART_TIME': {'notify_pharmacy_staff'},
-@@ -341,7 +346,7 @@ def _posted_shift_recipients(
+@@ -341,7 +348,7 @@ def _posted_shift_recipients(
              'ORG_CHAIN': {'notify_chain_members'},
              'PLATFORM': set(),
          }
@@ -932,7 +1004,7 @@ index 637c4eb6..ceba522c 100644
      if not allowed:
          return [], set()
  
-@@ -370,14 +375,17 @@ def _posted_shift_recipients(
+@@ -370,14 +377,17 @@ def _posted_shift_recipients(
              recipient_map[user.id] = user
  
      if 'notify_chain_members' in allowed:
@@ -956,7 +1028,7 @@ index 637c4eb6..ceba522c 100644
                  recipient_map[user.id] = user
  
      if not recipient_map:
-@@ -386,7 +394,7 @@ def _posted_shift_recipients(
+@@ -386,7 +396,7 @@ def _posted_shift_recipients(
      from shifts.private_blocks import blocked_workers_for_shift
      blocked_ids = set(blocked_workers_for_shift(shift))
      recipients = sorted((user for user in recipient_map.values() if user.pk not in blocked_ids), key=lambda user: user.id)
@@ -965,7 +1037,7 @@ index 637c4eb6..ceba522c 100644
          logger.warning(
              "Shift %s posted notification recipient cap hit: sending %s of %s recipients.",
              shift.id,
-@@ -411,13 +419,48 @@ def announce_posted_shift(
+@@ -411,13 +421,96 @@ def announce_posted_shift(
      # These callbacks can run after the creating transaction and retain an old
      # model instance. Check persisted lifecycle state before the queue adapter
      # creates its immediate in-app notification, as well as the email job.
@@ -983,48 +1055,87 @@ index 637c4eb6..ceba522c 100644
 +    _send_member_notices(shift, slots_data, recipients, audiences)
 +
 +
-+def announce_shift_widening(shift_id, previous_visibility, visibility, pharmacy_id):
++def member_widening_alert_prefix(shift_id, pharmacy_id, visibility):
++    return f'{MEMBER_WIDENING_ALERT}:{shift_id}:{pharmacy_id}:{visibility}:'
++
++
++def member_widening_receipt_shift(shift_id, pharmacy_id, previous_visibility, visibility):
 +    from shifts.escalation import _has_open_posted_work, audience_at_least
++
++    if previous_visibility == visibility or not audience_at_least(visibility, previous_visibility):
++        return None
 +    shift = Shift.objects.select_related('pharmacy').filter(
 +        pk=shift_id, pharmacy_id=pharmacy_id,
 +        withdrawn_at__isnull=True, public_hidden_at__isnull=True,
 +    ).first()
 +    if (shift is None or not audience_at_least(shift.visibility, visibility)
 +            or not _has_open_posted_work(shift, timezone.now())):
-+        return
++        return None
++    # In a whole-post booking each sibling date belongs to the same worker.
++    if shift.single_user_only and shift.slot_assignments.filter(cover_released_at__isnull=True).exists():
++        return None
++    return shift
++
++
++def member_widening_recipients(shift, previous_visibility, visibility):
 +    choices = {key: shift.widening_notice_choices.get(key) is True for key in MEMBER_NOTICE_CHOICES}
 +    previous, _ = _posted_shift_recipients(shift, **choices, visibility=previous_visibility, cap=False, widening=True)
 +    previous_ids = {user.pk for user in previous}
-+    recipients, audiences = _posted_shift_recipients(shift, **choices, visibility=visibility, cap=False, widening=True)
++    recipients, _ = _posted_shift_recipients(shift, **choices, visibility=visibility, cap=False, widening=True)
 +    if shift.visibility != visibility:
 +        current, _ = _posted_shift_recipients(shift, **choices, cap=False, widening=True)
 +        current_ids = {user.pk for user in current}
 +        recipients = [user for user in recipients if user.pk in current_ids]
-+    new_recipients = [user for user in recipients if user.pk not in previous_ids]
-+    new_recipients = new_recipients[:SHIFT_EMAIL_RECIPIENT_CAP]
-+    if not new_recipients:
++    return [user for user in recipients if user.pk not in previous_ids]
++
++
++def member_widening_available_dates(shift, worker):
++    """None is ineligible; an empty list is a genuine slotless FT/PT job."""
++    rows = open_posted_occurrences(shift, expand_shift_slots(shift))
++    if not rows:
++        return [] if shift.employment_type in ('FULL_TIME', 'PART_TIME') and not shift.slots.exists() else None
++    free = unbooked_shift_occurrences(worker, shift, rows)
++    if not free or (shift.single_user_only and len(free) != len(rows)):
++        return None
++    return free
++
++
++def announce_shift_widening(shift_id, previous_visibility, visibility, pharmacy_id):
++    from notifications.alerts import emit_alert_for_current_recipients
++    from notifications.models import AlertEvent
++    from users.authority_lock import lock_authority_users
++
++    shift = member_widening_receipt_shift(shift_id, pharmacy_id, previous_visibility, visibility)
++    if shift is None:
 +        return
-+    slots = [
-+        {**entry, 'rate': entry['slot'].rate}
-+        for entry in open_posted_occurrences(shift, expand_shift_slots(shift))
-+    ]
-+    _send_member_notices(shift, slots, new_recipients, audiences, widening_tier=visibility)
++    prefix = member_widening_alert_prefix(shift_id, pharmacy_id, visibility)
++    count = 0
++    for worker in member_widening_recipients(shift, previous_visibility, visibility):
++        with transaction.atomic():
++            current = lock_authority_users([worker.pk]).get(worker.pk)
++            if current is None or not current.is_active or current.deleted_at is not None:
++                continue
++            if member_widening_available_dates(shift, current) is None:
++                continue
++            # The target-tier identity is independent of the earlier tier.
++            # Serializing under the recipient lock lets the event key keep the
++            # original source tier for subsequent authorization without ever
++            # allowing a different source to create a second recipient receipt.
++            if not AlertEvent.objects.filter(user_id=current.pk, event_key__startswith=prefix).exists():
++                emit_alert_for_current_recipients(
++                    event_key=prefix + previous_visibility, kind=MEMBER_WIDENING_ALERT,
++                    recipient_ids=[current.pk], action_url=availability_match_path(shift, current),
++                )
++            count += 1
++            if count >= SHIFT_EMAIL_RECIPIENT_CAP:
++                return
 +
 +
-+def _send_member_notices(shift, slots_data, recipients, audiences, *, widening_tier=None):
++def _send_member_notices(shift, slots_data, recipients, audiences):
  
      for user in recipients:
          ctx = build_shift_email_context(shift, user=user)
-@@ -430,6 +473,8 @@ def announce_posted_shift(
-             "opportunity_scope": _opportunity_scope(shift, user, audiences),
-             **slot_meta,
-         })
-+        if widening_tier is not None:
-+            ctx['opportunity_scope']['widening_tier'] = widening_tier
-         notification_payload = {
-             "title": "New shift available",
-             "body": f"{ctx['role_label']} shift at {pharmacy_display_name}.",
-@@ -546,7 +591,10 @@ def announce_availability_matches(shift):
+@@ -546,7 +639,10 @@ def announce_availability_matches(shift):
      # transition producer. That transition records its own durable receipt.
      if shift.visibility != 'PLATFORM':
          return
@@ -1211,6 +1322,84 @@ index 00000000..f3673cad
 +    ]
 +
 +    operations = []
+diff --git a/backend/shifts/opportunity_delivery.py b/backend/shifts/opportunity_delivery.py
+index cd28411d..563ffd84 100644
+--- a/backend/shifts/opportunity_delivery.py
++++ b/backend/shifts/opportunity_delivery.py
+@@ -3,9 +3,10 @@ from django.contrib.auth import get_user_model
+ from django.utils import timezone
+ 
+ from shifts.announcements import (
+-    PUBLIC_AVAILABILITY_EVENT_PREFIX, availability_match_path, public_availability_shift,
+-    _get_location_line_for_email, _get_pharmacy_display_name, _posted_shift_recipients,
+-    find_availability_matched_shifts,
++    MEMBER_WIDENING_ALERT, PUBLIC_AVAILABILITY_EVENT_PREFIX, availability_match_path, public_availability_shift,
++    _format_slot_date, _format_slot_time, _get_location_line_for_email, _get_pharmacy_display_name, _posted_shift_recipients,
++    find_availability_matched_shifts, member_widening_available_dates, member_widening_receipt_shift,
++    member_widening_recipients,
+ )
+ from shifts.models import Shift
+ from shifts.escalation import _has_open_posted_work
+@@ -30,6 +31,47 @@ def authorize_public_availability_alert(event):
+                                                      limit=1, notification_only=True)))
+ 
+ 
++def _current_member_widening(event_key, worker):
++    fields = event_key.split(':')
++    if (len(fields) != 5 or fields[0] != MEMBER_WIDENING_ALERT or not worker.is_active
++            or worker.deleted_at is not None):
++        return None
++    if any(not raw.isascii() or not raw.isdecimal() or len(raw) > 19 or raw.startswith('0') for raw in fields[1:3]):
++        return None
++    shift_id, pharmacy_id = map(int, fields[1:3])
++    if max(shift_id, pharmacy_id) > 2**63 - 1:
++        return None
++    target, previous = fields[3:]
++    shift = member_widening_receipt_shift(shift_id, pharmacy_id, previous, target)
++    if shift is None or not any(user.pk == worker.pk for user in member_widening_recipients(shift, previous, target)):
++        return None
++    dates = member_widening_available_dates(shift, worker)
++    return (shift, dates) if dates is not None else None
++
++
++def authorize_member_widening_alert(event):
++    scope = _current_member_widening(event.event_key, event.user)
++    return scope is not None and event.action_url == availability_match_path(scope[0], event.user)
++
++
++def member_widening_alert_content(*, kind, event_key, user_id):
++    if kind != MEMBER_WIDENING_ALERT:
++        return None
++    worker = get_user_model().objects.filter(pk=user_id).first()
++    scope = _current_member_widening(event_key, worker) if worker else None
++    if scope is None:
++        return None
++    shift, dates = scope
++    # No pharmacy identity, location or rate is stored here. Even if an inbox
++    # record outlives a site projection, it cannot reveal those frozen fields.
++    body = f'A {shift.get_role_needed_display()} opportunity is now open to your group.'
++    if dates:
++        first = dates[0]
++        body += (f" One available time is {_format_slot_date(first['date'])}, "
++                 f"{_format_slot_time(first['start_time'])} to {_format_slot_time(first['end_time'])}.")
++    return body + ' Open ChemistTasker to view the current details.'
++
++
+ def authorize_shift_update_email(*, template_name, recipient_list, context, cc=None):
+     """Keep queued edit notices behind the current post lifecycle boundary.
+ 
+@@ -77,5 +119,10 @@ def authorize_opportunity_email(*, template_name, recipient_list, context, cc=No
+     audiences = scope.get('audiences')
+     if not isinstance(audiences, list) or any(not isinstance(value, str) or value not in AUDIENCES for value in audiences):
+         return False
+-    recipients, _allowed = _posted_shift_recipients(shift, **{name: name in audiences for name in AUDIENCES})
++    choices = {name: name in audiences for name in AUDIENCES}
++    if 'widening_tier' in scope:
++        # Old queued widening payloads contain no durable claim. Never
++        # retry them beside the canonical member AlertEvent transport.
++        return False
++    recipients, _allowed = _posted_shift_recipients(shift, **choices)
+     return any(recipient.pk == worker.pk for recipient in recipients)
 diff --git a/backend/shifts/posting.py b/backend/shifts/posting.py
 index 292ac080..a429b243 100644
 --- a/backend/shifts/posting.py
@@ -2155,7 +2344,7 @@ index 36101744..6a84a9ab 100644
    {% if terms.facilitator_notice %}<p>{{ terms.facilitator_notice }}</p>{% endif %}
    {% if terms.relationship_notice %}<p>{{ terms.relationship_notice }}</p>{% endif %}
 diff --git a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
-index f776744f..80ba9d02 100644
+index f776744f..e77cb863 100644
 --- a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
 +++ b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
 @@ -471,13 +471,13 @@
@@ -2282,6 +2471,22 @@ index f776744f..80ba9d02 100644
            "import": "billing.confirmation_options",
            "kind": "delayed"
          }
+@@ -2247,13 +2247,13 @@
+       "sources": [
+         {
+           "path": "shifts/announcements.py",
+-          "line": 25,
++          "line": 26,
+           "import": "talent.models",
+           "kind": "module"
+         },
+         {
+           "path": "shifts/announcements.py",
+-          "line": 26,
++          "line": 27,
+           "import": "talent.availability_rules",
+           "kind": "module"
+         },
 @@ -2349,13 +2349,13 @@
          },
          {

@@ -6,10 +6,13 @@ M	backend/billing/test_booking_cancellation_consent.py
 M	backend/billing/test_posted_booking_policy.py
 A	backend/client_profile/migrations/0116_shift_widening_notice_choices.py
 A	backend/client_profile/migrations/0121_merge_phase3_widening_and_remote.py
+M	backend/composition/foundation_services.py
 M	backend/core/e2e_acceptance_settings.py
 M	backend/core/settings.py
 M	backend/core/test_task_contracts.py
 M	backend/notifications/alerts.py
+M	backend/notifications/content_port.py
+M	backend/notifications/delivery_port.py
 A	backend/notifications/migrations/0009_alertpreference_event_overrides.py
 M	backend/notifications/models.py
 M	backend/notifications/services.py

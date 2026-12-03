@@ -7,8 +7,11 @@ backend/billing/shift_payments.py
 backend/billing/test_booking_cancellation_consent.py
 backend/billing/test_posted_booking_policy.py
 backend/client_profile/migrations/0121_merge_phase3_widening_and_remote.py
+backend/composition/foundation_services.py
 backend/core/settings.py
 backend/notifications/alerts.py
+backend/notifications/content_port.py
+backend/notifications/delivery_port.py
 backend/notifications/services.py
 backend/notifications/tasks.py
 backend/notifications/test_alert_foundation.py
@@ -26,6 +29,7 @@ backend/shifts/finalize.py
 backend/shifts/lifecycle.py
 backend/shifts/migrations/0008_shift_posting_template.py
 backend/shifts/migrations/0011_merge_phase3_support_templates.py
+backend/shifts/opportunity_delivery.py
 backend/shifts/posting.py
 backend/shifts/posting_copy.py
 backend/shifts/posting_drafts.py
