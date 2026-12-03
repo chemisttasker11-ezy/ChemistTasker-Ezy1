@@ -167,3 +167,11 @@ Earlier exact PostgreSQL 16.2 fresh source checkpoint: 143 focused passed with n
 
 ## Exact latest combined PostgreSQL result
 The 16.2 disposable migrated PostgreSQL suite passed 239/239 (0 skips) on exact source tree 01f1303b7991b5077f8cb2d4b3f092944522763b. It exercised booking and cancellation, prior dates during pending reduction, original two-proof card scope, posting draft and pattern, both separate widening channels and replay/current eligibility, direct announcement origin scoping, cancellation-repost scope and kiosk fixed-lease known bounds. Migration drift check returned no changes. Exact local frozen two-parent verification commit: a2c16af3b44d280326f5eab4714e123ebb602087; its source was backed up as a reversible checkpoint, not published to a runnable source branch. The build/browser-tested client trees were verified byte-identical across the backend-only changes. This is substantial targeted proof, not acceptance or production readiness. Still open: full historical source/decision semantic handover, exact independent package, installed-device and configured-provider operation. No remote gates, main merge, deploy or production changes.
+
+## Checkpoint 026
+
+Preserved both parents’ existing isolated-QA cohorts and added three already-existing targeted regressions previously missing from this runner: canonical Web History outcomes (D06), both signed booking-consent scopes (D02), and bounded kiosk offline extension (D10). The latter two are registered in disposable PostgreSQL, not configured providers or staging. Restored executable mode retained by the common ancestor and local parent; remote workflows already use explicit `bash`. This changes only an acceptance-script path and mode; no product, settings, test body, workflow trigger or release changes. No new gate started. Immediate next actions: syntax/check registration locally, continue three separate exact-tree review lanes, and back up the next accepted fixes before broad gates. Prior product test receipts apply to identical product blobs, not execution of this edited wrapper.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

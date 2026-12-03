@@ -96,6 +96,7 @@ frontend_web/src/pages/dashboard/sidebar/HistoryShiftsPage.tsx
 frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
 frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx
 frontend_web/src/pages/marketplaceAlerts.test.mjs
+scripts/run-staging-qa.sh
 shared-core/src/api.ts
 shared-core/src/domains/billing/api.fulfillment.test.ts
 shared-core/src/domains/billing/api.ts
