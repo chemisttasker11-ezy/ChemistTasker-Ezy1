@@ -1,0 +1,5 @@
+# Wave 11: public shift search, owner dashboard and worker home, source only
+
+Restore the product following 072, then apply 073. The product parent is 468c2256ce20a058b41d205b3867e034f65d6ca4, product source 8f818d87b39f635e78c2dd0b9a3cc83385eed776, resulting tree d7722bfc7e4cfcb6ec4770e8b8c5edd336cf1c6a. Isolated public changes 36b4daae and 684834f9 add journey coverage, make pending status legible and hide superseded listing results while a new query is in flight. Owner overview 46080f60 shifts visual priority from a tall balance hero to operational work, keeps existing site scope and adds a compact opt-in MetricStrip without changing defaults. Worker Home 34f6bb2a simplifies partial/full Expo outage messaging and provides one same-scope read-refresh action without suppressing successful sections.
+
+No final verdict: three lanes are rendering and verifying equivalent scoped scenarios. Next: inspect actual before/after, independently review, correct issues, verify exact product source and recover again. Android and iOS installed evidence and full acceptance remain open. Backup-only, no remote gates or live systems.
