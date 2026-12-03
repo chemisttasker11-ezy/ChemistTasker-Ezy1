@@ -123,3 +123,13 @@ V017 conflict-free tree c013ef41b35fd28626362e8ec71382b350847d61. Independent re
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 018
+
+V018 exact conflict-free source 6b3bbaee508df5ea9231dc910842dd2aa3cc6419. Expo now binds and displays both independent signed booking reviews in one dialog with one checkbox, alongside the exact original date selection. Final scoped mobile fixture suite 57/57, no live checkout. Native future-notice parity scope 97 mounted checks passed before timing-copy addition. Current manager-only detail projects stored boolean outreach choices and shared builder serializes explicit legal edit choices only, never defaults on a partial edit. Host edit UI remains a separately owned lane. Restored the previously recorded technical 72-hour total kiosk ceiling at both server lease issuance and native validation; remains default-off/per-site, standard 24 hours untouched. Boundary tests added; native build/device gate not claimed.
+
+Fresh combined synthetic PostgreSQL 16.2 exact tree 85b755ddbfb6691759b3ad800f0f7958f8d33713: 143 pass, no skip; migration drift none. Both historical upgrades running separately, not yet claimed. Latest standalone Vite typecheck and both v016 production builds exited 0. Actual auth expiry rerun on exact v011 plus scope-readiness patch showed five original cases and three extra same-owner repetitions passing; final combined app still needs actual-browser repeat. No remote workflows. Remaining source/decision audit, host notice edit parity, local final proofs and combined handset checks as agreed; no phase-ready or release claim.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

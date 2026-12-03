@@ -1,3 +1,5 @@
+M	backend/attendance/offline_extension.py
+M	backend/attendance/test_offline_extension.py
 M	backend/billing/checkout_reservations.py
 M	backend/billing/shift_payments.py
 M	backend/billing/test_booking_cancellation_consent.py
@@ -347,14 +349,18 @@ A	docs/qa/phase3-local-handover-20261203/evidence/serial-runner-receipt.txt
 A	docs/qa/phase3-local-handover-20261203/evidence/session-resume-other-site-red-playwright.log
 A	docs/qa/phase3-local-handover-20261203/evidence/source-history.txt
 M	frontend_mobile/features/notifications/NotificationsScreen.tsx
+M	frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
 M	frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
 M	frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
+M	frontend_mobile/roles/shared/shifts/PostShiftVisibilityStep.tsx
 M	frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
 M	frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx
 M	frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
+M	frontend_mobile/roles/shared/shifts/submissionReplay.test-support.mjs
 M	frontend_mobile/scripts/gm01-auth-clients.test.cjs
 M	frontend_mobile/scripts/m4-notification-harness.cjs
 M	frontend_mobile/scripts/m4-notifications.test.cjs
+M	frontend_mobile/scripts/m5-active-shifts.test.cjs
 M	frontend_mobile/scripts/public-shift-eligibility.test.cjs
 M	frontend_web/e2e/frontend-alert-preferences-seeded.spec.mjs
 M	frontend_web/e2e/frontend-breadth.spec.mjs
@@ -370,6 +376,7 @@ M	frontend_web/shared/postShift/PostingPatterns.tsx
 M	frontend_web/shared/postShift/PrivatePostingDrafts.test.mjs
 M	frontend_web/shared/postShift/PrivatePostingDrafts.tsx
 M	frontend_web/shared/postShift/m4CalendarPreview.test.mjs
+M	frontend_web/src-tauri/src/lib.rs
 M	frontend_web/src/components/ui/ConfirmDialog.tsx
 M	frontend_web/src/features/cancellations/routes.test.mjs
 M	frontend_web/src/features/offers/offerRequirements.test.mjs
@@ -390,6 +397,7 @@ M	shared-core/src/domains/domainContracts.test.ts
 M	shared-core/src/domains/notifications/api.ts
 M	shared-core/src/domains/shifts/api.test.ts
 M	shared-core/src/domains/shifts/api.ts
+M	shared-core/src/domains/shifts/postingDraft.ts
 M	shared-core/src/domains/shifts/privateDrafts.ts
 M	shared-core/src/types.ts
 M	shared-core/test-support/coverTermsHarness.mjs
