@@ -17,6 +17,7 @@ backend/notifications/tasks.py
 backend/notifications/test_alert_foundation.py
 backend/notifications/test_delivery_isolation.py
 backend/notifications/views.py
+backend/organizations/timezone.py
 backend/rewards/services.py
 backend/rewards/views.py
 backend/shifts/agreements.py
@@ -38,6 +39,7 @@ backend/shifts/reminder_views.py
 backend/shifts/reminders.py
 backend/shifts/serialization/offers.py
 backend/shifts/serialization/shifts.py
+backend/shifts/talent_availability.py
 backend/shifts/test_agreements.py
 backend/shifts/test_booking_reminders.py
 backend/shifts/test_cancellation_accepted_breaks.py

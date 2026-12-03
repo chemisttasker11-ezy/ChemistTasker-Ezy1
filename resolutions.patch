@@ -936,6 +936,33 @@ index 6511a379..38c8d5d2 100644
 +                raise ValidationError({'detail': 'Select either a category or an alert type.'})
 +            return Response(set_alert_event_preference(request.user, request.data['kind'], values))
          return Response(set_alert_preference(request.user, category, values))
+diff --git a/backend/organizations/timezone.py b/backend/organizations/timezone.py
+index eb510c1f..04b5bb8f 100644
+--- a/backend/organizations/timezone.py
++++ b/backend/organizations/timezone.py
+@@ -48,6 +48,22 @@ def get_booking_timezone(pharmacy, terms) -> ZoneInfo:
+     return get_pharmacy_timezone(pharmacy)
+ 
+ 
++def get_known_booking_timezone(pharmacy, terms) -> ZoneInfo | None:
++    """Resolve accepted terms without guessing or replacing a distinct booked site."""
++    if terms is None:
++        terms = {}
++    if not isinstance(terms, dict):
++        return None
++    if "booking_site" not in terms:
++        return get_known_pharmacy_timezone(pharmacy)
++    site = terms["booking_site"]
++    if not isinstance(site, dict):
++        return None
++    if not site:
++        return get_known_pharmacy_timezone(pharmacy)
++    return _known_timezone(site.get("timezone"), site.get("postcode"), site.get("state"))
++
++
+ def _resolve_timezone(raw_tz, raw_postcode, raw_state) -> ZoneInfo:
+     return _known_timezone(raw_tz, raw_postcode, raw_state) or timezone.get_default_timezone()
+ 
 diff --git a/backend/shifts/agreements.py b/backend/shifts/agreements.py
 index f2d5a522..13474033 100644
 --- a/backend/shifts/agreements.py
@@ -949,7 +976,7 @@ index f2d5a522..13474033 100644
  OCCURRENCE_FIELDS = (
      'slot_id', 'date', 'start_time', 'end_time', 'agreed_rate', 'posted_rate', 'award_floor_rate',
 diff --git a/backend/shifts/announcements.py b/backend/shifts/announcements.py
-index 637c4eb6..59f4507b 100644
+index 637c4eb6..3b50af67 100644
 --- a/backend/shifts/announcements.py
 +++ b/backend/shifts/announcements.py
 @@ -7,6 +7,7 @@ import logging
@@ -960,16 +987,63 @@ index 637c4eb6..59f4507b 100644
  from django.db.models import Q
  from django.utils import timezone
  
-@@ -28,6 +29,8 @@ from talent.availability_rules import positive_slot_matches, saved_availability_
+@@ -20,7 +21,7 @@ from shifts.pricing import expand_shift_slots
+ from shifts.access import _user_can_perform_shift_role
+ from shifts.engagement import open_posted_occurrences
+ from shifts.models import Shift
+-from shifts.talent_availability import unbooked_shift_occurrences
++from shifts.talent_availability import confirmed_booking_clashes_with_shift_occurrences, unbooked_shift_occurrences
+ from shifts.travel import haversine_km
+ from talent.models import UserAvailability
+ from talent.availability_rules import positive_slot_matches, saved_availability_allows
+@@ -28,6 +29,9 @@ from talent.availability_rules import positive_slot_matches, saved_availability_
  logger = logging.getLogger(__name__)
  
  SHIFT_EMAIL_RECIPIENT_CAP = 50
++AVAILABILITY_MATCH_SLOT_CAP = 180
 +MEMBER_NOTICE_CHOICES = ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members')
 +MEMBER_WIDENING_ALERT = 'member_shift_widened'
  
  
  def _collect_membership_users(shift, pharmacy_ids, employment_types):
-@@ -317,12 +320,16 @@ def _posted_shift_recipients(
+@@ -249,6 +253,20 @@ def _user_can_travel_to_shift(pref_row, shift):
+     distance = haversine_km(float(user_lat), float(user_lon), float(pharm_lat), float(pharm_lon))
+     return distance <= float(radius_km)
+ 
++def _has_availability_match(user, shift, availabilities, entries, *, required_entries=()):
++    compatible = [entry for entry in entries if saved_availability_allows(
++        availabilities, entry.get("date"), entry.get("start_time"), entry.get("end_time"),
++    )]
++    free = unbooked_shift_occurrences(user, shift, compatible)
++    # Discovery remains any-overlap. A confirmed clash on another mandatory
++    # date still makes a whole-post offer unbookable, even if that date did not
++    # match a declared window. Partial posts and exact repost scopes differ.
++    return bool(free) and (
++        len(required_entries) <= len(free)
++        or not confirmed_booking_clashes_with_shift_occurrences(user, shift, required_entries)
++    )
++
++
+ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_only=False, occurrence_ids=None):
+     """Return open shifts that genuinely fit this worker's declared availability and travel preferences.
+ 
+@@ -297,13 +315,8 @@ def find_availability_matched_shifts(user, shifts_qs, *, limit=6, notification_o
+         if not slot_entries:
+             continue
+ 
+-        matched_entries = [
+-            entry
+-            for entry in slot_entries
+-            if saved_availability_allows(availabilities, entry.get("date"),
+-                       entry.get("start_time"), entry.get("end_time"))
+-        ]
+-        if unbooked_shift_occurrences(user, shift, matched_entries):
++        required = slot_entries if shift.single_user_only and occurrence_ids is None else ()
++        if _has_availability_match(user, shift, availabilities, slot_entries, required_entries=required):
+             matches.append(shift)
+             if len(matches) >= limit:
+                 break
+@@ -317,12 +330,16 @@ def _posted_shift_recipients(
      notify_pharmacy_staff=False,
      notify_favorite_staff=False,
      notify_chain_members=False,
@@ -986,7 +1060,7 @@ index 637c4eb6..59f4507b 100644
      visibility_rules = {
          'FULL_PART_TIME': {'notify_pharmacy_staff'},
          'LOCUM_CASUAL': {'notify_pharmacy_staff', 'notify_favorite_staff'},
-@@ -331,7 +338,7 @@ def _posted_shift_recipients(
+@@ -331,7 +348,7 @@ def _posted_shift_recipients(
          'ORG_CHAIN': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
          'PLATFORM': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
      }
@@ -995,7 +1069,7 @@ index 637c4eb6..59f4507b 100644
      if getattr(shift, "post_anonymously", False):
          anonymous_rules = {
              'FULL_PART_TIME': {'notify_pharmacy_staff'},
-@@ -341,7 +348,7 @@ def _posted_shift_recipients(
+@@ -341,7 +358,7 @@ def _posted_shift_recipients(
              'ORG_CHAIN': {'notify_chain_members'},
              'PLATFORM': set(),
          }
@@ -1004,7 +1078,7 @@ index 637c4eb6..59f4507b 100644
      if not allowed:
          return [], set()
  
-@@ -370,14 +377,17 @@ def _posted_shift_recipients(
+@@ -370,14 +387,17 @@ def _posted_shift_recipients(
              recipient_map[user.id] = user
  
      if 'notify_chain_members' in allowed:
@@ -1028,7 +1102,7 @@ index 637c4eb6..59f4507b 100644
                  recipient_map[user.id] = user
  
      if not recipient_map:
-@@ -386,7 +396,7 @@ def _posted_shift_recipients(
+@@ -386,7 +406,7 @@ def _posted_shift_recipients(
      from shifts.private_blocks import blocked_workers_for_shift
      blocked_ids = set(blocked_workers_for_shift(shift))
      recipients = sorted((user for user in recipient_map.values() if user.pk not in blocked_ids), key=lambda user: user.id)
@@ -1037,7 +1111,7 @@ index 637c4eb6..59f4507b 100644
          logger.warning(
              "Shift %s posted notification recipient cap hit: sending %s of %s recipients.",
              shift.id,
-@@ -411,13 +421,96 @@ def announce_posted_shift(
+@@ -411,13 +431,96 @@ def announce_posted_shift(
      # These callbacks can run after the creating transaction and retain an old
      # model instance. Check persisted lifecycle state before the queue adapter
      # creates its immediate in-app notification, as well as the email job.
@@ -1135,7 +1209,37 @@ index 637c4eb6..59f4507b 100644
  
      for user in recipients:
          ctx = build_shift_email_context(shift, user=user)
-@@ -546,7 +639,10 @@ def announce_availability_matches(shift):
+@@ -452,7 +555,7 @@ def _availability_match_slots(shift):
+     slot_entries = open_posted_occurrences(shift, expand_shift_slots(shift))
+     return sorted(slot_entries, key=lambda entry: (
+         entry.get("date") or date.max, entry.get("start_time") or time.min,
+-    ))[:180]
++    ))
+ 
+ 
+ def _matching_availability_recipients(shift, slot_entries):
+@@ -487,17 +590,14 @@ def _matching_availability_recipients(shift, slot_entries):
+         {role: list(ids) for role, ids in user_ids_by_role.items() if ids}
+     )
+ 
++    match_entries = slot_entries[:AVAILABILITY_MATCH_SLOT_CAP]
++    required = slot_entries if shift.single_user_only else ()
+     sent_count = 0
+     for user_id, availabilities in sorted(user_availability_map.items()):
+         user = availabilities[0].user
+         if not user or not user.email or not _user_can_travel_to_shift(prefs.get(user_id), shift):
+             continue
+-        matched_entries = [
+-            entry for entry in slot_entries
+-            if saved_availability_allows(availabilities, entry.get("date"),
+-                       entry.get("start_time"), entry.get("end_time"))
+-        ]
+-        if not unbooked_shift_occurrences(user, shift, matched_entries):
++        if not _has_availability_match(user, shift, availabilities, match_entries, required_entries=required):
+             continue
+         if sent_count >= SHIFT_EMAIL_RECIPIENT_CAP:
+             logger.warning("Shift %s availability notification recipient cap reached.", shift.pk)
+@@ -546,7 +646,10 @@ def announce_availability_matches(shift):
      # transition producer. That transition records its own durable receipt.
      if shift.visibility != 'PLATFORM':
          return
@@ -1147,6 +1251,15 @@ index 637c4eb6..59f4507b 100644
      if shift is None or shift.dedicated_user_id or shift.visibility != 'PLATFORM':
          return
      slots = _availability_match_slots(shift)
+@@ -557,7 +660,7 @@ def announce_availability_matches(shift):
+             "end_time": entry.get("end_time"),
+             "rate": getattr(entry.get("slot"), "rate", None) if entry.get("slot") else None,
+         }
+-        for entry in slots
++        for entry in slots[:AVAILABILITY_MATCH_SLOT_CAP]
+     ]
+     for user in _matching_availability_recipients(shift, slots):
+         ctx = build_shift_email_context(shift, user=user, role=user.role.lower())
 diff --git a/backend/shifts/booking_cancellation.py b/backend/shifts/booking_cancellation.py
 index f63671c8..c156f6d8 100644
 --- a/backend/shifts/booking_cancellation.py
@@ -1843,6 +1956,125 @@ index d7b8f95f..04310e6c 100644
 +        except PatternConflict as conflict:
 +            return _conflict_response(conflict)
          return Response(status=status.HTTP_204_NO_CONTENT)
+diff --git a/backend/shifts/reminders.py b/backend/shifts/reminders.py
+index b0d2f2d3..44fd7484 100644
+--- a/backend/shifts/reminders.py
++++ b/backend/shifts/reminders.py
+@@ -9,7 +9,7 @@ from django.db.models import Q
+ from django.utils import timezone
+ from django.utils.dateparse import parse_datetime, parse_time
+ 
+-from organizations.timezone import get_booking_timezone
++from organizations.timezone import get_known_booking_timezone
+ from shifts.emails import worker_offer_url
+ from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT
+ from shifts.events import local_path
+@@ -20,8 +20,8 @@ KINDS = ('booking_reminder_24h', 'booking_reminder_2h')
+ OUTSIDE_KINDS = (KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT)
+ 
+ 
+-def _reminder_schedule(assignment):
+-    """Read the confirmed start and reminder version from the booked occurrence."""
++def _reminder_details(assignment):
++    """Read current booking/version facts without depending on a display zone."""
+     offer = assignment.source_offer
+     if (assignment.cover_released_at or assignment.slot.unpublished_at or assignment.shift.is_roster_container
+             or assignment.engagement_kind not in OUTSIDE_KINDS
+@@ -79,8 +79,6 @@ def _reminder_schedule(assignment):
+             local_start = offer.offered_start_time or assignment.slot.start_time
+     if local_start is None:
+         return None
+-    zone = get_booking_timezone(assignment.shift.pharmacy, snapshot)
+-    start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
+     schedule = snapshot.get('reminder_schedule', {})
+     if not isinstance(schedule, dict):
+         return None
+@@ -97,11 +95,23 @@ def _reminder_schedule(assignment):
+         confirmed_at = assignment.assigned_at
+     if not confirmed_at or timezone.is_naive(confirmed_at):
+         return None
+-    return version, start, confirmed_at
++    return version, day, local_start, confirmed_at
++
++
++def _reminder_schedule(assignment, details):
++    """Produce a UTC start only from trusted booked location information."""
++    if not details:
++        return None
++    zone = get_known_booking_timezone(assignment.shift.pharmacy, assignment.engagement_terms_snapshot)
++    if zone is None:
++        return None
++    version, day, local_start, confirmed_at = details
++    start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
++    return version, start, confirmed_at, zone
+ 
+ 
+ def _due_reminder(schedule, now):
+-    version, start, confirmed_at = schedule
++    version, start, confirmed_at, _ = schedule
+     now = now.astimezone(dt_timezone.utc)
+     if start <= now:
+         return None
+@@ -117,7 +127,7 @@ def _due_reminder(schedule, now):
+ 
+ def reminder_due(assignment, now):
+     """Return one due window, or None; never use current membership to infer scope."""
+-    schedule = _reminder_schedule(assignment)
++    schedule = _reminder_schedule(assignment, _reminder_details(assignment))
+     return _due_reminder(schedule, now) if schedule else None
+ 
+ 
+@@ -150,14 +160,17 @@ def reminder_occurrence(*, assignment_id, user_id, version):
+     assignment = _recipient_assignment(assignment_id, user_id)
+     if assignment is None:
+         return None
+-    schedule = _reminder_schedule(assignment)
+-    if not schedule or schedule[0] != version:
++    details = _reminder_details(assignment)
++    if not details or details[0] != version:
++        return None
++    schedule = _reminder_schedule(assignment, details)
++    if not schedule:
+         return None
+-    zone = get_booking_timezone(assignment.shift.pharmacy, assignment.engagement_terms_snapshot or {})
++    _, start, _, zone = schedule
+     return {
+         'assignment_id': assignment.pk,
+         'pharmacy_name': assignment.shift.pharmacy.name,
+-        'start_at': schedule[1].isoformat(),
++        'start_at': start.isoformat(),
+         'timezone': zone.key,
+     }
+ 
+@@ -170,16 +183,20 @@ def authorize_booking_reminder(event, *, dispatch=False):
+     assignment = _recipient_assignment(match[1], event.user_id)
+     if not assignment:
+         return False
+-    schedule = _reminder_schedule(assignment)
+-    if not schedule:
++    details = _reminder_details(assignment)
++    if not details:
+         return False
+-    version, _, _ = schedule
++    version = details[0]
+     window = event.kind.removeprefix('booking_reminder_')
+-    return (
+-        event.event_key == f'reminder:{assignment.pk}:{version}:{window}'
+-        and event.action_url in (_offer_path(assignment), _occurrence_path(assignment, version))
+-        and (not dispatch or _due_reminder(schedule, timezone.now()) == (version, window))
+-    )
++    if (event.event_key != f'reminder:{assignment.pk}:{version}:{window}'
++            or event.action_url not in (_offer_path(assignment), _occurrence_path(assignment, version))):
++        return False
++    if not dispatch:
++        # The authorized historical inbox copy is generic. A missing time zone
++        # prevents opening exact details or dispatching, not reading that copy.
++        return True
++    schedule = _reminder_schedule(assignment, details)
++    return bool(schedule and _due_reminder(schedule, timezone.now()) == (version, window))
+ 
+ 
+ def emit_due_booking_reminders():
 diff --git a/backend/shifts/serialization/shifts.py b/backend/shifts/serialization/shifts.py
 index 45cf3cc8..79a2c2fc 100644
 --- a/backend/shifts/serialization/shifts.py
@@ -1935,6 +2167,91 @@ index 45cf3cc8..79a2c2fc 100644
                  } for row in occurrences],
                  **({'cancellation_agreement_review_required': True} if review_required else {}),
                  'confirmation_method': displayed_confirmation_method(shift, offer, actor=viewer),
+diff --git a/backend/shifts/talent_availability.py b/backend/shifts/talent_availability.py
+index 19ee9f54..6d285100 100644
+--- a/backend/shifts/talent_availability.py
++++ b/backend/shifts/talent_availability.py
+@@ -74,6 +74,12 @@ def unbooked_shift_occurrences(user, shift, rows):
+     offers do not reserve work, and released cover remains historical evidence.
+     """
+     rows = list(rows)
++    claims, days = _shift_occurrence_claims(user, shift, rows)
++    available = _available_claim_ids(claims, days)
++    return [row for index, row in enumerate(rows) if index in available]
++
++
++def _shift_occurrence_claims(user, shift, rows):
+     claims, days = [], []
+     zone = get_pharmacy_timezone(shift.pharmacy)
+     for index, row in enumerate(rows):
+@@ -84,28 +90,34 @@ def unbooked_shift_occurrences(user, shift, rows):
+             continue
+         claims.append((index, user.pk, [interval]))
+         days.append(day)
+-    available = _available_claim_ids(claims, days)
+-    return [row for index, row in enumerate(rows) if index in available]
++    return claims, days
+ 
+ 
+-def _available_claim_ids(claims, days):
++def _overlaps_busy(start, end, intervals):
++    return any(start < busy_end and busy_start < end for busy_start, busy_end in intervals)
++
++
++def confirmed_booking_clashes_with_shift_occurrences(user, shift, rows):
++    """Detect confirmed work, not declared availability or imported personal-calendar time."""
++    claims, days = _shift_occurrence_claims(user, shift, rows)
+     if not claims:
+-        return set()
++        return False
++    busy, _invalid_workers = _confirmed_booking_intervals({user.pk}, days)
++    return any(_overlaps_busy(start, end, busy[user.pk])
++               for _, _, intervals in claims for start, end in intervals)
++
+ 
++def _confirmed_booking_intervals(worker_ids, days):
+     # Match the canonical booking guard's overnight/date-line search window.
+     nearby = (date.fromordinal(max(date.min.toordinal(), min(days).toordinal() - 3)),
+               date.fromordinal(min(date.max.toordinal(), max(days).toordinal() + 3)))
+     assignments = ShiftSlotAssignment.objects.filter(
+-        user_id__in={worker for _, worker, _ in claims}, cover_released_at__isnull=True,
++        user_id__in=worker_ids, cover_released_at__isnull=True,
+     ).filter(Q(slot_date__range=nearby) | Q(slot_date__isnull=True, slot__date__range=nearby)).select_related(
+         'slot', 'shift__pharmacy', 'source_offer',
+     )
+     busy = defaultdict(list)
+     invalid_workers = set()
+-    lower = min(first for _, _, intervals in claims for first, _ in intervals)
+-    upper = max(last for _, _, intervals in claims for _, last in intervals)
+-    for worker_id, first, last in busy_intervals_for_workers({worker for _, worker, _ in claims}, lower, upper):
+-        busy[worker_id].append((first, last))
+     for assignment in assignments:
+         try:
+             row = assignment_occurrence(assignment)
+@@ -114,10 +126,22 @@ def _available_claim_ids(claims, days):
+             ))
+         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+             invalid_workers.add(assignment.user_id)
++    return busy, invalid_workers
++
++
++def _available_claim_ids(claims, days):
++    if not claims:
++        return set()
++    worker_ids = {worker for _, worker, _ in claims}
++    busy, invalid_workers = _confirmed_booking_intervals(worker_ids, days)
++    lower = min(first for _, _, intervals in claims for first, _ in intervals)
++    upper = max(last for _, _, intervals in claims for _, last in intervals)
++    for worker_id, first, last in busy_intervals_for_workers(worker_ids, lower, upper):
++        busy[worker_id].append((first, last))
+     return {
+         post_id for post_id, worker_id, intervals in claims
+         if worker_id not in invalid_workers and any(
+-            not any(start < booked_end and booked_start < end for booked_start, booked_end in busy[worker_id])
++            not _overlaps_busy(start, end, busy[worker_id])
+             for start, end in intervals
+         )
+     }
 diff --git a/backend/shifts/test_agreements.py b/backend/shifts/test_agreements.py
 index 15c5c4f9..52c22b5e 100644
 --- a/backend/shifts/test_agreements.py
@@ -1991,6 +2308,108 @@ index 15c5c4f9..52c22b5e 100644
  class AgreementFixture:
      def setUp(self):
          self.owner, self.pharmacy = make_owner_with_pharmacy('Agreed Pharmacy')
+diff --git a/backend/shifts/test_booking_reminders.py b/backend/shifts/test_booking_reminders.py
+index 36979cbd..70152ca3 100644
+--- a/backend/shifts/test_booking_reminders.py
++++ b/backend/shifts/test_booking_reminders.py
+@@ -3,7 +3,7 @@ from unittest.mock import patch
+ from urllib.parse import parse_qs, urlsplit
+ from uuid import uuid4
+ 
+-from django.test import TestCase
++from django.test import TestCase, override_settings
+ from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+ from notifications.alerts import deliver_alert_email, emit_alert
+ from notifications.models import AlertEvent, AlertPreference
+@@ -119,6 +119,88 @@ class BookingReminderTests(TestCase):
+         self.assertEqual(inbox.status_code, 200)
+         self.assertEqual(inbox.data["action_url"], old_link)
+ 
++    def test_sealed_location_and_legacy_same_pharmacy_use_known_zones(self):
++        self.pharmacy.timezone = ""
++        self.pharmacy.state = "NSW"
++        self.pharmacy.postcode = "2000"
++        self.pharmacy.save(update_fields=["timezone", "state", "postcode"])
++        legacy = self.booking()
++        empty_site = self.booking()
++        sealed = self.booking()
++        broken_hill_start = self.start + timedelta(minutes=30)
++        worker = client_for(self.worker)
++        for booking, snapshot, zone, start in (
++            (legacy, {}, "Australia/Sydney", self.start),
++            (empty_site, {"booking_site": {}}, "Australia/Sydney", self.start),
++            (sealed, {"booking_site": {"timezone": "invalid", "state": "NSW", "postcode": "2880"}},
++             "Australia/Broken_Hill", broken_hill_start),
++        ):
++            with self.subTest(zone=zone, snapshot=snapshot):
++                booking.engagement_terms_snapshot = snapshot
++                booking.save(update_fields=["engagement_terms_snapshot"])
++                url = f"/api/v1/booking-reminders/{booking.pk}/?version=initial"
++                current = worker.get(url)
++                self.assertEqual(current.status_code, 200, current.data)
++                self.assertEqual(current.data["timezone"], zone)
++                self.assertEqual(current.data["start_at"], start.isoformat())
++                self.run_at(start - timedelta(hours=24))
++                self.assertTrue(AlertEvent.objects.filter(event_key=f"reminder:{booking.pk}:initial:24h").exists())
++
++    @override_settings(TIME_ZONE="Australia/Brisbane")
++    def test_unknown_booked_zone_blocks_exact_open_and_delivery_but_retains_generic_receipt(self):
++        booking = self.booking()
++        legacy = self.booking()
++        key = f"reminder:{booking.pk}:initial:24h"
++        legacy_key = f"reminder:{legacy.pk}:initial:24h"
++        # A nonempty frozen site can no longer borrow either current Sydney or
++        # the server default just because its historical location is unknown.
++        booking.engagement_terms_snapshot = {"booking_site": {"street_address": "Old synthetic site"}}
++        booking.save(update_fields=["engagement_terms_snapshot"])
++        instant_if_guessed = self.start + timedelta(hours=1)
++        due_if_guessed = instant_if_guessed - timedelta(hours=24)
++        client = client_for(self.worker)
++        url = f"/api/v1/booking-reminders/{booking.pk}/?version=initial"
++        refused = client.get(url)
++        self.assertEqual(refused.status_code, 404, refused.data)
++        self.assertEqual(refused["Cache-Control"], "private, no-store")
++        self.run_at(self.start - timedelta(hours=24))
++        self.run_at(due_if_guessed)
++        self.assertFalse(AlertEvent.objects.filter(event_key=key).exists())
++
++        # An existing inbox receipt remains authorized, while stale versions,
++        # wrong recipients and delivery of this guessed-time receipt stay denied.
++        old_link = local_path(worker_offer_url(self.worker, booking.shift, booking.source_offer))
++        emit_alert(event_key=key, kind="booking_reminder_24h", recipient_ids=[self.worker.pk], action_url=old_link)
++        event = AlertEvent.objects.get(event_key=key)
++        inbox = f"/api/v1/alerts/{event.notification_id}/"
++        self.assertEqual(client.get(inbox).data["action_url"], old_link)
++        self.assertEqual(client_for(self.owner).get(inbox).status_code, 404)
++        with patch("shifts.reminders.timezone.now", return_value=due_if_guessed), \
++                patch("notifications.alerts.send_mail") as email, \
++                patch("notifications.services._send_expo_push") as push:
++            deliver_alert_email(event.pk)
++            deliver_created_notification(event.notification)
++        email.assert_not_called()
++        push.assert_not_called()
++        booking.engagement_terms_snapshot["reminder_schedule"] = {"version": "amended"}
++        booking.save(update_fields=["engagement_terms_snapshot"])
++        self.assertEqual(client.get(inbox).status_code, 404)
++
++        legacy.engagement_terms_snapshot = {}
++        legacy.save(update_fields=["engagement_terms_snapshot"])
++        self.pharmacy.timezone = ""
++        self.pharmacy.state = ""
++        self.pharmacy.postcode = ""
++        self.pharmacy.save(update_fields=["timezone", "state", "postcode"])
++        self.run_at(due_if_guessed)
++        # This specific legacy date had an earlier authorized 24h receipt while
++        # current Sydney was known; the versioned destination is now unavailable
++        # and no second due window may start from a guessed UTC instant.
++        self.assertTrue(AlertEvent.objects.filter(event_key=legacy_key).exists())
++        self.run_at(instant_if_guessed - timedelta(hours=2))
++        self.assertFalse(AlertEvent.objects.filter(event_key=f"reminder:{legacy.pk}:initial:2h").exists())
++        self.assertEqual(client.get(f"/api/v1/booking-reminders/{legacy.pk}/?version=initial").status_code, 404)
++
+     def test_unpublished_occurrence_stops_dispatch_and_opening(self):
+         booking = self.booking()
+         due = self.start - timedelta(hours=24)
 diff --git a/backend/shifts/test_cancellation_accepted_breaks.py b/backend/shifts/test_cancellation_accepted_breaks.py
 index 66d2dfb4..1e9ea539 100644
 --- a/backend/shifts/test_cancellation_accepted_breaks.py
@@ -2045,7 +2464,7 @@ index 4ad4e10a..fc1fc2b3 100644
          self.assertIsNone(remaining_work_context(self.case, now=self.now)['reason'])
          case = self.prepare(remaining_unpaid_break_minutes=15)
 diff --git a/backend/shifts/test_opportunity_delivery.py b/backend/shifts/test_opportunity_delivery.py
-index d045b923..3916e5a6 100644
+index d045b923..6eb8da15 100644
 --- a/backend/shifts/test_opportunity_delivery.py
 +++ b/backend/shifts/test_opportunity_delivery.py
 @@ -11,7 +11,7 @@ from client_profile.characterization_support import client_for, make_owner_with_
@@ -2057,7 +2476,67 @@ index d045b923..3916e5a6 100644
  from onboarding.models import PharmacistOnboarding
  from ratings.private_blocks import set_private_worker_block
  from shifts.announcements import announce_availability_matches, announce_posted_shift, find_availability_matched_shifts
-@@ -312,6 +312,171 @@ class QueuedOpportunityDeliveryTests(TestCase):
+@@ -127,6 +127,59 @@ class QueuedOpportunityDeliveryTests(TestCase):
+         self.deliver(job)
+         self.assertEqual(len(mail.outbox), 1)
+ 
++    def _whole_post_with_one_declared_overlap(self):
++        shift, job = self.queued('availability', extra_day=True)
++        shift.single_user_only = True
++        shift.save(update_fields=['single_user_only'])
++        UserAvailability.objects.filter(user=self.worker, date=self.day).delete()
++        return shift, job
++
++    def test_confirmed_clash_on_another_mandatory_date_blocks_public_match_and_queued_delivery(self):
++        from shifts.announcements import PUBLIC_AVAILABILITY_MATCH, record_public_availability_matches
++
++        shift, job = self._whole_post_with_one_declared_overlap()
++        candidates = Shift.objects.filter(pk=shift.pk)
++        self.assertEqual(find_availability_matched_shifts(self.worker, candidates), [shift])
++        with mock.patch('notifications.alerts.queue_alert_email'):
++            record_public_availability_matches(shift.pk)
++        receipt = AlertEvent.objects.get(kind=PUBLIC_AVAILABILITY_MATCH, user=self.worker)
++
++        self.book_worker_elsewhere()  # No declared availability on this mandatory sibling date.
++        self.assertEqual(find_availability_matched_shifts(self.worker, candidates), [])
++        with mock.patch('celery.app.base.Celery.send_task') as queue:
++            announce_availability_matches(shift)
++        queue.assert_not_called()
++        self.deliver(job)
++        deliver_alert_email(receipt.pk)
++        self.assertEqual(len(mail.outbox), 0)
++        receipt.refresh_from_db()
++        self.assertEqual(receipt.email_status, 'skipped')
++
++        free = shift.slots.get(date=self.day + timedelta(days=1))
++        self.assertEqual(find_availability_matched_shifts(
++            self.worker, candidates, notification_only=True, occurrence_ids={f'{free.pk}:{free.date}'},
++        ), [shift], 'an explicit one-date repost does not include the conflicting sibling')
++        receipt.delete()
++        record_public_availability_matches(shift.pk)
++        self.assertFalse(AlertEvent.objects.filter(kind=PUBLIC_AVAILABILITY_MATCH, user=self.worker).exists())
++
++    def test_another_mandatory_date_personal_calendar_busy_time_does_not_replace_any_overlap_policy(self):
++        from datetime import datetime
++        from uuid import uuid4
++        from zoneinfo import ZoneInfo
++        from talent.personal_calendar_models import PersonalCalendarBusyInterval, PersonalCalendarConnection
++
++        shift, _job = self._whole_post_with_one_declared_overlap()
++        connection = PersonalCalendarConnection.objects.create(user=self.worker, device_id=uuid4(),
++            consent_id=uuid4(), import_enabled=True)
++        zone = ZoneInfo('Australia/Sydney')
++        PersonalCalendarBusyInterval.objects.create(connection=connection,
++            start_at=datetime.combine(self.day, time(9), zone), end_at=datetime.combine(self.day, time(17), zone))
++        self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [shift])
++        with mock.patch('celery.app.base.Celery.send_task') as queue:
++            announce_availability_matches(shift)
++        queue.assert_called_once()
++
+     def test_availability_announcements_exclude_confirmed_worker_conflicts(self):
+         shift, _job = self.queued('availability')
+         self.book_worker_elsewhere()
+@@ -312,6 +365,171 @@ class QueuedOpportunityDeliveryTests(TestCase):
          self.deliver(job)
          self.assertEqual(len(mail.outbox), 0)
  

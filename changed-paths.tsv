@@ -19,6 +19,7 @@ M	backend/notifications/services.py
 M	backend/notifications/test_alert_foundation.py
 M	backend/notifications/test_delivery_isolation.py
 M	backend/notifications/views.py
+M	backend/organizations/timezone.py
 M	backend/shifts/agreements.py
 M	backend/shifts/announcements.py
 M	backend/shifts/booking_cancellation.py
@@ -33,9 +34,12 @@ M	backend/shifts/posting.py
 M	backend/shifts/posting_copy.py
 M	backend/shifts/posting_drafts.py
 M	backend/shifts/posting_templates.py
+M	backend/shifts/reminders.py
 M	backend/shifts/selectors.py
 M	backend/shifts/serialization/shifts.py
+M	backend/shifts/talent_availability.py
 M	backend/shifts/test_agreements.py
+M	backend/shifts/test_booking_reminders.py
 M	backend/shifts/test_cancellation_accepted_breaks.py
 M	backend/shifts/test_cancellation_replacements.py
 M	backend/shifts/test_offer_requirements.py

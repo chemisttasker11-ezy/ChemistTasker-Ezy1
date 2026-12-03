@@ -200,3 +200,11 @@ Expo ordinary create now follows Web policy: deliberate switch between valid pha
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 030
+
+D04 and GM-19-Q05: a whole-post mandatory bundle no longer sends a public match or appears in matching when a currently confirmed booking clashes with another mandatory open date. Retains any declared overlap discovery, leaves calendar-only busy time and partial posts as before, checks only explicitly supplied dates in scoped repost journeys, and keeps recipient, opt-in, provider and delivery safeguards. Added real matching and both existing email transports with synthetic outbox and post-queue booking, plus personal-calendar compatibility. D10 exact recipient reminder no longer resolves/dispatches a guessed UTC start from unknown legacy pharmacy zone. Keeps known explicit and canonical sealed zone, known legacy related site, and generic historical inbox authority without reinterpreting stored bookings/payment cutoffs. Worker display beyond reminder remains separately unverified and may need coordinated Web/Expo change. Both new backend cohorts and exact combined client reruns pending. No hosted gates, staging, deployment, or real provider use. Exact isolated Expo final outreach 152/152 passed; that is not installed-native acceptance.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
