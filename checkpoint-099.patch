@@ -1,0 +1,13 @@
+diff --git a/backend/templates/admin/billing/reconciliation_queue.html b/backend/templates/admin/billing/reconciliation_queue.html
+index 67312c84..0003c67b 100644
+--- a/backend/templates/admin/billing/reconciliation_queue.html
++++ b/backend/templates/admin/billing/reconciliation_queue.html
+@@ -6,7 +6,7 @@
+ {% endblock %}
+ {% block content %}
+ <div class="ct-payment-review">
+-  <p class="ct-intro">Platform Support reviews these payments. Record a decision within two business days. This is a review deadline, not a refund settlement deadline. Deadlines are shown in Brisbane time and may be unavailable for older flags.</p>
++  <p class="ct-intro">Platform Support reviews these payments. Review decisions are due within two business days. This is a review deadline, not a refund settlement deadline. Deadlines are shown in Brisbane time and may be unavailable for older flags.</p>
+   <div class="ct-actions">
+     {% if include_history %}<a class="ct-target" href="{{ queue_url }}">Current flags only</a>{% else %}<a class="ct-target" href="{{ queue_url }}?history=1">Include past decisions</a>{% endif %}
+   </div>
