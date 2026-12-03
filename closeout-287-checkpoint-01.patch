@@ -1,0 +1,115 @@
+diff --git a/backend/billing/tests.py b/backend/billing/tests.py
+index 7c5ea15e..65212a43 100644
+--- a/backend/billing/tests.py
++++ b/backend/billing/tests.py
+@@ -697,6 +697,9 @@ class PaidOfferLosingOccurrenceContracts(TestCase):
+     def test_refund_alert_delivers_after_commit_when_transport_is_healthy(self):
+         from notifications.models import Notification
+         from shifts.models import ShiftOffer
++        from users.models import DeviceToken
++
++        DeviceToken.objects.create(user=self.owner, platform='android', token='ExponentPushToken[synthetic-refund]')
+         expired = self.offer(ShiftOffer.Status.EXPIRED, self.day)
+         with patch("notifications.services._broadcast") as send, patch("notifications.services._send_expo_push") as push:
+             response, _ = self.pay(expired, "pi_healthy_refund", real_notifications=True)
+diff --git a/backend/core/test_serializer_decomposition.py b/backend/core/test_serializer_decomposition.py
+index 355c7e87..53366d14 100644
+--- a/backend/core/test_serializer_decomposition.py
++++ b/backend/core/test_serializer_decomposition.py
+@@ -114,6 +114,9 @@ class SerializerDecompositionContracts(SimpleTestCase):
+                 if qualified in ('shifts.ShiftSerializer', 'shifts.ShiftOfferSerializer'):
+                     posting_fields = actual['fields'] if qualified == 'shifts.ShiftSerializer' else actual['fields']['shift_detail']['fields']
+                     self.assertEqual(posting_fields.pop('posting_state', None), method_field)
++                    # Pharmacy-scoped widening controls are a read-only projection;
++                    # the original direct and nested contracts remain pinned.
++                    self.assertEqual(posting_fields.pop('widening_notice_choices', None), method_field)
+                     # Approved recruitment and regional-audience policy adds
+                     # these exact fields to both direct and nested shifts.
+                     # Preserve every historical field and hash below.
+diff --git a/backend/pharmacy_hub/test_hub_scope_contract.py b/backend/pharmacy_hub/test_hub_scope_contract.py
+index 2c8542ae..7f61d696 100644
+--- a/backend/pharmacy_hub/test_hub_scope_contract.py
++++ b/backend/pharmacy_hub/test_hub_scope_contract.py
+@@ -23,7 +23,7 @@ from notifications.models import Notification
+ from onboarding.models import OtherStaffOnboarding
+ from organizations.models import Organization, PharmacyAdmin
+ from pharmacy_hub.models import PharmacyCommunityGroup, PharmacyCommunityGroupMembership, PharmacyHubPost
+-from users.models import OrganizationMembership
++from users.models import DeviceToken, OrganizationMembership
+ 
+ def png_upload(name):
+     buffer = io.BytesIO()
+@@ -724,6 +724,7 @@ class ContextTests(HubFixture):
+ class PostingAcrossScopesTests(HubFixture):
+     def test_removed_group_author_receives_no_comment_or_reaction_notifications(self):
+         author = self.users["staff"]
++        DeviceToken.objects.create(user=author, platform='android', token='ExponentPushToken[synthetic-hub-author]')
+         owner = client_for(self.owner)
+         created = client_for(author).post(
+             HUB + "posts/", {"scope": "group", "group_id": self.group.id, "body": "Private"}, format="json"
+diff --git a/backend/shifts/test_offer_requirements.py b/backend/shifts/test_offer_requirements.py
+index 0ac2b75d..66d89ddb 100644
+--- a/backend/shifts/test_offer_requirements.py
++++ b/backend/shifts/test_offer_requirements.py
+@@ -85,28 +85,51 @@ class RequirementFixture:
+ 
+ @override_settings(AHPRA_ENFORCEMENT_ENABLED=False, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+ class OfferRequirementTests(RequirementFixture, TestCase):
++    @override_settings(BOOKING_CANCELLATION_CONSENT_ENABLED=True)
+     def test_worker_accepts_the_disclosed_cancellation_policy_with_the_exact_terms(self):
++        from shifts.cancellation_agreement import manager_cancellation_review
+         from shifts.cancellation_policy import POLICY_VERSION
+ 
+         url = f'/api/v1/shift-offers/{self.offer.pk}/'
+         worker = client_for(self.worker)
+-        preview = worker.get(url).data['engagement_terms_preview']
+-        policy = preview['cancellation_policy']
+-        self.assertEqual(policy['version'], POLICY_VERSION)
+-        self.assertEqual([band['percent'] for band in policy['bands']], [0, 5, 10, 15, 20])
++        detail = worker.get(url)
++        self.assertEqual(detail.status_code, 200, detail.data)
++        preview = detail.data['engagement_terms_preview']
++        self.assertIs(preview['cancellation_policy_consent_required'], True)
++        policy = preview['cancellation_compensation']
++        self.assertEqual(policy['policy_version'], POLICY_VERSION)
++        self.assertEqual(policy['notice_bands'], [
++            {'minimum_notice_hours': 72, 'percent': 0},
++            {'minimum_notice_hours': 48, 'percent': 5},
++            {'minimum_notice_hours': 24, 'percent': 10},
++        ])
++        self.assertEqual((policy['before_start_percent'], policy['at_or_after_start_percent']), (15, 20))
+ 
+         undisclosed = build_shift_engagement_terms(shift=self.shift, user=self.worker, offer=self.offer)
+-        undisclosed.pop('cancellation_policy')
+-        response = worker.post(f'{url}accept/', {
++        payload = {
+             'engagement_terms_accepted': True, 'independent_contractor_status_confirmed': True,
+-            'terms_version': shift_engagement_terms_version(undisclosed),
++            'cancellation_policy_accepted': True,
++        }
++        stale = worker.post(f'{url}accept/', {
++            **payload, 'terms_version': shift_engagement_terms_version(undisclosed),
+         }, format='json')
+-        self.assertEqual((response.status_code, response.data.get('code')), (409, 'TERMS_CHANGED'))
+-        self.assertEqual(self.accept()['cancellation_policy'], policy)
++        self.assertEqual((stale.status_code, stale.data.get('code')), (409, 'TERMS_CHANGED'))
++
++        accepted = worker.post(f'{url}accept/', {
++            **payload, 'terms_version': preview['terms_version'],
++        }, format='json')
++        self.assertEqual(accepted.status_code, 200, accepted.data)
++        self.offer.refresh_from_db()
++        self.assertEqual(self.offer.engagement_terms_snapshot['cancellation_compensation'], policy)
++
++        review = manager_cancellation_review(
++            shift=self.shift, actor=self.owner, offers=[self.offer], dated_offer_ids={self.offer.pk}, tender='card',
++        )
++        self.assertEqual(review['status'], 'ready')
++        self.assertEqual(review['policy'], policy)
+         response = client_for(self.owner).get(f'/api/v1/shifts/{self.shift.pk}/')
+         self.assertEqual(response.status_code, 200, response.data)
+         payment_option = response.data['payment_options'][0]
+-        self.assertEqual(payment_option['cancellation_policy'], policy)
+         self.assertEqual(payment_option['occurrences'][0]['agreed_rate'], '75.00')
+ 
+     def test_public_offer_without_optional_id_or_indemnity_can_accept_and_confirm(self):
