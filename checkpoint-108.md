@@ -1,0 +1,3 @@
+# Wave 16 Web assignment labels — source only
+
+Restore through 107, then apply 108. Parent 5908c5c5cdf482b412e26fca9b2d28b6d67c94d5, product 5b1c1d5b458cd1761a2351210d47f27e855f4bbd tree 73b0f194b10637420b86483cd7f2f94b4d9b4bac. Includes 80a1cd4eb7fed49536433a58ed2100f22e869ba5 and 782ebe4631ce9aaee3c462b29a5148e533c6250d. Actual delegated/dual-role Web renders leaked raw assignment role values in three people-facing surfaces and clipped long pharmacy names at 390. Reuse established human labels with neutral fallback and local menu wrapping; stored codes, permissions, selection keys and URLs, Expo and others unchanged. Exact paired browser evidence after test/refinement.
