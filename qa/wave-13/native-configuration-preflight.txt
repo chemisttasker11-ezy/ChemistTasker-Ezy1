@@ -1,0 +1,47 @@
+.............................................
+----------------------------------------------------------------------
+Ran 45 tests in 10.685s
+
+OK
+...............
+----------------------------------------------------------------------
+Ran 15 tests in 0.052s
+
+OK
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.012s
+
+OK
+..
+----------------------------------------------------------------------
+Ran 2 tests in 0.001s
+
+OK
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.797s
+
+OK
+.....Android invoice transport: host and emulator app config are reachable.
+.
+----------------------------------------------------------------------
+Ran 6 tests in 0.227s
+
+OK
+✔ plain SectionCard consumers keep their existing layout and reading order (460.137364ms)
+✔ opt-in header reserves more title room with ios text scaling without clipping or changing its action (59.476202ms)
+✔ opt-in header reserves more title room with android text scaling without clipping or changing its action (60.111718ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 691.334347
