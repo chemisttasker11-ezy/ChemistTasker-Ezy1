@@ -1,0 +1,259 @@
+diff --git a/frontend_web/e2e/frontend-chat.spec.mjs b/frontend_web/e2e/frontend-chat.spec.mjs
+index c6fbe2fa..00fa4f23 100644
+--- a/frontend_web/e2e/frontend-chat.spec.mjs
++++ b/frontend_web/e2e/frontend-chat.spec.mjs
+@@ -341,3 +341,28 @@ for (const width of [320, 390, 768, 1024, 1440]) {
+     expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.width + 1);
+   });
+ }
++
++test('conversation and its options are separate keyboard actions', async ({ page }) => {
++  await page.setViewportSize({ width: 1440, height: 900 });
++  const writes = [];
++  await installApiFixture(page, roleUsers.pharmacist, async (route, { path, method }) => {
++    if (path.endsWith('/rooms/')) return json(route, collection([room(11, 'Team One'), room(12, 'Team Two')]));
++    if (path.endsWith('/rooms/11/')) return json(route, room(11, 'Team One'));
++    if (path.endsWith('/rooms/11/messages/') && method === 'GET') return json(route, collection([message(20, 'Authorized history')]));
++    if (path.includes('/rooms/') && method !== 'GET') writes.push(path);
++    return undefined;
++  });
++  await page.goto('/dashboard/pharmacist/chat');
++  const conversation = page.getByRole('button', { name: 'Team One', exact: true });
++  const options = page.getByRole('button', { name: 'Options for Team One', exact: true });
++  await expect(conversation.getByRole('button')).toHaveCount(0);
++  await expect(options).toBeVisible();
++  await options.press('Enter');
++  await expect(page.getByRole('menuitem', { name: 'Pin conversation' })).toBeVisible();
++  expect(writes).toEqual([]);
++  await expect(page.getByRole('log').getByText('Authorized history')).toHaveCount(0);
++  await page.keyboard.press('Escape');
++  await expect(options).toBeFocused();
++  await conversation.press('Enter');
++  await expect(page.getByRole('log').getByText('Authorized history', { exact: true })).toBeVisible();
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/chat/ChatListItem.tsx b/frontend_web/src/pages/dashboard/sidebar/chat/ChatListItem.tsx
+index 9fd35bd0..9a91030e 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/chat/ChatListItem.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/chat/ChatListItem.tsx
+@@ -66,108 +66,120 @@ export const ChatListItem: FC<ChatListItemProps> = ({
+ 
+   const listItemContent = (
+     <Box
+-      role="button"
+-      tabIndex={0}
+-      aria-label={label}
+-      aria-current={isActive ? 'true' : undefined}
+-      onClick={() => onSelect(room.id)}
+-      onKeyDown={(e) => {
+-        if (e.target !== e.currentTarget) return;
+-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(room.id); }
+-      }}
++      className="sidebar-item"
+       sx={{
+-        display: 'flex',
+-        gap: 1.5,
+-        alignItems: 'center',
+-        px: 1.25,
+-        py: 1.1,
+-        borderRadius: '14px',
+-        cursor: 'pointer',
++        display: 'flex', alignItems: 'center', borderRadius: '14px',
+         bgcolor: isActive ? 'var(--chat-selected)' : 'transparent',
+         '&:hover': { bgcolor: isActive ? 'var(--chat-selected)' : 'var(--chat-hover)' },
+-        '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: -2 },
+         width: isCollapsed ? 'fit-content' : '100%',
+-        margin: isCollapsed ? '0 auto' : '0',
+-        '&:hover .options-button, &:focus-within .options-button': { opacity: 1 },
++        margin: isCollapsed ? '0 auto' : 0,
++        pr: isCollapsed ? 0 : 0.5,
+       }}
+-      className="sidebar-item"
+     >
+-      <Box sx={{ position: 'relative', width: 44, height: 44, flexShrink: 0 }}>
+-        <Avatar
+-          src={avatarUrl || undefined}
+-          alt={displayName}
+-          sx={{
+-            width: 44,
+-            height: 44,
+-            fontSize: 15,
+-            fontWeight: 600,
+-            bgcolor: avatarUrl ? 'transparent' : 'var(--ct-tone-violet-bg)',
+-            color: avatarUrl ? 'inherit' : 'var(--ct-tone-violet-fg)',
+-          }}
+-        >
+-          {!avatarUrl ? avatarLabel : null}
+-        </Avatar>
+-        {isCollapsed && unread > 0 && (
+-          <Box
+-            aria-hidden
++      <Box
++        role="button"
++        tabIndex={0}
++        aria-label={label}
++        aria-current={isActive ? 'true' : undefined}
++        onClick={() => onSelect(room.id)}
++        onKeyDown={(e) => {
++          if (e.target !== e.currentTarget) return;
++          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(room.id); }
++        }}
++        sx={{
++          display: 'flex',
++          gap: 1.5,
++          alignItems: 'center',
++          px: 1.25,
++          py: 1.1,
++          borderRadius: '14px',
++          cursor: 'pointer',
++          '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: -2 },
++          flex: isCollapsed ? '0 0 auto' : '1 1 auto',
++          minWidth: 0,
++        }}
++        className="sidebar-open-conversation"
++      >
++        <Box sx={{ position: 'relative', width: 44, height: 44, flexShrink: 0 }}>
++          <Avatar
++            src={avatarUrl || undefined}
++            alt={displayName}
+             sx={{
+-              position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, px: 0.5, borderRadius: '999px',
+-              bgcolor: '#C000B4', color: '#fff', fontSize: 10.5, fontWeight: 600,
+-              display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid var(--chat-surface)',
++              width: 44,
++              height: 44,
++              fontSize: 15,
++              fontWeight: 600,
++              bgcolor: avatarUrl ? 'transparent' : 'var(--ct-tone-violet-bg)',
++              color: avatarUrl ? 'inherit' : 'var(--ct-tone-violet-fg)',
+             }}
+           >
+-            {unread > 99 ? '99+' : unread}
+-          </Box>
+-        )}
+-      </Box>
++            {!avatarUrl ? avatarLabel : null}
++          </Avatar>
++          {isCollapsed && unread > 0 && (
++            <Box
++              aria-hidden
++              sx={{
++                position: 'absolute', top: -2, right: -2, minWidth: 18, height: 18, px: 0.5, borderRadius: '999px',
++                bgcolor: '#C000B4', color: '#fff', fontSize: 10.5, fontWeight: 600,
++                display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid var(--chat-surface)',
++              }}
++            >
++              {unread > 99 ? '99+' : unread}
++            </Box>
++          )}
++        </Box>
+ 
+-      {!isCollapsed && (
+-        <Box sx={{ minWidth: 0, flex: 1, display: 'flex', alignItems: 'center', gap: 0.5 }} className="meta">
+-          <Box sx={{ minWidth: 0, flex: 1 }}>
+-            <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
+-              <Typography noWrap className="name" sx={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: unread ? 600 : 500, color: 'var(--chat-text)' }}>
+-                {displayName}
+-              </Typography>
+-              {stamp && (
+-                <Typography component="span" sx={{ flexShrink: 0, fontSize: 12, color: unread ? 'var(--ct-accent-strong)' : 'var(--chat-muted)', fontWeight: unread ? 600 : 400, fontVariantNumeric: 'tabular-nums' }}>
+-                  {stamp}
++        {!isCollapsed && (
++          <Box sx={{ minWidth: 0, flex: 1, display: 'flex', alignItems: 'center', gap: 0.5 }} className="meta">
++            <Box sx={{ minWidth: 0, flex: 1 }}>
++              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1 }}>
++                <Typography noWrap className="name" sx={{ flex: 1, minWidth: 0, fontSize: 14.5, fontWeight: unread ? 600 : 500, color: 'var(--chat-text)' }}>
++                  {displayName}
+                 </Typography>
+-              )}
+-            </Box>
+-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25 }}>
+-              <Typography
+-                noWrap
+-                className="preview"
+-                sx={{ flex: 1, minWidth: 0, fontSize: 13, color: unread ? 'var(--chat-text)' : 'var(--chat-muted)', fontWeight: unread ? 600 : 400 }}
+-              >
+-                {room.is_pinned && <PushPinIcon sx={{ fontSize: 13, mr: 0.5, verticalAlign: '-2px', color: 'var(--chat-muted)' }} aria-hidden />}
+-                {fromMe && preview === lastMessage?.body?.trim() ? `You: ${preview}` : preview}
+-              </Typography>
+-              {unread > 0 && (
+-                <Box
+-                  aria-hidden
+-                  sx={{
+-                    minWidth: 20, height: 20, px: 0.75, borderRadius: '999px', bgcolor: '#C000B4', color: '#fff',
+-                    fontSize: 11.5, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+-                  }}
++                {stamp && (
++                  <Typography component="span" sx={{ flexShrink: 0, fontSize: 12, color: unread ? 'var(--ct-accent-strong)' : 'var(--chat-muted)', fontWeight: unread ? 600 : 400, fontVariantNumeric: 'tabular-nums' }}>
++                    {stamp}
++                  </Typography>
++                )}
++              </Box>
++              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.25 }}>
++                <Typography
++                  noWrap
++                  className="preview"
++                  sx={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: unread ? 600 : 400 }}
+                 >
+-                  {unread > 99 ? '99+' : unread}
+-                </Box>
+-              )}
++                  {room.is_pinned && <PushPinIcon sx={{ fontSize: 13, mr: 0.5, verticalAlign: '-2px', color: 'var(--chat-muted)' }} aria-hidden />}
++                  {fromMe && preview === lastMessage?.body?.trim() ? `You: ${preview}` : preview}
++                </Typography>
++                {unread > 0 && (
++                  <Box
++                    aria-hidden
++                    sx={{
++                      minWidth: 20, height: 20, px: 0.75, borderRadius: '999px', bgcolor: '#C000B4', color: '#fff',
++                      fontSize: 11.5, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
++                    }}
++                  >
++                    {unread > 99 ? '99+' : unread}
++                  </Box>
++                )}
++              </Box>
+             </Box>
+-          </Box>
+ 
+-          <IconButton
+-            className="options-button"
+-            onClick={handleOpenMenu}
+-            onKeyDown={(e) => e.stopPropagation()}
+-            aria-label={`Options for ${displayName}`}
+-            aria-haspopup="menu"
+-            sx={{ opacity: isActive ? 1 : 0, transition: 'opacity 0.15s', width: 32, height: 32, color: 'var(--chat-muted)' }}
+-          >
+-            <MoreHorizIcon fontSize="small" />
+-          </IconButton>
+-        </Box>
++          </Box>
++        )}
++      </Box>
++      {!isCollapsed && (
++        <IconButton
++          className="options-button"
++          onClick={handleOpenMenu}
++          aria-label={`Options for ${displayName}`}
++          aria-haspopup="menu"
++          aria-expanded={Boolean(menuAnchor)}
++          sx={{ width: 44, height: 44, flexShrink: 0, color: 'var(--chat-text)',
++            '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: -2 } }}
++        >
++          <MoreHorizIcon fontSize="small" />
++        </IconButton>
+       )}
+     </Box>
+   );
+diff --git a/frontend_web/src/pages/dashboard/sidebar/chat/chat.css b/frontend_web/src/pages/dashboard/sidebar/chat/chat.css
+index 98105ecb..0e311365 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/chat/chat.css
++++ b/frontend_web/src/pages/dashboard/sidebar/chat/chat.css
+@@ -175,7 +175,7 @@
+ }
+ .sidebar-item .preview {
+   font-size: 12px;
+-  color: var(--chat-muted);
++  color: var(--chat-text);
+   white-space: nowrap;
+   overflow: hidden;
+   text-overflow: ellipsis;
