@@ -1,0 +1,5 @@
+# Wave 10: promote the safe check, not another upload
+
+Exact isolated product ccb9a793fd5037fb645a14501b1e235261a7c9d1, tree ad717fff799e958db2e6d873154954018c6e6ab2. Patch 070 applies after 067,068,069 (066 docs-only). This refinement makes Check photo status the only emphasized action while a result is uncertain; Add stays guarded and secondary, and a dedicated synthetic capture is included.
+
+Prior product with runtime tree 561ee6f7d2a8311ac72c24f2fcaca420f9456864 passed all eight isolated lane browser journeys including clean scoped axe at 390/1440 after fixing contrast; independent reviewer opened matching received views and approved the scoped receipt. At that prior source, they withheld GO for the uncertainty hierarchy and asked for this refinement. Renders, renewed review and exact final all-case results for this new refinement remain pending at this checkpoint. Existing backend four SQLite disposable receipt contracts passed and no backend paths changed. No live upload, hosted acceptance or Phase 3 branch change.

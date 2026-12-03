@@ -1,0 +1,43 @@
+diff --git a/frontend_web/e2e/frontend-marketplace-photo-recovery.spec.mjs b/frontend_web/e2e/frontend-marketplace-photo-recovery.spec.mjs
+index 08f6c2ef..75a178fb 100644
+--- a/frontend_web/e2e/frontend-marketplace-photo-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-marketplace-photo-recovery.spec.mjs
+@@ -108,11 +108,17 @@ test('pending upload fences repeated submissions immediately',async({page,baseUR
+ });
+ 
+ for(const variant of ['unknown','invalid-receipt'])test(`uncertain ${variant} uses the same scoped read-only status key`,async({page,baseURL})=>{
++ if(variant==='unknown')await page.setViewportSize({width:390,height:844});
+  const {row,input,add,calls}=await install(page,baseURL,variant);
+  await add.click();
+  const check=row.getByRole('button',{name:'Check photo status'});
+  await expect(check).toBeVisible();
+  await expect(add).toBeDisabled();
++ if(variant==='unknown'&&process.env.CT_PHOTO_EVIDENCE){
++  await page.evaluate(()=>document.fonts.ready);
++  await page.evaluate(()=>window.scrollTo(0,0));
++  await page.screenshot({path:resolve(process.env.CT_PHOTO_EVIDENCE,'photo-unconfirmed-390.png'),animations:'disabled'});
++ }
+  await check.press('Enter');
+  await expect(row.getByRole('status')).toContainText('isn’t confirmed yet');
+  await expect(input).toHaveValue(/fixture-cabinet.png/);
+diff --git a/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx b/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
+index 26f51651..0f212b11 100644
+--- a/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
++++ b/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
+@@ -160,14 +160,14 @@ function GoodsListingsForAccount(){
+     <input name="image" type="file" accept="image/jpeg,image/png,image/webp" required
+      aria-label={`Photo for ${row.title}`} disabled={working||uncertain}
+      style={{maxWidth:'100%',minHeight:44,padding:'9px 0'}}/>
+-    <button className="quiet" type="submit" aria-disabled={working||uncertain} style={{minHeight:44}}>
++    <button className="quiet" type="submit" aria-disabled={working||uncertain} style={{minHeight:44,cursor:working||uncertain?'not-allowed':undefined}}>
+      <ImagePlus size={16} aria-hidden="true"/> Add photo
+     </button>
+    </form>
+    {photo&&<p role="status" ref={message=>{photoMessages.current[row.id]=message;}} tabIndex={-1} style={{fontSize:14,lineHeight:1.5,maxWidth:'48ch'}}>
+     {photo.status==='uploading'?'Uploading photo…':photo.status==='checking'?'Checking photo status…':'message' in photo?photo.message:null}
+    </p>}
+-   {uncertain&&<button className="quiet" type="button" onClick={event=>void checkPhoto(row,event.currentTarget)} aria-disabled={working} style={{minHeight:44}}>Check photo status</button>}
++   {uncertain&&<button type="button" onClick={event=>void checkPhoto(row,event.currentTarget)} aria-disabled={working} style={{minHeight:44,cursor:working?'progress':undefined}}>Check photo status</button>}
+   </div>;
+  }
+  function schedule(row: Row, next: string, event: FormEvent<HTMLFormElement>) {
