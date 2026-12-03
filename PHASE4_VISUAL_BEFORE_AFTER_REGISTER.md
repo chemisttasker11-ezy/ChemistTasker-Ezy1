@@ -14,3 +14,17 @@ This is a curated checkpoint, not the final acceptance portfolio. All captures a
 - Current integrated wave-1 source: `c2e377f709f281377546282cc54298187f9a0c58`, tree `235be1934e54de1b5e4de5366cd5c5db648b5389`.
 - Public comparison is the retained wave-1 original and updated route; final public paths are unchanged since the reviewed wave-1 implementation. Expo/kiosk screenshots are retained lane artifacts; use the [wave report](PREMIUM-FRONTEND-WAVE-01.md) for the pinned build/test claims and limits, not screenshots as release proof.
 - Relevant release claims remain unverified: installed Android and iOS, physical devices, signed Windows kiosk, real providers, reconciled Phase 3 and full exact-candidate acceptance.
+
+## Wave 2 paired portfolio
+
+These are actual local browser renders with the same synthetic persona, viewport, theme and state, not design mockups. Each pair below was inspected. The tested identifiers identify the source in each lane, not installed-app proof.
+
+| Screen | Before | After | Review judgement |
+|---|---|---|---|
+| Web owner wizard, Dates, 390 dark | [Before](visual/wave-02/web-posting-390-dark-before.png) | [After](visual/wave-02/web-posting-390-dark-after.png) | Calendar dark styling makes day text and controls readable; focused step stays below fixed header; current and next stage are visible. |
+| Web owner roster, empty week, 390 dark | [Before](visual/wave-01/web-roster-390-dark.png) | [After](visual/wave-02/web-roster-390-dark-after.png) | Removed a zero-state dashboard within the roster. Planner actions fit in the first viewport, without changing them. |
+| Web booking confirmation, pending reduction, 390 light | [Before](visual/wave-02/web-booking-390-light-before.png) | [After](visual/wave-02/web-booking-390-light-after.png) | Decision facts are scannable: platform fee first, original booked schedule separate from pending proposed times. Terms remain in the scrollable review. The fixture reached checkout only. |
+| Expo cancellation booking selection, 320 CSS px | [Before — RNW](visual/wave-02/expo-cancellation-320-rnw-before.png) | [After — RNW](visual/wave-02/expo-cancellation-320-rnw-after.png) | Long pharmacy name and worker remain readable; visible Select and local date separate the action and metadata. These are actual Expo UI components rendered on Web, not installed iOS or Android. |
+| Kiosk error and PIN, 390 | [Before](visual/wave-02/kiosk-390-failure-before.png) | [After](visual/wave-02/kiosk-390-failure-after.png) | Clock-in comes first. Retry and alternate PIN entry no longer sit underneath secondary break controls. See [1280px ready](visual/wave-02/kiosk-1280-ready-after.png) for the full keypad in a mocked Tauri bridge. |
+
+Baseline source is `c2e377f709f281377546282cc54298187f9a0c58`. Updated posting surfaces land through `2ec94519`, Expo cancellation through `0bf13538`, kiosk through `94e5a529`, and roster after-image is the exact combined `aa390ebc` build. The decision source is included at Wave 2 `aa390ebc`; use exact combined run results separately.

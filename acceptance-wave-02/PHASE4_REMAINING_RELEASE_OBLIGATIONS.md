@@ -1,0 +1,7 @@
+# Remaining release obligations — not merge-ready
+
+1. Phase 3 PR #287 is independently controlled. No write to its branch. Obtain the approved exact reviewed source before reconciling. Recheck recovery, owner-private drafts, payment return, reminder/DST, availability and account erasure from the separate Windows Codex changes; the working local snapshot already seen is not approval. Compare migrations and behaviour; preserve both phases.
+2. Unique route template, alias, role and state mapping is a coverage aid, not proof. Expand actual before/after routes beyond high-priority samples, including 360, 430, 768, 1024 and wide operational screens, populated and permission/error states, keyboard, reduced motion and large text.
+3. Verify authorized action path for urgent pharmacy contact, or clearly document why the appropriate path is unavailable. Continue finance invoice/receipt, shift discovery, marketplace, chat, onboarding and remaining role-specific journeys against the playbook.
+4. On final exact authorized candidate, run senior package including backend PostgreSQL migrations/concurrency, Shared Core, architecture/static, Web/Next/Expo and agreed combined installed QA. Restore staging only under written safe-snapshot/data authorization; real provider and hardware evidence need separate authorized environments. No repeated expensive gates during polishing.
+5. The work is not a release, merge, pilot, deployment, production activation or real-money/provider operation. Those decisions remain with the owner.

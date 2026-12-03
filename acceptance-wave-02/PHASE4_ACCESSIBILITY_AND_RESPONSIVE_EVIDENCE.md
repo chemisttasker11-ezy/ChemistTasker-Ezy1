@@ -1,0 +1,8 @@
+# Accessibility and responsive evidence — scoped
+
+- **Posting**: Actual six-step owner fixture plus missing date in 390 dark and 1440 light. Matched baseline had 32 contrast observations across the scopes (repeated issues across scans are possible); the 14 after scans found none within the reviewed wizard scopes. Keyboard focus returns to the missing date and moves the next step out from behind the fixed header. Source/fixture evidence in the paired portfolio.
+- **Booking and cancellation**: Scoped axe decision matrix at 390/1440 × light/dark. Two serious keyboard-scroll findings on both mobile booking baselines were corrected; no after-scope axe findings. This is not a claim of complete WCAG compliance. Fixed approval/retry focus and kept role and case restrictions. Synthetic, not live settlement.
+- **Roster**: Existing Chromium geometry and contrast assertions check 320/390/680/1440. The same focused navigation and contrast checks ran in both themes. A contextual Reload roster is keyboard-operable and doesn't issue a write.
+- **Kiosk**: 390×960 browser and 1280×800 mocked Tauri. Current QR, QR failure, offline disappearance, role help keyboard disclosure, manager repair and 44px+ controls observed, keypad 48px. Actual touch hardware not verified.
+- **Expo**: 320/834 CSS px real-component/browser proof, mounting/configuration checks, and real Android/iOS output bundles; no installed TalkBack, VoiceOver, systems font/gesture or large-text proof.
+- Recheck reduced motion, long names/financial values, dynamic text, error and empty logic, keyboard and restore focus on broader screen states. The user requested several additional target widths; no blanket width coverage is claimed.
