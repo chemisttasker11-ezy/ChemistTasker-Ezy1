@@ -1,0 +1,301 @@
+diff --git a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/PitchDialog.tsx b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/PitchDialog.tsx
+index 7912b8a7..b29a243a 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/PitchDialog.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/components/PitchDialog.tsx
+@@ -1,5 +1,6 @@
+-import React, { useEffect, useMemo, useRef, useState } from "react";
++import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+ import {
++  Alert,
+   Dialog,
+   DialogActions,
+   DialogContent,
+@@ -33,6 +34,11 @@ type PitchAvailabilityEntry = {
+   notes: string;
+ };
+ 
++export type PitchReadState = "idle" | "loading" | "unavailable" | "denied";
++export type PitchCalendarRead =
++  | { status: "idle" | "loading" | "unavailable" | "denied" | "empty" }
++  | { status: "ready"; slots: PitchAvailabilityEntry[] };
++
+ export type PitchFormState = {
+   headline: string;
+   body: string;
+@@ -124,6 +130,11 @@ export default function PitchDialog(props: {
+   pitchForm: PitchFormState;
+   setPitchForm: React.Dispatch<React.SetStateAction<PitchFormState>>;
+   pitchError: string | null;
++  pitchRead: PitchReadState;
++  pitchCalendarRead: PitchCalendarRead;
++  onReloadPitch: () => void;
++  onReloadCalendar: () => void;
++  onUseCalendar: () => void;
+   pitchSaving: boolean;
+   saveDisabled?: boolean;
+   pendingSave?: boolean;
+@@ -143,6 +154,11 @@ export default function PitchDialog(props: {
+     pitchForm,
+     setPitchForm,
+     pitchError,
++    pitchRead,
++    pitchCalendarRead,
++    onReloadPitch,
++    onReloadCalendar,
++    onUseCalendar,
+     pitchSaving,
+     saveDisabled,
+     pendingSave,
+@@ -166,6 +182,11 @@ export default function PitchDialog(props: {
+ 
+   const pitchAutocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
+   const [tabIndex, setTabIndex] = useState(0);
++  const titleId = useId();
++  const titleRef = useRef<HTMLHeadingElement>(null);
++  const calendarReadRef = useRef<HTMLDivElement>(null);
++  const calendarStatus = pitchCalendarRead.status;
++  const calendarUnknown = calendarStatus === "unavailable" || calendarStatus === "denied" || calendarStatus === "loading";
+ 
+   const [availabilityEntries, setAvailabilityEntries] = useState<PitchAvailabilityEntry[]>([]);
+   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
+@@ -329,9 +350,21 @@ export default function PitchDialog(props: {
+   };
+ 
+   return (
+-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+-      <DialogTitle>{existingPostId ? "Update Pitch" : "Pitch Yourself"}</DialogTitle>
++    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby={titleId}>
++      <DialogTitle ref={titleRef} id={titleId} tabIndex={-1}>{existingPostId ? "Update Pitch" : "Pitch Yourself"}</DialogTitle>
+       <DialogContent>
++        {pitchRead === "loading" && <Typography role="status" sx={{ mt: 1 }}>Loading your draft…</Typography>}
++        {pitchRead === "unavailable" && (
++          <Alert severity="warning" sx={{ mt: 1, "& .MuiAlert-message": { minWidth: 0 } }}>
++            <Stack spacing={1} alignItems="flex-start">
++              <Typography variant="body2">We couldn’t load your saved pitch details. Reload before editing or posting.</Typography>
++              <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => { titleRef.current?.focus(); onReloadPitch(); }}>Reload pitch</Button>
++            </Stack>
++          </Alert>
++        )}
++        {pitchRead === "denied" && (
++          <Alert severity="info" sx={{ mt: 1 }}>Your current account can’t open this pitch. Close this window to return to Talent Board.</Alert>
++        )}
+         {pitchError && <Box role="alert" sx={{ color: "error.main", fontSize: 14, mb: 2 }}>{pitchError}</Box>}
+         {existingPostId && pitchClocks && !saveDisabled && !pendingSave && (
+           <Box sx={{ mb: 2, p: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 2 }}>
+@@ -345,7 +378,7 @@ export default function PitchDialog(props: {
+           </Box>
+         )}
+         {onRecover && <Button onClick={onRecover} disabled={pitchSaving}>Review saved pitches</Button>}
+-        <Box component="fieldset" disabled={pitchSaving || pendingSave || saveDisabled} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
++        {pitchRead === "idle" && <Box component="fieldset" disabled={pitchSaving || pendingSave || saveDisabled} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
+         <Tabs
+           value={tabIndex}
+           onChange={(_, next) => setTabIndex(next)}
+@@ -595,6 +628,33 @@ export default function PitchDialog(props: {
+                 {availabilityError}
+               </Box>
+             )}
++            {!existingPostId && calendarStatus !== "idle" && (
++              <Box ref={calendarReadRef} tabIndex={-1}>
++                <Alert
++                  severity={calendarStatus === "unavailable" ? "warning" : "info"}
++                  role={calendarStatus === "unavailable" ? "alert" : "status"}
++                  sx={{ "& .MuiAlert-message": { minWidth: 0 } }}
++                >
++                  <Stack spacing={1} alignItems="flex-start">
++                    <Typography variant="body2">
++                      {calendarStatus === "unavailable" && "We couldn’t load your private calendar. Retry or add your times below."}
++                      {calendarStatus === "denied" && "Your current account can’t read the private calendar. You can add times below."}
++                      {calendarStatus === "loading" && "Loading your private calendar. Your draft times won’t change."}
++                      {calendarStatus === "empty" && "Your calendar has no future times to add. You can still add times below."}
++                      {calendarStatus === "ready" && (availabilityEntries.length
++                        ? "Calendar loaded. The times you added are unchanged."
++                        : "Calendar loaded. Choose whether to add its available times to this draft.")}
++                    </Typography>
++                    {calendarStatus === "unavailable" && (
++                      <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => { calendarReadRef.current?.focus(); onReloadCalendar(); }}>Reload calendar</Button>
++                    )}
++                    {calendarStatus === "ready" && !availabilityEntries.length && (
++                      <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => { titleRef.current?.focus(); onUseCalendar(); }}>Use calendar times</Button>
++                    )}
++                  </Stack>
++                </Alert>
++              </Box>
++            )}
+             <ToggleButtonGroup
+               exclusive
+               value={isRecurring ? "recurring" : "single"}
+@@ -791,7 +851,7 @@ export default function PitchDialog(props: {
+             <Typography variant="subtitle2">Your Time Slots</Typography>
+             {availabilityEntries.length === 0 ? (
+               <Typography variant="body2" color="text.secondary">
+-                No time slots added yet.
++                {calendarUnknown ? "No times in this draft. Calendar times are not loaded." : "No time slots added yet."}
+               </Typography>
+             ) : (
+               availabilityEntries.map((entry, index) => (
+@@ -829,7 +889,7 @@ export default function PitchDialog(props: {
+             )}
+           </Stack>
+         )}
+-        </Box>
++        </Box>}
+       </DialogContent>
+       <DialogActions>
+         {existingPostId && (
+diff --git a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
+index b80505b7..ceee9b65 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
+@@ -12,7 +12,7 @@ import {
+ } from "@mui/icons-material";
+ import { useTalentFeed } from "./hooks/useTalentFeed";
+ import { useTalentFilters } from "./hooks/useTalentFilters";
+-import PitchDialog, { PitchFormState } from "./components/PitchDialog";
++import PitchDialog, { type PitchCalendarRead, type PitchFormState, type PitchReadState } from "./components/PitchDialog";
+ import AvailabilitySidebar from "./components/AvailabilitySidebar";
+ import { TalentOfferDialog } from './components/TalentOfferDialog';
+ import TalentCardV2 from "./components/TalentCardV2";
+@@ -63,6 +63,10 @@ const mapSavedPitchSlot = (entry: any) => {
+               };
+             };
+ 
++const isPitchReadDenied = (error: unknown) =>
++  typeof error === "object" && error !== null && "status" in error &&
++  (error.status === 401 || error.status === 403);
++
+ const TalentBoard: React.FC<TalentBoardProps> = ({
+   publicMode = false,
+   externalPosts,
+@@ -355,6 +359,10 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+   const [pitchSkills, setPitchSkills] = useState<string[]>([]);
+ 
+   const [pitchReady, setPitchReady] = useState(false);
++  const [pitchRead, setPitchRead] = useState<PitchReadState>("idle");
++  const [pitchCalendarRead, setPitchCalendarRead] = useState<PitchCalendarRead>({ status: "idle" });
++  const pitchReadGeneration = useRef(0);
++  const pitchCalendarRetrying = useRef(false);
+   const [pendingPitch, setPendingPitch] = useState<PendingPitch | null>(null);
+   const [pitchNeedsRecovery, setPitchNeedsRecovery] = useState(false);
+   const pitchSavingRef = useRef(false);
+@@ -428,14 +436,18 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+ 
+   const loadPitchDefaults = useCallback(async () => {
+     if (!user) return;
+-    const isCurrent = () => pitchAccountRef.current === pitchAccount && !pitchAbortRef.current.signal.aborted;
++    const request = ++pitchReadGeneration.current;
++    const signal = pitchAbortRef.current.signal;
++    const isCurrent = () => pitchAccountRef.current === pitchAccount && !signal.aborted && pitchReadGeneration.current === request;
++    pitchCalendarRetrying.current = false;
++    setPitchRead("loading");
++    setPitchCalendarRead({ status: "idle" });
+     setPitchReady(false);
+     setPitchNeedsRecovery(false);
+     setPendingPitch(null);
+     setPitchError(null);
+     resetPitchForm();
+     let onboardingSkills: string[] = [];
+-    let inheritedAvailabilitySlots: PitchFormState["availabilitySlots"] = [];
+     try {
+       let storageFailed = false;
+       const pending = await pendingStore?.read().catch(() => { storageFailed = true; return null; });
+@@ -457,10 +469,9 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+           ? "This save needs review. Open your original pitch before starting another one."
+           : "A pitch save is pending. Retry sends the original details shown here, including the original dates.");
+         setPitchReady(true);
++        setPitchRead("idle");
+         return;
+       }
+-      inheritedAvailabilitySlots = mapAvailabilityToPitchSlots(await fetchUserAvailabilityService().catch(() => []));
+-      if (!isCurrent()) return;
+       if (isExplorer) {
+         const onboarding: any = await getOnboarding("explorer");
+         if (!isCurrent()) return;
+@@ -550,12 +561,16 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+             ? []
+             : Array.isArray(mine.availabilityDays) && mine.availabilityDays.length > 0 ? mine.availabilityDays.map(mapSavedPitchSlot).filter((slot: any) => slot.date >= todayIso()) : [],
+         }));
+-      } else if (inheritedAvailabilitySlots.length > 0) {
+-        setPitchForm((prev) => ({
+-          ...prev,
+-          postKind: "AVAILABILITY",
+-          availabilitySlots: inheritedAvailabilitySlots,
+-        }));
++      } else if (!storageFailed) {
++        // This private read is only a prefill for a new draft. It never repairs or replaces a saved pitch.
++        try {
++          const inheritedSlots = mapAvailabilityToPitchSlots(await fetchUserAvailabilityService());
++          if (!isCurrent()) return;
++          if (inheritedSlots.length) setPitchForm((prev) => ({ ...prev, availabilitySlots: inheritedSlots }));
++        } catch (err: unknown) {
++          if (!isCurrent()) return;
++          setPitchCalendarRead({ status: isPitchReadDenied(err) ? "denied" : "unavailable" });
++        }
+       }
+       if (mine && Array.isArray(mine.skills) && mine.skills.length > 0) {
+         setPitchSkills(mine.skills);
+@@ -567,19 +582,49 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+         setPitchError("Browser storage is unavailable. Review your pitches before creating a new one.");
+       }
+       setPitchReady(true);
+-    } catch (err: any) {
++      setPitchRead("idle");
++    } catch (err: unknown) {
+       if (!isCurrent()) return;
+-      setPitchNeedsRecovery(true);
+-      setPitchError(err?.message || "Failed to load your profile.");
++      setPitchRead(isPitchReadDenied(err) ? "denied" : "unavailable");
+     }
+   }, [user, isExplorer, isPharmacist, isOtherStaff, resetPitchForm, pendingStore, pitchAccount]);
+ 
++  const retryPitchCalendar = async () => {
++    if (!pitchReady || pitchNeedsRecovery || existingPostId || pitchCalendarRead.status !== "unavailable" ||
++        pitchCalendarRetrying.current || pitchSavingRef.current) return;
++    const request = pitchReadGeneration.current;
++    const signal = pitchAbortRef.current.signal;
++    const isCurrent = () => pitchAccountRef.current === pitchAccount && !signal.aborted && pitchReadGeneration.current === request;
++    pitchCalendarRetrying.current = true;
++    setPitchCalendarRead({ status: "loading" });
++    try {
++      const slots = mapAvailabilityToPitchSlots(await fetchUserAvailabilityService());
++      if (isCurrent()) setPitchCalendarRead(slots.length ? { status: "ready", slots } : { status: "empty" });
++    } catch (err: unknown) {
++      if (isCurrent()) setPitchCalendarRead({ status: isPitchReadDenied(err) ? "denied" : "unavailable" });
++    } finally {
++      if (isCurrent()) pitchCalendarRetrying.current = false;
++    }
++  };
++
++  const usePitchCalendarSlots = () => {
++    if (pitchAccountRef.current !== pitchAccount || pitchAbortRef.current.signal.aborted ||
++        !pitchReady || pitchNeedsRecovery || existingPostId || pitchSavingRef.current ||
++        pitchCalendarRead.status !== "ready" || pitchForm.postKind !== "AVAILABILITY" || pitchForm.availabilitySlots.length) return;
++    const { slots } = pitchCalendarRead;
++    setPitchForm((prev) => prev.availabilitySlots.length || prev.postKind !== "AVAILABILITY"
++      ? prev
++      : { ...prev, availabilitySlots: slots });
++    setPitchCalendarRead({ status: "idle" });
++  };
++
+   useEffect(() => {
+     reviewedPostId.current = undefined;
+     setPitchReady(false);
+     setPitchSaving(false);
+     setPendingPitch(null);
+     if (pitchOpen) void loadPitchDefaults();
++    return () => { pitchReadGeneration.current += 1; };
+   }, [pitchOpen, loadPitchDefaults]);
+ 
+   useEffect(() => {
+@@ -1124,6 +1169,11 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+           pitchForm={pitchForm}
+           setPitchForm={setPitchForm}
+           pitchError={pitchError}
++          pitchRead={pitchRead}
++          pitchCalendarRead={pitchCalendarRead}
++          onReloadPitch={() => void loadPitchDefaults()}
++          onReloadCalendar={() => void retryPitchCalendar()}
++          onUseCalendar={usePitchCalendarSlots}
+           pitchSaving={pitchSaving}
+           saveDisabled={!pitchReady || pitchNeedsRecovery}
+           pendingSave={Boolean(pendingPitch && !pendingPitch.acknowledged)}
