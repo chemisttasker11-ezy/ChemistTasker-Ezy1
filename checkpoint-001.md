@@ -1,0 +1,4 @@
+base 3a20cda85026d9940505b4589e3ba1231c405126
+commit 084dd4ba7a5dbfd651fd89b23bb01ce844e5743e
+tree 408fe37c5aa1b35e1b41f84c2d65c8fc4d015dd0
+Phase 4 begins on the owner-authorized alternative baseline: immutable PR #287, not a claim of independent Phase 3 acceptance. No review fixes incorporated. J04/NA01 source only: confirmed empty authenticated Public/Community worker board has real Availability and Notification settings actions. Expo uses existing /alert-settings rather than intermediate Notifications; Web distinguishes failed load and offers retry. Existing filtered, saved, considered and read-only actions remain separate. No API, money, booking, permission, staging or deployed changes. Tests have not yet been claimed. Restore by checking out the base then applying the included binary patch to the index and verifying the exact tree. Next: targeted compile, mounted regression and synthetic Chromium route proof.
