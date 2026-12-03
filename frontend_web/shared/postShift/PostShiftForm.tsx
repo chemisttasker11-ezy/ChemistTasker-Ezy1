@@ -480,8 +480,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   }, [escalationTierKey, visibility, escalationPlan.mode, escalationPlan.everyHours, isPrivateBooking, patternSeed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showNotifyPharmacyStaff = !isPrivateBooking && !editingShiftId && ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'].includes(visibility);
-  const showNotifyFavoriteStaff = !isPrivateBooking && !editingShiftId && ['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'].includes(visibility);
-  const showNotifyChainMembers = !isPrivateBooking && !editingShiftId && canNotifyShiftChainMembers(allowedVis, visibility);
+  const noticeTiers = isEmbedded ? [visibility] : allowedVis.slice(Math.max(0, allowedVis.indexOf(visibility)));
+  const showNotifyFavoriteStaff = showNotifyPharmacyStaff && noticeTiers.some(tier => tier !== 'FULL_PART_TIME');
+  const showNotifyChainMembers = showNotifyPharmacyStaff && noticeTiers.some(tier => canNotifyShiftChainMembers(allowedVis, tier));
   const canPostAnonymously = !isPrivateBooking && ['ORG_CHAIN', 'PLATFORM'].includes(visibility);
 
   useEffect(() => {
@@ -718,8 +719,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           if (!invalid) {
             if (anonymousAllowed && audience.postAnonymously !== undefined) setPostAnonymously(audience.postAnonymously);
             if (audience.notifyPharmacyStaff !== undefined) setNotifyPharmacyStaff(audience.notifyPharmacyStaff);
-            if (audience.notifyFavoriteStaff !== undefined) setNotifyFavoriteStaff(proposed !== 'FULL_PART_TIME' && audience.notifyFavoriteStaff);
-            if (audience.notifyChainMembers !== undefined) setNotifyChainMembers(canNotifyShiftChainMembers(eligibleTiers, proposed) && audience.notifyChainMembers);
+            const eligibleNoticeTiers = eligibleTiers.slice(eligibleTiers.indexOf(proposed));
+            if (audience.notifyFavoriteStaff !== undefined) setNotifyFavoriteStaff(eligibleNoticeTiers.some(tier => tier !== 'FULL_PART_TIME') && audience.notifyFavoriteStaff);
+            if (audience.notifyChainMembers !== undefined) setNotifyChainMembers(eligibleNoticeTiers.some(tier => canNotifyShiftChainMembers(eligibleTiers, tier)) && audience.notifyChainMembers);
           }
           if (automaticEscalation) {
             const issue = invalid ? 'Choose a current starting audience first.' : namedPatternAutomaticIssue(eligibleTiers, proposed, region, publicBlock);

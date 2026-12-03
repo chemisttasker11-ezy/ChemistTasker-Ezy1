@@ -29,6 +29,7 @@ from talent.availability_rules import positive_slot_matches, saved_availability_
 logger = logging.getLogger(__name__)
 
 SHIFT_EMAIL_RECIPIENT_CAP = 50
+MEMBER_NOTICE_CHOICES = ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members')
 
 
 def _collect_membership_users(shift, pharmacy_ids, employment_types):
@@ -318,12 +319,16 @@ def _posted_shift_recipients(
     notify_pharmacy_staff=False,
     notify_favorite_staff=False,
     notify_chain_members=False,
+    visibility=None,
+    cap=True,
+    widening=False,
 ):
     if getattr(shift, 'dedicated_user_id', None):
         return [], set()  # Direct offers notify through offer_dedicated_shift.
     from organizations.proprietor_publication import public_advertising_q
     if not Shift.objects.filter(public_advertising_q(), pk=shift.pk).exists():
         return [], set()
+    visibility = visibility or shift.visibility
     visibility_rules = {
         'FULL_PART_TIME': {'notify_pharmacy_staff'},
         'LOCUM_CASUAL': {'notify_pharmacy_staff', 'notify_favorite_staff'},
@@ -332,7 +337,7 @@ def _posted_shift_recipients(
         'ORG_CHAIN': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
         'PLATFORM': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
     }
-    allowed = set(visibility_rules.get(shift.visibility, set()))
+    allowed = set(visibility_rules.get(visibility, set()))
     if getattr(shift, "post_anonymously", False):
         anonymous_rules = {
             'FULL_PART_TIME': {'notify_pharmacy_staff'},
@@ -342,7 +347,7 @@ def _posted_shift_recipients(
             'ORG_CHAIN': {'notify_chain_members'},
             'PLATFORM': set(),
         }
-        allowed &= anonymous_rules.get(shift.visibility, set())
+        allowed &= anonymous_rules.get(visibility, set())
     if not allowed:
         return [], set()
 
@@ -383,6 +388,8 @@ def _posted_shift_recipients(
             )
         else:
             chain_pharmacy_ids = []
+        if widening:
+            chain_pharmacy_ids = [pharmacy_id for pharmacy_id in chain_pharmacy_ids if pharmacy_id != shift.pharmacy_id]
         if chain_pharmacy_ids:
             users = _collect_membership_users(
                 shift,
@@ -391,9 +398,12 @@ def _posted_shift_recipients(
             )
             for user in users:
                 recipient_map[user.id] = user
-        if shift.visibility == 'REGION':
+        if visibility == 'REGION':
             from organizations.regional_escalation import region_pharmacy_ids
-            for user in _collect_membership_users(shift, region_pharmacy_ids(shift), staff_types):
+            regional_pharmacies = region_pharmacy_ids(shift)
+            if widening:
+                regional_pharmacies = [pharmacy_id for pharmacy_id in regional_pharmacies if pharmacy_id != shift.pharmacy_id]
+            for user in _collect_membership_users(shift, regional_pharmacies, staff_types):
                 recipient_map[user.id] = user
 
     if not recipient_map:
@@ -402,7 +412,7 @@ def _posted_shift_recipients(
     from shifts.private_blocks import blocked_workers_for_shift
     blocked_ids = set(blocked_workers_for_shift(shift))
     recipients = sorted((user for user in recipient_map.values() if user.pk not in blocked_ids), key=lambda user: user.id)
-    if len(recipients) > SHIFT_EMAIL_RECIPIENT_CAP:
+    if cap and len(recipients) > SHIFT_EMAIL_RECIPIENT_CAP:
         logger.warning(
             "Shift %s posted notification recipient cap hit: sending %s of %s recipients.",
             shift.id,
@@ -434,6 +444,38 @@ def announce_posted_shift(
         shift, notify_pharmacy_staff=notify_pharmacy_staff,
         notify_favorite_staff=notify_favorite_staff, notify_chain_members=notify_chain_members,
     )
+    _send_member_notices(shift, slots_data, recipients, audiences)
+
+
+def announce_shift_widening(shift_id, previous_visibility, visibility, pharmacy_id):
+    from shifts.escalation import _has_open_posted_work, audience_at_least
+    shift = Shift.objects.select_related('pharmacy').filter(
+        pk=shift_id, pharmacy_id=pharmacy_id,
+        withdrawn_at__isnull=True, public_hidden_at__isnull=True,
+    ).first()
+    if (shift is None or not audience_at_least(shift.visibility, visibility)
+            or not _has_open_posted_work(shift, timezone.now())):
+        return
+    choices = {key: shift.widening_notice_choices.get(key) is True for key in MEMBER_NOTICE_CHOICES}
+    previous, _ = _posted_shift_recipients(shift, **choices, visibility=previous_visibility, cap=False, widening=True)
+    previous_ids = {user.pk for user in previous}
+    recipients, audiences = _posted_shift_recipients(shift, **choices, visibility=visibility, cap=False, widening=True)
+    if shift.visibility != visibility:
+        current, _ = _posted_shift_recipients(shift, **choices, cap=False, widening=True)
+        current_ids = {user.pk for user in current}
+        recipients = [user for user in recipients if user.pk in current_ids]
+    new_recipients = [user for user in recipients if user.pk not in previous_ids]
+    new_recipients = new_recipients[:SHIFT_EMAIL_RECIPIENT_CAP]
+    if not new_recipients:
+        return
+    slots = [
+        {**entry, 'rate': entry['slot'].rate}
+        for entry in open_posted_occurrences(shift, expand_shift_slots(shift))
+    ]
+    _send_member_notices(shift, slots, new_recipients, audiences, widening_tier=visibility)
+
+
+def _send_member_notices(shift, slots_data, recipients, audiences, *, widening_tier=None):
 
     for user in recipients:
         ctx = build_shift_email_context(shift, user=user)
@@ -446,6 +488,8 @@ def announce_posted_shift(
             "opportunity_scope": _opportunity_scope(shift, user, audiences),
             **slot_meta,
         })
+        if widening_tier is not None:
+            ctx['opportunity_scope']['widening_tier'] = widening_tier
         notification_payload = {
             "title": "New shift available",
             "body": f"{ctx['role_label']} shift at {pharmacy_display_name}.",
@@ -465,7 +509,11 @@ def announce_posted_shift(
         )
 
 def announce_availability_matches(shift):
-    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
+    from organizations.proprietor_publication import public_advertising_q
+    shift = Shift.objects.select_related('pharmacy').filter(
+        public_advertising_q(), pk=shift.pk, pharmacy_id=shift.pharmacy_id,
+        withdrawn_at__isnull=True, public_hidden_at__isnull=True,
+    ).first()
     if shift is None:
         return
     if getattr(shift, 'dedicated_user_id', None):

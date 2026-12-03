@@ -378,9 +378,11 @@ class ShiftSerializer(serializers.ModelSerializer):
         )
 
     def update(self, instance, validated_data):
-        validated_data.pop('notify_pharmacy_staff', None)
-        validated_data.pop('notify_favorite_staff', None)
-        validated_data.pop('notify_chain_members', None)
+        notice_choices = {}
+        for key in ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'):
+            value = validated_data.pop(key, None)
+            if key in self.initial_data and value is not None:
+                notice_choices[key] = value
         apply_rates_to_pharmacy = validated_data.pop('apply_rates_to_pharmacy', False)
         return revise_shift(
             instance,
@@ -389,6 +391,7 @@ class ShiftSerializer(serializers.ModelSerializer):
             rate_request_data=getattr(self.context.get('request'), 'data', {}),
             apply_rates_to_pharmacy=apply_rates_to_pharmacy,
             actor=getattr(self.context.get('request'), 'user', None),
+            notice_choices=notice_choices,
         )
 
     def get_slots(self, obj): # NEW METHOD

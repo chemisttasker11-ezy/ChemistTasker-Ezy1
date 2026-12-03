@@ -20,6 +20,7 @@ from shifts.models import Shift, ShiftOffer
 COMMUNITY_LEVELS = ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN']
 
 PUBLIC_LEVEL = 'PLATFORM'
+VISIBILITY_ORDER = (*COMMUNITY_LEVELS, PUBLIC_LEVEL)
 
 ESCALATION_FIELD_MAP = {
     'LOCUM_CASUAL': 'escalate_to_locum_casual',
@@ -112,6 +113,25 @@ def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True, 
     return target_visibility
 
 
+def audience_at_least(visibility, baseline):
+    return (visibility in VISIBILITY_ORDER and baseline in VISIBILITY_ORDER
+            and VISIBILITY_ORDER.index(visibility) >= VISIBILITY_ORDER.index(baseline))
+
+
+def queue_widening_notices(shift, previous_visibility):
+    if shift.visibility == previous_visibility or not audience_at_least(shift.visibility, previous_visibility):
+        return
+    from shifts.announcements import announce_availability_matches, announce_shift_widening
+    shift_id, visibility, pharmacy_id = shift.pk, shift.visibility, shift.pharmacy_id
+    if any(shift.widening_notice_choices.values()):
+        transaction.on_commit(
+            lambda: announce_shift_widening(shift_id, previous_visibility, visibility, pharmacy_id),
+            robust=True,
+        )
+    if visibility == PUBLIC_LEVEL:
+        transaction.on_commit(lambda: announce_availability_matches(shift), robust=True)
+
+
 def _has_open_posted_work(shift, now):
     """Do not use interest or provisional offer state as proof that work is booked."""
     from shifts.engagement import open_posted_occurrences
@@ -189,10 +209,12 @@ def auto_escalate_due_shifts(now, tiers_for=allowed_tiers):
                 from billing.posting_purchases import PostingPurchaseConflict
                 from organizations.publication_scope import PublicationScopeChanged
                 from organizations.proprietor_publication import ProprietorPublicationRequired
+                previous_visibility = shift.visibility
                 try:
                     apply_escalation(shift, tiers, target_index, stamp_missing=False)
                 except (PostingPurchaseUnavailable, PostingPurchaseConflict, PublicationScopeChanged, ProprietorPublicationRequired, ValidationError):
                     continue  # Keep this audience unchanged; do not break unrelated posts/read paths.
+                queue_widening_notices(shift, previous_visibility)
 
 
 def escalate_shift(shift, *, allowed_tiers, target_visibility=None, actor=None):
@@ -233,7 +255,10 @@ def escalate_shift(shift, *, allowed_tiers, target_visibility=None, actor=None):
                 raise ShiftActionRefused('A moderated shift cannot be escalated to the public board.')
             enforce_public_shift_daily_limit(shift.pharmacy)
 
-        return apply_escalation(shift, allowed_tiers, target_index)
+        previous_visibility = shift.visibility
+        result = apply_escalation(shift, allowed_tiers, target_index)
+        queue_widening_notices(shift, previous_visibility)
+        return result
 
 
 def issue_share_token(shift):

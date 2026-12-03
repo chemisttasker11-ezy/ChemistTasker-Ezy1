@@ -16,7 +16,7 @@ from shifts.announcements import announce_availability_matches, announce_posted_
 from shifts.assignment import check_shift_offer_credentials, offer_dedicated_shift
 from shifts.booking import lock_booking_profiles, lock_booking_participants, require_current_booking_manager
 from shifts.emails import send_shift_updated_notifications
-from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, validate_visibility
+from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, queue_widening_notices, validate_visibility
 from shifts.limits import enforce_public_shift_daily_limit
 from shifts.models import Shift, ShiftOffer, ShiftSlot
 from shifts.notifications import notify_worker_credentials
@@ -176,7 +176,14 @@ def post_shift(
         from billing.posting_purchase_publication import require_paid_posting_purchase
         require_paid_posting_purchase(purchase_id=posting_purchase_id, actor=created_by,
             pharmacy=pharmacy, posting_payload=request_data, employment_type=employment_type)
-        shift = Shift.objects.create(**validated_data)
+        shift = Shift.objects.create(
+            **validated_data,
+            widening_notice_choices={
+                'notify_pharmacy_staff': notify_pharmacy_staff,
+                'notify_favorite_staff': notify_favorite_staff,
+                'notify_chain_members': notify_chain_members,
+            },
+        )
         dedicated_user = getattr(shift, 'dedicated_user', None)
         if dedicated_user:
             lock_booking_profiles([dedicated_user])
@@ -221,6 +228,7 @@ def revise_shift(
     rate_request_data=None,
     apply_rates_to_pharmacy=False,
     actor=None,
+    notice_choices=None,
 ):
     """Apply a validated edit: recalculate the escalation level using the resulting pharmacy when needed,
     replace the slots when `slots_payload` is given, optionally copy the rates to the pharmacy, and
@@ -298,7 +306,8 @@ def revise_shift(
                     ('rate_type', 'fixed_rate', 'employment_type', 'role_needed')) else None),
             rate_request_data=rate_request_data,
         )
-        new_vis = validated_data.get('visibility', instance.visibility)
+        previous_visibility = instance.visibility
+        new_vis = validated_data.get('visibility', previous_visibility)
         from organizations.publication_scope import current_publication_pharmacy
         from organizations.regional_escalation import lock_region_authorities, validate_region_selection
         current_pharmacy = current_publication_pharmacy(target or instance.pharmacy)
@@ -338,6 +347,9 @@ def revise_shift(
         for attr, val in validated_data.items():
             if attr != 'slots':
                 setattr(instance, attr, val)
+        if notice_choices or moving:
+            previous_choices = {} if moving else instance.widening_notice_choices
+            instance.widening_notice_choices = {**previous_choices, **(notice_choices or {})}
         instance.save()
 
         # Replace slots if provided
@@ -353,6 +365,8 @@ def revise_shift(
                 request_data=rate_request_data,
             )
 
+        if new_vis != previous_visibility and _has_open_posted_work(instance, timezone.now()):
+            queue_widening_notices(instance, previous_visibility)
         transaction.on_commit(lambda: send_shift_updated_notifications(instance), robust=True)
     return instance
 

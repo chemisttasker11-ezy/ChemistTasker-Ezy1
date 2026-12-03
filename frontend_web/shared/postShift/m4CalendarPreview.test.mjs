@@ -387,7 +387,7 @@ function realPostShiftHost(persona, options = {}) {
     normalizeWorkloadTags: (_registry, items) => items,
     normalizeShiftRequirements: (_registry, items) => items,
     pharmacySoftwareDefaults: () => [], mergeSoftwareDefaults: current => current,
-    canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
+    canNotifyShiftChainMembers: visibilityDomain.canNotifyShiftChainMembers, isPrivateShiftBooking: () => false,
     automaticShiftEscalationDates: options.pattern ? visibilityDomain.automaticShiftEscalationDates : () => ({}),
     fetchPharmaciesService: async () => options.pharmacies ?? [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
     fetchWorkerShiftDetailService: async id => options.shiftDetail?.(id),
@@ -510,6 +510,36 @@ test('real web PostShiftForm preserves an explicitly selected current region in 
   assert.equal(host.submitted.length, 1);
   assert.equal(host.submitted[0].visibility, 'REGION');
   assert.equal(host.submitted[0].escalation_region, 'south');
+});
+
+test('web posting keeps a favourite and chain notice choice while starting with pharmacy staff', async () => {
+  const host = realPostShiftHost('owner', { pharmacies: [{ id: 4, name: 'Chain pharmacy', software: [], hasChain: true }] });
+  let tree = await host.settle();
+  const details = nodeType(tree, 'PostShiftDetailsStep').props;
+  details.setRoleNeeded('PHARMACIST');
+  details.setPharmacyId(4);
+  tree = await host.settle();
+  let shell = nodeType(tree, 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'visibility'));
+  tree = await host.settle();
+  nodeType(tree, 'PostShiftVisibilityStep').props.setVisibility('FULL_PART_TIME');
+  tree = await host.settle();
+  const controls = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(controls.showNotifyFavoriteStaff, true);
+  assert.equal(controls.showNotifyChainMembers, true);
+  controls.setNotifyFavoriteStaff(true);
+  controls.setNotifyChainMembers(true);
+  shell = nodeType(tree, 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'timetable'));
+  tree = await host.settle();
+  nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(2, 'day').format('YYYY-MM-DD'))]);
+  tree = await host.settle();
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 1);
+  assert.equal(host.submitted[0].visibility, 'FULL_PART_TIME');
+  assert.equal(host.submitted[0].notify_pharmacy_staff, false);
+  assert.equal(host.submitted[0].notify_favorite_staff, true);
+  assert.equal(host.submitted[0].notify_chain_members, true);
 });
 
 const cleanCopyRecord = () => ({ pending: null, purchaseId: null, draftWrite: null, savedDraft: null });

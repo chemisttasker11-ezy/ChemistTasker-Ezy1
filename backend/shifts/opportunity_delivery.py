@@ -7,7 +7,7 @@ from shifts.announcements import (
     find_availability_matched_shifts,
 )
 from shifts.models import Shift
-from shifts.escalation import _has_open_posted_work
+from shifts.escalation import _has_open_posted_work, audience_at_least
 from shifts.private_blocks import filter_shift_opportunities
 from shifts.rate_visibility import published_rates_visible
 
@@ -62,5 +62,11 @@ def authorize_opportunity_email(*, template_name, recipient_list, context, cc=No
     audiences = scope.get('audiences')
     if not isinstance(audiences, list) or any(not isinstance(value, str) or value not in AUDIENCES for value in audiences):
         return False
-    recipients, _allowed = _posted_shift_recipients(shift, **{name: name in audiences for name in AUDIENCES})
+    choices = {name: name in audiences for name in AUDIENCES}
+    widening = 'widening_tier' in scope
+    if widening:
+        if not audience_at_least(shift.visibility, scope['widening_tier']) or shift.public_hidden_at:
+            return False
+        choices = {name: enabled and shift.widening_notice_choices.get(name) is True for name, enabled in choices.items()}
+    recipients, _allowed = _posted_shift_recipients(shift, **choices, cap=not widening, widening=widening)
     return any(recipient.pk == worker.pk for recipient in recipients)

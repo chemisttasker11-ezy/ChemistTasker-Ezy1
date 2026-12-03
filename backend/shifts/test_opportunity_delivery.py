@@ -312,6 +312,43 @@ class QueuedOpportunityDeliveryTests(TestCase):
         self.deliver(job)
         self.assertEqual(len(mail.outbox), 0)
 
+    def test_widening_email_rechecks_current_choices_membership_and_private_blocks(self):
+        from shifts.announcements import announce_shift_widening
+
+        shift, _ = self.queued('posted')
+        shift.widening_notice_choices = {'notify_favorite_staff': True}
+        shift.save(update_fields=['widening_notice_choices'])
+        with mock.patch('celery.app.base.Celery.send_task') as queue:
+            announce_shift_widening(shift.pk, 'FULL_PART_TIME', 'LOCUM_CASUAL', shift.pharmacy_id)
+        queue.assert_called_once()
+        job = deepcopy(queue.call_args.kwargs['kwargs'])
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+        mail.outbox.clear()
+        Shift.objects.filter(pk=shift.pk).update(visibility='ORG_CHAIN')
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 1)
+        mail.outbox.clear()
+        Shift.objects.filter(pk=shift.pk).update(visibility='LOCUM_CASUAL')
+
+        api = client_for(self.owner)
+        uri = f'/api/v1/shifts/{shift.pk}/'
+        for enabled in (False, True):
+            edited = api.patch(uri, {'notify_favorite_staff': enabled}, format='json')
+            self.assertEqual(edited.status_code, 200, edited.data)
+            if not enabled:
+                self.deliver(job)
+                self.assertEqual(len(mail.outbox), 0)
+
+        membership = Membership.objects.get(user=self.worker, pharmacy=self.pharmacy)
+        Membership.objects.filter(pk=membership.pk).update(is_active=False)
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+        Membership.objects.filter(pk=membership.pk).update(is_active=True)
+        self.block()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_current_travel_and_availability_are_rechecked(self):
         _shift, job = self.queued('availability')
         PharmacistOnboarding.objects.filter(user=self.worker).update(travel_states=['VIC'])

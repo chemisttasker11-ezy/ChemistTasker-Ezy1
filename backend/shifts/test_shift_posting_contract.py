@@ -12,12 +12,13 @@ from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
 from notifications.models import Notification
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
-from organizations.models import Chain
+from organizations.models import Chain, Organization
 from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot
 from talent.models import UserAvailability
 
@@ -83,6 +84,62 @@ class ShiftPostingFixture(TestCase):
 
 
 class PostedShiftAnnouncementTests(ShiftPostingFixture):
+    def test_widening_uses_saved_choices_and_never_broadcasts_to_organisation(self):
+        org = Organization.objects.create(name='Widening org')
+        self.pharmacy.organization = org
+        self.pharmacy.save(update_fields=['organization'])
+        _, sibling = make_owner_with_pharmacy('Owner chain')
+        sibling.owner = self.pharmacy.owner
+        sibling.save(update_fields=['owner'])
+        chain = Chain.objects.create(owner=self.pharmacy.owner, name='Widening chain')
+        chain.pharmacies.add(self.pharmacy, sibling)
+        _, other = make_owner_with_pharmacy('Organisation only')
+        other.organization = org
+        other.save(update_fields=['organization'])
+        self.member('FULL_TIME')
+        favorite = self.member('LOCUM')
+        chain_worker = self.member('FULL_TIME', pharmacy=sibling)
+        self.member('FULL_TIME', pharmacy=other)
+
+        response, sent = self.post_shift(visibility='FULL_PART_TIME', notify_favorite_staff=True, notify_chain_members=True)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(sent, [])
+        shift = Shift.objects.get(pk=response.data['id'])
+        self.assertIs(shift.widening_notice_choices['notify_favorite_staff'], True)
+        url = f'{API}shifts/{shift.pk}/escalate/'
+        for tier, expected in [('LOCUM_CASUAL', [favorite.email]), ('OWNER_CHAIN', [chain_worker.email]),
+                               ('ORG_CHAIN', [])]:
+            with self.subTest(tier=tier), queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
+                reply = client_for(self.owner).post(url, {'target_visibility': tier}, format='json')
+                self.assertEqual(reply.status_code, 200, reply.data)
+            self.assertEqual([entry['to'][0] for entry in sent], expected)
+        with queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
+            reply = client_for(self.owner).post(url, {'target_visibility': 'ORG_CHAIN'}, format='json')
+            self.assertEqual(reply.status_code, 400)
+        self.assertEqual(sent, [])
+
+    def test_scheduled_public_widening_keeps_availability_opt_in_and_is_retry_safe(self):
+        from shifts.escalation import auto_escalate_due_shifts
+
+        due = timezone.now() + timedelta(hours=2)
+        favorite = self.member('LOCUM')
+        opted_in, opted_out = make_user('PHARMACIST'), make_user('PHARMACIST')
+        for worker, enabled in [(opted_in, True), (opted_out, False)]:
+            PharmacistOnboarding.objects.create(user=worker, open_to_travel=True, travel_states=['NSW'])
+            UserAvailability.objects.create(user=worker, date=DAY, start_time=time(8), end_time=time(18),
+                                            notify_new_shifts=enabled)
+        response, sent = self.post_shift(visibility='FULL_PART_TIME', notify_favorite_staff=True,
+                                         escalate_to_platform=due.isoformat())
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(sent, [])
+        with queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
+            auto_escalate_due_shifts(due)
+            auto_escalate_due_shifts(due)
+        self.assertCountEqual([(entry['template'], entry['to'][0]) for entry in sent], [
+            ('emails/shift_posted.html', favorite.email),
+            ('emails/shift_availability_match.html', opted_in.email),
+        ])
+
     def test_platform_chain_flag_cannot_notify_an_unrelated_chain(self):
         _, sibling = make_owner_with_pharmacy('Elsewhere')
         sibling.owner = self.pharmacy.owner

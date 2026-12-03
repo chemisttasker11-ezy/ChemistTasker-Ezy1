@@ -202,7 +202,9 @@ export default function PostShiftVisibilityStep({
         <StepSection title="When it goes live">
           <Stack spacing={1}>
             {notify.map(item => (
-              <SwitchRow key={item.key} label={`Email and notify ${item.label.toLowerCase()}`} checked={item.checked} onChange={item.set} />
+              <SwitchRow key={item.key} label={`Email and notify ${item.label.toLowerCase()}`}
+                hint={!isEmbedded ? 'When this group can first see the shift.' : undefined}
+                checked={item.checked} onChange={item.set} />
             ))}
             {canPostAnonymously && (
               <SwitchRow label="Hide the pharmacy name" hint="Only the pharmacy suburb is shown."

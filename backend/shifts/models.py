@@ -167,6 +167,7 @@ class Shift(models.Model):
     escalate_to_org_chain = models.DateTimeField(null=True, blank=True)
     escalate_to_platform = models.DateTimeField(null=True, blank=True)
     escalation_level = models.IntegerField(default=3)
+    widening_notice_choices = models.JSONField(default=dict, blank=True)
 
     revealed_users = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
