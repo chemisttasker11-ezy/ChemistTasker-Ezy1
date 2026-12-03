@@ -1,0 +1,138 @@
+diff --git a/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx b/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+index 48e40acc..e8d3f969 100644
+--- a/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
++++ b/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+@@ -247,7 +247,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
+       retry: () => ({
+         key: 'retry',
+         title: clock == null ? 'Clock-in status unavailable' : 'Your next step is unavailable',
+-        body: clock == null ? 'Refresh Home to check whether you’re clocked in.' : 'Refresh Home to check for updates.',
++        body: clock == null ? 'Check whether you’re clocked in.' : 'You can still use the sections that loaded.',
+         action: 'Refresh Home',
+         icon: <Clock />,
+         onPress: refresh,
+@@ -327,7 +327,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
+     return (
+       <HomeScroll refreshing={refreshing} onRefresh={refresh}>
+         <HomeRecovery title="Home could not load"
+-          body="Refresh to check your shifts and clock-in status."
++          body="Check your shifts and clock-in status."
+           refreshing={refreshing} onRefresh={refresh} />
+       </HomeScroll>
+     );
+diff --git a/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs b/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs
+index 9b3b86bb..16768552 100644
+--- a/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs
++++ b/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs
+@@ -68,13 +68,15 @@ for (const { width, mode, amount } of [
+       await expect(page.getByRole('heading', { name: 'Pharmacy operations', level: 1 })).toBeInViewport();
+       await expect(page.getByRole('button', { name: 'Post a shift', exact: true })).toBeInViewport();
+       const metrics = page.getByRole('region', { name: 'Operational overview' });
+-      await expect(metrics.getByRole('button', { name: /Outstanding invoices/ })).toContainText('2 unpaid invoices');
++      await expect(metrics.getByRole('button', { name: /Outstanding invoices.*View invoices/ })).toContainText('2 unpaid invoices');
+       await expect(metrics.getByText(amount, { exact: true })).toBeInViewport();
+       await expect(metrics.getByRole('button', { name: /Confirmed cover/ })).toContainText('5');
+       await expect(metrics.getByRole('button', { name: /Shifts today/ })).toContainText('2');
+       const shifts = page.getByRole('region', { name: 'Upcoming shifts' });
+       await expect(shifts.getByText(/Tue, 12 Jan/)).toBeInViewport();
+       await expect(shifts.getByText(/Wed, 13 Jan/)).toBeVisible();
++      await expect(shifts.getByRole('button', { name: 'Shift Centre', exact: true })).toBeVisible();
++      expect(await heading.evaluate(node => node.getBoundingClientRect().height <= 1.1 * parseFloat(getComputedStyle(node).lineHeight))).toBe(true);
+       // A dated row must not look like a detail action if it does not open that shift.
+       await expect(shifts.getByRole('button', { name: new RegExp(name) })).toHaveCount(0);
+       expect((await heading.boundingBox()).y).toBeLessThan(width < 600 ? 640 : 540);
+@@ -97,6 +99,12 @@ for (const { width, mode, amount } of [
+       await expect(page).toHaveURL(/\/dashboard\/owner\/shift-center\/confirmed/);
+       await expect(page.getByRole('tab', { name: 'Confirmed' })).toHaveAttribute('aria-selected', 'true');
+     }
++    if (!baseline && width === 320) {
++      const invoices = page.getByRole('button', { name: /Outstanding invoices.*View invoices/ });
++      await invoices.focus();
++      await page.keyboard.press('Enter');
++      await expect(page).toHaveURL(/\/dashboard\/owner\/invoice/);
++    }
+   });
+ }
+ 
+@@ -110,6 +118,10 @@ test('owner overview outage keeps tools available and keyboard recovery only rel
+   await page.goto(scopedUrl);
+   const retry = page.getByRole('button', { name: baseline ? 'Retry' : 'Reload overview', exact: true });
+   await expect(retry).toBeVisible();
++  if (!baseline) {
++    await expect(retry).toHaveText('Reload');
++    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  }
+   await expect(page.getByText('No upcoming shifts in this view.')).toHaveCount(0);
+   await expect(page.getByText('$12,740.50')).toHaveCount(0);
+   await expect(page.getByRole('button', { name: 'Post a shift', exact: true })).toBeInViewport();
+diff --git a/frontend_web/src/components/ui/MetricStrip.tsx b/frontend_web/src/components/ui/MetricStrip.tsx
+index 33e95230..9e3d05d0 100644
+--- a/frontend_web/src/components/ui/MetricStrip.tsx
++++ b/frontend_web/src/components/ui/MetricStrip.tsx
+@@ -1,5 +1,6 @@
+ import { Box, ButtonBase, Paper, Skeleton, Typography } from "@mui/material";
+ import type { ReactNode } from "react";
++import { ChevronRight } from "lucide-react";
+ import IconTile, { type Tone } from "./IconTile";
+ 
+ export type MetricItem = {
+@@ -38,7 +39,12 @@ export default function MetricStrip({ items, loading = false, label = "Key figur
+               ? <Box sx={{ display: { xs: "none", sm: "inline-flex" } }}><IconTile icon={item.icon} tone={item.tone} /></Box>
+               : <IconTile icon={item.icon} tone={item.tone} />}
+             <Box sx={{ minWidth: 0, textAlign: "left" }}>
+-              <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 12, lineHeight: 1.4 }}>{item.label}</Typography>
++              <Typography
++                sx={{ color: "var(--ct-text-secondary)", fontSize: 12, lineHeight: 1.4, ...(compact ? { display: "flex", alignItems: "center", gap: 0.25 } : {}) }}
++              >
++                {item.label}
++                {compact && item.onClick && <ChevronRight size={14} aria-hidden="true" style={{ color: "var(--ct-accent-strong)", flexShrink: 0 }} />}
++              </Typography>
+               {loading ? (
+                 <Skeleton variant="text" width={48} sx={{ fontSize: 28 }} />
+               ) : (
+diff --git a/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx b/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx
+index 72ab73d3..6e75b8b3 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx
+@@ -171,8 +171,15 @@ export default function OwnerOverviewHome({
+           label: "Outstanding invoices",
+           value: <Box component="span" sx={{ fontSize: { xs: 18, md: 22 } }}>{ready ? invoiceSummary?.unpaid_total ?? "—" : "—"}</Box>,
+           caption: ready && typeof outstandingCount === "number"
+-            ? `${readableCount(outstandingCount)} unpaid ${outstandingCount === 1 ? "invoice" : "invoices"}`
+-            : undefined,
++            ? (
++                <>
++                  {readableCount(outstandingCount)} unpaid {outstandingCount === 1 ? "invoice" : "invoices"}
++                  <Box component="span" sx={{ display: "block", color: "var(--ct-accent-strong)", fontWeight: 600, mt: 0.25 }}>
++                    View invoices
++                  </Box>
++                </>
++              )
++            : <Box component="span" sx={{ color: "var(--ct-accent-strong)", fontWeight: 600 }}>View invoices</Box>,
+           icon: <Banknote />,
+           onClick: () => navigate("/dashboard/owner/invoice"),
+           tone: "magenta",
+@@ -211,10 +218,10 @@ export default function OwnerOverviewHome({
+       {dashboardError && (
+         <Alert
+           severity="error"
+-          action={<Button color="inherit" onClick={() => {
++          action={<Button variant="outlined" color="inherit" aria-label="Reload overview" onClick={() => {
+             titleRef.current?.focus();
+             onRetryDashboard();
+-          }} sx={{ minHeight: 44, fontWeight: 600 }}>Reload overview</Button>}
++          }} sx={{ minHeight: 44, fontWeight: 600, borderColor: "currentColor" }}>Reload</Button>}
+         >
+           {dashboardError}
+         </Alert>
+@@ -226,9 +233,8 @@ export default function OwnerOverviewHome({
+         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+           <SectionCard
+             title="Upcoming shifts"
+-            icon={<CalendarDays />}
+             dense
+-            action={<ViewAllLink onClick={onOpenShifts}>Open Shift Centre</ViewAllLink>}
++            action={<ViewAllLink onClick={onOpenShifts}>Shift Centre</ViewAllLink>}
+           >
+             {dashboardLoading && <Stack spacing={1.2}>{[1, 2, 3].map((n) => <Skeleton key={n} height={58} />)}</Stack>}
+             {!dashboardLoading && !ready && <Typography sx={{ color: muted, fontSize: 14 }}>Shift details are unavailable.</Typography>}
