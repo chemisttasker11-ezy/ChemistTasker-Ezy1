@@ -1,0 +1,872 @@
+diff --git a/frontend_web/e2e/frontend-account-lifecycle-recovery.spec.mjs b/frontend_web/e2e/frontend-account-lifecycle-recovery.spec.mjs
+index 3f2b3ca1..6757cd62 100644
+--- a/frontend_web/e2e/frontend-account-lifecycle-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-account-lifecycle-recovery.spec.mjs
+@@ -48,3 +48,90 @@ test('an interrupted deletion can be checked without resending or falsely confir
+   expect(reads).toBe(3);
+   expect(writes).toEqual([{ method: 'DELETE', body: { reason: 'Synthetic account lifecycle review', pause_offered: true } }]);
+ });
++
++const obligation = { kind: 'BOOKING', assignment_id: 21, shift_id: 22, pharmacy_id: 101 };
++const accountWithBooking = { ...active, booking_obligations: [obligation] };
++const rosterOnly = { ...active, booking_obligations: [{ ...obligation, kind: 'INTERNAL_ROSTER' }] };
++const blocked = { code: 'account_bookings_outstanding', detail: 'Resolve your confirmed bookings through the normal cancellation workflow before requesting deletion.',
++  booking_obligations: [obligation], cancellation_path: '/dashboard/booking-cancellations' };
++
++for (const width of [390, 1440]) test(`known booking blocker gives a next step before collecting deletion details at ${width}px`, async ({ page }) => {
++  await page.setViewportSize({ width, height: width === 390 ? 850 : 1000 });
++  await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), route => route.abort());
++  let reads = 0;
++  const writes = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
++    if (!path.endsWith('/account/')) return undefined;
++    if (method === 'GET') return json(route, ++reads === 1 ? accountWithBooking : rosterOnly);
++    writes.push(method);
++    return json(route, blocked, 409);
++  });
++
++  await page.goto('/dashboard/pharmacist/onboarding');
++  const panel = page.getByRole('heading', { name: 'Pause or delete your account' }).locator('..');
++  if (process.env.CT_ACCOUNT_BASELINE) {
++    await panel.getByRole('button', { name: 'I prefer to delete my account' }).click();
++    await expect(panel.getByRole('textbox', { name: 'Reason for leaving' })).toBeVisible();
++    await expect(panel.getByRole('button', { name: 'Request deletion in 30 days' })).toBeDisabled();
++  } else {
++    await expect(panel.getByText('Resolve confirmed bookings first', { exact: true })).toBeVisible();
++    await expect(panel.getByRole('textbox', { name: 'Reason for leaving' })).toHaveCount(0);
++    await expect(panel.getByRole('button', { name: 'I prefer to delete my account' })).toHaveCount(0);
++    const review = panel.getByRole('button', { name: 'Review cancellations' });
++    expect((await review.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    const axe = process.env.CT_P4_AXE_JS;
++    if (axe) {
++      await page.addScriptTag({ path: axe });
++      const violations = await panel.evaluate(async root => (await window.axe.run(root, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })));
++      expect(violations).toEqual([]);
++    }
++  }
++  await page.evaluate(() => document.fonts.ready);
++  if (process.env.CT_ACCOUNT_VISUAL_DIR) {
++    await panel.screenshot({ path: `${process.env.CT_ACCOUNT_VISUAL_DIR}/closure-${width}-${process.env.CT_ACCOUNT_BASELINE ? 'before' : 'after'}.png`, animations: 'disabled' });
++  }
++  if (process.env.CT_ACCOUNT_BASELINE) return;
++  if (width === 1440) {
++    const review = panel.getByRole('button', { name: 'Review cancellations' });
++    await review.focus();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(/\/dashboard\/booking-cancellations$/);
++  } else {
++    await panel.getByRole('button', { name: 'Check account status' }).click();
++    await expect(panel.getByText(/internal roster assignment/)).toBeVisible();
++    await panel.getByRole('button', { name: 'I prefer to delete my account' }).click();
++    await expect(panel.getByText(/financial records remain for seven years/)).toBeVisible();
++    await expect(panel.getByRole('textbox', { name: 'Reason for leaving' })).toBeVisible();
++    expect(reads).toBe(2);
++  }
++  expect(writes).toEqual([]);
++});
++
++test('a booking created during deletion review interrupts the form without sending again', async ({ page }) => {
++  await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), route => route.abort());
++  let reads = 0;
++  const writes = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
++    if (!path.endsWith('/account/')) return undefined;
++    if (method === 'GET') { reads++; return json(route, active); }
++    writes.push(method);
++    return json(route, blocked, 409);
++  });
++  await page.goto('/dashboard/pharmacist/onboarding');
++  const panel = page.getByRole('heading', { name: 'Pause or delete your account' }).locator('..');
++  await panel.getByRole('button', { name: 'I prefer to delete my account' }).click();
++  const reason = panel.getByRole('textbox', { name: 'Reason for leaving' });
++  await reason.fill('Synthetic private reason');
++  await panel.getByRole('textbox', { name: 'Type DELETE to request deletion' }).fill('DELETE');
++  await panel.getByRole('button', { name: 'Request deletion in 30 days' }).click();
++  await expect(panel.getByText('Resolve confirmed bookings first', { exact: true })).toBeVisible();
++  await expect(reason).toHaveCount(0);
++  await expect(panel.getByRole('button', { name: 'Review cancellations' })).toBeFocused();
++  await panel.getByRole('button', { name: 'Check account status' }).click();
++  await expect(reason).toHaveValue('Synthetic private reason');
++  await expect(panel.getByRole('textbox', { name: 'Type DELETE to request deletion' })).toHaveValue('');
++  expect(reads).toBe(2);
++  expect(writes).toEqual(['DELETE']);
++});
+diff --git a/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs b/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs
+index 9037fe90..706fbbc3 100644
+--- a/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs
+@@ -49,7 +49,9 @@ for (const [width, theme] of [[390, 'light'], [320, 'dark'], [1440, 'light']]) {
+       releaseRetry();
+     }
+ 
+-    await expect(page.getByRole('heading', { name: 'Pharmacist Hub', exact: true })).toBeVisible();
++    const recoveredTitle = page.getByRole('heading', { name: 'Pharmacist Hub', exact: true });
++    await expect(recoveredTitle).toBeVisible();
++    await expect(recoveredTitle).toBeFocused();
+     await expect(error).toHaveCount(0);
+     await expect(page.getByRole('heading', { name: 'Everyone Hub', exact: true })).toHaveCount(0);
+     const readFeed = () => hubCalls.filter(call => /\/(posts|polls)\/$/.test(call.path));
+@@ -74,3 +76,64 @@ test('hub access denial does not present a network retry, disclose server detail
+   await expect(page.getByText('Synthetic protected detail')).toHaveCount(0);
+   expect(calls).toEqual([['/api/v1/hub/context/', 'GET']]);
+ });
++
++
++test('Hub recovery does not take focus after the user moves to search', async ({ page }) => {
++  let contextReads = 0;
++  let releaseRetry;
++  const pendingRetry = new Promise(resolve => { releaseRetry = resolve; });
++  await page.setViewportSize({ width: 390, height: 900 });
++  await installApiFixture(page, { ...roleUsers.pharmacist, public_community_enabled: true }, async (route, { path }) => {
++    if (path !== '/api/v1/hub/context/') return;
++    if (++contextReads === 1) return json(route, { detail: 'Synthetic outage' }, 503);
++    await pendingRetry;
++    return json(route, context);
++  });
++  await page.goto(destination);
++  const retry = page.getByRole('button', { name: 'Retry loading hubs', exact: true });
++  await expect(retry).toBeVisible();
++  await retry.focus();
++  await page.keyboard.press('Enter');
++  const search = page.getByRole('button', { name: 'open search', exact: true });
++  try {
++    await expect.poll(() => contextReads).toBe(2);
++    await search.focus();
++    await expect(search).toBeFocused();
++  } finally {
++    releaseRetry();
++  }
++  await expect(page.getByRole('heading', { name: 'Pharmacist Hub', exact: true })).toBeVisible();
++  await expect(search).toBeFocused();
++});
++
++test('Hub ready state gives writers one clear action and preserves the audience in keyboard use', async ({ page }) => {
++  const hubCalls = [];
++  await page.setViewportSize({ width: 390, height: 900 });
++  await installApiFixture(page, { ...roleUsers.pharmacist, public_community_enabled: true }, (route, { path, method }) => {
++    if (!path.startsWith('/api/v1/hub/')) return;
++    hubCalls.push([path, method]);
++    if (path === '/api/v1/hub/context/') return json(route, context);
++    if (/\/(posts|polls)\/$/.test(path)) return json(route, []);
++  });
++  await page.goto(destination);
++  const panel = page.getByRole('tabpanel', { name: 'Discussion' });
++  await expect(panel.getByRole('heading', { name: 'No posts yet' })).toBeVisible();
++  await expect(panel.getByRole('button', { name: /^Write a post/ })).toHaveCount(1);
++  const write = panel.getByRole('button', { name: 'Write a post to Pharmacist Hub' });
++  await expect(write).toBeInViewport();
++  expect((await write.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  await write.focus();
++  await page.keyboard.press('Enter');
++  await expect(panel.getByRole('textbox', { name: 'Post text' })).toBeFocused();
++  await expect(panel.getByText(/posting to Pharmacist Hub/i)).toBeVisible();
++  await expect(panel.getByRole('button', { name: 'Post', exact: true })).toBeDisabled();
++  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
++  await expect(write).toBeVisible();
++  const discussion = page.getByRole('tab', { name: 'Discussion' });
++  await discussion.focus();
++  await page.keyboard.press('ArrowRight');
++  await page.keyboard.press('Enter');
++  const about = page.getByRole('tabpanel', { name: 'About' });
++  await expect(about.getByText('Pharmacists on ChemistTasker')).toBeVisible();
++  expect(hubCalls.every(([, method]) => method === 'GET')).toBe(true);
++});
+diff --git a/frontend_web/e2e/phase4-hub-org-scope.spec.mjs b/frontend_web/e2e/phase4-hub-org-scope.spec.mjs
+new file mode 100644
+index 00000000..89b6b643
+--- /dev/null
++++ b/frontend_web/e2e/phase4-hub-org-scope.spec.mjs
+@@ -0,0 +1,132 @@
++import { resolve } from 'node:path';
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const hubPath = '/dashboard/pharmacy-hub';
++const groupId = 301;
++const parentId = 802;
++const siblingId = 804;
++const unrelatedOrganizationId = groupId;
++const postId = 650;
++const postText = 'The Monday handover has moved to the consultation room.';
++const groupName = 'North team handovers';
++const parentName = 'North Pharmacy Group';
++const unrelatedName = 'Coastal Pharmacy Group';
++const siblingName = 'North stock team';
++const unrelatedGroupName = 'Coastal leads';
++
++const organization = (id, name, canManageProfile) => ({
++  id, name, about: 'Private updates for your team.', cover_image_url: null,
++  can_manage_profile: canManageProfile, is_org_admin: canManageProfile,
++});
++
++const group = (id, name, organizationId, pharmacyId) => ({
++  id, name, pharmacy: pharmacyId, organization_id: organizationId, member_count: 3,
++  is_admin: false, is_member: true, is_creator: false, description: 'Shared handovers across the team.',
++});
++
++const selectedGroup = group(groupId, groupName, parentId, 201);
++const sameParentGroup = group(siblingId, siblingName, parentId, 201);
++const unrelatedGroup = group(401, unrelatedGroupName, unrelatedOrganizationId, 101);
++const unrelatedOrg = organization(unrelatedOrganizationId, unrelatedName, true);
++const parentOrg = organization(parentId, parentName, false);
++
++const selectedPost = {
++  id: postId, scope_type: 'group', scope_target_id: groupId, community_group: groupId,
++  community_group_name: groupName, organization: parentId, organization_name: parentName,
++  body: postText, visibility: 'GROUP', allow_comments: true, comment_count: 0,
++  reaction_summary: {}, created_at: '2026-12-03T10:00:00+10:00',
++  author: {
++    id: 9100, role: 'PHARMACIST',
++    user_details: { id: 9101, first_name: 'Casey', last_name: 'Example', username: 'fixture-casey' },
++  },
++};
++
++async function installHub(page, parentInContext) {
++  const context = {
++    pharmacies: [
++      { id: 101, name: 'Coastal Pharmacy', organization_id: unrelatedOrganizationId },
++      ...(parentInContext ? [{ id: 201, name: 'North Pharmacy', organization_id: parentId }] : []),
++    ],
++    organizations: parentInContext ? [unrelatedOrg, parentOrg] : [unrelatedOrg],
++    // The real backend includes organisation groups in BOTH arrays; regressions
++    // don't reproduce if the fixture makes those collections exclusive.
++    community_groups: [unrelatedGroup, selectedGroup, ...(parentInContext ? [sameParentGroup] : [])],
++    organization_groups: [unrelatedGroup, selectedGroup, ...(parentInContext ? [sameParentGroup] : [])],
++    chemisttasker_hubs: [],
++    default_pharmacy_id: 101,
++    default_organization_id: unrelatedOrganizationId,
++  };
++  const calls = [];
++  // Isolated production fixture: do not load remote placeholders or providers.
++  await page.route('**/*', (route) => {
++    const { hostname } = new URL(route.request().url());
++    return ['localhost', '127.0.0.1', '[::1]'].includes(hostname) ? route.continue() : route.abort();
++  });
++  await installApiFixture(page, roleUsers.organization, (route, { path, method, url }) => {
++    if (!path.startsWith('/api/v1/hub/')) return;
++    const params = Object.fromEntries(url.searchParams);
++    calls.push({ path, method, params });
++    if (path === '/api/v1/hub/context/') return json(route, context);
++    if (path === '/api/v1/hub/posts/') {
++      const results = params.scope === 'group' && params.group_id === String(groupId) ? [selectedPost] : [];
++      return json(route, { results, count: results.length, next: null, previous: null });
++    }
++    if (path === '/api/v1/hub/polls/') return json(route, { results: [], count: 0, next: null, previous: null });
++  });
++  return calls;
++}
++
++const feedReads = (calls) => calls.filter(({ path }) => /\/(posts|polls)\/$/.test(path));
++
++async function expectExactGroup(page, calls) {
++  await expect(page.getByRole('heading', { name: groupName, exact: true })).toBeVisible();
++  await expect(page.getByText(postText, { exact: true })).toBeVisible();
++  await expect(page).toHaveURL(new RegExp(`[?&]group_id=${groupId}(?:&|$)`));
++  await expect(page).not.toHaveURL(/[?&]post=/);
++  await expect(page.getByText(postText, { exact: true })).toBeVisible();
++  await expect.poll(() => feedReads(calls).length).toBeGreaterThanOrEqual(2);
++  for (const call of feedReads(calls)) {
++    expect(call.params).toMatchObject({ scope: 'group', group_id: String(groupId) });
++  }
++  expect(calls.every(({ method }) => method === 'GET')).toBe(true);
++}
++
++test('hub notification opens the exact organisation group and its real parent despite an ID collision', async ({ page }) => {
++  await page.setViewportSize({ width: 390, height: 900 });
++  const calls = await installHub(page, true);
++  await page.goto(`${hubPath}?scope=group&group_id=${groupId}&post=${postId}`);
++  const capture = process.env.CT_HUB_ORG_CAPTURE;
++  if (capture) {
++    const heading = page.getByRole('heading', { name: groupName, exact: true });
++    const missing = page.getByText("This group isn't available any more.", { exact: true });
++    await expect(heading.or(missing)).toBeVisible();
++    // Match the post-notification journey at the same viewport and role.
++    // On the candidate, let the requested post settle before capturing.
++    if (await heading.isVisible()) await expectExactGroup(page, calls);
++    await page.screenshot({ path: resolve(capture, 'hub-org-390-notification.png'), animations: 'disabled' });
++  }
++  await expectExactGroup(page, calls);
++
++  await page.getByRole('button', { name: /hubs and groups/i }).click();
++  await expect(page.getByRole('button', { name: new RegExp(siblingName) })).toBeVisible();
++  await expect(page.getByRole('button', { name: new RegExp(unrelatedGroupName) })).toHaveCount(0);
++  await page.getByText('Organisation home', { exact: true }).click();
++  await expect(page.getByRole('heading', { name: parentName, exact: true })).toBeVisible();
++  await expect(page.getByRole('heading', { name: unrelatedName, exact: true })).toHaveCount(0);
++  await expect.poll(() => feedReads(calls).some(({ params }) => params.scope === 'organization' && params.organization_id === String(parentId))).toBe(true);
++  for (const { params } of feedReads(calls)) {
++    expect(params.scope === 'group' && params.group_id === String(groupId)
++      || params.scope === 'organization' && params.organization_id === String(parentId)).toBe(true);
++  }
++  expect(calls.every(({ method }) => method === 'GET')).toBe(true);
++});
++
++test('hub group with a missing parent in this account context stays readable without substituting another organisation', async ({ page }) => {
++  await page.setViewportSize({ width: 1440, height: 900 });
++  const calls = await installHub(page, false);
++  await page.goto(`${hubPath}?scope=group&group_id=${groupId}&post=${postId}`);
++  await expectExactGroup(page, calls);
++  await expect(page.getByText('Organisation home', { exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: new RegExp(unrelatedGroupName) })).toHaveCount(0);
++});
+diff --git a/frontend_web/scripts/account-lifecycle.test.mjs b/frontend_web/scripts/account-lifecycle.test.mjs
+index 46c0cf8f..b8ca9944 100644
+--- a/frontend_web/scripts/account-lifecycle.test.mjs
++++ b/frontend_web/scripts/account-lifecycle.test.mjs
+@@ -124,7 +124,8 @@ for (const native of [false, true]) {
+     p.saves[0].reject({ status: 409, payload: { code: 'account_bookings_outstanding', detail: 'Resolve confirmed work first.',
+       booking_obligations: [{ kind: 'BOOKING', assignment_id: 1, shift_id: 2, pharmacy_id: 3 }] } });
+     await tick();
+-    assert.equal(p.button(deleteLabel).disabled, true);
++    if (native) assert.equal(p.button(deleteLabel).disabled, true);
++    else assert.equal(p.button(deleteLabel), undefined);
+     p.click('Review cancellations');
+     assert.deepEqual(p.routes, [native ? '/booking-cancellations' : '/dashboard/booking-cancellations']);
+     assert.equal(p.loads.length, 1); p.unmount();
+@@ -137,7 +138,12 @@ for (const native of [false, true]) {
+   });
+   test(`${label} canonical booking obligations keep deletion disabled and lead to cancellation review`, async () => {
+     const p = panel(native); await p.start({ ...active, booking_obligations: [{ kind: 'BOOKING', assignment_id: 1, shift_id: 2, pharmacy_id: 3 }] });
+-    p.fillDeletion(); assert.equal(p.button(deleteLabel).disabled, true);
++    if (native) {
++      p.fillDeletion(); assert.equal(p.button(deleteLabel).disabled, true);
++    } else {
++      assert.equal(p.button('I prefer to delete my account'), undefined);
++      assert.equal(p.button(deleteLabel), undefined);
++    }
+     p.click('Review cancellations'); assert.deepEqual(p.routes, [native ? '/booking-cancellations' : '/dashboard/booking-cancellations']);
+     assert.equal(p.saves.length, 0); p.unmount();
+   });
+diff --git a/frontend_web/shared/AccountLifecyclePanel.tsx b/frontend_web/shared/AccountLifecyclePanel.tsx
+index 8ba8654c..40d04d16 100644
+--- a/frontend_web/shared/AccountLifecyclePanel.tsx
++++ b/frontend_web/shared/AccountLifecyclePanel.tsx
+@@ -19,6 +19,10 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+   const generation = useRef(0);
+   const busyRef = useRef(false);
+   const needsReview = useRef(true);
++  const focusBookingReview = useRef(false);
++  const reviewButton = useRef<HTMLButtonElement>(null);
++  const bookings = status?.booking_obligations.filter(row => row.kind === 'BOOKING') ?? [];
++  const hasBookings = bookings.length > 0;
+   const scope = useRef(accountId);
+   if (scope.current !== accountId) { scope.current = accountId; generation.current++; }
+ 
+@@ -42,16 +46,24 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+   }, [accountId]);
+   useEffect(() => {
+     needsReview.current = true;
++    focusBookingReview.current = false;
+     setStatus(null); setReason(''); setConfirmation(''); setDeleting(false); setSuccess(''); setBusy(false); busyRef.current = false;
+     if (accountId != null) void load();
+     return () => { generation.current++; };
+   }, [accountId, load]);
+ 
++  useEffect(() => {
++    if (focusBookingReview.current && reviewButton.current) {
++      focusBookingReview.current = false;
++      reviewButton.current.focus();
++    }
++  }, [hasBookings]);
++
+   const renderedGeneration = generation.current;
+   const run = async (action: Action) => {
+     if (busyRef.current || needsReview.current || renderedGeneration !== generation.current
+         || accountId == null || scope.current !== accountId || !status || status.state === 'DELETED') return;
+-    if (action === 'delete' && (!deleting || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE')) return;
++    if (action === 'delete' && (hasBookings || !deleting || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE')) return;
+     busyRef.current = true; setBusy(true); setError(''); setSuccess('');
+     const current = generation.current;
+     try {
+@@ -66,11 +78,23 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+       const errorStatus = err?.status ?? err?.response?.status;
+       // This exact conflict is a definitive rejection with work to resolve,
+       // not an uncertain write that needs a status read first.
+-      const hasBookingBlock = errorStatus === 409 && payload?.code === 'account_bookings_outstanding'
+-        && Array.isArray(payload.booking_obligations) && payload.booking_obligations.length > 0;
+-      if (errorStatus !== 400 && errorStatus !== 422 && !hasBookingBlock) needsReview.current = true;
+-      setError(payload?.detail || (errorStatus ? null : err?.message) || 'The change could not be confirmed.');
+-      if (Array.isArray(payload?.booking_obligations)) setStatus(old => old ? { ...old, booking_obligations: payload.booking_obligations } : old);
++      const confirmedBookings = errorStatus === 409 && payload?.code === 'account_bookings_outstanding'
++        && Array.isArray(payload.booking_obligations)
++        ? (payload.booking_obligations as AccountLifecycleStatus['booking_obligations']).filter(row => row?.kind === 'BOOKING')
++        : [];
++      if (confirmedBookings.length) {
++        // Keep the private reason in memory for this account, but discard the
++        // destructive confirmation. A later fresh check may reopen the form.
++        setConfirmation('');
++        focusBookingReview.current = true;
++        setStatus(old => old ? { ...old, booking_obligations: [
++          ...old.booking_obligations.filter(row => row.kind === 'INTERNAL_ROSTER'),
++          ...confirmedBookings,
++        ] } : old);
++      } else {
++        if (errorStatus !== 400 && errorStatus !== 422) needsReview.current = true;
++        setError(payload?.detail || (errorStatus ? null : err?.message) || 'The change could not be confirmed.');
++      }
+     } finally {
+       if (current === generation.current) { busyRef.current = false; setBusy(false); }
+     }
+@@ -78,7 +102,6 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+ 
+   if (accountId == null) return null;
+   if (loading || loadedFor !== accountId) return <Box role="status" sx={{ p: 2 }}><CircularProgress size={20} sx={{ mr: 1 }} />Checking account options…</Box>;
+-  const bookings = status?.booking_obligations.filter(row => row.kind === 'BOOKING') ?? [];
+   const roster = status?.booking_obligations.filter(row => row.kind === 'INTERNAL_ROSTER') ?? [];
+   const pending = status?.state === 'DELETION_PENDING';
+   return <Stack spacing={2} sx={{ p: { xs: 2, sm: 3 }, border: 1, borderColor: 'divider', borderRadius: 2 }}>
+@@ -96,11 +119,22 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+         {status.cleanup_pending && <Button disabled={busy} onClick={() => run('retry_cleanup')}>Retry closing interests and offers</Button>}
+         <Button variant="contained" disabled={busy} onClick={() => run('cancel_deletion')}>Cancel deletion and keep my account</Button>
+       </> : <>
++        {hasBookings && <Alert severity="warning" sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
++          <Stack spacing={1}>
++            <Typography variant="subtitle2">Resolve confirmed bookings first</Typography>
++            <Typography variant="body2">You have {bookings.length} confirmed booking{bookings.length === 1 ? '' : 's'} to resolve before requesting deletion.</Typography>
++            <Stack spacing={0.5} direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}>
++              <Button ref={reviewButton} size="small" variant="outlined" disabled={busy} onClick={onCancellations} sx={{ minHeight: 44 }}>Review cancellations</Button>
++              <Button size="small" disabled={busy} onClick={load} sx={{ minHeight: 44 }}>Check account status</Button>
++            </Stack>
++            <Typography variant="body2">Deletion has a 30-day waiting period. Required invoices and financial records remain for seven years.</Typography>
++          </Stack>
++        </Alert>}
+         <Typography>A pause keeps your profile and history and stops new work and connections. You can sign in normally and choose to resume. Existing work and financial obligations remain in place.</Typography>
+         <Button variant="contained" disabled={busy} onClick={() => run(status.state === 'PAUSED' ? 'resume' : 'pause')}>
+           {status.state === 'PAUSED' ? 'Resume my account' : 'Pause my account'}
+         </Button>
+-        {!deleting ? <Button color="error" disabled={busy} onClick={() => setDeleting(true)}>I prefer to delete my account</Button> : <>
++        {hasBookings ? null : !deleting ? <Button color="error" disabled={busy} onClick={() => setDeleting(true)}>I prefer to delete my account</Button> : <>
+           <Divider />
+           <Typography>Tell us why you are leaving. Confirmed bookings must be resolved first through the normal cancellation rules. Your interests and offers close when the request is accepted.</Typography>
+           <TextField label="Reason for leaving" value={reason} onChange={event => setReason(event.target.value)} disabled={busy} multiline minRows={3} inputProps={{ maxLength: 1000 }} required />
+@@ -108,14 +142,10 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+           <TextField label="Type DELETE to request deletion" value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} autoComplete="off" />
+           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+             <Button disabled={busy} onClick={() => { setDeleting(false); setReason(''); setConfirmation(''); }}>Keep my account</Button>
+-            <Button color="error" variant="contained" disabled={busy || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE' || bookings.length > 0} onClick={() => run('delete')}>Request deletion in 30 days</Button>
++            <Button color="error" variant="contained" disabled={busy || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE'} onClick={() => run('delete')}>Request deletion in 30 days</Button>
+           </Stack>
+         </>}
+       </>}
+-      {bookings.length > 0 && <Alert severity="warning">
+-        You have {bookings.length} confirmed booking{bookings.length === 1 ? '' : 's'} to resolve before requesting deletion.
+-        <Button disabled={busy} onClick={onCancellations}>Review cancellations</Button>
+-      </Alert>}
+       {roster.length > 0 && <Alert severity="info">You have {roster.length} internal roster assignment{roster.length === 1 ? '' : 's'}. Tell your pharmacy about your plans. These are employment assignments and remain in your work history.</Alert>}
+       {busy && <Typography role="status">Saving your account choice…</Typography>}
+     </>}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubFeed.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubFeed.tsx
+index efaf0190..8158359c 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubFeed.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubFeed.tsx
+@@ -19,8 +19,8 @@ import { alpha, useTheme } from '@mui/material/styles';
+ import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
+ import SendIcon from '@mui/icons-material/Send';
+ 
+-import { Avatar, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Popover, Skeleton, Tooltip } from '@mui/material';
+-import { BarChart3, ImagePlus, MessagesSquare, Smile, Tag, X } from 'lucide-react';
++import { Avatar, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Popover, Skeleton, Tooltip } from '@mui/material';
++import { BarChart3, ImagePlus, MessagesSquare, Pencil, Smile, Tag, X } from 'lucide-react';
+ import DashboardContentState from '../../../../components/dashboard/DashboardContentState';
+ import { COMPOSER_EMOJI, EMOJI_FONT, initialsOf } from '../../../../components/social/socialFormat';
+ import {
+@@ -412,7 +412,7 @@ export function ScopeFeed({
+ 
+   return (
+     <>
+-      <Stack spacing={3}>
++      <Stack spacing={2}>
+       {canCreatePost && (
+         <Card
+           variant="outlined"
+@@ -429,23 +429,26 @@ export function ScopeFeed({
+             p: { xs: 1.75, md: 2 },
+           }}
+         >
+-          <Stack direction="row" spacing={1.5} alignItems={composerOpen ? 'flex-start' : 'center'}>
+-            <Avatar sx={{ width: 44, height: 44, fontSize: 15, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
++          <Stack direction="row" spacing={1.25} alignItems={composerOpen ? 'flex-start' : 'center'}>
++            {composerOpen && <Avatar aria-hidden sx={{ width: 40, height: 40, fontSize: 14, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
+               {initialsOf((user as any)?.first_name, (user as any)?.last_name, meName || 'Me')}
+-            </Avatar>
++            </Avatar>}
+             {!composerOpen ? (
+-              <ButtonBase
+-                onClick={() => openComposer()}
+-                aria-label={`Write a post to ${audienceName || 'this hub'}`}
+-                sx={{
+-                  flex: 1, justifyContent: 'flex-start', minHeight: 48, px: 2, borderRadius: '999px', textAlign: 'left',
+-                  bgcolor: 'var(--ct-subtle-bg)', border: '1px solid var(--ct-border-color)', color: 'var(--ct-text-secondary)', fontSize: 15,
+-                  '&:hover': { borderColor: 'var(--ct-accent-strong)' },
+-                  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 },
+-                }}
+-              >
+-                Write something to {audienceName || 'the team'}…
+-              </ButtonBase>
++              <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap spacing={1} sx={{ flex: 1, minWidth: 0 }}>
++                <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', overflowWrap: 'anywhere' }}>
++                  {audienceName ? `Posting to ${audienceName}` : 'Share an update'}
++                </Typography>
++                <Button
++                  type="button"
++                  onClick={() => openComposer()}
++                  variant="contained"
++                  startIcon={<Pencil size={16} />}
++                  aria-label={`Write a post to ${audienceName || 'this hub'}`}
++                  sx={{ minHeight: 44 }}
++                >
++                  Write a post
++                </Button>
++              </Stack>
+             ) : (
+               <Box sx={{ flex: 1, minWidth: 0 }}>
+                 <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)', mb: 0.75 }}>
+@@ -524,7 +527,7 @@ export function ScopeFeed({
+             sx={{ mt: 1.5, pt: 1.25, borderTop: '1px solid var(--ct-border-color)' }}
+           >
+             <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+-              <Button onClick={() => fileInputRef.current?.click()} startIcon={<ImagePlus size={18} />} disabled={composerGuard.submitting} sx={{ minHeight: 40, color: 'var(--ct-text-secondary)' }}>
++              <Button onClick={() => fileInputRef.current?.click()} startIcon={<ImagePlus size={18} />} disabled={composerGuard.submitting} sx={{ minHeight: 44, color: 'var(--ct-text-secondary)' }}>
+                 Photo or file
+               </Button>
+               {membersLoader && (
+@@ -533,17 +536,17 @@ export function ScopeFeed({
+                   startIcon={<Tag size={17} />}
+                   disabled={composerGuard.submitting}
+                   aria-pressed={showTags}
+-                  sx={{ minHeight: 40, color: showTags ? 'var(--ct-accent-strong)' : 'var(--ct-text-secondary)' }}
++                  sx={{ minHeight: 44, color: showTags ? 'var(--ct-accent-strong)' : 'var(--ct-text-secondary)' }}
+                 >
+                   Tag people{taggedMembers.length ? ` (${taggedMembers.length})` : ''}
+                 </Button>
+               )}
+-              <Button onClick={() => openPollModal()} startIcon={<BarChart3 size={17} />} disabled={composerGuard.submitting} sx={{ minHeight: 40, color: 'var(--ct-text-secondary)' }}>
++              <Button onClick={() => openPollModal()} startIcon={<BarChart3 size={17} />} disabled={composerGuard.submitting} sx={{ minHeight: 44, color: 'var(--ct-text-secondary)' }}>
+                 Poll
+               </Button>
+               {composerOpen && (
+                 <Tooltip title="Emoji">
+-                  <IconButton aria-label="Insert emoji" onClick={(e) => setEmojiAnchor(e.currentTarget)} sx={{ width: 40, height: 40, color: 'var(--ct-text-secondary)' }}>
++                  <IconButton aria-label="Insert emoji" onClick={(e) => setEmojiAnchor(e.currentTarget)} sx={{ width: 44, height: 44, color: 'var(--ct-text-secondary)' }}>
+                     <Smile size={18} />
+                   </IconButton>
+                 </Tooltip>
+@@ -551,13 +554,13 @@ export function ScopeFeed({
+             </Stack>
+             {composerOpen && (
+               <Stack direction="row" spacing={1}>
+-                <Button onClick={cancelComposer} disabled={composerGuard.submitting} sx={{ minHeight: 40 }}>Cancel</Button>
++                <Button onClick={cancelComposer} disabled={composerGuard.submitting} sx={{ minHeight: 44 }}>Cancel</Button>
+                 <Button
+                   onClick={handleCreatePost}
+                   disabled={composerGuard.submitting || (!postContent.trim() && attachments.length === 0)}
+                   variant="contained"
+                   startIcon={composerGuard.submitting ? <CircularProgress size={16} color="inherit" /> : <SendIcon sx={{ fontSize: 16 }} />}
+-                  sx={{ minHeight: 40 }}
++                  sx={{ minHeight: 44 }}
+                 >
+                   Post
+                 </Button>
+@@ -625,14 +628,15 @@ export function ScopeFeed({
+           )}
+         </Stack>
+       ) : (
+-        <DashboardContentState
+-          kind="empty"
+-          icon={<MessagesSquare size={26} />}
+-          title={emptyTitle}
+-          description={emptyDescription}
+-          actionLabel={canCreatePost ? 'Write a post' : undefined}
+-          onAction={canCreatePost ? () => openComposer() : undefined}
+-        />
++        <Stack role="status" direction="row" spacing={1.25} alignItems="flex-start" sx={{ px: { xs: 1.75, md: 2 }, py: 1.5, color: 'var(--ct-text-secondary)' }}>
++          <MessagesSquare size={20} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
++          <Box sx={{ minWidth: 0 }}>
++            <Typography component="h2" variant="body1" sx={{ color: 'var(--ct-text-primary)', fontWeight: 600 }}>
++              {emptyTitle}
++            </Typography>
++            <Typography variant="body2">{emptyDescription}</Typography>
++          </Box>
++        </Stack>
+       )}
+       </Stack>
+       {isPollModalOpen && (
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
+index d551d34d..64b6e3fa 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useMemo, useState } from 'react';
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
+ import TuneIcon from '@mui/icons-material/Tune';
+ import useMediaQuery from '@mui/material/useMediaQuery';
+@@ -63,6 +63,10 @@ export default function HubPage() {
+   const [loading, setLoading] = useState(true);
+   const [contextReadFailure, setContextReadFailure] = useState<'unavailable' | 'denied' | null>(null);
+   const [contextReadAttempt, setContextReadAttempt] = useState(0);
++  const recoveryFocus = useRef<{ query: string; trigger: HTMLButtonElement } | null>(null);
++  const readyMain = useRef<HTMLElement | null>(null);
++  const retryControl = useRef<HTMLButtonElement | null>(null);
++  const accessHeading = useRef<HTMLHeadingElement | null>(null);
+   const [error, setError] = useState<string | null>(null);
+   const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(null);
+   const [selectedView, setSelectedView] = useState<SelectedView>({ type: 'home', id: 'home' });
+@@ -483,12 +487,27 @@ export default function HubPage() {
+     );
+   }, []);
+ 
++  useEffect(() => {
++    if (loading || !recoveryFocus.current) return;
++    const { query, trigger } = recoveryFocus.current;
++    recoveryFocus.current = null;
++    // The focused retry control may have unmounted or blurred when disabled.
++    // Do not take focus back once the user has moved it somewhere else.
++    if (query !== searchParams.toString() || (document.activeElement !== document.body && document.activeElement !== trigger)) return;
++    const target = contextReadFailure === 'denied'
++      ? accessHeading.current
++      : contextReadFailure === 'unavailable'
++        ? retryControl.current
++        : readyMain.current?.querySelector<HTMLElement>('h1') ?? readyMain.current;
++    target?.focus({ preventScroll: true });
++  }, [contextReadFailure, loading, searchParams]);
++
+   if (contextReadFailure) {
+     const denied = contextReadFailure === 'denied';
+     return (
+       <Box sx={{ width: '100%', maxWidth: 640, mx: 'auto', px: { xs: 1, sm: 2 }, pt: { xs: 2, md: 4 } }}>
+         <Alert severity={denied ? 'warning' : 'error'} variant="outlined" sx={{ alignItems: 'flex-start' }}>
+-          <AlertTitle component="h1">{denied ? 'Hub access unavailable' : 'Hubs couldn’t load'}</AlertTitle>
++          <AlertTitle component="h1" tabIndex={-1} ref={accessHeading}>{denied ? 'Hub access unavailable' : 'Hubs couldn’t load'}</AlertTitle>
+           <Typography variant="body2">
+             {denied ? 'Your current account does not have access to this page.' : 'Retry to open the same hub without losing your place.'}
+           </Typography>
+@@ -498,7 +517,9 @@ export default function HubPage() {
+               color="primary"
+               size="small"
+               disabled={loading}
+-              onClick={() => {
++              ref={retryControl}
++              onClick={(event) => {
++                recoveryFocus.current = { query: searchParams.toString(), trigger: event.currentTarget };
+                 setLoading(true);
+                 setContextReadAttempt((attempt) => attempt + 1);
+               }}
+@@ -559,6 +580,9 @@ export default function HubPage() {
+ 
+       <Box
+         component="main"
++        ref={readyMain}
++        tabIndex={-1}
++        aria-label={selectedViewLabel}
+         sx={{
+           flexGrow: 1,
+           minWidth: 0,
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
+index 2872ae87..755971ab 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
+@@ -1,8 +1,7 @@
+-import { useEffect, useMemo, useState, type ReactNode } from 'react';
++import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+ import { Avatar, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, InputAdornment, Paper, Stack, Tab, Tabs, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
+ import { Building2, Globe, Hash, Lock, Search, Settings, ShieldCheck, Store, Users, X } from 'lucide-react';
+ import type { HubGroupMemberOption } from '../../../../types/hub';
+-import { brandPanelBackground } from '../../../../components/ui/BrandBanner';
+ import DashboardContentState from '../../../../components/dashboard/DashboardContentState';
+ import { EMPLOYMENT_LABELS, initialsOf, roleLabel } from '../../../../components/social/socialFormat';
+ import { getMemberDisplayName } from './hubUtils';
+@@ -15,10 +14,10 @@ export type HubSpaceKind = 'pharmacy' | 'organization' | 'group' | 'platform';
+ type TabKey = 'discussion' | 'about';
+ 
+ const KIND_ICON: Record<HubSpaceKind, ReactNode> = {
+-  pharmacy: <Store size={30} />,
+-  organization: <Building2 size={30} />,
+-  group: <Hash size={30} />,
+-  platform: <Globe size={30} />,
++  pharmacy: <Store size={23} />,
++  organization: <Building2 size={23} />,
++  group: <Hash size={23} />,
++  platform: <Globe size={23} />,
+ };
+ 
+ const cardSx = { borderRadius: 'var(--ct-card-radius)', borderColor: 'var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)' } as const;
+@@ -70,8 +69,8 @@ const memberSubtitle = (member: HubPerson) =>
+ 
+ /**
+  * One layout for every hub space (pharmacy, organisation, group, ChemistTasker hub), modelled on
+- * Facebook / LinkedIn groups: cover header with tabs, discussion first, About and Members in their own tabs
+- * with a compact summary rail beside the feed on wide screens.
++ * a discussion-first workspace. Keep any configured cover image, but do not use a decorative
++ * stand-in that pushes discussion out of view.
+  */
+ export default function HubSpace({
+   kind,
+@@ -93,6 +92,7 @@ export default function HubSpace({
+   children,
+ }: HubSpaceProps) {
+   const [tab, setTab] = useState<TabKey>('discussion');
++  const tabId = useId();
+   const [coverFailed, setCoverFailed] = useState(false);
+   const [members, setMembers] = useState<HubPerson[]>([]);
+   const [membersOpen, setMembersOpen] = useState(false);
+@@ -136,13 +136,13 @@ export default function HubSpace({
+   const admins = visibleMembers.filter((m) => m.isAdmin);
+   const others = visibleMembers.filter((m) => !m.isAdmin);
+   const seeMembers = hasMembers ? (
+-    <Button size="small" startIcon={<Users size={16} />} onClick={() => setMembersOpen(true)} sx={{ minHeight: 36, px: 1 }}>
++    <Button size="small" startIcon={<Users size={16} />} onClick={() => setMembersOpen(true)} sx={{ minHeight: 44, px: 1 }}>
+       {memberCountText ? `See ${memberCountText}` : 'See members'}
+     </Button>
+   ) : null;
+ 
+   const settingsButton = onOpenSettings ? (
+-    <Button variant="outlined" onClick={onOpenSettings} startIcon={<Settings size={16} />} sx={{ minHeight: 40 }}>
++    <Button variant="outlined" onClick={onOpenSettings} startIcon={<Settings size={16} />} sx={{ minHeight: 44 }}>
+       {settingsLabel}
+     </Button>
+   ) : null;
+@@ -150,63 +150,54 @@ export default function HubSpace({
+ 
+ 
+   return (
+-    <Box sx={{ width: '100%' }}>
+-      <Paper variant="outlined" sx={{ ...cardSx, overflow: 'hidden', mb: { xs: 2, md: 3 } }}>
+-        <Box
+-          aria-hidden
+-          sx={{
+-            height: { xs: 96, md: 168 },
+-            background: showCover ? undefined : brandPanelBackground,
+-            position: 'relative',
+-          }}
+-        >
+-          {showCover && (
+-            <Box component="img" src={coverImage!} alt="" onError={() => setCoverFailed(true)} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+-          )}
+-        </Box>
+-        <Box sx={{ px: { xs: 2, md: 3 }, pb: 0 }}>
+-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ xs: 1.5, md: 2.5 }} alignItems={{ md: 'flex-end' }} justifyContent="space-between">
+-            <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ minWidth: 0 }}>
++    <Box sx={{ width: '100%', maxWidth: 820, mx: 'auto' }}>
++      <Paper variant="outlined" sx={{ ...cardSx, overflow: 'hidden', mb: { xs: 1.5, md: 2 } }}>
++        {showCover && (
++          <Box component="img" src={coverImage!} alt="" onError={() => setCoverFailed(true)}
++            sx={{ width: '100%', height: { xs: 72, md: 112 }, objectFit: 'cover', display: 'block' }} />
++        )}
++        <Box sx={{ px: { xs: 1.75, md: 2.5 }, pt: { xs: 1.75, md: 2.25 } }}>
++          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} alignItems={{ md: 'center' }} justifyContent="space-between">
++            <Stack direction="row" spacing={{ xs: 1.25, md: 1.75 }} alignItems="flex-start" sx={{ minWidth: 0 }}>
+               <Box
+                 aria-hidden
+                 sx={{
+-                  width: { xs: 64, md: 84 }, height: { xs: 64, md: 84 }, mt: { xs: '-32px', md: '-42px' }, flexShrink: 0,
+-                  borderRadius: '20px', border: '4px solid var(--ct-surface-bg)', bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)',
+-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
++                  width: { xs: 40, md: 48 }, height: { xs: 40, md: 48 }, flexShrink: 0,
++                  borderRadius: 2, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)',
++                  display: 'grid', placeItems: 'center',
+                 }}
+               >
+                 {KIND_ICON[kind]}
+               </Box>
+-              <Box sx={{ minWidth: 0, pt: 1.5 }}>
+-                <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-accent-strong)', fontSize: 13 }}>{eyebrow}</Typography>
+-                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+-                  <Typography component="h1" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 24, md: 30 }, lineHeight: 1.15, color: 'var(--ct-text-primary)', overflowWrap: 'anywhere' }}>
++              <Box sx={{ minWidth: 0 }}>
++                <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)', fontSize: 13, overflowWrap: 'anywhere' }}>
++                  {eyebrow}
++                </Typography>
++                <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
++                  <Typography component="h1" tabIndex={-1} sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 24, md: 28 }, lineHeight: 1.2, color: 'var(--ct-text-primary)', overflowWrap: 'anywhere', '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 3, borderRadius: 1 } }}>
+                     {name}
+                   </Typography>
+                   {badges}
+                 </Stack>
+-                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.5, color: 'var(--ct-text-secondary)' }}>
+-                  {isPublic ? <Globe size={15} aria-hidden /> : <Lock size={15} aria-hidden />}
+-                  <Typography variant="body2" sx={{ color: 'inherit' }}>{privacy}</Typography>
++                <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.5, color: 'var(--ct-text-secondary)' }}>
++                  <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
++                    {isPublic ? <Globe size={15} aria-hidden style={{ flexShrink: 0 }} /> : <Lock size={15} aria-hidden style={{ flexShrink: 0 }} />}
++                    <Typography variant="body2" sx={{ color: 'inherit', overflowWrap: 'anywhere' }}>{privacy}</Typography>
++                  </Stack>
+                   {hasMembers && memberCountText && (
+-                    <>
+-                      <Box
+-                        component="button"
+-                        type="button"
+-                        onClick={() => setMembersOpen(true)}
+-                        sx={{ p: 0, border: 0, background: 'none', cursor: 'pointer', font: 'inherit', fontSize: 14, fontWeight: 600, color: 'var(--ct-accent-strong)', '&:hover': { textDecoration: 'underline' }, '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2, borderRadius: '4px' } }}
+-                      >
+-                        {memberCountText}
+-                      </Box>
+-                    </>
++                    <Button size="small" onClick={() => setMembersOpen(true)} sx={{ minHeight: 44, px: 0.75 }}>
++                      {memberCountText}
++                    </Button>
+                   )}
+                 </Stack>
+               </Box>
+             </Stack>
+-            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ pb: { md: 0.5 }, flexShrink: 0 }}>
+-              {settingsButton}
+-              {actions}
+-            </Stack>
++            {(settingsButton || actions) && (
++              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
++                {settingsButton}
++                {actions}
++              </Stack>
++            )}
+           </Stack>
+           <Tabs
+             value={tab}
+@@ -214,15 +205,17 @@ export default function HubSpace({
+             aria-label={`${name} sections`}
+             variant="scrollable"
+             allowScrollButtonsMobile
+-            sx={{ mt: 2, minHeight: 48, borderTop: '1px solid var(--ct-border-color)', '& .MuiTab-root': { minHeight: 48, fontWeight: 600 } }}
++            sx={{ mt: 1.5, minHeight: 48, borderTop: '1px solid var(--ct-border-color)', '& .MuiTab-root': { minHeight: 48, fontWeight: 600 } }}
+           >
+-            <Tab value="discussion" label="Discussion" />
+-            <Tab value="about" label="About" />
++            <Tab id={`${tabId}-discussion-tab`} aria-controls={`${tabId}-discussion`} value="discussion" label="Discussion" />
++            <Tab id={`${tabId}-about-tab`} aria-controls={`${tabId}-about`} value="about" label="About" />
+           </Tabs>
+         </Box>
+       </Paper>
+ 
+-      {tab === 'discussion' && <Box sx={{ minWidth: 0, maxWidth: 760, width: '100%', mx: 'auto' }}>{children}</Box>}
++      <Box role="tabpanel" hidden={tab !== 'discussion'} id={`${tabId}-discussion`} aria-labelledby={`${tabId}-discussion-tab`} sx={{ minWidth: 0 }}>
++        {tab === 'discussion' && children}
++      </Box>
+ 
+       <Dialog open={membersOpen} onClose={() => setMembersOpen(false)} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="hub-members-title">
+         <DialogTitle id="hub-members-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+@@ -280,8 +273,9 @@ export default function HubSpace({
+         </DialogContent>
+       </Dialog>
+ 
+-      {tab === 'about' && (
+-        <Paper variant="outlined" sx={{ ...cardSx, p: { xs: 2.25, md: 3 }, maxWidth: 820 }}>
++      <Box role="tabpanel" hidden={tab !== 'about'} id={`${tabId}-about`} aria-labelledby={`${tabId}-about-tab`}>
++        {tab === 'about' && (
++          <Paper variant="outlined" sx={{ ...cardSx, p: { xs: 2.25, md: 3 } }}>
+           <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
+             <Typography component="h2" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 22, color: 'var(--ct-text-primary)' }}>About</Typography>
+           </Stack>
+@@ -306,8 +300,9 @@ export default function HubSpace({
+               </Box>
+             ))}
+           </Box>
+-        </Paper>
+-      )}
++          </Paper>
++        )}
++      </Box>
+     </Box>
+   );
+ }
