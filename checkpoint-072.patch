@@ -1,0 +1,389 @@
+diff --git a/frontend_web/landing_next/app/(public)/public.css b/frontend_web/landing_next/app/(public)/public.css
+index 854ecbd0..c4a65c8c 100644
+--- a/frontend_web/landing_next/app/(public)/public.css
++++ b/frontend_web/landing_next/app/(public)/public.css
+@@ -28,6 +28,25 @@
+ .public-mobile-group a:hover,.public-mobile-group a[aria-current="page"]{background:#F4F0FC;color:var(--public-purple)}
+ .public-mobile-account{padding:14px 12px;border-top:1px solid var(--public-line)}
+ 
++.public-board-intro{
++  padding:clamp(24px,4vw,48px) 0;
++  color:var(--public-ink);
++  background:#fff;
++  border-bottom:1px solid var(--public-line);
++}
++.public-board-intro h1{
++  font-size:clamp(32px,4vw,52px);
++  line-height:1.08;
++  text-wrap:balance;
++}
++.public-board-intro p{
++  max-width:62ch;
++  margin-top:12px;
++  color:var(--public-muted);
++  font-size:16px;
++  line-height:1.6;
++}
++
+ .public-hero{
+   padding:58px 0 50px;
+   background:
+diff --git a/frontend_web/landing_next/app/(public)/shifts/public-board/page.tsx b/frontend_web/landing_next/app/(public)/shifts/public-board/page.tsx
+index b74acf59..0be6cc3e 100644
+--- a/frontend_web/landing_next/app/(public)/shifts/public-board/page.tsx
++++ b/frontend_web/landing_next/app/(public)/shifts/public-board/page.tsx
+@@ -1,5 +1,22 @@
+ import type { Metadata } from 'next';
+ import PublicEntry from '@/public/entry';
+-import PublicHero from '@/public/hero';
+-export const metadata: Metadata = {"title": "Locum pharmacist shifts & pharmacy jobs | ChemistTasker", "description": "Browse locum pharmacist shifts and pharmacy jobs in Australia. Explore opportunities by location, dates and work type, then apply with your ChemistTasker account.", "alternates": {"canonical": "/shifts/public-board"}};
+-export default function Page(){return <><PublicHero title="Locum pharmacist shifts & pharmacy jobs" description="Browse locum pharmacist shifts and pharmacy jobs in Australia. Explore opportunities by location, dates and work type, then apply with your ChemistTasker account." board="shifts"/><PublicEntry page="PublicJobBoardPage"/></>;}
++
++export const metadata: Metadata = {
++  title: 'Locum pharmacist shifts & pharmacy jobs | ChemistTasker',
++  description: 'Browse locum pharmacist shifts and pharmacy jobs in Australia. Explore opportunities by location, dates and work type, then apply with your ChemistTasker account.',
++  alternates: { canonical: '/shifts/public-board' },
++};
++
++export default function Page() {
++  return (
++    <>
++      <section className="public-board-intro">
++        <div className="container">
++          <h1>Locum shifts and pharmacy jobs</h1>
++          <p>Compare dates, locations and rates across Australia. Browse without an account and sign in when you’re ready to apply.</p>
++        </div>
++      </section>
++      <PublicEntry page="PublicJobBoardPage" />
++    </>
++  );
++}
+diff --git a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+index 0c13cd2c..bf5dee41 100644
+--- a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+@@ -69,6 +69,7 @@ export default function PublicJobBoardPage() {
+   const [searchParams] = useSearchParams();
+   const [shifts, setShifts] = useState<Shift[]>([]);
+   const [loading, setLoading] = useState(true);
++  const [resultsReadFailed, setResultsReadFailed] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const [errorOpen, setErrorOpen] = useState(false);
+   const [filters, setFilters] = useState<FilterConfig>(DEFAULT_FILTERS);
+@@ -176,7 +177,6 @@ export default function PublicJobBoardPage() {
+     async (activeFilters: FilterConfig, activePage: number) => {
+       const requestId = ++latestResultsRequest.current;
+       setLoading(true);
+-      setError(null);
+       try {
+         const org = searchParams.get('organization');
+         const roleFilters = activeFilters.roles
+@@ -217,6 +217,7 @@ export default function PublicJobBoardPage() {
+             ? publicShifts
+             : [];
+         setShifts((list as any[]).map(mapPublicShift));
++        setResultsReadFailed(false);
+         setTotalCount((publicShifts as any)?.count);
+ 
+         const nextShiftIds = new Set<number>();
+@@ -233,7 +234,7 @@ export default function PublicJobBoardPage() {
+       } catch (err) {
+         if (requestId === latestResultsRequest.current) {
+           console.error('Failed to load public shifts', err);
+-          showError('Failed to load public shifts.');
++          setResultsReadFailed(true);
+         }
+       } finally {
+         if (requestId === latestResultsRequest.current) setLoading(false);
+@@ -365,50 +366,21 @@ export default function PublicJobBoardPage() {
+   };
+ 
+   const handleCloseError = () => setErrorOpen(false);
++  const accountDestination = (path: '/login' | '/register') => {
++    const query = searchParams.toString();
++    return `${path}?next=${encodeURIComponent(`/shifts/public-board${query ? `?${query}` : ''}`)}`;
++  };
+ 
+   return (
+     <AuthLayout title="Public Job Board" maxWidth={false} noCard showTitle={false}>
+       <Box sx={{ px: { xs: 0, md: 1 }, py: { xs: 1.5, md: 2.5 } }}>
+-        {!user && <Box
+-          sx={{
+-            mb: 2,
+-            p: { xs: 1.5, md: 2 },
+-            border: '1px solid #E5ECF7',
+-            borderRadius: '14px',
+-            bgcolor: '#fff',
+-            boxShadow: 'none',
+-          }}
+-        >
+-          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={1.5}>
+-            <Box>
+-              <Typography sx={{ fontWeight: 850, color: '#06123A', fontSize: 17 }}>
+-                Browse first. Apply when ready.
+-              </Typography>
+-              <Typography sx={{ mt: .4, color: '#445474', fontSize: 14, lineHeight: 1.55 }}>
+-                Compare dates, location and rates before signing in.
+-              </Typography>
+-            </Box>
+-            {!user && (
+-              <Stack direction="row" spacing={1}>
+-                <Button component={RouterLink} to="/register?next=%2Fshifts%2Fpublic-board" variant="outlined">Create account</Button>
+-                <Button component={RouterLink} to="/login?next=%2Fshifts%2Fpublic-board" variant="contained">Log in</Button>
+-              </Stack>
+-            )}
+-          </Stack>
+-        </Box>}
+-
+-        {error && (
+-          <Alert severity="error" sx={{ mb: 2 }}>
+-            {error} Your filters are saved. Use Refresh to try again.
+-          </Alert>
+-        )}
+-
+         <Box sx={{ minWidth: 0, width: '100%' }}>
+           <ShiftsBoard
+             title="Public Job Board"
+             publicPresentation
+             shifts={shifts}
+-            loading={loading}
++            loading={loading || filters !== debouncedFilters}
++            resultsReadFailed={resultsReadFailed}
+             useServerFiltering
+             filters={filters}
+             onFiltersChange={handleFiltersChange}
+@@ -430,9 +402,29 @@ export default function PublicJobBoardPage() {
+             onApplySlots={handleApplySlots}
+             onSubmitCounterOffer={handleSubmitCounterOffer}
+             hideCounterOffer={!user}
+-            onRefresh={() => loadShifts(filters, page)}
++            onRefresh={() => loadShifts(debouncedFilters, page)}
+           />
+         </Box>
++        {!user && (
++          <Stack
++            direction={{ xs: 'column', sm: 'row' }}
++            spacing={{ xs: 0.5, sm: 1 }}
++            alignItems={{ xs: 'flex-start', sm: 'center' }}
++            sx={{ mt: 3, pt: 1.5, borderTop: '1px solid var(--public-line)' }}
++          >
++            <Typography variant="body2" sx={{ color: 'var(--public-muted)' }}>
++              Ready to apply?
++            </Typography>
++            <Stack direction="row" flexWrap="wrap" columnGap={0.5}>
++              <Button component={RouterLink} to={accountDestination('/login')} sx={{ minHeight: 44 }}>
++                Log in
++              </Button>
++              <Button component={RouterLink} to={accountDestination('/register')} sx={{ minHeight: 44 }}>
++                Create account
++              </Button>
++            </Stack>
++          </Stack>
++        )}
+       </Box>
+ 
+         <Dialog open={loginDialogOpen} onClose={() => setLoginDialogOpen(false)}>
+@@ -444,10 +436,10 @@ export default function PublicJobBoardPage() {
+           </DialogContent>
+           <DialogActions>
+             <Button onClick={() => setLoginDialogOpen(false)}>Cancel</Button>
+-            <Button component={RouterLink} to={`/register?next=${encodeURIComponent(window.location.pathname+window.location.search)}`} variant="outlined">
++            <Button component={RouterLink} to={accountDestination('/register')} variant="outlined">
+               Create account
+             </Button>
+-            <Button component={RouterLink} to={`/login?next=${encodeURIComponent(window.location.pathname+window.location.search)}`} variant="contained">
++            <Button component={RouterLink} to={accountDestination('/login')} variant="contained">
+               Log in
+             </Button>
+           </DialogActions>
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx
+new file mode 100644
+index 00000000..5d7cc83a
+--- /dev/null
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx
+@@ -0,0 +1,69 @@
++import { Button, Paper, Typography } from '@mui/material';
++import { RotateCw } from 'lucide-react';
++
++const copy = {
++  unavailable: {
++    title: 'We couldn’t load shifts',
++    detail: 'Try loading the listings again. Your search and filters will stay in place.',
++    action: 'Reload shifts',
++  },
++  filtered: {
++    title: 'No shifts match your search',
++    detail: 'Clear your filters to see the full list.',
++    action: 'Clear filters',
++  },
++  empty: {
++    title: 'No public shifts right now',
++    detail: 'New listings will appear here when pharmacies post them.',
++    action: 'Check for new shifts',
++  },
++} as const;
++
++type Props = {
++  kind: keyof typeof copy;
++  loading: boolean;
++  onReload: () => void;
++  onClearFilters: () => void;
++};
++
++export default function PublicBoardResultState({ kind, loading, onReload, onClearFilters }: Props) {
++  const message = copy[kind];
++  const filtered = kind === 'filtered';
++  return (
++    <Paper
++      variant="outlined"
++      sx={{
++        p: { xs: 2.25, md: 3.25 },
++        borderRadius: 3,
++        borderColor: 'var(--public-line)',
++        boxShadow: 'none !important',
++        color: 'var(--public-ink)',
++      }}
++    >
++      <div role="status">
++        <Typography component="h3" sx={{ fontSize: 21, lineHeight: 1.24 }}>
++          {loading ? 'Checking current listings…' : message.title}
++        </Typography>
++        {!loading && (
++          <Typography variant="body2" sx={{ mt: 0.75, color: 'var(--public-muted)', maxWidth: '58ch' }}>
++            {message.detail}
++          </Typography>
++        )}
++      </div>
++      {!loading && (
++        <Button
++          variant={kind === 'empty' ? 'outlined' : 'contained'}
++          onClick={filtered ? onClearFilters : onReload}
++          startIcon={!filtered ? <RotateCw size={16} aria-hidden="true" /> : undefined}
++          sx={{
++            mt: 1.75,
++            minHeight: 44,
++            '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 3 },
++          }}
++        >
++          {message.action}
++        </Button>
++      )}
++    </Paper>
++  );
++}
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+index 79d48438..21be8182 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+@@ -41,6 +41,7 @@ import { FilterConfig, RatePreference, ShiftsBoardProps, SlotFilterMode, SortKey
+ import FiltersSidebar from './components/FiltersSidebar';
+ import CounterOfferDialog from './components/CounterOfferDialog';
+ import ShiftList from './components/ShiftList';
++import PublicBoardResultState from './components/PublicBoardResultState';
+ import ReviewCounterOfferDialog from './components/ReviewCounterOfferDialog';
+ import { useCounterOffers } from './hooks/useCounterOffers';
+ import { useFilterSort } from './hooks/useFilterSort';
+@@ -52,6 +53,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+   shifts,
+   publicPresentation = false,
+   loading,
++  resultsReadFailed = false,
+   onApplyAll,
+   onApplySlot,
+   onApplySlots,
+@@ -92,6 +94,8 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+   disableSlotActions,
+   disableActionGuards,
+ }) => {
++  const publicSearchRef = useRef<HTMLInputElement>(null);
++  const publicHeadingRef = useRef<HTMLHeadingElement>(null);
+   const slotFilterMode: SlotFilterMode = slotFilterModeProp ?? 'all';
+   const auth = useAuth();
+   const currentUserId = (auth as any)?.user?.id ?? null;
+@@ -566,6 +570,10 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+     />
+   );
+ 
++  const isPublicResultsError = publicPresentation && resultsReadFailed;
++  const showPublicEmpty = publicPresentation && !loading && displayShifts.length === 0;
++  const publicResultCount = totalCount ?? displayShifts.length;
++
+   return (
+     <Box sx={{ px: publicPresentation ? 0 : { xs: 0, lg: 2 }, py: publicPresentation ? 0 : 2, maxWidth: publicPresentation ? 1240 : undefined, mx: publicPresentation ? "auto" : undefined, width: "100%", minWidth: 0, boxSizing: "border-box" }}>
+       <GlobalStyles styles={{ '.pac-container': { zIndex: 1400 } }} />
+@@ -638,15 +646,19 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+       {publicPresentation && !hideFiltersAndSort && (
+         <Stack direction={{ xs: 'column', lg: 'row' }} justifyContent='space-between' alignItems={{ lg: 'flex-end' }} spacing={2} sx={{ mb: 2.5, width: '100%', minWidth: 0 }}>
+           <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
+-            <Typography component='h2' sx={{ fontFamily: 'Outfit, sans-serif', fontWeight: 700, fontSize: { xs: 25, md: 29 }, color: '#06123A', lineHeight: 1.2, overflowWrap: 'break-word' }}>Find your next pharmacy shift</Typography>
++            <Typography component='h2' ref={publicHeadingRef} tabIndex={-1} sx={{ scrollMarginTop: 96, '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 4 }, fontFamily: 'Outfit, sans-serif', fontWeight: 700, fontSize: { xs: 25, md: 29 }, color: '#06123A', lineHeight: 1.2, overflowWrap: 'break-word' }}>Available shifts</Typography>
+             <Typography aria-live='polite' sx={{ mt: 0.45, fontSize: 14, color: '#445474' }}>
+-              {loading ? 'Finding current opportunities…' : `${typeof totalCount === 'number' ? totalCount : displayShifts.length} ${typeof totalCount === 'number' ? totalCount === 1 ? 'opportunity' : 'opportunities' : displayShifts.length === 1 ? 'opportunity' : 'opportunities'} available`}
++              {loading ? 'Checking current listings…' : !isPublicResultsError && publicResultCount > 0
++                ? `${publicResultCount} ${publicResultCount === 1 ? 'listing' : 'listings'}`
++                : null}
+             </Typography>
+           </Box>
+           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', lg: 'auto' }, minWidth: 0, flexShrink: 0 }}>
+             <TextField
+               size='small'
+               label='Search shifts'
++              inputRef={publicSearchRef}
++              slotProps={{ htmlInput: { sx: { '&::placeholder': { color: 'var(--public-muted)', opacity: 1 } } } }}
+               placeholder='Role, pharmacy or suburb'
+               value={filterConfig.search}
+               onChange={(event) => updateFilterConfig((prev) => ({ ...prev, search: event.target.value }))}
+@@ -685,7 +697,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+         )}
+ 
+         <Box sx={{ flex: 1, minWidth: 0 }}>
+-          {!hideFiltersAndSort && activeFilterCount > 0 && (
++          {!hideFiltersAndSort && activeFilterCount > 0 && (!publicPresentation || (!isPublicResultsError && !showPublicEmpty)) && (
+             <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mb: 2 }}>
+               {filterConfig.next24Hours && (
+                 <Chip label="Starts within 24 hours" onDelete={() => toggleBooleanFilter('next24Hours')} size="small" />
+@@ -764,7 +776,20 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+             </Stack>
+           )}
+ 
+-          <ShiftList
++          {isPublicResultsError || showPublicEmpty ? (
++            <PublicBoardResultState
++              kind={isPublicResultsError ? 'unavailable' : activeFilterCount > 0 ? 'filtered' : 'empty'}
++              loading={Boolean(loading)}
++              onReload={() => {
++                publicHeadingRef.current?.focus();
++                void refreshShifts();
++              }}
++              onClearFilters={() => {
++                clearAllFilters();
++                publicSearchRef.current?.focus();
++              }}
++            />
++          ) : <ShiftList
+             publicPresentation={publicPresentation}
+             loading={loading}
+             processedShifts={displayShifts}
+@@ -805,8 +830,8 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+             applyLabel={applyLabel}
+             disableSlotActions={disableSlotActions}
+             disableActionGuards={disableActionGuards}
+-          />
+-          {publicPresentation && useServerFiltering && slotFilterMode === 'all' && typeof totalCount === 'number' && pageSize && onPageChange && totalCount > pageSize && (
++          />}
++          {publicPresentation && !isPublicResultsError && !loading && useServerFiltering && slotFilterMode === 'all' && typeof totalCount === 'number' && pageSize && onPageChange && totalCount > pageSize && (
+             <Stack alignItems='center' sx={{ mt: 2.5, mb: 1 }}><Pagination count={Math.ceil(totalCount / pageSize)} page={page ?? 1} onChange={(_: React.ChangeEvent<unknown>, value: number) => onPageChange(value)} aria-label='Shift result pages' /></Stack>
+           )}
+         </Box>
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/types.ts b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/types.ts
+index b1b8147d..731d44ab 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/types.ts
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/types.ts
+@@ -39,6 +39,7 @@ export type { FilterConfig } from '../../../../../shared-ui/shifts/model';
+ export type ShiftsBoardProps = {
+   title: string;
+   publicPresentation?: boolean;
++  resultsReadFailed?: boolean;
+   shifts: Shift[];
+   loading?: boolean;
+   onApplyAll: (shift: Shift) => Promise<void> | void;
