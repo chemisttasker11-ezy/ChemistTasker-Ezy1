@@ -34,6 +34,7 @@ M	backend/shifts/test_cancellation_accepted_breaks.py
 M	backend/shifts/test_cancellation_replacements.py
 M	backend/shifts/test_offer_requirements.py
 M	backend/shifts/test_opportunity_delivery.py
+M	backend/shifts/test_post_lifecycle_producers.py
 M	backend/shifts/test_posting_copy.py
 M	backend/shifts/test_posting_drafts.py
 M	backend/shifts/test_shift_actions_contract.py

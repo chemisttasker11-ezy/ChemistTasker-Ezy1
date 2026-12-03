@@ -115,3 +115,11 @@ V016 source tree 40f3b7f7ff2fadce9bd55c806f474993958efdae. The active-shift card
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 017
+
+V017 conflict-free tree c013ef41b35fd28626362e8ec71382b350847d61. Independent review caught two safety/parity gaps: initial delayed posted/matched notification callbacks now retain the publishing site and refuse hidden/withdrawn posts (cannot retarget if the shift moved; regression added), and Expo visible notice controls and saved pattern choices retain opt-in only for the same legal cumulative future audience tiers as Web. Scoped form pharmacy select has a stable accessible name with selected visible value available as its description. The original E2E test is unchanged. Backed up before complete meaningful reruns. V016 full Vite typecheck and production build and Next production build passed. Scoped original-date owner Chromium earlier passed at 390px. Further parity audit found the mobile dual-proof dialog needs to bind and show both signed reviews; now an independent implementation lane. Do not represent V017 as ready. PostgreSQL fresh and parent upgrades synthetic only, no remote gates.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
