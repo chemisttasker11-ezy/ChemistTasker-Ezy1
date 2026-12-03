@@ -1,0 +1,3 @@
+# Wave 16 parity verification scripts — test-only checkpoint
+
+Restore through 108, skip evidence-only 109, then apply 110. Integrated parent 5b1c1d5b458cd1761a2351210d47f27e855f4bbd, product ab945d4004e3307e2f4ecb2cafb26428b447664c tree 52c622c8973c61961489e7b0660bf3c7a0f40875. Isolated source 570a72d71c50b6b08c5bcc64468526c8ab3e1efd. Adds exact Web tests of canonical role names, neutral unknown direct presentation input, long pharmacy names, preserved selection and GET-only scope. Existing server/Shared Core authority deals with actual normalized unknown assignments as before. No product runtime change since 108; actual final evidence independent.

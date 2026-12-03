@@ -1,0 +1,167 @@
+diff --git a/frontend_web/e2e/frontend-admin-assignment-labels.spec.mjs b/frontend_web/e2e/frontend-admin-assignment-labels.spec.mjs
+new file mode 100644
+index 00000000..1c9314d4
+--- /dev/null
++++ b/frontend_web/e2e/frontend-admin-assignment-labels.spec.mjs
+@@ -0,0 +1,116 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const first = { id: 155, name: 'Harbourview Community Pharmacy and Wellness Centre' };
++const second = { id: 166, name: 'Rivergum Pharmacy' };
++const ownerOnly = { id: 188, name: 'Owner-only Pharmacy' };
++const assignments = [
++  { id: 911, pharmacy_id: first.id, pharmacy_name: first.name, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'], is_active: true },
++  { id: 912, pharmacy_id: second.id, pharmacy_name: second.name, admin_level: 'COMMUNICATION_MANAGER', capabilities: ['MANAGE_COMMUNICATIONS'], is_active: true },
++  { id: 913, pharmacy_id: ownerOnly.id, pharmacy_name: ownerOnly.name, admin_level: 'OWNER', capabilities: [], is_active: true },
++];
++const rawLabels = /ROSTER_MANAGER|COMMUNICATION_MANAGER/;
++
++async function setup(page, baseURL, width, withAssignments = assignments) {
++  const site = [first, second, ownerOnly];
++  const user = {
++    ...roleUsers.pharmacist, first_name: 'Morgan',
++    memberships: [{ pharmacy_id: first.id, pharmacy_name: first.name, role: 'CONTACT', status: 'ACCEPTED', is_active: true }],
++    pharmacies: site,
++    admin_assignments: withAssignments,
++  };
++  const origin = new URL(baseURL).origin;
++  const apiOrigin = 'http://127.0.0.1:8000';
++  await page.setViewportSize({ width, height: 960 });
++  await page.routeWebSocket('**/*', ws => ws.close());
++  const reads = [], writes = [];
++  await installApiFixture(page, user, async (route, { path, method, url }) => {
++    if (path.endsWith('/users/ws-ticket/')) { await route.abort(); return true; }
++    if (method !== 'GET' && method !== 'OPTIONS' && !path.endsWith('/users/token/refresh/')) {
++      writes.push([method, path]); await route.abort(); return true;
++    }
++    if (path.endsWith('/dashboard/owner/')) {
++      const pharmacy = url.searchParams.get('pharmacy_id');
++      reads.push({ method, workspace: url.searchParams.get('workspace'), pharmacy });
++      return json(route, {
++        selected_pharmacy: site.find(value => value.id === Number(pharmacy)),
++        shift_summary: { open_count: 0, confirmed_count: 0, all_count: 0, upcoming_confirmed_count: 0 },
++        workspace_upcoming_stats: { today: 0, week: 0, month: 0 }, activity: [], shifts: [],
++      });
++    }
++    if (path.endsWith('/pharmacies/')) return json(route, site);
++    if (path.endsWith('/pill-rewards/balance/')) return json(route, { balance: 0, shift_post_cost: 5 });
++  });
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    return url.origin === origin || (url.origin === apiOrigin && url.pathname.startsWith('/api/')) ? route.fallback() : route.abort();
++  });
++  return { reads, writes };
++}
++
++async function expectFullText(target, value) {
++  await expect(target.getByText(value, { exact: false })).toBeVisible();
++  await expect.poll(() => target.evaluate((item, value) => {
++    const menu = item.closest('[role=menu]');
++    const text = [...item.querySelectorAll('p, span')].find(element =>
++      element.textContent.includes(value) && ![...element.children].some(child => child.textContent.includes(value)));
++    if (!text || !menu) return false;
++    const range = document.createRange();
++    range.selectNodeContents(text);
++    const bounds = menu.getBoundingClientRect();
++    return [...range.getClientRects()].every(rect =>
++      rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1);
++  }, value)).toBe(true);
++}
++
++for (const width of [390, 1440]) {
++  test(`delegated labels and selection preserve the exact pharmacy at ${width}`, async ({ page, baseURL }) => {
++    const { reads, writes } = await setup(page, baseURL, width);
++    await page.goto('/dashboard/admin/155/overview');
++    await expect(page.getByRole('heading', { name: 'Pharmacy operations' })).toBeVisible();
++    const profile = page.getByRole('button', { name: 'profile menu', exact: true }).filter({ visible: true });
++    if (width === 1440) {
++      await expect(profile).toContainText('Roster Manager');
++      await expect(profile).not.toContainText(rawLabels);
++    }
++    await page.getByRole('button', { name: 'Admin', exact: true }).click();
++    const liveMenu = page.getByRole('menu').filter({ visible: true });
++    const roster = liveMenu.getByRole('menuitem', { name: /Harbourview.*Roster Manager/ });
++    await expectFullText(roster, first.name);
++    await expect(liveMenu.getByRole('menuitem', { name: /Rivergum Pharmacy.*Communication Manager/ })).toBeVisible();
++    await expect(liveMenu).not.toContainText(rawLabels);
++    await expect(liveMenu.getByText(ownerOnly.name)).toHaveCount(0);
++    await page.keyboard.press('Escape');
++    await expect(liveMenu).not.toBeVisible();
++
++    await profile.click();
++    const rosterProfile = liveMenu.getByRole('menuitem', { name: /Roster Manager.*Harbourview/ });
++    await expectFullText(rosterProfile, first.name);
++    await expect(rosterProfile).toHaveClass(/Mui-selected/);
++    const communicationProfile = liveMenu.getByRole('menuitem', { name: /Communication Manager.*Rivergum/ });
++    await communicationProfile.focus();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(/\/dashboard\/admin\/166\/overview/);
++    await expect.poll(() => reads.findLast(read => read.pharmacy === '166')).toEqual({
++      method: 'GET', workspace: 'internal', pharmacy: '166',
++    });
++    await expect(page.getByRole('heading', { name: 'Pharmacy operations' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Post a shift', exact: true })).toHaveCount(0);
++    await page.getByRole('button', { name: 'Pharmacist', exact: true }).click();
++    await expect(page).toHaveURL(/\/dashboard\/pharmacist\/overview/);
++    await page.getByRole('button', { name: /Select pharmacy workspace/ }).click();
++    const pharmacies = page.getByRole('menu', { name: 'Available pharmacy workspaces', exact: true });
++    await expect(pharmacies.getByRole('menuitem', { name: /Rivergum Pharmacy.*Communication Manager/ })).toBeVisible();
++    await expect(pharmacies).not.toContainText(rawLabels);
++    expect(writes).toEqual([]);
++  });
++}
++
++test('original worker without a delegated assignment keeps their normal profile', async ({ page, baseURL }) => {
++  const { writes } = await setup(page, baseURL, 1440, []);
++  await page.goto('/dashboard/pharmacist/overview');
++  const profile = page.getByRole('button', { name: 'profile menu', exact: true }).filter({ visible: true });
++  await expect(profile).toContainText('Pharmacist');
++  await expect(page.getByRole('button', { name: 'Admin', exact: true })).toHaveCount(0);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/src/utils/roleLabels.test.mjs b/frontend_web/src/utils/roleLabels.test.mjs
+new file mode 100644
+index 00000000..6d8b64fd
+--- /dev/null
++++ b/frontend_web/src/utils/roleLabels.test.mjs
+@@ -0,0 +1,39 @@
++import { readFileSync } from 'node:fs';
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { runInNewContext } from 'node:vm';
++import ts from 'typescript';
++
++function loadModule(path, modules = {}) {
++  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
++  const { outputText } = ts.transpileModule(source, {
++    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
++  });
++  const exports = {};
++  runInNewContext(outputText, {
++    exports,
++    require(packageName) {
++      assert.ok(Object.hasOwn(modules, packageName), packageName);
++      return modules[packageName];
++    },
++  });
++  return exports;
++}
++const { ADMIN_LEVEL_LABELS } = loadModule('../../../shared-core/src/constants/roles.ts');
++const { adminAssignmentLabel } = loadModule('./roleLabels.ts', {
++  '@chemisttasker/shared-core': { ADMIN_LEVEL_LABELS },
++});
++
++test('admin labels use the shared canonical names for levels and never rewrite an assignment', () => {
++  for (const [key, label] of Object.entries(ADMIN_LEVEL_LABELS)) assert.equal(adminAssignmentLabel(key), label);
++  const assignment = Object.freeze({ id: 6, pharmacy_id: 44, admin_level: ' Roster_Manager ' });
++  assert.equal(adminAssignmentLabel(assignment.admin_level), 'Roster Manager');
++  assert.equal(assignment.admin_level, ' Roster_Manager ');
++});
++
++test('unmapped presentation inputs read neutral and never become an invented authority', () => {
++  for (const value of [undefined, null, 0, {}, 'FUTURE_ADMIN_LEVEL', '__proto__', 'constructor', '']) {
++    assert.equal(adminAssignmentLabel(value), 'Admin');
++    assert.equal(adminAssignmentLabel(value, 'Admin assignment'), 'Admin assignment');
++  }
++});
