@@ -2,13 +2,19 @@
 
 Approved source behavior remains unchanged unless the owner gives later explicit instruction. See the decision compliance register for the six prior approvals and superseded items.
 
-| Boundary | Awaiting owner authority | Preservation rule |
+| Boundary | Owner decision or open policy | Preservation rule |
 |---|---|---|
 | Bundled partial cancellation | Owner confirmed two separate amounts: worker cancellation pay uses the existing timing bands on total agreed worker pay; an otherwise eligible earlier platform refund uses the marginal difference (A$50 → A$30 leaves A$20), without deducting that percentage. No platform-fee refund for the pharmacy cancellation in the final 24 hours. | Do not equal-prorate or deduct worker pay from platform refunds. Require exact frozen payment/date basis and independent reconciliation before enabling any new automated refund. |
-| No-show | Numeric cutoff and actionable restrictions for a verified incident, and when review/appeal lifts them. | Do not invent durations or automatic consequences. Review source and carry pending case in acceptance. |
-| Financial retention | Which event starts the seven-year period for the applicable financial records. | Keep this distinct from government identity-photo deletion; obtain an explicit decision before changing the retention policy. |
+| No-show | Owner confirmed explicit report from the shift card at shift start; no inference from a missing punch. | Preserve the approved escalation, review and appeal; verify exact entry points before declaring implementation complete. |
+| Financial retention | Owner selected creation of each applicable financial record as the start of the seven-year period. | Separate from government identity-photo deletion. Confirm compliance by record category before changing the retention or deletion implementation. |
 
 **Watch, not an owner blocker:** undated talent confirmations and 30-day listing renewal have separate clocks. Preserve them unless further operational evidence and an explicit decision require different behavior.
+
+## Owner decisions recorded on 3 December 2026 (policy, not new implementation)
+
+- **No-show at shift start.** The owner can report a no-show explicitly from that shift card when the shift starts and use the existing agreed escalation, review and applicable outcomes. Do not infer a no-show from an absent clock-in. For contractors, clock-in is optional evidence of starting work. A missing punch does not itself establish non-attendance or decide payment; preserve the existing evidence and approval rules. Do not add the proposed 30-minute grace rule, widen the reporting roles, or create a new automatic penalty. Acceptance must distinguish an explicit shift-card report from a missing, late or lost clock record, while preserving earlier decision outcomes.
+- **Financial retention.** The owner selected seven years from creation of each applicable financial record. Product direction only: confirm the governing requirements, affected record categories, legal holds and operational deletion safeguards before changing clocks or deleting records. Do not repurpose this rule for government ID photos or unrelated personal data.
+- **Extended offline kiosk (GM-08-Q05).** The owner chose to prolong valid offline authorisation and retain records locally, rather than use the proposed post-expiry review-only note as the normal path. If a rostered shift's locally kept record is lost, use the existing missed-clocking review path; do not infer hours, attendance or a no-show. The extension limit is not yet specified. Keep the worker and kiosk scope, known revocations, and trustworthy reconciliation on reconnect. Acceptance requires an agreed hard limit, persisted local recovery, revocation and re-pair checks, duplication and lost-record tests, and the relevant Windows offline journey.
 
 ## GM17-Q15: payment reconciliation (owner approved, 3 December 2026)
 
@@ -41,7 +47,7 @@ D9 expressly requires worker consent before booking a reduced subset. PR #281 ad
 
 GM15-24 approves 2 business days for the first support review plus the separate 14-day appeal and 5-day response. Use Brisbane support weekdays, excluding covered Queensland statewide full-day holidays, as the provisional local rule. This does not shorten the 48-hour worker reply. Do not guess a year not covered by the reviewed calendar; flag it for operational review. Existing support, refund and Pills operational deadlines retain their own scope. No separate approval of this calendar has been presumed.
 
-### Prolonged kiosk outage and evidence, owner approval pending
+### Earlier kiosk evidence proposal (superseded by the 3 December decision below)
 
 GM-08-Q05 asks to keep recording while offline; currently a valid cached worker/device lease expires and capture stops. Preserve all automatic-trust and explicit-revocation safeguards. The narrow proposed alternative is a clearly labelled review-only signed record for a known worker on a still-paired, non-revoked kiosk with cached information at most an attribution hint, never current authentication or a confirmed clock-in/out or bypass of scoped manual verification. Do not capture unknown or incorrectly authenticated identity, reopen a revoked device, or activate a new retention policy without approval. Keep actual Windows and prolonged outage acceptance separate.
 
