@@ -58,7 +58,7 @@ class SerializerDecompositionContracts(SimpleTestCase):
             "postgresql": "serializer_field_contracts.postgresql.json",
         }
         self.assertIn(connection.vendor, filenames)
-        expected = json.loads((ROOT / "core/contracts" / filenames[connection.vendor]).read_text())
+        expected = json.loads((ROOT / "core/contracts" / filenames[connection.vendor]).read_text(encoding="utf-8"))
         self.assertEqual(len(expected), 27)
         for qualified, contract in expected.items():
             with self.subTest(serializer=qualified):
@@ -180,7 +180,7 @@ class SerializerDecompositionContracts(SimpleTestCase):
                 self.assertEqual(digest, contract["sha256"], "Review any intentional field-contract change explicitly.")
 
     def test_public_exports_are_the_defining_classes_not_wrappers(self):
-        report = json.loads((ROOT.parent / "docs/architecture/SERIALIZER_SPLIT_REVIEW.json").read_text())
+        report = json.loads((ROOT.parent / "docs/architecture/SERIALIZER_SPLIT_REVIEW.json").read_text(encoding="utf-8"))
         for qualified, record in report["definitions"].items():
             with self.subTest(definition=qualified):
                 domain, name = qualified.split(".")
@@ -192,7 +192,7 @@ class SerializerDecompositionContracts(SimpleTestCase):
     def test_implementations_do_not_import_back_through_public_facades(self):
         for domain in ("shifts", "pharmacy_hub"):
             for path in (ROOT / domain / "serialization").glob("*.py"):
-                tree = ast.parse(path.read_text())
+                tree = ast.parse(path.read_text(encoding="utf-8"))
                 for node in ast.walk(tree):
                     if isinstance(node, ast.ImportFrom):
                         self.assertNotIn(node.module, ("shifts.serializers", "pharmacy_hub.serializers"), str(path))
