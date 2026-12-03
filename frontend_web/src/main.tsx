@@ -129,7 +129,10 @@ const OverviewPageStaff = React.lazy(() => import('./pages/dashboard/sidebar/Ove
 const ChainPage = React.lazy(() => import('./pages/dashboard/sidebar/ChainPage'));
 const PharmacyPage = React.lazy(() => import('./pages/dashboard/sidebar/PharmacyPage'));
 const PostShiftPage = React.lazy(() => import('./pages/dashboard/sidebar/PostShiftPage'));
-const PublicShiftsPage = React.lazy(() => import('./pages/dashboard/sidebar/PublicShiftsPage'));
+const importPublicShiftsPage = () => import('./pages/dashboard/sidebar/PublicShiftsPage');
+const PublicShiftsPage = React.lazy(importPublicShiftsPage);
+// Start fetching the board before the protected worker shell finishes mounting.
+const loadWorkerPublicShifts = async () => ({ Component: (await importPublicShiftsPage()).default });
 const CommunityShiftsPage = React.lazy(() => import('./pages/dashboard/sidebar/CommunityShiftsPage'));
 const SetAvailabilityPage = React.lazy(() => import('./pages/dashboard/sidebar/SetAvailabilityPage'));
 const TalentBoard = React.lazy(() => import('./pages/dashboard/sidebar/TalentBoard'));
@@ -558,7 +561,7 @@ const router = createBrowserRouter([
             path: 'shifts',
             children: [
               { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
-              { path: 'public', element: <PublicShiftsPage /> },
+              { path: 'public', lazy: loadWorkerPublicShifts },
               { path: 'community', element: <CommunityShiftsPage /> },
               { path: 'confirmed', element: <MyConfirmedShiftsPage /> },
               { path: 'history', element: <MyHistoryShiftsPage /> },
@@ -603,7 +606,7 @@ const router = createBrowserRouter([
             path: 'shifts',
             children: [
               { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
-              { path: 'public', element: <PublicShiftsPage /> },
+              { path: 'public', lazy: loadWorkerPublicShifts },
               { path: 'community', element: <CommunityShiftsPage /> },
               { path: 'confirmed', element: <MyConfirmedShiftsPage /> },
               { path: 'history', element: <MyHistoryShiftsPage /> },
@@ -649,7 +652,7 @@ const router = createBrowserRouter([
             path: 'shifts',
             children: [
               { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
-              { path: 'public', element: <PublicShiftsPage /> },
+              { path: 'public', lazy: loadWorkerPublicShifts },
               { path: 'community', element: <ExplorerShiftBoardRedirect /> },
               { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },
               { path: 'history', element: <ExplorerShiftBoardRedirect /> },
