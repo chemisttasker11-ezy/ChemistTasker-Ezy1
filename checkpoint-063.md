@@ -1,0 +1,3 @@
+Product 087e1ad381f109d059bab2997c800e6a0a5b1caa, tree b5f1731f6a8d4420976f04667a92f97c18771941. Replay patch 063 after 061 and 062.
+
+Adds current-layout Hub synthetic regression fixtures and Next Marketplace My Listings verified loading/unavailable/denied/empty/ready states, scoped read-only retry, and no duplicate Add promotions. Seller eligibility and business authority remain external to the presentation changes. Original production browser baseline showed failure as both false empty and actionable controls. Final matched browser evidence, independent review, exact source typechecks and combined acceptance are not asserted here.

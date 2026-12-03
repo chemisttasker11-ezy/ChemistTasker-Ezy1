@@ -1,0 +1,447 @@
+diff --git a/frontend_web/e2e/frontend-marketplace-listing-recovery.spec.mjs b/frontend_web/e2e/frontend-marketplace-listing-recovery.spec.mjs
+new file mode 100644
+index 00000000..c37cbf1a
+--- /dev/null
++++ b/frontend_web/e2e/frontend-marketplace-listing-recovery.spec.mjs
+@@ -0,0 +1,107 @@
++import { resolve } from 'node:path';
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.skip(process.env.CT_RUN_MARKETPLACE_RECOVERY !== '1', 'Run against an isolated local Next production build.');
++
++const path = '/marketplace/mine';
++const accessPath = '/marketplace/me/access/';
++const listingsPath = '/marketplace/me/listings/dashboard/';
++const verified = {
++  role_code: 'OWNER',
++  role_label: 'Pharmacy owner',
++  can_trade_personally: true,
++  can_trade_for_pharmacy: false,
++  blockers: [],
++  eligible_pharmacies: [],
++};
++const unauthorizedDetails = 'Internal recovery detail must not be shown.';
++
++async function installMarketplace(page, testInfo, responses) {
++  const origin = new URL(testInfo.project.use.baseURL).origin;
++  await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++  const calls = [];
++  let listingReads = 0;
++  await installApiFixture(page, roleUsers.owner, (route, { path: endpoint, method }) => {
++    if (!endpoint.includes('/marketplace/')) return undefined;
++    calls.push({ endpoint, method });
++    if (endpoint.endsWith(accessPath)) return json(route, responses.access ?? verified);
++    if (endpoint.endsWith(listingsPath)) {
++      const [body, status] = responses.listings[Math.min(listingReads++, responses.listings.length - 1)] ?? [[], 200];
++      return json(route, body, status);
++    }
++    return json(route, { detail: 'Unexpected marketplace request' }, 500);
++  });
++  return calls;
++}
++
++for (const [width, height] of [[390, 844], [1440, 960]]) {
++  test(`a failed listing read offers only recovery before confirmed empty at ${width}px`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height });
++    const calls = await installMarketplace(page, testInfo, { listings: [[{detail: unauthorizedDetails}, 503], [[], 200]] });
++    await page.goto(path);
++    const main = page.getByRole('main');
++    if (process.env.CT_MARKETPLACE_CAPTURE_SIDE === 'before') {
++      // This pair captures the old contradiction before checking the intended restorable state below.
++      await expect(main.getByText('Request failed with status 503')).toBeVisible();
++    } else {
++      await expect(main.getByRole('heading', { name: 'Couldn’t load your listings', exact: true })).toBeVisible();
++      await expect(main.getByRole('alert')).toHaveText('Try again to check your listings and marketplace access.');
++    }
++    const captureSide = process.env.CT_MARKETPLACE_CAPTURE_SIDE;
++    if (captureSide) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: resolve(process.env.CT_MARKETPLACE_CAPTURE_DIR, `${captureSide}-${width}.png`), animations: 'disabled' });
++    }
++    await expect(main.getByRole('heading', { name: 'No listings yet', exact: true })).toHaveCount(0);
++    await expect(main.getByRole('link', { name: /^Add/ })).toHaveCount(0);
++    await expect(page.getByRole('banner').getByRole('link', { name: '+ Add item', exact: true })).toHaveCount(0);
++    await expect(main.getByText(unauthorizedDetails)).toHaveCount(0);
++    const retry = main.getByRole('button', { name: 'Retry loading listings' });
++    await expect(retry).toBeVisible();
++    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
++    if (process.env.CT_MARKETPLACE_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_MARKETPLACE_AXE_JS });
++      const violations = await page.evaluate(async () => (await window.axe.run('main', {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa']}})).violations);
++      expect(violations.map(({ id, nodes }) => ({ id, elements: nodes.map(x => x.target) }))).toEqual([]);
++    }
++    await retry.focus();
++    await retry.press('Enter');
++    const emptyHeading = main.getByRole('heading', { name: 'No listings yet', exact: true });
++    await expect(emptyHeading).toBeFocused();
++    await expect(main.getByRole('link', { name: /^Add/ })).toHaveCount(1);
++    await expect(main.getByRole('link', { name: 'Add your first item' })).toHaveAttribute('href', '/marketplace/new');
++    if (captureSide === 'after') {
++      await page.screenshot({ path: resolve(process.env.CT_MARKETPLACE_CAPTURE_DIR, `ready-empty-${width}.png`), animations: 'disabled' });
++    }
++    expect(new URL(page.url()).pathname).toBe(path);
++    expect(calls.filter(call => call.endpoint.endsWith(listingsPath))).toHaveLength(2);
++    expect(calls.filter(call => call.endpoint.endsWith(accessPath))).toHaveLength(2);
++    expect(calls.every(({ method }) => method === 'GET')).toBe(true);
++  });
++}
++
++test('permission denial opens no listing action or repeat read', async ({ page }, testInfo) => {
++  const calls = await installMarketplace(page, testInfo, { listings: [[{detail: unauthorizedDetails}, 403]] });
++  await page.goto(path);
++  const main = page.getByRole('main');
++  await expect(main.getByRole('heading', { name: 'Listings aren’t available for this account' })).toBeVisible();
++  await expect(main.getByRole('link', { name: 'Back to marketplace' })).toHaveAttribute('href', '/marketplace');
++  await expect(main.getByText(unauthorizedDetails)).toHaveCount(0);
++  await expect(main.getByRole('button', { name: /retry/i })).toHaveCount(0);
++  await expect(main.getByRole('link', { name: /^Add/ })).toHaveCount(0);
++  expect(calls.filter(call => call.endpoint.endsWith(listingsPath))).toHaveLength(1);
++  expect(calls.every(({ method }) => method === 'GET')).toBe(true);
++});
++
++test('verified blocker keeps its authorized next step without looking like empty listings', async ({ page }, testInfo) => {
++  const calls = await installMarketplace(page, testInfo, { access: {...verified, can_trade_personally: false, blockers: [{code:'MOBILE_UNVERIFIED', message:'Verify your mobile number.'}]}, listings: [] });
++  await page.goto(path);
++  const main = page.getByRole('main');
++  await expect(main.getByRole('heading', { name: 'Trading is currently blocked' })).toBeVisible();
++  await expect(main.getByRole('link', { name: 'Verify your mobile number' })).toHaveAttribute('href', '/mobile-verify');
++  await expect(main.getByRole('heading', { name: 'No listings yet' })).toHaveCount(0);
++  expect(calls.filter(call => call.endpoint.endsWith(listingsPath))).toHaveLength(0);
++  expect(calls.every(({ method }) => method === 'GET')).toBe(true);
++});
+diff --git a/frontend_web/e2e/phase4-hub-navigation.spec.mjs b/frontend_web/e2e/phase4-hub-navigation.spec.mjs
+new file mode 100644
+index 00000000..3646d342
+--- /dev/null
++++ b/frontend_web/e2e/phase4-hub-navigation.spec.mjs
+@@ -0,0 +1,163 @@
++import { resolve } from 'node:path';
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const hubPath = '/dashboard/pharmacy-hub';
++const openNav = /^Hubs and groups\. Showing/;
++const currentNav = 'nav[aria-label="Hubs and groups"]';
++const pharmacist = 'Pharmacist Hub';
++const publicHub = 'Everyone Hub';
++const members = 'Labelled with the role, not a guessed workspace';
++const context = {
++  pharmacies: [],
++  organizations: [],
++  community_groups: [],
++  organization_groups: [],
++  chemisttasker_hubs: [
++    { key: 'public', label: publicHub, audience_type: 'PUBLIC' },
++    { key: 'pharmacist', label: pharmacist, audience_type: 'PHARMACIST' },
++  ],
++};
++const group = {
++  id: 47, pharmacy: 44, name: 'Fixture dispensary group', member_count: 5, is_member: true,
++};
++const pharmacy = {
++  id: 44, name: 'Fixture Harbour Pharmacy', organization_id: 88, can_create_group: true,
++};
++const org = {
++  id: 88, name: 'Fixture Harbour Group', can_manage_profile: false, is_org_admin: false,
++};
++const post = {
++  id: 184, scope_type: 'platform', scope_target_id: 1, body: members, visibility: 'PLATFORM',
++  allow_comments: true, comment_count: 0, reaction_summary: {}, created_at: '2026-12-03T10:00:00+10:00',
++  author: {
++    id: 9100, role: 'PHARMACIST',
++    user_details: { id: 9101, first_name: 'Casey', last_name: 'Example', username: 'fixture-casey' },
++  },
++};
++
++async function installHub(page, hubContext, user, theme) {
++  const calls = [];
++  await page.addInitScript(value => localStorage.setItem('ct-theme-mode', value), theme);
++  await page.route('**/*', (route) => {
++    const { hostname } = new URL(route.request().url());
++    return ['localhost', '127.0.0.1', '[::1]'].includes(hostname) ? route.continue() : route.abort();
++  });
++  await installApiFixture(page, { ...user, public_community_enabled: true }, (route, { path, method, url }) => {
++    if (!path.startsWith('/api/v1/hub/')) return;
++    calls.push({ path, method, params: Object.fromEntries(url.searchParams) });
++    if (path === '/api/v1/hub/context/') return json(route, hubContext);
++    if (path === '/api/v1/hub/posts/') {
++      const results = url.searchParams.get('platform_hub') === 'pharmacist' ? [post] : [];
++      return json(route, { results, count: results.length, next: null, previous: null });
++    }
++    if (path === '/api/v1/hub/polls/') return json(route, { results: [], count: 0, next: null, previous: null });
++  });
++  return calls;
++}
++
++for (const [width, theme] of [[1440, 'light'], [390, 'light'], [320, 'dark']]) {
++  test(`scoped public navigation at ${width}px`, async ({ page }) => {
++    await page.setViewportSize({ width, height: 900 });
++    const calls = await installHub(page, context, roleUsers.pharmacist, theme);
++    await page.goto(hubPath + '?scope=platform&platform_hub=pharmacist');
++    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', theme);
++    await expect(page.getByRole('heading', { name: pharmacist, exact: true })).toBeVisible();
++    await expect(page.getByText(members, { exact: true })).toBeVisible();
++
++    const drawerButton = page.getByRole('button', { name: openNav });
++    const mobile = width < 900;
++    if (mobile) await drawerButton.click();
++    await expect(page.getByText('ChemistTasker hubs', { exact: true })).toBeVisible();
++
++    if (process.env.CT_HUB_NAV_CAPTURE) {
++      const phase = process.env.CT_HUB_NAV_BEFORE ? 'before' : 'after';
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: resolve(process.env.CT_HUB_NAV_CAPTURE, `${phase}-public-${width}-${theme}.png`), animations: 'disabled' });
++    }
++    if (process.env.CT_HUB_NAV_BEFORE) {
++      // Prove the fully loaded baseline offers an inert Pharmacy home without a pharmacy.
++      await expect(page.getByText('Pharmacy home', { exact: true })).toBeVisible();
++      return;
++    }
++
++    const nav = page.getByRole('navigation', { name: 'Hubs and groups', exact: true });
++    await expect(nav).toBeVisible();
++    await expect(nav.getByText(/Pharmacy home|Community groups|Organisation groups|Organisation home/)).toHaveCount(0);
++    await expect(nav.getByRole('combobox')).toHaveCount(0);
++    await expect(nav.getByRole('button', { name: /Create.*group/i })).toHaveCount(0);
++    const current = nav.getByRole('button', { name: new RegExp(pharmacist) });
++    const next = nav.getByRole('button', { name: new RegExp(publicHub) });
++    await expect(current).toHaveAttribute('aria-current', 'location');
++    await expect(next).not.toHaveAttribute('aria-current', 'location');
++    await expect(current).toBeInViewport();
++    const currentBounds = await current.boundingBox();
++    expect(currentBounds.height).toBeGreaterThanOrEqual(44);
++    const navBounds = await nav.boundingBox();
++    expect(navBounds.x + navBounds.width).toBeLessThanOrEqual(width + 1);
++    if (!mobile) {
++      expect(navBounds.width).toBeLessThanOrEqual(220);
++      expect(navBounds.height).toBeLessThan(260);
++    }
++    if (mobile) {
++      const close = nav.getByRole('button', { name: 'Close hub navigation' });
++      await expect(close).toBeInViewport();
++      expect((await close.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    }
++    if (process.env.CT_HUB_NAV_AXE) {
++      await page.addScriptTag({ path: process.env.CT_HUB_NAV_AXE });
++      const violations = await page.evaluate(selector =>
++        window.axe.run(selector, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })
++          .then(result => result.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))), currentNav);
++      expect(violations).toEqual([]);
++    }
++    if (!mobile) {
++      const collapse = nav.getByRole('button', { name: 'Collapse hub navigation' });
++      await collapse.focus();
++      await page.keyboard.press('Enter');
++      const expand = nav.getByRole('button', { name: 'Expand hub navigation' });
++      await expect(expand).toBeFocused();
++      await expect(expand).toHaveAttribute('aria-expanded', 'false');
++      await expect(nav.getByRole('button', { name: pharmacist, exact: true })).toHaveAttribute('aria-current', 'location');
++      await expect(nav.getByRole('button', { name: publicHub, exact: true })).toBeVisible();
++    } else {
++      await page.keyboard.press('Escape');
++      await expect(drawerButton).toBeFocused();
++      await expect(drawerButton).toHaveAttribute('aria-expanded', 'false');
++      await page.keyboard.press('Enter');
++    }
++    await next.focus();
++    await page.keyboard.press('Enter');
++    await expect(page.getByRole('heading', { name: publicHub, exact: true })).toBeVisible();
++    await expect.poll(() => calls.some(call => call.path === '/api/v1/hub/posts/' && call.params.platform_hub === 'public')).toBeTruthy();
++    expect(calls.every(call => call.method === 'GET' && !call.params.pharmacy_id)).toBe(true);
++  });
++}
++
++test('mixed navigation retains authorised pharmacy and organisation destinations without offering unavailable creation', async ({ page }) => {
++  await page.setViewportSize({ width: 1440, height: 900 });
++  const calls = await installHub(page, {
++    ...context,
++    pharmacies: [pharmacy], organizations: [org], community_groups: [group],
++    default_pharmacy_id: pharmacy.id, default_organization_id: org.id,
++  }, roleUsers.organization, 'light');
++  await page.goto(hubPath);
++
++  const nav = page.getByRole('navigation', { name: 'Hubs and groups', exact: true });
++  const pharmacyHome = nav.getByRole('button', { name: 'Pharmacy home' });
++  await expect(page.getByRole('heading', { name: pharmacy.name, exact: true })).toBeVisible();
++  await expect(pharmacyHome).toHaveAttribute('aria-current', 'location');
++  await expect(nav.getByRole('combobox', { name: 'Pharmacy' })).toBeVisible();
++  await expect(nav.getByRole('button', { name: 'Create community group', exact: true })).toBeEnabled();
++  await expect(nav.getByRole('button', { name: 'Create organisation group', exact: true })).toHaveCount(0);
++  const groupButton = nav.getByRole('button', { name: new RegExp(group.name) });
++  await groupButton.click();
++  await expect(page.getByRole('heading', { name: group.name, exact: true })).toBeVisible();
++  await expect(groupButton).toHaveAttribute('aria-current', 'location');
++  const organisation = nav.getByRole('button', { name: new RegExp('Organisation home.*' + org.name) });
++  await organisation.click();
++  await expect(page.getByRole('heading', { name: org.name, exact: true })).toBeVisible();
++  await expect(organisation).toHaveAttribute('aria-current', 'location');
++  await expect(pharmacyHome).not.toHaveAttribute('aria-current', 'location');
++  expect(calls.every(call => call.method === 'GET')).toBe(true);
++});
+diff --git a/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx b/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
+index 3ffdae82..dbf5d56e 100644
+--- a/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
++++ b/frontend_web/landing_next/features/marketplace/goods-listings-v2.tsx
+@@ -1,9 +1,10 @@
+ 'use client';
+ import Link from 'next/link';
+-import {FormEvent,useCallback,useEffect,useState} from 'react';
++import {FormEvent,useCallback,useEffect,useRef,useState} from 'react';
+ import {ArrowRight,Clock3,ImagePlus,PackagePlus,RefreshCw,ShieldCheck} from 'lucide-react';
+ import {getSessionGeneration,loginHref} from '@/shared/browser-session';
+ import {useSession} from '@/shared/session-provider';
++import {ApiError} from '@chemisttasker/shared-core';
+ import {marketplaceApi,type GoodsAccess} from './api';
+ import MarketplaceAccessSteps from './access-steps';
+ import ListingPriceEditor from './listing-price-editor';
+@@ -12,18 +13,51 @@ import ListingLifecycleActions from './listing-lifecycle-actions';
+ 
+ type Row={id:string;slug:string;title:string;mode:'SELL'|'FREE'|'SWAP';amount:string;seller_context:'PERSONAL'|'PHARMACY';category:{slug:string;name:string};pharmacy?:{id:number;label:string}|null;publication_status:string;availability_status:string;version:number;allowed_actions?:Array<'submit'|'withdraw'|'relist'>;current_circle?:'OWNED_CHAIN'|'ORGANISATION'|'PLATFORM'|null;maximum_circle?:'OWNED_CHAIN'|'ORGANISATION'|'PLATFORM'|null;allowed_buyer_roles:string[];images:{id:number;status:string;position:number}[];escalation_steps:{id:number;target_circle:string;due_at:string;status:string}[]};
+ const ORDER=['OWNED_CHAIN','ORGANISATION','PLATFORM'] as const;const LABELS:Record<string,string>={OWNED_CHAIN:'Owned chain',ORGANISATION:'Organisation owners',PLATFORM:'All eligible platform owners'};
++type ListingsRead =
++ | { status: 'loading' | 'unavailable' | 'denied' | 'signed-out' }
++ | { status: 'blocked'; access: GoodsAccess }
++ | { status: 'ready'; access: GoodsAccess; rows: Row[] };
++
+ export default function GoodsListingsV2(){
+- const {user}=useSession();
+- return <GoodsListingsForAccount key={`${user?.id??'anonymous'}:${getSessionGeneration()}`}/>;
++ const {user,status,reload}=useSession();
++ if(status==='anonymous')return <div className="market-workspace listings-workspace"><div className="container"><section className="workspace-panel"><h1>Sign in to manage your listings</h1><Link className="button primary" href={loginHref('/marketplace/mine')}>Sign in</Link></section></div></div>;
++ if(status==='unavailable')return <div className="market-workspace listings-workspace"><div className="container"><section className="workspace-panel"><h1>Your listings</h1><p role="alert">Couldn’t check your account. Reconnect to view your listings.</p><button className="button primary" onClick={()=>void reload()}>Reconnect</button></section></div></div>;
++ if(status!=='authenticated'||!user)return <div className="market-workspace listings-workspace"><div className="container workspace-loading"><p role="status">Checking your account…</p></div></div>;
++ return <GoodsListingsForAccount key={`${user.id}:${getSessionGeneration()}`}/>;
+ }
+ function GoodsListingsForAccount(){
+- const session=useSession();const [access,setAccess]=useState<GoodsAccess>();const [rows,setRows]=useState<Row[]>([]);const [error,setError]=useState('');const [loading,setLoading]=useState(true);
+- const load=useCallback(async()=>{setLoading(true);setError('');try{const [a,r]=await Promise.all([marketplaceApi.getAccess(),marketplaceApi.getDashboard()]);setAccess(a);setRows(r as Row[]);}catch(reason){setError((reason as Error).message)}finally{setLoading(false)}},[]);
+- useEffect(()=>{if(session.status==='authenticated')void load()},[session.status,load]);
+- if(session.status==='loading'||(loading&&session.status==='authenticated'))return <main className="market-workspace"><div className="container workspace-loading">Loading your marketplace listings…</div></main>;
+- if(session.status==='anonymous')return <main className="market-workspace"><div className="container"><section className="workspace-panel"><h1>Sign in to manage your listings</h1><a className="button primary" href={loginHref('/marketplace/mine')}>Sign in</a></section></div></main>;
+- if(session.status==='unavailable')return <main className="market-workspace"><div className="container"><section className="workspace-panel"><button onClick={()=>void session.reload()}>Reconnect</button></section></div></main>;
+- if(access?.blockers.length)return <main className="market-workspace"><div className="container"><section className="workspace-panel"><h2>Trading is currently blocked</h2><MarketplaceAccessSteps blockers={access.blockers} role={access.role_code} onAccepted={load}/>{error&&<p className="workspace-alert" role="alert">{error}</p>}</section></div></main>;
++ const [read,setRead]=useState<ListingsRead>({status:'loading'});
++ const [error,setError]=useState('');
++ const [retryFocused,setRetryFocused]=useState(false);
++ const outcomeHeading=useRef<HTMLHeadingElement>(null);
++ const pageHeading=useRef<HTMLHeadingElement>(null);
++ const currentRead=useRef(0);
++ const session=useRef(getSessionGeneration()).current;
++ const load=useCallback(async()=>{
++  if(session!==getSessionGeneration())return;
++  const request=++currentRead.current;
++  const isCurrent=()=>request===currentRead.current&&session===getSessionGeneration();
++  setRead({status:'loading'});
++  setError('');
++  try{
++   const access=await marketplaceApi.getAccess();
++   if(!isCurrent())return;
++   if(access.blockers.length){setRead({status:'blocked',access});return;}
++   const rows=await marketplaceApi.getDashboard();
++   if(!Array.isArray(rows))throw new Error('Unexpected listings response');
++   if(isCurrent())setRead({status:'ready',access,rows:rows as Row[]});
++  }catch(reason){
++   if(!isCurrent())return;
++   const status=reason instanceof ApiError ? reason.status : undefined;
++   setRead({status:status===403?'denied':status===401?'signed-out':'unavailable'});
++  }
++ },[session]);
++ useEffect(()=>{void load();return()=>{currentRead.current++};},[load]);
++ useEffect(()=>{
++  if(!retryFocused||read.status==='loading')return;
++  if(document.activeElement===document.body)(outcomeHeading.current??pageHeading.current)?.focus();
++  setRetryFocused(false);
++ },[read.status,retryFocused]);
+  async function audience(row:Row,current:string,schedule:unknown[]=[]){try{await marketplaceApi.updateAudience(row.id,{expected_version:row.version,current_circle:current,maximum_circle:row.maximum_circle||'PLATFORM',schedule: schedule as Array<{target_circle:string;due_at:string}>});await load()}catch(reason){setError((reason as Error).message)}}
+  async function upload(row:Row,event:FormEvent<HTMLFormElement>){event.preventDefault();try{await marketplaceApi.uploadImage(row.id,new FormData(event.currentTarget));event.currentTarget.reset();await load()}catch(reason){setError((reason as Error).message)}}
+  function schedule(row: Row, next: string, event: FormEvent<HTMLFormElement>) {
+@@ -33,5 +67,41 @@ function GoodsListingsForAccount(){
+    { target_circle: next, due_at: new Date(due).toISOString() },
+   ]);
+  }
+- return <main className="market-workspace"><div className="container"><header className="workspace-header"><p>MY MARKETPLACE</p><h1>Your listings</h1><p>Create, submit and control owner-network widening from one place.</p></header><div className="workspace-title-row"><Link href="/marketplace/transfers">Internal transfers</Link><Link href="/marketplace/catalogue">Catalogue suggestions</Link><Link className="button primary" href="/marketplace/new"><PackagePlus size={17}/> Add item</Link></div>{error&&<p className="workspace-alert">{error} <button onClick={()=>void load()}><RefreshCw size={14}/> Refresh</button></p>}{rows.length===0?<section className="workspace-panel workspace-empty"><PackagePlus/><h2>No listings yet</h2><Link className="button primary" href="/marketplace/new">Add your first item</Link></section>:<div className="transfer-list">{rows.map(row=>{const idx=row.current_circle?ORDER.indexOf(row.current_circle):-1;const maxIdx=row.maximum_circle?ORDER.indexOf(row.maximum_circle):2;const next=idx>=0&&idx<maxIdx?ORDER[idx+1]:null;return <article key={row.id}><div style={{flex:1}}><span>{row.seller_context==='PHARMACY'?'pharmacy-owned':'personal'} · {row.publication_status.replaceAll('_',' ').toLowerCase()}</span><h3>{row.title}</h3>{row.mode==='SELL'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'&&<ListingPriceEditor key={row.id} listing={row} onSaved={load}/>}{row.seller_context==='PHARMACY'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'&&<InternalTransferProposal key={'transfer-'+row.id} listing={row} pharmacies={access?.eligible_pharmacies??[]}/>}<p>{row.category.name} · {row.availability_status.toLowerCase()} · version {row.version}</p>{row.seller_context==='PHARMACY'&&<p><ShieldCheck size={15}/> Current circle: <strong>{LABELS[row.current_circle||'']||'Needs configuration'}</strong>. Maximum: <strong>{LABELS[row.maximum_circle||'PLATFORM']}</strong>.</p>}{row.escalation_steps.filter(step=>step.status==='PENDING').map(step=><small key={step.id}><Clock3 size={13}/> Scheduled: {LABELS[step.target_circle]||step.target_circle} at {new Date(step.due_at).toLocaleString()}</small>)}{['DRAFT','REJECTED','PUBLISHED'].includes(row.publication_status)&&<form className="inline-upload" onSubmit={event=>void upload(row,event)}><input name="image" type="file" accept="image/jpeg,image/png,image/webp" required/><button type="submit"><ImagePlus size={14}/> Add photo</button></form>}</div><div><ListingLifecycleActions row={row} onSaved={load}/>{row.publication_status==='PUBLISHED'&&<Link className="workspace-inline-link" href={`/marketplace/items/${row.id}/${row.slug}`}>Public view <ArrowRight size={14}/></Link>}{row.publication_status==='PUBLISHED'&&row.seller_context==='PHARMACY'&&next&&<><button onClick={()=>void audience(row,next)}>Escalate to {LABELS[next]}</button><form onSubmit={event=>schedule(row,next,event)}><input name="due_at" type="datetime-local" required/><button className="quiet">Schedule</button></form></>}</div></article>})}</div>}</div></main>;
++ return <div className="market-workspace listings-workspace"><div className="container">
++  <header className="workspace-header">
++   <h1 ref={pageHeading} tabIndex={-1}>Your listings</h1>
++   <p>Manage the items you sell, give away or swap.</p>
++  </header>
++  {read.status==='loading'&&<section className="workspace-panel listings-state"><p role="status">Checking your listings…</p></section>}
++  {read.status==='unavailable'&&<section className="workspace-panel listings-state">
++   <h2 ref={outcomeHeading} tabIndex={-1}>Couldn’t load your listings</h2>
++   <p role="alert">Try again to check your listings and marketplace access.</p>
++   <button className="button primary" type="button" onClick={event=>{setRetryFocused(document.activeElement===event.currentTarget);void load()}}><RefreshCw size={17} aria-hidden="true"/> Retry loading listings</button>
++  </section>}
++  {read.status==='denied'&&<section className="workspace-panel listings-state">
++   <h2 ref={outcomeHeading} tabIndex={-1}>Listings aren’t available for this account</h2>
++   <Link className="button secondary" href="/marketplace">Back to marketplace</Link>
++  </section>}
++  {read.status==='signed-out'&&<section className="workspace-panel listings-state">
++   <h2 ref={outcomeHeading} tabIndex={-1}>Sign in again to view your listings</h2>
++   <Link className="button primary" href={loginHref('/marketplace/mine')}>Sign in</Link>
++  </section>}
++  {read.status==='blocked'&&<section className="workspace-panel listings-state">
++   <h2 ref={outcomeHeading} tabIndex={-1}>Trading is currently blocked</h2>
++   <MarketplaceAccessSteps blockers={read.access.blockers} role={read.access.role_code} onAccepted={load}/>
++  </section>}
++  {read.status==='ready'&&<>
++   <nav className="listings-links" aria-label="Manage marketplace">
++    <Link href="/marketplace/transfers">Internal transfers</Link>
++    <Link href="/marketplace/catalogue">Catalogue suggestions</Link>
++    {read.rows.length>0&&<Link className="button primary" href="/marketplace/new"><PackagePlus size={17} aria-hidden="true"/> Add item</Link>}
++   </nav>
++   {error&&<p className="workspace-alert" role="alert">{error} <button type="button" onClick={()=>void load()}><RefreshCw size={14} aria-hidden="true"/> Refresh</button></p>}
++   {read.rows.length===0?<section className="workspace-panel listings-state">
++    <h2 ref={outcomeHeading} tabIndex={-1}>No listings yet</h2>
++    <p>Add an item when you’re ready to sell, give it away or swap it.</p>
++    <Link className="button primary" href="/marketplace/new">Add your first item</Link>
++   </section>:<div className="transfer-list">{read.rows.map(row=>{const idx=row.current_circle?ORDER.indexOf(row.current_circle):-1;const maxIdx=row.maximum_circle?ORDER.indexOf(row.maximum_circle):2;const next=idx>=0&&idx<maxIdx?ORDER[idx+1]:null;return <article key={row.id}><div style={{flex:1}}><span>{row.seller_context==='PHARMACY'?'pharmacy-owned':'personal'} · {row.publication_status.replaceAll('_',' ').toLowerCase()}</span><h3>{row.title}</h3>{row.mode==='SELL'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'&&<ListingPriceEditor key={row.id} listing={row} onSaved={load}/>}{row.seller_context==='PHARMACY'&&row.publication_status==='PUBLISHED'&&row.availability_status==='AVAILABLE'&&<InternalTransferProposal key={'transfer-'+row.id} listing={row} pharmacies={read.access.eligible_pharmacies}/>}<p>{row.category.name} · {row.availability_status.toLowerCase()}</p>{row.seller_context==='PHARMACY'&&<p><ShieldCheck size={15}/> Current circle: <strong>{LABELS[row.current_circle||'']||'Needs configuration'}</strong>. Maximum: <strong>{LABELS[row.maximum_circle||'PLATFORM']}</strong>.</p>}{row.escalation_steps.filter(step=>step.status==='PENDING').map(step=><small key={step.id}><Clock3 size={13}/> Scheduled: {LABELS[step.target_circle]||step.target_circle} at {new Date(step.due_at).toLocaleString()}</small>)}{['DRAFT','REJECTED','PUBLISHED'].includes(row.publication_status)&&<form className="inline-upload" onSubmit={event=>void upload(row,event)}><input name="image" type="file" accept="image/jpeg,image/png,image/webp" required/><button type="submit"><ImagePlus size={14}/> Add photo</button></form>}</div><div><ListingLifecycleActions row={row} onSaved={load}/>{row.publication_status==='PUBLISHED'&&<Link className="workspace-inline-link" href={`/marketplace/items/${row.id}/${row.slug}`}>Public view <ArrowRight size={14}/></Link>}{row.publication_status==='PUBLISHED'&&row.seller_context==='PHARMACY'&&next&&<><button onClick={()=>void audience(row,next)}>Escalate to {LABELS[next]}</button><form onSubmit={event=>schedule(row,next,event)}><input name="due_at" type="datetime-local" required/><button className="quiet">Schedule</button></form></>}</div></article>})}</div>}
++  </>}
++ </div></div>;
+ }
+diff --git a/frontend_web/landing_next/features/marketplace/workspace.css b/frontend_web/landing_next/features/marketplace/workspace.css
+index 76b0ffb7..e6342225 100644
+--- a/frontend_web/landing_next/features/marketplace/workspace.css
++++ b/frontend_web/landing_next/features/marketplace/workspace.css
+@@ -29,3 +29,21 @@
+ .agreement-form .agreement-full{grid-column:1/-1;font-size:12px}
+ .agreement-form button{justify-self:start}
+ @media(max-width:640px){.agreement-form fieldset,.agreement-snapshot dl{grid-template-columns:minmax(0,1fr)}}
++
++/* My listings: a read failure is neither an empty collection nor permission to act. */
++.listings-workspace{background:var(--ct-surface);padding-top:clamp(32px,5vw,64px)}
++.listings-workspace .workspace-header{margin-bottom:24px}
++.listings-workspace .workspace-header h1{font-size:2.25rem;margin:0;letter-spacing:-.03em}
++.listings-workspace .workspace-header>p:last-child{margin-top:8px;color:var(--body);font-size:.938rem;line-height:1.55}
++.listings-workspace .listings-state{width:100%;max-width:560px;border-radius:var(--ct-radius-sm);box-shadow:none}
++.listings-workspace .listings-state h2{font-size:1.5rem;margin:0;line-height:1.2;letter-spacing:-.03em}
++.listings-workspace .listings-state>p{font-size:.938rem;line-height:1.55}
++.listings-workspace .listings-state>p[role=status]{margin:0}
++.listings-workspace button.primary{border:0}
++.listings-workspace .button{min-height:44px;gap:8px;white-space:normal}
++.listings-workspace :is(h1,h2)[tabindex="-1"]:focus-visible{outline:3px solid var(--ct-focus);outline-offset:4px}
++.listings-links{display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap;margin-bottom:18px}
++.listings-links a:not(.button){display:inline-flex;align-items:center;min-height:44px;font-size:.875rem;font-weight:600;color:var(--purple)}
++.listings-links a:not(.button):hover{text-decoration:underline;text-underline-offset:4px}
++.listings-links .button{margin-left:auto}
++@media(max-width:700px){.listings-workspace .workspace-header h1{font-size:1.875rem}.listings-workspace .workspace-panel.listings-state{padding:22px}.listings-links .button{margin-left:0}}
+diff --git a/frontend_web/landing_next/shared/account-controls.tsx b/frontend_web/landing_next/shared/account-controls.tsx
+index 8db6aabf..88c6184c 100644
+--- a/frontend_web/landing_next/shared/account-controls.tsx
++++ b/frontend_web/landing_next/shared/account-controls.tsx
+@@ -4,9 +4,12 @@ import {useState} from 'react';
+ import {useSession} from './session-provider';
+ import {loginHref,logoutSession,returnDestination} from './browser-session';
+ export default function AccountControls(){
+- const pathname=usePathname();const {user,status,reload}=useSession();const [busy,setBusy]=useState(false),[error,setError]=useState('');
++ const pathname=usePathname();
++ // This workspace presents its own Add item action only after the listing/access read.
++ const manageListings=pathname.replace(/\/$/,'')==='/marketplace/mine';
++ const {user,status,reload}=useSession();const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  if(status==='loading')return <span role="status" className="ct-account-status">Checking your session…</span>;
+  if(status==='unavailable')return <button className="hub-text-button" onClick={()=>void reload()}>Reconnect account</button>;
+  if(!user)return <>{pathname!=='/login'&&<a className="login" href={loginHref(returnDestination()||window.location.pathname+window.location.search)}>Log in</a>}<a className="button primary small" href="/register">Create account</a></>;
+- return <div className="ct-account-controls"><a className="button primary small" href="/marketplace/new">+ Add item</a><details className="ct-account-menu"><summary>{user.first_name||'My account'}</summary><nav aria-label="Account"><span>{user.email}</span><a href="/">ChemistTasker home</a><a href="/dashboard">My dashboard</a><a href="/marketplace/new">+ Add marketplace item</a><a href="/marketplace/mine">My listings</a><a href="/marketplace/exchanges">My exchanges</a><a href="/marketplace/ethical/access">Private ethical marketplace</a><a href="/hubs">Community</a>{!!Object.keys(user.content_capabilities?.areas||{}).length&&<a href="/content">Publishing</a>}<button disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await logoutSession();}catch{setError('Unable to log out. Check your connection and retry.');}finally{setBusy(false);}}}>{busy?'Logging out…':'Log out'}</button>{error&&<p role="alert">{error}</p>}</nav></details></div>;
++ return <div className="ct-account-controls">{!manageListings&&<a className="button primary small" href="/marketplace/new">+ Add item</a>}<details className="ct-account-menu"><summary>{user.first_name||'My account'}</summary><nav aria-label="Account"><span>{user.email}</span><a href="/">ChemistTasker home</a><a href="/dashboard">My dashboard</a>{!manageListings&&<a href="/marketplace/new">+ Add marketplace item</a>}<a href="/marketplace/mine">My listings</a><a href="/marketplace/exchanges">My exchanges</a><a href="/marketplace/ethical/access">Private ethical marketplace</a><a href="/hubs">Community</a>{!!Object.keys(user.content_capabilities?.areas||{}).length&&<a href="/content">Publishing</a>}<button disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await logoutSession();}catch{setError('Unable to log out. Check your connection and retry.');}finally{setBusy(false);}}}>{busy?'Logging out…':'Log out'}</button>{error&&<p role="alert">{error}</p>}</nav></details></div>;
+ }
