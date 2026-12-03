@@ -14,10 +14,11 @@ import { durations } from '../constants/motion';
 export default function HomeScreen() {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, expiredSession } = useAuth();
 
   useEffect(() => {
-    if (isLoading || !user) return;
+    // AuthGate owns the return after the authenticated navigation tree remounts.
+    if (isLoading || !user || expiredSession?.returnTo) return;
     let active = true;
     const routeUser = async () => {
       if (!user.is_mobile_verified && !user.mobile_check_skipped) {
@@ -36,7 +37,7 @@ export default function HomeScreen() {
     return () => {
       active = false;
     };
-  }, [isLoading, user, router]);
+  }, [isLoading, user, router, expiredSession]);
 
   // Signed out: the one landing (same screen as /welcome).
   if (!isLoading && !user) return <WelcomeScreen />;

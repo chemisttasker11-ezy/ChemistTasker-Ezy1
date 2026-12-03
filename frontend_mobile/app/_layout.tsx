@@ -296,7 +296,7 @@ function AuthGate() {
   // Typed Expo routes can infer a narrow tuple; deep-link matching needs a read-only path array.
   const routeSegments: readonly string[] = segments;
   const onUnmatchedRoute = routeSegments[0] === '+not-found';
-  const { user, isLoading, hasCapability, expiredSession } = useAuth();
+  const { user, isLoading, hasCapability, expiredSession, clearExpiredSession } = useAuth();
   const routedExpiry = useRef<typeof expiredSession>(null);
   useLayoutEffect(() => {
     updateSessionReturnRoute(pathname, globalParams, routeSegments);
@@ -309,6 +309,11 @@ function AuthGate() {
     || (user?.role === 'PHARMACIST' && pathname === '/pharmacist/notifications')
     || (user?.role === 'OTHER_STAFF' && pathname === '/otherstaff/notifications');
   const onExistingWorkTools = routeSegments[0] === 'personal-calendar' || (routeSegments[0] === 'booking-cancellations' && routeSegments[1] !== 'referral');
+  useEffect(() => {
+    if (user && expiredSession && !['/', '/welcome', '/login', '/mobile-verify'].includes(pathname)) {
+      clearExpiredSession();
+    }
+  }, [user, expiredSession, pathname, clearExpiredSession]);
   const reference = onUnmatchedRoute ? null : refereeEntry(pathname);
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
@@ -391,7 +396,8 @@ function AuthGate() {
         }
       }
       const loginReturn = top === 'login' ? sanitizeReturnTo(localParams.returnTo,
-        localParams.sessionEnded === '1' || expiredSession ? 'session' : undefined) ?? expiredSession?.returnTo : null;
+        localParams.sessionEnded === '1' || expiredSession ? 'session' : undefined) ?? expiredSession?.returnTo
+        : pathname === '/' || top === 'welcome' ? expiredSession?.returnTo : null;
       if (user && !user.is_mobile_verified && !user.mobile_check_skipped) {
         if (top !== 'mobile-verify') {
           router.replace((loginReturn ? { pathname: '/mobile-verify', params: { returnTo: loginReturn } } : '/mobile-verify') as any);
@@ -414,7 +420,7 @@ function AuthGate() {
         return;
       }
 
-      if (user && isPublic && !isSharedAuthenticatedRoute && !isExploreRoute) {
+      if (user && (isPublic || (pathname === '/' && loginReturn)) && !isSharedAuthenticatedRoute && !isExploreRoute) {
         if (top === 'mobile-verify' && (localParams.source === 'profile' ||
           (normalizedRole === 'EXPLORER' && !user.is_mobile_verified && user.mobile_check_skipped))) return;
         if (normalizedRole === 'OWNER') {

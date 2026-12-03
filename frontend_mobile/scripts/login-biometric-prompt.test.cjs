@@ -260,8 +260,9 @@ test('GM27-Q04 verification, required setup and an approved return link keep pre
 });
 
 test('GM27-Q04 cold app reopens an eligible account-only workspace, then falls back on revocation', async () => {
-  for (const [user, stored, setup, expected] of [
+  for (const [user, stored, setup, expected, expiredSession] of [
     [owner, 'ADMIN:22', null, '/admin'],
+    [owner, 'ADMIN:22', null, null, { returnTo: '/owner/post-shift?edit=51' }],
     [owner, 'ADMIN:22', '/setup/owner/pharmacies', '/setup/owner/pharmacies'],
     [dual, 'ORGANIZATION', null, '/organization/dashboard'],
     [{ ...dual, memberships: [{ ...organization, is_active: false }] }, 'ORGANIZATION', null, '/pharmacist/dashboard'],
@@ -277,14 +278,13 @@ test('GM27-Q04 cold app reopens an eligible account-only workspace, then falls b
       'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
       'react-native-reanimated': { default: { View: 'View' }, __esModule: true, useReducedMotion: () => true },
       './welcome': 'Welcome', '../components/ui': { BrandLoader: 'BrandLoader' },
-      '../context/AuthContext': { useAuth: () => ({
-user, isLoading: false }) },
+      '../context/AuthContext': { useAuth: () => ({ user, isLoading: false, expiredSession }) },
       '../utils/ownerSetup': { getOwnerSetupStatus: async () => ({ nextPath: setup }) },
       '../utils/mobilePersona': store.persona,
       '../constants/tokens': { colors: {}, space: {} }, '../constants/motion': { durations: {} },
     }).default;
     await engine.settle(Screen);
-    assert.deepEqual(calls, [expected]);
+    assert.deepEqual(calls, expected ? [expected] : []);
     assert.deepEqual(store.writes, []);
     engine.unmount();
   }

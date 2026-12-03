@@ -87,6 +87,7 @@ type AuthContextType = {
   refreshUser: () => Promise<void>;
   isLoading: boolean;
   expiredSession: { returnTo: string | null } | null;
+  clearExpiredSession: () => void;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -109,6 +110,7 @@ const AuthContext = createContext<AuthContextType>({
   refreshUser: async () => { },
   isLoading: true,
   expiredSession: null,
+  clearExpiredSession: () => {},
 });
 
 type AuthProviderProps = {
@@ -124,6 +126,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [triedPhotoRefresh, setTriedPhotoRefresh] = useState(false);
   const [registeredPush, setRegisteredPush] = useState(false);
   const [expiredSession, setExpiredSession] = useState<AuthContextType['expiredSession']>(null);
+  const clearExpiredSession = useCallback(() => setExpiredSession(null), []);
   const pushTokenRef = useRef<string | null>(null);
   const pushRegistrationRef = useRef<Promise<void> | null>(null);
   // Session generation whose cached identity could not be verified (offline start); null once verified.
@@ -355,7 +358,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setAccess(newAccess || null);
     setRefresh(newRefresh || null);
     setUser(baseUser);
-    setExpiredSession(null);
     setIsLoading(false);
     setRegisteredPush(false);
 
@@ -625,6 +627,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const deviceToken = token && registration
       ? Promise.race([registration.catch(() => undefined), new Promise(resolve => setTimeout(resolve, 3000))]).then(() => token)
       : token;
+    clearExpiredSession();
     const revocation = signOutStoredSession(resolveApiBaseUrl() || '', user?.id, deviceToken);
     clearLocalAuthState();
     if (!await revocation) {
@@ -663,6 +666,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         refreshUser,
         isLoading,
         expiredSession,
+        clearExpiredSession,
       }}
     >
       <AhpraProvider key={`${user?.id}:${user?.role}`} user={user}>{children}</AhpraProvider>
