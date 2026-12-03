@@ -1,0 +1,7 @@
+Sanitized original receipt from bdf83951-migration-drift.log. Retained 5 of 5 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+python backend/manage.py makemigrations --check --dry-run --settings=core.contract_test_settings
+[INFO 2026-12-02 15:59:37 25344] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+No changes detected
+exit=0

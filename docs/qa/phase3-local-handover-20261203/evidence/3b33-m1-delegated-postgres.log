@@ -1,0 +1,19 @@
+Sanitized original receipt from 3b33-m1-delegated-postgres.log. Retained 17 of 17 original lines.
+
+[INFO 2026-12-02 08:23:53 41184] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Creating test database for alias 'default'...
+
+Found 1 test(s).
+
+  AHPRA numbers registered: 0; legacy duplicate holders kept unchanged: 0
+System check identified no issues (0 silenced).
+[WARNING 2026-12-02 08:28:15 41184] django.request Not Found: /api/v1/shift-offers/1/propose-reduced-dates/
+[WARNING 2026-12-02 08:28:15 41184] django.request Bad Request: /api/v1/billing/charge-fulfillment/1/
+[WARNING 2026-12-02 08:28:16 41184] django.request Bad Request: /api/v1/shift-offers/1/decide-reduced-dates/
+.
+----------------------------------------------------------------------
+Ran 1 test in 1.938s
+
+OK
+Destroying test database for alias 'default'...
+

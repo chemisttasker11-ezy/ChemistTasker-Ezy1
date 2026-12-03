@@ -1,0 +1,39 @@
+# Phase 3 GM-23-15 local closeout
+
+> Historical checkpoint. The cumulative [publication handover](../README.md) records later results and current dispositions.
+
+Candidate 018203da8f097f8b7ad946e09dc653db8ae425d7 on local/phase3-m14-occurrence-link, with parent 925a0d3c82e739f0aef03907b7294c3278a32e0d. The Git index and worktree were verified clean. The candidate was written directly to the local Git branch without staging files. Verification uses disposable data. Remote checkouts and designated staging are outside this run.
+
+## GM-23-15 posting workflows
+
+- The History action opens a fresh private posting form for eligible completed work, including advertisements that closed without ever being booked. Released assignments do not enter the new never-booked discovery path. The existing cancellation records remain the historical source for those bookings. The server checks current roster-management authority for the same pharmacy. It copies reusable job fields and offers previous clock windows as reference. Dates, per-date price, recipients, payment and booking identity stay with the source.
+- The owner can create, list, open, rename and delete private named patterns at the selected pharmacy. Saved pay, audience preferences and automatic interval are proposals to review against current conditions. Dates, manual widening times and provider state are excluded. The account-erasure path removes only the author’s patterns.
+- The fresh form retains the prior same-account session-expiry recovery and carries forward the identity of a saved private draft. Both workflow paths use the existing purchase safeguards. The two additive pattern migrations follow the existing local shift migration chain. The native application source stays identical to the Phase 3 predecessor. Three Expo-side automated fixtures were repaired because they exercise shared purchase and web History behavior. The cached local snapshot ae7c51753e19c6a54a7ac633fa17ea669a24bc44 supplied the shared contract reference.
+
+[Implementation at the local checkout](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/09b091def80a212ccd3bda21c4d515ec5d200489/backend/shifts/posting_copy.py) · [Pattern service](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/blob/09b091def80a212ccd3bda21c4d515ec5d200489/backend/shifts/posting_templates.py) · [Exact component test receipt](66703c5a-answer-web.log) · [Signed-in reviewed candidate](66703c5a-posting-patterns-browser.log) · [Final signed-in pass](018203da-posting-patterns-retry-browser.log) · Final focused backend
+
+## Original-answer reconciliation
+
+The exact candidate ledger keeps all 379 original IDs, updates the 53 open answers and rechecks the known GM-23-15 gap. Individual rows name the verified behavior, supporting source or test, and any open criterion. Narrower outstanding conditions inherited from the predecessor stay visible. Reconciliation ledger · Machine-readable evidence · [Count and open IDs](018203da-answer-reconciliation-audit.log)
+
+## Full Isolated QA and Windows acceptance
+
+The wrapper clones the candidate locally, checks SHA and tree cleanliness, and runs with a separately labeled disposable PostgreSQL instance and private network. The exact command and wrapper hash are retained in the log. Attempts at 6bb0a4cb and eaa79230 were superseded after the type and History checks. The application candidate 01103315 passed signed-in Chromium and the 24 Windows appearance and eight performance comparisons. Its full wrapper failed nine Expo-side assertions when existing Vite and Shared Core harnesses lacked two new import mappings. The focused repaired fixture cohort passed 181 tests. The agy review held the new controls for privacy copy, action hierarchy and mobile target sizes. Commit 66703c5a incorporated those focused changes. The final commit also prevents a previously booked, released assignment from appearing as a never-booked History card. Only the History selector and its regression test differ from the reviewed application candidate, so the previous visual review remains relevant. The signed-in and full Windows gates are repeated on the final commit.
+
+The reviewed 66703c5a Windows build passed. All 24 appearance comparisons and eight paired performance comparisons passed with no failures or skipped comparisons. With six samples per variant, the largest candidate median was 1,803 ms for readiness, 1,250 ms for LCP and 0.0243 for CLS. Median API request counts matched on all eight comparisons. Signed-in Chromium passed both paths. It also verified four pattern actions at 44 CSS px or taller and a 2 px keyboard focus outline on the primary action at 390 CSS px. agy re-reviewed and accepted the corrected controls. [Earlier wrapper](01103315-full-isolated.log) · [Repaired fixtures](gm23-15-fixtures-dev.log) · [Earlier agy review](01103315-agy-posting-g2/final.txt) · [Final agy PASS](66703c5a-agy-posting-g2/final.txt) CI-style JavaScript and native-side checks run locally with the wrapper. An installed Expo build is part of separate native acceptance.
+
+The exact 018203da follow-up passed 26 History tests with one PostgreSQL-only skip on SQLite. The signed-in Chromium retry passed both posting paths and the mobile-width target and focus checks. The serial Windows retry passed all 24 comparisons after an initial fixture timeout. Paired performance passed all eight comparisons on 018203da. The successor records the current ledger and Full Isolated QA results. [Exact appearance](018203da-windows-appearance-retry.log) · [Exact performance](018203da-performance-paired.log) · [Successor handover](PHASE3_GM11_Q12_CONTINUATION.md)
+
+[Full Isolated QA](018203da-full-isolated.log) · QA runner · [Vite type check](66703c5a-vite-types.log) · [Windows appearance](66703c5a-windows-appearance.log) · [Windows performance](66703c5a-performance-paired.log)
+
+## Phase 3 sign-off
+
+GM-23-15 passed signed-in and visual checks on 66703c5a. The final History guard receives new focused and exact-commit QA evidence. The original-answer ledger retains separate open criteria. Confirmed implementation gaps at this checkpoint include manager notice choices being dropped when the audience widens (GM-11-Q12), no separate GST and whole-shift total in worker acceptance (GM17-Q09), and an issued Tax invoice attachment retaining a draft banner (GM17-Q18). The latter is captured at the real Django send entry point with a test PDF renderer and in-memory mail. Send replay produces one numbered document. Other evidence gaps and owner discussions are in the candidate ledger.
+
+## OpenAPI and preserved acceptance
+
+OpenAPI validate exits 0 with 301 unique baseline errors and 634 unique warnings. The three added warnings are the existing unregistered CookieJWTAuthentication diagnostics on the new copy and pattern views. The normalized diagnostic comparison reports no other change. Existing paths and schema components match the predecessor exactly. The schema SHA-256 is 5d84bc10b391cd955118aa641aea0b9f5a82b433077135011cf6985efd771f6d.
+
+The earlier signed-in card, Pills and fee-free runs record the exact frozen GM15-47 agreement, retry behavior and M1 confirmation of the original dates while a reduction was pending. The populated PostgreSQL restore covered 277 tables and the five expanded fixture families covering cancellation replacement, referee requests, encrypted financial identity, append-only support history and personal-calendar consent/busy intervals. Those scoped receipts remain in the record.
+
+[OpenAPI receipt](018203da-openapi.log) · [Diagnostic comparison](018203da-openapi-diagnostic-delta.log) · [GM15-47 sign-in, agy and restore](PHASE3_CLOSEOUT.md) · [Earlier full gate and owner scope](PHASE3_GM22_20_CONTINUATION.md) · [Five deferred owner decisions](PHASE3_WEB_BACKEND_HANDOVER.md#owner-decisions)

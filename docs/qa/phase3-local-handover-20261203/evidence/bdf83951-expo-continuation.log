@@ -1,0 +1,158 @@
+Sanitized result excerpt from bdf83951-expo-continuation.log. Retained 156 of 4879 original lines.
+
+Command: node --test --test-concurrency=2 frontend_mobile/scripts/*.test.cjs
+Error: Cannot find module 'expo/config-plugins'
+Error: Cannot find module '../node_modules/date-fns'
+✖ clears timer on ordinary rejection before timeout (13.4577ms)
+✔ stale minimatch and nested deepmerge copies fail while allowed root copies stay installed (33.6034ms)
+✔ C platform callbacks pass the selected shift, offer and slot without crossing dates (29.7131ms)
+Error: Cannot find module 'expo/config-plugins'
+✔ recurrence occurrences stay separate when free time exists and malformed all-day dates fail closed (0.7962ms)
+Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-google-places-autocomplete\GooglePlacesAutocomplete.js'
+✔ corrupt data, extra private fields and web storage fail closed without replacing the pending identity (48.8519ms)
+✔ invalid route inputs fail closed before native Linking, including invalid hub with valid post (282.6202ms)
+✖ pitch delete safety: timeout after server delete reconciles via getExplorerPostForEditing and clears stale Delete button (228.2922ms)
+Error: Cannot find module 'date-fns'
+ℹ pass 1041
+ℹ fail 175
+    expected: [],
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\react-native-paper-dates\src\Date\DatePickerInput.tsx'
+  Error: Cannot find module 'date-fns'
+  Error: Cannot find module 'date-fns'
+✖ clears timer on ordinary rejection before timeout (13.4577ms)
+  Error: Cannot find module 'date-fns'
+  Error: ENOENT: no such file or directory, open '<tested-checkout>\frontend_mobile\node_modules\braces\lib\validate-depth.js'
+  Error: Cannot find module 'expo-router/build/fork/getStateFromPath-forks.js'
+    expected: 0,
+  Error: Cannot find module 'expo-router/build/fork/getStateFromPath-forks.js'
+    expected: 0,
+  Error: Cannot find module 'deepmerge'
+  Error: Cannot find module 'braces'
+    expected: 0,
+  Error: Cannot find module 'node-forge'
+  Error: Cannot find module 'deepmerge'
+  Error: Cannot find module 'metro/package.json'
+    expected: 0,
+  Error: Cannot find module '@expo/metro/package.json'
+    expected: 0,
+    expected: 0,
+    expected: 0,
+  Error: Cannot find module '@expo/xcpretty/build/utils/parsePodfileLock'
+  Error: Cannot find module 'minimatch'
+  Error: Cannot find module 'deepmerge'
+  Error: Cannot find module 'deepmerge/dist/umd.js'
+  Error: Cannot find module 'react'
+    expected: 0,
+  Error: Cannot find module 'expo/package.json'
+  Error: Cannot find module 'qs'
+  Error: Cannot find module 'node-forge'
+  Error: Cannot find module '@expo/cli/package.json'
+    expected: 0,
+  Error: Cannot find module '@expo/cli/package.json'
+  Error: Cannot find module 'cross-spawn/lib/parse'
+  Error: Cannot find module 'cross-spawn'
+  Error: Unmocked module @/roles/shared/talent-board/useTalentFeed in app/explore/talent-board.tsx
+  Error: Unmocked module @/roles/shared/talent-board/useTalentFeed in app/explore/talent-board.tsx
+  Error: Unmocked module @/roles/shared/talent-board/useTalentFeed in app/explore/talent-board.tsx
+  Error: Unmocked module @/roles/shared/talent-board/useTalentFeed in app/explore/talent-board.tsx
+  Error: Unmocked module @/roles/shared/talent-board/useTalentFeed in app/explore/talent-board.tsx
+  Error: Unmocked module @/roles/shared/talent-board/useTalentFeed in app/explore/talent-board.tsx
+  Error: Unmocked module @/roles/shared/talent-board/useTalentFeed in app/explore/talent-board.tsx
+  Error: Unmocked module @/roles/shared/talent-board/useTalentFeed in app/explore/talent-board.tsx
+    expected: true,
+    expected: 1,
+    expected: 2,
+  Error: Cannot find module 'whatwg-fetch/dist/fetch.umd.js'
+  Error: Cannot find module 'whatwg-fetch/dist/fetch.umd.js'
+  Error: Cannot find module 'expo-router/build/standard-navigation/useVisibleTabsWithRedirect.js'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+✖ pitch delete safety: timeout after server delete reconciles via getExplorerPostForEditing and clears stale Delete button (228.2922ms)
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+  Error: Cannot find module './components/TalentOfferDialog'
+    expected: true,
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'react'
+  Error: Cannot find module 'axios'
+  Error: Cannot find module 'axios'
+    expected: /const accountKey = String\(user\?\.id \?\? 'anonymous'\)/,

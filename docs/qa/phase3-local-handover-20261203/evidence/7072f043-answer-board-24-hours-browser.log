@@ -1,0 +1,5 @@
+Sanitized original receipt from 7072f043-answer-board-24-hours-browser.log. Retained 3 of 3 original lines.
+
+Command: node closeout-board-24-hours.mjs. Candidate 7072f043 has identical browser application to built 2814f822.
+{"outcome":"pass","authenticated":"pharmacist","calls":[{"search":"","page":"1","page_size":"10"},{"search":"","next_24_hours":"true","page":"1","page_size":"10"},{"search":"","page":"1","page_size":"10"}]}
+exit=0

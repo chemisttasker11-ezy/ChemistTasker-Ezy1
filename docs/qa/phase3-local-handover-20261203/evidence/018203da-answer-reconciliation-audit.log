@@ -1,0 +1,5 @@
+Sanitized original receipt from 018203da-answer-reconciliation-audit.log. Retained 3 of 3 original lines.
+
+Original rows: 379; reviewed updates: 54; rows with a residual check from this pass: 24
+Reviewed row categories: {'partial': 18, 'local': 26, 'gap': 4, 'decision': 1, 'native': 1, 'owner': 3, 'feature': 1}
+Remaining IDs: ON-Q10, GM-05-OD-04, GM-05-OD-05, GM-11-Q12, Q1, GM14-Q04, GM14-Q12, GM-14-W01, GM17-Q09, GM17-Q15, GM17-Q18, GM15-19, GM15-34, GM15-37, GM15-48, GM-18-Q02, GM-18-Q07, GM-18-Q10, GM-18-Q11, GM-18-Q15, GM-24-Q25, GM-23-13, GM-23-15, GM25-Q11

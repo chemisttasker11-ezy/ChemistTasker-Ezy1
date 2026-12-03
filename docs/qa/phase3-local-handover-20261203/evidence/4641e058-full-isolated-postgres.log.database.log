@@ -1,0 +1,106 @@
+Sanitized original receipt from 4641e058-full-isolated-postgres.log.database.log. Retained 104 of 104 original lines.
+
+Filesystem      Size  Used Avail Use% Mounted on
+overlay        1007G   34G  922G   4% /
+Filesystem       Inodes   IUsed    IFree IUse% Mounted on
+overlay        67108864 1110860 65998004    2% /
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping analyze of "workforce_rosterperiod" --- lock not available
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping analyze of "invoicing_invoicelineitem" --- lock not available
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping analyze of "worker_finance_invoicerevision" --- lock not available
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping analyze of "client_profile_shiftoffer" --- lock not available
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping analyze of "attendance_attendancesession" --- lock not available
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping analyze of "client_profile_owneronboarding" --- lock not available
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping vacuum of "auth_permission" --- lock not available
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping analyze of "client_profile_membership" --- lock not available
+2026-12-02 13:41:07.633 UTC [1714] LOG:  skipping analyze of "client_profile_pharmacyproprietor" --- lock not available
+2026-12-02 13:42:07.590 UTC [1728] LOG:  skipping analyze of "client_profile_pharmacy" --- lock not available
+2026-12-02 13:42:07.647 UTC [1728] LOG:  skipping analyze of "notifications_notification" --- lock not available
+2026-12-02 13:42:07.647 UTC [1728] LOG:  skipping analyze of "notifications_alertevent" --- lock not available
+2026-12-02 13:42:07.647 UTC [1728] LOG:  skipping analyze of "marketplace_marketplacenotificationoutbox" --- lock not available
+2026-12-02 13:42:07.647 UTC [1728] LOG:  skipping analyze of "attendance_kioskdevice" --- lock not available
+2026-12-02 13:42:07.647 UTC [1728] LOG:  skipping analyze of "client_profile_shiftslot" --- lock not available
+2026-12-02 13:42:07.647 UTC [1728] LOG:  skipping analyze of "worker_finance_delivery" --- lock not available
+2026-12-02 13:42:07.647 UTC [1728] LOG:  skipping analyze of "users_user" --- lock not available
+2026-12-02 13:42:07.647 UTC [1728] LOG:  skipping analyze of "attendance_workerpin" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "workforce_rosterrevisionstate" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "workforce_timesheetcheck" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "billing_stripewebhookevent" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "client_profile_pharmacyadmin" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "django_content_type" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "client_profile_shift" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "client_profile_shiftslotassignment" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "attendance_attendanceevent" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "workforce_timesheet" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "client_profile_pharmacistonboarding" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "invoicing_invoice" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "workforce_rosterperiod" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "invoicing_invoicelineitem" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "worker_finance_invoicerevision" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "client_profile_shiftoffer" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "attendance_attendancesession" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "client_profile_owneronboarding" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping vacuum of "auth_permission" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "client_profile_membership" --- lock not available
+2026-12-02 13:42:07.648 UTC [1728] LOG:  skipping analyze of "client_profile_pharmacyproprietor" --- lock not available
+2026-12-02 13:42:37.836 UTC [105] LOG:  checkpoint complete: wrote 391 buffers (2.4%); 0 WAL file(s) added, 0 removed, 4 recycled; write=58.523 s, sync=152.507 s, total=212.446 s; sync files=70465, longest=0.210 s, average=0.003 s; distance=63548 kB, estimate=81663 kB; lsn=0/3775AFD8, redo lsn=0/3585ADD8
+2026-12-02 13:43:07.588 UTC [1750] LOG:  skipping analyze of "client_profile_pharmacy" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "notifications_notification" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "notifications_alertevent" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "marketplace_marketplacenotificationoutbox" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "attendance_kioskdevice" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_shiftslot" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "worker_finance_delivery" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "users_user" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "attendance_workerpin" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "workforce_rosterrevisionstate" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "workforce_timesheetcheck" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "billing_stripewebhookevent" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_pharmacyadmin" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "django_content_type" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_shift" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_shiftslotassignment" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "attendance_provisionalattendance" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "attendance_attendanceevent" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "workforce_timesheet" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_pharmacistonboarding" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "invoicing_invoice" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "workforce_rosterperiod" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "invoicing_invoicelineitem" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "worker_finance_invoicerevision" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_shiftoffer" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "attendance_attendancesession" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_owneronboarding" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping vacuum of "auth_permission" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_membership" --- lock not available
+2026-12-02 13:43:07.635 UTC [1750] LOG:  skipping analyze of "client_profile_pharmacyproprietor" --- lock not available
+2026-12-02 13:44:05.982 UTC [105] LOG:  checkpoint starting: time
+2026-12-02 13:45:07.652 UTC [1781] LOG:  skipping analyze of "django_content_type" --- lock not available
+2026-12-02 13:45:07.652 UTC [1781] LOG:  skipping vacuum of "auth_permission" --- lock not available
+2026-12-02 13:46:07.653 UTC [1794] LOG:  skipping analyze of "django_content_type" --- lock not available
+2026-12-02 13:46:07.653 UTC [1794] LOG:  skipping vacuum of "auth_permission" --- lock not available
+2026-12-02 13:46:41.666 UTC [105] LOG:  checkpoint complete: wrote 399 buffers (2.4%); 0 WAL file(s) added, 0 removed, 3 recycled; write=60.143 s, sync=89.562 s, total=155.685 s; sync files=59483, longest=0.086 s, average=0.002 s; distance=50628 kB, estimate=78560 kB; lsn=0/3A7C1560, redo lsn=0/389CBE60
+2026-12-02 13:47:07.647 UTC [1806] LOG:  skipping analyze of "client_profile_shiftslot" --- lock not available
+2026-12-02 13:47:07.647 UTC [1806] LOG:  skipping analyze of "users_user" --- lock not available
+2026-12-02 13:47:07.647 UTC [1806] LOG:  skipping analyze of "django_content_type" --- lock not available
+2026-12-02 13:47:07.647 UTC [1806] LOG:  skipping analyze of "client_profile_shiftsubmissionreceipt" --- lock not available
+2026-12-02 13:47:07.647 UTC [1806] LOG:  skipping vacuum of "auth_permission" --- lock not available
+2026-12-02 13:48:07.606 UTC [1820] LOG:  skipping analyze of "client_profile_pharmacy" --- lock not available
+2026-12-02 13:48:07.654 UTC [1820] LOG:  skipping analyze of "client_profile_shiftslot" --- lock not available
+2026-12-02 13:48:07.654 UTC [1820] LOG:  skipping analyze of "users_user" --- lock not available
+2026-12-02 13:48:07.654 UTC [1820] LOG:  skipping analyze of "django_content_type" --- lock not available
+2026-12-02 13:48:07.654 UTC [1820] LOG:  skipping analyze of "client_profile_shift" --- lock not available
+2026-12-02 13:48:07.654 UTC [1820] LOG:  skipping analyze of "client_profile_shiftsubmissionreceipt" --- lock not available
+2026-12-02 13:48:07.654 UTC [1820] LOG:  skipping analyze of "chat_participant" --- lock not available
+2026-12-02 13:48:07.654 UTC [1820] LOG:  skipping vacuum of "auth_permission" --- lock not available
+2026-12-02 13:48:13.797 UTC [1822] ERROR:  duplicate key value violates unique constraint "shift_submission_user_operation_key"
+2026-12-02 13:48:13.797 UTC [1822] DETAIL:  Key (user_id, operation, key)=(386, shift.create, 165416cf-c485-4aad-8914-d7580f831843) already exists.
+2026-12-02 13:48:13.797 UTC [1822] STATEMENT:  INSERT INTO "client_profile_shiftsubmissionreceipt" ("user_id", "operation", "key", "fingerprint", "shift_id", "offer_id", "original_shift_id", "response_body", "response_status", "response_headers") VALUES (386, 'shift.create', '165416cf-c485-4aad-8914-d7580f831843', '19cb6ffc05c3a5274564fb864dfd8401f6c65e391ab03ca2e3227939cb863804', NULL, NULL, NULL, NULL, NULL, '{}'::jsonb) RETURNING "client_profile_shiftsubmissionreceipt"."id"
+2026-12-02 13:49:05.891 UTC [105] LOG:  checkpoint starting: time
+2026-12-02 13:50:09.763 UTC [105] LOG:  checkpoint complete: wrote 496 buffers (3.0%); 0 WAL file(s) added, 0 removed, 3 recycled; write=49.335 s, sync=13.720 s, total=63.872 s; sync files=45215, longest=0.012 s, average=0.001 s; distance=55106 kB, estimate=76214 kB; lsn=0/3C0AE2F0, redo lsn=0/3BF9C810
+2026-12-02 13:51:29.628 UTC [1828] ERROR:  duplicate key value violates unique constraint "shift_submission_user_operation_key"
+2026-12-02 13:51:29.628 UTC [1828] DETAIL:  Key (user_id, operation, key)=(391, shift.create, same-key) already exists.
+2026-12-02 13:51:29.628 UTC [1828] STATEMENT:  INSERT INTO "client_profile_shiftsubmissionreceipt" ("user_id", "operation", "key", "fingerprint", "shift_id", "offer_id", "original_shift_id", "response_body", "response_status", "response_headers") VALUES (391, 'shift.create', 'same-key', '', NULL, NULL, NULL, NULL, NULL, '{}'::jsonb) RETURNING "client_profile_shiftsubmissionreceipt"."id"
+2026-12-02 13:54:05.773 UTC [105] LOG:  checkpoint starting: time
+2026-12-02 13:54:57.765 UTC [105] LOG:  checkpoint complete: wrote 526 buffers (3.2%); 0 WAL file(s) added, 0 removed, 1 recycled; write=51.978 s, sync=0.005 s, total=51.992 s; sync files=3, longest=0.001 s, average=0.001 s; distance=12466 kB, estimate=69840 kB; lsn=0/3DD59CC0, redo lsn=0/3CBC93F0
+2026-12-02 13:54:57.765 UTC [105] LOG:  checkpoint starting: immediate force wait
+2026-12-02 13:54:57.789 UTC [105] LOG:  checkpoint complete: wrote 5 buffers (0.0%); 0 WAL file(s) added, 0 removed, 1 recycled; write=0.007 s, sync=0.005 s, total=0.025 s; sync files=4, longest=0.002 s, average=0.002 s; distance=17986 kB, estimate=64654 kB; lsn=0/3DD59D70, redo lsn=0/3DD59D38

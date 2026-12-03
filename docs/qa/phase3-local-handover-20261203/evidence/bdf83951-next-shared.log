@@ -1,0 +1,9 @@
+Sanitized result excerpt from bdf83951-next-shared.log. Retained 7 of 253 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+> vitest run --testTimeout=30000
+Error: An error occurred while trying to read the map file at typescript.js.map
+Error: ENOENT: no such file or directory, open '<tested-checkout>\shared-core\node_modules\typescript\lib\typescript.js.map'
+      Tests  1118 passed (1118)
+ℹ pass 129
+ℹ fail 0

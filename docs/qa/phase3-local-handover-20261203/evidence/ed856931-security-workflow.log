@@ -1,0 +1,15 @@
+Sanitized original receipt from ed856931-security-workflow.log. Retained 13 of 13 original lines.
+
+ed8569318a13a6cfb4b3eea82cadc06c6bb40ea1
+Reject secret-bearing tracked filenames
+exit=0
+Reject high-confidence credential patterns in tracked files
+No high-confidence credential patterns found in tracked text files.
+exit=0
+Reject secret-bearing filenames anywhere in Git history
+exit=0
+Reject high-confidence credential patterns anywhere in Git history
+No high-confidence credential patterns found across 5215 historical text blobs.
+exit=0
+Check for accidental runtime data
+exit=0

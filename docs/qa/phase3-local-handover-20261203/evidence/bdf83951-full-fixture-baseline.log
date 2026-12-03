@@ -1,0 +1,15 @@
+Sanitized original receipt from bdf83951-full-fixture-baseline.log. Retained 13 of 13 original lines.
+
+Compare ed856931 to bdf83951 for failing fixtures and the three entry points
+identical=True 3619d7002b04e55606070c54e62e069b3fd63bf6 frontend_web/src/features/cancellations/routes.test.mjs
+identical=True 57ed9c47738d0ce11d380a563b99cfac63a1a160 frontend_web/src/features/offers/offerRequirements.test.mjs
+identical=True 042489778bd079c1f1c53996e24c92704fac1b4c frontend_web/src/features/shifts/postLifecycle.test.mjs
+identical=True d3131e240b6871c73d1292128aa301a2f5b30a85 shared-core/test-support/coverTermsHarness.mjs
+identical=True 876dead6181a9b323e20ba1a1d976640b252814a frontend_web/src/main.tsx
+identical=True 4dc5ac5fce5c57feb8710a587e87eb6989399ad6 frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx
+identical=True 9cd0157d8b4dfc364cb6bab41138a99fe00eab6f frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx
+ed856931:frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx:8:import { CancellationPayTerms } from '../../../../features/shifts/CancellationPayTerms';
+ed856931:frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx:22:import { CancellationPayTerms } from '../../../../../features/shifts/CancellationPayTerms';
+ed856931:frontend_web/src/main.tsx:9:import { Outlet, Navigate, useLocation } from 'react-router-dom';
+ed856931:frontend_web/src/main.tsx:25:  const { pathname, search } = useLocation();
+ed856931:frontend_web/src/main.tsx:38:  const { search, hash } = useLocation();

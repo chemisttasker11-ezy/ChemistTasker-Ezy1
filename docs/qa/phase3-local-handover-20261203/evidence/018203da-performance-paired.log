@@ -1,0 +1,13 @@
+Sanitized original receipt from 018203da-performance-paired.log. Retained 11 of 11 original lines.
+
+SHA 018203da8f097f8b7ad946e09dc653db8ae425d7
+node closeout-performance.mjs against the fresh build, paired with ed856931
+invoices 390 {"ready":{"preceding":1237.25,"candidate":1211.0999999940395},"lcp":{"preceding":978,"candidate":962},"cls":{"preceding":0.003686917296841613,"candidate":0.003686917296841613},"api":{"preceding":18,"candidate":18},"pass":true}
+shift-filters 390 {"ready":{"preceding":1144.7500000298023,"candidate":1164.4500000178814},"lcp":{"preceding":996,"candidate":1002},"cls":{"preceding":0.024253205128205134,"candidate":0.024253205128205134},"api":{"preceding":26,"candidate":26},"pass":true}
+pharmacy 390 {"ready":{"preceding":1636.7000000178814,"candidate":1617.800000011921},"lcp":{"preceding":1850,"candidate":1840},"cls":{"preceding":0.004337022569444445,"candidate":0.004337022569444445},"api":{"preceding":24,"candidate":24},"pass":true}
+active-shifts 390 {"ready":{"preceding":2047.2000000178814,"candidate":2081.0000000298023},"lcp":{"preceding":1500,"candidate":1556},"cls":{"preceding":0,"candidate":0},"api":{"preceding":14,"candidate":14},"pass":true}
+invoices 1440 {"ready":{"preceding":1708.25,"candidate":1728.75},"lcp":{"preceding":1666,"candidate":1688},"cls":{"preceding":0.0006693203459060731,"candidate":0.0006693203459060731},"api":{"preceding":18,"candidate":18},"pass":true}
+shift-filters 1440 {"ready":{"preceding":2259.199999988079,"candidate":1984.7999999821186},"lcp":{"preceding":1486,"candidate":1430},"cls":{"preceding":0.016378219482830032,"candidate":0.014392472467304747},"api":{"preceding":26,"candidate":26},"pass":true}
+pharmacy 1440 {"ready":{"preceding":1159.949999988079,"candidate":1093.300000011921},"lcp":{"preceding":1094,"candidate":1014},"cls":{"preceding":0.0007890968165770479,"candidate":0.0007890968165770479},"api":{"preceding":24,"candidate":24},"pass":true}
+active-shifts 1440 {"ready":{"preceding":1147.7000000178814,"candidate":1242.5499999821186},"lcp":{"preceding":952,"candidate":1098},"cls":{"preceding":0.00000362694508744856,"candidate":0.00000362694508744856},"api":{"preceding":14,"candidate":14},"pass":true}
+exit=0

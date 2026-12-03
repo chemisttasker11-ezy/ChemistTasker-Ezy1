@@ -1,0 +1,16 @@
+Sanitized original receipt from ed856931-postgres-support-immutability.log. Retained 14 of 14 original lines.
+
+ed8569318a13a6cfb4b3eea82cadc06c6bb40ea1
+[INFO 2026-12-02 11:12:03 22732] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+
+.
+----------------------------------------------------------------------
+Ran 1 test in 0.036s
+
+OK
+Preserving test database for alias 'default'...
+
+Found 1 test(s).
+System check identified no issues (0 silenced).
+exit=0

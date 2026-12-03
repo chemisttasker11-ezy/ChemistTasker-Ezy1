@@ -1,0 +1,21 @@
+## Overall Verdict: **PASS**
+
+All three previously held issues are resolved across [copied-shift-desktop.png](../images/08212a75/copied-shift-desktop.png), [shift-pattern-draft-phone.png](../images/08212a75/shift-pattern-draft-phone.png), and [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png).
+
+### Resolution Check (Previously Held Issues)
+- **Private / unsaved wording:** Resolved. Both draft banners explicitly state `"unsaved private draft"` (`"Job details copied in an unsaved private draft..."` on desktop; `"Shift pattern opened in an unsaved private draft..."` on phone) and pair with `"Save private draft"`. The `"My shift patterns"` dialog clearly scopes visibility (`"Acceptance Bendigo Pharmacy. Only you can use these patterns at this pharmacy."`) and labels the primary action `"Use in a new draft (new tab)"`.
+- **Action hierarchy (Use / Rename / Delete):** Resolved. In [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png), `"Use in a new draft (new tab)"` is a full-width solid deep-purple primary button with white text, clearly dominant above the subordinate `"Rename"` (purple text) and destructive `"Delete"` (red text) controls.
+- **390px layout, touch targets, and keyboard focus:** Resolved. The dialog sits cleanly inside the 390px viewport with balanced side margins and zero clipping or horizontal overflow. All four dialog controls (`Use in a new draft (new tab)`, `Rename`, `Delete`, `Close`) have clear separation without crowding (matching your browser run's >=44 CSS px height check), and `"Use in a new draft (new tab)"` displays a distinct, high-contrast 2px outer focus outline separated by a white offset gap.
+
+---
+
+### Release Blockers
+- **None.**
+
+### Optional Polish (4 findings)
+1. **Two-tone inner focus overlay on primary CTA ([shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png)):** Inside the crisp 2px outer focus outline on `"Use in a new draft (new tab)"`, the left and right ends of the purple fill show a lighter curved edge/ripple band relative to the center. Suppressing or matching the inner focus-visible ripple radius to the button shape would make the focused state look cleaner.
+2. **Sparse header action links above stepper ([copied-shift-desktop.png](../images/08212a75/copied-shift-desktop.png), [shift-pattern-draft-phone.png](../images/08212a75/shift-pattern-draft-phone.png)):** `"Save private draft"` and `"My shift patterns"` render as plain vertically stacked purple text links with noticeable empty space above the stepper. Subtle button/pill framing or inline alignment on desktop (while preserving >=44px tap targets on mobile) would better anchor them.
+3. **Subtle boundary contrast on Rename / Delete ([shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png)):** The borders around `"Rename"` and `"Delete"` are very faint against the white dialog surface; slightly crisper hairline borders would communicate their full 44px tap targets without competing with the primary CTA.
+4. **Reminder copy parity ([shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png) vs. draft banners):** The dialog footer reads `"Check Pay, Who sees it and any fees before posting."`, whereas both draft banners include `"(including widening)"`. Aligning the phrasing in the dialog would make the pre-posting warning consistent across both surfaces.
+
+*(Note: The dimmed backdrop ending part-way down the full-page capture in [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png) is a standard full-page screenshot artifact of a viewport-fixed modal overlay rather than an app defect.)*

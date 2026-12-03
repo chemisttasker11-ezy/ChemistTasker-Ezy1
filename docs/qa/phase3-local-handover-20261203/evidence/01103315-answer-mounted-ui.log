@@ -1,0 +1,16 @@
+Sanitized original receipt from 01103315-answer-mounted-ui.log. Retained 14 of 14 original lines.
+
+SHA 011033151159ba505327271554554120d622b81e
+✔ GM-18-Q06 Talent shows No reviews yet at zero and a score after a review (143.3552ms)
+✔ GM25-C10 profile details percentage does not confer the Verified profile badge (63.3629ms)
+✔ GM-03-Q06 owner may defer the pharmacy step and sees a reminder in overview (12.5915ms)
+✔ GM-03-Q10 booked worker sees the optional pharmacy documents that are on file (52.4478ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 669.6832
+exit=0

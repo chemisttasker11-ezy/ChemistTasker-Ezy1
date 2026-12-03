@@ -1,0 +1,9 @@
+Sanitized original receipt from 08212a75-browser-archive.log. Retained 7 of 7 original lines.
+
+SHA 08212a752b00d3f2ff33fdd32631bdfbf7e8702b
+Archive SHA-256 A7318339B884C32FC1B136D74D07ED9D29DFE70A15A149DB520A1C7D197F6A0C
+
+> @chemisttasker/shared-core@1.1.1 build
+> tsc
+
+exit=0

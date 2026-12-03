@@ -1,0 +1,6 @@
+Sanitized original receipt from bdf83951-strict-shared-core.log. Retained 4 of 4 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+SHARED_CORE_AUDIT_BASE=ed8569318a13a6cfb4b3eea82cadc06c6bb40ea1 node scripts/audit-shared-core-boundary.mjs --strict
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+exit=0

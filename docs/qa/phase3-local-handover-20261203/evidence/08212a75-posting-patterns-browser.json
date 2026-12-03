@@ -1,0 +1,207 @@
+{
+  "config": {
+    "argv": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "<evidence>\\08212a75-browser-source\\frontend_web\\e2e\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "phase3-",
+      "--config=<evidence>\\08212a75-seeded.config.mjs",
+      "--workers=1",
+      "--retries=0",
+      "--reporter=line,json"
+    ],
+    "configFile": "<evidence>\\08212a75-seeded.config.mjs",
+    "rootDir": "<evidence>/08212a75-browser-specs",
+    "failOnFlakyTests": false,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "<evidence>/08212a75-posting-patterns-browser-results",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "chromium",
+        "name": "chromium",
+        "testDir": "<evidence>/08212a75-browser-specs",
+        "testIgnore": [],
+        "testMatch": [
+          "phase3-*.spec.mjs"
+        ],
+        "timeout": 30000
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "line"
+      ],
+      [
+        "json"
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "missing",
+    "updateSourceMethod": "patch",
+    "version": "1.63.0",
+    "workers": 1,
+    "webServer": {
+      "command": "\"C:\\Program Files\\nodejs\\node.exe\" \"<evidence>\\08212a75-archive-browser-stack.mjs\" 4295",
+      "url": "http://127.0.0.1:4295/login",
+      "timeout": 1200000,
+      "reuseExistingServer": false,
+      "stdout": "pipe",
+      "gracefulShutdown": {
+        "signal": "SIGTERM",
+        "timeout": 15000
+      },
+      "cwd": "<tested-checkout>\\frontend_web\\e2e"
+    }
+  },
+  "suites": [
+    {
+      "title": "phase3-history-and-talent.spec.mjs",
+      "file": "phase3-history-and-talent.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "manager and worker histories display the same authorized shift outcomes",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 360000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 116833,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-03T05:23:17.237Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "452504b120b31517e9a5-4994199b68defd107c01",
+          "file": "phase3-history-and-talent.spec.mjs",
+          "line": 14,
+          "column": 1
+        },
+        {
+          "title": "a masked Talent card sends an explicit in-platform shift offer without returning the worker identity",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 320000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 12138,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-03T05:25:15.957Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "452504b120b31517e9a5-973b1c51569601186592",
+          "file": "phase3-history-and-talent.spec.mjs",
+          "line": 41,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "phase3-posting-patterns.spec.mjs",
+      "file": "phase3-posting-patterns.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "owner copies completed work and opens a named pattern as separate private drafts",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 420000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "chromium",
+              "projectName": "chromium",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 19380,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-03T05:25:28.129Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "386ae3ba32ee737335ed-66fc17f9203b6185e136",
+          "file": "phase3-posting-patterns.spec.mjs",
+          "line": 3,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-03T05:15:34.762Z",
+    "duration": 614407.414,
+    "expected": 3,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
