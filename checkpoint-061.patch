@@ -1,0 +1,304 @@
+diff --git a/frontend_mobile/roles/shared/AccountLifecyclePanel.tsx b/frontend_mobile/roles/shared/AccountLifecyclePanel.tsx
+index 11a3ac07..0c470e16 100644
+--- a/frontend_mobile/roles/shared/AccountLifecyclePanel.tsx
++++ b/frontend_mobile/roles/shared/AccountLifecyclePanel.tsx
+@@ -1,9 +1,9 @@
+ import { useEffect, useRef, useState } from 'react';
+-import { Alert, StyleSheet, View } from 'react-native';
++import { AccessibilityInfo, Alert, findNodeHandle, Platform, StyleSheet, Text as NativeText, View, type TextInstance } from 'react-native';
+ import { Text, TextInput } from 'react-native-paper';
+ import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { Button } from '@/components/ui/Button';
+-import { colors, font, radius, space } from '@/constants/tokens';
++import { colors, font, radius, space, type } from '@/constants/tokens';
+ import { useRouter } from 'expo-router';
+ import { deleteAccount, getAccountLifecycle, updateAccountLifecycle, type AccountLifecycleStatus } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
+@@ -26,6 +26,10 @@ export default function AccountLifecyclePanel() {
+   const generation = useRef(0);
+   const busyRef = useRef(false);
+   const needsReview = useRef(true);
++  const bookingHeading = useRef<TextInstance>(null);
++  const focusBookingHeading = useRef(false);
++  const bookings = status?.booking_obligations.filter(row => row.kind === 'BOOKING') ?? [];
++  const hasBookings = bookings.length > 0;
+   const scope = useRef(user?.id);
+   if (scope.current !== user?.id) { scope.current = user?.id; generation.current++; }
+   const load = async () => {
+@@ -35,7 +39,10 @@ export default function AccountLifecyclePanel() {
+     setLoading(true); setError('');
+     try {
+       const result = await getAccountLifecycle();
+-      if (current === generation.current) { setStatus(result); needsReview.current = false; }
++      if (current === generation.current) {
++        if (result.booking_obligations.some(row => row.kind === 'BOOKING')) setConfirmation('');
++        setStatus(result); needsReview.current = false;
++      }
+     } catch (err: any) {
+       if (current === generation.current) {
+         const payload = err?.payload ?? err?.response?.data;
+@@ -48,11 +55,23 @@ export default function AccountLifecyclePanel() {
+   };
+   useEffect(() => {
+     needsReview.current = true;
++    focusBookingHeading.current = false;
+     setStatus(null); setReason(''); setConfirmation(''); setDeleting(false); setSuccess(''); setBusy(false); busyRef.current = false;
+     if (user?.id != null) void load();
+     return () => { generation.current++; };
+   }, [user?.id]);
+ 
++  useEffect(() => {
++    const heading = bookingHeading.current;
++    if (!focusBookingHeading.current || !heading) return;
++    focusBookingHeading.current = false;
++    if (Platform.OS === 'web') heading.focus();
++    else {
++      const handle = findNodeHandle(heading);
++      if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle);
++    }
++  }, [hasBookings]);
++
+   const signedOut = async (next: Pick<AccountLifecycleStatus, 'state' | 'deletion_due_at' | 'cleanup_pending'>) => {
+     Alert.alert(next.state === 'PAUSED' ? 'Account paused' : 'Deletion request saved', next.state === 'PAUSED'
+       ? 'Sign in normally and open your profile whenever you want to resume.'
+@@ -68,9 +87,10 @@ export default function AccountLifecyclePanel() {
+   const run = async (action: Action) => {
+     if (busyRef.current || needsReview.current || renderedGeneration !== generation.current
+         || user?.id == null || scope.current !== user?.id || !status || status.state === 'DELETED') return;
+-    if (action === 'delete' && (!deleting || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE')) return;
++    if (action === 'delete' && (hasBookings || !deleting || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE')) return;
+     const current = generation.current;
+     busyRef.current = true; setBusy(true); setError(''); setSuccess('');
++    let bookingRejected = false;
+     try {
+       const next = action === 'delete' ? await deleteAccount({ reason: reason.trim(), pauseOffered: true }) : await updateAccountLifecycle(action);
+       if (current !== generation.current) return;
+@@ -83,18 +103,34 @@ export default function AccountLifecyclePanel() {
+       const errorStatus = err?.status ?? err?.response?.status;
+       // This exact conflict is a definitive rejection with work to resolve,
+       // not an uncertain write that needs a status read first.
+-      const hasBookingBlock = errorStatus === 409 && payload?.code === 'account_bookings_outstanding'
+-        && Array.isArray(payload.booking_obligations) && payload.booking_obligations.length > 0;
+-      if (errorStatus !== 400 && errorStatus !== 422 && !hasBookingBlock) needsReview.current = true;
+-      setError(payload?.detail || (errorStatus ? null : err?.message) || 'The change could not be confirmed.');
+-      if (Array.isArray(payload?.booking_obligations)) setStatus(old => old ? { ...old, booking_obligations: payload.booking_obligations } : old);
++      const confirmedBookings = action === 'delete' && errorStatus === 409 && payload?.code === 'account_bookings_outstanding'
++        && Array.isArray(payload.booking_obligations)
++        ? (payload.booking_obligations as AccountLifecycleStatus['booking_obligations']).filter(row => row?.kind === 'BOOKING')
++        : [];
++      if (confirmedBookings.length) {
++        bookingRejected = true;
++        // Keep the reason in this mounted account only. A fresh read and a
++        // fresh confirmation are required after the booking is resolved.
++        setConfirmation('');
++        focusBookingHeading.current = true;
++        setStatus(old => old ? { ...old, booking_obligations: [
++          ...old.booking_obligations.filter(row => row.kind === 'INTERNAL_ROSTER'),
++          ...confirmedBookings,
++        ] } : old);
++      } else {
++        if (errorStatus !== 400 && errorStatus !== 422) needsReview.current = true;
++        setError(payload?.detail || (errorStatus ? null : err?.message) || 'The change could not be confirmed.');
++      }
+     } finally {
+-      if (current === generation.current) { busyRef.current = false; setBusy(false); }
++      if (current === generation.current) {
++        // Invalidate the old submit callback as soon as the server rejects it.
++        if (bookingRejected) generation.current++;
++        busyRef.current = false; setBusy(false);
++      }
+     }
+   };
+ 
+   if (user?.id == null) return null;
+-  const bookings = status?.booking_obligations.filter(row => row.kind === 'BOOKING') ?? [];
+   const roster = status?.booking_obligations.filter(row => row.kind === 'INTERNAL_ROSTER') ?? [];
+   const checking = loading || loadedFor !== user.id;
+   const accountNames = { ACTIVE: 'Account active', PAUSED: 'Account paused', DELETION_PENDING: 'Deletion pending', DELETED: 'Account deleted' };
+@@ -120,13 +156,6 @@ export default function AccountLifecyclePanel() {
+       {!!success && <View style={[styles.notice, styles.successNotice]}>
+         <Text accessibilityRole="alert" variant="bodyMedium" style={styles.title}>{success}</Text>
+       </View>}
+-      {resolvedStatus && resolvedStatus.state !== 'DELETED' && bookings.length > 0 && <View style={[styles.notice, styles.warningNotice]}>
+-        <Text accessibilityRole="header" variant="titleSmall" style={styles.title}>Confirmed bookings need your attention</Text>
+-        <Text accessibilityRole="alert" variant="bodyMedium" style={styles.message}>
+-          Resolve {bookings.length} confirmed booking{bookings.length === 1 ? '' : 's'} before requesting deletion.
+-        </Text>
+-        <Button variant="outlined" label="Review cancellations" disabled={busy} onPress={() => router.push('/booking-cancellations')} />
+-      </View>}
+       {!resolvedStatus ? null : resolvedStatus.state === 'DELETED' ?
+         <Text variant="bodyMedium" style={styles.message}>This account has been deleted.</Text> : resolvedStatus.state === 'DELETION_PENDING' ? <>
+         <View style={styles.section}>
+@@ -140,15 +169,32 @@ export default function AccountLifecyclePanel() {
+         </View>}
+         <Button label="Cancel deletion" disabled={busy} onPress={() => run('cancel_deletion')} />
+       </> : <>
++        {hasBookings && <View style={[styles.notice, styles.warningNotice]}>
++          <NativeText ref={bookingHeading} accessibilityRole="header"
++            {...(Platform.OS === 'web' ? { tabIndex: -1 as const } : {})}
++            style={styles.bookingHeading}>Resolve confirmed bookings first</NativeText>
++          <Text variant="bodyMedium" style={styles.message}>
++            You have {bookings.length} confirmed booking{bookings.length === 1 ? '' : 's'} to resolve before requesting deletion.
++          </Text>
++          <View style={styles.recoveryActions}>
++            <Button label="Review cancellations" disabled={busy} onPress={() => {
++              if (!busyRef.current && !needsReview.current && renderedGeneration === generation.current) router.push('/booking-cancellations');
++            }} />
++            <Button variant="outlined" label="Check if I can request deletion" disabled={busy} onPress={load} />
++          </View>
++          <Text variant="bodyMedium" style={styles.message}>
++            Deletion has a 30-day waiting period. Required invoices and financial records remain for seven years.
++          </Text>
++        </View>}
+         <View style={styles.section}>
+           <Text accessibilityRole="header" variant="titleMedium" style={styles.title}>{resolvedStatus.state === 'PAUSED' ? 'Return to ChemistTasker' : 'Take a break'}</Text>
+           <Text variant="bodyMedium" style={styles.message}>{resolvedStatus.state === 'PAUSED'
+             ? 'Resume when you’re ready to accept new work and connections again. Your profile and history are still here.'
+             : 'A pause keeps your profile and history and stops new work and connections. Existing work and financial obligations stay in place. Sign in and choose to resume when you’re ready.'}</Text>
+-          <Button label={resolvedStatus.state === 'PAUSED' ? 'Resume account' : 'Pause account'} disabled={busy}
++          <Button variant={hasBookings ? 'outlined' : 'primary'} label={resolvedStatus.state === 'PAUSED' ? 'Resume account' : 'Pause account'} disabled={busy}
+             onPress={() => run(resolvedStatus.state === 'PAUSED' ? 'resume' : 'pause')} />
+         </View>
+-        <View style={[styles.section, styles.deleteSection]}>
++        {!hasBookings && <View style={[styles.section, styles.deleteSection]}>
+           <Text accessibilityRole="header" variant="titleMedium" style={styles.title}>Account deletion</Text>
+           {!deleting ? <>
+             <Text variant="bodyMedium" style={styles.message}>If you no longer need ChemistTasker, you can request deletion instead.</Text>
+@@ -164,10 +210,10 @@ export default function AccountLifecyclePanel() {
+             <TextInput mode="outlined" label="Type DELETE to request deletion" accessibilityLabel="Type DELETE to request deletion" value={confirmation} onChangeText={setConfirmation}
+               disabled={busy} autoCapitalize="characters" autoCorrect={false} style={styles.input} />
+             <Button variant="outlined" label="Keep my account" disabled={busy} onPress={() => { setDeleting(false); setReason(''); setConfirmation(''); }} />
+-            <Button variant="destructive" label="Request deletion" disabled={busy || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE' || bookings.length > 0}
++            <Button variant="destructive" label="Request deletion" disabled={busy || !reason.trim() || confirmation.trim().toUpperCase() !== 'DELETE'}
+               onPress={() => run('delete')} />
+           </>}
+-        </View>
++        </View>}
+       </>}
+       {resolvedStatus && resolvedStatus.state !== 'DELETED' && roster.length > 0 && <Text variant="bodySmall" style={styles.message}>
+         You have {roster.length} internal roster assignment{roster.length === 1 ? '' : 's'}. Tell your pharmacy about your plans. These employment assignments remain in your work history.
+@@ -195,6 +241,8 @@ const styles = StyleSheet.create({
+   badgeAttention: { backgroundColor: colors.tone.violet.bg },
+   badgeAttentionLabel: { color: colors.tone.violet.fg },
+   notice: { gap: space.sm, padding: space.md, borderRadius: radius.nested, backgroundColor: colors.subtleBg },
++  bookingHeading: { ...type.titleSmall, fontFamily: font.outfit.semiBold, color: colors.status.amber.fg },
++  recoveryActions: { gap: space.sm },
+   warningNotice: { backgroundColor: colors.status.amber.bg },
+   errorNotice: { backgroundColor: colors.status.red.bg },
+   successNotice: { backgroundColor: colors.status.green.bg },
+diff --git a/frontend_web/scripts/account-lifecycle.test.mjs b/frontend_web/scripts/account-lifecycle.test.mjs
+index b8ca9944..72bd91b6 100644
+--- a/frontend_web/scripts/account-lifecycle.test.mjs
++++ b/frontend_web/scripts/account-lifecycle.test.mjs
+@@ -41,7 +41,8 @@ function panel(native) {
+   const mui = new Proxy({}, { get: (_, name) => name });
+   const mocks = {
+     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': mui, '@chemisttasker/shared-core': core,
+-    'react-native': { Alert: { alert: (...args) => alerts.push(args) }, View: 'View', StyleSheet: { create: value => value } },
++    'react-native': { Alert: { alert: (...args) => alerts.push(args) }, View: 'View', Text: 'Text',
++      Platform: { OS: 'ios' }, AccessibilityInfo: {}, StyleSheet: { create: value => value } },
+     'react-native-paper': { Button: 'Button', Card: { Content: 'Card.Content' }, Divider: 'Divider', Text: 'Text', TextInput: 'TextInput', useTheme: () => ({ colors: { error: 'red' } }) },
+     '@/components/ui/Button': { Button: 'Button' },
+     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
+@@ -49,7 +50,8 @@ function panel(native) {
+       colors: { textPrimary: 'navy', textSecondary: 'slate', surfaceBg: 'white', border: 'grey', subtleBg: 'white',
+         tone: { violet: { bg: 'lightviolet', fg: 'purple' } },
+         status: { green: { bg: 'lightgreen', fg: 'green' }, amber: { bg: 'amber' }, red: { bg: 'pink' } } },
+-      font: { inter: { semiBold: 'Inter600' }, outfit: { medium: 'Outfit500' } }, radius: { card: 20, nested: 14, pill: 999 },
++      font: { inter: { semiBold: 'Inter600' }, outfit: { medium: 'Outfit500', semiBold: 'Outfit600' } }, radius: { card: 20, nested: 14, pill: 999 },
++      type: { titleSmall: { fontSize: 14 } },
+       space: { xs: 4, sm: 8, md: 12, lg: 16 },
+     },
+     'expo-router': { useRouter: () => ({ replace: path => routes.push(path), push: path => routes.push(path) }) },
+@@ -124,8 +126,7 @@ for (const native of [false, true]) {
+     p.saves[0].reject({ status: 409, payload: { code: 'account_bookings_outstanding', detail: 'Resolve confirmed work first.',
+       booking_obligations: [{ kind: 'BOOKING', assignment_id: 1, shift_id: 2, pharmacy_id: 3 }] } });
+     await tick();
+-    if (native) assert.equal(p.button(deleteLabel).disabled, true);
+-    else assert.equal(p.button(deleteLabel), undefined);
++    assert.equal(p.button(deleteLabel), undefined);
+     p.click('Review cancellations');
+     assert.deepEqual(p.routes, [native ? '/booking-cancellations' : '/dashboard/booking-cancellations']);
+     assert.equal(p.loads.length, 1); p.unmount();
+@@ -138,12 +139,8 @@ for (const native of [false, true]) {
+   });
+   test(`${label} canonical booking obligations keep deletion disabled and lead to cancellation review`, async () => {
+     const p = panel(native); await p.start({ ...active, booking_obligations: [{ kind: 'BOOKING', assignment_id: 1, shift_id: 2, pharmacy_id: 3 }] });
+-    if (native) {
+-      p.fillDeletion(); assert.equal(p.button(deleteLabel).disabled, true);
+-    } else {
+-      assert.equal(p.button('I prefer to delete my account'), undefined);
+-      assert.equal(p.button(deleteLabel), undefined);
+-    }
++    assert.equal(p.button('I prefer to delete my account'), undefined);
++    assert.equal(p.button(deleteLabel), undefined);
+     p.click('Review cancellations'); assert.deepEqual(p.routes, [native ? '/booking-cancellations' : '/dashboard/booking-cancellations']);
+     assert.equal(p.saves.length, 0); p.unmount();
+   });
+@@ -186,23 +183,56 @@ test('Expo delayed canonical logout never replaces the new account navigation',
+ });
+ 
+ 
+-test('Expo presents the booking resolution before the request form without exposing an active delete action', async () => {
++const expoBooking = { kind: 'BOOKING', assignment_id: 1, shift_id: 2, pharmacy_id: 3 };
++
++test('Expo leads with booking review and only a read-only check can reveal the form', async () => {
+   const p = panel(true);
+-  await p.start({ ...active, booking_obligations: [{ kind: 'BOOKING', assignment_id: 1, shift_id: 2, pharmacy_id: 3 }] });
+-  p.fillDeletion();
++  await p.start({ ...active, booking_obligations: [expoBooking] });
+   const actual = p.render();
+   const headings = nodes(actual, 'Text').filter(item => item.accessibilityRole === 'header').map(item => item.children);
+-  assert.deepEqual(headings, ['Pause or delete your account', 'Confirmed bookings need your attention', 'Take a break', 'Account deletion']);
++  assert.deepEqual(headings, ['Pause or delete your account', 'Resolve confirmed bookings first', 'Take a break']);
+   const buttons = nodes(actual, 'Button');
+-  assert.equal(buttons[0].label, 'Review cancellations');
+-  assert.equal(buttons[0].variant, 'outlined');
+-  assert.equal(p.button('Request deletion').variant, 'destructive');
+-  assert.equal(p.button('Request deletion').disabled, true);
+-  p.click('Review cancellations');
+-  assert.deepEqual(p.routes, ['/booking-cancellations']);
++  assert.deepEqual(buttons.slice(0, 2).map(({ label }) => label), ['Review cancellations', 'Check if I can request deletion']);
++  assert.equal(buttons[0].variant ?? 'primary', 'primary');
++  assert.equal(p.button('Pause account').variant, 'outlined');
++  assert.deepEqual(nodes(actual, 'TextInput'), []);
++  assert.match(JSON.stringify(actual), /30-day waiting period.*seven years/);
++  p.click('Check if I can request deletion');
++  assert.equal(p.loads.length, 2);
++  p.loads[1].resolve(active); await tick();
++  assert.ok(p.button('I prefer to delete my account'));
+   assert.equal(p.saves.length, 0); p.unmount();
+ });
+ 
++test('Expo discards consent and fences an old submit after a new booking rejection', async () => {
++  const p = panel(true); await p.start(); p.fillDeletion();
++  const oldSubmit = p.button('Request deletion').onPress;
++  oldSubmit();
++  p.saves[0].reject({ status: 409, payload: { code: 'account_bookings_outstanding', booking_obligations: [expoBooking] } });
++  await tick();
++  assert.equal(p.button('Request deletion'), undefined);
++  oldSubmit(); assert.equal(p.saves.length, 1);
++  p.click('Check if I can request deletion');
++  p.loads[1].resolve(active); await tick();
++  assert.equal(p.saves.length, 1);
++  const inputs = nodes(p.render(), 'TextInput');
++  assert.equal(inputs.find(input => input.label === 'Reason for leaving').value, 'Moving on');
++  assert.equal(inputs.find(input => input.label === 'Type DELETE to request deletion').value, '');
++  assert.equal(p.button('Request deletion').disabled, true);
++  oldSubmit(); assert.equal(p.saves.length, 1); p.unmount();
++});
++
++test('Expo never substitutes an internal roster assignment for a definitive booking rejection', async () => {
++  const p = panel(true); await p.start(); p.fillDeletion(); p.click('Request deletion');
++  p.saves[0].reject({ status: 409, payload: { code: 'account_bookings_outstanding',
++    booking_obligations: [{ ...expoBooking, kind: 'INTERNAL_ROSTER' }] } });
++  await tick();
++  assert.equal(p.button('Review cancellations'), undefined);
++  assert.ok(p.button('Check account status'));
++  assert.equal(p.button('Request deletion'), undefined);
++  assert.equal(p.saves.length, 1); p.unmount();
++});
++
+ test('Expo announces read and write progress and hides the status badge until the account is verified', async () => {
+   const p = panel(true);
+   const live = tree => nodes(tree, 'Text').filter(item => item.accessibilityLiveRegion === 'polite').map(item => item.children);
