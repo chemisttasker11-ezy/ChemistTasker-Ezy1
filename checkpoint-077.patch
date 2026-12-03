@@ -1,0 +1,25 @@
+diff --git a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+index 89976162..da5a18c0 100644
+--- a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+@@ -161,6 +161,7 @@ test('invalid organisation board link offers the authorised public board, not a
+     : json(route, empty), board + '?organization=stale-link');
+   await expect(page.getByRole('heading', { name: 'This organisation link doesn’t work' })).toBeVisible();
+   await expect(page.getByRole('button', { name: 'Reload shifts' })).toHaveCount(0);
++  await expect(page.locator('#public-content').getByRole('link', { name: 'Log in' })).toHaveCount(0);
+   const freshBoard = page.getByRole('link', { name: 'Browse all public shifts', exact: true });
+   await expect(freshBoard).toHaveAttribute('href', board);
+   await freshBoard.press('Enter');
+diff --git a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+index 369d65ef..0d3a3111 100644
+--- a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+@@ -410,7 +410,7 @@ export default function PublicJobBoardPage() {
+             onRefresh={() => loadShifts(debouncedFilters, page)}
+           />
+         </Box>
+-        {!user && (
++        {!user && resultsError !== 'invalid-organization' && (
+           <Stack
+             direction={{ xs: 'column', sm: 'row' }}
+             spacing={{ xs: 0.5, sm: 1 }}
