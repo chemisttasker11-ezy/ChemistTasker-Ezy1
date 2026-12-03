@@ -33,6 +33,34 @@ index eca63806..79da9d87 100644
      'retry-recorded-gov-id-deletions': {
          'task': 'onboarding.tasks.retry_gov_id_deletions',
          'schedule': crontab(minute='*/15'),
+diff --git a/backend/shifts/lifecycle.py b/backend/shifts/lifecycle.py
+index 6c3e04e0..39a20b37 100644
+--- a/backend/shifts/lifecycle.py
++++ b/backend/shifts/lifecycle.py
+@@ -36,7 +36,7 @@ from organizations.access import managed_pharmacies as managed_pharmacies_for
+ from organizations.access import user_can_manage_pharmacy
+ from organizations.timezone import get_pharmacy_timezone
+ from shifts.base import BaseShiftViewSet
+-from shifts.posting_copy import with_copy_source_status
++from shifts.posting_copy import include_closed_advertisements
+ from shifts.selectors import (
+     _matching_shift_slot_exists,
+     community_membership_q,
+@@ -203,11 +203,10 @@ class HistoryShiftViewSet(AssignedProfileActions, BaseShiftViewSet):
+                 today=today,
+                 state='history',
+             )
+-        ).filter(has_history_slot=True)
+-
++        )
+         if self._is_copy_projection():
+-            qs = with_copy_source_status(qs.select_related('pharmacy').prefetch_related('slots'))
+-        return qs
++            return include_closed_advertisements(qs, user, now=now, today=today).select_related('pharmacy').prefetch_related('slots')
++        return qs.filter(has_history_slot=True)
+ 
+ 
+ class ShiftDetailViewSet(BaseShiftViewSet):
 diff --git a/backend/shifts/migrations/0008_shift_posting_template.py b/backend/shifts/migrations/0008_shift_posting_template.py
 index 91c22ae8..2e257074 100644
 --- a/backend/shifts/migrations/0008_shift_posting_template.py
@@ -63,6 +91,353 @@ index 00000000..f3673cad
 +    ]
 +
 +    operations = []
+diff --git a/backend/shifts/posting_copy.py b/backend/shifts/posting_copy.py
+index f6f1daa8..fbf53214 100644
+--- a/backend/shifts/posting_copy.py
++++ b/backend/shifts/posting_copy.py
+@@ -1,17 +1,19 @@
+ """Read-only form seed for copying previously advertised work at one pharmacy."""
+ from datetime import timedelta
+ 
+-from django.db.models import Exists, OuterRef
++from django.db.models import Exists, F, OuterRef, Q
+ from django.shortcuts import get_object_or_404
+ from django.utils import timezone
++from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
++from rest_framework import serializers
+ from rest_framework.exceptions import NotFound
+ from rest_framework.response import Response
+ 
+-from organizations.access import user_can_manage_pharmacy
++from organizations.access import managed_pharmacies, user_can_manage_pharmacy
+ from organizations.timezone import get_pharmacy_timezone
+-from shifts.models import Shift
++from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
+ from shifts.posting_drafts import PrivateDraftView, get_pharmacy
+-from shifts.selectors import slot_occurrence_ended
++from shifts.selectors import current_or_future_slots, slot_occurrence_ended
+ 
+ 
+ def _last_advertised_date(slot):
+@@ -38,6 +40,21 @@ def with_copy_source_status(queryset):
+     ))
+ 
+ 
++def include_closed_advertisements(queryset, actor, *, now, today):
++    """Keep existing booked history and include closed work managers can find to copy."""
++    pharmacies = managed_pharmacies(actor)
++    slots = ShiftSlot.objects.filter(shift_id=OuterRef('pk'))
++    bookings = ShiftSlotAssignment.objects.filter(shift_id=OuterRef('pk'))
++    unavailable = slots.filter(Q(unpublished_at__isnull=False) | Q(start_time=F('end_time')))
++    unfinished = current_or_future_slots(now=now, today=today, pharmacies=pharmacies).filter(shift_id=OuterRef('pk'))
++    closed = Q(
++        pharmacy__in=pharmacies, copy_source_is_attendance_backfill=False,
++        is_roster_container=False, dedicated_user__isnull=True,
++        withdrawn_at__isnull=True, public_hidden_at__isnull=True,
++    ) & Q(Exists(slots), ~Exists(bookings), ~Exists(unavailable), ~Exists(unfinished))
++    return with_copy_source_status(queryset).filter(Q(has_history_slot=True) | closed)
++
++
+ def copy_clock_windows(source, *, now):
+     """Return closed advertised clock windows, or an empty list for an ineligible source."""
+     if (getattr(source, 'copy_source_is_attendance_backfill', True)
+@@ -84,14 +101,26 @@ def _job_fields(shift):
+     }
+ 
+ 
++def load_copy_seed(actor, shift_id, pharmacy_id):
++    pharmacy = get_pharmacy(pharmacy_id)
++    if not user_can_manage_pharmacy(actor, pharmacy):
++        raise NotFound()
++    sources = with_copy_source_status(Shift.objects.select_related('pharmacy'))
++    source = get_object_or_404(sources, pk=shift_id, pharmacy=pharmacy)
++    windows = copy_clock_windows(source, now=timezone.now())
++    if not windows:
++        raise NotFound()
++    return {'pharmacy_id': pharmacy.pk, 'draft': _job_fields(source), 'clock_windows': windows}
++
++
+ class PostingCopySeedView(PrivateDraftView):
++    @extend_schema(
++        parameters=[OpenApiParameter('pharmacy_id', int, required=True), OpenApiParameter('shift_id', int, location='path')],
++        responses=inline_serializer('PostingCopySeed', fields={
++            'pharmacy_id': serializers.IntegerField(),
++            'draft': serializers.DictField(),
++            'clock_windows': serializers.ListField(child=serializers.DictField()),
++        }),
++    )
+     def get(self, request, shift_id):
+-        pharmacy = get_pharmacy(request.query_params.get('pharmacy_id'))
+-        if not user_can_manage_pharmacy(request.user, pharmacy):
+-            raise NotFound()
+-        sources = with_copy_source_status(Shift.objects.select_related('pharmacy'))
+-        source = get_object_or_404(sources, pk=shift_id, pharmacy=pharmacy)
+-        windows = copy_clock_windows(source, now=timezone.now())
+-        if not windows:
+-            raise NotFound()
+-        return Response({'pharmacy_id': pharmacy.pk, 'draft': _job_fields(source), 'clock_windows': windows})
++        return Response(load_copy_seed(request.user, shift_id, request.query_params.get('pharmacy_id')))
+diff --git a/backend/shifts/posting_templates.py b/backend/shifts/posting_templates.py
+index d7b8f95f..04310e6c 100644
+--- a/backend/shifts/posting_templates.py
++++ b/backend/shifts/posting_templates.py
+@@ -5,7 +5,9 @@ from unicodedata import category, normalize
+ 
+ from django.db import transaction
+ from django.shortcuts import get_object_or_404
+-from rest_framework import status
++from drf_spectacular.types import OpenApiTypes
++from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
++from rest_framework import serializers, status
+ from rest_framework.exceptions import NotFound, ValidationError
+ from rest_framework.response import Response
+ 
+@@ -193,7 +195,7 @@ def _projection(row, *, detail=False):
+                          'automaticEscalation': row.settings.get('automaticEscalation')}}
+ 
+ 
+-def _pharmacy_and_actor(request, raw_pharmacy, *, mutating=False):
++def _pharmacy_and_actor(actor, raw_pharmacy, *, mutating=False):
+     if type(raw_pharmacy) is not int and not (
+         isinstance(raw_pharmacy, str) and raw_pharmacy.isascii() and raw_pharmacy.isdecimal()
+         and len(raw_pharmacy) <= 19
+@@ -202,7 +204,6 @@ def _pharmacy_and_actor(request, raw_pharmacy, *, mutating=False):
+     if not 0 < int(raw_pharmacy) < 2**63:
+         raise ValidationError({'pharmacy_id': 'Choose a pharmacy.'})
+     pharmacy = get_pharmacy(raw_pharmacy)
+-    actor = request.user
+     if mutating:
+         if not user_can_manage_pharmacy(actor, pharmacy):
+             raise NotFound()
+@@ -220,66 +221,155 @@ def erase_private_posting_templates(user):
+     ShiftPostingTemplate.objects.filter(user=user).delete()
+ 
+ 
+-class PostingTemplateListView(PrivateDraftView):
+-    def get(self, request):
+-        pharmacy, actor = _pharmacy_and_actor(request, request.query_params.get('pharmacy_id'))
+-        rows = ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy).order_by('name_key', 'pk')
+-        return Response([_projection(row) for row in rows])
+-
+-    @transaction.atomic
+-    def post(self, request):
+-        body = _require_fields(request.data, {'pharmacy_id', 'name', 'draft', 'clock_windows', 'settings'}, 'detail')
+-        pharmacy, actor = _pharmacy_and_actor(request, body.get('pharmacy_id'), mutating=True)
+-        name = _name(body.get('name'))
+-        name_key = name.casefold()
+-        draft = _validate_job(body.get('draft'))
+-        windows = _validate_clock_windows(body.get('clock_windows', []))
+-        settings = _validate_settings(body.get('settings', {}))
+-        if ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy, name_key=name_key).exists():
+-            return Response({'code': 'PATTERN_NAME_TAKEN', 'detail': 'You already have a pattern with this name at this pharmacy.'}, status=409)
+-        row = ShiftPostingTemplate.objects.create(
+-            user=actor, pharmacy=pharmacy, name=name, name_key=name_key, draft=draft, clock_windows=windows,
+-            settings=settings,
+-        )
+-        return Response(_projection(row, detail=True), status=status.HTTP_201_CREATED)
++class PatternConflict(Exception):
++    def __init__(self, code, detail):
++        self.code = code
++        self.detail = detail
+ 
+ 
+-class PostingTemplateDetailView(PrivateDraftView):
+-    def _current(self, request, pk, raw_pharmacy, *, mutating=False):
+-        pharmacy, actor = _pharmacy_and_actor(request, raw_pharmacy, mutating=mutating)
+-        rows = ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy)
+-        if mutating:
+-            rows = rows.select_for_update()
+-        row = get_object_or_404(rows, pk=pk)
+-        row.pharmacy = pharmacy  # Use the same current pharmacy that was just authorized.
+-        return row
++def list_patterns(actor, pharmacy_id):
++    pharmacy, actor = _pharmacy_and_actor(actor, pharmacy_id)
++    rows = ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy).order_by('name_key', 'pk')
++    return [_projection(row) for row in rows]
+ 
+-    def get(self, request, pk):
+-        row = self._current(request, pk, request.query_params.get('pharmacy_id'))
+-        return Response(_projection(row, detail=True))
+ 
+-    @transaction.atomic
+-    def patch(self, request, pk):
+-        body = _require_fields(request.data, {'pharmacy_id', 'name', 'expected_revision'}, 'detail')
+-        row = self._current(request, pk, body.get('pharmacy_id'), mutating=True)
+-        if _revision(body.get('expected_revision')) != row.revision:
+-            return Response({'code': 'PATTERN_CHANGED', 'detail': 'Reload the pattern before renaming it.'}, status=409)
+-        name = _name(body.get('name'))
+-        if name == row.name:
+-            return Response(_projection(row, detail=True))
++def _current_pattern(actor, pk, pharmacy_id, *, mutating=False):
++    pharmacy, actor = _pharmacy_and_actor(actor, pharmacy_id, mutating=mutating)
++    rows = ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy)
++    if mutating:
++        rows = rows.select_for_update()
++    row = get_object_or_404(rows, pk=pk)
++    row.pharmacy = pharmacy
++    return row
++
++
++def get_pattern(actor, pk, pharmacy_id):
++    return _projection(_current_pattern(actor, pk, pharmacy_id), detail=True)
++
++
++def _name_conflict():
++    return PatternConflict('PATTERN_NAME_TAKEN', 'You already have a pattern with this name at this pharmacy.')
++
++
++@transaction.atomic
++def create_pattern(actor, data):
++    body = _require_fields(data, {'pharmacy_id', 'name', 'draft', 'clock_windows', 'settings'}, 'detail')
++    pharmacy, actor = _pharmacy_and_actor(actor, body.get('pharmacy_id'), mutating=True)
++    name = _name(body.get('name'))
++    name_key = name.casefold()
++    draft = _validate_job(body.get('draft'))
++    windows = _validate_clock_windows(body.get('clock_windows', []))
++    settings = _validate_settings(body.get('settings', {}))
++    if ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy, name_key=name_key).exists():
++        raise _name_conflict()
++    row = ShiftPostingTemplate.objects.create(
++        user=actor, pharmacy=pharmacy, name=name, name_key=name_key, draft=draft, clock_windows=windows,
++        settings=settings,
++    )
++    return _projection(row, detail=True)
++
++
++@transaction.atomic
++def rename_pattern(actor, pk, data):
++    body = _require_fields(data, {'pharmacy_id', 'name', 'expected_revision'}, 'detail')
++    row = _current_pattern(actor, pk, body.get('pharmacy_id'), mutating=True)
++    if _revision(body.get('expected_revision')) != row.revision:
++        raise PatternConflict('PATTERN_CHANGED', 'Reload the pattern before renaming it.')
++    name = _name(body.get('name'))
++    if name != row.name:
+         key = name.casefold()
+         if ShiftPostingTemplate.objects.filter(user_id=row.user_id, pharmacy_id=row.pharmacy_id,
+-                                              name_key=key).exclude(pk=row.pk).exists():
+-            return Response({'code': 'PATTERN_NAME_TAKEN', 'detail': 'You already have a pattern with this name at this pharmacy.'}, status=409)
++                                               name_key=key).exclude(pk=row.pk).exists():
++            raise _name_conflict()
+         row.name, row.name_key, row.revision = name, key, row.revision + 1
+         row.save(update_fields=['name', 'name_key', 'revision'])
+-        return Response(_projection(row, detail=True))
++    return _projection(row, detail=True)
++
++
++@transaction.atomic
++def delete_pattern(actor, pk, data):
++    body = _require_fields(data, {'pharmacy_id', 'expected_revision'}, 'detail')
++    row = _current_pattern(actor, pk, body.get('pharmacy_id'), mutating=True)
++    if _revision(body.get('expected_revision')) != row.revision:
++        raise PatternConflict('PATTERN_CHANGED', 'Reload the pattern before deleting it.')
++    row.delete()
++
++
++class PostingPatternSummarySerializer(serializers.Serializer):
++    id = serializers.UUIDField()
++    pharmacy_id = serializers.IntegerField()
++    name = serializers.CharField(max_length=80)
++    revision = serializers.IntegerField()
++
++
++class PostingPatternDetailSerializer(PostingPatternSummarySerializer):
++    draft = serializers.DictField()
++    clock_windows = serializers.ListField(child=serializers.DictField())
++    eligible_audience = serializers.ListField(child=serializers.CharField())
++    settings = serializers.DictField()
++
+ 
+-    @transaction.atomic
++PHARMACY_SCOPE = OpenApiParameter('pharmacy_id', int, required=True)
++PATTERN_ID = OpenApiParameter('id', OpenApiTypes.UUID, location='path')
++
++
++def _conflict_response(conflict):
++    return Response({'code': conflict.code, 'detail': conflict.detail}, status=status.HTTP_409_CONFLICT)
++
++
++class PostingTemplateListView(PrivateDraftView):
++    @extend_schema(parameters=[PHARMACY_SCOPE], responses=PostingPatternSummarySerializer(many=True))
++    def get(self, request):
++        return Response(list_patterns(request.user, request.query_params.get('pharmacy_id')))
++
++    @extend_schema(
++        request=inline_serializer('CreatePostingPattern', fields={
++            'pharmacy_id': serializers.IntegerField(),
++            'name': serializers.CharField(max_length=80),
++            'draft': serializers.DictField(),
++            'clock_windows': serializers.ListField(child=serializers.DictField(), required=False),
++            'settings': serializers.DictField(required=False),
++        }),
++        responses={201: PostingPatternDetailSerializer, 409: OpenApiTypes.OBJECT},
++    )
++    def post(self, request):
++        try:
++            return Response(create_pattern(request.user, request.data), status=status.HTTP_201_CREATED)
++        except PatternConflict as conflict:
++            return _conflict_response(conflict)
++
++
++class PostingTemplateDetailView(PrivateDraftView):
++    @extend_schema(parameters=[PATTERN_ID, PHARMACY_SCOPE], responses=PostingPatternDetailSerializer)
++    def get(self, request, pk):
++        return Response(get_pattern(request.user, pk, request.query_params.get('pharmacy_id')))
++
++    @extend_schema(
++        parameters=[PATTERN_ID],
++        request=inline_serializer('RenamePostingPattern', fields={
++            'pharmacy_id': serializers.IntegerField(),
++            'name': serializers.CharField(max_length=80),
++            'expected_revision': serializers.IntegerField(),
++        }),
++        responses={200: PostingPatternDetailSerializer, 409: OpenApiTypes.OBJECT},
++    )
++    def patch(self, request, pk):
++        try:
++            return Response(rename_pattern(request.user, pk, request.data))
++        except PatternConflict as conflict:
++            return _conflict_response(conflict)
++
++    @extend_schema(
++        parameters=[PATTERN_ID],
++        request=inline_serializer('DeletePostingPattern', fields={
++            'pharmacy_id': serializers.IntegerField(),
++            'expected_revision': serializers.IntegerField(),
++        }),
++        responses={204: None, 409: OpenApiTypes.OBJECT},
++    )
+     def delete(self, request, pk):
+-        body = _require_fields(request.data, {'pharmacy_id', 'expected_revision'}, 'detail')
+-        row = self._current(request, pk, body.get('pharmacy_id'), mutating=True)
+-        if _revision(body.get('expected_revision')) != row.revision:
+-            return Response({'code': 'PATTERN_CHANGED', 'detail': 'Reload the pattern before deleting it.'}, status=409)
+-        row.delete()
++        try:
++            delete_pattern(request.user, pk, request.data)
++        except PatternConflict as conflict:
++            return _conflict_response(conflict)
+         return Response(status=status.HTTP_204_NO_CONTENT)
+diff --git a/backend/shifts/test_posting_copy.py b/backend/shifts/test_posting_copy.py
+index 87a70120..dcb4ea53 100644
+--- a/backend/shifts/test_posting_copy.py
++++ b/backend/shifts/test_posting_copy.py
+@@ -204,6 +204,16 @@ class PostingCopySeedTests(TestCase):
+         self.assertEqual(response.status_code, 200, getattr(response, 'data', None))
+         self.assertEqual(response.data['draft']['description'], 'Ordinary historical ad')
+         self.assertEqual(response.data['clock_windows'], [{'start_time': '08:00', 'end_time': '16:00'}])
++        history = {row['id']: row for row in self.history(self.manager)}
++        self.assertIs(history[self.shift.pk]['can_copy_for_new_post'], True)
++        self.assertFalse(any(row['id'] == self.shift.pk for row in self.history(self.other)))
++
++    def test_released_booking_is_not_a_never_booked_history_card(self):
++        worker = make_user('PHARMACIST')
++        ShiftSlotAssignment.objects.create(
++            shift=self.shift, slot=self.slot, slot_date=self.slot.date, user=worker, cover_released_at=self.now,
++        )
++        self.assertFalse(any(row['id'] == self.shift.pk for row in self.history(self.manager)))
+ 
+     def test_nonadvertised_or_moderated_sources_are_not_reposted(self):
+         for updates in (
 diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
 index 73a90326..848d947a 100644
 --- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
@@ -133,6 +508,71 @@ index f834ec53..d9390d4f 100644
  test('posted classification stays visibly separate from different personal offer terms on live detail', async () => {
    const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true,
      projectedTerms: { payment_preference: 'TFN', employment_type: 'LOCUM', published_rates_visible: true } });
+diff --git a/frontend_web/shared/postShift/PostingPatterns.tsx b/frontend_web/shared/postShift/PostingPatterns.tsx
+index 39372259..8d205267 100644
+--- a/frontend_web/shared/postShift/PostingPatterns.tsx
++++ b/frontend_web/shared/postShift/PostingPatterns.tsx
+@@ -8,6 +8,11 @@ type Props = {
+   hrefFor: (id: string) => string; getDraft: () => ShiftPostingDraft;
+   automaticEscalation: PostingPatternSettings['automaticEscalation'];
+ };
++const patternAction = {
++  minHeight: 44,
++  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
++};
++
+ export default function PostingPatterns(props: Props) {
+   const { pharmacyId, pharmacyName, canSave, blocked, hrefFor } = props;
+   const title = useId(), hint = useId();
+@@ -104,8 +109,8 @@ export default function PostingPatterns(props: Props) {
+     : mode?.kind === 'delete' ? 'Delete shift pattern' : 'My shift patterns';
+   return <Stack spacing={1} sx={{ mb: 2 }}>
+     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+-      <Button onClick={browse} disabled={blocked || busy}>My shift patterns</Button>
+-      {canSave && <Button onClick={openSave} disabled={blocked || busy || writeUncertain}>Save as a shift pattern</Button>}
++      <Button sx={patternAction} onClick={browse} disabled={blocked || busy}>My shift patterns</Button>
++      {canSave && <Button sx={patternAction} onClick={openSave} disabled={blocked || busy || writeUncertain}>Save as a shift pattern</Button>}
+     </Stack>
+     {writeUncertain && !mode && <Alert severity="warning">Reload My shift patterns to check the previous change.</Alert>}
+     {!mode && notice && <Alert severity="success" role="status">{notice}</Alert>}
+@@ -122,14 +127,15 @@ export default function PostingPatterns(props: Props) {
+             : <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>{rows.map(row =>
+               <Stack component="li" key={row.id} spacing={0.75} sx={{ borderBottom: 1, borderColor: 'divider', pb: 1 }}>
+                 <Typography sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{row.name}</Typography>
+-                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
++                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                   <Button component="a" href={blocked ? undefined : hrefFor(row.id)} target="_blank" rel="noopener noreferrer"
++                    variant="contained" sx={{ ...patternAction, width: { xs: '100%', sm: 'auto' } }}
+                     aria-label={`Use ${row.name} in a new draft (opens in a new tab)`}
+                     aria-disabled={blocked || undefined} onClick={event => { if (!allowed() || inFlight.current) event.preventDefault(); }}>
+                     Use in a new draft (new tab)
+                   </Button>
+-                  <Button disabled={blocked} onClick={() => edit('rename', row)} aria-label={`Rename ${row.name}`}>Rename</Button>
+-                  <Button disabled={blocked} color="error" onClick={() => edit('delete', row)} aria-label={`Delete ${row.name}`}>Delete</Button>
++                  <Button sx={patternAction} disabled={blocked} onClick={() => edit('rename', row)} aria-label={`Rename ${row.name}`}>Rename</Button>
++                  <Button sx={patternAction} variant="outlined" disabled={blocked} color="error" onClick={() => edit('delete', row)} aria-label={`Delete ${row.name}`}>Delete</Button>
+                 </Stack>
+               </Stack>
+             )}</Stack>)}
+@@ -140,14 +146,14 @@ export default function PostingPatterns(props: Props) {
+           </>}
+           {mode?.kind === 'delete' && <Typography>Delete “{mode.row.name}”? This does not change any draft, posted shift or payment.</Typography>}
+           {mode?.kind === 'list' && !busy && !readFailed && rows.length > 0 && <Typography color="text.secondary">
+-            A new draft still needs new dates and a review of pay, audience, widening and any fees.
++            Add new dates. Check pay, who sees the shift and when, and any fees before posting.
+           </Typography>}
+         </Stack>
+       </DialogContent>
+       <DialogActions>
+-        <Button key={mode?.kind} autoFocus={mode?.kind === 'delete'} onClick={() => close()}>{mode?.kind === 'list' ? 'Close' : 'Cancel'}</Button>
+-        {mode?.kind === 'list' && readFailed && <Button disabled={busy || blocked} onClick={browse}>Reload list</Button>}
+-        {mode && mode.kind !== 'list' && <Button type="submit" form={`${title}-form`} disabled={busy || blocked} variant="contained"
++        <Button sx={patternAction} key={mode?.kind} autoFocus={mode?.kind === 'delete'} onClick={() => close()}>{mode?.kind === 'list' ? 'Close' : 'Cancel'}</Button>
++        {mode?.kind === 'list' && readFailed && <Button sx={patternAction} disabled={busy || blocked} onClick={browse}>Reload list</Button>}
++        {mode && mode.kind !== 'list' && <Button sx={patternAction} type="submit" form={`${title}-form`} disabled={busy || blocked} variant="contained"
+           color={mode.kind === 'delete' ? 'error' : 'primary'}>
+           {mode.kind === 'delete' ? 'Delete pattern' : mode.kind === 'rename' ? 'Save name' : 'Save pattern'}
+         </Button>}
 diff --git a/frontend_web/src/components/ui/ConfirmDialog.tsx b/frontend_web/src/components/ui/ConfirmDialog.tsx
 index d4b309aa..e461cdfe 100644
 --- a/frontend_web/src/components/ui/ConfirmDialog.tsx
