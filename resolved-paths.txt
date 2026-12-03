@@ -52,6 +52,7 @@ frontend_mobile/scripts/m4-notifications.test.cjs
 frontend_mobile/scripts/m5-post-shift-components.test.cjs
 frontend_mobile/scripts/pharmacy-worker-block.test.cjs
 frontend_mobile/scripts/public-shift-eligibility.test.cjs
+frontend_web/e2e/frontend-original-date-booking.spec.mjs
 frontend_web/e2e/frontend-posting-purchases.spec.mjs
 frontend_web/landing_next/next.config.ts
 frontend_web/landing_next/shared/browser-session.ts

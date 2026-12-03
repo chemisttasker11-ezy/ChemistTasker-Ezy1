@@ -89,3 +89,13 @@ The conflict-free v011 integrated source tree 56c753199ad0a0c62f6f541db35d58eb7e
 - Final draft R+overlay production Vite and Next builds succeeded. Five isolated actual Chromium owner/changed-owner/revoked-site/read-only/second-current-site cases pass, plus 57 mounted draft/calendar, 38 auth and eight migrated SQLite private-draft tests. Combined Chromium rerun remains separate.
 - Final mobile relative private-draft overlay: 94 scoped mounted pass, keeping unavailable audience unselected and binding Review to fresh exact cadence.
 - D03 exact isolated migrated SQLite: 79 pass, 6 database-vendor skips, plus separate Web 39 and Expo 94 scoped mounted checks. No production push, provider or remote gates.
+
+## Checkpoint 014
+
+Added durable actual-browser 390px owner booking regression (fixture only) and corrected the scheduled-widening test to verify the real durable public email receipt, exactly one opt-in recipient, no in-app receipt and once-only dispatch after repeated due processing, separately from member notice. Initial exact-source combined migrated SQLite run discovered 143 tests: 141 pass, 1 PostgreSQL-only skip, 1 error in the legacy direct-public-callback assertion, now replaced by the stronger durable-receipt assertions; rerun required. Authenticated combined browser first lacked synthetic Vite API runtime configuration; after hermetic build the same matching-owner case restored description but not checked role, a real combined-only failure. Keep this visible. No source production changes are introduced in this checkpoint; exact auth fix and 5-case browser reverify still required. Source-only initial Vite/Next builds and 60 shared tests passed. No remote gates or outside provider calls.
+
+Original-date Playwright test (final blob 1c0e558c2ed7204d53e91320e0405b346e7d2315) passed actual Chromium at 390×844 against byte-verified built v011 Vite assets. It enters from the real owner action, shows both original dates separately from the proposal, makes no checkout before explicit assent, and sends exactly one synthetic checkout with the two original IDs and two distinct signed proofs. This is not configured provider or live backend acceptance. The two tracked changes in this checkpoint are tests only; built application sources are unchanged from v011.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

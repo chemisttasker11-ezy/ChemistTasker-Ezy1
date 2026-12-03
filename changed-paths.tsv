@@ -357,6 +357,7 @@ M	frontend_mobile/scripts/m4-notifications.test.cjs
 M	frontend_mobile/scripts/public-shift-eligibility.test.cjs
 M	frontend_web/e2e/frontend-alert-preferences-seeded.spec.mjs
 M	frontend_web/e2e/frontend-breadth.spec.mjs
+A	frontend_web/e2e/frontend-original-date-booking.spec.mjs
 M	frontend_web/e2e/frontend-posting-purchases.spec.mjs
 M	frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
 M	frontend_web/landing_next/shared/browser-session.ts
