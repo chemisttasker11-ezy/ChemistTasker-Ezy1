@@ -1,0 +1,6 @@
+tree 8592cbd70d90670a850a41ad0fd199b247e9dbad
+base 3a20cda85026d9940505b4589e3ba1231c405126
+patch_from b5f60ecd6f40321664bee0034b1d6320019b4546
+commit d7c3a02ced09423a41d8378c3e9ed518bcdb5f67
+recovery: apply checkpoint-012.patch then checkpoint-019.patch to the exact Phase 3 base to restore b5f60ecd; then apply this premium-pass cumulative delta from b5f60ecd. All listed patches are in this workflow-free backup. Compare the exact product tree below.
+Adds stronger roster grid light/dark contrast, keyboard scrolling, kiosk revocation repair, and cross-platform notification return navigation. Public Next production and seven browser journeys passed plus four scoped axe hero checks without findings. Native 70 shell/home routed tests, 4 worker recovery, and 77 notification mounted tests passed in respective cohorts; corresponding Expo strict type checks passed. Initial roster/browser and kiosk browser states passed; final exact checks pending. The included static CSV enumerates 546 per-platform patterns (aliases included), not 546 polished pages or installed proof. Android/iOS/Windows installed and signed kiosk validation not claimed; no PR #287 edits, live systems, remote gates or deployment.
