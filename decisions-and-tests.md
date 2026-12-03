@@ -216,3 +216,11 @@ Static Expo typecheck caught the proposed-reduction row type has no occurrenceId
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 032
+
+D10 Worker Confirmed display source batch: wire adds optional per-occurrence display_timezone (known sealed/canonical IANA zone or explicit null) beside unchanged scheduling fallback and frozen walls. No persisted cutoff, account, permission or History endpoint selection changes. Web and Expo Confirmed prefer the authenticated worker's exact dated assignments over recurring templates, retain non-time actions and compatible old-server fallback only when projection absent, and render a clear unavailable zone instead of guessing. History's display remains unchanged. Independent HTTP and mounted regressions in progress; Expo Next also keeps unknown-zone bookings visible with frozen wall times, defers calendar and clock actions when a time cannot be verified, and retains them in the scoped offline display; Home and focused regressions remain separate follow-ups. Also fixed the isolated reminder push test to actually register a synthetic device for positive and negative authorization, no transport/product logic change. Layering is additive and on exactly the same source parents. No provider or gate was called.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

@@ -2075,6 +2075,39 @@ index b0d2f2d3..44fd7484 100644
  
  
  def emit_due_booking_reminders():
+diff --git a/backend/shifts/serialization/projections.py b/backend/shifts/serialization/projections.py
+index 0fee3601..617368ee 100644
+--- a/backend/shifts/serialization/projections.py
++++ b/backend/shifts/serialization/projections.py
+@@ -4,7 +4,7 @@ from shifts.access import _user_can_perform_shift_role
+ from shifts.models import Shift
+ from organizations.serializers import PharmacySerializer
+ from organizations.access import CAPABILITY_MANAGE_ROSTER, has_admin_capability, user_can_manage_pharmacy
+-from organizations.timezone import get_booking_timezone
++from organizations.timezone import get_booking_timezone, get_known_booking_timezone
+ from shifts.occurrences import assignment_occurrence
+ from .shifts import ShiftSerializer
+ from .slots import ShiftSlotSerializer
+@@ -93,9 +93,16 @@ class MyShiftSerializer(serializers.ModelSerializer):
+         ).select_related('slot', 'source_offer').order_by('slot_date', 'pk')
+         from shifts.engagement import assignment_allows_arrival_stamp, direct_pharmacy_staff_membership
+         is_staff = direct_pharmacy_staff_membership(user=user, pharmacy=obj.pharmacy) is not None
+-        return [{**assignment_occurrence(assignment, obj.pharmacy),
+-                 'arrival_stamp_available': assignment_allows_arrival_stamp(assignment, is_direct_staff=is_staff)}
+-                for assignment in assignments]
++        occurrences = []
++        pharmacy = obj.pharmacy
++        for assignment in assignments:
++            zone = get_known_booking_timezone(pharmacy, assignment.engagement_terms_snapshot)
++            occurrences.append({
++                **assignment_occurrence(assignment, pharmacy),
++                'display_timezone': zone.key if zone is not None else None,
++                'arrival_stamp_available': assignment_allows_arrival_stamp(assignment, is_direct_staff=is_staff),
++            })
++        return occurrences
+ 
+     def get_line_items(self, obj):
+         user = self.context['request'].user
 diff --git a/backend/shifts/serialization/shifts.py b/backend/shifts/serialization/shifts.py
 index 45cf3cc8..79a2c2fc 100644
 --- a/backend/shifts/serialization/shifts.py
@@ -2309,7 +2342,7 @@ index 15c5c4f9..52c22b5e 100644
      def setUp(self):
          self.owner, self.pharmacy = make_owner_with_pharmacy('Agreed Pharmacy')
 diff --git a/backend/shifts/test_booking_reminders.py b/backend/shifts/test_booking_reminders.py
-index 36979cbd..70152ca3 100644
+index 36979cbd..204be878 100644
 --- a/backend/shifts/test_booking_reminders.py
 +++ b/backend/shifts/test_booking_reminders.py
 @@ -3,7 +3,7 @@ from unittest.mock import patch
@@ -2321,7 +2354,23 @@ index 36979cbd..70152ca3 100644
  from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
  from notifications.alerts import deliver_alert_email, emit_alert
  from notifications.models import AlertEvent, AlertPreference
-@@ -119,6 +119,88 @@ class BookingReminderTests(TestCase):
+@@ -15,6 +15,7 @@ from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_STAFF_EMPLOYMENT
+ from shifts.events import local_path
+ from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
+ from shifts.reminders import emit_due_booking_reminders
++from users.models import DeviceToken
+ 
+ 
+ class BookingReminderTests(TestCase):
+@@ -80,6 +81,7 @@ class BookingReminderTests(TestCase):
+                 inbox = worker.get(f"/api/v1/alerts/{event.notification_id}/")
+                 self.assertEqual(inbox.data["action_url"], event.action_url)
+ 
++        DeviceToken.objects.create(user=self.worker, platform="ios", token="ExponentPushToken[reminder-positive]")
+         with patch("shifts.reminders.timezone.now", return_value=self.start), \
+                 patch("notifications.alerts.send_mail", return_value=1) as email, \
+                 patch("notifications.services._send_expo_push") as push:
+@@ -119,6 +121,89 @@ class BookingReminderTests(TestCase):
          self.assertEqual(inbox.status_code, 200)
          self.assertEqual(inbox.data["action_url"], old_link)
  
@@ -2381,6 +2430,7 @@ index 36979cbd..70152ca3 100644
 +        inbox = f"/api/v1/alerts/{event.notification_id}/"
 +        self.assertEqual(client.get(inbox).data["action_url"], old_link)
 +        self.assertEqual(client_for(self.owner).get(inbox).status_code, 404)
++        DeviceToken.objects.create(user=self.worker, platform="ios", token="ExponentPushToken[reminder-unknown-zone]")
 +        with patch("shifts.reminders.timezone.now", return_value=due_if_guessed), \
 +                patch("notifications.alerts.send_mail") as email, \
 +                patch("notifications.services._send_expo_push") as push:
@@ -2867,6 +2917,56 @@ index a0712777..2f63de9f 100644
      def test_public_accept_preserves_onboarding_outcomes_with_enforcement_on_or_off(self):
          for enforcement in (True, False):
              with self.subTest(enforcement=enforcement), override_settings(AHPRA_ENFORCEMENT_ENABLED=enforcement):
+diff --git a/backend/shifts/test_shift_listing_contract.py b/backend/shifts/test_shift_listing_contract.py
+index 175a0d27..25eaf142 100644
+--- a/backend/shifts/test_shift_listing_contract.py
++++ b/backend/shifts/test_shift_listing_contract.py
+@@ -172,14 +172,44 @@ class ShiftVisibilitySafetyTests(TestCase):
+         self.assertEqual(occurrences[0]['start_time'], '10:00:00')
+         self.assertEqual(occurrences[0]['end_time'], '18:00:00')
+         self.assertTrue(all(item['timezone'] == 'Australia/Sydney' for item in occurrences))
++        self.assertTrue(all(item['display_timezone'] == 'Australia/Sydney' for item in occurrences))
+         self.assertTrue(all(set(item) == {'assignment_id','arrival_stamp_available','slot_id','date',
+-                                         'start_time','end_time','timezone'} for item in occurrences))
++                                         'start_time','end_time','timezone','display_timezone'} for item in occurrences))
+         self.assertEqual({item['assignment_id'] for item in occurrences},
+                          set(ShiftSlotAssignment.objects.filter(user=self.worker, shift=self.shift)
+                              .values_list('pk', flat=True)))
+         self.assertTrue(all(item['arrival_stamp_available'] is True for item in occurrences))
+         self.assertNotIn(str(PAST), [item['date'] for item in occurrences])
+ 
++    @override_settings(TIME_ZONE='Australia/Brisbane')
++    def test_confirmed_display_zone_distinguishes_sealed_unknown_and_known_booked_locations(self):
++        self.pharmacy.timezone = 'Australia/Sydney'
++        self.pharmacy.save(update_fields=['timezone'])
++        self.slot.date = PAST
++        self.slot.is_recurring = True
++        self.slot.recurring_days = list(range(7))
++        self.slot.recurring_end_date = SOON + timedelta(days=7)
++        self.slot.save()
++        for day, site in (
++            (SOON, {'street_address': 'Unknown historical synthetic site'}),
++            (SOON + timedelta(days=1), {'timezone': 'Australia/Perth'}),
++        ):
++            ShiftSlotAssignment.objects.create(
++                shift=self.shift, slot=self.slot, slot_date=day, user=self.worker,
++                engagement_terms_snapshot={'booking_site': site, 'occurrences': [{
++                    'slot_id': self.slot.pk, 'date': str(day),
++                    'start_time': '10:00:00', 'end_time': '18:00:00',
++                }]},
++            )
++        rows = self.rows(self.worker, 'my-confirmed-shifts/')
++        occurrences = next(row['assigned_occurrences'] for row in rows if row['id'] == self.shift.id)
++        self.assertEqual([row['date'] for row in occurrences], [str(SOON), str(SOON + timedelta(days=1))])
++        self.assertEqual([row['display_timezone'] for row in occurrences], [None, 'Australia/Perth'])
++        # Keep the existing calculation and accepted wall-time contract intact.
++        self.assertEqual([row['timezone'] for row in occurrences], ['Australia/Brisbane', 'Australia/Perth'])
++        self.assertEqual([(row['start_time'], row['end_time']) for row in occurrences],
++                         [('10:00:00', '18:00:00'), ('10:00:00', '18:00:00')])
++
+     def test_c021_n5_boards_and_lifecycle_use_each_pharmacy_clock(self):
+         from datetime import datetime, timezone as dt_timezone
+         stamp = datetime(2026, 10, 26, 9, 0, tzinfo=dt_timezone.utc)
 diff --git a/backend/shifts/test_shift_posting_contract.py b/backend/shifts/test_shift_posting_contract.py
 index a7916dbb..e627fae6 100644
 --- a/backend/shifts/test_shift_posting_contract.py
@@ -3176,6 +3276,289 @@ index f776744f..e77cb863 100644
            "import": "workforce.models",
            "kind": "delayed"
          },
+diff --git a/frontend_mobile/app/next-shifts.tsx b/frontend_mobile/app/next-shifts.tsx
+index d865a8bc..3caa6426 100644
+--- a/frontend_mobile/app/next-shifts.tsx
++++ b/frontend_mobile/app/next-shifts.tsx
+@@ -9,7 +9,8 @@ import { fetchMyConfirmedShifts } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
+ import { isWorkerPersona, resolveShiftSurface } from '@/roles/shared/shifts/shiftSurface';
+ import { colors, radius, space } from '@/constants/tokens';
+-import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type OfflineShift } from '@/features/nextShift/nextShiftModel';
++import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type ConfirmedShiftDisplayRow } from '@/features/nextShift/nextShiftModel';
++import { unavailablePharmacyTimezone } from '@/features/nextShift/confirmedShiftTimezone';
+ import { readConfirmedShiftSnapshot, saveConfirmedShiftSnapshot } from '@/features/nextShift/offlineConfirmedShifts';
+ import { getSessionGeneration } from '@/utils/authSession';
+ import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
+@@ -27,11 +28,11 @@ export async function loadNextShiftsSequence({
+ }: {
+  userId: number;
+  isCurrent: () => boolean;
+- onCached: (snapshot: { rows: OfflineShift[]; savedAt: string }) => void;
+- onLive: (rows: OfflineShift[]) => void;
++ onCached: (snapshot: { rows: ConfirmedShiftDisplayRow[]; savedAt: string }) => void;
++ onLive: (rows: ConfirmedShiftDisplayRow[]) => void;
+  onError: (msg: string) => void;
+  fetchLive?: () => Promise<any[]>;
+- readSnapshot?: (id: number) => Promise<{ rows: OfflineShift[]; savedAt: string } | null>;
++ readSnapshot?: (id: number) => Promise<{ rows: ConfirmedShiftDisplayRow[]; savedAt: string } | null>;
+  saveSnapshot?: (id: number, shifts: any[]) => Promise<unknown>;
+ }): Promise<void> {
+  try {
+@@ -59,7 +60,7 @@ export async function loadNextShiftsSequence({
+ export async function openVerifiedShiftLink({
+  row, kind, userId, isCurrent, openLink, fetchLive = fetchMyConfirmedShifts,
+ }: {
+- row: OfflineShift;
++ row: ConfirmedShiftDisplayRow;
+  kind: 'calendar' | 'directions';
+  userId: number;
+  isCurrent: () => boolean;
+@@ -67,14 +68,19 @@ export async function openVerifiedShiftLink({
+  fetchLive?: () => Promise<any[]>;
+ }): Promise<'opened' | 'unavailable' | 'stale-session' | 'failed'> {
+  if (!isCurrent()) return 'stale-session';
++ if (kind === 'calendar' && row.timeZone === null) return 'unavailable';
+  try {
+   const current = await fetchLive();
+   if (!isCurrent()) return 'stale-session';
+   if (!Array.isArray(current) || current.some(shift => !Array.isArray(shift.assignedOccurrences))) {
+    return 'unavailable';
+   }
+-  const latest = upcomingShifts(sanitizeConfirmedShifts(current, userId)).find(
++  const displayRows = sanitizeConfirmedShifts(current, userId);
++  const upcoming = upcomingShifts(displayRows);
++  const candidates = kind === 'directions' ? [...upcoming, ...displayRows.filter(item => item.timeZone === null)] : upcoming;
++  const latest = candidates.find(
+    candidate => offlineShiftKey(candidate) === offlineShiftKey(row)
++    && (row.assignmentId == null || candidate.assignmentId === row.assignmentId)
+   );
+   if (!latest) return 'unavailable';
+   const url = kind === 'calendar' ? calendarEditorUrl(latest) : directionsUrl(latest);
+@@ -102,7 +108,7 @@ export default function NextShiftScreen() {
+ 
+ function ScopedNextShifts({userId}:{userId?:number}) {
+  const generation=useRef(0);
+- const [rows,setRows]=useState<OfflineShift[]>([]);
++ const [rows,setRows]=useState<ConfirmedShiftDisplayRow[]>([]);
+  const [cachedAt,setCachedAt]=useState('');
+  const [offline,setOffline]=useState(true);
+  const [loading,setLoading]=useState(true);
+@@ -133,7 +139,7 @@ function ScopedNextShifts({userId}:{userId?:number}) {
+   return ()=>{generation.current++;};
+  },[load]);
+ 
+- const open=async(row:OfflineShift, kind:'calendar'|'directions')=>{
++ const open=async(row:ConfirmedShiftDisplayRow, kind:'calendar'|'directions')=>{
+   if(userId==null || openingRef.current)return;
+   openingRef.current=true;
+   const session=getSessionGeneration();
+@@ -155,7 +161,8 @@ function ScopedNextShifts({userId}:{userId?:number}) {
+   }
+  };
+  const upcoming=upcomingShifts(rows);
+- const dates=(row:OfflineShift)=>{
++ const withoutZone=rows.filter(row=>row.timeZone===null);
++ const dates=(row:ConfirmedShiftDisplayRow)=>{
+   // The booked wall clock belongs to the pharmacy. Never re-interpret it using device time zone.
+   const formatDate=(wall:string)=>new Date(wall.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-AU',{
+    weekday:'short',day:'numeric',month:'short',timeZone:'UTC'
+@@ -175,27 +182,30 @@ function ScopedNextShifts({userId}:{userId?:number}) {
+    </Text>:null}
+    {message?<Text accessibilityRole="alert" style={styles.warning}>{message}</Text>:null}
+    {loading&&!rows.length?<ActivityIndicator accessibilityLabel="Loading confirmed shifts"/>:null}
+-   {upcoming.length===0&&!loading&&!message?<Card mode="outlined"><Card.Content>
++   {upcoming.length===0&&withoutZone.length===0&&!loading&&!message?<Card mode="outlined"><Card.Content>
+      <Text variant="titleMedium">No upcoming confirmed shifts</Text>
+      <Text style={styles.muted}>Shifts will appear here once confirmed.</Text>
+    </Card.Content></Card>:null}
+-   {upcoming.map((row,index)=><Card key={offlineShiftKey(row)} mode="outlined" style={styles.card}>
++   {[...upcoming,...withoutZone].map((row,index)=><Card key={offlineShiftKey(row)} mode="outlined" style={styles.card}>
+      <Card.Content style={styles.group}>
+-      {index===0?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
++      {index===0&&row.timeZone!==null?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
+       <Text variant="titleMedium" style={styles.title}>{row.pharmacy} · {row.role}</Text>
+       <Text>{dates(row)}</Text>
+-      <Text style={styles.muted}>Pharmacy time zone: {row.timeZone}</Text>
++      <Text style={row.timeZone===null?styles.warning:styles.muted}>
++       {row.timeZone===null?unavailablePharmacyTimezone:`Pharmacy time zone: ${row.timeZone}`}
++      </Text>
++      {row.timeZone===null?<Text style={styles.muted}>This is the booked local date and time. Calendar and attendance actions need a verified pharmacy time zone.</Text>:null}
+       <Text style={styles.muted}>{row.address||'Pharmacy address not supplied'}</Text>
+       <View style={styles.actions}>
+-       {row.assignmentId && row.arrivalStampAvailable ? <Link asChild href={{ pathname: '/attendance/location', params: { assignment_id: String(row.assignmentId) } } as any}>
++       {row.timeZone!==null && row.assignmentId && row.arrivalStampAvailable ? <Link asChild href={{ pathname: '/attendance/location', params: { assignment_id: String(row.assignmentId) } } as any}>
+          <Button mode="outlined" icon="map-marker-check-outline" disabled={opening || loading || offline}>Location clock-in / out</Button>
+        </Link> : null}
+-       <Button mode="outlined" icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>
++       {row.timeZone!==null?<Button mode="outlined" icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>:null}
+        {directionsUrl(row)?<Button mode="outlined" icon="map-marker" disabled={opening || loading} onPress={()=>void open(row,'directions')}>Directions</Button>:null}
+        {opening?<Text accessibilityRole="alert" style={styles.muted}>Checking your current booking…</Text>:null}
+       </View>
+       {offline?<Text style={styles.warning}>Saved information may be outdated. Do not assume this shift is still booked until you reconnect.</Text>:null}
+-      <ShiftEvidenceActions row={row} />
++      {row.timeZone!==null?<ShiftEvidenceActions row={row} />:null}
+      </Card.Content>
+    </Card>)}
+    <Button mode="contained" onPress={()=>void load()} disabled={loading || opening} loading={loading}>Refresh confirmed shifts</Button>
+diff --git a/frontend_mobile/features/nextShift/confirmedShiftTimezone.ts b/frontend_mobile/features/nextShift/confirmedShiftTimezone.ts
+new file mode 100644
+index 00000000..455ede79
+--- /dev/null
++++ b/frontend_mobile/features/nextShift/confirmedShiftTimezone.ts
+@@ -0,0 +1,14 @@
++/** undefined is the older wire contract; null is an explicit unavailable zone. */
++export function confirmedShiftDisplayTimezone(occurrence: { timezone: string; displayTimezone?: string | null }) {
++  if (!Object.prototype.hasOwnProperty.call(occurrence, 'displayTimezone')) return undefined;
++  const zone = typeof occurrence.displayTimezone === 'string' ? occurrence.displayTimezone.trim() : '';
++  if (!zone) return null;
++  try {
++    new Intl.DateTimeFormat('en-AU', { timeZone: zone });
++    return zone;
++  } catch {
++    return null;
++  }
++}
++
++export const unavailablePharmacyTimezone = 'Pharmacy time zone unavailable';
+diff --git a/frontend_mobile/features/nextShift/nextShiftModel.ts b/frontend_mobile/features/nextShift/nextShiftModel.ts
+index 37303bfa..93c08051 100644
+--- a/frontend_mobile/features/nextShift/nextShiftModel.ts
++++ b/frontend_mobile/features/nextShift/nextShiftModel.ts
+@@ -1,10 +1,18 @@
+ import type { Shift } from '@chemisttasker/shared-core';
++import { confirmedShiftDisplayTimezone } from './confirmedShiftTimezone';
+ 
+-export type OfflineShift = {
++type ShiftDisplay = {
+  shiftId: number; slotId: number; pharmacy: string; address: string; role: string;
+- start: string; end: string; wallStart: string; wallEnd: string; timeZone: string;
++ wallStart: string; wallEnd: string;
++};
++export type OfflineShift = ShiftDisplay & {
++ start: string; end: string; timeZone: string;
+  assignmentId?: number; arrivalStampAvailable?: boolean;
+ };
++export type ConfirmedShiftDisplayRow = OfflineShift | (ShiftDisplay & {
++ start: null; end: null; timeZone: null;
++ assignmentId?: number; arrivalStampAvailable?: never;
++});
+ const STATE_ZONE: Record<string,string> = {
+  QLD:'Australia/Brisbane', NSW:'Australia/Sydney', ACT:'Australia/Sydney',
+  VIC:'Australia/Melbourne', TAS:'Australia/Hobart', SA:'Australia/Adelaide',
+@@ -52,13 +60,13 @@ function nextDate(date:string):string{
+  return new Date(Date.parse(date+'T00:00:00Z')+86400000).toISOString().slice(0,10);
+ }
+ 
+-export function offlineShiftKey(shift: Pick<OfflineShift, 'shiftId' | 'slotId' | 'wallStart'>): string {
++export function offlineShiftKey(shift: Pick<ShiftDisplay, 'shiftId' | 'slotId' | 'wallStart'>): string {
+  return `${shift.shiftId}:${shift.slotId}:${shift.wallStart}`;
+ }
+ 
+-export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | string | null): OfflineShift[] {
++export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | string | null): ConfirmedShiftDisplayRow[] {
+  if(userId==null)return [];
+- const rows:OfflineShift[]=[];
++ const rows:ConfirmedShiftDisplayRow[]=[];
+  for(const shift of shifts){
+   if(!Number.isSafeInteger(shift?.id)||shift.id<=0)continue;
+   const pharmacy=shift.pharmacyDetail;
+@@ -68,30 +76,42 @@ export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | strin
+    if(!Number.isSafeInteger(occurrence.slotId)||occurrence.slotId<=0)continue;
+    const date=occurrence.date||'',from=occurrence.startTime||'',to=occurrence.endTime||'';
+    if(!validDate(date)||!validTime(from)||!validTime(to)||from.slice(0,5)===to.slice(0,5))continue;
+-   const zone=zoneFor(pharmacy?.state,occurrence.timezone);
+-   if(!zone)continue;
+    const endDate=to.slice(0,5)<from.slice(0,5)?nextDate(date):date;
+-   const start=zonedInstant(date,from,zone),end=zonedInstant(endDate,to,zone);
+-   if(!start||!end||Date.parse(end)<=Date.parse(start))continue;
+-   rows.push({
++   const assignmentId=Number.isSafeInteger(occurrence.assignmentId)&&occurrence.assignmentId!>0?occurrence.assignmentId:undefined;
++   const display={
+     shiftId:shift.id,slotId:occurrence.slotId,pharmacy:String(pharmacy?.name||'Pharmacy').slice(0,120),
+     address:address.slice(0,300),role:String(shift.roleLabel||shift.roleNeeded||'Shift').slice(0,100),
+-    start,end,wallStart:date+'T'+from.slice(0,5)+':00',wallEnd:endDate+'T'+to.slice(0,5)+':00',timeZone:zone
+-    ,...(Number.isSafeInteger(occurrence.assignmentId) && occurrence.assignmentId! > 0 ? {
+-      assignmentId: occurrence.assignmentId, arrivalStampAvailable: occurrence.arrivalStampAvailable === true,
+-    } : {})
++    wallStart:date+'T'+from.slice(0,5)+':00',wallEnd:endDate+'T'+to.slice(0,5)+':00',
++    ...(assignmentId ? { assignmentId } : {}),
++   };
++   const displayZone=confirmedShiftDisplayTimezone(occurrence);
++   if(displayZone===null){
++    rows.push({...display,start:null,end:null,timeZone:null});
++    continue;
++   }
++   const zone=displayZone===undefined?zoneFor(pharmacy?.state,occurrence.timezone):displayZone;
++   if(!zone)continue;
++   const start=zonedInstant(date,from,zone),end=zonedInstant(endDate,to,zone);
++   if(!start||!end||Date.parse(end)<=Date.parse(start))continue;
++   rows.push({...display,start,end,timeZone:zone,
++    ...(assignmentId ? { arrivalStampAvailable: occurrence.arrivalStampAvailable===true } : {}),
+    });
+   }
+  }
+  const seen=new Set<string>();
+- return rows.sort((a,b)=>a.start.localeCompare(b.start)).filter(row=>{
++ return rows.sort((a,b)=>{
++  if(a.start===null)return b.start===null?a.wallStart.localeCompare(b.wallStart):1;
++  return b.start===null?-1:a.start.localeCompare(b.start);
++ }).filter(row=>{
+   const key=offlineShiftKey(row);if(seen.has(key))return false;seen.add(key);return true;
+  }).slice(0,100);
+ }
+-export function upcomingShifts(rows:OfflineShift[],now=new Date()):OfflineShift[]{
+- return rows.filter(row=>Date.parse(row.end)>now.getTime()).sort((a,b)=>a.start.localeCompare(b.start));
++export function upcomingShifts(rows:ConfirmedShiftDisplayRow[],now=new Date()):OfflineShift[]{
++ return rows.filter((row):row is OfflineShift=>row.timeZone!==null&&Date.parse(row.end)>now.getTime())
++  .sort((a,b)=>a.start.localeCompare(b.start));
+ }
+-export function calendarEditorUrl(shift:OfflineShift):string{
++export function calendarEditorUrl(shift:ConfirmedShiftDisplayRow):string|null{
++ if(shift.timeZone===null)return null;
+  const wall=(value:string)=>value.replace(/[-:]/g,'');
+  const query=new URLSearchParams({
+   action:'TEMPLATE',text:shift.role+' — '+shift.pharmacy,
+@@ -101,6 +121,6 @@ export function calendarEditorUrl(shift:OfflineShift):string{
+  });
+  return 'https://calendar.google.com/calendar/render?'+query.toString();
+ }
+-export function directionsUrl(shift:OfflineShift):string|null{
++export function directionsUrl(shift:ShiftDisplay):string|null{
+  return shift.address?'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(shift.address):null;
+ }
+diff --git a/frontend_mobile/features/nextShift/offlineConfirmedShifts.ts b/frontend_mobile/features/nextShift/offlineConfirmedShifts.ts
+index 3ca70467..bd4e14bf 100644
+--- a/frontend_mobile/features/nextShift/offlineConfirmedShifts.ts
++++ b/frontend_mobile/features/nextShift/offlineConfirmedShifts.ts
+@@ -1,8 +1,8 @@
+ import AsyncStorage from '@react-native-async-storage/async-storage';
+ import type { Shift } from '@chemisttasker/shared-core';
+-import { sanitizeConfirmedShifts, type OfflineShift } from './nextShiftModel';
++import { sanitizeConfirmedShifts, type ConfirmedShiftDisplayRow } from './nextShiftModel';
+ 
+-type Snapshot = { savedAt: string; rows: OfflineShift[] };
++type Snapshot = { savedAt: string; rows: ConfirmedShiftDisplayRow[] };
+ const key = (userId: number | string) => 'ct.offline.confirmed-shifts.v2.' + String(userId).replace(/[^a-zA-Z0-9_-]/g, '_');
+ export const CONFIRMED_SHIFT_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+ let pendingWrite: Promise<void> = Promise.resolve();
+@@ -27,11 +27,13 @@ export async function readConfirmedShiftSnapshot(userId: number | string): Promi
+    await AsyncStorage.removeItem(key(userId));
+    return null;
+   }
+-  const rows: OfflineShift[] = parsed.rows.filter((r: OfflineShift) =>
++  const rows: ConfirmedShiftDisplayRow[] = parsed.rows.filter((r: ConfirmedShiftDisplayRow) =>
+    Number.isSafeInteger(r?.shiftId) && Number.isSafeInteger(r?.slotId) &&
+-   typeof r.start==='string' && typeof r.end==='string' && typeof r.pharmacy==='string' &&
++   typeof r.pharmacy==='string' &&
+    typeof r.address==='string' && typeof r.role==='string' &&
+-   typeof r.wallStart==='string' && typeof r.wallEnd==='string' && typeof r.timeZone==='string'
++   typeof r.wallStart==='string' && typeof r.wallEnd==='string' &&
++   ((typeof r.start==='string' && typeof r.end==='string' && typeof r.timeZone==='string') ||
++    (r.start===null && r.end===null && r.timeZone===null))
+   ).slice(0,100);
+   return {savedAt:parsed.savedAt,rows};
+  } catch {return null;}
 diff --git a/frontend_mobile/features/notifications/NotificationsScreen.tsx b/frontend_mobile/features/notifications/NotificationsScreen.tsx
 index c381fcf1..92e1f7bc 100644
 --- a/frontend_mobile/features/notifications/NotificationsScreen.tsx
@@ -4655,6 +5038,88 @@ index 73a90326..848d947a 100644
                                  {isRejectedShift ? <Pill label="Rejected" tone="red" /> : null}
                                  {hasAwaitingPaymentSlots ? <Pill label="Waiting for owner payment" tone="amber" /> : null}
                                  {!slots.length && isFullOrPartTime ? <Pill label={getEmploymentLabel(shift)} outlined /> : null}
+diff --git a/frontend_mobile/roles/shared/shifts/WorkerBookedShifts.tsx b/frontend_mobile/roles/shared/shifts/WorkerBookedShifts.tsx
+index 83bce9fa..73374b59 100644
+--- a/frontend_mobile/roles/shared/shifts/WorkerBookedShifts.tsx
++++ b/frontend_mobile/roles/shared/shifts/WorkerBookedShifts.tsx
+@@ -22,6 +22,7 @@ import {
+ import { ContentState } from '@/components/ui';
+ import { colors, radius, space } from '@/constants/tokens';
+ import { ShiftTermsSummary } from './ShiftTermsSummary';
++import { confirmedShiftDisplayTimezone, unavailablePharmacyTimezone } from '../../../features/nextShift/confirmedShiftTimezone';
+ 
+ type Pharmacy = NonNullable<Shift['pharmacyDetail']>;
+ const INK = colors.textPrimary;
+@@ -42,11 +43,11 @@ export const openMap = (address: string) => {
+ };
+ 
+ const dateBits = (raw?: string | null) => {
+-  const parsed = raw ? new Date(`${raw}T00:00:00`) : null;
++  const parsed = raw ? new Date(`${raw}T00:00:00Z`) : null;
+   if (!parsed || Number.isNaN(parsed.getTime())) return { day: '', date: raw || 'Date to confirm' };
+   return {
+-    day: parsed.toLocaleDateString('en-AU', { weekday: 'short' }),
+-    date: parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }),
++    day: parsed.toLocaleDateString('en-AU', { weekday: 'short', timeZone: 'UTC' }),
++    date: parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+   };
+ };
+ export const clock = (raw?: string | null) => (raw ? String(raw).slice(0, 5) : '--');
+@@ -80,6 +81,9 @@ export function WorkerBookedShiftCard({
+   const pharmacy = shift.pharmacyDetail;
+   const address = pharmacyAddress(pharmacy);
+   const slots = shift.slots ?? [];
++  const assigned = mode === 'confirmed' ? shift.assignedOccurrences : undefined;
++  const bookingChanges = mode === 'confirmed' ? shift.bookingChanges ?? [] : [];
++  const dateCount = assigned?.length ?? slots.length;
+   return (
+     <View style={styles.card} accessibilityLabel={pharmacy?.name || 'Shift'}>
+       <View style={styles.cardBody}>
+@@ -117,7 +121,26 @@ export function WorkerBookedShiftCard({
+           </View>
+         </View>
+         <ShiftTermsSummary shift={shift} style={{ marginTop: 4 }} />
+-        {slots.filter((slot) => mode === 'history' || !(shift.bookingChanges ?? []).some(
++        {assigned ? assigned.map((occurrence) => {
++          const occurrenceId = `${occurrence.slotId}:${occurrence.date}`;
++          const zone = confirmedShiftDisplayTimezone(occurrence);
++          const change = bookingChanges.find((candidate) => candidate.occurrenceId === occurrenceId
++            && (occurrence.assignmentId == null || candidate.assignmentId === occurrence.assignmentId));
++          const bits = dateBits(occurrence.date);
++          return (
++            <View key={`${occurrenceId}:${occurrence.assignmentId ?? ''}`} style={styles.slot}>
++              {change ? <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
++                change={change} side="worker" /> : <>
++                <Text style={styles.slotDay}>{bits.day}</Text>
++                <Text style={styles.slotDate}>{bits.date}</Text>
++                <Text style={styles.muted}>{clock(occurrence.startTime)} – {clock(occurrence.endTime)}</Text>
++              </>}
++              {zone !== undefined ? <Text style={styles.muted}>
++                {zone === null ? unavailablePharmacyTimezone : `Pharmacy time zone: ${zone}`}
++              </Text> : null}
++            </View>
++          );
++        }) : slots.filter((slot) => !bookingChanges.some(
+           (change) => change.occurrenceId === `${slot.id}:${slot.date}`,
+         )).map((slot) => {
+           const bits = dateBits(slot.date);
+@@ -129,14 +152,14 @@ export function WorkerBookedShiftCard({
+             </View>
+           );
+         })}
+-        {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (
++        {!assigned && bookingChanges.map((change) => (
+                     <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
+                       change={change} side='worker' />
+                 ))}
+       </View>
+       <View style={styles.footer}>
+         <Text style={styles.footerLabel}>
+-          {mode === 'history' ? 'Worked' : 'Confirmed'} · {slots.length} {slots.length === 1 ? 'date' : 'dates'}
++          {mode === 'history' ? 'Worked' : 'Confirmed'} · {dateCount} {dateCount === 1 ? 'date' : 'dates'}
+         </Text>
+         <View style={styles.actions}><BookingAgreements shiftId={shift.id} /><BookingNotes shiftId={shift.id} readOnly /><CancellationLink/>{actions}</View>
+       </View>
 diff --git a/frontend_mobile/roles/shared/shifts/submissionReplay.test-support.mjs b/frontend_mobile/roles/shared/shifts/submissionReplay.test-support.mjs
 index 4a411256..d177def0 100644
 --- a/frontend_mobile/roles/shared/shifts/submissionReplay.test-support.mjs
@@ -6823,6 +7288,35 @@ index 4585fdda..ce2815bd 100644
    </>;
  }
  
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx b/frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx
+index eb5f5a77..f4f2d0ec 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx
++++ b/frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx
+@@ -5,6 +5,7 @@ import { decideBookedShiftChange, proposeBookedShiftChange, type ShiftBookingCha
+ type Props = {
+     change: ShiftBookingChange;
+     side: 'manager' | 'worker';
++    timeZoneLabel?: string;
+ };
+ 
+ const fields = [
+@@ -14,7 +15,7 @@ const fields = [
+     { key: 'notes', label: 'Booking notes' },
+ ] as const;
+ 
+-export function BookingChanges({ change, side }: Props) {
++export function BookingChanges({ change, side, timeZoneLabel }: Props) {
+     const [version, setVersion] = useState(change);
+     const [editing, setEditing] = useState(false);
+     const [draft, setDraft] = useState({
+@@ -62,6 +63,7 @@ export function BookingChanges({ change, side }: Props) {
+         <Stack spacing={1} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2 }}>
+             <Typography>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Typography>
+             <Typography>{timed(version)}</Typography>
++            {timeZoneLabel && <Typography variant="body2" color="text.secondary">{timeZoneLabel}</Typography>}
+             {version.estimatedBasePay != null && <Typography>Estimated base pay (AUD): ${version.estimatedBasePay}</Typography>}
+             {version.notes && <Typography>{version.notes}</Typography>}
+             {proposal ? (
 diff --git a/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs b/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
 index 131ed617..a4ec6f34 100644
 --- a/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
@@ -6876,6 +7370,92 @@ index 131ed617..a4ec6f34 100644
  test('delegated Admin must match the verified active assignment; empty, failure and replacement account stay distinct', async () => {
    const a = mount({ role: 'PHARMACIST', persona: 'admin', workspace: 'internal', site: 31,
      search: '', adminSite: 31, activeAdminSite: 32, pathname: '/dashboard/admin/31/shift-center/history' });
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.tsx b/frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.tsx
+index 9f572a07..7775077e 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.tsx
++++ b/frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.tsx
+@@ -35,7 +35,11 @@ const dateBits = (raw?: string | null) => {
+ };
+ const clock = (raw?: string | null) => (raw ? String(raw).slice(0, 5) : "--");
+ 
+-/** The pay the worker sees: pharmacist rate type, or the award with any owner bonus. */
++function bookedTimeZoneLabel(displayTimezone: unknown): string | undefined {
++  if (displayTimezone === null) return "Pharmacy time zone unavailable";
++  if (typeof displayTimezone === "string" && displayTimezone) return `Pharmacy time zone: ${displayTimezone}`;
++  return undefined;
++}
+ 
+ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, actions }: {
+   mode: "confirmed" | "history";
+@@ -68,7 +72,22 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
+         const pharmacy = shift.pharmacyDetail;
+         const address = pharmacyAddress(pharmacy);
+         const rating = pharmacy?.id ? ratings[pharmacy.id] : undefined;
+-        const slots = shift.slots ?? [];
++        const assigned = mode === "confirmed" ? shift.assignedOccurrences : undefined;
++        const dates = assigned?.map(occurrence => ({
++          ...occurrence,
++          key: `${occurrence.slotId}:${occurrence.date}`,
++          // Older servers omit the display field; never use the operational fallback as a display zone.
++          timeZoneLabel: bookedTimeZoneLabel("displayTimezone" in occurrence ? occurrence.displayTimezone : undefined),
++        })) ?? (shift.slots ?? []).map(slot => ({
++          ...slot, key: `${slot.id}:${slot.date}`, timeZoneLabel: undefined,
++        }));
++        const datesByKey = new Map(dates.map(date => [date.key, date]));
++        const changes = mode === "confirmed" ? (shift.bookingChanges ?? []).filter(
++          change => assigned === undefined || datesByKey.has(change.occurrenceId),
++        ) : [];
++        const changeKeys = new Set(changes.map(change => change.occurrenceId));
++        const datesWithNoChange = dates.filter(date => !changeKeys.has(date.key));
++        const dateCount = assigned === undefined ? dates.length : new Set(assigned.map(date => date.date)).size;
+         return (
+           <Box key={shift.id} component="article" aria-label={pharmacy?.name || "Shift"}
+             sx={{ borderRadius: "var(--ct-card-radius)", border: "1px solid var(--ct-border-color)", bgcolor: "var(--ct-surface-bg)", overflow: "hidden" }}>
+@@ -103,20 +122,19 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
+               )}
+             </Stack>
+ 
+-            {slots.length > 0 && (
++            {datesWithNoChange.length > 0 && (
+               <Box sx={{ px: { xs: 2, md: 3 }, pb: 2, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 1 }}>
+-                {slots.filter((slot) => mode === 'history' || !(shift.bookingChanges ?? []).some(
+-                  (change) => change.occurrenceId === `${slot.id}:${slot.date}`,
+-                )).map(slot => {
++                {datesWithNoChange.map(slot => {
+                   const bits = dateBits(slot.date);
+                   return (
+-                    <Stack key={slot.id} direction="row" spacing={1.25} alignItems="center" sx={{ p: 1.25, borderRadius: "12px", border: "1px solid var(--ct-border-color)" }}>
++                    <Stack key={slot.key} direction="row" spacing={1.25} alignItems="center" sx={{ p: 1.25, borderRadius: "12px", border: "1px solid var(--ct-border-color)" }}>
+                       <Box sx={{ minWidth: 0 }}>
+                         <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: "var(--ct-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>{bits.day}</Typography>
+                         <Typography sx={{ fontSize: 14.5, fontWeight: 600, color: "var(--ct-text-primary)" }}>{bits.date}</Typography>
+                         <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: "var(--ct-text-secondary)", "& svg": { width: 13, height: 13 } }}>
+                           <Clock aria-hidden /><Typography sx={{ fontSize: 12.5, color: "inherit", fontVariantNumeric: "tabular-nums" }}>{clock(slot.startTime)} – {clock(slot.endTime)}</Typography>
+                         </Stack>
++                        {slot.timeZoneLabel && <Typography sx={{ fontSize: 12.5, color: "var(--ct-text-secondary)" }}>{slot.timeZoneLabel}</Typography>}
+                       </Box>
+                     </Stack>
+                   );
+@@ -124,14 +142,14 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
+               </Box>
+             )}
+ 
+-            {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (
+-                    <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
+-                      change={change} side='worker' />
+-                ))}
++            {changes.map(change => (
++              <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
++                change={change} side="worker" timeZoneLabel={datesByKey.get(change.occurrenceId)?.timeZoneLabel} />
++            ))}
+             <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center" justifyContent="space-between"
+               sx={{ px: { xs: 2, md: 3 }, py: 1.25, borderTop: "1px solid var(--ct-border-color)", bgcolor: "var(--ct-subtle-bg)" }}>
+               <Pill tone={mode === "history" ? "neutral" : "green"} icon={mode === "history" ? <History /> : <CalendarCheck />}
+-                label={`${mode === "history" ? "Worked" : "Confirmed"} · ${slots.length} ${slots.length === 1 ? "date" : "dates"}`} />
++                label={`${mode === "history" ? "Worked" : "Confirmed"} · ${dateCount} ${dateCount === 1 ? "date" : "dates"}`} />
+               <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap"><BookingAgreements shiftId={shift.id} /><BookingNotes shiftId={shift.id} readOnly />{actions(shift)}</Stack>
+             </Stack>
+           </Box>
 diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
 index eb41ec5d..4a0f67ac 100644
 --- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
@@ -7470,7 +8050,7 @@ index e957d95b..3bf0d3bf 100644
  }
  
 diff --git a/shared-core/src/types.ts b/shared-core/src/types.ts
-index 76c9b5fe..85d39330 100644
+index 76c9b5fe..9be1c254 100644
 --- a/shared-core/src/types.ts
 +++ b/shared-core/src/types.ts
 @@ -872,6 +872,12 @@ export interface ShiftApi {
@@ -7486,7 +8066,16 @@ index 76c9b5fe..85d39330 100644
      /** Readonly paid-advertisement terms; successful hires consume vacancies once. */
      recruitment_entitlement?: {
          vacancy_count: number;
-@@ -1075,6 +1081,8 @@ export interface ShiftEngagementTermsApi {
+@@ -914,6 +920,8 @@ export interface ShiftApi {
+         start_time: string;
+         end_time: string;
+         timezone: string;
++        /** Trusted booked-site display zone; null means unavailable, not permission to guess. */
++        display_timezone?: string | null;
+     }>;
+     slot_assignments?: ShiftAssignmentApi[];
+     pending_payment_slot_ids?: number[];
+@@ -1075,6 +1083,8 @@ export interface ShiftEngagementTermsApi {
      engagement_kind?: 'STAFF_EMPLOYMENT' | 'SHIFT_EMPLOYMENT' | 'INDEPENDENT_CONTRACTOR' | string;
      settlement_channel?: 'PAYROLL' | 'INVOICE' | 'TIMESHEET_ONLY' | string;
      payment_preference?: 'TFN' | 'ABN' | string;
@@ -7495,7 +8084,7 @@ index 76c9b5fe..85d39330 100644
      payroll_enabled?: boolean;
      payroll_requested?: boolean;
      payroll_setup_status?: 'READY' | 'DEFERRED' | 'NOT_USED' | string;
-@@ -1169,7 +1177,7 @@ export interface ShiftBookingOptionApi {
+@@ -1169,7 +1179,7 @@ export interface ShiftBookingOptionApi {
      end_time?: string | null;
      candidate_name: string;
      candidate_email?: string;
@@ -7504,7 +8093,7 @@ index 76c9b5fe..85d39330 100644
      confirmation_method?: BookingConfirmationMethod | null;
      /** Only on a payment option that must be reviewed before confirmation. */
      cancellation_agreement_review_required?: true;
-@@ -1212,6 +1220,7 @@ export interface ShiftOfferApi {
+@@ -1212,6 +1222,7 @@ export interface ShiftOfferApi {
      shift_detail?: ShiftApi;
      slot?: number | null;
      slot_detail?: ShiftSlotApi | null;

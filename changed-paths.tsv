@@ -36,6 +36,7 @@ M	backend/shifts/posting_drafts.py
 M	backend/shifts/posting_templates.py
 M	backend/shifts/reminders.py
 M	backend/shifts/selectors.py
+M	backend/shifts/serialization/projections.py
 M	backend/shifts/serialization/shifts.py
 M	backend/shifts/talent_availability.py
 M	backend/shifts/test_agreements.py
@@ -48,6 +49,7 @@ M	backend/shifts/test_post_lifecycle_producers.py
 M	backend/shifts/test_posting_copy.py
 M	backend/shifts/test_posting_drafts.py
 M	backend/shifts/test_shift_actions_contract.py
+M	backend/shifts/test_shift_listing_contract.py
 M	backend/shifts/test_shift_posting_contract.py
 M	backend/templates/shifts/booking_agreement.html
 M	docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
@@ -357,6 +359,10 @@ A	docs/qa/phase3-local-handover-20261203/evidence/screenshots.md
 A	docs/qa/phase3-local-handover-20261203/evidence/serial-runner-receipt.txt
 A	docs/qa/phase3-local-handover-20261203/evidence/session-resume-other-site-red-playwright.log
 A	docs/qa/phase3-local-handover-20261203/evidence/source-history.txt
+M	frontend_mobile/app/next-shifts.tsx
+A	frontend_mobile/features/nextShift/confirmedShiftTimezone.ts
+M	frontend_mobile/features/nextShift/nextShiftModel.ts
+M	frontend_mobile/features/nextShift/offlineConfirmedShifts.ts
 M	frontend_mobile/features/notifications/NotificationsScreen.tsx
 M	frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
 M	frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
@@ -365,6 +371,7 @@ M	frontend_mobile/roles/shared/shifts/PostShiftVisibilityStep.tsx
 M	frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
 M	frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx
 M	frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
+M	frontend_mobile/roles/shared/shifts/WorkerBookedShifts.tsx
 M	frontend_mobile/roles/shared/shifts/submissionReplay.test-support.mjs
 M	frontend_mobile/scripts/gm01-auth-clients.test.cjs
 M	frontend_mobile/scripts/m4-notification-harness.cjs
@@ -391,7 +398,9 @@ M	frontend_web/src/features/cancellations/routes.test.mjs
 M	frontend_web/src/features/offers/offerRequirements.test.mjs
 M	frontend_web/src/features/shifts/postLifecycle.test.mjs
 M	frontend_web/src/pages/AlertsPage.tsx
+M	frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx
 M	frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
+M	frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.tsx
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs
 M	frontend_web/src/pages/dashboard/sidebar/OwnerAssignedShiftBoard.tsx
