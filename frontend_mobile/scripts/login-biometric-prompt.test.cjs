@@ -24,7 +24,7 @@ function personaStore(seed = []) {
   return { persona, values, reads, writes };
 }
 
-function harness({ available = true, saved = null, verified = true, returnTo, user, store = personaStore(), ownerNextPath = null } = {}) {
+function harness({ available = true, saved = null, verified = true, returnTo, expiredSession, user, store = personaStore(), ownerNextPath = null } = {}) {
   const hooks = createHookScheduler();
   const state = { user: user ?? { id: 1, email: 'first@example.test', role: 'PHARMACIST', is_mobile_verified: verified }, generation: 0,
     alerts: [], routes: [], logins: [], credentials: [], enables: [], authentications: 0, storedLogins: 0,
@@ -38,6 +38,7 @@ function harness({ available = true, saved = null, verified = true, returnTo, us
     'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ returnTo }) },
     'react-native-webview': { WebView: 'WebView' }, 'lucide-react-native': { Fingerprint: 'Fingerprint' },
     '../context/AuthContext': { useAuth: () => ({
+      expiredSession,
       loginWithCredentials: async (email, password) => { state.logins.push(email); state.credentials.push({ email, password }); return state.loginResult?.() ?? { user: state.user, generation: state.generation }; },
       completeTwoFactor: async () => { throw Error('Unexpected two-factor submission'); },
       loginWithStoredSession: async () => { state.storedLogins++; return state.user; },
@@ -276,7 +277,8 @@ test('GM27-Q04 cold app reopens an eligible account-only workspace, then falls b
       'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
       'react-native-reanimated': { default: { View: 'View' }, __esModule: true, useReducedMotion: () => true },
       './welcome': 'Welcome', '../components/ui': { BrandLoader: 'BrandLoader' },
-      '../context/AuthContext': { useAuth: () => ({ user, isLoading: false }) },
+      '../context/AuthContext': { useAuth: () => ({
+user, isLoading: false }) },
       '../utils/ownerSetup': { getOwnerSetupStatus: async () => ({ nextPath: setup }) },
       '../utils/mobilePersona': store.persona,
       '../constants/tokens': { colors: {}, space: {} }, '../constants/motion': { durations: {} },
@@ -426,5 +428,15 @@ test('explicit Enable still enrolls the exact current signed-in account', async 
   assert.equal(h.state.authentications, 1);
   assert.deepEqual(h.state.enables.map(entry => ({ ...entry })), [{ id: owner.id, email: owner.email, name: owner.email }]);
   assert.deepEqual(h.state.routes, ['/owner/dashboard']);
+  h.unmount();
+});
+
+test('GM01-Q08 explains a forced expiry and resumes from the auth context when login query params are absent', async () => {
+  const destination = '/owner/post-shift?edit=51';
+  const h = harness({ available: false, user: owner, expiredSession: { returnTo: destination } });
+  const nodes = await h.settle();
+  assert.ok(nodes.some(row => row.type === 'AuthNotice' && row.props.tone === 'info' && row.props.message === 'Session ended'));
+  await h.login();
+  assert.deepEqual(h.state.routes, [destination]);
   h.unmount();
 });

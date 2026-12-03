@@ -168,8 +168,8 @@ const postShiftState = Object.fromEntries(postingScreen.body.statements.flatMap(
   ts.isVariableStatement(statement) ? [...statement.declarationList.declarations]
     .filter(declaration => ts.isArrayBindingPattern(declaration.name) && declaration.initializer
       && ts.isCallExpression(declaration.initializer) && declaration.initializer.expression.getText() === 'useState')
-    .map(declaration => declaration.name.elements[0].name.getText()) : [])
-  .map((name, index) => [name, index]));
+    .map(declaration => declaration.name.elements[0]?.name?.getText()) : [])
+  .map((name, index) => [name, index]).filter(([name]) => name !== undefined));
 const signatureSlots = load('shared-core/src/domains/shifts/draftSlots.ts', {}, true);
 const signatureVisibility = load('shared-core/src/domains/shifts/visibility.ts', {
   './context': { autoEscalationDates: () => ({}) },

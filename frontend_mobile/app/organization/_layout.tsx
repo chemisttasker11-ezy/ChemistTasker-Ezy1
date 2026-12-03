@@ -88,7 +88,7 @@ export default function OrganizationLayout() {
   const adminCan = useAdminCan();
   const unsavedRegistry = useUnsavedChangesRegistry();
   const guardedNavigation = useGuardedNavigation();
-  const { user, isLoading, hasCapability } = useAuth();
+  const { user, isLoading, hasCapability, expiredSession } = useAuth();
 
   const requestNavigation = useCallback(
     (action: () => void) => {
@@ -130,13 +130,13 @@ export default function OrganizationLayout() {
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
-      router.replace('/login' as any);
+      if (!expiredSession) router.replace('/login' as any);
       return;
     }
     if (!hasOrganizationAccess(user)) {
       router.replace(accessDeniedRoute(pathname) as any);
     }
-  }, [isLoading, router, user, pathname]);
+  }, [expiredSession, isLoading, router, user, pathname]);
 
   const organizationRole = getOrganizationMembership(user)?.role;
   useEffect(() => {

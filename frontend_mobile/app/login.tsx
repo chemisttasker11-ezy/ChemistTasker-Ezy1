@@ -224,7 +224,7 @@ export default function LoginScreen() {
     if (challenge) codeRef.current?.focus();
   }, [challenge, method]);
   const busy = loading || biometricLoading;
-  const showError = error && !(params.sessionEnded === '1' && error.toLowerCase().includes('saved session'));
+  const showError = error && !(fromExpiredSession && error.toLowerCase().includes('saved session'));
 
   return (
     <AuthLayout
@@ -259,7 +259,7 @@ export default function LoginScreen() {
         </>
       }
     >
-      {params.sessionEnded === '1' && <AuthNotice tone="info" message={SESSION_ENDED_MESSAGE} />}
+      {fromExpiredSession && <AuthNotice tone="info" message={SESSION_ENDED_MESSAGE} />}
       {showError ? (
         <AuthNotice tone="error" message={error} />
       ) : params.reset === '1' ? (

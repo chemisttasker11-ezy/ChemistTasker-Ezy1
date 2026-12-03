@@ -130,7 +130,7 @@ export default function OwnerLayout() {
   const router = useRouter();
   const unsavedRegistry = useUnsavedChangesRegistry();
   const guardedNavigation = useGuardedNavigation();
-  const { user, isLoading, hasCapability } = useAuth();
+  const { user, isLoading, hasCapability, expiredSession } = useAuth();
   const pathname = usePathname();
   // Push taps open in the active shell (a delegated admin in /admin stays there), not the base role's.
   const persona = shiftPersonaFromPath(pathname) ?? 'owner';
@@ -180,13 +180,13 @@ export default function OwnerLayout() {
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
-      router.replace('/login' as any);
+      if (!expiredSession) router.replace('/login' as any);
       return;
     }
     if (user.role !== 'OWNER') {
       router.replace(accessDeniedRoute(pathname) as any);
     }
-  }, [isLoading, router, user, pathname]);
+  }, [expiredSession, isLoading, router, user, pathname]);
 
   const organizationRole = getOrganizationMembership(user)?.role;
   useEffect(() => {
