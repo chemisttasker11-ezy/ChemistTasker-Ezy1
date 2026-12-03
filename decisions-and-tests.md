@@ -72,3 +72,11 @@ All textual conflicts are resolved. Exact integrated source tree at backup: a46c
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 011
+
+Latest conflict-free source tree: 56c753199ad0a0c62f6f541db35d58eb7e58b87e. Retained legacy one-page offer-list caching contract while explicit or paged reads remain fresh and session-bound. Expo reopened automatic private drafts never substitute a removed audience; direct Review audience settings action requires deliberate choice first. Four restored-draft browser cases (owner match, changed user, revoked site, second authorized pharmacy and edited rate) pass in an isolated Vite composition; exact integrated browser gates remain. Isolated exact D03 SQLite: 79 pass, six expected vendor-only skips. Expo exact scoped relative draft mounted cohort: 94 pass, none skipped. Local combined shared build and targeted runs and Web installs underway or check their recorded output; no integrated build result implied by this backup. Determine exact dual card backend scoped test outcome, then run exact integrated original dates, secured draft journey, both Web builds and source/decision reconciliation. No remote gate or production writes.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
