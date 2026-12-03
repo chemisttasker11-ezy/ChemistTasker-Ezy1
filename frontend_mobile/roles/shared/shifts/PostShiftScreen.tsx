@@ -98,6 +98,7 @@ const reviewAudienceLabel: Record<string, string> = {
 const patternTimezoneMessage = 'Couldn’t show these times. Go back and check the pharmacy’s timezone, then review again.';
 const manualTimezoneMessage = 'Couldn’t find the pharmacy’s timezone. Check the pharmacy details and try again.';
 const manualTimeMessage = 'That time isn’t available on this date in the pharmacy’s timezone. Choose a different time.';
+const changedPharmacyWideningMessage = 'Widening times from the previous pharmacy were cleared. Choose new dates and times, use Automatic, or choose Don’t widen.';
 const legacyWideningMessage = 'Review the highlighted widening dates and times, or turn widening off before continuing.';
 
 export default function PostShiftScreen() {
@@ -197,6 +198,7 @@ export default function PostShiftScreen() {
     // A custom schedule is not applied until both the date and clock are confirmed.
     const [pendingEscalationDate, setPendingEscalationDate] = useState<string | null>(null);
     const [escalationDates, setEscalationDates] = useState<VisibilityDates>({});
+    const [wideningPharmacyReview, setWideningPharmacyReview] = useState(false);
     const [rejectedManualWidening, setRejectedManualWidening] = useState<{ scope: string; keys: (keyof VisibilityDates)[] } | null>(null);
     const loadedWidening = React.useRef<{ shiftId: number; pharmacyId: number; origin: string; session: number; recovery?: boolean; dates: VisibilityDates } | null>(null);
     const [description, setDescription] = useState('');
@@ -346,6 +348,7 @@ export default function PostShiftScreen() {
         setSlotRecurringEnd(toLocalIsoDate(new Date(Date.now() + 7 * 86400000)));
         setEscalationDates({});
         setRejectedManualWidening(null);
+        setWideningPharmacyReview(false);
         loadedWidening.current = null;
         setEscalationPlan({ mode: 'off', everyHours: 24 });
         setToast('');
@@ -467,6 +470,7 @@ export default function PostShiftScreen() {
     const manualWideningProblem = isPrivateBooking ? ''
         : ordinaryWideningNeedsZone ? manualTimezoneMessage
         : escalationPlan.mode !== 'custom' ? ''
+        : wideningPharmacyReview && editableWideningKeys.length > 0 ? changedPharmacyWideningMessage
         : rejectedManualWidening?.scope === manualAuthoringScope
             && rejectedManualWidening.keys.some(key => editableWideningKeys.includes(key))
             ? manualTimeMessage : legacyWideningNeedsReview ? legacyWideningMessage : '';
@@ -488,6 +492,9 @@ export default function PostShiftScreen() {
             return keys.length ? { ...previous, keys } : null;
         });
     }, [manualAuthoringScope, escalationPlan.mode, editableWideningKey]);
+    useEffect(() => {
+        if (escalationPlan.mode !== 'custom') setWideningPharmacyReview(false);
+    }, [escalationPlan.mode]);
     const postingWindow = shiftPostingDateWindow(pharmacyToday());
     const getDefaultTimesForDate = useCallback(
         (date: string, fallback?: SlotTime) =>
@@ -660,6 +667,7 @@ export default function PostShiftScreen() {
         setEscalationRegion(data.escalation_region ?? data.escalationRegion ?? '');
         loadedWidening.current = { shiftId: Number(data.id), pharmacyId: hydratedPharmacyId,
             origin: getApiConfig().baseURL, session: getSessionGeneration(), dates: escalations };
+        setWideningPharmacyReview(false);
         setEscalationDates(escalations);
         setEscalationPlan({ mode: Object.values(escalations).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
         setDedicatedUserId(typeof data.dedicatedUser === 'number' ? data.dedicatedUser : typeof data.dedicated_user === 'number' ? data.dedicated_user : null);
@@ -1448,6 +1456,24 @@ export default function PostShiftScreen() {
         markTouched();
         return fn(...args);
     };
+    const chooseDraftPharmacy = (next: React.SetStateAction<number | ''>) => {
+        const site = typeof next === 'function' ? next(pharmacyId) : next;
+        if (site === pharmacyId || postingBusyRef.current) return;
+        // Retire outstanding picker and submit callbacks synchronously, before React renders the site change.
+        liveManualScope.current = '';
+        manualPickerScope.current = null;
+        liveOrdinaryWideningKey.current = '';
+        setEscalationPicker({ key: null, open: false });
+        setEscalationTimePicker({ key: null, open: false });
+        setPendingEscalationDate(null);
+        if (!editingId && !isPrivateBooking && escalationPlan.mode === 'custom'
+            && (hasWideningTimes || rejectedManualWidening?.keys.length || wideningPharmacyReview)) {
+            setEscalationDates({});
+            setRejectedManualWidening(null);
+            setWideningPharmacyReview(true);
+        }
+        setPharmacyId(site);
+    };
     const editedRate = <T,>(field: string, setter: React.Dispatch<React.SetStateAction<T>>) => (next: React.SetStateAction<T>) => {
         if (!historyActionIsCurrent() || resettingPostRef.current) return;
         if (manualRateEdits.current.pharmacyId !== pharmacyId) {
@@ -1828,6 +1854,7 @@ export default function PostShiftScreen() {
             flexibleTiming: setFlexibleTiming, visibility: setInitialAudience, escalationRegion: setEscalationRegion, postAnonymously: setHideName,
         });
         setRejectedManualWidening(null);
+        setWideningPharmacyReview(false);
         const dates = row.payload.escalationDates || {};
         setEscalationDates({ locum_casual: dates.LOCUM_CASUAL || '', owner_chain: dates.OWNER_CHAIN || '', region: dates.REGION || '', org_chain: dates.ORG_CHAIN || '', platform: dates.PLATFORM || '' });
         setEscalationPlan({ mode: Object.values(dates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
@@ -1935,6 +1962,16 @@ export default function PostShiftScreen() {
                 await store.clear(pending.key);
                 if (!stillCurrent()) return;
                 pending = null;
+            }
+            // Never interpret an earlier issued widening request using a different pharmacy's draft.
+            // Its exact stored request remains available at the original pharmacy.
+            const earlierPost = pending?.exactPayload ?? recoveredShiftRef.current?.payload;
+            const earlierPharmacy = Number(earlierPost?.pharmacy);
+            if (earlierPharmacy > 0 && earlierPharmacy !== Number(pharmacyId)
+                && (wideningPharmacyReview || hasWideningTimes
+                    || Object.entries(earlierPost ?? {}).some(([field, value]) => field.startsWith('escalate_to_') && Boolean(value)))) {
+                setError('Switch back to the pharmacy on your earlier shift to recover its widening times. Nothing was changed.');
+                return;
             }
             if (liveManualWideningProblem.current && (!pending || pending.resultId)) {
                 setError(liveManualWideningProblem.current); return;
@@ -2117,7 +2154,7 @@ export default function PostShiftScreen() {
                         setPharmacyMenuVisible={freshDraft ? () => {} : setPharmacyMenuVisible}
                         pharmacies={freshDraft && selectedPharmacy ? [selectedPharmacy] : pharmacies}
                         pharmacyId={pharmacyId}
-                        setPharmacyId={freshDraft ? () => {} : edited(setPharmacyId)}
+                        setPharmacyId={freshDraft ? () => {} : edited(chooseDraftPharmacy)}
                         roleNeeded={roleNeeded}
                         setRoleNeeded={edited(setRoleNeeded)}
                         roleLocked={roleLocked}
@@ -2433,6 +2470,12 @@ export default function PostShiftScreen() {
                 <PostShiftProgress steps={stepOrder} active={activeStep}
                     onSelect={(step) => { if (editingId || stepOrder.indexOf(step) < stepOrder.indexOf(activeStep)) setActiveStep(step); }} />
 
+                {activeStep === 'visibility' && wideningPharmacyReview && escalationPlan.mode === 'custom' && (
+                    <HelperText type="info" accessibilityLiveRegion="polite">
+                        {editableWideningKeys.length > 0 ? changedPharmacyWideningMessage
+                            : 'Widening times from the previous pharmacy were cleared.'}
+                    </HelperText>
+                )}
                 {renderStep(activeStep)}
 
                 {error ? <HelperText type="error" accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600' }}>{error}</HelperText> : null}
@@ -2590,6 +2633,7 @@ export default function PostShiftScreen() {
                         } else {
                             setRejectedManualWidening(previous => previous?.scope === manualAuthoringScope
                                 ? { ...previous, keys: previous.keys.filter(name => name !== key) } : previous);
+                            setWideningPharmacyReview(false);
                             if (next !== saved) { markTouched(); setEscalation(key, next); }
                             setError('');
                         }

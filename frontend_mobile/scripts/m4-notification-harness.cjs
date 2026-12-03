@@ -172,6 +172,13 @@ function createInbox() {
   const engine = createHookScheduler();
   const scope = { user: { id: 1001, role: 'PHARMACIST' }, pathname: '/pharmacist/notifications' };
   const events = [], routes = [], calls = [], pages = new Map(), marks = [], alerts = new Map();
+  const preferenceGets = [], preferencePatches = [], preferenceCalls = [];
+  const preferenceResult = (queue, fallback) => {
+    const next = queue.shift();
+    if (next && 'promise' in next) return next.promise;
+    if (next instanceof Error) return Promise.reject(next);
+    return next ?? fallback;
+  };
   const waitFor = (page, outcome) => {
     const queue = pages.get(page) || [];
     queue.push(outcome);
@@ -202,8 +209,14 @@ function createInbox() {
       return item && 'promise' in item ? item.promise :
         item instanceof Error ? Promise.reject(item) : item;
     },
-    getAlertPreferences: async () => ({ categories: {} }),
-    updateAlertPreferences: async () => ({ categories: {} }),
+    getAlertPreferences: async () => {
+      preferenceCalls.push(['GET', scope.user?.id ?? null]);
+      return preferenceResult(preferenceGets, { categories: {} });
+    },
+    updateAlertPreferences: async (category, changes) => {
+      preferenceCalls.push(['PATCH', scope.user?.id ?? null, category, changes]);
+      return preferenceResult(preferencePatches, { categories: {} });
+    },
     getOrganizationMembership: organizationPolicy().getOrganizationMembership,
   };
   const surface = load('roles/shared/shifts/shiftSurface.ts', {});
@@ -310,6 +323,7 @@ function createInbox() {
       .map(text).join(' ');
   };
   return { scope, calls, events, routes, waitFor, waitForMark, waitForAlert, rows, list,
+    preferenceCalls, preferenceGets, preferencePatches,
     settle, focus, refocus, blur: engine.blur, flush: engine.flush,
     press, refresh, loadOlder, readError, text, engine, deferred, unmount: engine.unmount };
 }

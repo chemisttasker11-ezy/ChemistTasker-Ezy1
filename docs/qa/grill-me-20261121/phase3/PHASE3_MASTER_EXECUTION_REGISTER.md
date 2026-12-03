@@ -151,3 +151,8 @@ for exact source, regression proof and distinct implementation, verification and
 owner-policy gaps in the six workstreams. The independent assessment baseline is
 307 implemented, 57 partial and 430 initially assessed. The correction ledger is
 not a new rollup or final acceptance.
+
+CI does not stop the six existing workstreams. While a check runs, continue
+independent corrections, review, synthetic regression or evidence collection.
+Only work that depends on the result waits. Keep one integration and push owner,
+and reserve the final installed Android/iOS run for the frozen candidate.

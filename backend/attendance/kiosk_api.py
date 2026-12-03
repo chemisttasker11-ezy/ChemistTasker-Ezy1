@@ -46,13 +46,18 @@ from attendance.transitions import (
 from attendance.protocol import sync_offline_batch
 from memberships.models import Membership
 from organizations.models import Pharmacy
-from organizations.timezone import get_pharmacy_timezone
+from organizations.timezone import get_known_pharmacy_timezone, get_pharmacy_timezone
 from attendance.models import AttendanceEvent, AttendanceSession, KioskDevice, WorkerPIN
 from attendance.api_support import (_confirm_opposite, _confirmation_session_id,
     _get_kiosk_device_from_request, _unexpected_error_response)
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
+
+
+def _terminal_pharmacy_timezone(device: KioskDevice) -> str | None:
+    zone = get_known_pharmacy_timezone(device.pharmacy)
+    return zone.key if zone is not None else None
 
 
 class KioskNoticeCodeView(APIView):
@@ -107,6 +112,7 @@ class KioskActivateView(APIView):
                 "device_name": device.device_name,
                 "pharmacy_id": pharmacy.id,
                 "pharmacy_name": pharmacy.name,
+                "pharmacy_timezone": _terminal_pharmacy_timezone(device),
                 "activated_at": device.activated_at.isoformat(),
                 "installation_id": str(device.installation_id),
             }, status=status.HTTP_201_CREATED)
@@ -239,6 +245,7 @@ class KioskPairWithCodeView(APIView):
                 "device_name": device.device_name,
                 "pharmacy_id": device.pharmacy.id,
                 "pharmacy_name": device.pharmacy.name,
+                "pharmacy_timezone": _terminal_pharmacy_timezone(device),
                 "activated_at": device.activated_at.isoformat(),
                 "installation_id": str(device.installation_id),
                 "server_time": timezone.now().isoformat(),
@@ -293,6 +300,7 @@ class KioskConfigView(APIView):
             return Response({
                 "device_id": str(device.installation_id),
                 "pharmacy_id": device.pharmacy_id,
+                "pharmacy_timezone": _terminal_pharmacy_timezone(device),
                 "server_time": now.isoformat(),
                 "max_offline_hours": int(getattr(settings, "KIOSK_MAX_OFFLINE_HOURS", 24)),
             })
@@ -481,6 +489,7 @@ class KioskQRView(APIView):
                 "expires_at": qr_data["expires_at"].isoformat(),
                 "pharmacy_id": qr_data["pharmacy_id"],
                 "pharmacy_name": device.pharmacy.name,
+                "pharmacy_timezone": _terminal_pharmacy_timezone(device),
                 "refresh_interval_seconds": 30,
             })
         except (DjangoPermissionDenied, PermissionDenied) as e:

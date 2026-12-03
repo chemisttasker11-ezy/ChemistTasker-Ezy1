@@ -5,6 +5,12 @@ import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 
+const helperExports = {};
+const helper = readFileSync(new URL('../../../../shared-core/src/domains/shifts/postingWindow.ts', import.meta.url), 'utf8');
+vm.runInNewContext(ts.transpileModule(helper, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText, { exports: helperExports });
+
 // Same dependency-free hook/JSX approach as the existing attendance component tests.
 // Run the real page handlers; replace only platform/UI boundaries and the clock.
 function nodes(node, type) {
@@ -22,8 +28,14 @@ function text(node) {
   return text(node.props?.children);
 }
 
-async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0 } = {}) {
-  let now = Date.parse('2026-10-28T00:00:00Z');
+async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0,
+  clockStart = '2026-10-28T00:00:00Z', initialQrZone, initialDesktopZone, pinReceipt, localCapturedAt } = {}) {
+  let now = Date.parse(clockStart);
+  let qrZone = initialQrZone;
+  let desktopZone = initialDesktopZone;
+  let resolveBrowserQr, rejectBrowserQr;
+  let holdBrowserQr = false;
+  let desktopInstallation = 'synthetic-a';
   class ControlledDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
     static now() { return now; }
@@ -58,7 +70,8 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
   let setupPending = true;
   let serverReachable = !offline;
   const network = { onLine: !offline };
-  const qr = () => ({ qr_token: 'qr', expires_at: new ControlledDate(now + 30000).toISOString(), pharmacy_name: 'CLOCK Pharmacy' });
+  const qr = () => ({ qr_token: 'qr', expires_at: new ControlledDate(now + 30000).toISOString(), pharmacy_name: 'CLOCK Pharmacy', pharmacy_id: 17,
+    ...(qrZone === undefined ? {} : { pharmacy_timezone: qrZone }) });
   const runtime = {
     KIOSK_TOKEN_KEY: 'token', KIOSK_PHARMACY_NAME_KEY: 'name', KIOSK_PHARMACY_ID_KEY: 'pharmacy',
     kioskClient: { async post(url, body, config) {
@@ -69,7 +82,17 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
         pairingCalls.push(structuredClone(body));
         return { data: pairingReply };
       }
-      if (url.endsWith('/qr/')) return { data: qr() };
+      if (url.endsWith('/pairing/pair/')) return { data: {
+        device_token: 'new-browser-token', pharmacy_name: 'CLOCK Pharmacy', pharmacy_id: 17,
+        installation_id: 'synthetic-browser', pharmacy_timezone: 'Australia/Sydney',
+      } };
+      if (url.endsWith('/qr/')) {
+        if (holdBrowserQr) {
+          holdBrowserQr = false;
+          return new Promise((resolve, reject) => { resolveBrowserQr = resolve; rejectBrowserQr = reject; });
+        }
+        return { data: qr() };
+      }
       if (url.endsWith('/worker-pin/status/')) return { data: {
         status: 'NEEDS_SETUP', worker_name: 'Casey', masked_email: 'c***@example.test',
       } };
@@ -93,13 +116,14 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
           message: lastAction === 'CLOCK_IN' ? 'You just clocked in. Clock out now?' : 'You just clocked out. Clock in now?',
         } } };
       }
-      return { data: { action: lastAction === 'CLOCK_IN' ? 'CLOCKED_OUT' : 'CLOCKED_IN', worker_name: 'Casey', session_id: 8 } };
+      return { data: { action: lastAction === 'CLOCK_IN' ? 'CLOCKED_OUT' : 'CLOCKED_IN', worker_name: 'Casey', session_id: 8, ...pinReceipt } };
     } },
   };
   let syncCount = 0;
   const bridge = {
     isDesktopKiosk: () => desktop,
-    getDesktopKioskStatus: async () => ({ paired, pharmacy_name: 'CLOCK Pharmacy' }),
+    getDesktopKioskStatus: async () => ({ paired, pharmacy_id: 17, installation_id: desktopInstallation, pharmacy_name: 'CLOCK Pharmacy',
+      ...(desktopZone === undefined ? {} : { pharmacy_timezone: desktopZone }) }),
     getDesktopOnlineQr: async () => {
       networkCalls.push('native/qr');
       if (serverPending) return unresolvedRequest;
@@ -115,7 +139,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
     captureDesktopPinAttendance: async (identifier, pin, action, requestId, breakKind) => {
       captures.push({ identifier, pin, action, requestId, breakKind });
       return { action: action === 'CLOCK_IN' ? 'CLOCKED_IN' : action === 'CLOCK_OUT' ? 'CLOCKED_OUT' : action,
-        worker_name: 'Casey', event: { event_id: randomUUID(), captured_at: new ControlledDate().toISOString() } };
+        worker_name: 'Casey', event: { event_id: randomUUID(), captured_at: localCapturedAt ?? new ControlledDate().toISOString() } };
     },
     confirmDesktopCaptureReceipt: async (requestId, eventId) => { receipts.push({ requestId, eventId }); },
   };
@@ -123,6 +147,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
   const imports = {
     react: hooks,
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+    '@chemisttasker/shared-core': helperExports,
     '@mui/material': uiNames, 'qrcode.react': uiNames,
     '../../kiosk/desktopBridge': bridge, './KioskPage.runtime': runtime,
     '../../constants/api': { API_BASE_URL: '/api/v1' }, '../../utils/tokenService': { clearTokens() {} },
@@ -187,6 +212,20 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
     get activation() { return nodes(tree, 'KioskActivationView')[0]; },
     get nativeSetup() { return nodes(tree, 'KioskSetup')[0]; },
     network, requestQr: bridge.getDesktopOnlineQr,
+    changeQrZone(value) { qrZone = value; },
+    holdNextBrowserQr() { holdBrowserQr = true; },
+    finishOldBrowserQr(isUnauthorized) {
+      assert.ok(resolveBrowserQr && rejectBrowserQr, 'Expected an in-flight browser QR refresh');
+      if (isUnauthorized) rejectBrowserQr({ response: { status: 401 } });
+      else resolveBrowserQr({ data: { ...qr(), qr_token: 'stale-qr', pharmacy_name: 'Previous Pharmacy', pharmacy_id: 2, pharmacy_timezone: 'Australia/Perth' } });
+    },
+    async removeBrowserKiosk() {
+      const [settings] = nodes(tree, 'IconButton');
+      assert.ok(settings);
+      await settings.onClick(); await flush();
+      await click(/^Remove Browser Kiosk$/);
+    },
+    changeDesktopZone(value, installation = 'synthetic-a') { desktopZone = value; desktopInstallation = installation; },
     disconnectServer() { serverReachable = false; },
     hangServer() { serverPending = true; },
     get cachedQrToken() { return nodes(tree, 'QRCodeSVG')[0]?.value; },
@@ -240,6 +279,111 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
   await flush();
   return ui;
 }
+
+test('browser pharmacy clock preserves an omitted QR timezone and clears an explicit null', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const ui = await kiosk({ initialQrZone: 'Australia/Sydney', clockStart: '2026-12-03T13:30:00Z', timers: t.mock.timers });
+  assert.match(ui.text, /Fri, 4 Dec 2026, 12:30 am AEDT/);
+  ui.changeQrZone(undefined); ui.advance(30); await ui.flush();
+  assert.match(ui.text, /Fri, 4 Dec 2026, 12:30 am AEDT/);
+  ui.changeQrZone(null); ui.advance(30); await ui.flush();
+  assert.match(ui.text, /Pharmacy time unavailable/);
+  assert.doesNotMatch(ui.text, /AEDT/);
+});
+
+test('new browser pairing accepts same-site QR timezone updates even though QR has no installation id', async () => {
+  const ui = await kiosk({ paired: false, initialQrZone: 'Australia/Brisbane', clockStart: '2026-12-03T13:30:00Z' });
+  ui.activation.setPairingCode('123456'); await ui.flush();
+  await ui.activation.handlePairWithCode(); await ui.flush();
+  assert.match(ui.text, /Thu, 3 Dec 2026, 11:30 pm AEST/);
+  assert.doesNotMatch(ui.text, /AEDT/);
+});
+
+for (const isUnauthorized of [false, true]) {
+  test(`old browser QR ${isUnauthorized ? '401' : 'success'} cannot change a re-paired kiosk`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    const ui = await kiosk({ initialQrZone: 'Australia/Brisbane', clockStart: '2026-12-03T13:30:00Z', timers: t.mock.timers });
+    ui.holdNextBrowserQr(); ui.advance(30); await ui.flush();
+    await ui.removeBrowserKiosk();
+    ui.activation.setPairingCode('123456'); await ui.flush();
+    await ui.activation.handlePairWithCode(); await ui.flush();
+    ui.finishOldBrowserQr(isUnauthorized); await ui.flush();
+    assert.equal(ui.activation, undefined, 'Old request must not drop the new pairing');
+    assert.equal(ui.cachedQrToken, 'qr', 'A fresh QR must not be blocked or overwritten by the old request');
+    assert.match(ui.text, /AEST/);
+    assert.doesNotMatch(ui.text, /Previous Pharmacy|AWST/);
+  });
+}
+
+test('browser clock-out displays the received finish rather than device time or session start', async () => {
+  const ui = await kiosk({ initialQrZone: 'Australia/Brisbane', reject: false,
+    clockStart: '2026-12-03T14:30:00Z', pinReceipt: {
+      started_at: '2026-12-03T02:00:00Z', ended_at: '2026-12-03T13:30:00Z',
+    } });
+  await ui.enter(); await ui.submit();
+  assert.match(ui.text, /Recorded time: Thu, 3 Dec 2026, 11:30 pm AEST/);
+  assert.equal(ui.calls.length, 1);
+});
+
+test('offline terminal formats the actual local capture receipt in its cached pharmacy zone and never requires a zone to record', async () => {
+  for (const [zone, expected] of [
+    ['Australia/Sydney', /Recorded time: Fri, 4 Dec 2026, 12:30 am AEDT/],
+    [undefined, /Recorded time unavailable/],
+  ]) {
+    const ui = await kiosk({ desktop: true, offline: true, initialDesktopZone: zone,
+      clockStart: '2026-12-03T14:30:00Z', localCapturedAt: '2026-12-03T13:30:00Z' });
+    const count = ui.networkCalls.length;
+    await ui.enter(); await ui.submit();
+    assert.match(ui.text, expected);
+    assert.equal(ui.captures.length, 1);
+    assert.equal(ui.receipts.length, 1);
+    assert.equal(ui.networkCalls.length, count);
+  }
+});
+
+test('native successful QR refresh rereads its paired local clock metadata without an extra network request', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const ui = await kiosk({ desktop: true, initialDesktopZone: 'Australia/Sydney', clockStart: '2026-12-03T13:30:00Z', timers: t.mock.timers });
+  assert.match(ui.text, /Fri, 4 Dec 2026, 12:30 am AEDT/);
+  ui.changeDesktopZone('Australia/Brisbane', 'another-installation');
+  const count = ui.networkCalls.length;
+  ui.advance(30); await ui.flush();
+  assert.match(ui.text, /Fri, 4 Dec 2026, 12:30 am AEDT/);
+  ui.changeDesktopZone('Australia/Brisbane');
+  ui.advance(30); await ui.flush();
+  assert.match(ui.text, /Thu, 3 Dec 2026, 11:31 pm AEST/);
+  assert.equal(ui.networkCalls.length, count + 2);
+});
+
+test('break station renders the worker’s actual pharmacy-local start or an honest unavailable label', () => {
+  const uiNames = new Proxy({}, { get: (_, name) => String(name) });
+  const exports = {};
+  const source = readFileSync(new URL('./KioskBreakDialog.tsx', import.meta.url), 'utf8');
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+  }}).outputText, { exports, require(name) {
+    if (name === '@chemisttasker/shared-core') return helperExports;
+    if (name === '@mui/material') return uiNames;
+    if (name === 'react/jsx-runtime') {
+      const jsx = (type, props) => ({ type, props });
+      return { jsx, jsxs: jsx };
+    }
+    if (name.startsWith('@mui/')) return 'Icon';
+    throw Error('Unexpected break station dependency: ' + name);
+  } });
+  const selected = [];
+  const staff = { worker_id: 7, worker_name: 'Casey', role: 'Pharmacist',
+    started_at: '2026-12-03T13:30:00Z', is_on_break: false, has_pin: false };
+  const props = { breakDialogOpen: true, breakActionType: 'TEA_10', activeStaffList: [staff],
+    selectedStaffForBreak: null, breakConfirmPin: '', handleSelectStaffForBreak: row => selected.push(row.worker_id) };
+  const local = exports.default({ ...props, pharmacyTimeZone: 'Australia/Sydney' });
+  assert.match(text(local), /Clocked in at Fri, 4 Dec 2026, 12:30 am AEDT/);
+  nodes(local, 'Paper').find(props => text(props.children).includes('Casey')).onClick();
+  assert.deepEqual(selected, [7]);
+  const unavailable = exports.default({ ...props, pharmacyTimeZone: null });
+  assert.match(text(unavailable), /Clock-in time unavailable/);
+  assert.doesNotMatch(text(unavailable), /AEDT/);
+});
 
 const syncReceipt = (results, deviceRevoked = false) => ({
   device_id: 'synthetic-terminal', acknowledged_through: results.length, server_time: '2026-10-28T00:00:00Z',

@@ -1243,3 +1243,103 @@ test('a rejected widening time still blocks on changing the starting audience if
   await postButton(screen.render()).props.onPress();
   assert.equal(screen.submissions[0].escalate_to_owner_chain, '2030-10-05T22:30:00.000Z');
 });
+
+const pharmacySwitchWideningFixture = async (initialIntent = null) => {
+  class PostingDate extends Date {
+    constructor(...args) { super(...(args.length ? args : ['2030-01-01T00:00:00Z'])); }
+    static now() { return Date.parse('2030-01-01T00:00:00Z'); }
+  }
+  const pharmacies = [
+    { id: 7, name: 'Queensland pharmacy', state: 'QLD', timezone: 'Australia/Brisbane', allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'] },
+    { id: 8, name: 'NSW pharmacy', state: 'NSW', timezone: 'Australia/Sydney', allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'] },
+  ];
+  const screen = mountPostShift(PostingDate, { effects: true, pharmacies, initialIntent, surface: { scopedPharmacyId: undefined } });
+  await screen.flush();
+  const changePharmacy = async (id) => {
+    screen.slots[postShiftState.activeStep] = 'details';
+    stepNode(screen.render(), 'PostShiftDetailsStep').props.setPharmacyId(id);
+    await screen.flush();
+    screen.slots[postShiftState.activeStep] = 'visibility';
+  };
+  const setTime = () => {
+    openWideningDate(screen).onConfirm({ date: new Date(2030, 0, 2, 12) });
+    wideningModal(screen, 'TimePickerModal').onConfirm({ hours: 10, minutes: 0 });
+    return wideningStep(screen).escalationDates.locum_casual;
+  };
+  const post = async () => {
+    screen.slots[postShiftState.slots] = [{ date: '2030-01-03', startTime: '09:00', endTime: '17:00', isRecurring: false, recurringDays: [], recurringEndDate: '' }];
+    screen.slots[postShiftState.activeStep] = 'review';
+    const button = postButton(screen.render());
+    assert.ok(button && !button.props.disabled, 'the real Review submit handler performs the boundary checks');
+    await button.props.onPress();
+    screen.render();
+  };
+  await changePharmacy(7);
+  wideningStep(screen).setEscalationPlan({ mode: 'custom', everyHours: 24 });
+  assert.equal(setTime(), '2030-01-02T00:00:00.000Z');
+  return { screen, changePharmacy, setTime, post };
+};
+
+for (const deviceTZ of ['Australia/Brisbane', 'Australia/Sydney', 'America/Los_Angeles']) {
+  test(`Expo pharmacy change retires the previous custom schedule and requires a choice before posting [${deviceTZ}]`, async () => {
+    const priorTZ = process.env.TZ;
+    process.env.TZ = deviceTZ;
+    try {
+      const { screen, changePharmacy, setTime, post } = await pharmacySwitchWideningFixture();
+      await changePharmacy(7);
+      assert.equal(wideningStep(screen).escalationDates.locum_casual, '2030-01-02T00:00:00.000Z', 'reselecting the same pharmacy keeps valid times');
+      openWideningDate(screen).onConfirm({ date: new Date(2030, 0, 4, 12) });
+      const oldPicker = wideningModal(screen, 'TimePickerModal');
+      assert.ok(oldPicker);
+      await changePharmacy(8);
+      oldPicker.onConfirm({ hours: 12, minutes: 0 });
+      assert.equal(wideningModal(screen, 'TimePickerModal'), undefined);
+      assert.equal(wideningStep(screen).escalationDates.locum_casual, undefined);
+      assert.ok(visibleError(screen, /Widening times from the previous pharmacy were cleared/));
+      await post();
+      assert.equal(screen.submissions.length, 0);
+      screen.slots[postShiftState.activeStep] = 'visibility';
+      assert.ok(openWideningDate(screen));
+      assert.equal(wideningModal(screen, 'TimePickerModal'), undefined, 'the old clock stays closed when the new date picker opens');
+      assert.equal(setTime(), '2030-01-01T23:00:00.000Z');
+      await post();
+      assert.equal(screen.submissions.length, 1);
+      assert.equal(screen.submissions[0].pharmacy, 8);
+      assert.equal(screen.submissions[0].escalate_to_locum_casual, '2030-01-01T23:00:00.000Z');
+    } finally {
+      process.env.TZ = priorTZ;
+    }
+  });
+}
+
+test('Expo pharmacy switch does not revive any old time on returning; explicitly turning widening off can post', async () => {
+  const { screen, changePharmacy, post } = await pharmacySwitchWideningFixture();
+  await changePharmacy(8);
+  await changePharmacy(7);
+  assert.equal(wideningStep(screen).escalationDates.locum_casual, undefined);
+  await post();
+  assert.equal(screen.submissions.length, 0);
+  screen.slots[postShiftState.activeStep] = 'visibility';
+  wideningStep(screen).setEscalationPlan({ mode: 'off', everyHours: 24 });
+  wideningStep(screen).setEscalationDates({});
+  await post();
+  assert.equal(screen.submissions.length, 1);
+  assert.equal(screen.submissions[0].pharmacy, 7);
+  assert.equal(screen.submissions[0].escalate_to_locum_casual, null);
+});
+
+test('Expo widening recovery stays with its original pharmacy and preserves exact issued bytes', async () => {
+  const issued = { key: 'issued-queensland', exactPayload: { pharmacy: 7, visibility: 'FULL_PART_TIME', escalate_to_locum_casual: '2030-01-02T00:00:53.123Z' } };
+  const { screen, changePharmacy, post } = await pharmacySwitchWideningFixture(issued);
+  await changePharmacy(8);
+  await post();
+  assert.equal(screen.submissions.length, 0);
+  assert.equal(screen.intent, issued);
+  assert.ok(visibleError(screen, /Switch back to the pharmacy on your earlier shift/));
+  await changePharmacy(7);
+  await post();
+  assert.equal(screen.submissions.length, 1);
+  assert.equal(screen.submissions[0], issued.exactPayload);
+  assert.equal(screen.updates.length, 0, 'do not apply an unreviewed follow-on edit to the earlier shift');
+  assert.equal(screen.intent.resultId, 95);
+});

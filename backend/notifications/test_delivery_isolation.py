@@ -7,7 +7,8 @@ from django.db import DatabaseError, transaction
 from django.test import TestCase
 
 from client_profile.characterization_support import make_user
-from notifications.models import Notification, NotificationPushPreference
+from notifications.alerts import emit_alert
+from notifications.models import AlertEvent, Notification, NotificationPushPreference
 from notifications.services import notify_users
 from users.models import DeviceToken
 
@@ -137,6 +138,44 @@ class NotificationDeliveryIsolationTests(TestCase):
                 post.assert_called_once()
                 NotificationPushPreference.objects.filter(user=user).delete()
         self.assertEqual(Notification.objects.count(), 2)
+
+    def test_catalogue_alert_retries_only_devices_in_both_current_and_original_batch(self):
+        user = self.users[0]
+        retained = DeviceToken.objects.get(user=user)
+        removed = DeviceToken.objects.create(user=user, platform="ios", token="ExponentPushToken[retired-device]")
+        outsider = DeviceToken.objects.get(user=self.users[1])
+        new_token = "ExponentPushToken[new-device]"
+
+        def send(*args, **kwargs):
+            attempted.append(kwargs["json"])
+            if len(attempted) == 1:
+                DeviceToken.objects.filter(pk=removed.pk).update(active=False)
+                DeviceToken.objects.create(user=user, platform="ios", token=new_token)
+                raise ConnectTimeout("not connected")
+            response = mock.Mock(status_code=200)
+            response.json.return_value = {"data": [{"status": "ok"}]}
+            return response
+
+        attempted = []
+        with (
+            mock.patch("notifications.services.requests.post", side_effect=send) as post,
+            mock.patch("notifications.services._broadcast") as events,
+            mock.patch("notifications.alerts.queue_alert_email") as queue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            for _ in range(2):
+                emit_alert(event_key="synthetic:catalogue:retry", kind="offer_declined", recipient_ids=[user.pk])
+
+        self.assertEqual(post.call_count, 2)
+        self.assertEqual({message["to"] for message in attempted[0]}, {removed.token, retained.token})
+        self.assertEqual(attempted[1], [next(message for message in attempted[0] if message["to"] == retained.token)])
+        self.assertTrue(all(message["to"] not in {new_token, outsider.token}
+                            for batch in attempted for message in batch))
+        receipt = AlertEvent.objects.get(event_key="synthetic:catalogue:retry")
+        self.assertEqual(Notification.objects.get().pk, receipt.notification_id)
+        self.assertEqual(attempted[1][0]["data"]["notification_id"], receipt.notification_id)
+        self.assertEqual([call.args[1] for call in events.call_args_list], ["notification.created", "notification.counter"])
+        queue.assert_called_once_with(receipt.pk)
 
     def test_success_retains_payload_active_tokens_and_active_recipient_filter(self):
         self.users[1].is_active = False

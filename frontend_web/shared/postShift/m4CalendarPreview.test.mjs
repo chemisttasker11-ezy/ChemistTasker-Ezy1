@@ -372,7 +372,7 @@ function realPostShiftHost(persona, options = {}) {
   const timetable = execute('./useShiftTimetable.ts', {
     react: fullReact, dayjs, 'dayjs/plugin/utc': utc, './helpers': helpers,
     '@chemisttasker/shared-core': core,
-  });
+  }, options.calendarClock ? { Date: options.calendarClock } : {});
   const pricing = ({ expandedSlots }) => {
     const defaults = {
       rateType: 'FLEXIBLE', paymentPreference: 'ABN', rateWeekday: '',
@@ -1263,6 +1263,58 @@ test('Brisbane calendar keeps a valid 02:30 even when the device jumps from 02:0
   }
 });
 
+const anchorPharmacies = [
+  { id: 4, name: 'Perth pharmacy', resolvedTimezone: 'Australia/Perth', software: [] },
+  { id: 5, name: 'Sydney pharmacy', resolvedTimezone: 'Australia/Sydney', software: [] },
+];
+class PharmacyMonthBoundaryClock extends Date {
+  constructor(...args) { super(...(args.length ? args : ['2027-01-31T13:30:00.000Z'])); }
+}
+function calendarFromWizard(tree) {
+  return uiTreeNodes(calendarStep(nodeType(tree, 'PostShiftTimetableStep').props), node => node.type === 'Calendar')[0];
+}
+function calendarMonthLabel(tree) {
+  const { localizer, date, getNow, view, events } = calendarFromWizard(tree).props;
+  const markup = renderToStaticMarkup(createElement(Calendar, { localizer, date, getNow, view, events, onNavigate() {}, onView() {} }));
+  return markup.match(/rbc-toolbar-label">([^<]+)</)?.[1];
+}
+
+test('an untouched calendar follows the pharmacy across midnight without losing a manually navigated date', async () => {
+  const host = realPostShiftHost('owner', { pharmacies: anchorPharmacies, calendarClock: PharmacyMonthBoundaryClock });
+  let tree = await openWizardStep(host, await host.settle(), 'timetable');
+  assert.equal(calendarMonthLabel(tree), 'January 2027');
+  assert.equal(calendarFromWizard(tree).props.date.toISOString(), '2027-01-31T00:00:00.000Z');
+
+  tree = await openWizardStep(host, tree, 'details');
+  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(5);
+  tree = await openWizardStep(host, await host.settle(), 'timetable');
+  assert.equal(calendarMonthLabel(tree), 'February 2027');
+  assert.equal(calendarFromWizard(tree).props.date.toISOString(), '2027-02-01T00:00:00.000Z');
+
+  calendarFromWizard(tree).props.onNavigate(new Date('2027-04-07T00:00:00.000Z'));
+  tree = await openWizardStep(host, await host.settle(), 'details');
+  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(4);
+  tree = await openWizardStep(host, await host.settle(), 'timetable');
+  assert.equal(calendarMonthLabel(tree), 'April 2027');
+  assert.equal(calendarFromWizard(tree).props.date.toISOString(), '2027-04-07T00:00:00.000Z');
+  assert.equal(host.submitted.length, 0);
+});
+
+for (const entry of ['prefilled', 'existing']) {
+  test(`the calendar preserves the ${entry} overnight slot and anchor rather than going to pharmacy today`, async () => {
+    const host = realPostShiftHost('owner', { pharmacies: anchorPharmacies, calendarClock: PharmacyMonthBoundaryClock,
+      shiftDetail: async () => ({ id: 73, pharmacy: 4, roleNeeded: 'PHARMACIST', employmentType: 'LOCUM',
+        slots: [slot('2027-03-10', '22:00', '06:00')] }) });
+    host.changeContext(entry === 'existing' ? '?edit=73'
+      : '?pharmacy=4&date=2027-03-10&start=22:00&end=06:00');
+    const tree = await openWizardStep(host, await host.settle(), 'timetable');
+    assert.equal(calendarMonthLabel(tree), 'March 2027');
+    const [event] = calendarFromWizard(tree).props.events;
+    assert.deepEqual(local(event), { start: '2027-03-10T22:00', end: '2027-03-11T06:00' });
+    assert.equal(host.submitted.length, 0);
+  });
+}
+
 
 function renderedWidening(tree, overrides = {}) {
   const nodes = [];
@@ -1563,7 +1615,7 @@ test('changing audience retains a provisional edit for a still-editable tier but
   assert.equal(host.submitted[0].escalate_to_owner_chain, secondWidening);
 });
 
-test('changing pharmacy drops an unresolved edit from the previous timezone but preserves an already chosen instant', async () => {
+test('changing pharmacy drops an unresolved edit but preserves already retained private-draft instants', async () => {
   const otherSite = { ...manualSite, id: 5, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
   const host = realPostShiftHost('owner', { pharmacies: [manualSite, otherSite], realPricing: true });
   let tree = await host.settle();
@@ -1588,4 +1640,59 @@ test('changing pharmacy drops an unresolved edit from the previous timezone but 
   assert.equal(wideningInputs(tree)[0].props.value, '2027-01-15T22:10');
   assert.equal(visibility.escalationDates.LOCUM_CASUAL, firstWidening);
   assert.equal(visibility.escalationDates.OWNER_CHAIN, secondWidening);
+});
+
+test('switching a new post from Brisbane to Sydney requires a deliberate choice for a newly authored widening time', async () => {
+  const brisbane = { ...manualSite, id: 4, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
+  const sydney = { ...manualSite, id: 5 };
+  const host = realPostShiftHost('owner', { pharmacies: [brisbane, sydney], pricing: { minHourly: '60', maxHourly: '70' } });
+  let tree = await host.settle();
+  const details = nodeType(tree, 'PostShiftDetailsStep').props;
+  details.setRoleNeeded('ASSISTANT');
+  details.setEmploymentType('FULL_TIME');
+  details.setDescription('New pharmacy post');
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  nodeType(tree, 'PostShiftVisibilityStep').props.setEscalationPlan({ mode: 'custom', everyHours: 24 });
+  tree = await host.settle();
+  wideningInputs(tree)[0].props.onChange({ target: { value: '2027-01-15T10:00' } });
+  tree = await host.settle();
+  wideningInputs(tree)[1].props.onChange({ target: { value: '2027-01-15T12:00' } });
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationDates.LOCUM_CASUAL, '2027-01-15T00:00:00.000Z');
+  const staleEdit = wideningInputs(tree)[0].props.onChange;
+  const staleSubmit = nodeType(tree, 'PostShiftWizardShell').props.onSubmit;
+
+  async function switchPharmacy(id) {
+    tree = await openWizardStep(host, tree, 'details');
+    nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(id);
+    tree = await openWizardStep(host, await host.settle(), 'visibility');
+  }
+
+  await switchPharmacy(5);
+  assert.equal(wideningInputs(tree)[0].props.value, '', 'do not present the old Brisbane instant as Sydney 11:00');
+  assert.equal(wideningInputs(tree)[0].props.error, true);
+  await staleSubmit();
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 0);
+
+  await switchPharmacy(4);
+  staleEdit({ target: { value: '2027-01-15T09:00' } });
+  tree = await host.settle();
+  assert.equal(wideningInputs(tree)[0].props.value, '', 'switching back does not reinstate the old scope or callback');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+
+  await switchPharmacy(5);
+  wideningInputs(tree)[0].props.onChange({ target: { value: '2027-01-15T10:00' } });
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true, 'another tier still needs a choice');
+  const clear = renderedWidening(tree).find(node => node.type === 'ButtonBase' && node.props.children === 'Clear time');
+  assert.ok(clear, 'the other tier offers a deliberate clear action');
+  clear.props.onClick();
+  tree = await openWizardStep(host, await host.settle(), 'review');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 1);
+  assert.equal(host.submitted[0].pharmacy, 5);
+  assert.equal(host.submitted[0].escalate_to_locum_casual, '2027-01-14T23:00:00.000Z');
+  assert.equal(host.submitted[0].escalate_to_owner_chain, null);
 });

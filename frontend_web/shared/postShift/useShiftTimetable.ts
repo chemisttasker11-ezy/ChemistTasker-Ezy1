@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, type SetStateAction } from 'react';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { expandShiftDraftSlots, formatPharmacyWallMinute, isValidShiftPostingTimeRange, pharmacyPostingDate, shiftPostingDateWindow, splitPostableDates } from '@chemisttasker/shared-core';
@@ -37,13 +37,18 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     return wall ? dayjs.utc(wall).toDate() : todayStart.toDate();
   }, [pharmacyZone, todayStart]);
   const postingWindow = shiftPostingDateWindow(todayIso);
-  const [calendarDate, setCalendarDate] = useState(todayStart.toDate());
+  // Until someone navigates or a draft slot anchors the grid, use the pharmacy
+  // day from the current render, not the fallback day before the site loaded.
+  const [calendarAnchor, setCalendarAnchor] = useState<Date | null>(null);
   const minCalendarDate = useMemo(() => todayStart.toDate(), [todayStart]);
   const maxCalendarDate = useMemo(() => dayjs.utc(postingWindow.maxIso).endOf('day').toDate(), [postingWindow.maxIso]);
   const safeCalendarDate = useMemo(
-    () => (isValidDate(calendarDate) ? calendarDate : todayStart.toDate()),
-    [calendarDate, todayStart]
+    () => (calendarAnchor && isValidDate(calendarAnchor) ? calendarAnchor : minCalendarDate),
+    [calendarAnchor, minCalendarDate]
   );
+  const setCalendarDate = useCallback((next: SetStateAction<Date>) => {
+    setCalendarAnchor(current => typeof next === 'function' ? next(current ?? minCalendarDate) : next);
+  }, [minCalendarDate]);
 
   const calendarTimeBounds = useMemo(() => {
     const base = dayjs.utc(safeCalendarDate);
@@ -146,7 +151,7 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     if (slots.length === 0) return;
     const firstValidEvent = calendarEvents.find((event) => !Number.isNaN(event.start.getTime()));
     if (firstValidEvent && isValidDate(firstValidEvent.start)) {
-      setCalendarDate(firstValidEvent.start);
+      setCalendarAnchor(firstValidEvent.start);
     }
   }, [calendarEvents, slots.length]);
 
@@ -354,5 +359,5 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     setSlots((current) => current.filter((_, idx) => idx !== index));
   };
 
-  return { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, calendarDate, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, addSlotEntries, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot };
+  return { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, calendarDate: safeCalendarDate, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, addSlotEntries, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot };
 }

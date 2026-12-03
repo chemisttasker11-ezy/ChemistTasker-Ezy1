@@ -15,7 +15,7 @@ use ed25519_dalek::{Signer, SigningKey};
 use keyring::{Entry, Error as KeyringError};
 use rand_core::{OsRng, RngCore};
 use reqwest::StatusCode;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -40,6 +40,7 @@ struct DeviceIdentity {
     installation_id: Option<String>,
     pharmacy_id: Option<i64>,
     pharmacy_name: Option<String>,
+    pharmacy_timezone: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -66,6 +67,8 @@ struct PairResponse {
     device_token: String,
     pharmacy_id: i64,
     pharmacy_name: String,
+    #[serde(default, deserialize_with = "deserialize_pharmacy_timezone")]
+    pharmacy_timezone: PharmacyTimezoneUpdate,
     server_time: String,
     max_offline_hours: i64,
 }
@@ -85,8 +88,55 @@ struct EnrollmentResponse {
 #[derive(Deserialize)]
 struct ConfigResponse {
     device_id: String,
+    #[serde(default)]
+    pharmacy_id: Option<i64>,
+    #[serde(default, deserialize_with = "deserialize_pharmacy_timezone")]
+    pharmacy_timezone: PharmacyTimezoneUpdate,
     server_time: String,
     max_offline_hours: i64,
+}
+
+// Only the authenticated, matching server response can update this display metadata.
+#[derive(Default)]
+enum PharmacyTimezoneUpdate {
+    #[default]
+    Preserve,
+    Clear,
+    Set(String),
+}
+
+impl PharmacyTimezoneUpdate {
+    fn replacement(&self) -> Option<Option<&str>> {
+        match self {
+            Self::Preserve => None,
+            Self::Clear => Some(None),
+            Self::Set(value) => Some(Some(value.as_str())),
+        }
+    }
+}
+
+fn deserialize_pharmacy_timezone<'de, D>(deserializer: D) -> Result<PharmacyTimezoneUpdate, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = Value::deserialize(deserializer)?;
+    Ok(match value {
+        Value::Null => PharmacyTimezoneUpdate::Clear,
+        // The server resolves the actual IANA ID. Reject malformed labels
+        // without making an additive field break pairing or sync.
+        Value::String(zone)
+            if !zone.is_empty()
+                && zone.len() <= 255
+                && zone.split('/').all(|part| {
+                    !part.is_empty()
+                        && part != "."
+                        && part != ".."
+                        && part.bytes().all(|c| {
+                            c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'+' | b'.')
+                        })
+                }) => PharmacyTimezoneUpdate::Set(zone),
+        _ => PharmacyTimezoneUpdate::Preserve,
+    })
 }
 
 #[derive(Deserialize, Serialize)]
@@ -224,7 +274,8 @@ fn open_database(app: &AppHandle) -> Result<Connection, String> {
                 pharmacy_id INTEGER NOT NULL,
                 pharmacy_name TEXT NOT NULL,
                 api_base_url TEXT NOT NULL,
-                app_version TEXT NOT NULL
+                app_version TEXT NOT NULL,
+                pharmacy_timezone TEXT
             );
             CREATE TABLE IF NOT EXISTS local_state (
                 key TEXT PRIMARY KEY,
@@ -290,6 +341,7 @@ fn open_database(app: &AppHandle) -> Result<Connection, String> {
             ",
         )
         .map_err(|error| error.to_string())?;
+    ensure_pharmacy_timezone_column(&mut connection)?;
     ensure_column(&connection, "sync_receipt", "event_id", "TEXT")?;
     ensure_column(&connection, "sync_receipt", "result_json", "TEXT")?;
     ensure_column(&connection, "attendance_event", "local_request_id", "TEXT")?;
@@ -458,6 +510,33 @@ fn confirm_capture_receipt(
     Ok(())
 }
 
+fn has_pharmacy_timezone_column(connection: &Connection) -> Result<bool, String> {
+    connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('device_config') WHERE name = 'pharmacy_timezone')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())
+}
+
+fn install_pharmacy_timezone_column(connection: &mut Connection) -> Result<(), String> {
+    // Startup sync and a status call may both have seen the legacy schema.
+    // Acquire a write reservation before rechecking so ALTER runs only once.
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    ensure_column(&transaction, "device_config", "pharmacy_timezone", "TEXT")?;
+    transaction.commit().map_err(|error| error.to_string())
+}
+
+fn ensure_pharmacy_timezone_column(connection: &mut Connection) -> Result<(), String> {
+    if has_pharmacy_timezone_column(connection)? {
+        return Ok(());
+    }
+    install_pharmacy_timezone_column(connection)
+}
+
 fn ensure_column(
     connection: &Connection,
     table: &str,
@@ -622,23 +701,85 @@ fn restricted_http_client() -> Result<reqwest::Client, String> {
         .map_err(|error| error.to_string())
 }
 
-fn device_identity_from(connection: &Connection) -> Result<DeviceIdentity, String> {
-    let config: Option<(String, i64, String)> = connection
+type StoredDeviceIdentity = (String, i64, String, Option<String>);
+
+fn stored_device_identity(connection: &Connection) -> Result<Option<StoredDeviceIdentity>, String> {
+    connection
         .query_row(
-            "SELECT installation_id, pharmacy_id, pharmacy_name FROM device_config WHERE singleton = 1",
+            "SELECT installation_id, pharmacy_id, pharmacy_name, pharmacy_timezone
+             FROM device_config WHERE singleton = 1",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .optional()
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| error.to_string())
+}
+
+fn store_pairing_configuration(
+    connection: &Connection,
+    paired: &PairResponse,
+    api_base_url: &str,
+    app_version: &str,
+) -> Result<(), String> {
+    let zone = paired.pharmacy_timezone.replacement();
+    connection
+        .execute(
+            "INSERT OR REPLACE INTO device_config
+             (singleton, installation_id, pharmacy_id, pharmacy_name, api_base_url, app_version, pharmacy_timezone)
+             VALUES (1, ?1, ?2, ?3, ?4, ?5, CASE WHEN ?6 THEN ?7 ELSE
+               (SELECT pharmacy_timezone FROM device_config
+                WHERE singleton = 1 AND installation_id = ?1 AND pharmacy_id = ?2) END)",
+            params![
+                paired.installation_id,
+                paired.pharmacy_id,
+                paired.pharmacy_name,
+                api_base_url,
+                app_version,
+                zone.is_some(),
+                zone.flatten(),
+            ],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+fn remember_config_pharmacy_timezone(
+    connection: &Connection,
+    installation_id: &str,
+    pharmacy_id: i64,
+    refreshed: &ConfigResponse,
+) -> Result<(), String> {
+    if !refreshed.device_id.eq_ignore_ascii_case(installation_id)
+        || refreshed.pharmacy_id != Some(pharmacy_id)
+    {
+        return Ok(());
+    }
+    let Some(zone) = refreshed.pharmacy_timezone.replacement() else {
+        return Ok(());
+    };
+    // The request may finish after disconnection and re-pairing. The active
+    // row must still be the installation and pharmacy captured before await.
+    connection
+        .execute(
+            "UPDATE device_config SET pharmacy_timezone = ?1
+             WHERE singleton = 1 AND installation_id = ?2 AND pharmacy_id = ?3",
+            params![zone, installation_id, pharmacy_id],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+fn device_identity_from(connection: &Connection) -> Result<DeviceIdentity, String> {
+    let config = stored_device_identity(connection)?;
     let public_key = BASE64.encode(signing_key(connection)?.verifying_key().as_bytes());
     Ok(match config {
-        Some((installation_id, pharmacy_id, pharmacy_name)) => DeviceIdentity {
+        Some((installation_id, pharmacy_id, pharmacy_name, pharmacy_timezone)) => DeviceIdentity {
             public_signing_key: public_key,
             paired: true,
             installation_id: Some(installation_id),
             pharmacy_id: Some(pharmacy_id),
             pharmacy_name: Some(pharmacy_name),
+            pharmacy_timezone,
         },
         None => DeviceIdentity {
             public_signing_key: public_key,
@@ -646,6 +787,7 @@ fn device_identity_from(connection: &Connection) -> Result<DeviceIdentity, Strin
             installation_id: None,
             pharmacy_id: None,
             pharmacy_name: None,
+            pharmacy_timezone: None,
         },
     })
 }
@@ -772,20 +914,7 @@ async fn pair_device(
     let transaction = connection
         .transaction()
         .map_err(|error| error.to_string())?;
-    transaction
-        .execute(
-            "INSERT OR REPLACE INTO device_config
-             (singleton, installation_id, pharmacy_id, pharmacy_name, api_base_url, app_version)
-             VALUES (1, ?1, ?2, ?3, ?4, ?5)",
-            params![
-                paired.installation_id,
-                paired.pharmacy_id,
-                paired.pharmacy_name,
-                api_base_url,
-                app_version,
-            ],
-        )
-        .map_err(|error| error.to_string())?;
+    store_pairing_configuration(&transaction, &paired, &api_base_url, &app_version)?;
     transaction
         .execute(
             "INSERT INTO dashboard_guard(singleton, pin_hash, failed_attempts, locked_until)
@@ -1546,11 +1675,11 @@ fn pending_events(connection: &Connection) -> Result<Vec<Value>, String> {
 async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncResponse, String> {
     let _guard = runtime.sync_lock.lock().await;
     let mut connection = open_database(app)?;
-    let config: (String, String, String) = connection
+    let config: (String, String, String, i64) = connection
         .query_row(
-            "SELECT api_base_url, app_version, installation_id FROM device_config WHERE singleton = 1",
+            "SELECT api_base_url, app_version, installation_id, pharmacy_id FROM device_config WHERE singleton = 1",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .map_err(|_| "This kiosk has not been paired".to_string())?;
     let events = pending_events(&connection)?;
@@ -1604,6 +1733,8 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
                 ],
             )
             .map_err(|error| error.to_string())?;
+        // Display metadata must not block the existing authorization/clock refresh.
+        let _ = remember_config_pharmacy_timezone(&connection, &config.2, config.3, &refreshed);
         return Ok(SyncResponse {
             device_id: config.2,
             acknowledged_through: config_value(&connection, "acknowledged_through")?
@@ -1930,6 +2061,163 @@ mod tests {
         );
         assert!(validated_api_base_url("https://chemisttasker.com.au/api").is_err());
         assert!(validated_api_base_url("https://chemisttasker.com.au/api/v1/client-profile").is_err());
+    }
+
+    const LEGACY_DEVICE_CONFIG: &str = "CREATE TABLE device_config (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        installation_id TEXT NOT NULL, pharmacy_id INTEGER NOT NULL, pharmacy_name TEXT NOT NULL,
+        api_base_url TEXT NOT NULL, app_version TEXT NOT NULL
+    );";
+
+    fn pairing_for(installation_id: &str, pharmacy_id: i64) -> PairResponse {
+        serde_json::from_value(json!({
+            "installation_id": installation_id,
+            "pharmacy_id": pharmacy_id,
+            "pharmacy_name": "Synthetic pharmacy",
+            "device_token": "synthetic-not-a-credential",
+            "server_time": "2027-01-15T00:00:00Z",
+            "max_offline_hours": 24,
+        })).unwrap()
+    }
+
+    fn config_for(installation_id: &str, pharmacy_id: i64, zone: Value) -> ConfigResponse {
+        serde_json::from_value(json!({
+            "device_id": installation_id,
+            "pharmacy_id": pharmacy_id,
+            "pharmacy_timezone": zone,
+            "server_time": "2027-01-15T00:00:00Z",
+            "max_offline_hours": 24,
+        })).unwrap()
+    }
+
+    fn stored_zone(connection: &Connection) -> Option<String> {
+        stored_device_identity(connection).unwrap().unwrap().3
+    }
+
+    #[test]
+    fn kiosk_timezone_reopens_from_the_legacy_encrypted_config_without_a_network_request() {
+        let path = std::env::temp_dir().join(format!("ct-kiosk-zone-test-{}.db", Uuid::new_v4()));
+        let connect = || {
+            let connection = Connection::open(&path).unwrap();
+            connection.execute_batch("PRAGMA key = 'synthetic-fixture-key';").unwrap();
+            let version: String = connection.query_row("PRAGMA cipher_version", [], |row| row.get(0)).unwrap();
+            assert!(!version.is_empty());
+            connection
+        };
+        {
+            let mut connection = connect();
+            connection.execute_batch(LEGACY_DEVICE_CONFIG).unwrap();
+            connection.execute(
+                "INSERT INTO device_config VALUES (1, 'installation-a', 11, 'Synthetic pharmacy', 'https://example.invalid/api/v1', '1')",
+                [],
+            ).unwrap();
+            ensure_pharmacy_timezone_column(&mut connection).unwrap();
+            ensure_pharmacy_timezone_column(&mut connection).unwrap();
+            assert_eq!(stored_zone(&connection), None);
+            let new = config_for("installation-a", 11, json!("Australia/Brisbane"));
+            remember_config_pharmacy_timezone(&connection, "installation-a", 11, &new).unwrap();
+        }
+        {
+            let connection = connect();
+            assert_eq!(stored_zone(&connection).as_deref(), Some("Australia/Brisbane"));
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn concurrent_legacy_openers_install_the_kiosk_timezone_column_once() {
+        use std::sync::{Arc, Barrier};
+
+        let path = std::env::temp_dir().join(format!("ct-kiosk-zone-race-{}.db", Uuid::new_v4()));
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection.execute_batch(LEGACY_DEVICE_CONFIG).unwrap();
+        }
+        let barrier = Arc::new(Barrier::new(2));
+        let openers: Vec<_> = (0..2)
+            .map(|_| {
+                let barrier = barrier.clone();
+                let path = path.clone();
+                std::thread::spawn(move || {
+                    let mut connection = Connection::open(path).unwrap();
+                    connection.busy_timeout(Duration::from_secs(5)).unwrap();
+                    let observed_legacy = !has_pharmacy_timezone_column(&connection).unwrap();
+                    barrier.wait();
+                    assert!(observed_legacy, "Both openers must observe the legacy schema first");
+                    install_pharmacy_timezone_column(&mut connection).unwrap();
+                    assert!(has_pharmacy_timezone_column(&connection).unwrap());
+                })
+            })
+            .collect();
+        for opener in openers {
+            opener.join().unwrap();
+        }
+        {
+            let connection = Connection::open(&path).unwrap();
+            let added_columns: i64 = connection.query_row(
+                "SELECT COUNT(*) FROM pragma_table_info('device_config') WHERE name = 'pharmacy_timezone'",
+                [],
+                |row| row.get(0),
+            ).unwrap();
+            assert_eq!(added_columns, 1);
+        }
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn kiosk_timezone_missing_or_invalid_keeps_zone_and_confirmed_null_clears_it() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(LEGACY_DEVICE_CONFIG).unwrap();
+        ensure_column(&connection, "device_config", "pharmacy_timezone", "TEXT").unwrap();
+        let mut pairing = pairing_for("installation-a", 11);
+        assert!(pairing.pharmacy_timezone.replacement().is_none());
+        pairing.pharmacy_timezone = PharmacyTimezoneUpdate::Set("Australia/Brisbane".to_string());
+        store_pairing_configuration(&connection, &pairing, "https://example.invalid/api/v1", "1").unwrap();
+        let legacy = pairing_for("installation-a", 11);
+        store_pairing_configuration(&connection, &legacy, "https://example.invalid/api/v1", "1").unwrap();
+        assert_eq!(stored_zone(&connection).as_deref(), Some("Australia/Brisbane"));
+
+        let old_config: ConfigResponse = serde_json::from_value(json!({
+            "device_id": "installation-a", "pharmacy_id": 11,
+            "server_time": "2027-01-15T00:00:00Z", "max_offline_hours": 24,
+        })).unwrap();
+        remember_config_pharmacy_timezone(&connection, "installation-a", 11, &old_config).unwrap();
+        for invalid in [json!(""), json!("bad label"), json!("../etc"), json!(17)] {
+            let invalid = config_for("installation-a", 11, invalid);
+            remember_config_pharmacy_timezone(&connection, "installation-a", 11, &invalid).unwrap();
+            assert_eq!(stored_zone(&connection).as_deref(), Some("Australia/Brisbane"));
+        }
+
+        let clear = config_for("installation-a", 11, Value::Null);
+        remember_config_pharmacy_timezone(&connection, "installation-a", 11, &clear).unwrap();
+        assert_eq!(stored_zone(&connection), None);
+    }
+
+    #[test]
+    fn kiosk_timezone_cannot_follow_late_config_or_pairing_into_another_scope() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(LEGACY_DEVICE_CONFIG).unwrap();
+        ensure_column(&connection, "device_config", "pharmacy_timezone", "TEXT").unwrap();
+        let old = config_for("installation-a", 11, json!("Australia/Brisbane"));
+        let mut pairing = pairing_for("installation-a", 11);
+        pairing.pharmacy_timezone = PharmacyTimezoneUpdate::Set("Australia/Brisbane".to_string());
+        store_pairing_configuration(&connection, &pairing, "https://example.invalid/api/v1", "1").unwrap();
+
+        let wrong_server = config_for("installation-b", 11, Value::Null);
+        remember_config_pharmacy_timezone(&connection, "installation-a", 11, &wrong_server).unwrap();
+        let wrong_pharmacy = config_for("installation-a", 12, Value::Null);
+        remember_config_pharmacy_timezone(&connection, "installation-a", 11, &wrong_pharmacy).unwrap();
+        assert_eq!(stored_zone(&connection).as_deref(), Some("Australia/Brisbane"));
+
+        let other_installation = pairing_for("installation-b", 11);
+        store_pairing_configuration(&connection, &other_installation, "https://example.invalid/api/v1", "1").unwrap();
+        remember_config_pharmacy_timezone(&connection, "installation-a", 11, &old).unwrap();
+        assert_eq!(stored_zone(&connection), None);
+
+        let other_pharmacy = pairing_for("installation-a", 12);
+        store_pairing_configuration(&connection, &other_pharmacy, "https://example.invalid/api/v1", "1").unwrap();
+        remember_config_pharmacy_timezone(&connection, "installation-a", 11, &old).unwrap();
+        assert_eq!(stored_zone(&connection), None);
     }
 
     #[test]

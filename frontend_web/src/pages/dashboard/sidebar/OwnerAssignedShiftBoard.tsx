@@ -1,5 +1,6 @@
 import { BookingChanges } from '../shiftCenter/BookingChanges';
 import { BookingAgreements } from '../shiftCenter/BookingAgreements';
+import { WholePostCancellationPreview } from '../../../features/cancellations/WholePostCancellationPreview';
 import { BookingNotes } from '../../../features/booking-notes/BookingNotes';
 import React, { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -421,6 +422,7 @@ export default function OwnerAssignedShiftBoard({
                     );
                   })}
                 </Box>
+                {mode === 'confirmed' && isExpanded && <WholePostCancellationPreview shift={shift} />}
                 <BookingAgreements shiftId={shift.id} />
                 <BookingNotes shiftId={shift.id} />
                 {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (

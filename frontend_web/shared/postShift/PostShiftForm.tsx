@@ -144,6 +144,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const [escalationDates, setEscalationDates] = useState<Record<string, string>>({});
   const [storedWidening, setStoredWidening] = useState<{ scope: string; pharmacyId: number; dates: Record<string, string> } | null>(null);
   const [pendingManualWidening, setPendingManualWidening] = useState<{ site: string; edits: Record<string, string> } | null>(null);
+  const [authoredManualWidening, setAuthoredManualWidening] = useState<Record<string, { site: string; instant: string }>>({});
   const [escalationPlan, setEscalationPlan] = useState<ShiftEscalationPlan>({ mode: 'off', everyHours: 24 });
   const [singleUserOnly, setSingleUserOnly] = useState(false);
   const [flexibleTiming, setFlexibleTiming] = useState(false);
@@ -265,6 +266,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           }
           setEscalationRegion(detail.escalationRegion || '');
           setPendingManualWidening(null);
+          setAuthoredManualWidening({});
           const storedDates = {
             LOCUM_CASUAL: detail.escalateToLocumCasual ?? '',
             OWNER_CHAIN: detail.escalateToOwnerChain ?? '',
@@ -473,6 +475,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   useEffect(() => {
     if (!patternSeed && escalationPlan.mode === 'auto' && !isPrivateBooking) {
       setEscalationDates(automaticShiftEscalationDates(allowedVis, visibility, escalationPlan.everyHours));
+      setAuthoredManualWidening({});
     }
   }, [escalationTierKey, visibility, escalationPlan.mode, escalationPlan.everyHours, isPrivateBooking, patternSeed]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -572,9 +575,24 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const firstAudienceIndex = allowedVis.indexOf(visibility);
   const editableWideningTiers = useMemo(() => escalationPlan.mode === 'custom' && !isPrivateBooking && firstAudienceIndex >= 0
     ? allowedVis.slice(firstAudienceIndex + 1) : [], [allowedVis, escalationPlan.mode, firstAudienceIndex, isPrivateBooking]);
-  const wideningEditSite = JSON.stringify([roleEditScope, pharmacyId, wideningTimezone, getApiConfig().getSessionGeneration?.()]);
-  const manualWallEdits = pendingManualWidening?.site === wideningEditSite
-    ? Object.fromEntries(Object.entries(pendingManualWidening.edits).filter(([tier]) => editableWideningTiers.includes(tier))) : {};
+  const wideningSiteKey = JSON.stringify([roleEditScope, pharmacyId, wideningTimezone, getApiConfig().getSessionGeneration?.()]);
+  const wideningSite = useRef({ key: wideningSiteKey, revision: 0 });
+  if (wideningSite.current.key !== wideningSiteKey) {
+    wideningSite.current = { key: wideningSiteKey, revision: wideningSite.current.revision + 1 };
+  }
+  const wideningEditSite = JSON.stringify([wideningSiteKey, wideningSite.current.revision]);
+  // A newly chosen local time isn't portable to another site/time zone. Store
+  // its provenance separately from loaded timestamps, and don't revive it if
+  // the user switches away and back.
+  const staleAuthoredTiers = new Set(Object.entries(authoredManualWidening)
+    .filter(([tier, authored]) => authored.site !== wideningEditSite && escalationDates[tier] === authored.instant)
+    .map(([tier]) => tier));
+  const needsNewSiteTimes = editableWideningTiers.some(tier => staleAuthoredTiers.has(tier));
+  const manualWallEdits = {
+    ...Object.fromEntries(editableWideningTiers.filter(tier => staleAuthoredTiers.has(tier)).map(tier => [tier, ''])),
+    ...(pendingManualWidening?.site === wideningEditSite
+      ? Object.fromEntries(Object.entries(pendingManualWidening.edits).filter(([tier]) => editableWideningTiers.includes(tier))) : {}),
+  };
   useEffect(() => {
     setPendingManualWidening(current => {
       if (!current || current.site !== wideningEditSite) return null;
@@ -586,20 +604,22 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   // A hidden legacy wall time was never resolved to an instant; do not send it
   // to the server for implicit conversion. Keep already-recorded instants exact.
   const effectiveEscalationDates = patternAuto ? (patternScheduleCurrent && patternSchedule ? patternSchedule.dates : {})
-    : escalationPlan.mode === 'custom' ? Object.fromEntries(Object.entries(escalationDates).filter(([tier, stamp]) =>
-      !stamp || editableWideningTiers.includes(tier) || wideningInstantMs(stamp) !== null)) : escalationDates;
+    : Object.fromEntries(Object.entries(escalationDates).filter(([tier, stamp]) =>
+      !staleAuthoredTiers.has(tier) && (escalationPlan.mode !== 'custom'
+        || !stamp || editableWideningTiers.includes(tier) || wideningInstantMs(stamp) !== null)));
   const hasUncommittedManualTime = Object.keys(manualWallEdits).length > 0;
   const manuallyScheduled = escalationPlan.mode === 'custom' ? Object.entries(effectiveEscalationDates).filter(([, stamp]) => Boolean(stamp)) : [];
   const retainsStoredInstants = editingShiftId != null && storedWidening?.scope === roleEditScope
     && storedWidening.pharmacyId === Number(pharmacyId)
     && manuallyScheduled.every(([tier, stamp]) => wideningInstantMs(stamp) !== null && stamp === storedWidening.dates[tier]);
   const manualOrder = allowedVis.slice(allowedVis.indexOf(visibility) + 1)
-    .map(tier => wideningInstantMs(escalationDates[tier])).filter((instant): instant is number => instant !== null);
+    .map(tier => wideningInstantMs(effectiveEscalationDates[tier])).filter((instant): instant is number => instant !== null);
   const manualEscalationProblem = !wideningZoneAvailable && (hasUncommittedManualTime
     || (manuallyScheduled.length > 0 && !retainsStoredInstants)
     || (escalationPlan.mode === 'auto' && !patternAuto && !isPrivateBooking))
     ? 'Check the pharmacy’s time zone before choosing a widening time.'
-    : hasUncommittedManualTime ? 'Choose another time. This local time is invalid or occurs twice in the pharmacy’s time zone.'
+    : needsNewSiteTimes ? 'Choose or clear the widening times again for this pharmacy.'
+      : hasUncommittedManualTime ? 'Choose another time. This local time is invalid or occurs twice in the pharmacy’s time zone.'
       : manuallyScheduled.some(([, stamp]) => wideningInstantMs(stamp) === null)
         ? 'Check each saved widening time. Choose it again or clear it before continuing.' : '';
   const manualEscalationOutOfOrder = escalationPlan.mode === 'custom'
@@ -613,7 +633,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   liveManualSchedule.current = { key: manualScheduleKey, problem: manualEscalationProblem };
   function editManualWideningTime(tier: string, wall: string) {
     if (currentManualWideningScope.current !== manualWideningScope || !editableWideningTiers.includes(tier)) return;
-    const previous = escalationDates[tier];
+    const previous = effectiveEscalationDates[tier];
     const instant = !wall ? '' : wideningTimezone && wideningInstantMs(previous) !== null
       && formatPharmacyWallMinute(previous, wideningTimezone) === wall ? previous
         : remainingWorkStartInstant(wall, wideningTimezone ?? '');
@@ -630,6 +650,14 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       delete edits[tier];
       return Object.keys(edits).length > 0 ? { site: wideningEditSite, edits } : null;
     });
+    if (instant !== previous) {
+      setAuthoredManualWidening(current => {
+        const next = { ...current };
+        if (instant) next[tier] = { site: wideningEditSite, instant };
+        else delete next[tier];
+        return next;
+      });
+    }
     setEscalationDates(current => ({ ...current, [tier]: instant }));
   }
   const ensureManualEscalation = () => {
@@ -843,6 +871,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     });
     restoreSavedPricing(row.payload.slots || [], row.payload.slotRateRows || []);
     setPendingManualWidening(null);
+    setAuthoredManualWidening({});
     setEscalationPlan({ mode: Object.values(row.payload.escalationDates || {}).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
     setActiveStep(0);
   };

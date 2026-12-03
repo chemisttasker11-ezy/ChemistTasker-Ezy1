@@ -1,4 +1,4 @@
-import { fetchApi } from '../../transport/application';
+import { fetchApi, getSessionGeneration } from '../../transport/application';
 
 export type CancellationKind = 'cancel' | 'mutual' | 'no_show';
 export type CancellationParty = 'worker' | 'pharmacy';
@@ -22,6 +22,26 @@ export interface CancellationPreview {
   policy_version: string; preview_token: string;
   manager_approval_required?: boolean; approval_mode?: 'standard' | 'urgent';
 }
+export interface WholePostPreviewDate {
+  slot_id: number;
+  date: string;
+  start_at: string;
+}
+export interface WholePostCancellationPreview {
+  shift_id: number;
+  worker_previews: Array<Omit<CancellationPreview, 'preview_token' | 'party' | 'kind'> & {
+    party: 'pharmacy';
+    kind: 'cancel';
+  }>;
+  unassigned_future_occurrences: WholePostPreviewDate[];
+  checkout_review_occurrences: WholePostPreviewDate[];
+  released_booking_occurrences: Array<Omit<WholePostPreviewDate, 'start_at'> & { assignment_id: number }>;
+  blocked_assignments: Array<{ assignment_id: number; reason: string }>;
+  completed_assignment_ids: number[];
+  has_offers_awaiting_payment: boolean;
+  payment_review_note: string;
+}
+
 export interface BookingCancellationCase {
   id: string; shift_id: number | null; pharmacy_id: number | null; worker_id: number | null;
   pharmacy_name?: string; worker_name?: string;
@@ -81,6 +101,23 @@ export const bookingCancellations = {
   consent: (token: string, requestKey: string) => post<CancellationReferral>('/booking-cancellation-referral/',
     { token, request_key: requestKey, consent: true }),
 };
+
+/** GET-only: no confirmation token or permission to mutate a booking. */
+export async function fetchWholePostCancellationPreview(
+  shiftId: number,
+  { signal, expectedSessionGeneration }: { signal?: AbortSignal; expectedSessionGeneration?: number } = {},
+): Promise<WholePostCancellationPreview> {
+  if (!Number.isSafeInteger(shiftId) || shiftId <= 0) throw new Error('A current posting is required.');
+  const generation = getSessionGeneration();
+  if (expectedSessionGeneration !== undefined && expectedSessionGeneration !== generation) {
+    throw new Error('Session changed before loading the whole-post preview.');
+  }
+  if (signal?.aborted) throw new Error('Whole-post preview request was cancelled.');
+  const preview = await fetchApi<WholePostCancellationPreview>(`/shifts/${shiftId}/whole-post-cancellation-preview/`, { method: 'GET', signal });
+  if (signal?.aborted) throw new Error('Whole-post preview request was cancelled.');
+  if (generation !== getSessionGeneration()) throw new Error('Session changed while loading the whole-post preview.');
+  return preview;
+}
 
 export function cancellationErrorMessage(error: unknown): string {
   const value = error as { status?: number; message?: string; payload?: Record<string, unknown> };
