@@ -1,0 +1,45 @@
+diff --git a/frontend_web/e2e/phase4-hub-navigation.spec.mjs b/frontend_web/e2e/phase4-hub-navigation.spec.mjs
+index f46af287..e9ec7a48 100644
+--- a/frontend_web/e2e/phase4-hub-navigation.spec.mjs
++++ b/frontend_web/e2e/phase4-hub-navigation.spec.mjs
+@@ -91,17 +91,30 @@ for (const [width, theme] of [[1440, 'light'], [390, 'light'], [320, 'dark']]) {
+     await expect(current).toHaveAttribute('aria-current', 'location');
+     await expect(next).not.toHaveAttribute('aria-current', 'location');
+     await expect(current).toBeInViewport();
+-    const currentBounds = await current.boundingBox();
+-    expect(currentBounds.height).toBeGreaterThanOrEqual(44);
+-    const navBounds = await nav.boundingBox();
+-    expect(navBounds.x + navBounds.width).toBeLessThanOrEqual(width + 1);
+-    const leftInset = currentBounds.x - navBounds.x;
+-    const rightInset = navBounds.x + navBounds.width - currentBounds.x - currentBounds.width;
+-    expect(leftInset).toBeGreaterThanOrEqual(8);
+-    expect(Math.abs(leftInset - rightInset)).toBeLessThanOrEqual(2);
++    // Read the rail and row in one animation frame. Comparing separate
++    // Playwright boxes sampled during Drawer Slide mixes two transforms.
++    const geometry = () => current.evaluate((node) => {
++      const row = node.getBoundingClientRect();
++      const rail = node.closest('nav').getBoundingClientRect();
++      return {
++        left: rail.left,
++        right: rail.right,
++        width: rail.width,
++        height: rail.height,
++        rowHeight: row.height,
++        leftInset: row.left - rail.left,
++        rightInset: rail.right - row.right,
++      };
++    });
++    await expect.poll(async () => (await geometry()).left).toBeGreaterThanOrEqual(-1);
++    const rail = await geometry();
++    expect(rail.right).toBeLessThanOrEqual(width + 1);
++    expect(rail.rowHeight).toBeGreaterThanOrEqual(44);
++    expect(rail.leftInset).toBeGreaterThanOrEqual(8);
++    expect(Math.abs(rail.leftInset - rail.rightInset)).toBeLessThanOrEqual(2);
+     if (!mobile) {
+-      expect(navBounds.width).toBeLessThanOrEqual(220);
+-      expect(navBounds.height).toBeLessThan(260);
++      expect(rail.width).toBeLessThanOrEqual(220);
++      expect(rail.height).toBeLessThan(260);
+     }
+     if (mobile) {
+       const close = nav.getByRole('button', { name: 'Close hub navigation' });

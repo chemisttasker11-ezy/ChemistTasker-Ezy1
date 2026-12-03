@@ -1,0 +1,4 @@
+screen,route_or_entry,platform,role,state,before,after,scope_disposition
+HUB_PUBLIC_NAV,/dashboard/pharmacy-hub,Web Vite,synthetic pharmacist public-only,ready and open navigation,visual/wave-09/hub-before-public-1440-light.png,visual/wave-09/hub-after-public-1440-light.png,"320/390/1440 and mixed role; localized visual/keyboard/axe"
+ACCOUNT_CLOSURE,Expo My account panel,Expo components via RNW,synthetic worker,confirmed booking and definitive late block,visual/wave-09/expo-before-390.png,visual/wave-09/expo-after-390.png,"320/390 browser/axe plus 130% CSS zoom; installed/OS accessibility open"
+MARKETPLACE_MINE,/marketplace/mine,Web Next,synthetic seller,read error and verified empty,visual/wave-09/marketplace-before-390.png,visual/wave-09/marketplace-after-390.png,"390/1440 synthetic recovery with scope-safe denial and true ready; write visuals open"
