@@ -1,0 +1,6 @@
+tree 42eef26f0b735fae338099a377704f94e0de29c2
+base 3a20cda85026d9940505b4589e3ba1231c405126
+patch_from b5f60ecd6f40321664bee0034b1d6320019b4546
+commit 0bf135383a1be96b6217c131d477e27879c93aa7
+recovery: apply checkpoint-012.patch then checkpoint-019.patch to the exact Phase 3 base to restore b5f60ecd; then apply this premium-pass cumulative delta from b5f60ecd. All listed patches are in this workflow-free backup. Compare the exact product tree below.
+Intermediate checkpoint before integrated retest. Web wizard isolated before/after six-step + blocked date replay at 1440 light and 390 dark: 32 scoped contrast violations before, zero after; two focused regressions passed. Kiosk kiosk HTML and mocked Tauri: build, TypeScript, 53 mounted, 3 Chromium. Expo booking cancellation lane: 28 mounted, 15 config and Expo TypeScript; real component RNW synthetic interaction 320 and 834 CSS pixels, not installed. Roster layout two Chromium journeys at earlier 1c56bd94; separate outage regression remains unverified in this checkpoint. Web decision after-matrix and overall Vite typecheck ongoing following counteroffer type correction. Do not count this backup as final acceptance or touch Phase 3 #287.
