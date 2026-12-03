@@ -125,6 +125,7 @@ shared-core/src/domains/rewards/api.ts
 shared-core/src/domains/shifts/api.test.ts
 shared-core/src/domains/shifts/api.ts
 shared-core/src/domains/shifts/postingDraft.ts
+shared-core/src/domains/shifts/privateDrafts.test.ts
 shared-core/src/domains/shifts/privateDrafts.ts
 shared-core/src/types.ts
 shared-core/test-support/coverTermsHarness.mjs

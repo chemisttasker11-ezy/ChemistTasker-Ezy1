@@ -424,6 +424,7 @@ M	shared-core/src/domains/notifications/api.ts
 M	shared-core/src/domains/shifts/api.test.ts
 M	shared-core/src/domains/shifts/api.ts
 M	shared-core/src/domains/shifts/postingDraft.ts
+M	shared-core/src/domains/shifts/privateDrafts.test.ts
 M	shared-core/src/domains/shifts/privateDrafts.ts
 M	shared-core/src/types.ts
 M	shared-core/test-support/coverTermsHarness.mjs

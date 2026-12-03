@@ -240,3 +240,11 @@ Independent closeout found D05 ordinary Expo private draft replacement could dis
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 035
+
+Focused D10 validation extends Next to known-zone DST fold/gap, Lord Howe, overnight seconds, and safe directions; v2 offline cache is demoted to wall-only when its previous guessed interval is not independently reproducible, keeping booked work visible and preventing time actions. No cache key reset, known-zone behavior or API/booking/cutoff changes. D05 test harness now supplies the actual already-shipped canonical draft signature and relative-widening reader, preserving ordinary lost-response exact-retry assertions rather than mocking away failure. Shared Core four-module suite 77/77 with no skips. This cumulative Web source and its focused tests were production-built; Vite and Next builds passed, Web exact mounted 65/65, Expo exact expanded mounted 231/231 before the few subsequent isolated fixes. Browser aggregate attempt had two harness context startup errors; all six selected synthetic journeys then passed individually against the same built Vite: authorized return, other account, revoked scope, read-only site, another managed site with edited rate, original dates and both proofs. Shared attendance/terms fixed harness 57/57. Up to this point source has no hosted gates; independent verification and final handover remain open.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
