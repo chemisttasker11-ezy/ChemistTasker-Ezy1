@@ -1,0 +1,1628 @@
+diff --git a/frontend_mobile/components/ui/ContentState.tsx b/frontend_mobile/components/ui/ContentState.tsx
+index 856e3cb6..a699c353 100644
+--- a/frontend_mobile/components/ui/ContentState.tsx
++++ b/frontend_mobile/components/ui/ContentState.tsx
+@@ -18,6 +18,7 @@ export type ContentStateProps = {
+   /** The next step. Error and offline default to "Try again"; empty and forbidden show a button only when labelled. */
+   actionLabel?: string;
+   onAction?: () => void;
++  secondaryAction?: { label: string; onAction: () => void };
+   /** Lucide element replacing the default glyph. */
+   icon?: ReactNode;
+   compact?: boolean;
+@@ -63,6 +64,7 @@ export function ContentState({
+   description,
+   actionLabel,
+   onAction,
++  secondaryAction,
+   icon,
+   compact = false,
+   style,
+@@ -113,6 +115,9 @@ export function ContentState({
+           style={styles.action}
+         />
+       ) : null}
++      {secondaryAction ? (
++        <Button variant="outlined" label={secondaryAction.label} onPress={secondaryAction.onAction} />
++      ) : null}
+     </Animated.View>
+   );
+ }
+diff --git a/frontend_mobile/features/cancellations/BookingCancellationsScreen.tsx b/frontend_mobile/features/cancellations/BookingCancellationsScreen.tsx
+index badc02fb..1ef604d5 100644
+--- a/frontend_mobile/features/cancellations/BookingCancellationsScreen.tsx
++++ b/frontend_mobile/features/cancellations/BookingCancellationsScreen.tsx
+@@ -299,12 +299,16 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
+ }
+ 
+ export default function BookingCancellationsScreen() {
++  const router = useRouter();
+   const { user } = useAuth();
+   const params = useLocalSearchParams<{ pharmacy_id?: string; worker_id?: string; shift_id?: string; intent?: string; caseId?: string }>();
+   const filters = cancellationFilters(params), generation = getSessionGeneration();
+   const caseId = typeof params.caseId === 'string' ? params.caseId : undefined;
+   if (!user?.id) return <SafeAreaView style={styles.content}><Text>Sign in to review your bookings and cancellation cases.</Text></SafeAreaView>;
+-  if (!filters || (params.caseId !== undefined && (!caseId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId)))) return <SafeAreaView style={styles.content}><Text accessibilityRole="alert">This booking link is invalid. Open cancellations from your confirmed bookings.</Text></SafeAreaView>;
++  if (!filters || (params.caseId !== undefined && (!caseId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId)))) return <SafeAreaView style={styles.content}>
++    <Text accessibilityRole="alert">This booking link is invalid.</Text>
++    <Button mode="contained" onPress={() => router.replace('/booking-cancellations' as any)}>Review my own bookings</Button>
++  </SafeAreaView>;
+   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
+   return <CancellationBoard key={`${user.id}:${generation}:${filters.pharmacy_id || ''}:${filters.worker_id || ''}:${filters.shift_id || ''}:${filters.intent || ''}:${caseId || ''}:${authority}`} accountId={user.id} generation={generation} filters={filters} caseId={caseId}/>;
+ }
+diff --git a/frontend_mobile/features/workforce/MemberWorkReview.tsx b/frontend_mobile/features/workforce/MemberWorkReview.tsx
+index 7e53bc3c..20ef424d 100644
+--- a/frontend_mobile/features/workforce/MemberWorkReview.tsx
++++ b/frontend_mobile/features/workforce/MemberWorkReview.tsx
+@@ -15,6 +15,22 @@ export default function MemberWorkReview({ rows, onSaved, acquire, release }: {
+   const scope = useRef(createAsyncScope()).current, pending = useRef(false);
+   useEffect(() => { scope.activate(); return () => scope.dispose(); }, [scope]);
+   const priced = selected?.role === 'PHARMACIST' && audience !== 'FULL_PART_TIME';
++  const refreshAssignments = async () => {
++    if (!error || pending.current || (acquire && !acquire())) return;
++    const ticket = scope.begin('refresh');
++    if (!ticket.isCurrent()) { release?.(); return; }
++    pending.current = true; setBusy(true);
++    try {
++      // Reload the same scoped review. Never send another cover command here.
++      await ticket.run(onSaved);
++      setSelected(null); setError('');
++    } catch {
++      if (ticket.isCurrent()) setError('Could not refresh assignments. Try refreshing again.');
++    } finally {
++      pending.current = false; release?.();
++      if (ticket.isCurrent()) setBusy(false);
++    }
++  };
+   const submit = async () => {
+     if (!selected || pending.current || !audience || (priced && !(Number(rate) > 0))) return;
+     if (acquire && !acquire()) return;
+@@ -49,7 +65,10 @@ export default function MemberWorkReview({ rows, onSaved, acquire, release }: {
+         <Text>{selected && `${clock(selected.start_at, selected.timezone)} – ${clock(selected.end_at, selected.timezone)}`}</Text>
+         <RadioButton.Group value={audience} onValueChange={setAudience}>{selected?.cover_audiences?.map(value => <RadioButton.Item key={value} label={labels[value] || value} value={value} disabled={busy} />)}</RadioButton.Group>
+         {priced && <TextInput label="Outside hourly rate ($)" keyboardType="decimal-pad" value={rate} disabled={busy} onChangeText={setRate} />}
+-        {!!error && <Text accessibilityRole="alert">{error}</Text>}
++        {!!error && <>
++          <Text accessibilityRole="alert">{error}</Text>
++          <Button mode="outlined" disabled={busy} onPress={() => void refreshAssignments()}>Refresh assignments</Button>
++        </>}
+         <Button disabled={busy} onPress={() => setSelected(null)}>Cancel</Button><Button mode="contained" disabled={busy || !audience || (priced && !(Number(rate) > 0))} onPress={() => void submit()}>{busy ? 'Opening…' : 'Open cover'}</Button>
+       </ScrollView>
+     </Modal></Portal>
+diff --git a/frontend_mobile/roles/shared/shifts/CommunityShiftsView.tsx b/frontend_mobile/roles/shared/shifts/CommunityShiftsView.tsx
+index 45219734..c31f2f8a 100644
+--- a/frontend_mobile/roles/shared/shifts/CommunityShiftsView.tsx
++++ b/frontend_mobile/roles/shared/shifts/CommunityShiftsView.tsx
+@@ -6,6 +6,7 @@ import { WorkerOfferRequirementsInbox } from '@/features/offers/OfferRequirement
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+ import { useRouter } from 'expo-router';
++import { shiftPersonaFromRole, type ShiftPersona } from './shiftSurface';
+ import { Lock } from 'lucide-react-native';
+ import { Snackbar } from 'react-native-paper';
+ import {
+@@ -104,7 +105,7 @@ export default function CommunityShiftsView(props: CommunityShiftsViewProps = {}
+             />
+         );
+     }
+-    return <CommunityShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} />;
++    return <CommunityShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} workerPersona={surface.persona} />;
+ }
+ 
+ function CommunityShiftsBoard({
+@@ -113,11 +114,16 @@ function CommunityShiftsBoard({
+     hideTabs,
+     onScroll,
+     scopeKey,
+-}: CommunityShiftsViewProps & { scopeKey: string }) {
++    workerPersona,
++}: CommunityShiftsViewProps & { scopeKey: string; workerPersona?: ShiftPersona | null }) {
+     const scrollY = useRef(new Animated.Value(0)).current;
+     const { user } = useAuth();
++    const router = useRouter();
+     const { workspace, selectedPharmacyId } = useWorkspace();
+     const userId = user?.id;
++    const settingsPersona = userId != null && workerPersona === shiftPersonaFromRole(user?.role)
++        && (workerPersona === 'pharmacist' || workerPersona === 'otherstaff' || workerPersona === 'explorer')
++        ? workerPersona : null;
+     // Only the latest request writes state: a slow page or filter response never replaces a newer one.
+     const generation = useRef(0);
+     const offersGeneration = useRef(0);
+@@ -726,6 +732,10 @@ function CommunityShiftsBoard({
+                 <ShiftsBoard
+                     header={boardHeader}
+                     title="Community shifts"
++                    emptyBoardSettings={settingsPersona ? {
++                        availability: () => router.push(`/${settingsPersona}/availability`),
++                        notifications: () => router.push('/alert-settings'),
++                    } : undefined}
+                     shifts={shifts}
+                     loading={loading}
+                     useServerFiltering
+diff --git a/frontend_mobile/roles/shared/shifts/PostingPurchasePanel.tsx b/frontend_mobile/roles/shared/shifts/PostingPurchasePanel.tsx
+index 3b9e7803..cec26d36 100644
+--- a/frontend_mobile/roles/shared/shifts/PostingPurchasePanel.tsx
++++ b/frontend_mobile/roles/shared/shifts/PostingPurchasePanel.tsx
+@@ -10,6 +10,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
+   vacancyCount?:string;onVacancyCountChange?:(value:string)=>void;freshDraft?:boolean;
+ }) {
+   const purchase=view.purchase,quote=view.quote,selection=purchase?postingPurchaseSelection(purchase):null;
++  const canRetryAvailability = view.capability === 'unavailable' && !view.hasRecovery && !view.hasPendingRequest && !purchase;
+   const consentKey=quote?`quote:${quote.quote_token}`:view.pendingReview?`pending:${JSON.stringify(view.pendingReview)}`
+     :selection?`attempt:${selection.id}:${selection.attemptId}:${selection.policyHash}`:'';
+   const [consent,setConsent]=useState(''),[showDetails,setShowDetails]=useState(false);
+@@ -39,7 +40,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
+     {!!view.error&&<HelperText type="error" accessibilityLiveRegion="polite">{view.error}</HelperText>}
+     {!!view.notice&&<Text accessibilityLiveRegion="polite">{view.notice}</Text>}
+     {!controller&&<HelperText type="error">Choose an authorized pharmacy workspace before continuing with this posting purchase.</HelperText>}
+-    {view.capability==='unavailable'&&<Text>Posting purchase availability could not be verified. Your form is kept; try again before submitting this full-time or part-time post.</Text>}
++    {view.capability==='unavailable'&&<Text>We couldn’t check whether posting purchases are available. Your form is unchanged.</Text>}
+     {view.capability==='disabled'&&!purchase&&!view.hasPendingRequest&&<Text>New posting purchases are not enabled.{!freshDraft&&' You can review any existing saved purchases here.'}</Text>}
+     {purchase&&<Text accessibilityLiveRegion="polite">{postingPurchaseMessage(purchase)}</Text>}
+     {purchase?.recruitment&&<Text>{purchase.recruitment.filled_vacancies} of {purchase.recruitment.vacancy_count} purchased vacancies filled.
+@@ -78,7 +79,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
+         {text:'Cancel',style:'cancel'},{text:'Continue refund',onPress:()=>void controller?.submitRefund(selection,refund.id)},
+       ])}>{refund.state==='submitted'?'Check provider refund':'Continue retained refund'}</Button>}
+     {canFinish&&!view.hasPendingRequest&&<Button disabled={blocked} onPress={()=>void onAnother()}>Start a new posting</Button>}
+-    <Button disabled={blocked} onPress={()=>void controller?.refresh()}>Check purchase status</Button>
++    <Button disabled={blocked} onPress={()=>void controller?.refresh()}>{canRetryAvailability ? 'Retry availability check' : 'Check purchase status'}</Button>
+     {!freshDraft&&!view.hasPendingRequest&&<Button disabled={blocked} onPress={()=>void controller?.discover()}>My saved purchases</Button>}
+     {view.purchases.map(row=><View key={row.id} style={{gap:4}}><Text>Draft revision {row.draft_revision} · {row.payment_state} · {row.publication_state}</Text>
+       <Button disabled={blocked||view.hasPendingRequest} onPress={()=>void controller?.select(row.id)}>Review purchase</Button></View>)}
+diff --git a/frontend_mobile/roles/shared/shifts/PublicShiftsView.tsx b/frontend_mobile/roles/shared/shifts/PublicShiftsView.tsx
+index 23e14ff7..ef962ce3 100644
+--- a/frontend_mobile/roles/shared/shifts/PublicShiftsView.tsx
++++ b/frontend_mobile/roles/shared/shifts/PublicShiftsView.tsx
+@@ -4,6 +4,7 @@
+ import { AwaitingBookingReview } from './AwaitingBookingReview';
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { useRouter } from 'expo-router';
++import { shiftPersonaFromRole, type ShiftPersona } from './shiftSurface';
+ import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+ import { Portal, Snackbar, Text } from 'react-native-paper';
+ import {
+@@ -89,7 +90,7 @@ const coerceVerified = (value: any) => {
+ export default function PublicShiftsView(props: PublicShiftsViewProps = {}) {
+     const surface = useShiftSurface();
+     if (!surface.ready) return <ContentState kind="loading" style={styles.state} />;
+-    return <PublicShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} />;
++    return <PublicShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} workerPersona={surface.persona} />;
+ }
+ 
+ function PublicShiftsBoard({
+@@ -98,7 +99,8 @@ function PublicShiftsBoard({
+     hideTabs,
+     onScroll,
+     scopeKey,
+-}: PublicShiftsViewProps & { scopeKey: string }) {
++    workerPersona,
++}: PublicShiftsViewProps & { scopeKey: string; workerPersona?: ShiftPersona | null }) {
+     const scrollY = useRef(new Animated.Value(0)).current;
+     const { user } = useAuth();
+     const router = useRouter();
+@@ -109,6 +111,9 @@ function PublicShiftsBoard({
+                 ? '/otherstaff/profile-payment'
+                 : null;
+     const userId = user?.id;
++    const settingsPersona = userId != null && workerPersona === shiftPersonaFromRole(user?.role)
++        && (workerPersona === 'pharmacist' || workerPersona === 'otherstaff' || workerPersona === 'explorer')
++        ? workerPersona : null;
+     // Only the latest request writes state: a slow page or filter response never replaces a newer one.
+     const generation = useRef(0);
+     const offersGeneration = useRef(0);
+@@ -853,6 +858,10 @@ function PublicShiftsBoard({
+                 <ShiftsBoard
+                     header={boardHeader}
+                     title="Public shifts"
++                    emptyBoardSettings={settingsPersona ? {
++                        availability: () => router.push(`/${settingsPersona}/availability`),
++                        notifications: () => router.push('/alert-settings'),
++                    } : undefined}
+                     shifts={shifts}
+                     loading={loading}
+                     useServerFiltering
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
+index 88042e3c..511243f4 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
++++ b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
+@@ -39,7 +39,7 @@ export type ShiftListProps = {
+     processedShifts: Shift[];
+     clearAllFilters: () => void;
+     /** Words and next step for an empty list; defaults to "No shifts found" with Reset filters. */
+-    emptyState?: { title: string; description?: string; actionLabel?: string; onAction?: () => void };
++    emptyState?: { title: string; description?: string; actionLabel?: string; onAction?: () => void; secondaryAction?: { label: string; onAction: () => void } };
+     hideCounterOffer?: boolean;
+     onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload, key?: string) => Promise<{ id: number }> | { id: number };
+     onRejectShift?: (shift: Shift) => Promise<void> | void;
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/index.tsx b/frontend_mobile/roles/shared/shifts/ShiftsBoard/index.tsx
+index b1c84376..2e605848 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/index.tsx
++++ b/frontend_mobile/roles/shared/shifts/ShiftsBoard/index.tsx
+@@ -53,6 +53,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
+     header,
+     footer,
+     title,
++    emptyBoardSettings,
+     shifts,
+     loading,
+     onApplyAll,
+@@ -615,12 +616,19 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
+                     ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
+                     : activeFilterCount > 0
+                         ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Clear filters', onAction: clearAllFilters }
+-                        : {
+-                            title: 'No open shifts right now',
+-                            description: 'Set your availability and turn on notifications to hear about new shifts.',
+-                            actionLabel: onRefresh ? 'Refresh' : undefined,
+-                            onAction: onRefresh ? () => void refreshShifts() : undefined,
+-                        };
++                        : emptyBoardSettings && !readOnlyActions && totalCount === 0
++                            ? {
++                                title: 'No open shifts right now',
++                                description: 'Set when you can work and choose which alerts you receive.',
++                                actionLabel: 'Set availability',
++                                onAction: emptyBoardSettings.availability,
++                                secondaryAction: { label: 'Notification settings', onAction: emptyBoardSettings.notifications },
++                            }
++                            : {
++                                title: 'No open shifts right now',
++                                actionLabel: onRefresh ? 'Refresh' : undefined,
++                                onAction: onRefresh ? () => void refreshShifts() : undefined,
++                            };
+ 
+     return (
+         <View style={styles.container}>
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/types.ts b/frontend_mobile/roles/shared/shifts/ShiftsBoard/types.ts
+index de4e89dc..20c982c4 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/types.ts
++++ b/frontend_mobile/roles/shared/shifts/ShiftsBoard/types.ts
+@@ -55,6 +55,8 @@ export type FilterConfig = {
+ };
+ 
+ export type ShiftsBoardProps = {
++  /** Worker pages opt in with their own authorized settings routes. */
++  emptyBoardSettings?: { availability: () => void; notifications: () => void };
+     title: string;
+     shifts: Shift[];
+     loading?: boolean;
+diff --git a/frontend_mobile/roles/shared/timesheets/TimesheetDetailScreen.tsx b/frontend_mobile/roles/shared/timesheets/TimesheetDetailScreen.tsx
+index 70b60290..0d5506a0 100644
+--- a/frontend_mobile/roles/shared/timesheets/TimesheetDetailScreen.tsx
++++ b/frontend_mobile/roles/shared/timesheets/TimesheetDetailScreen.tsx
+@@ -228,6 +228,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
+         {managerCanChange && recoveringDay ? <TimesheetRosteredRecoverySheet
+           key={`${accountKey}:${timesheetId}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
+           timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
++          onRefresh={() => { setRecoveringDay(null); void load(); }}
+           onSaved={(next) => { if (currentAccountRef.current !== accountKey) return; setData(next); setRecoveringDay(null); setSuccess('Rostered clock times recorded with an attendance audit. Review any remaining checks.'); }}
+         /> : null}
+         {managerCanChange && data.status !== 'APPROVED' && adjustingDay?.session_id != null ?
+diff --git a/frontend_mobile/roles/shared/timesheets/TimesheetRosteredRecoverySheet.tsx b/frontend_mobile/roles/shared/timesheets/TimesheetRosteredRecoverySheet.tsx
+index cc944906..92f9872d 100644
+--- a/frontend_mobile/roles/shared/timesheets/TimesheetRosteredRecoverySheet.tsx
++++ b/frontend_mobile/roles/shared/timesheets/TimesheetRosteredRecoverySheet.tsx
+@@ -5,30 +5,36 @@ import { type WorkforceTimesheetDay, type WorkforceTimesheetDetail, workforce }
+ import { BottomSheet } from '@/components/ui/BottomSheet';
+ import { colors, space } from '@/constants/tokens';
+ 
+-export default function TimesheetRosteredRecoverySheet({ timesheet, day, onClose, onSaved }: {
++export default function TimesheetRosteredRecoverySheet({ timesheet, day, onClose, onSaved, onRefresh }: {
+   timesheet: WorkforceTimesheetDetail; day: WorkforceTimesheetDay;
+-  onClose: () => void; onSaved: (next: WorkforceTimesheetDetail) => void;
++  onClose: () => void; onSaved: (next: WorkforceTimesheetDetail) => void; onRefresh: () => void;
+ }) {
+   const [reason, setReason] = useState('');
+   const [confirmed, setConfirmed] = useState(false);
+   const [busy, setBusy] = useState(false);
+-  const [error, setError] = useState('');
++  const [error, setError] = useState<{ message: string; requiresRefresh: boolean } | null>(null);
++  const staleScope = useRef<string | null>(null);
+   const active = useRef(true);
+   const inFlight = useRef<string | null>(null);
+   const scope = `${timesheet.id}:${timesheet.revision_number}:${day.assignment_id}:${day.session_id}:${timesheet.period_status}:${timesheet.status}:${timesheet.needs_rebuild}`;
+   const scopeRef = useRef(scope);
+   scopeRef.current = scope;
+   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+-  useEffect(() => { inFlight.current = null; setBusy(false); setReason(''); setConfirmed(false); setError(''); }, [scope]);
++  useEffect(() => { inFlight.current = null; staleScope.current = null; setBusy(false); setReason(''); setConfirmed(false); setError(null); }, [scope]);
+   const unavailable = timesheet.status === 'APPROVED' || timesheet.period_status === 'LOCKED'
+     || timesheet.needs_rebuild || !timesheet.revision_number || !day.assignment_id;
+   const zone = timesheet.period_timezone || timesheet.snapshot?.period.timezone;
+   const clock = (value: string | null) => value ? new Intl.DateTimeFormat(undefined, {
+     timeZone: zone, dateStyle: 'medium', timeStyle: 'short',
+   }).format(new Date(value)) : 'Not recorded';
++  const refresh = () => {
++    if (!active.current || inFlight.current || scopeRef.current !== scope || staleScope.current !== scope) return;
++    inFlight.current = scope;
++    onRefresh();
++  };
+   const save = async () => {
+-    if (!active.current || inFlight.current || scopeRef.current !== scope || unavailable || !confirmed || !reason.trim()) return;
+-    inFlight.current = scope; setBusy(true); setError('');
++    if (!active.current || inFlight.current || scopeRef.current !== scope || staleScope.current === scope || unavailable || !confirmed || !reason.trim()) return;
++    inFlight.current = scope; setBusy(true); setError(null);
+     try {
+       const next = await workforce.useRosteredTimes(timesheet.id, {
+         assignment_id: day.assignment_id!, session_id: day.session_id,
+@@ -36,7 +42,14 @@ export default function TimesheetRosteredRecoverySheet({ timesheet, day, onClose
+       });
+       if (active.current && scopeRef.current === scope) onSaved(next);
+     } catch (failure: any) {
+-      if (active.current && scopeRef.current === scope) setError(failure?.payload?.error || failure?.response?.data?.error || failure?.message || 'Unable to recover these hours. Refresh the timesheet before retrying.');
++      if (active.current && scopeRef.current === scope) {
++        const requiresRefresh = (failure?.status ?? failure?.response?.status) === 409;
++        if (requiresRefresh) staleScope.current = scope;
++        setError({
++          message: failure?.payload?.error || failure?.response?.data?.error || failure?.message || 'Unable to recover these hours.',
++          requiresRefresh,
++        });
++      }
+     } finally {
+       if (inFlight.current === scope) inFlight.current = null;
+       if (active.current && scopeRef.current === scope) setBusy(false);
+@@ -46,16 +59,18 @@ export default function TimesheetRosteredRecoverySheet({ timesheet, day, onClose
+     subtitle={`Times shown in ${zone}`}
+     footer={<View style={styles.actions}>
+       <Button mode="outlined" disabled={busy} onPress={onClose}>Cancel</Button>
+-      <Button mode="contained" loading={busy} disabled={busy || unavailable || !confirmed || !reason.trim()} onPress={() => void save()}>Save rostered hours</Button>
++      {error?.requiresRefresh
++        ? <Button mode="contained" onPress={refresh}>Refresh timesheet</Button>
++        : <Button mode="contained" loading={busy} disabled={busy || unavailable || !confirmed || !reason.trim()} onPress={() => void save()}>Save rostered hours</Button>}
+     </View>}>
+     <View style={styles.content}>
+       <Text>Confirm {timesheet.worker.name}'s worked hours for {day.date}.</Text>
+       <Text>Start: {clock(day.rostered_start)}{`\n`}Finish: {clock(day.rostered_end)}</Text>
+       <Text>{day.session_id == null ? 'No attendance session was recorded. This creates manager-entered clock times.' : 'This records audited corrections or adds missing clock times.'} Recorded breaks are preserved. Planned breaks are not added as actual breaks; review any remaining break warnings.</Text>
+       {unavailable ? <Text accessibilityRole="alert">Recalculate and review an open timesheet before recovering attendance.</Text> : null}
+-      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+-      <Checkbox.Item label="I confirmed with the worker that these rostered start and finish times were worked." status={confirmed ? 'checked' : 'unchecked'} onPress={() => setConfirmed(value => !value)} disabled={busy || unavailable} position="leading" />
+-      <TextInput mode="outlined" label="Reason for recovery" value={reason} onChangeText={setReason} maxLength={1000} multiline disabled={busy || unavailable} />
++      {error ? <Text style={styles.error} accessibilityRole="alert">{error.message}{error.requiresRefresh ? ' Refresh to review the latest timesheet. This won’t save any hours.' : ''}</Text> : null}
++      <Checkbox.Item label="I confirmed with the worker that these rostered start and finish times were worked." status={confirmed ? 'checked' : 'unchecked'} onPress={() => setConfirmed(value => !value)} disabled={busy || unavailable || error?.requiresRefresh} position="leading" />
++      <TextInput mode="outlined" label="Reason for recovery" value={reason} onChangeText={setReason} maxLength={1000} multiline disabled={busy || unavailable || error?.requiresRefresh} />
+       <Text>Your name and reason are saved with the attendance audit.</Text>
+     </View>
+   </BottomSheet>;
+diff --git a/frontend_mobile/scripts/booking-cancellations.test.cjs b/frontend_mobile/scripts/booking-cancellations.test.cjs
+index 1f583bed..941e50fd 100644
+--- a/frontend_mobile/scripts/booking-cancellations.test.cjs
++++ b/frontend_mobile/scripts/booking-cancellations.test.cjs
+@@ -163,6 +163,17 @@ test('late reads and retained old actions cannot cross account, filter or logout
+   h.params.pharmacy_id = 'evil'; nodes = await h.settle(); assert.ok(nodes.some(node => text(node).includes('invalid'))); h.scheduler.unmount();
+ });
+ 
++test('invalid case links offer a direct return without reading or changing the invalid selection', async () => {
++  const h = harness({ params: { caseId: 'malformed-case', pharmacy_id: '21' } });
++  const nodes = await h.settle();
++  assert.ok(nodes.some(node => text(node).includes('This booking link is invalid')));
++  assert.deepEqual(h.calls, []);
++  click(nodes, 'Review my own bookings');
++  assert.deepEqual(h.routes, ['/booking-cancellations']);
++  assert.deepEqual(h.calls, []);
++  h.scheduler.unmount();
++});
++
+ test('empty and selected-case zero-results states remain explicit without inventing another account case', async () => {
+   const h = harness({ initial: { ...board(), bookings: [] }, params: { caseId } }); const nodes = await h.settle();
+   assert.ok(nodes.some(node => text(node).includes('unavailable to your current account')));
+diff --git a/frontend_mobile/scripts/member-removal-review.test.cjs b/frontend_mobile/scripts/member-removal-review.test.cjs
+index 0a3e5290..d391404c 100644
+--- a/frontend_mobile/scripts/member-removal-review.test.cjs
++++ b/frontend_mobile/scripts/member-removal-review.test.cjs
+@@ -14,11 +14,11 @@ const impact = (pharmacy = 42, member = 9) => ({ membership_id: member, pharmacy
+ function harness(native) {
+   const scheduler = createHookScheduler(), calls = [], pushes = [];
+   let props = { membershipId: 9, pharmacyId: 42, name: 'Retained worker' }, user = { id: 1 };
+-  let read = () => Promise.resolve(impact()), write = () => Promise.resolve(), removed = 0;
++  let read = () => Promise.resolve(impact()), write = () => Promise.resolve(), cover = () => Promise.resolve({ requires_republish: true }), removed = 0;
+   const transport = { getSessionGeneration: () => 1, fetchApi(path, options = {}) {
+     calls.push({ path, ...options });
+     if (options.method === 'DELETE') return write();
+-    if (options.method === 'POST') return Promise.resolve({ requires_republish: true });
++    if (options.method === 'POST') return cover();
+     return read();
+   } };
+   const serialization = load('../shared-core/src/utils/serialization.ts', { '../transport/application': transport });
+@@ -56,7 +56,7 @@ function harness(native) {
+   const check = nodes => native ? nodes.find(node => node.type === 'CheckboxItem').props.onPress()
+     : nodes.find(node => node.type === 'FormControlLabel').props.control.props.onChange({}, true);
+   return { scheduler, Page, calls, pushes, click, check, removed: () => removed,
+-    setRead: fn => { read = fn; }, setWrite: fn => { write = fn; },
++    setRead: fn => { read = fn; }, setWrite: fn => { write = fn; }, setCover: fn => { cover = fn; },
+     changeScope: value => { props = { ...props, ...value }; }, logout: () => { user = null; } };
+ }
+ 
+@@ -126,6 +126,43 @@ for (const native of [false, true]) {
+     assert.equal(h.removed(), 0);
+   });
+ 
++  test(`${label}: a stale cover choice offers a read-only assignment refresh without sending another command`, async () => {
++    const h = harness(native);
++    h.setCover(() => Promise.reject(new Error('The roster assignment changed since review. Refresh before opening cover.')));
++    const button = (nodes, label) => nodes.find(node => node.type === 'Button' && text(node) === label);
++    let nodes = await h.scheduler.settle(h.Page);
++    h.check(nodes);
++    h.click(button(nodes, 'Review open cover'));
++    nodes = await h.scheduler.settle(h.Page);
++    if (native) nodes.find(node => node.type === 'RadioGroup').props.onValueChange('FULL_PART_TIME');
++    else nodes.find(node => node.type === 'Select').props.onChange({ target: { value: 'FULL_PART_TIME' } });
++    nodes = await h.scheduler.settle(h.Page);
++    h.click(button(nodes, 'Open cover'));
++    nodes = await h.scheduler.settle(h.Page);
++    assert.ok(nodes.some(node => text(node).includes('The roster assignment changed since review.')));
++    assert.equal(h.calls.filter(row => row.method === 'POST').length, 1);
++
++    const refreshed = impact();
++    refreshed.review_token = 'new-review-42';
++    refreshed.assignments[0].needs_unpublish = true;
++    const currentReview = deferred();
++    h.setRead(() => currentReview.promise);
++    const previousCallCount = h.calls.length;
++    const refresh = button(nodes, 'Refresh assignments');
++    assert.ok(refresh);
++    h.click(refresh); h.click(refresh); await h.scheduler.flush();
++    assert.equal(h.calls.length, previousCallCount + 1);
++    assert.equal(h.calls.at(-1).path, h.calls[0].path);
++    assert.ok(!['POST', 'DELETE', 'PATCH'].includes(h.calls.at(-1).method));
++    currentReview.resolve(refreshed);
++    nodes = await h.scheduler.settle(h.Page);
++    assert.equal(button(nodes, 'Review open cover').props.disabled, true);
++    assert.equal(button(nodes, 'Remove and keep reviewed work').props.disabled, true);
++    assert.equal(h.calls.filter(row => row.method === 'POST').length, 1);
++    assert.equal(h.calls.filter(row => row.method === 'DELETE').length, 0);
++    assert.equal(h.removed(), 0);
++  });
++
+   test(`${label}: open-cover choice uses the existing canonical command and clears the removal decision`, async () => {
+     const h = harness(native);
+     let nodes = await h.scheduler.settle(h.Page); h.check(nodes);
+diff --git a/frontend_mobile/scripts/posting-purchase-clients.test.cjs b/frontend_mobile/scripts/posting-purchase-clients.test.cjs
+index 374673b3..d10e2550 100644
+--- a/frontend_mobile/scripts/posting-purchase-clients.test.cjs
++++ b/frontend_mobile/scripts/posting-purchase-clients.test.cjs
+@@ -85,6 +85,24 @@ test('fresh native purchase scope neither hydrates nor offers discovery of an ea
+ });
+ 
+ for(const platform of ['web','native']) {
++  test(`actual ${platform} unavailable purchase check exposes a read-only recovery action`,async()=>{
++    let available=false, checks=0;
++    const writes=[];
++    const h=harness(platform,{api:{
++      capability:async()=>{checks++;if(!available)throw Error('Synthetic offline');return {enabled:true};},
++      create:async()=>{writes.push('create');}, quote:async()=>{writes.push('quote');}, resume:async()=>{writes.push('resume');},
++    }});
++    let tree=await h.settle();
++    const retry=h.button(tree,'Retry availability check');
++    assert.equal(retry.props.disabled,false);
++    const before=checks;
++    available=true;h.click(retry);tree=await h.settle();
++    assert.equal(checks,before+1);
++    assert.equal(h.button(tree,'Review posting price and terms').props.disabled,false);
++    assert.equal(h.current.view.purchase,null);
++    assert.deepEqual(writes,[]);assert.deepEqual(h.opened,[]);
++    h.engine.unmount();
++  });
+   test(`actual ${platform} retained details display labels without rewriting the purchase snapshot`,async()=>{
+     const h=harness(platform,{env:{applicable:false,params:{posting_purchase_id:id(2),pharmacy_id:'7'}}});
+     let tree=await h.settle();
+diff --git a/frontend_mobile/scripts/public-shift-eligibility.test.cjs b/frontend_mobile/scripts/public-shift-eligibility.test.cjs
+index d9390d4f..824fc963 100644
+--- a/frontend_mobile/scripts/public-shift-eligibility.test.cjs
++++ b/frontend_mobile/scripts/public-shift-eligibility.test.cjs
+@@ -74,6 +74,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
+     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+     '@/components/ui/ScalePressable': { triggerHaptic() {} },
+     '@/context/AuthContext': { useAuth: () => ({ user: { id: 9, role: worker ? 'PHARMACIST' : 'EXPLORER' } }) },
++    './shiftSurface': load(path + 'shiftSurface.ts', {}),
+     './useShiftSurface': { useShiftSurface: () => surface }, '@/roles/shared/shifts/useShiftSurface': { useShiftSurface: () => surface },
+     './cancellation-policy-review': policy, '@/roles/shared/shifts/cancellation-policy-review': policy,
+     './useOfferReviewScope': scope, '@/roles/shared/shifts/useOfferReviewScope': scope,
+diff --git a/frontend_mobile/scripts/shift-board-next24.test.cjs b/frontend_mobile/scripts/shift-board-next24.test.cjs
+index 612469cb..ee9339c1 100644
+--- a/frontend_mobile/scripts/shift-board-next24.test.cjs
++++ b/frontend_mobile/scripts/shift-board-next24.test.cjs
+@@ -59,9 +59,10 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+     const scheduler = createHookScheduler(), requests = [], timers = new Map(), requirementRequests = [];
+     let requirementGuards = 0;
+     let timer = 0;
+-    const auth = { user: anonymous ? null : { id: 17, role: 'PHARMACIST', verified: true } };
++    const auth = { activePersona: 'staff', user: anonymous ? null : { id: 17, role: 'PHARMACIST', verified: true } };
+     const query = new URLSearchParams();
+-    const router = { push() {} }, location = { pathname: '/dashboard/pharmacist/shifts/public', search: '' };
++    const navigated = [];
++    const router = { push: arg => navigated.push(arg) }, location = { pathname: '/dashboard/pharmacist/shifts/public', search: '' };
+     let delayed = null;
+     const response = async params => {
+       requests.push(params);
+@@ -74,7 +75,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+       fetchShiftInterests: async () => [], fetchSavedShifts: async () => [], fetchShiftOffersService: async () => [],
+       getOnboardingDetail: async () => ({ verified: true }),
+     };
+-    const navigation = { useSearchParams: () => [query], useLocation: () => location, useNavigate: () => () => {}, Link: 'Link' };
++    const navigation = { useSearchParams: () => [query], useLocation: () => location, useNavigate: () => arg => navigated.push(arg), Link: 'Link' };
+     const termsLogic = native ? load('roles/shared/shifts/workerShiftDetailLogic.ts', {}) : {};
+     const imports = {
+       react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+@@ -89,7 +90,9 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+       '@/context/AuthContext': { useAuth: () => auth }, '../../../contexts/AuthContext': { useAuth: () => auth },
+       '../contexts/AuthContext': { useAuth: () => auth },
+       '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
+-      './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'worker17' }) },
++      './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'worker17', persona: 'pharmacist' }) },
++      './shiftSurface': load('roles/shared/shifts/shiftSurface.ts', {}),
++      './ShiftsBoard/utils/workerBoardSettings': load('../frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts', {}),
+       './ShiftsBoard': 'ShiftsBoard', './dashboard/sidebar/ShiftsBoard': 'ShiftsBoard',
+       './publicApplicationEligibility': load('roles/shared/shifts/publicApplicationEligibility.ts', {}),
+       './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
+@@ -150,6 +153,13 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+       return (await scheduler.settle(Screen)).find(node => node.type === 'ShiftsBoard').props;
+     };
+     let board = await settle();
++    if (!anonymous) {
++      board.emptyBoardSettings.availability();
++      board.emptyBoardSettings.notifications();
++      assert.deepEqual(navigated, native
++        ? ['/pharmacist/availability', '/alert-settings']
++        : ['/dashboard/pharmacist/availability', '/dashboard/alerts/settings']);
++    } else assert.equal(board.emptyBoardSettings, undefined);
+     board.onPageChange(3); board = await settle();
+     assert.equal(requests.at(-1).page, 3);
+     board.onFiltersChange({ ...board.filters, next24Hours: true }); board = await settle();
+@@ -192,7 +202,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
+ }
+ 
+ test('Expo board distinguishes open, filtered and stale-page empty states with working recovery', async () => {
+-  const scheduler = createHookScheduler(), pageChanges = [], filterChanges = [];
++  const scheduler = createHookScheduler(), pageChanges = [], filterChanges = [], opened = [];
+   const base = 'roles/shared/shifts/ShiftsBoard';
+   const emptyIds = new Set();
+   const shiftUtils = load(base + '/utils/shift.ts', { 'date-fns': {} });
+@@ -226,14 +236,25 @@ test('Expo board distinguishes open, filtered and stale-page empty states with w
+   const button = (nodes, label) => nodes.find(node => node.type === 'Button' && node.props.label === label);
+   let nodes = await scheduler.settle(App);
+   assert.equal(empty(nodes).title, 'No open shifts right now');
+-  assert.equal(empty(nodes).description, 'Set your availability and turn on notifications to hear about new shifts.');
+-  assert.equal(empty(nodes).onAction, undefined);
++  assert.equal(empty(nodes).onAction, undefined, 'a generic board has no worker-only actions');
++  props.emptyBoardSettings = { availability: () => opened.push('availability'), notifications: () => opened.push('notifications') };
++  nodes = await scheduler.settle(App);
++  assert.equal(empty(nodes).actionLabel, 'Set availability');
++  assert.equal(empty(nodes).secondaryAction.label, 'Notification settings');
++  empty(nodes).onAction();
++  empty(nodes).secondaryAction.onAction();
++  assert.deepEqual(opened, ['availability', 'notifications']);
++  props.readOnlyActions = true;
++  nodes = await scheduler.settle(App);
++  assert.equal(empty(nodes).secondaryAction, undefined);
++  props.readOnlyActions = false;
+   assert.equal(button(nodes, 'Next'), undefined);
+   assert.equal(button(nodes, 'Previous'), undefined);
+ 
+   props.filters = { ...defaults, search: 'Unknown suburb' };
+   nodes = await scheduler.settle(App);
+   assert.equal(empty(nodes).title, 'No shifts match your filters');
++  assert.equal(empty(nodes).secondaryAction, undefined);
+   empty(nodes).onAction();
+   assert.equal(filterChanges.at(-1).search, '');
+ 
+diff --git a/frontend_web/e2e/frontend-alerts-recovery.spec.mjs b/frontend_web/e2e/frontend-alerts-recovery.spec.mjs
+new file mode 100644
+index 00000000..bf4f9531
+--- /dev/null
++++ b/frontend_web/e2e/frontend-alerts-recovery.spec.mjs
+@@ -0,0 +1,34 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { reviewApi } from './support/reviewFixture.mjs';
++
++test('alert settings recover from an incomplete read or save without a second write', async ({ page }) => {
++  const fallback = reviewApi();
++  const valid = { categories: { offers: { app_enabled: true, email_enabled: false } }, mandatory: ['money'] };
++  let reads = 0;
++  const writes = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, ctx) => {
++    if (!ctx.path.endsWith('/alert-preferences/')) return fallback(route, ctx);
++    if (ctx.method === 'PATCH') {
++      writes.push(route.request().postDataJSON());
++      return json(route, {});
++    }
++    return json(route, ++reads === 1 ? {} : valid);
++  });
++  await page.goto('/dashboard/alerts/settings');
++  await expect(page.getByRole('heading', { name: 'Alert settings', exact: true })).toBeVisible();
++  await expect(page.getByText('Couldn’t load your alert settings. Try again.')).toBeVisible();
++  await expect(page.getByRole('checkbox')).toHaveCount(0);
++  await page.getByRole('button', { name: 'Retry', exact: true }).click();
++  const email = page.getByRole('checkbox', { name: 'Email', exact: true });
++  await expect(email).toBeEnabled();
++  await expect(email).not.toBeChecked();
++  await email.click();
++  await expect(page.getByText('Couldn’t confirm your change. Reload your settings before trying again.')).toBeVisible();
++  await expect(email).toBeDisabled();
++  await expect(email).not.toBeChecked();
++  await page.getByRole('button', { name: 'Retry', exact: true }).click();
++  await expect(email).toBeEnabled();
++  await expect(email).not.toBeChecked();
++  expect(writes).toEqual([{ category: 'offers', email_enabled: true }]);
++});
+diff --git a/frontend_web/e2e/frontend-attendance-recovery.spec.mjs b/frontend_web/e2e/frontend-attendance-recovery.spec.mjs
+new file mode 100644
+index 00000000..b19f455b
+--- /dev/null
++++ b/frontend_web/e2e/frontend-attendance-recovery.spec.mjs
+@@ -0,0 +1,92 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.use({ viewport: { width: 390, height: 960 }, timezoneId: 'UTC' });
++
++test('J07: a manager refreshes a stale attendance recovery and explicitly reviews the new version', async ({ page }) => {
++  const readPath = '/workforce/timesheets/11/';
++  const savePath = `${readPath}use-rostered-times/`;
++  const date = '2026-11-24';
++  const pharmacy = { id: 101, name: 'Smoke Pharmacy' };
++  const worker = { id: 71, name: 'Test Worker' };
++  const timezone = 'Australia/Brisbane';
++  const row = {
++    date, assignment_id: 23, session_id: null, rostered_start: `${date}T08:00:00+10:00`,
++    rostered_end: `${date}T16:00:00+10:00`, actual_start: null, actual_end: null,
++    worked_minutes: 0, planned_break_minutes: 30, recorded_break_minutes: 0,
++  };
++  const timesheet = (revision, day = row) => ({
++    id: 11, worker, pharmacy, status: 'NEEDS_REVIEW', period_status: 'OPEN', period_timezone: timezone,
++    revision_number: revision, needs_rebuild: false, worked_minutes: day.worked_minutes,
++    rostered_minutes: 480, planned_break_minutes: 30, recorded_break_minutes: 0, contracted_minutes: null,
++    approved_leave_minutes: 0, reviewed_minutes: 0, blocking_checks: 0, warning_checks: 0,
++    comments_count: 0, comments: [], checks: [], period_start: '2026-11-23', period_end: '2026-11-29',
++    snapshot: { period: { timezone }, days: [day], leave: [] },
++  });
++
++  const writes = [], recalculations = [];
++  let current = timesheet(3);
++  let reads = 0;
++  await installApiFixture(page, roleUsers.owner, async (route, { method, path }) => {
++    if (method === 'GET' && path.endsWith('/pharmacies/')) return json(route, [{ ...pharmacy, timezone }]);
++    if (method === 'GET' && path.endsWith(readPath)) {
++      reads++;
++      return json(route, current);
++    }
++    if (method === 'GET' && path.endsWith(`${readPath}correction-requests/`)) {
++      return json(route, { timesheet_id: 11, contexts: [], requests: [] });
++    }
++    if (method === 'POST' && path.endsWith(`${readPath}recalculate/`)) recalculations.push(path);
++    if (method === 'POST' && path.endsWith(savePath)) {
++      const body = route.request().postDataJSON();
++      writes.push(body);
++      if (body.revision_number === 3) {
++        current = timesheet(4, { ...row, rostered_start: `${date}T09:00:00+10:00` });
++        return json(route, { code: 'ROSTERED_RECOVERY_CONFLICT', error: 'Timesheet changed. Recalculate and review the current revision before recovering times.' }, 409);
++      }
++      current = timesheet(5, {
++        ...current.snapshot.days[0], session_id: 17, actual_start: current.snapshot.days[0].rostered_start,
++        actual_end: row.rostered_end, worked_minutes: 420,
++      });
++      return json(route, current);
++    }
++  });
++
++  await page.goto('/dashboard/workforce/timesheets?timesheet=11');
++  await expect(page.getByText('Version 3', { exact: true })).toBeVisible();
++  const entry = page.getByRole('button', { name: 'Use rostered times', exact: true });
++  const recovery = page.getByRole('dialog', { name: 'Use rostered times', exact: true });
++  const confirmation = recovery.getByRole('checkbox', { name: /confirmed with the worker/ });
++  const reason = recovery.getByRole('textbox', { name: 'Reason for recovery' });
++  const save = recovery.getByRole('button', { name: 'Save rostered hours' });
++  await entry.click();
++  await confirmation.check();
++  await reason.fill('Confirmed the original roster.');
++  await save.click();
++
++  await expect(recovery.getByRole('alert')).toContainText('Timesheet changed.');
++  await expect(reason).toBeDisabled();
++  await expect(save).toHaveCount(0);
++  const readsBeforeRefresh = reads;
++  await recovery.getByRole('button', { name: 'Refresh timesheet' }).press('Enter');
++  await expect(recovery).toHaveCount(0);
++  await expect(page.getByText('Version 4', { exact: true })).toBeVisible();
++  expect(reads).toBe(readsBeforeRefresh + 1);
++  expect(writes).toHaveLength(1);
++  expect(recalculations).toEqual([]);
++
++  await entry.click();
++  await expect(recovery.getByText(/9:00/)).toBeVisible();
++  await expect(confirmation).not.toBeChecked();
++  await expect(reason).toHaveValue('');
++  await expect(save).toBeDisabled();
++  await confirmation.check();
++  await reason.fill('Confirmed the revised roster.');
++  await save.click();
++  await expect(page.getByText('Version 5', { exact: true })).toBeVisible();
++  expect(writes).toEqual([
++    { assignment_id: 23, session_id: null, revision_number: 3, confirmed_worked: true, reason: 'Confirmed the original roster.' },
++    { assignment_id: 23, session_id: null, revision_number: 4, confirmed_worked: true, reason: 'Confirmed the revised roster.' },
++  ]);
++  expect(recalculations).toEqual([]);
++});
+diff --git a/frontend_web/e2e/frontend-cancellations.spec.mjs b/frontend_web/e2e/frontend-cancellations.spec.mjs
+index fa3086ec..9b55bdf6 100644
+--- a/frontend_web/e2e/frontend-cancellations.spec.mjs
++++ b/frontend_web/e2e/frontend-cancellations.spec.mjs
+@@ -116,6 +116,31 @@ test('replacement referral uses ordinary worker application and explicit consent
+   expect(requests).toHaveLength(1); expect(requests[0]).toMatchObject({ consent: true, token });
+ });
+ 
++test('empty cancellation search can be cleared directly without losing the pharmacy filter', async ({ page }) => {
++  const calls = [];
++  await installApiFixture(page, roleUsers.owner, (route, { path, method, url }) => {
++    if (path.endsWith('/pharmacies/') && method === 'GET') return json(route, roleUsers.owner.pharmacies);
++    if (path.endsWith('/booking-cancellations/')) {
++      calls.push([method, url.searchParams.get('pharmacy_id')]);
++      return json(route, board({ cases: [record()] }));
++    }
++  });
++  await page.goto('/dashboard/booking-cancellations?pharmacy_id=101');
++  await expect(page.getByText('Reason: Synthetic cancellation reason')).toBeVisible();
++  const search = page.getByRole('textbox', { name: 'Search current bookings and cases' });
++  await search.fill('No matching case');
++  await expect(page.getByText('No results match this search.')).toBeVisible();
++  const before = [...calls];
++  await page.getByRole('button', { name: 'Clear search', exact: true }).focus();
++  await page.keyboard.press('Enter');
++  await expect(search).toHaveValue('');
++  await expect(search).toBeFocused();
++  await expect(page.getByText('Reason: Synthetic cancellation reason')).toBeVisible();
++  expect(new URL(page.url()).searchParams.get('pharmacy_id')).toBe('101');
++  expect(calls).toEqual(before);
++  expect(calls.every(([method, pharmacy]) => method === 'GET' && pharmacy === '101')).toBe(true);
++});
++
+ test('current permission loss removes case contents and invalid pharmacy filters never fetch the board', async ({ page }) => {
+   let denied = false;
+   const requests = [];
+diff --git a/frontend_web/e2e/frontend-posting-purchases.spec.mjs b/frontend_web/e2e/frontend-posting-purchases.spec.mjs
+index 13fb79fc..e6af09b5 100644
+--- a/frontend_web/e2e/frontend-posting-purchases.spec.mjs
++++ b/frontend_web/e2e/frontend-posting-purchases.spec.mjs
+@@ -15,12 +15,12 @@ const status=()=>({id:id(2),pharmacy_id:101,draft_id:id(1),draft_revision:1,payl
+ 
+ async function fixture(page,persona='owner',options={}) {
+   const state={capability:true,purchase:null,denied:false,lost:false,...options};
+-  const calls={create:[],legacy:[],eligibility:[],quote:[],resume:[],expire:[],replace:[],sequence:[],persisted:[]};
++  const calls={create:[],legacy:[],eligibility:[],quote:[],resume:[],expire:[],replace:[],sequence:[],persisted:[],draftWrites:[]};
+   const drafts=new Map(),requests=new Map();
+   await installApiFixture(page,roleUsers[persona],async(route,{path,method})=>{
+     if(path.endsWith('/pharmacies/'))return json(route,[{id:101,name:'Synthetic Posting Pharmacy',timezone:'Australia/Brisbane',software:[],has_chain:false,claimed:false}]);
+     if(path.endsWith('/shift-posting-drafts/')&&method==='POST') {
+-      const body=route.request().postDataJSON();const row={id:body.id,pharmacy_id:body.pharmacy_id,revision:body.expected_revision+1,payload:body.payload,created_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z'};
++      const body=route.request().postDataJSON();calls.draftWrites.push(body);const row={id:body.id,pharmacy_id:body.pharmacy_id,revision:body.expected_revision+1,payload:body.payload,created_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z'};
+       drafts.set(row.id,row);return json(route,row);
+     }
+     if(path.includes('/shift-posting-drafts/')&&method==='GET') {
+@@ -151,10 +151,24 @@ test('only explicit disabled capability permits the existing FTPT posting path',
+   await expect.poll(()=>calls.legacy.length).toBe(1);expect(calls.create).toHaveLength(0);expect(calls.quote).toHaveLength(0);
+ });
+ 
+-test('capability failure blocks a new FTPT submission and keeps the form',async({page})=>{
+-  const {calls}=await fixture(page,'owner',{capability:'error'});await fillPosting(page);await page.getByRole('button',{name:'Review purchase',exact:true}).click();
+-  await expect(panel(page).getByText(/availability could not be verified/)).toBeVisible();expect(calls.legacy).toHaveLength(0);expect(calls.create).toHaveLength(0);expect(calls.quote).toHaveLength(0);
+-  await page.getByRole('button',{name:'Back',exact:true}).click();await expect(page.getByRole('spinbutton',{name:'From',exact:true})).toHaveValue('50');
++test('an unavailable purchase check can be retried without saving or charging',async({page})=>{
++  const {state,calls}=await fixture(page,'owner',{capability:'error'});
++  await fillPosting(page);
++  await page.getByRole('button',{name:'Review purchase',exact:true}).click();
++  await expect(panel(page).getByText(/We couldn’t check whether posting purchases are available/)).toBeVisible();
++  const retry=panel(page).getByRole('button',{name:'Retry availability check',exact:true});
++  await expect(retry).toBeEnabled();
++  const noWrites=()=>{for(const operation of ['draftWrites','legacy','create','quote','resume'])expect(calls[operation]).toHaveLength(0);};
++  noWrites();
++  state.capability=true;
++  await retry.focus();
++  await page.keyboard.press('Enter');
++  await expect(panel(page).getByRole('button',{name:'Review posting price and terms',exact:true})).toBeEnabled();
++  await expect(retry).toHaveCount(0);
++  noWrites();
++  await page.getByRole('button',{name:'Back',exact:true}).click();
++  await expect(page.getByRole('spinbutton',{name:'From',exact:true})).toHaveValue('50');
++  noWrites();
+ });
+ 
+ test('a returned URL is only a locator and permission loss removes purchase details',async({page})=>{
+@@ -301,8 +315,11 @@ test('expired posting retains a different authorized pharmacy and its edited loc
+   await expect(page).toHaveURL(url => url.pathname + url.search === destination);
+   await expect(weekday).toHaveValue('83');
+   await expect(page.getByRole('radio', { name: /Fixed rate/ })).toBeChecked();
+-  await page.getByRole('button', { name: 'Details, done', exact: true }).click();
++  // The desktop step rail is hidden at this journey's 390px width; use the
++  // same Back controls as an owner on a phone.
++  for (let step = 0; step < 4; step++) await page.getByRole('button', { name: 'Back', exact: true }).click();
+   await expect(page.getByRole('combobox', { name: /^Pharmacy/ })).toHaveText('Selected Pharmacy');
++  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('Synthetic locum draft');
+ });
+ 
+ test('paid and reconciliation receipts never offer another payment',async({page})=>{
+diff --git a/frontend_web/e2e/frontend-roster-cover-recovery.spec.mjs b/frontend_web/e2e/frontend-roster-cover-recovery.spec.mjs
+new file mode 100644
+index 00000000..145cfa11
+--- /dev/null
++++ b/frontend_web/e2e/frontend-roster-cover-recovery.spec.mjs
+@@ -0,0 +1,52 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test('owner refreshes a stale retained-shift cover review without submitting cover again', async ({ page }) => {
++  await page.setViewportSize({ width: 390, height: 844 });
++  await page.clock.setFixedTime(new Date('2026-12-03T02:00:00Z'));
++  const assignment = {
++    assignment_id: 77, shift_id: 8, slot_id: 5, worker_id: 17, worker_name: 'Retained roster worker',
++    kind: 'INTERNAL_ROSTER', start_at: '2026-12-04T09:00:00+10:00', end_at: '2026-12-04T17:00:00+10:00',
++    timezone: 'Australia/Brisbane', role: 'PHARMACIST', can_request_cover: true, needs_unpublish: false,
++    cover_audiences: ['FULL_PART_TIME', 'PLATFORM'], cover_vacancy: null,
++  };
++  const workspaceReads = [], coverCommands = [];
++  let published = false;
++  await installApiFixture(page, roleUsers.owner, (route, { path, method, url }) => {
++    if (method === 'GET' && path.endsWith('/pharmacies/')) return json(route, roleUsers.owner.pharmacies);
++    if (method === 'GET' && path.endsWith('/workforce/roster/workspace/')) {
++      workspaceReads.push({ pharmacy: url.searchParams.get('pharmacy_id'), week: url.searchParams.get('week_start') });
++      return json(route, {
++        period_id: 501, status: published ? 'PUBLISHED' : 'DRAFT', draft_revision: 3, published_revision: published ? 3 : 0,
++        validation: { errors: [], warnings: [] }, summary: { coverage_shortfalls: 0 }, coverage_view: [],
++        removed_member_work: [{ ...assignment, needs_unpublish: published }],
++      });
++    }
++    if (method === 'POST' && path.endsWith('/attendance/roster/manager/open-cover/')) {
++      coverCommands.push(route.request().postDataJSON());
++      return json(route, { error: 'The roster assignment changed since review. Refresh before opening cover.' }, 400);
++    }
++  });
++  await page.goto('/dashboard/owner/manage-pharmacies/roster?workspace=internal&pharmacy=101&pharmacy_id=101');
++  await expect(page.getByText(/Retained roster worker/)).toBeVisible();
++  const review = page.getByRole('button', { name: 'Review open cover' });
++  await review.click();
++  const dialog = page.getByRole('dialog', { name: 'Open this shift for cover' });
++  await dialog.getByRole('combobox', { name: 'Cover audience' }).click();
++  await page.getByRole('option', { name: 'Own staff' }).click();
++  await dialog.getByRole('button', { name: 'Open cover', exact: true }).click();
++  await expect(dialog.getByText(/The roster assignment changed since review/)).toBeVisible();
++  expect(coverCommands).toEqual([{
++    assignment_id: 77, expected_start_at: assignment.start_at, expected_end_at: assignment.end_at, visibility: 'FULL_PART_TIME',
++  }]);
++
++  const before = workspaceReads.length;
++  published = true;
++  await dialog.getByRole('button', { name: 'Refresh assignments' }).press('Enter');
++  await expect(dialog).toBeHidden();
++  await expect(page.getByText(/Unpublish this shift in the roster before opening cover/)).toBeVisible();
++  await expect(review).toBeDisabled();
++  expect(coverCommands).toHaveLength(1);
++  expect(workspaceReads.length).toBeGreaterThan(before);
++  expect(workspaceReads.every(row => row.pharmacy === '101' && row.week === '2026-11-30')).toBe(true);
++});
+diff --git a/frontend_web/e2e/frontend-shift-tabs.spec.mjs b/frontend_web/e2e/frontend-shift-tabs.spec.mjs
+index c0d0c080..dc356cbc 100644
+--- a/frontend_web/e2e/frontend-shift-tabs.spec.mjs
++++ b/frontend_web/e2e/frontend-shift-tabs.spec.mjs
+@@ -78,21 +78,30 @@ test('public worker reviews a newly detected overlap before accepting without a
+ });
+ 
+ for (const area of ['public', 'community']) {
+-  test(`${area} browse separates an empty board from filtered results at 390px`, async ({ page }) => {
++  test(`${area} browse separates an empty board from filtered results at 390px`, async ({ page }, testInfo) => {
+     await page.setViewportSize({ width: 390, height: 960 });
+     const fallback = reviewApi();
+     // A worker with no internal memberships genuinely stays in the public workspace.
+     const user = area === 'public' ? { ...roleUsers.pharmacist, memberships: [] } : roleUsers.pharmacist;
+-    await installApiFixture(page, user, (route, ctx) =>
+-      /\/(public|community)-shifts\/$/.test(ctx.path)
+-        ? json(route, { results: [], count: 0, next: null, previous: null })
+-        : fallback(route, ctx));
++    await installApiFixture(page, user, (route, ctx) => {
++      if (/\/(public|community)-shifts\/$/.test(ctx.path)) {
++        return json(route, { results: [], count: 0, next: null, previous: null });
++      }
++      if (ctx.method === 'GET' && ctx.path.endsWith('/alert-preferences/')) {
++        return json(route, { categories: { opportunities: { app_enabled: true, email_enabled: false } }, mandatory: ['money'], events: {} });
++      }
++      return fallback(route, ctx);
++    });
+     await page.goto(`/dashboard/pharmacist/shifts/${area}`);
+     await page.getByRole('tab', { name: area === 'public' ? 'Public' : 'Community', exact: true }).click();
+     const empty = page.getByText('No open shifts right now', { exact: true });
+     const clear = page.getByRole('button', { name: 'Reset filters', exact: true });
+     await expect(empty).toBeVisible();
+-    await expect(page.getByText('Set your availability and turn on notifications to hear about new shifts.', { exact: true })).toBeVisible();
++    const availability = page.getByRole('button', { name: 'Set availability', exact: true });
++    const notifications = page.getByRole('button', { name: 'Notification settings', exact: true });
++    await expect(availability).toBeVisible();
++    await expect(notifications).toBeVisible();
++    await page.screenshot({ path: testInfo.outputPath('empty-board-390.png') });
+     await expect(clear).toHaveCount(0);
+     await expect(page.getByRole('navigation', { name: 'pagination navigation' })).toHaveCount(0);
+ 
+@@ -108,9 +117,23 @@ for (const area of ['public', 'community']) {
+     await confirmedSearch;
+     await expect(page.getByText('No shifts match your filters', { exact: true })).toBeVisible();
+     await expect(empty).toHaveCount(0);
++    await expect(availability).toHaveCount(0);
++    await expect(notifications).toHaveCount(0);
+     await clear.click();
+     await expect(empty).toBeVisible();
+     await expect(clear).toHaveCount(0);
++    await availability.focus();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(/dashboard\/pharmacist\/availability(?:[?#]|$)/);
++    await expect(page.getByRole('heading', { name: 'Set Your Availability' })).toBeVisible();
++    await page.goBack();
++    await expect(empty).toBeVisible();
++    await notifications.click();
++    await expect(page).toHaveURL(/dashboard\/alerts\/settings(?:[?#]|$)/);
++    await expect(page.getByRole('heading', { name: 'Alert settings', exact: true })).toBeVisible();
++    await expect(page.getByText('opportunities', { exact: true })).toBeVisible();
++    await page.goBack();
++    await expect(empty).toBeVisible();
+   });
+ }
+ 
+@@ -142,3 +165,45 @@ test('community browse hides single-page controls and preserves recovery when a
+   await expect(shift).toBeVisible();
+   await expect(pagination).toHaveCount(0);
+ });
++
++test('worker browse load failure offers retry instead of opening unrelated settings', async ({ page }) => {
++  const fallback = reviewApi();
++  let unavailable = true;
++  await installApiFixture(page, { ...roleUsers.pharmacist, memberships: [] }, (route, ctx) => {
++    if (ctx.path.endsWith('/public-shifts/')) return unavailable
++      ? json(route, { detail: 'Fixture unavailable' }, 503)
++      : json(route, { results: [], count: 0, next: null, previous: null });
++    return fallback(route, ctx);
++  });
++  await page.goto('/dashboard/pharmacist/shifts/public?workspace=platform');
++  await expect(page.getByRole('heading', { name: 'Shifts did not load', exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Notification settings', exact: true })).toHaveCount(0);
++  unavailable = false;
++  await page.getByRole('button', { name: 'Try again', exact: true }).click();
++  await expect(page.getByRole('heading', { name: 'No open shifts right now', exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Notification settings', exact: true })).toBeVisible();
++});
++
++for (const [mode, width] of [['light', 390], ['dark', 1440]]) {
++  test(`empty worker board has a visible action and no scoped accessibility violations at ${width}px in ${mode}`, async ({ page }, testInfo) => {
++    test.skip(!process.env.CT_P4_AXE_JS, 'Set CT_P4_AXE_JS to the isolated workspace axe-core script for this bounded check.');
++    await page.setViewportSize({ width, height: 960 });
++    await page.addInitScript(theme => localStorage.setItem('ct-theme-mode', theme), mode);
++    const fallback = reviewApi();
++    await installApiFixture(page, { ...roleUsers.pharmacist, memberships: [] }, (route, ctx) =>
++      ctx.path.endsWith('/public-shifts/')
++        ? json(route, { results: [], count: 0, next: null, previous: null })
++        : fallback(route, ctx));
++    await page.goto('/dashboard/pharmacist/shifts/public?workspace=platform');
++    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
++    const card = page.locator('[data-ct-state="empty"]').filter({ hasText: 'No open shifts right now' });
++    await expect(card.getByRole('button', { name: 'Set availability' })).toBeVisible();
++    await expect(card.getByRole('button', { name: 'Notification settings' })).toBeVisible();
++    await page.addScriptTag({ path: process.env.CT_P4_AXE_JS });
++    const violations = await card.evaluate(async (element) =>
++      (await window.axe.run(element, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } }))
++        .violations.map(({ id, impact }) => ({ id, impact })));
++    expect(violations).toEqual([]);
++    await page.screenshot({ path: testInfo.outputPath(`empty-board-${mode}-${width}.png`) });
++  });
++}
+diff --git a/frontend_web/shared/postShift/PostingPurchasePanel.tsx b/frontend_web/shared/postShift/PostingPurchasePanel.tsx
+index 2b7edb46..fb57ed21 100644
+--- a/frontend_web/shared/postShift/PostingPurchasePanel.tsx
++++ b/frontend_web/shared/postShift/PostingPurchasePanel.tsx
+@@ -22,6 +22,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
+   onOpenEarlier?:()=>void;
+ }) {
+   const purchase=view.purchase,quote=view.quote,selection=purchase?postingPurchaseSelection(purchase):null;
++  const canRetryAvailability = view.capability === 'unavailable' && !view.hasRecovery && !view.hasPendingRequest && !purchase;
+   const consentKey=quote?`quote:${quote.quote_token}`:view.pendingReview?`pending:${JSON.stringify(view.pendingReview)}`
+     :selection?`attempt:${selection.id}:${selection.attemptId}:${selection.policyHash}`:'';
+   const [consent,setConsent]=useState('');
+@@ -51,7 +52,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
+       {view.error&&<Alert severity="error">{view.error}</Alert>}
+       {view.notice&&<Alert severity="info">{view.notice}</Alert>}
+       {!controller&&<Alert severity="error">Choose an authorized pharmacy workspace before continuing with this posting purchase.</Alert>}
+-      {view.capability==='unavailable'&&<Alert severity="warning">Posting purchase availability could not be verified. Your form is kept; try again before submitting this full-time or part-time post.</Alert>}
++      {view.capability==='unavailable'&&<Alert severity="warning">We couldn’t check whether posting purchases are available. Your form is unchanged.</Alert>}
+       {view.capability==='disabled'&&!purchase&&!view.hasPendingRequest&&<Typography>{onOpenEarlier ? 'New posting purchases are not enabled.' : 'New posting purchases are not enabled. You can review any existing saved purchases here.'}</Typography>}
+       {purchase&&<Alert severity={purchase.publication_state==='published'?'success':purchase.publication_state==='reconciliation'?'warning':'info'}>{postingPurchaseMessage(purchase)}</Alert>}
+       {purchase?.recruitment&&<Typography>{purchase.recruitment.filled_vacancies} of {purchase.recruitment.vacancy_count} purchased vacancies filled.
+@@ -85,7 +86,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
+           {refund.state==='submitted'?'Check provider refund':'Continue retained refund'}
+         </Button>}
+         {canFinish&&!view.hasPendingRequest&&<Button disabled={blocked} onClick={()=>void onAnother()}>Start a new posting</Button>}
+-        <Button disabled={blocked} onClick={()=>void controller?.refresh()}>Check purchase status</Button>
++        <Button disabled={blocked} onClick={()=>void controller?.refresh()}>{canRetryAvailability ? 'Retry availability check' : 'Check purchase status'}</Button>
+         {!onOpenEarlier&&!view.hasPendingRequest&&<Button disabled={blocked} onClick={()=>void controller?.discover()}>My saved purchases</Button>}
+         {onOpenEarlier&&view.hasRecovery&&!purchase&&!view.pendingReview&&<Button disabled={blocked} onClick={onOpenEarlier}>Review earlier posting</Button>}
+       </Stack>
+diff --git a/frontend_web/src/components/dashboard/DashboardContentState.tsx b/frontend_web/src/components/dashboard/DashboardContentState.tsx
+index abddf668..6707de72 100644
+--- a/frontend_web/src/components/dashboard/DashboardContentState.tsx
++++ b/frontend_web/src/components/dashboard/DashboardContentState.tsx
+@@ -20,6 +20,7 @@ export type DashboardContentStateProps = {
+   description?: string;
+   actionLabel?: string;
+   onAction?: () => void;
++  secondaryAction?: { label: string; onAction: () => void };
+   /** Use a different existing MUI icon when appropriate to the state. */
+   icon?: ReactNode;
+   compact?: boolean;
+@@ -37,6 +38,7 @@ export default function DashboardContentState({
+   description,
+   actionLabel,
+   onAction,
++  secondaryAction,
+   icon,
+   compact = false,
+ }: DashboardContentStateProps) {
+@@ -138,6 +140,11 @@ export default function DashboardContentState({
+             {actionLabel}
+           </Button>
+         )}
++        {secondaryAction && (
++          <Button type="button" variant="text" onClick={secondaryAction.onAction} sx={{ minHeight: 44, px: 2.5 }}>
++            {secondaryAction.label}
++          </Button>
++        )}
+       </Stack>
+     </Paper>
+   );
+diff --git a/frontend_web/src/features/cancellations/BookingCancellationsPage.tsx b/frontend_web/src/features/cancellations/BookingCancellationsPage.tsx
+index 92fc921f..bbd8d95d 100644
+--- a/frontend_web/src/features/cancellations/BookingCancellationsPage.tsx
++++ b/frontend_web/src/features/cancellations/BookingCancellationsPage.tsx
+@@ -12,6 +12,7 @@ import { money, occurrenceLabel, instant } from './presentation';
+ export function CancellationBoard({ filters, caseId, generation }: { filters: CancellationFilters; caseId?: string; generation: number }) {
+   const [state, setState] = useState<CancellationControllerState>(initialCancellationState);
+   const [search, setSearch] = useState('');
++  const searchInput = useRef<HTMLInputElement | null>(null);
+   const { online, connected } = useConnection();
+   const active = useRef(false);
+   const controller = useRef<ReturnType<typeof createCancellationController> | null>(null);
+@@ -56,10 +57,13 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
+         {state.data.reliability.warning_active ? <Alert severity="warning">A reliability warning is active.{state.data.reliability.clears_at ? ` It clears after an incident-free period ending ${instant(state.data.reliability.clears_at)}.` : ''}</Alert> : <Typography>No active reliability warning.</Typography>}
+         <Typography variant="body2">Three qualifying public-booking incidents within six months trigger a warning. A warning clears after six months without another qualifying incident. Ratings remain separate.</Typography>
+       </Stack></Paper>
+-      <TextField label="Search current bookings and cases" value={search} onChange={event => setSearch(event.target.value)} helperText="Search by pharmacy, worker, posting reference or case reason." />
++      <TextField inputRef={searchInput} label="Search current bookings and cases" value={search} onChange={event => setSearch(event.target.value)} helperText="Search by pharmacy, worker, posting reference or case reason." />
+       {!state.data.bookings.length && !state.data.cases.length && <Alert severity="info">You have no confirmed posted work or cancellation cases to review.</Alert>}
+       {caseId && !state.data.cases.some(row => row.id === caseId) && <Alert severity="warning">This case is unavailable to your current account. Refresh your access or return to your own cases.</Alert>}
+-      {query && !bookings.length && !cases.length && <Alert severity="info" role="status">No results match this search. Clear it to review your current work.</Alert>}
++      {query && !bookings.length && !cases.length && <Alert severity="info" role="status"
++        action={<Button color="inherit" size="small" sx={{ minHeight: 44 }} onClick={() => { setSearch(''); searchInput.current?.focus(); }}>Clear search</Button>}>
++        No results match this search.
++      </Alert>}
+       {!caseId && <>
+         <Typography component="h2" variant="h5">Confirmed work</Typography>
+         {!bookings.length && <Typography>{reporting ? 'No confirmed work on this posting is currently eligible for a no-show report. Refresh when the booked shift starts.' : 'No posted occurrences are currently available for cancellation or a no-show report.'}</Typography>}
+diff --git a/frontend_web/src/features/workforce/MemberWorkReview.tsx b/frontend_web/src/features/workforce/MemberWorkReview.tsx
+index dd939fc8..39ce97c4 100644
+--- a/frontend_web/src/features/workforce/MemberWorkReview.tsx
++++ b/frontend_web/src/features/workforce/MemberWorkReview.tsx
+@@ -15,6 +15,22 @@ export default function MemberWorkReview({ rows, onSaved, acquire, release }: {
+   const scope = useRef(createAsyncScope()).current, pending = useRef(false);
+   useEffect(() => { scope.activate(); return () => scope.dispose(); }, [scope]);
+   const priced = selected?.role === 'PHARMACIST' && audience !== 'FULL_PART_TIME';
++  const refreshAssignments = async () => {
++    if (!error || pending.current || (acquire && !acquire())) return;
++    const ticket = scope.begin('refresh');
++    if (!ticket.isCurrent()) { release?.(); return; }
++    pending.current = true; setBusy(true);
++    try {
++      // Reload the same scoped review. Never send another cover command here.
++      await ticket.run(onSaved);
++      setSelected(null); setError('');
++    } catch {
++      if (ticket.isCurrent()) setError('Could not refresh assignments. Try refreshing again.');
++    } finally {
++      pending.current = false; release?.();
++      if (ticket.isCurrent()) setBusy(false);
++    }
++  };
+   const submit = async () => {
+     if (!selected || pending.current || !audience || (priced && !(Number(rate) > 0))) return;
+     if (acquire && !acquire()) return;
+@@ -49,7 +65,10 @@ export default function MemberWorkReview({ rows, onSaved, acquire, release }: {
+         <Typography>{selected && `${clock(selected.start_at, selected.timezone)} – ${clock(selected.end_at, selected.timezone)}`}</Typography>
+         <FormControl fullWidth><InputLabel id="member-cover-audience">Cover audience</InputLabel><Select labelId="member-cover-audience" label="Cover audience" value={audience} disabled={busy} onChange={event => setAudience(String(event.target.value))}>{selected?.cover_audiences?.map(value => <MenuItem key={value} value={value}>{labels[value] || value}</MenuItem>)}</Select></FormControl>
+         {priced && <TextField label="Outside hourly rate ($)" type="number" value={rate} disabled={busy} onChange={event => setRate(event.target.value)} />}
+-        {error && <Alert severity="error">{error}</Alert>}
++        {error && <Alert severity="error">
++          {error}
++          <Button sx={{ display: 'block', mt: 0.5, minHeight: 44 }} disabled={busy} onClick={() => void refreshAssignments()}>Refresh assignments</Button>
++        </Alert>}
+       </Stack></DialogContent><DialogActions><Button disabled={busy} onClick={() => setSelected(null)}>Cancel</Button><Button disabled={busy || !audience || (priced && !(Number(rate) > 0))} onClick={() => void submit()}>{busy ? 'Opening…' : 'Open cover'}</Button></DialogActions>
+     </Dialog>
+   </Stack>;
+diff --git a/frontend_web/src/features/workforce/TimesheetDetailDrawer.tsx b/frontend_web/src/features/workforce/TimesheetDetailDrawer.tsx
+index 2884f506..1a1502e7 100644
+--- a/frontend_web/src/features/workforce/TimesheetDetailDrawer.tsx
++++ b/frontend_web/src/features/workforce/TimesheetDetailDrawer.tsx
+@@ -474,6 +474,7 @@ function TimesheetDetailContent({
+         <TimesheetRosteredRecoveryDialog
+           key={`${data.id}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
+           timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
++          onRefresh={() => { setRecoveringDay(null); void load(); }}
+           onSaved={(next) => { setData(next); setRecoveringDay(null); onChanged?.(); }}
+         />
+       )}
+diff --git a/frontend_web/src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs b/frontend_web/src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs
+index 33b4ed1d..74da2ba1 100644
+--- a/frontend_web/src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs
++++ b/frontend_web/src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs
+@@ -10,7 +10,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
+ // Execute the shipped web and native handlers; only their platform renderers and transport are replaced.
+ function recovery(platform, overrides = {}) {
+   const state = [], cleanup = [], pendingEffects = [];
+-  let cursor = 0, tree, active = true;
++  let cursor = 0, tree;
+   const hooks = {
+     useState(initial) {
+       const i = cursor++;
+@@ -29,6 +29,7 @@ function recovery(platform, overrides = {}) {
+   const runtime = { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
+   const names = ['Alert', 'Button', 'Checkbox', 'Dialog', 'DialogActions', 'DialogContent', 'DialogTitle', 'FormControlLabel', 'Stack', 'TextField', 'Typography'];
+   const requests = [], saved = [];
++  let refreshes = 0;
+   const useRosteredTimes = (id, body) => new Promise((resolve, reject) => requests.push({ id, body, resolve, reject }));
+   const imports = {
+     react: hooks, 'react/jsx-runtime': runtime,
+@@ -49,7 +50,7 @@ function recovery(platform, overrides = {}) {
+   let props = {
+     timesheet: { id: 11, revision_number: 3, period_status: 'OPEN', status: 'NEEDS_REVIEW', needs_rebuild: false, period_timezone: 'Australia/Brisbane', worker: { id: 71, name: 'Test Worker' }, ...overrides },
+     day: { date: '2026-11-24', assignment_id: 23, session_id: null, rostered_start: '2026-11-24T08:00:00+10:00', rostered_end: '2026-11-24T16:00:00+10:00' },
+-    onClose() {}, onSaved(next) { saved.push(next); },
++    onClose() {}, onSaved(next) { saved.push(next); }, onRefresh() { refreshes++; },
+   };
+   function render() {
+     cursor = 0; tree = exports.default(props);
+@@ -65,6 +66,8 @@ function recovery(platform, overrides = {}) {
+   render(); render();
+   return {
+     requests, saved, nodes, render,
++    refreshCount: () => refreshes,
++    refreshButton: () => nodes('Button').find(item => item.children === 'Refresh timesheet'),
+     saveButton: () => nodes('Button').find(item => item.children === 'Save rostered hours'),
+     press(button) { (button.onClick || button.onPress)(); },
+     reason(text) {
+@@ -78,7 +81,7 @@ function recovery(platform, overrides = {}) {
+       render();
+     },
+     changeRevision() { props = { ...props, timesheet: { ...props.timesheet, revision_number: 4 } }; render(); render(); },
+-    unmount() { active = false; cleanup.forEach(fn => fn?.()); },
++    unmount() { cleanup.forEach(fn => fn?.()); },
+   };
+ }
+ 
+@@ -138,13 +141,48 @@ for (const platform of ['web', 'native']) {
+     assert.equal(ui.requests.length, 1);
+   });
+ 
+-  test(`${platform}: server conflicts preserve the explanation and show the refresh instruction`, async () => {
++  test(`${platform}: stale or busy recovery offers a read-only refresh and requires fresh confirmation`, async () => {
++    for (const [status, code, error] of [
++      [409, 'ROSTERED_RECOVERY_CONFLICT', 'Timesheet changed. Recalculate and review.'],
++      [409, 'ROSTERED_RECOVERY_BUSY', 'Attendance is changing. Refresh and retry.'],
++    ]) {
++      const ui = recovery(platform);
++      ui.reason('Reviewed with worker'); ui.confirm();
++      const retained = ui.saveButton();
++      ui.press(retained);
++      ui.requests[0].reject({ status, payload: { code, error } });
++      await tick(); ui.render();
++      assert.equal(ui.saved.length, 0);
++      const field = ui.nodes(platform === 'web' ? 'TextField' : 'TextInput')[0];
++      assert.equal(field.value, 'Reviewed with worker');
++      assert.equal(field.disabled, true);
++      assert.ok(ui.nodes(platform === 'web' ? 'Alert' : 'Text').some(item => item.children?.[0] === error));
++      assert.equal(ui.saveButton(), undefined);
++      ui.press(retained);
++      assert.equal(ui.requests.length, 1, 'Stale handlers cannot submit again');
++      const refresh = ui.refreshButton();
++      assert.ok(refresh, 'The error exposes the requested next step');
++      ui.press(refresh);
++      ui.press(refresh);
++      assert.equal(ui.refreshCount(), 1);
++      assert.equal(ui.requests.length, 1, 'Refresh never replays the write');
++      ui.changeRevision();
++      assert.equal(ui.saveButton().disabled, true);
++      assert.equal(ui.nodes(platform === 'web' ? 'TextField' : 'TextInput')[0].value, '');
++      ui.confirm();
++      assert.equal(ui.saveButton().disabled, true);
++      ui.reason('Confirmed on the new revision');
++      ui.press(ui.saveButton());
++      assert.equal(ui.requests[1].body.revision_number, 4);
++    }
++  });
++  test(`${platform}: ordinary validation errors remain editable without forcing a refresh`, async () => {
+     const ui = recovery(platform);
+-    ui.reason('Reviewed with worker'); ui.confirm(); ui.press(ui.saveButton());
+-    ui.requests[0].reject({ status: 409, payload: { code: 'ROSTERED_RECOVERY_CONFLICT', error: 'Timesheet changed. Recalculate and review.' } });
++    ui.reason('Needs clarification'); ui.confirm(); ui.press(ui.saveButton());
++    ui.requests[0].reject({ status: 400, payload: { error: 'Explain how the hours were checked.' } });
+     await tick(); ui.render();
+-    assert.equal(ui.saved.length, 0);
+-    assert.equal(ui.nodes(platform === 'web' ? 'TextField' : 'TextInput')[0].value, 'Reviewed with worker');
+-    assert.ok(ui.nodes(platform === 'web' ? 'Alert' : 'Text').some(item => item.children === 'Timesheet changed. Recalculate and review.'));
++    assert.equal(ui.refreshButton(), undefined);
++    assert.equal(ui.saveButton().disabled, false);
++    assert.equal(ui.nodes(platform === 'web' ? 'TextField' : 'TextInput')[0].value, 'Needs clarification');
+   });
+ }
+diff --git a/frontend_web/src/features/workforce/TimesheetRosteredRecoveryDialog.tsx b/frontend_web/src/features/workforce/TimesheetRosteredRecoveryDialog.tsx
+index 3d906759..b3920501 100644
+--- a/frontend_web/src/features/workforce/TimesheetRosteredRecoveryDialog.tsx
++++ b/frontend_web/src/features/workforce/TimesheetRosteredRecoveryDialog.tsx
+@@ -3,30 +3,36 @@ import { Alert, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTi
+ import { useRosteredTimes } from './api';
+ import type { TimesheetDay, TimesheetDetail } from './types';
+ 
+-export default function TimesheetRosteredRecoveryDialog({ timesheet, day, onClose, onSaved }: {
++export default function TimesheetRosteredRecoveryDialog({ timesheet, day, onClose, onSaved, onRefresh }: {
+   timesheet: TimesheetDetail; day: TimesheetDay;
+-  onClose: () => void; onSaved: (next: TimesheetDetail) => void;
++  onClose: () => void; onSaved: (next: TimesheetDetail) => void; onRefresh: () => void;
+ }) {
+   const [reason, setReason] = useState('');
+   const [confirmed, setConfirmed] = useState(false);
+   const [busy, setBusy] = useState(false);
+-  const [error, setError] = useState('');
++  const [error, setError] = useState<{ message: string; requiresRefresh: boolean } | null>(null);
++  const staleScope = useRef<string | null>(null);
+   const active = useRef(true);
+   const inFlight = useRef<string | null>(null);
+   const scope = `${timesheet.id}:${timesheet.revision_number}:${day.assignment_id}:${day.session_id}:${timesheet.period_status}:${timesheet.status}:${timesheet.needs_rebuild}`;
+   const scopeRef = useRef(scope);
+   scopeRef.current = scope;
+   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+-  useEffect(() => { inFlight.current = null; setBusy(false); setReason(''); setConfirmed(false); setError(''); }, [scope]);
++  useEffect(() => { inFlight.current = null; staleScope.current = null; setBusy(false); setReason(''); setConfirmed(false); setError(null); }, [scope]);
+   const unavailable = timesheet.status === 'APPROVED' || timesheet.period_status === 'LOCKED'
+     || timesheet.needs_rebuild || !timesheet.revision_number || !day.assignment_id;
+   const zone = timesheet.period_timezone || timesheet.snapshot?.period.timezone;
+   const clock = (value: string | null) => value ? new Intl.DateTimeFormat(undefined, {
+     timeZone: zone, dateStyle: 'medium', timeStyle: 'short',
+   }).format(new Date(value)) : 'Not recorded';
++  const refresh = () => {
++    if (!active.current || inFlight.current || scopeRef.current !== scope || staleScope.current !== scope) return;
++    inFlight.current = scope;
++    onRefresh();
++  };
+   const save = async () => {
+-    if (!active.current || inFlight.current || scopeRef.current !== scope || unavailable || !confirmed || !reason.trim()) return;
+-    inFlight.current = scope; setBusy(true); setError('');
++    if (!active.current || inFlight.current || scopeRef.current !== scope || staleScope.current === scope || unavailable || !confirmed || !reason.trim()) return;
++    inFlight.current = scope; setBusy(true); setError(null);
+     try {
+       const next = await useRosteredTimes(timesheet.id, {
+         assignment_id: day.assignment_id!, session_id: day.session_id,
+@@ -34,7 +40,14 @@ export default function TimesheetRosteredRecoveryDialog({ timesheet, day, onClos
+       });
+       if (active.current && scopeRef.current === scope) onSaved(next);
+     } catch (failure: any) {
+-      if (active.current && scopeRef.current === scope) setError(failure?.payload?.error || failure?.response?.data?.error || failure?.message || 'Unable to recover these hours. Refresh the timesheet before retrying.');
++      if (active.current && scopeRef.current === scope) {
++        const requiresRefresh = (failure?.status ?? failure?.response?.status) === 409;
++        if (requiresRefresh) staleScope.current = scope;
++        setError({
++          message: failure?.payload?.error || failure?.response?.data?.error || failure?.message || 'Unable to recover these hours.',
++          requiresRefresh,
++        });
++      }
+     } finally {
+       if (inFlight.current === scope) inFlight.current = null;
+       if (active.current && scopeRef.current === scope) setBusy(false);
+@@ -47,13 +60,15 @@ export default function TimesheetRosteredRecoveryDialog({ timesheet, day, onClos
+       <Typography variant="body2">Start: {clock(day.rostered_start)}<br />Finish: {clock(day.rostered_end)}</Typography>
+       <Typography variant="body2">{day.session_id == null ? 'No attendance session was recorded. This creates manager-entered clock times.' : 'This records audited corrections or adds missing clock times.'} Recorded breaks are preserved. Planned breaks are not added as actual breaks; review any remaining break warnings.</Typography>
+       {unavailable && <Alert severity="warning">Recalculate and review an open timesheet before recovering attendance.</Alert>}
+-      {error && <Alert severity="error">{error}</Alert>}
+-      <FormControlLabel control={<Checkbox checked={confirmed} onChange={(_, value) => setConfirmed(value)} disabled={busy || unavailable} />} label="I confirmed with the worker that these rostered start and finish times were worked." />
+-      <TextField label="Reason for recovery" value={reason} onChange={event => setReason(event.target.value)} inputProps={{ maxLength: 1000 }} required multiline minRows={2} disabled={busy || unavailable} helperText="Your name and reason are saved with the attendance audit." />
++      {error && <Alert severity="error">{error.message}{error.requiresRefresh && <Typography variant="body2">Refresh to review the latest timesheet. This won’t save any hours.</Typography>}</Alert>}
++      <FormControlLabel control={<Checkbox checked={confirmed} onChange={(_, value) => setConfirmed(value)} disabled={busy || unavailable || error?.requiresRefresh} />} label="I confirmed with the worker that these rostered start and finish times were worked." />
++      <TextField label="Reason for recovery" value={reason} onChange={event => setReason(event.target.value)} inputProps={{ maxLength: 1000 }} required multiline minRows={2} disabled={busy || unavailable || error?.requiresRefresh} helperText="Your name and reason are saved with the attendance audit." />
+     </Stack></DialogContent>
+     <DialogActions sx={{ p: 2 }}>
+       <Button disabled={busy} onClick={onClose}>Cancel</Button>
+-      <Button variant="contained" disabled={busy || unavailable || !confirmed || !reason.trim()} onClick={() => void save()}>{busy ? 'Saving…' : 'Save rostered hours'}</Button>
++      {error?.requiresRefresh
++        ? <Button variant="contained" onClick={refresh}>Refresh timesheet</Button>
++        : <Button variant="contained" disabled={busy || unavailable || !confirmed || !reason.trim()} onClick={() => void save()}>{busy ? 'Saving…' : 'Save rostered hours'}</Button>}
+     </DialogActions>
+   </Dialog>;
+ }
+diff --git a/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
+index 4389e495..dc52ac0e 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
+@@ -5,6 +5,7 @@ import { Alert, Button, Typography, Box, Paper, Stack, alpha, useTheme } from '@
+ import { useLocation, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../../../contexts/AuthContext';
+ import ShiftsBoard from './ShiftsBoard';
++import { workerAvailabilityPath } from './ShiftsBoard/utils/workerBoardSettings';
+ import DatedWorkerOffers from './ShiftsBoard/components/DatedWorkerOffers';
+ import { isSameWorkerOfferOccurrence, splitWorkerPendingOffers, type WorkerOfferOccurrence } from './ShiftsBoard/utils/recurringWorkerOffers';
+ import {
+@@ -90,6 +91,7 @@ export default function CommunityShiftsPage({
+   const { workspace, selectedPharmacyId } = useWorkspace();
+   const location = useLocation();
+   const navigate = useNavigate();
++  const availabilityPath = workerAvailabilityPath(user.role, auth?.activePersona, location.pathname);
+   const theme = useTheme();
+   const queryTab = useMemo(() => new URLSearchParams(location.search).get('tab'), [location.search]);
+ 
+@@ -97,6 +99,7 @@ export default function CommunityShiftsPage({
+   const latestResultsRequest = useRef(0);
+   useEffect(() => () => { latestResultsRequest.current += 1; }, []);
+   const [loading, setLoading] = useState(true);
++  const [boardLoadFailed, setBoardLoadFailed] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
+   const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
+@@ -251,6 +254,7 @@ export default function CommunityShiftsPage({
+     async (activeFilters: FilterConfig, activePage: number) => {
+       const requestId = ++latestResultsRequest.current;
+       setLoading(true);
++      setBoardLoadFailed(false);
+       setError(null);
+       try {
+         const apiFilters = {
+@@ -318,6 +322,7 @@ export default function CommunityShiftsPage({
+       } catch (err) {
+         if (requestId !== latestResultsRequest.current) return;
+         console.error('Failed to load community shifts', err);
++        setBoardLoadFailed(true);
+         setError('Failed to load community shifts.');
+       } finally {
+         if (requestId === latestResultsRequest.current) setLoading(false);
+@@ -749,6 +754,11 @@ export default function CommunityShiftsPage({
+               return (
+             <ShiftsBoard
+               title="Community Shifts"
++          boardLoadFailed={boardLoadFailed}
++          emptyBoardSettings={availabilityPath ? {
++            availability: () => navigate(availabilityPath),
++            notifications: () => navigate('/dashboard/alerts/settings'),
++          } : undefined}
+               shifts={shifts}
+               loading={loading}
+               useServerFiltering
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
+index 03e2df35..f0fa8799 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
+@@ -5,6 +5,7 @@ import { Typography, Snackbar, Alert, Box, Button, Chip, Paper, Stack, alpha, us
+ import { useLocation, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../../../contexts/AuthContext';
+ import ShiftsBoard from './ShiftsBoard';
++import { workerAvailabilityPath } from './ShiftsBoard/utils/workerBoardSettings';
+ import DatedWorkerOffers from './ShiftsBoard/components/DatedWorkerOffers';
+ import { isSameWorkerOfferOccurrence, splitWorkerPendingOffers, type WorkerOfferOccurrence } from './ShiftsBoard/utils/recurringWorkerOffers';
+ import {
+@@ -83,6 +84,7 @@ export default function PublicShiftsPage({
+   const { workspace, selectedPharmacyId } = useWorkspace();
+   const location = useLocation();
+   const navigate = useNavigate();
++  const availabilityPath = workerAvailabilityPath(user.role, auth?.activePersona, location.pathname);
+   const theme = useTheme();
+   const workerOnboardingPath =
+     user.role === 'PHARMACIST'
+@@ -106,6 +108,7 @@ export default function PublicShiftsPage({
+   const latestResultsRequest = useRef(0);
+   useEffect(() => () => { latestResultsRequest.current += 1; }, []);
+   const [loading, setLoading] = useState(true);
++  const [boardLoadFailed, setBoardLoadFailed] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+   const [errorOpen, setErrorOpen] = useState(false);
+   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
+@@ -215,6 +218,7 @@ export default function PublicShiftsPage({
+     async (activeFilters: FilterConfig, activePage: number) => {
+       const requestId = ++latestResultsRequest.current;
+       setLoading(true);
++      setBoardLoadFailed(false);
+       setError(null);
+       try {
+         const apiFilters = {
+@@ -268,6 +272,7 @@ export default function PublicShiftsPage({
+       } catch (err) {
+         if (requestId !== latestResultsRequest.current) return;
+         console.error('Failed to load public shifts', err);
++        setBoardLoadFailed(true);
+         showError('Failed to load public shifts.');
+       } finally {
+         if (requestId === latestResultsRequest.current) setLoading(false);
+@@ -799,6 +804,11 @@ export default function PublicShiftsPage({
+       return (
+         <ShiftsBoard
+           title="Public Shifts"
++          boardLoadFailed={boardLoadFailed}
++          emptyBoardSettings={availabilityPath ? {
++            availability: () => navigate(availabilityPath),
++            notifications: () => navigate('/dashboard/alerts/settings'),
++          } : undefined}
+           shifts={shifts}
+           loading={loading}
+           useServerFiltering
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
+index 800f7823..6ba0dec5 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
+@@ -78,7 +78,7 @@ const openMapWindow = (address: string) => {
+ type ShiftListProps = {
+   loading?: boolean;
+   processedShifts: Shift[];
+-  emptyState: { title: string; description: string; actionLabel?: string; onAction?: () => void };
++  emptyState: { kind?: "error"; title: string; description?: string; actionLabel?: string; onAction?: () => void; secondaryAction?: { label: string; onAction: () => void } };
+   hideCounterOffer?: boolean;
+   onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload) => Promise<void> | void;
+   onRejectShift?: (shift: Shift) => Promise<void> | void;
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+index 5606d916..92099b16 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+@@ -48,6 +48,8 @@ import { getUpcomingSlotsForDisplay, getShiftPharmacyId } from './utils/shift';
+ 
+ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+   title,
++  emptyBoardSettings,
++  boardLoadFailed,
+   shifts,
+   loading,
+   onApplyAll,
+@@ -570,7 +572,10 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+     ? Math.ceil(totalCount / pageSize)
+     : null;
+   const pageIsOutOfRange = pageCount !== null && currentPage > 1 && currentPage > pageCount;
+-  const emptyState = activeTab === 'saved'
++  const emptyState = boardLoadFailed
++    ? { kind: 'error' as const, title: 'Shifts did not load', description: 'Check your connection, then try again.',
++        actionLabel: 'Try again', onAction: refreshShifts }
++    : activeTab === 'saved'
+     ? savedShiftIds.size > 0 && pageCount !== null && (pageCount > 1 || currentPage > 1)
+       ? { title: 'No saved shifts on this page', description: 'Look on another page for saved shifts.' }
+       : { title: 'No saved shifts', description: 'Tap the heart on a shift to keep it here.' }
+@@ -582,7 +587,15 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+           ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
+           : activeFilterCount > 0 && !hideFiltersAndSort
+             ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Reset filters', onAction: clearAllFilters }
+-            : { title: 'No open shifts right now', description: 'Set your availability and turn on notifications to hear about new shifts.' };
++            : emptyBoardSettings && !readOnlyActions && totalCount === 0
++              ? {
++                title: 'No open shifts right now',
++                description: 'Set when you can work and choose which alerts you receive.',
++                actionLabel: 'Set availability',
++                onAction: emptyBoardSettings.availability,
++                secondaryAction: { label: 'Notification settings', onAction: emptyBoardSettings.notifications },
++              }
++              : { title: 'No open shifts right now' };
+ 
+   return (
+     <Box sx={{ px: { xs: 0, lg: 2 }, py: 2 }}>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
+index 3884ffd8..e8f80fc9 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
+@@ -37,6 +37,9 @@ import type { FilterConfig } from '../../../../../landing_next/shared-ui/shifts/
+ export type { FilterConfig } from '../../../../../landing_next/shared-ui/shifts/model';
+ 
+ export type ShiftsBoardProps = {
++  /** Worker pages opt in with their own authorized settings routes. */
++  emptyBoardSettings?: { availability: () => void; notifications: () => void };
++  boardLoadFailed?: boolean;
+   title: string;
+   shifts: Shift[];
+   loading?: boolean;
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts
+new file mode 100644
+index 00000000..eb8bbc9c
+--- /dev/null
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts
+@@ -0,0 +1,8 @@
++/** Only the signed-in worker's own shift board can offer these settings shortcuts. */
++export function workerAvailabilityPath(role: string | undefined, activePersona: string | undefined, pathname: string) {
++  if (activePersona !== 'staff') return null;
++  const segment = role === 'PHARMACIST' ? 'pharmacist' : role === 'OTHER_STAFF' ? 'otherstaff' : role === 'EXPLORER' ? 'explorer' : null;
++  if (!segment) return null;
++  const root = `/dashboard/${segment}/shifts`;
++  return pathname === root || pathname.startsWith(root + '/') ? `/dashboard/${segment}/availability` : null;
++}
+diff --git a/shared-core/src/domains/notifications/api.ts b/shared-core/src/domains/notifications/api.ts
+index 6e66d56a..a8905bd1 100644
+--- a/shared-core/src/domains/notifications/api.ts
++++ b/shared-core/src/domains/notifications/api.ts
+@@ -90,12 +90,35 @@ export interface AlertPreferences {
+   mandatory: string[];
+   events?: Record<string, { category: string; label: string; channels: Partial<Record<AlertChannel, boolean | null>> }>;
+ }
+-export function getAlertPreferences() { return fetchApi<AlertPreferences>('/alert-preferences/'); }
++const preferenceRecord = (value: unknown): value is Record<string, unknown> =>
++  value !== null && typeof value === 'object' && !Array.isArray(value);
++const preferenceChannel = (value: unknown) => typeof value === 'boolean' || value === null || value === undefined;
++
++function validateAlertPreferences(value: unknown): AlertPreferences {
++  if (!preferenceRecord(value)
++    || !preferenceRecord(value.categories)
++    || !Object.values(value.categories).every(row =>
++      preferenceRecord(row) && typeof row.app_enabled === 'boolean' && typeof row.email_enabled === 'boolean')
++    || !Array.isArray(value.mandatory) || !value.mandatory.every(entry => typeof entry === 'string')
++    || (value.events !== undefined && (!preferenceRecord(value.events) || !Object.values(value.events).every(event =>
++      preferenceRecord(event) && typeof event.category === 'string' && typeof event.label === 'string'
++      && preferenceRecord(event.channels) && preferenceChannel(event.channels.app_enabled)
++      && preferenceChannel(event.channels.email_enabled))))) {
++    throw new Error('Invalid alert preferences response.');
++  }
++  return value as unknown as AlertPreferences;
++}
++
++export function getAlertPreferences() {
++  return fetchApi<unknown>('/alert-preferences/').then(validateAlertPreferences);
++}
+ export function updateAlertPreferences(category: string, values: { app_enabled?: boolean; email_enabled?: boolean }) {
+-  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) });
++  return fetchApi<unknown>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) })
++    .then(validateAlertPreferences);
+ }
+ export function updateAlertEventPreference(kind: string, values: Partial<Record<AlertChannel, boolean | null>>) {
+-  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) });
++  return fetchApi<unknown>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) })
++    .then(validateAlertPreferences);
+ }
+ 
+ export async function fetchAlertsPage(page = 1) {
+diff --git a/shared-core/src/domains/notifications/m4Inbox.test.ts b/shared-core/src/domains/notifications/m4Inbox.test.ts
+index e98906c7..b8d0acf9 100644
+--- a/shared-core/src/domains/notifications/m4Inbox.test.ts
++++ b/shared-core/src/domains/notifications/m4Inbox.test.ts
+@@ -3,7 +3,7 @@ import { configureApi } from '../../transport/application';
+ import {
+   getNotifications, markNotificationsAsRead, fetchNotificationsPage,
+   markNotificationsReadService, getNotificationPushPreferences,
+-  updateNotificationPushPreferences,
++  updateNotificationPushPreferences, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference,
+ } from './api';
+ 
+ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
+@@ -94,3 +94,38 @@ describe('M4-03 real notifications transport contracts', () => {
+     await expect(updateNotificationPushPreferences({ time_zone: 'Invalid/Zone' })).rejects.toThrow();
+   });
+ });
++
++
++describe('alert settings recovery contracts', () => {
++  const valid = {
++    categories: { offers: { app_enabled: true, email_enabled: false } },
++    mandatory: ['money'],
++    events: { offer_declined: { category: 'offers', label: 'Offer declined', channels: { email_enabled: null } } },
++  };
++  it.each([
++    {},
++    { ...valid, categories: [] },
++    { ...valid, categories: { offers: { app_enabled: 'true', email_enabled: false } } },
++    { ...valid, events: { offer_declined: { category: 'offers', label: 'Offer declined', channels: null } } },
++  ])('rejects incomplete settings and allows an explicit load of the actual values', async invalid => {
++    fetchMock.mockImplementationOnce(async () => json(invalid)).mockImplementationOnce(async () => json(valid));
++    await expect(getAlertPreferences()).rejects.toThrow('Invalid alert preferences response');
++    expect(fetchMock).toHaveBeenCalledTimes(1);
++    await expect(getAlertPreferences()).resolves.toEqual(valid);
++  });
++
++  it('does not confirm an update with an incomplete response or replay the write', async () => {
++    fetchMock.mockImplementationOnce(async () => json({})).mockImplementationOnce(async () => json({ categories: valid.categories, mandatory: valid.mandatory }));
++    await expect(updateAlertPreferences('offers', { email_enabled: true })).rejects.toThrow('Invalid alert preferences response');
++    expect(fetchMock).toHaveBeenCalledTimes(1);
++    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ category: 'offers', email_enabled: true });
++    await expect(getAlertPreferences()).resolves.toEqual({ categories: valid.categories, mandatory: valid.mandatory });
++    expect(fetchMock.mock.calls.map(([, options]) => options.method ?? 'GET')).toEqual(['PATCH', 'GET']);
++  });
++
++  it('keeps confirmed individual channel inheritance as returned by the server', async () => {
++    fetchMock.mockImplementationOnce(async () => json(valid));
++    await expect(updateAlertEventPreference('offer_declined', { email_enabled: null })).resolves.toEqual(valid);
++    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ kind: 'offer_declined', email_enabled: null });
++  });
++});
