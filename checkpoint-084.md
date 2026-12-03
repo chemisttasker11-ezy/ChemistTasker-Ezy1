@@ -1,0 +1,3 @@
+# Wave 12 second design pass: manager shortcuts and readable economy
+
+Restore through 083 then apply 084. Parent 1cc57f344b91ff2f64cfccc6641d29bebb38213c, integrated source 965cdf93f5748151341aca1e73de03e5c6a6a971, exact product tree 38fa24f732c5846dc1fe9b654e37cade1322c275. Web subtree equals isolated 446691e10409d3cd8d4337eeaafda328d9bc5f18. Independent before/after review observed repeated Today count and the third Hub shortcut stranded on a second line. This source removes duplicate period copy and tightens shortcuts, without changing scope/destinations, preserving access focus and 44px optional profile actions. Final build/browser and independent recapture follow. Expo remains the exact reviewed 22eed5b9 isolated subtree, no installed native acceptance.
