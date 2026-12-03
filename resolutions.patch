@@ -3216,8 +3216,60 @@ index 0c28e6bb..5c212ac2 100644
  test('the actual exact-offer requirements route waits for authentication before rendering its private detail', async () => {
    const shared = await import('@chemisttasker/shared-core');
    const ts = createRequire(import.meta.url)('typescript');
+diff --git a/frontend_web/shared/postShift/PostShiftDetailsStep.tsx b/frontend_web/shared/postShift/PostShiftDetailsStep.tsx
+index 5e062b78..794ac2aa 100644
+--- a/frontend_web/shared/postShift/PostShiftDetailsStep.tsx
++++ b/frontend_web/shared/postShift/PostShiftDetailsStep.tsx
+@@ -12,6 +12,7 @@ type Props = {
+   isDarkMode: boolean;
+   isEmbedded: boolean;
+   pharmacies: PharmacyOption[];
++  pharmaciesLoading?: boolean;
+   pharmacyId: number | '';
+   setPharmacyId: Setter<number | ''>;
+   scopedPharmacyId: number | null;
+@@ -67,7 +68,7 @@ export function StepSection({ title, hint, children }: { title: string; hint?: s
+ 
+ /** Details: who you need first, then what the shift involves, then extras. */
+ export default function PostShiftDetailsStep({
+-  pharmacies, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, roleLocked, employmentType, showCasualChoice, setEmploymentType,
++  pharmacies, pharmaciesLoading = false, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, roleLocked, employmentType, showCasualChoice, setEmploymentType,
+   descriptionTemplateLoading, descriptionTemplate, descriptionTemplateSaving, descriptionTemplateError, descriptionTemplateDeleting,
+   retryDescriptionTemplate, handleDeleteDescriptionTemplate, handleUseDescriptionTemplate,
+   handleSaveDescriptionTemplate, description, setDescription, hasTravel, setHasTravel, hasAccommodation,
+@@ -77,6 +78,7 @@ export default function PostShiftDetailsStep({
+   const confirmDelete = Boolean(deleteTarget && descriptionTemplate === deleteTarget && !descriptionTemplateLoading && !descriptionTemplateSaving);
+   const pharmacyName = pharmacies.find(pharmacy => pharmacy.id === pharmacyId)?.name;
+   const singlePharmacy = scopedPharmacyId != null || pharmacies.length === 1;
++  const roleChoiceDisabled = pharmaciesLoading || pharmacies.length === 0;
+   const extras = [
+     { key: 'travel', label: 'Travel allowance', hint: 'You cover travel costs.', icon: <Car size={20} />, on: hasTravel, set: setHasTravel },
+     { key: 'stay', label: 'Accommodation provided', hint: 'You arrange somewhere to stay.', icon: <BedDouble size={20} />, on: hasAccommodation, set: setHasAccommodation },
+@@ -86,7 +88,11 @@ export default function PostShiftDetailsStep({
+     <Stack spacing={2.5}>
+       <StepSection title="Who do you need?">
+         <Stack spacing={2.5}>
+-          {singlePharmacy ? (
++          {roleChoiceDisabled ? (
++            <Typography role={pharmaciesLoading ? 'status' : undefined} variant="body2" color="text.secondary">
++              {pharmaciesLoading ? 'Loading pharmacies…' : 'No pharmacy is available for this shift.'}
++            </Typography>
++          ) : singlePharmacy ? (
+             <Typography variant="body2" color="text.secondary">
+               Pharmacy: <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{pharmacyName || 'Loading…'}</Box>
+             </Typography>
+@@ -109,7 +115,8 @@ export default function PostShiftDetailsStep({
+             {ROLES.map(role => {
+               const on = roleNeeded === role.value;
+               return (
+-                <ButtonBase key={role.value} role="radio" aria-checked={on} onClick={() => setRoleNeeded(role.value)}
++                <ButtonBase key={role.value} role="radio" aria-checked={on} disabled={roleChoiceDisabled}
++                  onClick={() => { if (!roleChoiceDisabled) setRoleNeeded(role.value); }}
+                   sx={{
+                     justifyContent: 'flex-start', gap: 1.25, p: 1.25, minHeight: 60, borderRadius: '14px', textAlign: 'left',
+                     border: '1.5px solid', borderColor: on ? 'primary.main' : 'divider', bgcolor: on ? 'action.selected' : 'transparent',
 diff --git a/frontend_web/shared/postShift/PostShiftForm.tsx b/frontend_web/shared/postShift/PostShiftForm.tsx
-index 21097838..d3d7cd46 100644
+index 21097838..cdbd20c3 100644
 --- a/frontend_web/shared/postShift/PostShiftForm.tsx
 +++ b/frontend_web/shared/postShift/PostShiftForm.tsx
 @@ -1,7 +1,8 @@
@@ -3308,7 +3360,17 @@ index 21097838..d3d7cd46 100644
  /** The whole Post shift wizard, shared by Vite and Next; the hosts only supply routing, auth, API and header. */
  const PostShiftForm: React.FC<PostShiftFormProps> = ({
    onCompleted, user, activePersona, activeAdminPharmacyId, postingSurface = null, copy, patterns, onStartNewPosting, navigate, search, isDarkMode, renderHeader, renderPreview,
-@@ -145,6 +208,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -124,6 +187,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+ 
+   // --- Form State ---
+   const [pharmacies, setPharmacies] = useState<PharmacyOption[]>([]);
++  const pharmacyListScope = JSON.stringify([roleEditScope, lockedPharmacyId]);
++  const [loadedPharmacyListScope, setLoadedPharmacyListScope] = useState<string | null>(null);
++  const pharmaciesLoading = loadedPharmacyListScope !== pharmacyListScope;
+   const [pharmacyId, setPharmacyId] = useState<number | ''>(() =>
+     lockedPharmacyId ?? ''
+   );
+@@ -145,6 +211,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
    const [storedWidening, setStoredWidening] = useState<{ scope: string; pharmacyId: number; dates: Record<string, string> } | null>(null);
    const [pendingManualWidening, setPendingManualWidening] = useState<{ site: string; edits: Record<string, string> } | null>(null);
    const [authoredManualWidening, setAuthoredManualWidening] = useState<Record<string, { site: string; instant: string }>>({});
@@ -3316,7 +3378,28 @@ index 21097838..d3d7cd46 100644
    const [escalationPlan, setEscalationPlan] = useState<ShiftEscalationPlan>({ mode: 'off', everyHours: 24 });
    const [singleUserOnly, setSingleUserOnly] = useState(false);
    const [flexibleTiming, setFlexibleTiming] = useState(false);
-@@ -473,15 +537,16 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -200,8 +267,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+         }
+       } catch {
+         if (!cancelled) {
++          setPharmacies([]);
+           showSnackbar('Failed to load pharmacies', 'error');
+         }
++      } finally {
++        if (!cancelled) setLoadedPharmacyListScope(pharmacyListScope);
+       }
+ 
+       if (!cancelled && copySite !== null) {
+@@ -323,7 +393,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+     return () => {
+       cancelled = true;
+     };
+-  }, [editingShiftId, scopedPharmacyId, lockedPharmacyId, copySite, roleEditScope, navigate]);
++  }, [editingShiftId, scopedPharmacyId, lockedPharmacyId, copySite, roleEditScope, pharmacyListScope, navigate]);
+ 
+   useEffect(() => {
+     const prefillSignature = [
+@@ -473,15 +543,16 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
    useEffect(() => { setEscalationRegion(current => regionalChoices.includes(current) ? current : ''); }, [pharmacyId, regionalChoiceKey]);
    const escalationTierKey = allowedVis.join(',');
    useEffect(() => {
@@ -3337,7 +3420,7 @@ index 21097838..d3d7cd46 100644
    const canPostAnonymously = !isPrivateBooking && ['ORG_CHAIN', 'PLATFORM'].includes(visibility);
  
    useEffect(() => {
-@@ -541,7 +606,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -541,7 +612,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
    };
  
  
@@ -3346,7 +3429,7 @@ index 21097838..d3d7cd46 100644
      ? 'Choose who sees this shift first.'
      : visibility === 'REGION' && !regionalChoices.includes(escalationRegion)
        ? 'Choose a current organisation region.'
-@@ -549,7 +614,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -549,7 +620,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
          || (escalationPlan.mode === 'auto'
            ? namedPatternAutomaticIssue(allowedVis, visibility, regionalChoices.includes(escalationRegion) ? escalationRegion : '',
              pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, 'PLATFORM')) : '')) : '';
@@ -3355,7 +3438,7 @@ index 21097838..d3d7cd46 100644
    const patternScheduleKey = patternAuto && !patternReviewProblem && (!isLocumLike || slots.length > 0)
      ? JSON.stringify([pharmacyId, roleNeeded, employmentType, visibility, escalationRegion, escalationTierKey, escalationPlan.everyHours, slots]) : '';
    const [patternSchedule, setPatternSchedule] = useState<{ key: string; dates: Record<string, string> } | null>(null);
-@@ -830,8 +895,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -830,8 +901,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
            if (!invalid) {
              if (anonymousAllowed && audience.postAnonymously !== undefined) setPostAnonymously(audience.postAnonymously);
              if (audience.notifyPharmacyStaff !== undefined) setNotifyPharmacyStaff(audience.notifyPharmacyStaff);
@@ -3367,7 +3450,7 @@ index 21097838..d3d7cd46 100644
            }
            if (automaticEscalation) {
              const issue = invalid ? 'Choose a current starting audience first.' : namedPatternAutomaticIssue(eligibleTiers, proposed, region, publicBlock);
-@@ -850,13 +916,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -850,13 +922,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
      })();
    }, [copy, copySite, copySiteStatus, copyState, freshCopyDraftId, lockedPharmacyId, patternSeed, pharmacyId, postingSurface, user?.id, allowedVis, regionalChoiceKey, selectedPharmacy]);
  
@@ -3385,7 +3468,7 @@ index 21097838..d3d7cd46 100644
        roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription, vacancyCount: setVacancyCount,
        workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
        dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
-@@ -869,16 +932,117 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -869,16 +938,117 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
        hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
        flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, postAnonymously: setPostAnonymously,
      });
@@ -3508,7 +3591,15 @@ index 21097838..d3d7cd46 100644
    const buildPayload = () => buildShiftPostingPayload(postingDraft());
  
    // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.
-@@ -1224,7 +1388,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -980,6 +1150,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+             isDarkMode={isDarkMode}
+             isEmbedded={isEmbedded}
+             pharmacies={pharmacies}
++            pharmaciesLoading={pharmaciesLoading}
+             pharmacyId={pharmacyId}
+             setPharmacyId={setPharmacyId}
+             scopedPharmacyId={lockedPharmacyId}
+@@ -1224,7 +1395,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
              </Stack>}
            </Stack>}
            {copy && copyState === 'applied' && (patternSeed || priorClockWindows.length > 0) && <Alert severity="info" sx={{ mb: 2 }}>
@@ -3518,7 +3609,7 @@ index 21097838..d3d7cd46 100644
            </Alert>}
            {patternSeed && copyState === 'applied' && patternSettingNotice && <Alert severity="warning" sx={{ mb: 2 }}>{patternSettingNotice}</Alert>}
            {patternSeed && copyState === 'applied' && patternReviewProblem && <Alert severity="warning" sx={{ mb: 2 }}>{patternReviewProblem}</Alert>}
-@@ -1232,7 +1397,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -1232,7 +1404,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
              key={JSON.stringify([user.id, activePersona, pharmacyId, freshCopyDraftId, getApiConfig().baseURL, getApiConfig().getSessionGeneration?.()])}
              pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
              freshDraftId={freshCopyDraftId}
@@ -3767,7 +3858,7 @@ index dc2b2a99..9c081d07 100644
      {error && <Alert severity="error">{error}</Alert>}
      <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
 diff --git a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
-index 234db129..9322b4d9 100644
+index 234db129..4bd0f56c 100644
 --- a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 +++ b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 @@ -405,7 +405,7 @@ function realPostShiftHost(persona, options = {}) {
@@ -3787,7 +3878,35 @@ index 234db129..9322b4d9 100644
      './PostingPatterns': display('PostingPatterns'),
      './helpers': helpers,
    }, { crypto: { randomUUID: () => '20000000-0000-4000-8000-000000000003' },
-@@ -802,6 +803,36 @@ for (const persona of ['owner', 'admin']) {
+@@ -601,6 +602,27 @@ function detailsStepHarness(overrides = {}) {
+   return { props, render, button, dialog };
+ }
+ 
++test('web role selection waits for the authorized pharmacy layout to settle', () => {
++  const selected = [];
++  const h = detailsStepHarness({
++    pharmacies: [], pharmaciesLoading: true, pharmacyId: '', roleNeeded: '', setRoleNeeded: role => selected.push(role),
++  });
++  const roleControl = () => h.render().find(node => node?.props?.role === 'radio');
++  assert.equal(roleControl().props.disabled, true);
++  assert.ok(h.render().includes('Loading pharmacies…'));
++  roleControl().props.onClick();
++  assert.deepEqual(selected, []);
++
++  h.props.pharmaciesLoading = false;
++  assert.equal(roleControl().props.disabled, true);
++  assert.ok(h.render().includes('No pharmacy is available for this shift.'));
++  h.props.pharmacies = [{ id: 4, name: 'Synthetic pharmacy' }];
++  h.props.pharmacyId = 4;
++  assert.equal(roleControl().props.disabled, false);
++  roleControl().props.onClick();
++  assert.deepEqual(selected, ['PHARMACIST']);
++});
++
+ test('web details render the locked role and guidance without an edit radio group', () => {
+   const h = detailsStepHarness({ roleLocked: true });
+   const locked = h.render();
+@@ -802,6 +824,36 @@ for (const persona of ['owner', 'admin']) {
    });
  }
  
@@ -3824,7 +3943,7 @@ index 234db129..9322b4d9 100644
  const cleanCopyRecord = () => ({ pending: null, purchaseId: null, draftWrite: null, savedDraft: null });
  const cleanCopyView = () => ({ capability: 'not_needed', busy: false, hasRecovery: false, hasPendingRequest: false, purchase: null, error: null });
  const safeCopySeed = { pharmacyId: 4, job: {
-@@ -1046,7 +1077,7 @@ test('named FT/PT pattern opens a fresh same-pharmacy review with optional clock
+@@ -1046,7 +1098,7 @@ test('named FT/PT pattern opens a fresh same-pharmacy review with optional clock
    assert.equal(draft.employmentType, 'PART_TIME'); assert.equal(draft.pharmacyId, 4); assert.equal(draft.editingShiftId, null);
    assert.equal(draft.dedicatedUserId, null); assert.equal(draft.vacancyCount, '1'); assert.equal(draft.slots.length, 0);
    assert.equal(draft.slotRateRows.length, 0); assert.equal(draft.rateWeekday, ''); assert.notEqual(draft.visibility, 'PUBLIC');
@@ -3833,7 +3952,7 @@ index 234db129..9322b4d9 100644
    assert.equal(nodeType(tree, 'PostingPatterns').props.canSave, false);
    const shell = nodeType(tree, 'PostShiftWizardShell').props;
    shell.setActiveStep(shell.steps.findIndex(s => s.key === 'review'));
-@@ -1107,7 +1138,7 @@ test('named pattern restores current pay and audience, then calculates automatic
+@@ -1107,7 +1159,7 @@ test('named pattern restores current pay and audience, then calculates automatic
    });
    host.changeContext(namedPresetUrl);
    let tree = await host.settle(), plan = wizardDraft(tree);
@@ -3842,7 +3961,7 @@ index 234db129..9322b4d9 100644
    assert.equal(plan.rateWeekday, '71.25'); assert.equal(plan.rateType, 'FIXED'); assert.equal(plan.paymentPreference, 'TFN');
    assert.equal(plan.locumSuperIncluded, false);
    assert.equal(plan.visibility, 'LOCUM_CASUAL'); assert.equal(plan.notifyFavoriteStaff, true); assert.equal(plan.dedicatedUserId, null);
-@@ -1120,7 +1151,7 @@ test('named pattern restores current pay and audience, then calculates automatic
+@@ -1120,7 +1172,7 @@ test('named pattern restores current pay and audience, then calculates automatic
    nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(selected)]);
    tree = await host.settle(); assert.equal(Object.keys(wizardDraft(tree).escalationDates).length, 0);
    const reviewAt = Date.now(); tree = await openWizardStep(host, tree, 'review'); plan = wizardDraft(tree);
@@ -3851,7 +3970,7 @@ index 234db129..9322b4d9 100644
    assert.equal(plan.slots[0].date, selected);
    assert.deepEqual(Object.keys(plan.escalationDates), ['OWNER_CHAIN', 'PLATFORM']);
    assert.match(plan.escalationDates.OWNER_CHAIN, /Z$/);
-@@ -1170,7 +1201,7 @@ test('named pattern restores current pay and audience, then calculates automatic
+@@ -1170,7 +1222,7 @@ test('named pattern restores current pay and audience, then calculates automatic
    tree = await openWizardStep(host, tree, 'visibility');
    nodeType(tree, 'PostShiftVisibilityStep').props.setEscalationPlan({ mode: 'off', everyHours: 12 });
    tree = await host.settle();
@@ -3860,7 +3979,7 @@ index 234db129..9322b4d9 100644
  });
  
  test('named widening Review never asks for approval when the pharmacy local times cannot be shown', async () => {
-@@ -1678,6 +1709,38 @@ for (const schedule of ['omitted', 'fixed']) {
+@@ -1678,6 +1730,38 @@ for (const schedule of ['omitted', 'fixed']) {
    });
  }
  

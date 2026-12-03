@@ -99,3 +99,11 @@ Original-date Playwright test (final blob 1c0e558c2ed7204d53e91320e0405b346e7d23
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 015
+
+Exact combined auth diagnostics reproduced the apparent missing role before sign-out: the incoming pharmacy list collapsed an unscoped loading selector during a role click, so the original click was never applied and the draft truthfully captured an empty role. The scoped readiness fix keeps role controls inactive until an authorized pharmacy context resolves, with explicit accessible loading or no-site guidance; it does not set any default role or change auth, draft ownership, or purchase scope. Existing five browser assertions remain unchanged, and a mounted regression covers readiness. Backed up before the new rerun finishes. Owner-answer integrity independently confirmed: all 379 exact answer lines map bijectively to the 430 retained historical dispositions; current combined semantic review separately pending. Continue exact Vite+Next rebuild, owner-recovery and original-date Chromium, migrated database tests and source/decision review. No remote gates.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

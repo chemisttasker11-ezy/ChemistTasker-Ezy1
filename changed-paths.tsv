@@ -362,6 +362,7 @@ M	frontend_web/e2e/frontend-posting-purchases.spec.mjs
 M	frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
 M	frontend_web/landing_next/shared/browser-session.ts
 M	frontend_web/scripts/auth-flow.test.mjs
+M	frontend_web/shared/postShift/PostShiftDetailsStep.tsx
 M	frontend_web/shared/postShift/PostShiftForm.tsx
 M	frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
 M	frontend_web/shared/postShift/PostingPatterns.tsx
