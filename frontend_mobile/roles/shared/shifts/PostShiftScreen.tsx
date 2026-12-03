@@ -1426,7 +1426,12 @@ export default function PostShiftScreen() {
     const purchaseDraftScope=`${user?.id}:${surface.scopeKey}:${pharmacyId}`;
     const purchaseDraftScopeRef=React.useRef(purchaseDraftScope);
     if(purchaseDraftScopeRef.current!==purchaseDraftScope){purchaseDraftRef.current=null;purchaseDraftScopeRef.current=purchaseDraftScope;}
-    const formSignature=postingPurchaseDraftSignature(buildPostingPurchasePayload(postingDraft()));
+    const purchasePayload = buildPostingPurchasePayload(postingDraft());
+    const formSignature = namedAuto
+        ? (livePatternApprovalKey.current
+            ? postingPurchaseDraftSignature({ posting: purchasePayload, pharmacyTimeZoneReview: livePatternApprovalKey.current })
+            : 'widening-times-need-review')
+        : postingPurchaseDraftSignature(purchasePayload);
     const isNewFtpt=!editingId&&['FULL_TIME','PART_TIME'].includes(employmentType);
     const postingSurface=surface.persona&&['owner','organization','admin'].includes(surface.persona)?surface.persona as PostingPurchaseSurface:null;
     const purchaseRecovery=usePostingPurchase({userId:user?.id,pharmacyId,surface:postingSurface,enabled:!editingId&&hasAccess&&!hydrating&&(historyKey===null||historyCurrent),

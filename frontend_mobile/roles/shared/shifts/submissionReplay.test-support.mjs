@@ -176,6 +176,7 @@ function runtime(w, h) {
           if (w.env.purchaseReadError) throw Error('Unreadable');
           return w.env.retainedPurchase ?? {};
         }, usePostingPurchase: options => {
+          w.env.purchaseFormSignature = options.formSignature;
           w.env.lastFreshDraft = options.freshCopyDraftId;
           const userId=w.env.userId,enabled=w.env.purchaseCapability??false;
           const view={capability:enabled===false?'disabled':enabled===true?'enabled':'unavailable',busy:false,hasRecovery:false,error:enabled==='error'?'Capability unavailable':''};

@@ -587,7 +587,12 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const purchaseDraftScope = `${user?.id}:${postingSurface}:${pharmacyId}`;
   const purchaseDraftScopeRef = useRef(purchaseDraftScope);
   if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
-  const formSignature = postingPurchaseDraftSignature(buildPostingPurchasePayload(postingDraft()));
+  const purchasePayload = buildPostingPurchasePayload(postingDraft());
+  const formSignature = patternAuto
+    ? (onPatternReview && patternScheduleReviewed
+      ? postingPurchaseDraftSignature({ posting: purchasePayload, pharmacyTimeZoneReview: patternApprovalKey })
+      : 'widening-times-need-review')
+    : postingPurchaseDraftSignature(purchasePayload);
   const isNewFtpt = !editingShiftId && ['FULL_TIME', 'PART_TIME'].includes(employmentType);
   const [copyState, setCopyState] = useState<'waiting' | 'applied' | 'blocked'>('waiting');
   const [copyError, setCopyError] = useState('');

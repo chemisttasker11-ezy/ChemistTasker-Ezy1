@@ -1066,7 +1066,13 @@ test('named pattern restores current pay and audience, then calculates automatic
   const site = { id: 4, name: 'Soapstone', software: [], hasChain: true, claimed: false,
     resolvedTimezone: 'Australia/Perth', timezone: 'Australia/Brisbane',
     publicPharmacistAdvertising: { ready: true }, rate_weekday: '60.00' };
+  let currentPurchaseSignature;
   const host = realPostShiftHost('owner', {
+    purchaseBoundary: options => {
+      currentPurchaseSignature = options.formSignature;
+      return { controller: { allowLegacy: async () => true, canAct: () => true },
+        view: { capability: 'disabled', busy: false, hasRecovery: false }, locator: { kind: 'none' }, visible: false };
+    },
     realPricing: true,
     pharmacies: [site],
     copyRecovery: async () => cleanCopyRecord(),
@@ -1118,14 +1124,23 @@ test('named pattern restores current pay and audience, then calculates automatic
   review.props.control.props.onChange(null, true);
   tree = await host.settle();
   assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  const reviewedQuoteSignature = currentPurchaseSignature;
+  assert.notEqual(reviewedQuoteSignature, 'widening-times-need-review');
   const previouslyApprovedSubmit = nodeType(tree, 'PostShiftWizardShell').props.onSubmit;
   site.resolvedTimezone = 'Australia/Adelaide';
   tree = await host.settle();
+  assert.equal(currentPurchaseSignature, 'widening-times-need-review');
+  assert.notEqual(currentPurchaseSignature, reviewedQuoteSignature);
   assert.equal(JSON.stringify(wizardDraft(tree).escalationDates), retained);
   assert.equal(nodeType(tree, 'FormControlLabel').props.control.props.checked, false);
   assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
   await previouslyApprovedSubmit();
   assert.equal(host.submitted.length, 0);
+  nodeType(tree, 'FormControlLabel').props.control.props.onChange(null, true);
+  tree = await host.settle();
+  assert.notEqual(currentPurchaseSignature, 'widening-times-need-review');
+  assert.notEqual(currentPurchaseSignature, reviewedQuoteSignature);
+  assert.equal(JSON.stringify(wizardDraft(tree).escalationDates), retained);
   tree = await openWizardStep(host, tree, 'timetable');
   nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(4, 'day').format('YYYY-MM-DD'))]);
   tree = await openWizardStep(host, await host.settle(), 'review');
