@@ -1,0 +1,6 @@
+tree bbe45e35eedf86436c2b21543e6c86ad74842617
+base 3a20cda85026d9940505b4589e3ba1231c405126
+patch_from b5f60ecd6f40321664bee0034b1d6320019b4546
+commit 8207ad7dc57c3a31fb799fce2fbe8c7ee19aa3b9
+recovery: apply checkpoint-012.patch then checkpoint-019.patch to the exact Phase 3 base to restore b5f60ecd; then apply this premium-pass cumulative delta from b5f60ecd. All listed patches are in this workflow-free backup. Compare the exact product tree below.
+Wave 3 source checkpoint. Original invoice archive details and status remain readable without a payable-looking amount or action; current invoice is a direct route, and clear search keeps the selected status. Expo separates pending reports, expired offers and cancelled work, and denied/empty directly return to Shift history. Combined Vite production/strict TypeScript, 24 Web finance and 14 Expo focused tests pass on this source. Lane isolated evidence: nine Web Chromium regressions, 390 dark and 1440 light paired visual replay with eight scoped axe scans; Expo 24 overlapping mounted/static, full TypeScript, actual RNW 320/834 (not installed). No backend, shared authority, real financial activity, release gate or Phase 3 PR writes. Reconstruct with 012, 019, 033 patches and verify source tree. Exact combined browser rerun and paired screenshot archive separate.
