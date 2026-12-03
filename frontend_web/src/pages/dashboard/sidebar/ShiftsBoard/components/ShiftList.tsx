@@ -338,6 +338,9 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                       {showPublishedRates && paymentType && (
                         <Chip label={`Payment: ${paymentType}`} size="small" variant="outlined" />
                       )}
+                      {allSlots.length > 1 && !allowPartial && (
+                        <Chip icon={<LayersIcon />} label="All dates required" size="small" variant="outlined" />
+                      )}
                       {isRejectedShift && <Chip label="Rejected" size="small" color="error" />}
                       {hasVisibleCounterOffer && (
                         <Button
@@ -493,9 +496,6 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                       <Stack direction="row" spacing={1} alignItems="center">
                         <CalendarTodayIcon fontSize="small" />
                         <Typography variant="subtitle2">Shift Breakdown</Typography>
-                        {isMulti && !allowPartial && (
-                          <Chip icon={<LayersIcon />} label="Bundle only" size="small" color="error" />
-                        )}
                         {isMulti && allowPartial && !disableSlotActions && (
                           <Chip icon={<CheckCircleOutlineIcon />} label="Select shifts" size="small" color="success" />
                         )}
