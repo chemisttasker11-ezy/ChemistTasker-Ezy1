@@ -1,0 +1,322 @@
+diff --git a/frontend_web/e2e/phase4-hub-org-scope.spec.mjs b/frontend_web/e2e/phase4-hub-org-scope.spec.mjs
+index 89b6b643..ee7ef774 100644
+--- a/frontend_web/e2e/phase4-hub-org-scope.spec.mjs
++++ b/frontend_web/e2e/phase4-hub-org-scope.spec.mjs
+@@ -8,6 +8,8 @@ const parentId = 802;
+ const siblingId = 804;
+ const unrelatedOrganizationId = groupId;
+ const postId = 650;
++const nextPostId = 651;
++const nextPostText = 'Please bring the delivery checklist to tomorrow’s stand-up.';
+ const postText = 'The Monday handover has moved to the consultation room.';
+ const groupName = 'North team handovers';
+ const parentName = 'North Pharmacy Group';
+@@ -41,6 +43,9 @@ const selectedPost = {
+     user_details: { id: 9101, first_name: 'Casey', last_name: 'Example', username: 'fixture-casey' },
+   },
+ };
++const nextPost = {
++  ...selectedPost, id: nextPostId, body: nextPostText, created_at: '2026-12-03T10:05:00+10:00',
++};
+ 
+ async function installHub(page, parentInContext) {
+   const context = {
+@@ -69,7 +74,7 @@ async function installHub(page, parentInContext) {
+     calls.push({ path, method, params });
+     if (path === '/api/v1/hub/context/') return json(route, context);
+     if (path === '/api/v1/hub/posts/') {
+-      const results = params.scope === 'group' && params.group_id === String(groupId) ? [selectedPost] : [];
++      const results = params.scope === 'group' && params.group_id === String(groupId) ? [nextPost, selectedPost] : [];
+       return json(route, { results, count: results.length, next: null, previous: null });
+     }
+     if (path === '/api/v1/hub/polls/') return json(route, { results: [], count: 0, next: null, previous: null });
+@@ -115,6 +120,20 @@ test('hub notification opens the exact organisation group and its real parent de
+   await expect(page.getByRole('heading', { name: parentName, exact: true })).toBeVisible();
+   await expect(page.getByRole('heading', { name: unrelatedName, exact: true })).toHaveCount(0);
+   await expect.poll(() => feedReads(calls).some(({ params }) => params.scope === 'organization' && params.organization_id === String(parentId))).toBe(true);
++
++  // The shell delivers in-app notification URLs through the same client router.
++  // The URL's scope is already this group; only the requested post changes.
++  await page.evaluate((destination) => {
++    const state = window.history.state;
++    window.history.pushState(state, '', destination);
++    window.dispatchEvent(new PopStateEvent('popstate', { state }));
++  }, `${hubPath}?scope=group&group_id=${groupId}&post=${nextPostId}`);
++  await expect(page.getByRole('heading', { name: groupName, exact: true })).toBeVisible();
++  await expect(page.getByText(nextPostText, { exact: true })).toBeVisible();
++  await expect(page).toHaveURL(new RegExp(`[?&]group_id=${groupId}(?:&|$)`));
++  await expect(page).not.toHaveURL(/[?&]post=/);
++  await expect(page.getByText(nextPostText, { exact: true })).toBeInViewport();
++  await expect(page.getByRole('heading', { name: parentName, exact: true })).toHaveCount(0);
+   for (const { params } of feedReads(calls)) {
+     expect(params.scope === 'group' && params.group_id === String(groupId)
+       || params.scope === 'organization' && params.organization_id === String(parentId)).toBe(true);
+diff --git a/frontend_web/shared/AccountLifecyclePanel.tsx b/frontend_web/shared/AccountLifecyclePanel.tsx
+index 40d04d16..4646f123 100644
+--- a/frontend_web/shared/AccountLifecyclePanel.tsx
++++ b/frontend_web/shared/AccountLifecyclePanel.tsx
+@@ -119,19 +119,26 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
+         {status.cleanup_pending && <Button disabled={busy} onClick={() => run('retry_cleanup')}>Retry closing interests and offers</Button>}
+         <Button variant="contained" disabled={busy} onClick={() => run('cancel_deletion')}>Cancel deletion and keep my account</Button>
+       </> : <>
+-        {hasBookings && <Alert severity="warning" sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
++        {hasBookings && <Alert severity="warning" sx={{
++          '& .MuiAlert-icon': { alignSelf: 'flex-start', mt: 0.25 },
++          '& .MuiAlert-message': { minWidth: 0 },
++        }}>
+           <Stack spacing={1}>
+-            <Typography variant="subtitle2">Resolve confirmed bookings first</Typography>
++            <Typography variant="subtitle2" fontWeight={600}>Resolve confirmed bookings first</Typography>
+             <Typography variant="body2">You have {bookings.length} confirmed booking{bookings.length === 1 ? '' : 's'} to resolve before requesting deletion.</Typography>
+             <Stack spacing={0.5} direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'stretch', sm: 'center' }}>
+-              <Button ref={reviewButton} size="small" variant="outlined" disabled={busy} onClick={onCancellations} sx={{ minHeight: 44 }}>Review cancellations</Button>
++              <Button ref={reviewButton} size="small" variant="contained" disabled={busy} onClick={onCancellations} sx={{ minHeight: 44 }}>Review cancellations</Button>
+               <Button size="small" disabled={busy} onClick={load} sx={{ minHeight: 44 }}>Check account status</Button>
+             </Stack>
+-            <Typography variant="body2">Deletion has a 30-day waiting period. Required invoices and financial records remain for seven years.</Typography>
++            <Typography variant="body2" sx={{ maxWidth: '66ch' }}>
++              Deletion has a 30-day waiting period. Required invoices and financial records remain for seven years.
++            </Typography>
+           </Stack>
+         </Alert>}
+-        <Typography>A pause keeps your profile and history and stops new work and connections. You can sign in normally and choose to resume. Existing work and financial obligations remain in place.</Typography>
+-        <Button variant="contained" disabled={busy} onClick={() => run(status.state === 'PAUSED' ? 'resume' : 'pause')}>
++        <Typography sx={{ maxWidth: '66ch' }}>A pause keeps your profile and history and stops new work and connections. You can sign in normally and choose to resume. Existing work and financial obligations remain in place.</Typography>
++        <Button variant={hasBookings ? 'outlined' : 'contained'} disabled={busy}
++          sx={{ alignSelf: { xs: 'stretch', sm: 'flex-start' }, minHeight: 44 }}
++          onClick={() => run(status.state === 'PAUSED' ? 'resume' : 'pause')}>
+           {status.state === 'PAUSED' ? 'Resume my account' : 'Pause my account'}
+         </Button>
+         {hasBookings ? null : !deleting ? <Button color="error" disabled={busy} onClick={() => setDeleting(true)}>I prefer to delete my account</Button> : <>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubFeed.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubFeed.tsx
+index 8158359c..d36710ad 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubFeed.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubFeed.tsx
+@@ -173,10 +173,11 @@ export function ScopeFeed({
+     }
+     const element = document.getElementById(`hub-post-${targetPostId}`);
+     if (element) {
+-      window.setTimeout(() => {
++      const timer = window.setTimeout(() => {
+         element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+         onTargetPostHandled?.();
+       }, 120);
++      return () => window.clearTimeout(timer);
+     }
+   }, [feedItems.length, loadingPosts, onTargetPostHandled, posts, targetPostId]);
+ 
+@@ -436,7 +437,7 @@ export function ScopeFeed({
+             {!composerOpen ? (
+               <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+                 <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', overflowWrap: 'anywhere' }}>
+-                  {audienceName ? `Posting to ${audienceName}` : 'Share an update'}
++                  Share an update
+                 </Typography>
+                 <Button
+                   type="button"
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
+index 64b6e3fa..2f6c7d5f 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
+@@ -107,53 +107,61 @@ export default function HubPage() {
+   const groupParam = searchParams.get('group_id');
+   const platformParam = searchParams.get('platform_hub');
+ 
+-  useEffect(() => {
+-    const getScopedViewFromSearch = (data: HubContext): SelectedView | null => {
+-      // The dashboard pharmacy selector uses workspace/pharmacy_id. Explicit hub
+-      // deep links still take precedence for posts, groups and organisations.
+-      if (!scope) return null;
+-
+-      if (scope === 'pharmacy') {
+-        const pharmacyId = Number(pharmacyParam);
+-        if (Number.isFinite(pharmacyId) && data.pharmacies.some((item) => item.id === pharmacyId)) {
+-          setSelectedPharmacyId(pharmacyId);
+-          return { type: 'home', id: pharmacyId };
+-        }
++  const getScopedViewFromSearch = useCallback((data: HubContext): SelectedView | null => {
++    // The dashboard pharmacy selector uses workspace/pharmacy_id. Explicit hub
++    // deep links still take precedence for posts, groups and organisations.
++    if (!scope) return null;
++
++    if (scope === 'pharmacy') {
++      const pharmacyId = Number(pharmacyParam);
++      if (Number.isFinite(pharmacyId) && data.pharmacies.some((item) => item.id === pharmacyId)) {
++        setSelectedPharmacyId(pharmacyId);
++        return { type: 'home', id: pharmacyId };
+       }
++    }
+ 
+-      if (scope === 'organization') {
+-        const organizationId = Number(organizationParam);
+-        if (Number.isFinite(organizationId) && data.organizations.some((item) => item.id === organizationId)) {
+-          return { type: 'orgHome', id: organizationId };
+-        }
++    if (scope === 'organization') {
++      const organizationId = Number(organizationParam);
++      if (Number.isFinite(organizationId) && data.organizations.some((item) => item.id === organizationId)) {
++        return { type: 'orgHome', id: organizationId };
+       }
++    }
+ 
+-      if (scope === 'group') {
+-        const groupId = Number(groupParam);
+-        if (!Number.isFinite(groupId)) return null;
+-        // The backend also includes organization groups in communityGroups.
+-        if (data.organizationGroups.some((item) => item.id === groupId)) {
+-          return { type: 'orgGroup', id: groupId };
+-        }
+-        const communityGroup = data.communityGroups.find(
+-          (item) => item.id === groupId && !item.organizationId,
+-        );
+-        if (communityGroup) {
+-          setSelectedPharmacyId(communityGroup.pharmacyId);
+-          return { type: 'group', id: groupId };
+-        }
++    if (scope === 'group') {
++      const groupId = Number(groupParam);
++      if (!Number.isFinite(groupId)) return null;
++      // The backend also includes organization groups in communityGroups.
++      if (data.organizationGroups.some((item) => item.id === groupId)) {
++        return { type: 'orgGroup', id: groupId };
++      }
++      const communityGroup = data.communityGroups.find(
++        (item) => item.id === groupId && !item.organizationId,
++      );
++      if (communityGroup) {
++        setSelectedPharmacyId(communityGroup.pharmacyId);
++        return { type: 'group', id: groupId };
+       }
++    }
+ 
+-      if (scope === 'platform') {
+-        const platformHub = platformParam;
+-        if (platformHub && data.chemisttaskerHubs?.some((item) => item.key === platformHub)) {
+-          return { type: 'platformHome', id: platformHub };
+-        }
++    if (scope === 'platform') {
++      const platformHub = platformParam;
++      if (platformHub && data.chemisttaskerHubs?.some((item) => item.key === platformHub)) {
++        return { type: 'platformHome', id: platformHub };
+       }
++    }
+ 
+-      return null;
+-    };
++    return null;
++  }, [scope, pharmacyParam, organizationParam, groupParam, platformParam]);
++
++  // A second notification can change only the post query after the user manually
++  // opened another hub. Re-select the linked view without refetching context.
++  useEffect(() => {
++    if (!targetPostId || !hubContext || loading || contextReadFailure) return;
++    const scopedView = getScopedViewFromSearch(hubContext);
++    if (scopedView) setSelectedView(scopedView);
++  }, [targetPostId, hubContext, loading, contextReadFailure, getScopedViewFromSearch]);
+ 
++  useEffect(() => {
+     let active = true;
+     const getHubContext = async () => {
+       try {
+@@ -188,7 +196,7 @@ export default function HubPage() {
+     };
+     void getHubContext();
+     return () => { active = false; };
+-  }, [contextReadAttempt, scope, pharmacyParam, organizationParam, groupParam, platformParam]);
++  }, [contextReadAttempt, getScopedViewFromSearch]);
+ 
+   const pharmacies = useMemo(() => hubContext?.pharmacies || [], [hubContext]);
+   const communityGroups = useMemo(() => hubContext?.communityGroups || [], [hubContext]);
+@@ -263,7 +271,7 @@ export default function HubPage() {
+     if (selectedView.type === 'home' && selectedPharmacy) {
+       return {
+         id: selectedPharmacy.id,
+-        coverImage: selectedPharmacy.coverImageUrl || 'https://placehold.co/1200x300/6D28D9/FFFFFF?text=Pharmacy+Cover',
++        coverImage: selectedPharmacy.coverImageUrl || '',
+         about: selectedPharmacy.about || 'No description available.',
+         name: selectedPharmacy.name,
+         canManageProfile: selectedPharmacy.canManageProfile,
+@@ -279,7 +287,7 @@ export default function HubPage() {
+       const org = selectedOrganization;
+       return {
+         name: org.name,
+-        coverImage: org.coverImageUrl || 'https://placehold.co/1200x300/16a34a/FFFFFF?text=Organization+Cover',
++        coverImage: org.coverImageUrl || '',
+         about: org.about || 'No description available.',
+         id: org.id,
+         canManageProfile: org.canManageProfile,
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubSections.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubSections.tsx
+index 64ac747c..f12c192b 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubSections.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubSections.tsx
+@@ -189,7 +189,7 @@ export function ChemistTaskerHubContent({ hub, scope, targetPostId, onTargetPost
+         canCreatePost
+         audienceName={hub.label}
+         emptyTitle="No posts yet"
+-        emptyDescription={`Start the first conversation in ${hub.label}.`}
++        emptyDescription="New posts and polls will appear here."
+         targetPostId={targetPostId}
+         onTargetPostHandled={onTargetPostHandled}
+       />
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
+index 755971ab..f031dc92 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
+@@ -273,33 +273,33 @@ export default function HubSpace({
+         </DialogContent>
+       </Dialog>
+ 
+-      <Box role="tabpanel" hidden={tab !== 'about'} id={`${tabId}-about`} aria-labelledby={`${tabId}-about-tab`}>
++      <Box role="tabpanel" tabIndex={0} hidden={tab !== 'about'} id={`${tabId}-about`} aria-labelledby={`${tabId}-about-tab`}>
+         {tab === 'about' && (
+           <Paper variant="outlined" sx={{ ...cardSx, p: { xs: 2.25, md: 3 } }}>
+-          <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
+-            <Typography component="h2" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 22, color: 'var(--ct-text-primary)' }}>About</Typography>
+-          </Stack>
+-          <Typography sx={{ mt: 1.5, color: aboutText ? 'var(--ct-text-primary)' : 'var(--ct-text-secondary)', whiteSpace: 'pre-line', lineHeight: 1.65 }}>
+-            {aboutText || aboutFallback}
+-          </Typography>
+-          <Box component="dl" sx={{ mt: 2.5, mb: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' }, rowGap: 1.25, columnGap: 2 }}>
+-            <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>Who can see it</Typography>
+-            <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ct-text-primary)', display: 'flex', alignItems: 'center', gap: 0.75 }}>
+-              {isPublic ? <Globe size={15} aria-hidden /> : <Lock size={15} aria-hidden />} {privacy}
++            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
++              <Typography component="h2" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 22, color: 'var(--ct-text-primary)' }}>About</Typography>
++            </Stack>
++            <Typography sx={{ mt: 1.5, color: aboutText ? 'var(--ct-text-primary)' : 'var(--ct-text-secondary)', whiteSpace: 'pre-line', lineHeight: 1.65 }}>
++              {aboutText || aboutFallback}
+             </Typography>
+-            {hasMembers && (
+-              <>
+-                <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)', alignSelf: 'center' }}>Members</Typography>
+-                <Box component="dd" sx={{ m: 0, ml: -1 }}>{seeMembers}</Box>
+-              </>
+-            )}
+-            {aboutFacts.map((fact) => (
+-              <Box key={fact.label} sx={{ display: 'contents' }}>
+-                <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>{fact.label}</Typography>
+-                <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ct-text-primary)' }}>{fact.value}</Typography>
+-              </Box>
+-            ))}
+-          </Box>
++            <Box component="dl" sx={{ mt: 2.5, mb: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' }, rowGap: 1.25, columnGap: 2 }}>
++              <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>Who can see it</Typography>
++              <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ct-text-primary)', display: 'flex', alignItems: 'center', gap: 0.75 }}>
++                {isPublic ? <Globe size={15} aria-hidden /> : <Lock size={15} aria-hidden />} {privacy}
++              </Typography>
++              {hasMembers && (
++                <>
++                  <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)', alignSelf: 'center' }}>Members</Typography>
++                  <Box component="dd" sx={{ m: 0, ml: -1 }}>{seeMembers}</Box>
++                </>
++              )}
++              {aboutFacts.map((fact) => (
++                <Box key={fact.label} sx={{ display: 'contents' }}>
++                  <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>{fact.label}</Typography>
++                  <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ct-text-primary)' }}>{fact.value}</Typography>
++                </Box>
++              ))}
++            </Box>
+           </Paper>
+         )}
+       </Box>
