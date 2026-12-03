@@ -610,13 +610,17 @@ export async function rejectShiftCounterOfferService(payload: {
 }
 export async function fetchShiftOffersService(filters?: {
     status?: string;
+    allPages?: boolean;
 }) {
     const params = new URLSearchParams();
     if (filters?.status)
         params.set('status', filters.status);
-    const query = params.toString();
-    const data = await fetchShiftOffers(query ? `?${query}` : '');
-    return asList(data).map(camelCaseKeysDeep);
+    const fetchPage = (page?: number) => {
+        if (page !== undefined) params.set('page', String(page));
+        return fetchShiftOffers(params.size ? `?${params}` : '');
+    };
+    const offers = filters?.allPages ? await fetchAllPages(fetchPage) : asList(await fetchPage());
+    return offers.map(camelCaseKeysDeep);
 }
 /** Owner shift centre must exhaust both accepted-offer pages through public SDK ownership. */
 export async function fetchDeferredPayrollOffersService() {
@@ -627,11 +631,6 @@ export async function fetchDeferredPayrollOffersService() {
         )
     ));
     return groups.flat().map((offer) => camelCaseKeysDeep(offer));
-}
-
-export async function fetchExpiredShiftOffersService() {
-    const offers = await fetchAllPages<ShiftOfferApi>((page) => fetchShiftOffers(`?status=EXPIRED&page=${page}`));
-    return offers.map((offer) => camelCaseKeysDeep(offer));
 }
 
 export async function acceptShiftOfferService(offerId: number | string, payload: ShiftOfferAcceptancePayload = {}) {

@@ -26,7 +26,11 @@ function mount({ id, side, pharmacyId, cases, offers }) {
     '../sidebar/ShiftsBoard/utils/shift': { getExpandedSlotsForDisplay: slots => slots },
     '@chemisttasker/shared-core': {
       bookingCancellations: { list: filters => { requests.push(filters); return cases(filters); } },
-      fetchExpiredShiftOffersService: offers,
+      fetchShiftOffersService: filters => {
+        assert.equal(filters.status, 'EXPIRED');
+        assert.equal(filters.allPages, true);
+        return offers();
+      },
     },
   };
   vm.runInNewContext(outputText, { exports, require: name => {

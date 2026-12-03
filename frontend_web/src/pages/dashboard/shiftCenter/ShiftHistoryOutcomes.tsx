@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Paper, Stack, Typography } from '@mui/material';
-import { bookingCancellations, fetchExpiredShiftOffersService, type BookingCancellationCase, type ShiftOffer } from '@chemisttasker/shared-core';
+import { bookingCancellations, fetchShiftOffersService, type BookingCancellationCase, type ShiftOffer } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getExpandedSlotsForDisplay } from '../sidebar/ShiftsBoard/utils/shift';
@@ -18,7 +18,7 @@ export default function ShiftHistoryOutcomes({ side, pharmacyId }: { side: 'work
     let current = true;
     void Promise.allSettled([
       bookingCancellations.list(side === 'worker' ? { worker_id: user.id } : { pharmacy_id: pharmacyId ?? undefined }),
-      fetchExpiredShiftOffersService(),
+      fetchShiftOffersService({ status: 'EXPIRED', allPages: true }),
     ]).then(([cases, offers]) => {
       if (!current || getSessionGeneration() !== session) return;
       setHistory({ scope, cases: cases.status === 'fulfilled' ? cases.value.cases : [],
