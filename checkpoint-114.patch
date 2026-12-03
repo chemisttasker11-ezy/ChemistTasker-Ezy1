@@ -1,0 +1,342 @@
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs b/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
+index 409b4585..bbd1f796 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
++++ b/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
+@@ -367,6 +367,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action
+     '../../../utils/displayName': { dashboardGreetingName: () => 'Explorer' },
+     '../../../utils/roleLabels': { dashboardTitleForRole: () => 'Explorer overview' },
+     '../../../components/dashboard/DashboardOverviewTemplate': { __esModule: true, default: 'DashboardOverviewTemplate' },
++    './WorkerOverviewWorkspace': { __esModule: true, default: 'UnexpectedWorkerOverview' },
+   }, display);
+   const overviewChild = jsx(overview.default);
+   const waiting = guard.default({ requiredRole: 'EXPLORER', children: overviewChild });
+diff --git a/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx b/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
+index 723bf341..a3ee91ad 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
+@@ -10,9 +10,11 @@ import { dashboardGreetingName } from "../../../utils/displayName";
+ import { dashboardTitleForRole } from "../../../utils/roleLabels";
+ import DashboardOverviewTemplate, {
+   type DashboardAction,
++  type DashboardActivity,
+   type DashboardMetric,
+   type DashboardShiftPreview,
+ } from "../../../components/dashboard/DashboardOverviewTemplate";
++import WorkerOverviewWorkspace from "./WorkerOverviewWorkspace";
+ 
+ type User = {
+   id: number;
+@@ -40,7 +42,7 @@ type DashboardData = {
+   invoice_summary?: { unpaid_count?: number; unpaid_total?: string; total_billed?: string };
+   shifts?: DashboardShiftPreview[];
+   recommended_shifts?: DashboardShiftPreview[];
+-  activity?: any[];
++  activity?: DashboardActivity[];
+ };
+ 
+ export default function OverviewPageStaff() {
+@@ -65,6 +67,9 @@ export default function OverviewPageStaff() {
+   const [data, setData] = useState<DashboardData | null>(null);
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState<string | null>(null);
++  const [loadState, setLoadState] = useState<{ scope: string; state: "ready" | "error" | "denied" } | null>(null);
++  const [retryToken, setRetryToken] = useState(0);
++  const scope = JSON.stringify([user?.id, user?.role, workspace, effectivePharmacyId, activePersona, retryToken]);
+   const [otherStaffRoleType, setOtherStaffRoleType] = useState<string | null>(
+     () => (user as any)?.other_staff_profile?.role_type ?? (user as any)?.otherStaffProfile?.roleType ?? null
+   );
+@@ -111,6 +116,7 @@ export default function OverviewPageStaff() {
+         if (cancelled) return;
+         setData(result as any);
+         setError(null);
++        setLoadState({ scope, state: "ready" });
+       } catch (err: any) {
+         if (!isExplorer && (err?.response?.status === 403 || err?.status === 403)) {
+           try {
+@@ -118,6 +124,7 @@ export default function OverviewPageStaff() {
+             if (!cancelled) {
+               setData(fallback as any);
+               setError(null);
++              setLoadState({ scope, state: "denied" });
+             }
+             return;
+           } catch {
+@@ -127,6 +134,7 @@ export default function OverviewPageStaff() {
+         if (!cancelled) {
+           setError("Error loading dashboard.");
+           setData(null);
++          setLoadState({ scope, state: (err?.response?.status ?? err?.status) === 403 ? "denied" : "error" });
+         }
+       } finally {
+         if (!cancelled) setLoading(false);
+@@ -137,7 +145,7 @@ export default function OverviewPageStaff() {
+     return () => {
+       cancelled = true;
+     };
+-  }, [isPharmacist, isOtherStaff, isExplorer, selectedPharmacyId, effectivePharmacyId, workspace]);
++  }, [isPharmacist, isOtherStaff, isExplorer, selectedPharmacyId, effectivePharmacyId, workspace, scope]);
+ 
+   const selectedPharmacyName = useMemo(() => {
+     const memberships = Array.isArray((user as any)?.memberships) ? (user as any).memberships : [];
+@@ -145,6 +153,49 @@ export default function OverviewPageStaff() {
+     return match?.pharmacy_name ?? match?.pharmacyName ?? match?.pharmacy?.name ?? (effectivePharmacyId ? `Pharmacy #${effectivePharmacyId}` : "All pharmacies");
+   }, [effectivePharmacyId, user]);
+ 
++  const isInternalWorkspace = !isExplorer && workspace === "internal" && Boolean(effectivePharmacyId);
++  const openShiftPath = `/dashboard/${roleSegment}/shifts/${isInternalWorkspace ? "community" : "public"}`;
++  const publishAvailabilityPath = (() => {
++    const params = new URLSearchParams(searchParams);
++    params.set("publish_availability", "1");
++    return `/dashboard/${roleSegment}/interests?${params.toString()}`;
++  })();
++
++  if (isPharmacist || isOtherStaff) {
++    const state = loadState?.scope === scope ? loadState.state : "loading";
++    const workerData = state === "ready" ? data : null;
++    return (
++      <WorkerOverviewWorkspace
++        context={isInternalWorkspace ? selectedPharmacyName : "Public platform"}
++        internal={isInternalWorkspace}
++        state={state}
++        data={workerData ? {
++          shifts: Array.isArray(workerData.shifts) ? workerData.shifts : undefined,
++          recommendedShifts: Array.isArray(workerData.recommended_shifts) ? workerData.recommended_shifts : undefined,
++          activeCount: workerData.shift_summary?.all_count ?? workerData.shift_summary?.upcoming_count ?? workerData.upcoming_shifts_count,
++          confirmedCount: workerData.shift_summary?.confirmed_count ?? workerData.confirmed_shifts_count,
++          matchedCount: workerData.shift_summary?.open_count,
++          upcoming: workerData.upcoming_stats,
++          invoices: {
++            count: workerData.invoice_summary?.unpaid_count,
++            totalUnpaid: workerData.invoice_summary?.unpaid_total,
++            totalBilled: workerData.invoice_summary?.total_billed ?? workerData.bills_summary?.total_billed,
++          },
++          activity: Array.isArray(workerData.activity) ? workerData.activity : undefined,
++        } : null}
++        retry={() => setRetryToken(token => token + 1)}
++        browse={() => navigate(openShiftPath)}
++        updateAvailability={() => navigate(`/dashboard/${roleSegment}/availability`)}
++        publishAvailability={() => navigate(publishAvailabilityPath)}
++        openShift={shift => navigate(`/dashboard/${roleSegment}/shifts/${shift.id}`)}
++        openConfirmed={() => navigate(`/dashboard/${roleSegment}/shifts/confirmed`)}
++        openRoster={() => navigate(`/dashboard/${roleSegment}/shifts/roster`)}
++        openInvoices={activePersona === "admin" ? undefined : () => navigate(`/dashboard/${roleSegment}/invoice`)}
++        openActivity={path => navigate(path)}
++      />
++    );
++  }
++
+   if (loading) {
+     return (
+       <Box sx={{ width: "100%", maxWidth: 1660, mx: "auto", py: { xs: 3, md: 4 }, display: "flex", flexDirection: "column", gap: { xs: 3, md: 4 } }}>
+@@ -180,15 +231,8 @@ export default function OverviewPageStaff() {
+     : effectivePharmacyId
+       ? `Working inside ${selectedPharmacyName}`
+       : "Review shifts, availability and pharmacy opportunities";
+-  const isInternalWorkspace = !isExplorer && workspace === "internal" && Boolean(effectivePharmacyId);
+   const openShiftActionTitle = isInternalWorkspace ? "Community Shifts" : "Public Shifts";
+   const openShiftActionDescription = isInternalWorkspace ? "View this pharmacy's open shifts" : "View open platform shifts";
+-  const openShiftPath = `/dashboard/${roleSegment}/shifts/${isInternalWorkspace ? "community" : "public"}`;
+-  const publishAvailabilityPath = (() => {
+-    const params = new URLSearchParams(searchParams);
+-    params.set("publish_availability", "1");
+-    return `/dashboard/${roleSegment}/interests?${params.toString()}`;
+-  })();
+ 
+   const actions: DashboardAction[] = isExplorer
+     ? [
+diff --git a/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx b/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx
+new file mode 100644
+index 00000000..c3121151
+--- /dev/null
++++ b/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx
+@@ -0,0 +1,190 @@
++import { Alert, Box, Button, ButtonBase, Chip, Skeleton, Stack, Typography } from "@mui/material";
++import { ArrowRight, Briefcase, CalendarDays, Clock, ReceiptText } from "lucide-react";
++import { useRef } from "react";
++import type { DashboardActivity, DashboardShiftPreview } from "../../../components/dashboard/DashboardOverviewTemplate";
++import ActivityList from "../../../components/ui/ActivityList";
++import SectionCard, { ViewAllLink } from "../../../components/ui/SectionCard";
++import { formatShiftDate, formatShiftTimeRange } from "../../../utils/shiftDisplay";
++
++function KnownCount({ label, value }: { label: string; value?: number }) {
++  const known = typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
++  return (
++    <Box sx={{ minWidth: 0 }}>
++      <Typography component="dt" variant="body2" sx={{ color: "var(--ct-text-secondary)" }}>{label}</Typography>
++      <Typography component="dd" sx={{ m: 0, mt: 0.3, fontSize: known ? 20 : 14, fontWeight: known ? 600 : 400, fontVariantNumeric: "tabular-nums" }}>
++        {known ? value : "Not available"}
++      </Typography>
++    </Box>
++  );
++}
++
++function WorkRows({ shifts, open, recommendations = false }: {
++  shifts: DashboardShiftPreview[];
++  open: (shift: DashboardShiftPreview) => void;
++  recommendations?: boolean;
++}) {
++  return (
++    <Stack component="ul" sx={{ p: 0, m: 0, listStyle: "none" }}>
++      {shifts.map((shift, index) => {
++        const status = shift.status || "In progress";
++        const booked = status === "Confirmed";
++        const when = [formatShiftDate(shift.date), formatShiftTimeRange(shift.start_time, shift.end_time), shift.suburb].filter(Boolean).join(" · ");
++        return (
++          <Box component="li" key={shift.id} sx={{ borderTop: index > 0 ? "1px solid var(--ct-border-color)" : undefined }}>
++            <ButtonBase
++              onClick={() => open(shift)}
++              sx={{ width: "100%", minHeight: 44, px: 0.5, py: 1.25, gap: 1, display: "flex", justifyContent: "space-between", textAlign: "left", borderRadius: 1,
++                "&:hover": { bgcolor: "var(--ct-hover-bg)" },
++                "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 } }}
++            >
++              <Box component="span" sx={{ minWidth: 0, display: "block" }}>
++                <Stack component="span" direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={0.65}>
++                  <Typography component="span" sx={{ color: "var(--ct-text-primary)", fontWeight: 600, overflowWrap: "anywhere" }}>
++                    {shift.pharmacy_name || "Pharmacy shift"}
++                  </Typography>
++                  {!recommendations && <Chip component="span" label={status} size="small" sx={{
++                    height: 22, fontWeight: 600, fontSize: 11.5, bgcolor: booked ? "var(--ct-tone-cyan-bg)" : "var(--ct-tone-violet-bg)",
++                    color: booked ? "var(--ct-tone-cyan-fg)" : "var(--ct-tone-violet-fg)",
++                  }} />}
++                </Stack>
++                {when && <Typography component="span" variant="body2" sx={{ display: "block", color: "var(--ct-text-secondary)", mt: 0.3 }}>{when}</Typography>}
++                {shift.reason && <Typography component="span" variant="body2" sx={{ display: "block", color: "var(--ct-text-secondary)", mt: 0.3 }}>{shift.reason}</Typography>}
++              </Box>
++              <Box component="span" aria-hidden="true" sx={{ display: "inline-flex", color: "var(--ct-accent-strong)", flexShrink: 0 }}><ArrowRight size={18} /></Box>
++            </ButtonBase>
++          </Box>
++        );
++      })}
++    </Stack>
++  );
++}
++
++const muted = { color: "var(--ct-text-secondary)" } as const;
++
++export default function WorkerOverviewWorkspace({
++  context, internal, state, data, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
++}: {
++  context: string;
++  internal: boolean;
++  state: "loading" | "ready" | "error" | "denied";
++  data: {
++    shifts?: DashboardShiftPreview[];
++    recommendedShifts?: DashboardShiftPreview[];
++    activeCount?: number;
++    confirmedCount?: number;
++    matchedCount?: number;
++    upcoming?: { today?: number; week?: number; month?: number };
++    invoices?: { count?: number; totalUnpaid?: string; totalBilled?: string };
++    activity?: DashboardActivity[];
++  } | null;
++  retry: () => void;
++  browse: () => void;
++  updateAvailability: () => void;
++  publishAvailability: () => void;
++  openShift: (shift: DashboardShiftPreview) => void;
++  openConfirmed: () => void;
++  openRoster: () => void;
++  openInvoices?: () => void;
++  openActivity: (path: string) => void;
++}) {
++  const heading = useRef<HTMLHeadingElement>(null);
++  const shifts = data?.shifts;
++  // Preserve the server's ordering within each group. Applied/committed are not confirmed.
++  const confirmed = shifts?.filter(shift => shift.status === "Confirmed") ?? [];
++  const inProgress = shifts?.filter(shift => shift.status !== "Confirmed") ?? [];
++  const recommendations = data?.recommendedShifts;
++  const hasPeriodCounts = data?.upcoming && Object.values(data.upcoming).some(value => value !== undefined);
++  const browseLabel = internal ? "Browse community shifts" : "Browse public shifts";
++  return (
++    <Box data-worker-overview sx={{ width: "100%", maxWidth: 1440, mx: "auto", minWidth: 0 }}>
++      <Box component="header" sx={{ mb: 2 }}>
++        <Typography ref={heading} tabIndex={-1} component="h1" sx={{ fontFamily: "var(--ct-font-display)", fontSize: { xs: 28, md: 34 }, fontWeight: 600, lineHeight: 1.15, color: "var(--ct-text-primary)" }}>
++          My work
++        </Typography>
++        <Typography variant="body2" sx={{ ...muted, mt: 0.6, overflowWrap: "anywhere" }}>{context}</Typography>
++      </Box>
++      {state === "loading" ? (
++        <Box role="status" aria-label="Loading your overview">
++          <Skeleton variant="rounded" height={170} sx={{ borderRadius: "var(--ct-card-radius)" }} />
++        </Box>
++      ) : state !== "ready" ? (
++        <Alert severity={state === "denied" ? "info" : "error"}>
++          <Typography fontWeight={600}>{state === "denied" ? "This workspace’s overview isn’t available to your account." : "We couldn’t load your overview."}</Typography>
++          {state === "denied" ? (
++            <Typography variant="body2">Use the workspace selector to choose another workspace.</Typography>
++          ) : (
++            <Button color="inherit" variant="outlined" onClick={() => { heading.current?.focus(); retry(); }} sx={{ mt: 1, minHeight: 44 }}>Reload overview</Button>
++          )}
++        </Alert>
++      ) : (
++        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.55fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
++          <Stack spacing={2} sx={{ minWidth: 0 }}>
++            <SectionCard title="My shifts" icon={<CalendarDays />} dense>
++              {!shifts ? <Typography variant="body2" sx={muted}>Shift details aren’t available right now.</Typography>
++                : shifts.length === 0 ? <Typography variant="body2" sx={muted}>You don’t have any upcoming applications, offers or bookings in this workspace.</Typography>
++                  : (
++                    <Stack spacing={0.75}>
++                      {confirmed.length > 0 && <Box>
++                        <Typography component="h3" variant="body2" fontWeight={700}>Confirmed work</Typography>
++                        <WorkRows shifts={confirmed.slice(0, 4)} open={openShift} />
++                      </Box>}
++                      {inProgress.length > 0 && confirmed.length < 4 && <Box>
++                        <Typography component="h3" variant="body2" fontWeight={700}>Other shift activity</Typography>
++                        <WorkRows shifts={inProgress.slice(0, 4 - confirmed.length)} open={openShift} />
++                      </Box>}
++                    </Stack>
++                  )}
++              <Stack direction="row" gap={1.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
++                <ViewAllLink onClick={openConfirmed}>View confirmed shifts</ViewAllLink>
++                {internal && <ViewAllLink onClick={openRoster}>Open my roster</ViewAllLink>}
++              </Stack>
++            </SectionCard>
++            <SectionCard title="Find work" icon={<Briefcase />} dense>
++              {!recommendations ? <Typography variant="body2" sx={muted}>We don’t have your shift matches right now. You can still browse available work.</Typography>
++                : recommendations.length === 0 ? <Typography variant="body2" sx={muted}>No shifts currently match your availability and travel preferences.</Typography>
++                  : <WorkRows shifts={recommendations.slice(0, 4)} open={openShift} recommendations />}
++              <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.25 }}>
++                <Button variant="contained" onClick={browse} sx={{ minHeight: 44 }}>{browseLabel}</Button>
++                <Button onClick={updateAvailability} sx={{ minHeight: 44 }}>Update availability</Button>
++                <Button onClick={publishAvailability} sx={{ minHeight: 44 }}>Publish availability</Button>
++              </Stack>
++            </SectionCard>
++          </Stack>
++          <Stack spacing={2} sx={{ minWidth: 0 }}>
++            <SectionCard title="Work summary" icon={<Clock />} dense>
++              <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 115px), 1fr))", gap: 1.5 }}>
++                <KnownCount label="Active shifts" value={data?.activeCount} />
++                <KnownCount label="Confirmed shifts" value={data?.confirmedCount} />
++                <KnownCount label="Matching shifts" value={data?.matchedCount} />
++              </Box>
++              {hasPeriodCounts && <Box component="dl" sx={{ m: 0, mt: 1.5, pt: 1.5, borderTop: "1px solid var(--ct-border-color)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 105px), 1fr))", gap: 1.5 }}>
++                <KnownCount label="Today" value={data?.upcoming?.today} />
++                <KnownCount label="This week" value={data?.upcoming?.week} />
++                <KnownCount label="This month" value={data?.upcoming?.month} />
++              </Box>}
++            </SectionCard>
++            {openInvoices && <SectionCard title="Invoices" icon={<ReceiptText />} dense>
++              <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 118px), 1fr))", gap: 1.5 }}>
++                <KnownCount label="Unpaid invoices" value={data?.invoices?.count} />
++                <Box>
++                  <Typography component="dt" variant="body2" sx={muted}>Unpaid total</Typography>
++                  <Typography component="dd" sx={{ m: 0, mt: 0.3, fontWeight: 600, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{data?.invoices?.totalUnpaid || "Not available"}</Typography>
++                </Box>
++              </Box>
++              {data?.invoices?.totalBilled && <Typography variant="body2" sx={{ ...muted, mt: 1.5 }}>Total billed: {data.invoices.totalBilled}</Typography>}
++              <Box sx={{ mt: 0.75 }}><ViewAllLink onClick={openInvoices}>Open invoices</ViewAllLink></Box>
++            </SectionCard>}
++            <SectionCard title="Recent activity" dense>
++              {!data?.activity ? <Typography variant="body2" sx={muted}>Recent activity isn’t available right now.</Typography>
++                : data.activity.length === 0 ? <Typography variant="body2" sx={muted}>No recent activity yet.</Typography>
++                  : <ActivityList entries={data.activity.map(event => {
++                    const path = event.actionUrl || event.action_url;
++                    return { title: event.title, description: event.description, time: event.time, kind: event.kind, onOpen: path ? () => openActivity(path) : undefined };
++                  })} />}
++            </SectionCard>
++          </Stack>
++        </Box>
++      )}
++    </Box>
++  );
++}
