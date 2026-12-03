@@ -168,7 +168,8 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
         booking_agreement = review_booking_terms(
             shift=shift, actor=user, posted=modern, quote=quote, amount_cents=amount,
             selection_hash=selection_fingerprint(selected_offers, freeze_terms=True),
-        ) if modern and not free and not consent_enabled and booking_terms_test_documents() else None
+        ) if (modern and not free and booking_terms_test_documents()
+              and (cancellation is None or cancellation['status'] == 'ready')) else None
         return Response({'free': free, 'confirmation_method': method, 'currency': 'AUD',
             'amount_cents': amount,
             **({'booking_agreement': booking_agreement} if booking_agreement is not None else {}),

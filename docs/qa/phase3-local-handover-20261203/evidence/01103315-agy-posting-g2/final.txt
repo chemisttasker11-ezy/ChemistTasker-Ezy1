@@ -1,0 +1,20 @@
+**Verdict: Hold**
+
+Applying **impeccable** (visual hierarchy, cognitive load, mobile ergonomics) and **ui-ux-pro-max** (`primary-action`, `color-not-only`, `touch-target-size`, `touch-spacing`, `horizontal-scroll`, `focus-states`), the 390 CSS px layouts avoid text/action clipping and clearly prompt users to review key fields, but action hierarchy, mobile touch targets, and "private draft" clarity need tightening before shipping.
+
+### Findings
+
+1. **Fresh "private" draft status is ambiguous** — [copied-shift-desktop.png](../images/08212a75/copied-shift-desktop.png), [shift-pattern-draft-phone.png](../images/08212a75/shift-pattern-draft-phone.png)
+   The top banners (`"Job details copied into a new draft..."` and `"Shift pattern opened in a new draft..."`) tell users they are in a **new draft**, not that it is **private** or **separate/unsaved**. Placing `"Save private draft"` directly underneath—plus `"Save for future shifts"` inside the `About the shift` card—creates ambiguity about whether the current draft is already private or only becomes private after clicking `"Save private draft"`.
+
+2. **Review guidance is visible, with minor terminology drift** — [copied-shift-desktop.png](../images/08212a75/copied-shift-desktop.png), [shift-pattern-draft-phone.png](../images/08212a75/shift-pattern-draft-phone.png), [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png)
+   Users clearly see what to check at the top of the flow (`"Add new dates and review pay, audience and fees before posting."`). However, [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png) includes `"widening"` (`"...review of pay, audience, widening and any fees."`), which is omitted from both draft banners, and `"audience"` / `"fees"` do not match the visible stepper labels (`Who sees it`, `Pay`, `Review`).
+
+3. **`Use`, `Rename`, and `Delete` lack clear visual hierarchy and non-color distinction** — [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png)
+   `"Use in a new draft (new tab)"`, `"Rename"`, and `"Delete"` are all rendered as flat, borderless text links of similar weight. The primary action (`Use in a new draft (new tab)`) has no button containment/emphasis to separate it from `Rename`, and destructive `Delete` is distinguished from `Rename` by red text color alone (`color-not-only`).
+
+4. **No clipping at 390 CSS px, but visible touch-target and mis-tap risk** — [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png), [shift-pattern-draft-phone.png](../images/08212a75/shift-pattern-draft-phone.png)
+   All pattern modal copy/actions and draft actions fit cleanly within 390 CSS px without horizontal overflow or clipped labels (only the global header pharmacy selector truncates `"Acceptance Be..."`). However, the unpadded inline text links (`"Use in a new draft (new tab)"`, `"Rename"`, `"Delete"`, `"Close"` in [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png), and `"Save private draft"`, `"My shift patterns"`, `"Save for future shifts"` in [shift-pattern-draft-phone.png](../images/08212a75/shift-pattern-draft-phone.png)) show no visible button hit-area padding and place `Rename` and destructive `Delete` closely together on one line.
+
+5. **Keyboard focus states are not observable in the supplied captures** — [copied-shift-desktop.png](../images/08212a75/copied-shift-desktop.png), [shift-pattern-draft-phone.png](../images/08212a75/shift-pattern-draft-phone.png), [shift-pattern-list-phone.png](../images/08212a75/shift-pattern-list-phone.png)
+   None of the three screenshots show an active keyboard-focused element, so focus-ring visibility and contrast cannot be verified from these captures alone.

@@ -106,7 +106,7 @@ export function chargeShiftFulfillment(shiftId: number | string, payload?: {
     const cancellation = cancellationAgreementConsentBody(payload);
     const hasBookingConsent = payload?.acceptBookingAgreement !== undefined || payload?.bookingAgreementToken !== undefined;
     if (hasBookingConsent && (payload?.acceptBookingAgreement !== true || !exactValue(payload.bookingAgreementToken)
-        || 'cancellation_policy_accepted' in cancellation || !Number.isSafeInteger(payload.quotedAmountCents)
+        || cancellation.cancellation_agreement_token === payload.bookingAgreementToken || !Number.isSafeInteger(payload.quotedAmountCents)
         || (payload.quotedAmountCents ?? 0) <= 0 || payload.confirmationMethod)) throw bookingAgreementError();
     // The backend requires an explicit offer selection via offer_ids.
     return fetchApi<{ url?: string; free?: boolean; message?: string; checkoutId?: string }>(`/billing/charge-fulfillment/${shiftId}/`, {
@@ -178,8 +178,11 @@ export async function previewShiftFulfillment(shiftId: number | string, payload:
     }
     const cancellationAgreement = readCancellationAgreementEnvelope(result);
     const advertisedBookingAgreement = Object.prototype.hasOwnProperty.call(result, 'booking_agreement');
-    if (advertisedBookingAgreement && (result.free || cancellationAgreement !== undefined)) throw bookingAgreementError();
+    if (advertisedBookingAgreement && (result.free || (cancellationAgreement !== undefined
+        && cancellationAgreement?.status !== 'ready'))) throw bookingAgreementError();
     const bookingAgreement = advertisedBookingAgreement ? readBookingAgreement(result.booking_agreement) : undefined;
+    if (bookingAgreement && cancellationAgreement?.status === 'ready'
+        && bookingAgreement.token === cancellationAgreement.token) throw bookingAgreementError();
     if ((cancellationAgreement !== undefined || bookingAgreement) && generation !== getSessionGeneration()) {
         throw new Error('Booking review is no longer current.');
     }

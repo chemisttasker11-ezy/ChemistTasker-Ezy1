@@ -1,0 +1,37 @@
+Sanitized original receipt from bdf83951-agy-booking-g2/final.txt. Retained 35 of 35 original lines.
+
+## Overall Verdict: **PASS**
+
+Follow-up read-only visual acceptance for commit `bdf839519b74ccca2a1592b7e3171de258139022` across all six screenshots in `bdf83951-booking-screens`, [bdf83951-signed-in-booking.log](file:///<evidence>/bdf83951-signed-in-booking.log), and the prior verdict in [final.txt](file:///<evidence>/beea5971-agy-booking-g2/final.txt) confirms **0 remaining blockers** and **4 minor polish items**.
+
+---
+
+### Initial Hold Resolution & Acceptance Checks
+
+- **Initial Hold 1 (390px Trial top summary & acknowledgement clipping): RESOLVED.** In [trial-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/trial-phone-checked.png) (`390x844`) and [trial-desktop-unchecked.png](file:///<evidence>/bdf83951-booking-screens/trial-desktop-unchecked.png) (`1440x960`), the full `Review fee-free booking` modal fits without scrolling or clipping (`top: 60.3125`, `bottom: 783.6875`, `dateTop: 119.3125`, `horizontalOverflow: false`).
+- **Initial Hold 2 (Pills & Card missing work/date/pay/fee details): RESOLVED.** All three methods now display `Dates this will book`, worker name (`Locum Walkthrough`), shift dates/times, agreed worker pay (`AUD $80.00/hr`), and method-specific fees/balances on both desktop and 390px:
+  - **Trial:** `Mon, 21 Dec 2026 | 09:00 - 17:00 · AUD $80.00/hr`, `Tue, 22 Dec 2026 | 09:00 - 17:00 · AUD $80.00/hr`, and `No ChemistTasker fee. The agreed worker pay still applies.`
+  - **Pills** ([pills-desktop-unchecked.png](file:///<evidence>/bdf83951-booking-screens/pills-desktop-unchecked.png), [pills-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/pills-phone-checked.png)): `Wed, 23 Dec 2026 | 09:00 - 17:00 · AUD $80.00/hr` and `Platform fee: 200 Pills. Your balance: 1000 Pills. Worker pay is separate.`
+  - **Card** ([card-desktop-unchecked.png](file:///<evidence>/bdf83951-booking-screens/card-desktop-unchecked.png), [card-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/card-phone-checked.png)): `Thu, 24 Dec 2026 | 09:00 - 17:00 · AUD $80.00/hr` and `Platform fee: AUD $30.00. Worker pay is separate. The booking is confirmed after payment succeeds.`
+- **Initial Hold 3 (Narrow `286px` modal & sub-44px mobile touch targets): RESOLVED.** All three 390px modals render at `width: 366` (`12px` side gutters), `Pay with Pills and book` stays on a single line, and [bdf83951-signed-in-booking.log](file:///<evidence>/bdf83951-signed-in-booking.log) records `buttons: [44, 44]` across `trial`, `pills`, and `card`.
+- **Persistent full acknowledgement & reachability:** All six PNGs show the divider-separated acknowledgement (`I accept these pharmacy cancellation terms for the selected dates.`) fully unobstructed (`labelBottom - labelTop = 49.59px` on 390px), gating disabled vs. active primary CTAs in the mobile thumb zone (`bottom: 725.8–783.7`). [bdf83951-signed-in-booking.log](file:///<evidence>/bdf83951-signed-in-booking.log) records HTTP `200` confirmations for all three flows (`exit=0`) and `Durable card acknowledgement verified` (with `syntheticCard: true` noted for the Shift 6 test-harness card completion).
+
+---
+
+### Findings (0 Blockers, 4 Minor Polish)
+
+1. **[Minor Polish] Currency code wraps away from rate on 390px**
+   - **Evidence:** [trial-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/trial-phone-checked.png), [pills-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/pills-phone-checked.png), [card-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/card-phone-checked.png).
+   - **Observation:** On 390px, each shift line splits between `AUD` and the amount (`... | 09:00 - 17:00 · AUD` / `$80.00/hr`). Keeping `AUD $80.00/hr` together (e.g., non-breaking space or `whitespace-nowrap` on the currency token) avoids awkward line breaks (`ui-ux-pro-max` `number-formatting`).
+
+2. **[Minor Polish] Underlying page CTAs remain visible below the 390px modal scrim**
+   - **Evidence:** [pills-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/pills-phone-checked.png), [card-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/card-phone-checked.png), and desktop views.
+   - **Observation:** The page's solid purple `Pay by card` and outlined `Pay with Pills` buttons stay clearly visible right under the mobile modal footer (`y=726–844`), and the duplicate `Pharmacy cancellation pay` schedule sits visibly behind desktop dialogs. Slightly stronger scrim opacity or backdrop blur would better isolate the modal actions (`ui-ux-pro-max` `blur-purpose`).
+
+3. **[Minor Polish] Faint disabled CTA text in unchecked desktop states**
+   - **Evidence:** [trial-desktop-unchecked.png](file:///<evidence>/bdf83951-booking-screens/trial-desktop-unchecked.png), [pills-desktop-unchecked.png](file:///<evidence>/bdf83951-booking-screens/pills-desktop-unchecked.png), [card-desktop-unchecked.png](file:///<evidence>/bdf83951-booking-screens/card-desktop-unchecked.png).
+   - **Observation:** While clearly inactive until the checkbox is ticked, the light-gray text on the pale disabled button pill is faint (`ui-ux-pro-max` `disabled-states` / `impeccable` `clarify`).
+
+4. **[Minor Polish] Policy version metadata weight and tight mobile section gap**
+   - **Evidence:** All six PNGs, especially [trial-phone-checked.png](file:///<evidence>/bdf83951-booking-screens/trial-phone-checked.png).
+   - **Observation:** The two-column `Pharmacy cancellation pay` rows with hairline dividers now fit cleanly on single lines on 390px, and `Policy version grill-cancellation-20261130-nopen-r04d` no longer wraps mid-token. Minor spacing polish between `Dates this will book` and `Pharmacy cancellation pay` and softer muted styling on the internal version ID would tighten visual hierarchy (`impeccable` `layout`).

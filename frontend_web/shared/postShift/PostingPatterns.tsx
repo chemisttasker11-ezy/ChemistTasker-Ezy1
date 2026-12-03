@@ -8,6 +8,11 @@ type Props = {
   hrefFor: (id: string) => string; getDraft: () => ShiftPostingDraft;
   automaticEscalation: PostingPatternSettings['automaticEscalation'];
 };
+const patternAction = {
+  minHeight: 44,
+  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+};
+
 export default function PostingPatterns(props: Props) {
   const { pharmacyId, pharmacyName, canSave, blocked, hrefFor } = props;
   const title = useId(), hint = useId();
@@ -104,8 +109,8 @@ export default function PostingPatterns(props: Props) {
     : mode?.kind === 'delete' ? 'Delete shift pattern' : 'My shift patterns';
   return <Stack spacing={1} sx={{ mb: 2 }}>
     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-      <Button onClick={browse} disabled={blocked || busy}>My shift patterns</Button>
-      {canSave && <Button onClick={openSave} disabled={blocked || busy || writeUncertain}>Save as a shift pattern</Button>}
+      <Button sx={patternAction} onClick={browse} disabled={blocked || busy}>My shift patterns</Button>
+      {canSave && <Button sx={patternAction} onClick={openSave} disabled={blocked || busy || writeUncertain}>Save as a shift pattern</Button>}
     </Stack>
     {writeUncertain && !mode && <Alert severity="warning">Reload My shift patterns to check the previous change.</Alert>}
     {!mode && notice && <Alert severity="success" role="status">{notice}</Alert>}
@@ -122,14 +127,15 @@ export default function PostingPatterns(props: Props) {
             : <Stack component="ul" spacing={1} sx={{ listStyle: 'none', m: 0, p: 0 }}>{rows.map(row =>
               <Stack component="li" key={row.id} spacing={0.75} sx={{ borderBottom: 1, borderColor: 'divider', pb: 1 }}>
                 <Typography sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{row.name}</Typography>
-                <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                   <Button component="a" href={blocked ? undefined : hrefFor(row.id)} target="_blank" rel="noopener noreferrer"
+                    variant="contained" sx={{ ...patternAction, width: { xs: '100%', sm: 'auto' } }}
                     aria-label={`Use ${row.name} in a new draft (opens in a new tab)`}
                     aria-disabled={blocked || undefined} onClick={event => { if (!allowed() || inFlight.current) event.preventDefault(); }}>
                     Use in a new draft (new tab)
                   </Button>
-                  <Button disabled={blocked} onClick={() => edit('rename', row)} aria-label={`Rename ${row.name}`}>Rename</Button>
-                  <Button disabled={blocked} color="error" onClick={() => edit('delete', row)} aria-label={`Delete ${row.name}`}>Delete</Button>
+                  <Button sx={patternAction} disabled={blocked} onClick={() => edit('rename', row)} aria-label={`Rename ${row.name}`}>Rename</Button>
+                  <Button sx={patternAction} variant="outlined" disabled={blocked} color="error" onClick={() => edit('delete', row)} aria-label={`Delete ${row.name}`}>Delete</Button>
                 </Stack>
               </Stack>
             )}</Stack>)}
@@ -140,14 +146,14 @@ export default function PostingPatterns(props: Props) {
           </>}
           {mode?.kind === 'delete' && <Typography>Delete “{mode.row.name}”? This does not change any draft, posted shift or payment.</Typography>}
           {mode?.kind === 'list' && !busy && !readFailed && rows.length > 0 && <Typography color="text.secondary">
-            A new draft still needs new dates and a review of pay, audience, widening and any fees.
+            Add new dates. Check pay, who sees the shift and when, and any fees before posting.
           </Typography>}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button key={mode?.kind} autoFocus={mode?.kind === 'delete'} onClick={() => close()}>{mode?.kind === 'list' ? 'Close' : 'Cancel'}</Button>
-        {mode?.kind === 'list' && readFailed && <Button disabled={busy || blocked} onClick={browse}>Reload list</Button>}
-        {mode && mode.kind !== 'list' && <Button type="submit" form={`${title}-form`} disabled={busy || blocked} variant="contained"
+        <Button sx={patternAction} key={mode?.kind} autoFocus={mode?.kind === 'delete'} onClick={() => close()}>{mode?.kind === 'list' ? 'Close' : 'Cancel'}</Button>
+        {mode?.kind === 'list' && readFailed && <Button sx={patternAction} disabled={busy || blocked} onClick={browse}>Reload list</Button>}
+        {mode && mode.kind !== 'list' && <Button sx={patternAction} type="submit" form={`${title}-form`} disabled={busy || blocked} variant="contained"
           color={mode.kind === 'delete' ? 'error' : 'primary'}>
           {mode.kind === 'delete' ? 'Delete pattern' : mode.kind === 'rename' ? 'Save name' : 'Save pattern'}
         </Button>}

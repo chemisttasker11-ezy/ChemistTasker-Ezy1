@@ -583,6 +583,19 @@ function shiftsScreenHarness(who) {
   };
   common['./ConfirmedShiftsView'] = load('roles/shared/shifts/ConfirmedShiftsView.tsx', common);
   common['./HistoryShiftsView'] = load('roles/shared/shifts/HistoryShiftsView.tsx', common);
+  if (who.realWorkerCards) {
+    const booked = load('roles/shared/shifts/WorkerBookedShifts.tsx', {
+      ...common, 'react-native': { ...common['react-native'], Platform: { select: urls => urls.default }, Linking: {} },
+      '@/features/cancellations/CancellationLink': { default: 'CancellationLink' },
+      '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
+      './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+      './BookingChanges': { BookingChanges: 'BookingChanges' },
+      './ShiftTermsSummary': { ShiftTermsSummary: 'ShiftTermsSummary' },
+      '@chemisttasker/shared-core': { ...core, bookedShiftRateLabel: () => 'Agreed rate', hasVisibleBookedShiftBonus: () => false },
+      '../../../features/nextShift/confirmedShiftTimezone': load('features/nextShift/confirmedShiftTimezone.ts', {}),
+    });
+    common['./WorkerBookedShifts'] = { ...booked, PharmacyDetailsDialog: 'PharmacyDetailsDialog' };
+  }
   common['./WorkerConfirmedShiftsView'] = load('roles/shared/shifts/WorkerConfirmedShiftsView.tsx', common);
   common['./WorkerHistoryShiftsView'] = load('roles/shared/shifts/WorkerHistoryShiftsView.tsx', common);
   const board = name => ({ default: function Board() { mounted.push(name); return jsx('Board', { name }); } });
@@ -604,8 +617,51 @@ function shiftsScreenHarness(who) {
     }
     return tree;
   }
-  return { calls, mounted, open };
+  return { calls, mounted, open, renderWorkerHistoryCard(shift) {
+    const card = common['./WorkerBookedShifts'].WorkerBookedShiftCard;
+    return expand(jsx(card, { shift, mode: 'history', actions: jsx('Button', { children: 'Rate your shift' }) }));
+  } };
 }
+
+test('worker Confirmed route shows exact assigned wall dates and changes rather than recurring templates', async () => {
+  const slots = [{ id: 55, date: '2026-01-01', startTime: '08:00', endTime: '16:00' }];
+  const assignedOccurrences = [
+    { assignmentId: 71, slotId: 55, date: '2027-01-08', startTime: '19:00', endTime: '08:00', timezone: 'Australia/Brisbane', displayTimezone: null },
+    { assignmentId: 72, slotId: 55, date: '2027-01-10', startTime: '10:00', endTime: '18:00', timezone: 'Australia/Brisbane', displayTimezone: 'Australia/Sydney' },
+    { assignmentId: 73, slotId: 55, date: '2027-01-16', startTime: '11:00', endTime: '20:00', timezone: 'Australia/Brisbane', displayTimezone: null },
+  ];
+  const bookingChanges = [
+    { assignmentId: 72, occurrenceId: '55:2027-01-10', date: '2027-01-10', version: 'frozen-known' },
+    { assignmentId: 73, occurrenceId: '55:2027-01-16', date: '2027-01-16', version: 'frozen-unknown' },
+    { assignmentId: 72, occurrenceId: '55:2026-01-01', date: '2026-01-01', version: 'template-mismatch' },
+  ];
+  const who = { role: 'PHARMACIST', pathname: '/pharmacist/shifts', section: 'confirmed', realWorkerCards: true };
+  const row = { id: 109, pharmacy: 7, pharmacyDetail: { id: 7, name: 'Test site' }, slots, bookingChanges };
+  const h = shiftsScreenHarness({ ...who, confirmedResponses: [[{ ...row, assignedOccurrences }]] });
+  const tree = await h.open();
+  const text = textOf(tree);
+  assert.match(text, /8 Jan 2027.*19:00.*08:00/);
+  assert.match(text, /Pharmacy time zone unavailable/);
+  assert.match(text, /Pharmacy time zone: Australia\/Sydney/);
+  assert.match(text, /Confirmed.*3.*dates/);
+  assert.doesNotMatch(text, /1 Jan 2026|Australia\/Brisbane|16:00/);
+  assert.deepEqual(find(tree, x => x.type === 'BookingChanges').map(x => x.props.change.version), ['frozen-known', 'frozen-unknown']);
+  assert.match(text, /Pharmacy details/);
+  for (const type of ['BookingAgreements', 'BookingNotes', 'CancellationLink']) {
+    assert.equal(find(tree, x => x.type === type).length, 1, type);
+  }
+
+  const unknown = shiftsScreenHarness({ ...who, confirmedResponses: [[{ ...row, assignedOccurrences: [] }]] });
+  assert.doesNotMatch(textOf(await unknown.open()), /1 Jan 2026/);
+  const older = shiftsScreenHarness({ ...who, confirmedResponses: [[{ ...row, bookingChanges: [] }]] });
+  assert.match(textOf(await older.open()), /1 Jan 2026/);
+
+  const history = h.renderWorkerHistoryCard({ ...row, assignedOccurrences });
+  assert.match(textOf(history), /1 Jan 2026.*08:00.*16:00.*Worked.*1.*date/);
+  assert.match(textOf(history), /Rate your shift/);
+  assert.doesNotMatch(textOf(history), /Jan 2027|Pharmacy time zone unavailable/);
+  assert.equal(find(history, x => x.type === 'BookingChanges').length, 0, 'terminal History never mounts live change actions');
+});
 const POSTER_REQUESTS = ['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts'];
 const sam = { role: 'PHARMACIST', pathname: '/admin/shifts' };
 

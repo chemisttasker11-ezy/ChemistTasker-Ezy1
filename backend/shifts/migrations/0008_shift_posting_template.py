@@ -7,7 +7,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ('shifts', '0007_cancellation_support_clocks'),
+        ('shifts', '0006_cancellation_replacement_occurrence'),
         ('client_profile', '0115_regional_escalation_policy'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

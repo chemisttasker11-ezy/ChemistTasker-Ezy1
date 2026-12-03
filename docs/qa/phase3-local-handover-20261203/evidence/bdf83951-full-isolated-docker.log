@@ -1,0 +1,1044 @@
+Sanitized result excerpt from bdf83951-full-isolated-docker.log. Retained 1042 of 5152 original lines.
+
+warning: source repository is shallow, ignoring --local
+warning: --local is ignored
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+== JavaScript / TypeScript QA ==
+Digest: sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e
+added 100 packages, and audited 101 packages in 15s
+  npm audit fix
+Error: An error occurred while trying to read the map file at typescript.js.map
+Error: ENOENT: no such file or directory, open '/work/shared-core/node_modules/typescript/lib/typescript.js.map'
+npm notice
+npm notice package: @chemisttasker/shared-core@1.1.1
+npm notice Tarball Contents
+npm notice 3.4kB README.md
+npm notice 13.8kB dist/api.d.ts
+npm notice 12.6kB dist/api.js
+npm notice 719B dist/constants/brandIdentity.d.ts
+npm notice 680B dist/constants/brandIdentity.js
+npm notice 596B dist/constants/capabilities.d.ts
+npm notice 498B dist/constants/capabilities.js
+npm notice 134B dist/constants/colors.d.ts
+npm notice 769B dist/constants/colors.js
+npm notice 11.2kB dist/constants/endpoints.d.ts
+npm notice 17.2kB dist/constants/endpoints.js
+npm notice 466B dist/constants/personas.d.ts
+npm notice 272B dist/constants/personas.js
+npm notice 6.0kB dist/constants/platformEndpoints.d.ts
+npm notice 6.1kB dist/constants/platformEndpoints.js
+npm notice 3.6kB dist/constants/roles.d.ts
+npm notice 2.7kB dist/constants/roles.js
+npm notice 1.3kB dist/contracts/accounts.d.ts
+npm notice 11B dist/contracts/accounts.js
+npm notice 10.1kB dist/contracts/attendanceRoster.d.ts
+npm notice 11B dist/contracts/attendanceRoster.js
+npm notice 1.4kB dist/contracts/calendar.d.ts
+npm notice 11B dist/contracts/calendar.js
+npm notice 515B dist/contracts/common.d.ts
+npm notice 11B dist/contracts/common.js
+npm notice 4.1kB dist/contracts/ethicalMarketplace.d.ts
+npm notice 11B dist/contracts/ethicalMarketplace.js
+npm notice 1.6kB dist/contracts/invoiceDetail.d.ts
+npm notice 11B dist/contracts/invoiceDetail.js
+npm notice 2.1kB dist/contracts/invoiceGeneration.d.ts
+npm notice 11B dist/contracts/invoiceGeneration.js
+npm notice 7.4kB dist/contracts/marketplace.d.ts
+npm notice 11B dist/contracts/marketplace.js
+npm notice 1.4kB dist/contracts/membershipRecords.d.ts
+npm notice 11B dist/contracts/membershipRecords.js
+npm notice 1.4kB dist/contracts/offlineActions.d.ts
+npm notice 11B dist/contracts/offlineActions.js
+npm notice 4.8kB dist/contracts/organizations.d.ts
+npm notice 11B dist/contracts/organizations.js
+npm notice 4.4kB dist/contracts/publicContent.d.ts
+npm notice 11B dist/contracts/publicContent.js
+npm notice 19.9kB dist/contracts/workforce.d.ts
+npm notice 630B dist/contracts/workforce.js
+npm notice 9.6kB dist/contracts/workforceLeave.d.ts
+npm notice 11B dist/contracts/workforceLeave.js
+npm notice 2.3kB dist/domain.d.ts
+npm notice 7.4kB dist/domain.js
+npm notice 3.8kB dist/domains/attendance/api.d.ts
+npm notice 6.3kB dist/domains/attendance/api.js
+npm notice 383B dist/domains/auth/accessRequest.d.ts
+npm notice 876B dist/domains/auth/accessRequest.js
+npm notice 3.6kB dist/domains/auth/api.d.ts
+npm notice 6.5kB dist/domains/auth/api.js
+npm notice 3.6kB dist/domains/auth/browserOperations.d.ts
+npm notice 8.3kB dist/domains/auth/browserOperations.js
+npm notice 531B dist/domains/auth/browserSession.d.ts
+npm notice 5.4kB dist/domains/auth/browserSession.js
+npm notice 670B dist/domains/auth/index.d.ts
+npm notice 597B dist/domains/auth/index.js
+npm notice 1.5kB dist/domains/auth/legal.d.ts
+npm notice 2.9kB dist/domains/auth/legal.js
+npm notice 20.6kB dist/domains/auth/legalDocuments.json
+npm notice 916B dist/domains/auth/logoutQueue.d.ts
+npm notice 2.5kB dist/domains/auth/logoutQueue.js
+npm notice 1.6kB dist/domains/auth/nativeWire.d.ts
+npm notice 1.4kB dist/domains/auth/nativeWire.js
+npm notice 4.3kB dist/domains/auth/sessionSecurity.d.ts
+npm notice 2.7kB dist/domains/auth/sessionSecurity.js
+npm notice 4.9kB dist/domains/billing/api.d.ts
+npm notice 6.0kB dist/domains/billing/api.js
+npm notice 758B dist/domains/billing/locumPricing.d.ts
+npm notice 734B dist/domains/billing/locumPricing.js
+npm notice 3.7kB dist/domains/billing/postingPurchaseController.d.ts
+npm notice 30.6kB dist/domains/billing/postingPurchaseController.js
+npm notice 520B dist/domains/billing/postingPurchasePresentation.d.ts
+npm notice 4.4kB dist/domains/billing/postingPurchasePresentation.js
+npm notice 2.0kB dist/domains/billing/postingPurchaseRecovery.d.ts
+npm notice 6.3kB dist/domains/billing/postingPurchaseRecovery.js
+npm notice 7.2kB dist/domains/billing/postingPurchases.d.ts
+npm notice 16.7kB dist/domains/billing/postingPurchases.js
+npm notice 11.2kB dist/domains/calendar/api.d.ts
+npm notice 9.3kB dist/domains/calendar/api.js
+npm notice 1.1kB dist/domains/calendar/mappers.d.ts
+npm notice 1.4kB dist/domains/calendar/mappers.js
+npm notice 2.4kB dist/domains/calendar/operations.d.ts
+npm notice 493B dist/domains/calendar/operations.js
+npm notice 896B dist/domains/calendar/presentation.d.ts
+npm notice 4.4kB dist/domains/calendar/presentation.js
+npm notice 25.7kB dist/domains/chat/api.d.ts
+npm notice 11.3kB dist/domains/chat/api.js
+npm notice 1.0kB dist/domains/chat/index.d.ts
+npm notice 895B dist/domains/chat/index.js
+npm notice 3.8kB dist/domains/chat/mappers.d.ts
+npm notice 2.7kB dist/domains/chat/mappers.js
+npm notice 1.4kB dist/domains/content/operations.d.ts
+npm notice 1.4kB dist/domains/content/operations.js
+npm notice 487B dist/domains/dashboards/api.d.ts
+npm notice 860B dist/domains/dashboards/api.js
+npm notice 3.3kB dist/domains/finance/api.d.ts
+npm notice 6.4kB dist/domains/finance/api.js
+npm notice 1.0kB dist/domains/finance/csv.d.ts
+npm notice 2.3kB dist/domains/finance/csv.js
+npm notice 1.6kB dist/domains/invoicing/api.d.ts
+npm notice 2.0kB dist/domains/invoicing/api.js
+npm notice 35.2kB dist/domains/memberships/api.d.ts
+npm notice 5.2kB dist/domains/memberships/api.js
+npm notice 214B dist/domains/memberships/errors.d.ts
+npm notice 1.1kB dist/domains/memberships/errors.js
+npm notice 11.3kB dist/domains/memberships/mappers.d.ts
+npm notice 2.4kB dist/domains/memberships/mappers.js
+npm notice 1.9kB dist/domains/memberships/profileQr.d.ts
+npm notice 1.1kB dist/domains/memberships/profileQr.js
+npm notice 473B dist/domains/moderation/reports.d.ts
+npm notice 638B dist/domains/moderation/reports.js
+npm notice 3.0kB dist/domains/notifications/api.d.ts
+npm notice 3.1kB dist/domains/notifications/api.js
+npm notice 384B dist/domains/notifications/mappers.d.ts
+npm notice 312B dist/domains/notifications/mappers.js
+npm notice 1.6kB dist/domains/onboarding/ahpra.d.ts
+npm notice 2.0kB dist/domains/onboarding/ahpra.js
+npm notice 1.2kB dist/domains/onboarding/api.d.ts
+npm notice 2.8kB dist/domains/onboarding/api.js
+npm notice 2.3kB dist/domains/onboarding/newcomer.d.ts
+npm notice 2.4kB dist/domains/onboarding/newcomer.js
+npm notice 305B dist/domains/onboarding/ownerSetup.d.ts
+npm notice 1.3kB dist/domains/onboarding/ownerSetup.js
+npm notice 342B dist/domains/onboarding/qualifications.d.ts
+npm notice 338B dist/domains/onboarding/qualifications.js
+npm notice 795B dist/domains/onboarding/refereeDraft.d.ts
+npm notice 3.1kB dist/domains/onboarding/refereeDraft.js
+npm notice 1.2kB dist/domains/onboarding/referees.d.ts
+npm notice 1.4kB dist/domains/onboarding/referees.js
+npm notice 4.7kB dist/domains/onboarding/verification.d.ts
+npm notice 10.6kB dist/domains/onboarding/verification.js
+npm notice 13.5kB dist/domains/organizations/api.d.ts
+npm notice 6.6kB dist/domains/organizations/api.js
+npm notice 4.5kB dist/domains/organizations/mappers.d.ts
+npm notice 267B dist/domains/organizations/mappers.js
+npm notice 1.4kB dist/domains/organizations/pharmacyMultipart.d.ts
+npm notice 3.4kB dist/domains/organizations/pharmacyMultipart.js
+npm notice 791B dist/domains/organizations/pharmacyProfile.d.ts
+npm notice 1.1kB dist/domains/organizations/pharmacyProfile.js
+npm notice 578B dist/domains/organizations/proprietor.d.ts
+npm notice 1.6kB dist/domains/organizations/proprietor.js
+npm notice 648B dist/domains/organizations/regionalEscalation.d.ts
+npm notice 1.5kB dist/domains/organizations/regionalEscalation.js
+npm notice 795B dist/domains/pharmacies/index.d.ts
+npm notice 795B dist/domains/pharmacies/index.js
+npm notice 70.4kB dist/domains/pharmacyHub/api.d.ts
+npm notice 15.5kB dist/domains/pharmacyHub/api.js
+npm notice 15.1kB dist/domains/pharmacyHub/mappers.d.ts
+npm notice 9.9kB dist/domains/pharmacyHub/mappers.js
+npm notice 5.5kB dist/domains/ratings/api.d.ts
+npm notice 3.0kB dist/domains/ratings/api.js
+npm notice 994B dist/domains/ratings/completionReviews.d.ts
+npm notice 373B dist/domains/ratings/completionReviews.js
+npm notice 854B dist/domains/ratings/privateWorkerBlock.d.ts
+npm notice 4.2kB dist/domains/ratings/privateWorkerBlock.js
+npm notice 1.7kB dist/domains/rewards/api.d.ts
+npm notice 1.8kB dist/domains/rewards/api.js
+npm notice 18.9kB dist/domains/roster/api.d.ts
+npm notice 7.8kB dist/domains/roster/api.js
+npm notice 5.9kB dist/domains/roster/mappers.d.ts
+npm notice 408B dist/domains/roster/mappers.js
+npm notice 2.1kB dist/domains/roster/teamCover.d.ts
+npm notice 1.5kB dist/domains/roster/teamCover.js
+npm notice 390B dist/domains/roster/workerRequestTiming.d.ts
+npm notice 1.4kB dist/domains/roster/workerRequestTiming.js
+npm notice 2.2kB dist/domains/rosterPublication.d.ts
+npm notice 2.3kB dist/domains/rosterPublication.js
+npm notice 3.0kB dist/domains/shiftRequests/api.d.ts
+npm notice 3.1kB dist/domains/shiftRequests/api.js
+npm notice 423B dist/domains/shifts/agreements.d.ts
+npm notice 993B dist/domains/shifts/agreements.js
+npm notice 549.1kB dist/domains/shifts/api.d.ts
+npm notice 20.0kB dist/domains/shifts/api.js
+npm notice 667B dist/domains/shifts/audience.d.ts
+npm notice 850B dist/domains/shifts/audience.js
+npm notice 356B dist/domains/shifts/bookedRate.d.ts
+npm notice 1.1kB dist/domains/shifts/bookedRate.js
+npm notice 900B dist/domains/shifts/bookingNotes.d.ts
+npm notice 295B dist/domains/shifts/bookingNotes.js
+npm notice 626B dist/domains/shifts/bookingSelection.d.ts
+npm notice 2.5kB dist/domains/shifts/bookingSelection.js
+npm notice 7.4kB dist/domains/shifts/cancellations.d.ts
+npm notice 11.5kB dist/domains/shifts/cancellations.js
+npm notice 721B dist/domains/shifts/commercialRates.d.ts
+npm notice 1.1kB dist/domains/shifts/commercialRates.js
+npm notice 3.3kB dist/domains/shifts/context.d.ts
+npm notice 5.5kB dist/domains/shifts/context.js
+npm notice 576B dist/domains/shifts/descriptionTemplates.d.ts
+npm notice 832B dist/domains/shifts/descriptionTemplates.js
+npm notice 1.3kB dist/domains/shifts/draftSlots.d.ts
+npm notice 2.8kB dist/domains/shifts/draftSlots.js
+npm notice 1.4kB dist/domains/shifts/holidays.d.ts
+npm notice 4.2kB dist/domains/shifts/holidays.js
+npm notice 1.3kB dist/domains/shifts/index.d.ts
+npm notice 1.4kB dist/domains/shifts/index.js
+npm notice 41.2kB dist/domains/shifts/mappers.d.ts
+npm notice 3.5kB dist/domains/shifts/mappers.js
+npm notice 1.8kB dist/domains/shifts/offerRequirements.d.ts
+npm notice 710B dist/domains/shifts/offerRequirements.js
+npm notice 601B dist/domains/shifts/offerWithdrawals.d.ts
+npm notice 492B dist/domains/shifts/offerWithdrawals.js
+npm notice 32.2kB dist/domains/shifts/postingDraft.d.ts
+npm notice 8.2kB dist/domains/shifts/postingDraft.js
+npm notice 704B dist/domains/shifts/postingWindow.d.ts
+npm notice 3.1kB dist/domains/shifts/postingWindow.js
+npm notice 641B dist/domains/shifts/postLifecycle.d.ts
+npm notice 568B dist/domains/shifts/postLifecycle.js
+npm notice 1.8kB dist/domains/shifts/privateDrafts.d.ts
+npm notice 2.1kB dist/domains/shifts/privateDrafts.js
+npm notice 299B dist/domains/shifts/publicJobRoles.d.ts
+npm notice 390B dist/domains/shifts/publicJobRoles.js
+npm notice 701B dist/domains/shifts/remainingWork.d.ts
+npm notice 3.0kB dist/domains/shifts/remainingWork.js
+npm notice 1.3kB dist/domains/shifts/sharedHandoff.d.ts
+npm notice 3.1kB dist/domains/shifts/sharedHandoff.js
+npm notice 1.0kB dist/domains/shifts/skillPresets.d.ts
+npm notice 2.7kB dist/domains/shifts/skillPresets.js
+npm notice 884B dist/domains/shifts/visibility.d.ts
+npm notice 1.1kB dist/domains/shifts/visibility.js
+npm notice 240B dist/domains/shifts/workProfile.d.ts
+npm notice 338B dist/domains/shifts/workProfile.js
+npm notice 4.5kB dist/domains/talent/api.d.ts
+npm notice 4.4kB dist/domains/talent/api.js
+npm notice 811B dist/domains/talent/availabilityDatesOff.d.ts
+npm notice 2.9kB dist/domains/talent/availabilityDatesOff.js
+npm notice 625B dist/domains/talent/availabilityReview.d.ts
+npm notice 308B dist/domains/talent/availabilityReview.js
+npm notice 498B dist/domains/talent/mappers.d.ts
+npm notice 205B dist/domains/talent/mappers.js
+npm notice 3.2kB dist/domains/talent/pendingPitch.d.ts
+npm notice 7.6kB dist/domains/talent/pendingPitch.js
+npm notice 1.8kB dist/domains/talent/personalCalendar.d.ts
+npm notice 1.3kB dist/domains/talent/personalCalendar.js
+npm notice 806B dist/domains/talent/pharmacyUnavailability.d.ts
+npm notice 636B dist/domains/talent/pharmacyUnavailability.js
+npm notice 3.5kB dist/domains/talent/presentation.d.ts
+npm notice 12.3kB dist/domains/talent/presentation.js
+npm notice 5.9kB dist/domains/workforce/api.d.ts
+npm notice 6.3kB dist/domains/workforce/api.js
+npm notice 366B dist/domains/workforce/correctionRequests.d.ts
+npm notice 1.3kB dist/domains/workforce/correctionRequests.js
+npm notice 1.7kB dist/domains/workforce/leaveAdministration.d.ts
+npm notice 9.4kB dist/domains/workforce/leaveAdministration.js
+npm notice 1.2kB dist/domains/workforce/leaveAdministrationApi.d.ts
+npm notice 1.4kB dist/domains/workforce/leaveAdministrationApi.js
+npm notice 1.4kB dist/domains/workforce/leaveAdministrationForms.d.ts
+npm notice 29.9kB dist/domains/workforce/leaveAdministrationForms.js
+npm notice 631B dist/domains/workforce/leaveAdministrationReceipts.d.ts
+npm notice 12.9kB dist/domains/workforce/leaveAdministrationReceipts.js
+npm notice 2.4kB dist/domains/workforce/leaveAdministrationWorkspace.d.ts
+npm notice 7.6kB dist/domains/workforce/leaveAdministrationWorkspace.js
+npm notice 708B dist/domains/workforce/leaveBalance.d.ts
+npm notice 3.6kB dist/domains/workforce/leaveBalance.js
+npm notice 178B dist/domains/workforce/leavePayTreatment.d.ts
+npm notice 1.4kB dist/domains/workforce/leavePayTreatment.js
+npm notice 852B dist/domains/workforce/leavePendingStorage.d.ts
+npm notice 10.3kB dist/domains/workforce/leavePendingStorage.js
+npm notice 205B dist/domains/workforce/payrollExport.d.ts
+npm notice 611B dist/domains/workforce/payrollExport.js
+npm notice 9.8kB dist/finance.d.ts
+npm notice 680B dist/finance.js
+npm notice 463B dist/financePresentation.d.ts
+npm notice 2.2kB dist/financePresentation.js
+npm notice 5.4kB dist/index.d.ts
+npm notice 5.9kB dist/index.js
+npm notice 2.9kB dist/kioskProtocol.d.ts
+npm notice 1.9kB dist/kioskProtocol.js
+npm notice 765B dist/marketplaceAgreement.d.ts
+npm notice 4.9kB dist/marketplaceAgreement.js
+npm notice 172B dist/pharmacyProfile.d.ts
+npm notice 172B dist/pharmacyProfile.js
+npm notice 16.1kB dist/platformApi.d.ts
+npm notice 14.3kB dist/platformApi.js
+npm notice 5.5kB dist/policy/accessPolicy.d.ts
+npm notice 15.7kB dist/policy/accessPolicy.js
+npm notice 1.1kB dist/policy/marketplacePolicy.d.ts
+npm notice 1.5kB dist/policy/marketplacePolicy.js
+npm notice 1.4kB dist/policy/rosterPolicy.d.ts
+npm notice 1.9kB dist/policy/rosterPolicy.js
+npm notice 4.6kB dist/skills.d.ts
+npm notice 6.9kB dist/skills.js
+npm notice 530B dist/storage.d.ts
+npm notice 784B dist/storage.js
+npm notice 3.9kB dist/talent.d.ts
+npm notice 5.1kB dist/talent.js
+npm notice 1.4kB dist/transport/application.d.ts
+npm notice 2.1kB dist/transport/application.js
+npm notice 2.3kB dist/transport/client.d.ts
+npm notice 5.9kB dist/transport/client.js
+npm notice 796B dist/transport/errors.d.ts
+npm notice 3.5kB dist/transport/errors.js
+npm notice 380B dist/transport/operational.d.ts
+npm notice 542B dist/transport/operational.js
+npm notice 322B dist/transport/urls.d.ts
+npm notice 2.4kB dist/transport/urls.js
+npm notice 50.8kB dist/types.d.ts
+npm notice 140B dist/types.js
+npm notice 674B dist/utils/asyncScope.d.ts
+npm notice 1.9kB dist/utils/asyncScope.js
+npm notice 287B dist/utils/attendanceDisplay.d.ts
+npm notice 629B dist/utils/attendanceDisplay.js
+npm notice 789B dist/utils/correctionTimestamp.d.ts
+npm notice 4.6kB dist/utils/correctionTimestamp.js
+npm notice 1.3kB dist/utils/pricing.d.ts
+npm notice 2.5kB dist/utils/pricing.js
+npm notice 1.1kB dist/utils/serialization.d.ts
+npm notice 2.9kB dist/utils/serialization.js
+npm notice 702B package.json
+npm notice 67.5kB skills_registry.json
+npm notice Tarball Details
+npm notice name: @chemisttasker/shared-core
+npm notice version: 1.1.1
+npm notice filename: chemisttasker-shared-core-1.1.1.tgz
+npm notice package size: 283.5 kB
+npm notice unpacked size: 1.9 MB
+npm notice shasum: ffb1486ee7b959854fada74c22f7975d9e7c7180
+npm notice integrity: sha512-UdaZfrpW9FRYo[...]7gyRLO9kMwCGw==
+npm notice total files: 312
+npm notice
+added 100 packages, and audited 101 packages in 3s
+  npm audit fix
+added 458 packages, and audited 461 packages in 2m
+  npm audit fix
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+added 1 package, removed 2 packages, changed 120 packages, and audited 456 packages in 48s
+found 0 vulnerabilities
+added 100 packages, and audited 101 packages in 9s
+  npm audit fix
+added 238 packages, and audited 239 packages in 2m
+found 0 vulnerabilities
+found 0 vulnerabilities
+ok 1 - vite: actual learning page keeps Career resources and Explorer pathway with working article links
+ok 2 - vite: unavailable Career resources have retry recovery distinct from the empty published list
+ok 3 - next: actual learning page keeps Career resources and Explorer pathway with working article links
+ok 4 - next: unavailable Career resources have retry recovery distinct from the empty published list
+ok 5 - vite: anonymous empty public board offers every role including New to pharmacy
+ok 6 - vite: newcomer label sends EXPLORER and preserves the selected label
+ok 7 - vite: every clinical and newcomer role keeps its canonical repeated filter
+ok 8 - vite: newcomer pagination retains role and organization and a changed filter returns to page one
+ok 9 - vite: an earlier broad response cannot replace filtered newcomer results
+ok 10 - vite: signed-in Explorer can browse a clinical post while preserving the server application refusal
+ok 11 - vite: failed newcomer load can retry the selected filters without resetting to all roles
+ok 12 - next: anonymous empty public board offers every role including New to pharmacy
+ok 13 - next: newcomer label sends EXPLORER and preserves the selected label
+ok 14 - next: every clinical and newcomer role keeps its canonical repeated filter
+ok 15 - next: newcomer pagination retains role and organization and a changed filter returns to page one
+ok 16 - next: an earlier broad response cannot replace filtered newcomer results
+ok 17 - next: signed-in Explorer can browse a clinical post while preserving the server application refusal
+ok 18 - next: failed newcomer load can retry the selected filters without resetting to all roles
+ok 19 - vite: questionnaire effect replay loads a fresh request and ignores the cleaned-up read
+ok 20 - vite: decline effect replay loads a fresh request and ignores the cleaned-up read
+ok 21 - vite: a late decline acknowledges an already-submitted reference without claiming it was declined
+ok 22 - vite: an incomplete or OPEN acknowledgement preserves the exact unresolved response
+ok 23 - vite: actual public wrapper loads canonical context and ignores forged URL identity
+ok 24 - vite: UUID requires the invited account and exact validated login return
+ok 25 - vite: missing, repeated, escaped and line-terminated token never sends a request
+ok 26 - vite: decline GET is safe and requires two explicit decisions before CSRF-protected POST
+ok 27 - vite: review validates and confirms all nineteen canonical response fields exactly once
+ok 28 - vite: uncertain response and OPEN read freeze exact payload until replay or terminal read
+ok 29 - vite: terminal and invalid context cannot display a writable questionnaire
+ok 30 - vite: validation refusal permits correction while permission refusal erases protected answers
+ok 31 - vite: account replacement during CSRF cannot issue the prior account submission
+ok 32 - vite: old session reads and retained controls cannot restore a prior candidate
+ok 33 - vite: offline and focus recovery retain draft without automatic submission
+ok 34 - vite: uncertain decline cannot navigate into a competing questionnaire
+ok 35 - next: questionnaire effect replay loads a fresh request and ignores the cleaned-up read
+ok 36 - next: decline effect replay loads a fresh request and ignores the cleaned-up read
+ok 37 - next: a late decline acknowledges an already-submitted reference without claiming it was declined
+ok 38 - next: an incomplete or OPEN acknowledgement preserves the exact unresolved response
+ok 39 - next: actual public wrapper loads canonical context and ignores forged URL identity
+ok 40 - next: UUID requires the invited account and exact validated login return
+ok 41 - next: missing, repeated, escaped and line-terminated token never sends a request
+ok 42 - next: decline GET is safe and requires two explicit decisions before CSRF-protected POST
+ok 43 - next: review validates and confirms all nineteen canonical response fields exactly once
+ok 44 - next: uncertain response and OPEN read freeze exact payload until replay or terminal read
+ok 45 - next: terminal and invalid context cannot display a writable questionnaire
+ok 46 - next: validation refusal permits correction while permission refusal erases protected answers
+ok 47 - next: account replacement during CSRF cannot issue the prior account submission
+ok 48 - next: old session reads and retained controls cannot restore a prior candidate
+ok 49 - next: offline and focus recovery retain draft without automatic submission
+ok 50 - next: uncertain decline cannot navigate into a competing questionnaire
+ok 51 - next: questionnaire decodes one signed route segment before canonical transport
+ok 52 - next: decline decodes one signed route segment before canonical transport
+ok 53 - next: route normalization keeps malformed, escaped-delimiter and double-encoded tokens unavailable
+ok 54 - next: an encoded UUID still requires the invited account before any request
+ok 55 - Vite actual panel offers pause first, requires deletion reason and explicit confirmation, and fences duplicate taps
+ok 56 - Vite network failures retain a recoverable choice without acknowledging deletion
+ok 57 - Vite canonical booking obligations keep deletion disabled and lead to cancellation review
+ok 58 - Vite saved cleanup failure acknowledges the waiting period and exits the revoked session
+ok 59 - Vite pending cleanup and cancellation are explicit, with success acknowledgment
+ok 60 - Vite old account loads and saves cannot reveal data or log out a replacement account
+ok 61 - Vite paused accounts resume through the existing authenticated endpoint
+ok 62 - Expo actual panel offers pause first, requires deletion reason and explicit confirmation, and fences duplicate taps
+ok 63 - Expo network failures retain a recoverable choice without acknowledging deletion
+ok 64 - Expo canonical booking obligations keep deletion disabled and lead to cancellation review
+ok 65 - Expo saved cleanup failure acknowledges the waiting period and exits the revoked session
+ok 66 - Expo pending cleanup and cancellation are explicit, with success acknowledgment
+ok 67 - Expo old account loads and saves cannot reveal data or log out a replacement account
+ok 68 - Expo paused accounts resume through the existing authenticated endpoint
+ok 69 - Expo delayed canonical logout never replaces the new account navigation
+ok 70 - Next API fences a session change during CSRF lookup
+ok 71 - organization Invoices menu resolves the existing received workspace through the actual route guard
+ok 72 - web transports track session generation before logout awaits and on login
+ok 73 - the actual exact-offer requirements route waits for authentication before rendering its private detail
+ok 74 - Next session changes invalidate same-tab state and ignore superseded identity requests
+ok 75 - Next session provider discards private workspace state across remote account changes and failures
+ok 76 - verification and membership return links use the routed dashboard for the current account
+ok 77 - account connection errors reuse the styled recovery state and keep legitimate sessions mounted
+ok 78 - role-ineligible public shifts disable both whole-shift and slot application controls (../landing_next/migrated/pages/)
+ok 79 - role-ineligible public shifts disable both whole-shift and slot application controls (../src/pages/)
+ok 80 - reported phone targets retain at least 44px and desktop shell targets stay 46px
+ok 81 - return links preserve permitted destinations and reject external or login loops
+ok 82 - sign-in preserves Vite kiosk notice destinations
+ok 83 - logout route cannot force generic dashboard return after a different user logs in
+ok 84 - cookie authority only reconciles a known cross-user bearer identity
+ok 85 - concurrent consumers share one cookie refresh and failures release the pending request
+ok 86 - logout announces locally, waits for refresh and sends once
+ok 87 - failed logout queues revocation and retries without restoring the session
+ok 88 - refresh cannot signal signed-out state before the pending logout response is consumed
+ok 89 - pharmacy admins inherit the owner-side workspace while capabilities remain separately enforceable
+ok 90 - public hub attachment URLs stay on the protected same-site endpoint
+ok 91 - capability-gated manager routes reject authenticated users without the capability
+ok 92 - web invoice save: accepted shift without a saved customer
+ok 93 - web invoice save: external invoice without a customer
+ok 94 - web invoice save: legitimate external customer
+ok 95 - mobile invoice save: accepted shift without a saved customer
+ok 96 - mobile invoice save: external invoice without a customer
+ok 97 - mobile invoice save: legitimate external customer
+ok 98 - legacy invoice recipients follow the active dashboard, including worker admin accounts
+ok 99 - cached chat activation refreshes missed messages before marking them read
+ok 100 - publishing workspace remounts private state on logout and account switch
+ok 101 - tokenService restoreTokensFromStorage cleans legacy tokens and retains local access in memory
+ok 102 - tokenService restoreTokensFromStorage uses sessionStorage when configured and purges storage refresh
+ok 103 - tokenService performs cookie-only refresh and clears in-memory tokens on logout
+ok 104 - resolveDashboardPath maps roles to valid dashboard routes with optional subpath
+ok 105 - explicit logout routes are terminal routes outside protected dashboard shells
+ok 106 - logout page waits for revocation and does not navigate from a disposed effect
+ok 107 - Vite actual membership screen waits for explicit upgrade consent and fences rapid taps
+ok 108 - Vite failed acceptance keeps a recoverable choice and never silently upgrades
+ok 109 - Vite account switch clears old consent and quarantines delayed acceptance
+ok 110 - Expo actual membership screen waits for explicit upgrade consent and fences rapid taps
+ok 111 - Expo failed acceptance keeps a recoverable choice and never silently upgrades
+ok 112 - Expo account switch clears old consent and quarantines delayed acceptance
+ok 113 - web actual agreement panel requires deliberate consent and submits displayed versions once
+ok 114 - web failed consent keeps failure visible and reload requires a new explicit choice
+ok 115 - web delayed responses cannot overwrite a later account or release its in-flight save
+ok 116 - Expo actual agreement panel requires deliberate consent and submits displayed versions once
+ok 117 - Expo failed consent keeps failure visible and reload requires a new explicit choice
+ok 118 - Expo delayed responses cannot overwrite a later account or release its in-flight save
+ok 119 - actual legal document hook blocks missing documents and ignores superseded responses
+ok 120 - archived document body follows a query-only version change without remounting
+ok 121 - Vite TermsOfServicePage passes the router's current archived version
+ok 122 - Vite PrivacyPolicyPage passes the router's current archived version
+ok 123 - Next TermsOfServicePage passes the router's current archived version
+ok 124 - Next PrivacyPolicyPage passes the router's current archived version
+ok 125 - real manager leave component enforces explicit staffing, online commit, retry and stale account isolation
+ok 126 - pharmacy selection exposes loading, failed retry and empty results before leave actions
+ok 127 - real web panel uses own account and displays private times with a separate confirmed-work warning
+ok 128 - foreign-account payload and failed transport never render personal times and retry recovers
+ok 129 - account switch and superseding refresh discard delayed private data
+ok 130 - handleAddManualSlot validates daytime, overnight, equal and malformed times
+ok 131 - handleAddSelectedDate validates daytime, overnight, equal and malformed times
+ok 132 - handleAddAllSelectedDates validates daytime, overnight, equal and malformed times
+ok 133 - web posting calendar uses the pharmacy day and approved six-month limit
+ok 134 - recurrence extending into month six is accepted and a later month is refused without losing the draft
+ok 135 - a rerender after pharmacy midnight advances both posting boundaries
+ok 136 - selected-date controls retain negative past and beyond-window checks
+ok 137 - converting existing roster work opens same-shift cover review without creating another post or deleting history
+ok 138 - legacy cover requires a reviewed rate and sends one same-shift command during rapid repeat clicks
+ok 139 - Vite limited share prompts sign-in and preserves the exact link
+ok 140 - Vite signed-in denied share exits loading and allows a fresh retry
+ok 141 - Vite account switch discards a delayed private share and never redirects for it
+ok 142 - Next limited share prompts sign-in and preserves the exact link
+ok 143 - Next signed-in denied share exits loading and allows a fresh retry
+ok 144 - Next account switch discards a delayed private share and never redirects for it
+ok 145 - Expo limited share prompts sign-in and preserves the exact link
+ok 146 - Expo signed-in denied share exits loading and allows a fresh retry
+ok 147 - Expo account switch discards a delayed private share and never redirects for it
+ok 148 - Vite unrelated OWNER keeps shared details without a misleading sign-in prompt
+ok 149 - Vite unrelated ORG_ADMIN keeps shared details without a misleading sign-in prompt
+ok 150 - Vite unrelated PHARMACY_MANAGER keeps shared details without a misleading sign-in prompt
+ok 151 - Vite current manager opens the linked pharmacy instead of the first assignment
+ok 152 - Next unrelated OWNER keeps shared details without a misleading sign-in prompt
+ok 153 - Next unrelated ORG_ADMIN keeps shared details without a misleading sign-in prompt
+ok 154 - Next unrelated PHARMACY_MANAGER keeps shared details without a misleading sign-in prompt
+ok 155 - Next current manager opens the linked pharmacy instead of the first assignment
+ok 156 - Expo unrelated OWNER keeps shared details without a misleading sign-in prompt
+ok 157 - Expo unrelated ORG_ADMIN keeps shared details without a misleading sign-in prompt
+ok 158 - Expo unrelated PHARMACY_MANAGER keeps shared details without a misleading sign-in prompt
+ok 159 - Expo current manager opens the linked pharmacy instead of the first assignment
+ok 160 - ../src/pages/dashboard/sidebar/TalentBoard/index.tsx: storage failure cannot block existing pitch
+ok 161 - ../landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx: storage failure cannot block existing pitch
+ok 162 - ../src/pages/dashboard/sidebar/TalentBoard/index.tsx: create recovery is limited to creates
+ok 163 - ../src/pages/dashboard/sidebar/TalentBoard/index.tsx: deletion cleanup failure cannot prevent closing and reload
+ok 164 - ../landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx: create recovery is limited to creates
+ok 165 - ../landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx: deletion cleanup failure cannot prevent closing and reload
+ok 166 - ../src/pages/dashboard/sidebar/TalentBoard/index.tsx: pending and saved pitch use the same public slot mapping
+ok 167 - ../landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx: pending and saved pitch use the same public slot mapping
+ok 168 - relative API base resolves against the page origin instead of throwing
+ok 169 - empty API base falls back to the page origin
+ok 170 - absolute API base keeps its host and maps http to ws and https to wss
+ok 171 - ticket is URL-encoded and omitted when absent
+ok 172 - R: real hook projects overnight 22:00–06:00 into next calendar day, keeps 09:00–17:00
+ok 173 - R: recurrence projects each overnight occurrence; calendar selection edits and saves its source without losing daytime
+ok 174 - C: posting validator rejects equal times and accepts overnight times
+ok 175 - R: invalid clock/date entries do not crash the calendar
+ok 176 - R: calendar day rollover across December and leap dates
+ok 177 - R: DST spring-forward and fall-back preserve next calendar day 06:00, not a fixed duration
+ok 178 - C: actual Vite owner/admin entry wrappers preserve the same shared PostShiftForm contract
+ok 179 - real web PostShiftForm preserves an explicitly selected current region in its publication payload
+ok 180 - real owner PostShiftForm explicit review sends the purchase projection and its matching signature
+ok 181 - real owner PostShiftForm enabled submit fallback sends the purchase projection and its matching signature
+ok 182 - real admin PostShiftForm explicit review sends the purchase projection and its matching signature
+ok 183 - real admin PostShiftForm enabled submit fallback sends the purchase projection and its matching signature
+ok 184 - R: real owner PostShiftForm displays overnight events and submits unchanged draft clocks
+ok 185 - R: real admin PostShiftForm displays overnight events and submits unchanged draft clocks
+ok 186 - C: real owner PostShiftForm preserves daytime clocks and callback/state across host rerenders
+ok 187 - C: real admin PostShiftForm preserves daytime clocks and callback/state across host rerenders
+ok 188 - R: isolated Australia/Brisbane subprocess runs every calendar preview test
+ok 189 - R: isolated Australia/Sydney subprocess runs every calendar preview test
+ok 190 - web: actual confirmed-booking controls send the selected current snapshot through authenticated HTTP
+ok 191 - web: a new note cannot silently adopt a changed booking version or removed assignment
+ok 192 - web: lost committed response replays the exact receipt after amendment or assignment deletion and close
+ok 193 - web: uncertain unrecorded request reaches the server unchanged and stale 409 requires explicit review
+ok 194 - web: double taps create one note and blank or overlong bodies never reach the write API
+ok 195 - web: worker history stays read-only even if a broad server projection claims management authority
+ok 196 - web: current-authority read denial clears the private draft, pending receipt and old handlers
+ok 197 - web: current manager loss cannot replay an uncertain note through read-only authority
+ok 198 - web: session or same-id account replacement during the fresh read cannot write
+ok 199 - web: account replacement cannot adopt a late successful write response
+ok 200 - web: blurred handlers cannot write and a resumed dialog rechecks authority
+ok 201 - web: several closed card controls register no navigation guards or private reads
+ok 202 - web: actual confirmed and history worker cards mount the authorized notes reader beside agreed terms
+ok 203 - mobile: actual confirmed-booking controls send the selected current snapshot through authenticated HTTP
+ok 204 - mobile: a new note cannot silently adopt a changed booking version or removed assignment
+ok 205 - mobile: lost committed response replays the exact receipt after amendment or assignment deletion and close
+ok 206 - mobile: uncertain unrecorded request reaches the server unchanged and stale 409 requires explicit review
+ok 207 - mobile: double taps create one note and blank or overlong bodies never reach the write API
+ok 208 - mobile: worker history stays read-only even if a broad server projection claims management authority
+ok 209 - mobile: current-authority read denial clears the private draft, pending receipt and old handlers
+ok 210 - mobile: current manager loss cannot replay an uncertain note through read-only authority
+ok 211 - mobile: session or same-id account replacement during the fresh read cannot write
+ok 212 - mobile: account replacement cannot adopt a late successful write response
+ok 213 - mobile: blurred handlers cannot write and a resumed dialog rechecks authority
+ok 214 - mobile: several closed card controls register no navigation guards or private reads
+ok 215 - mobile: actual confirmed and history worker cards mount the authorized notes reader beside agreed terms
+ok 216 - actual board loads only explicit current pharmacy/member filters and displays accepted overnight facts
+ok 217 - actual fee preview and explicit confirmation use canonical selection and preserve retry identity
+ok 218 - worker cancellation preview displays zero payment without a pharmacy payment instruction
+ok 219 - worker requests manager approval without claiming release or automatic expiry
+ok 220 - cross-worker selection is refused before a preview request; exact case route excludes booking actions
+ok 221 - mutual proposal and no-show UI use distinct canonical actions and response explanation
+ok 222 - offline, slow response, empty and zero-result states are meaningful and recoverable
+ok 223 - session expiry and permission loss remove previously loaded case data
+ok 224 - changed account generation and unmount ignore pending results and retained action handlers
+ok 225 - page boundary refuses invalid filters and remounts for account, session and authority changes
+ok 226 - ordinary no-show response does not offer or silently discard private dispute evidence
+ok 227 - actual controller retains an interrupted decision and closes it after authoritative acknowledgement
+ok 228 - confirmed replacement waiver is explicit and does not describe a worker monetary penalty
+ok 229 - dispute and appeal require explicit confirmation and keep support evidence separate
+ok 230 - release for cover requires its separate no-show attestation
+ok 231 - manager review needs a reason, explicit confirmation and server-required unperformed-work attestation
+ok 232 - decline and withdrawal keep work confirmed and require an explanation without invented proof
+ok 233 - reposting accepts only current allowed audience and sends optional matching consent only for public
+ok 234 - canonical invoice and replacement links require authorized finite destinations
+ok 235 - replacement link clipboard failure retains an explicit private copy field without persistent storage
+ok 236 - replacement candidate uses ordinary own-worker application, explicit consent and stable retry UUID
+ok 237 - replacement stale account, permission withdrawal and malformed link cannot retain protected content
+ok 238 - replacement offline and slow paths recover by explicit refresh without implying a booking
+ok 239 - cancellation invoice reuses the authorized issued or received workspace and remounts on session or mode change
+ok 240 - real route guard permits existing cancellation work while keeping replacement participation frozen
+ok 241 - unauthenticated replacement route preserves its token in the canonical sign-in return
+ok 242 - verified cancellation receipts quarantine unknown or cross-origin paths before canonical receipt lookup
+ok 243 - membership removal uses the returned current worker and pharmacy in its actual cancellation handoff
+ok 244 - actual ratings inbox presents server reliability separately from stars and clears it on access loss
+ok 245 - remaining-work form requires explicit pharmacy minute, unpaid break and attestation before submission
+ok 246 - remaining-work form refuses invalid, ambiguous and out-of-window choices without a request
+ok 247 - uncertain remaining-work action preserves exact fields and retry identity through an ineligible refresh
+ok 248 - remaining-work confirmation rechecks the clock and refuses an old-session callback
+not ok 249 - actual Vite route registration puts all cancellation pages under the protected shared dashboard shell
+  error: '(0 , react_router_dom_1.useLocation) is not a function'
+ok 250 - actual Next redirect matching preserves signed referral and invoice parameters into Vite in development
+ok 251 - actual Next destination compilation retains the configured default development port and signed token
+ok 252 - production Next preserves the single-origin protected Vite rewrite and query
+ok 253 - actual navigation makes existing cancellations reachable for workers and authorized pharmacy personas
+ok 254 - web: actual manager controls send selected canonical modes and a UUID after a current authorized read
+ok 255 - web: removing every selected condition sends an explicit empty revision
+ok 256 - web: a lost save response preserves UUID, version and choices across close and retry
+ok 257 - web: double taps send one mutation and a changed server version sends none
+ok 258 - web: focus denial clears private details and rejects a retained save handler
+ok 259 - web: logout during the fresh read prevents the mutation
+ok 260 - web: a late write after account replacement cannot report success or refresh the prior account
+ok 261 - web: workers can review unmet evidence through the real versioned endpoint
+ok 262 - web: worker decline requires the visible confirmation and retries the same version
+ok 263 - web: profile remediation rechecks the current offer and opens the existing skills editor
+ok 264 - web: a successful lost decline is resolved from its own current receipt without repeating the mutation
+ok 265 - web: a checkout that becomes active before the fresh read prevents manager edits
+ok 266 - web: a newer worker revision must be shown before review or decline
+ok 267 - web: current profile navigation cannot complete after logout
+not ok 268 - web: the actual acceptance dialog shows the exact offer and requirements version without introducing an evidence gate
+  error: "ENOENT: no such file or directory, open '/work/frontend_web/src/features/shifts/CancellationPayTerms.ts'"
+ok 269 - web: same-account scope replacement fences an older permission read
+ok 270 - web: unrevealed candidate evidence has a neutral display without claiming it is missing
+ok 271 - mobile: actual manager controls send selected canonical modes and a UUID after a current authorized read
+ok 272 - mobile: removing every selected condition sends an explicit empty revision
+ok 273 - mobile: a lost save response preserves UUID, version and choices across close and retry
+ok 274 - mobile: double taps send one mutation and a changed server version sends none
+ok 275 - mobile: focus denial clears private details and rejects a retained save handler
+ok 276 - mobile: logout during the fresh read prevents the mutation
+ok 277 - mobile: a late write after account replacement cannot report success or refresh the prior account
+ok 278 - mobile: workers can review unmet evidence through the real versioned endpoint
+ok 279 - mobile: worker decline requires the visible confirmation and retries the same version
+ok 280 - mobile: profile remediation rechecks the current offer and opens the existing skills editor
+ok 281 - mobile: a successful lost decline is resolved from its own current receipt without repeating the mutation
+ok 282 - mobile: a checkout that becomes active before the fresh read prevents manager edits
+ok 283 - mobile: a newer worker revision must be shown before review or decline
+ok 284 - mobile: current profile navigation cannot complete after logout
+ok 285 - mobile: the actual acceptance dialog shows the exact offer and requirements version without introducing an evidence gate
+ok 286 - mobile: same-account scope replacement fences an older permission read
+ok 287 - mobile: unrevealed candidate evidence has a neutral display without claiming it is missing
+ok 288 - closed Vite requirement controls do not register an unsaved form blocker
+not ok 289 - web: permanent vacancy terms show employment and advertised pay before explicit consent
+  error: "ENOENT: no such file or directory, open '/work/frontend_web/src/features/shifts/CancellationPayTerms.ts'"
+not ok 290 - web: accepted terms disclose each frozen unpaid break including explicit zero
+  error: "ENOENT: no such file or directory, open '/work/frontend_web/src/features/shifts/CancellationPayTerms.ts'"
+ok 291 - mobile: permanent vacancy terms show employment and advertised pay before explicit consent
+ok 292 - mobile: accepted terms disclose each frozen unpaid break including explicit zero
+ok 293 - web: actual review requires an explicit answer and records 'needs review' without claiming attendance
+ok 294 - web: uncertain saves retry the original payload and stale-session callbacks cannot send
+ok 295 - web: stale revision keeps the draft but blocks another save; denied access clears the parent
+ok 296 - web: a recorded review is read only and employee copy never promises an invoice
+ok 297 - web: dirty focus rechecks current access and removes private rows on refusal
+ok 298 - native: actual review requires an explicit answer and records 'needs review' without claiming attendance
+ok 299 - native: uncertain saves retry the original payload and stale-session callbacks cannot send
+ok 300 - native: stale revision keeps the draft but blocks another save; denied access clears the parent
+ok 301 - native: a recorded review is read only and employee copy never promises an invoice
+ok 302 - native: dirty focus rechecks current access and removes private rows on refusal
+not ok 303 - web: actual responsive ActiveShiftCard mounts current post review and preserves Edit, Share and expansion
+  error: "ENOENT: no such file or directory, open '/work/frontend_web/src/features/shifts/CancellationPayTerms.ts'"
+ok 304 - web: opening the actual withdrawal control reads authorized state without deleting or changing the post
+ok 305 - web: confirmed withdrawal uses a fresh read, optional note, exact revision and UUID
+ok 306 - web: reopening preserves the same post endpoint and explicitly asks for fresh worker consent
+ok 307 - web: unknown outcomes preserve the same UUID and note across close and checking the receipt
+ok 308 - web: checking an older withdrawal never claims a later reopened post was withdrawn again
+ok 309 - web: a revision change or wrong-shift read prevents an unreviewed mutation
+ok 310 - web: concurrent confirm taps submit at most one decision
+ok 311 - web: focus denial clears the review and rejects a retained confirm handler
+ok 312 - web: logout or authorization-context replacement during the fresh read prevents a change
+ok 313 - web: a late post response cannot report success after account change or unmount
+ok 314 - web: roster, confirmation and payment conflicts require a new read without retrying a mutation automatically
+ok 315 - web: optional notes are bounded and stale invalid submissions cannot bypass the control
+ok 316 - mobile: opening the actual withdrawal control reads authorized state without deleting or changing the post
+ok 317 - mobile: confirmed withdrawal uses a fresh read, optional note, exact revision and UUID
+ok 318 - mobile: reopening preserves the same post endpoint and explicitly asks for fresh worker consent
+ok 319 - mobile: unknown outcomes preserve the same UUID and note across close and checking the receipt
+ok 320 - mobile: checking an older withdrawal never claims a later reopened post was withdrawn again
+ok 321 - mobile: a revision change or wrong-shift read prevents an unreviewed mutation
+ok 322 - mobile: concurrent confirm taps submit at most one decision
+ok 323 - mobile: focus denial clears the review and rejects a retained confirm handler
+ok 324 - mobile: logout or authorization-context replacement during the fresh read prevents a change
+ok 325 - mobile: a late post response cannot report success after account change or unmount
+ok 326 - mobile: roster, confirmation and payment conflicts require a new read without retrying a mutation automatically
+ok 327 - mobile: optional notes are bounded and stale invalid submissions cannot bypass the control
+ok 328 - web: missing-session recovery requires explicit worked confirmation and a reason
+ok 329 - web: locked, approved and dirty revisions refuse recovery even through retained handlers
+ok 330 - web: a superseded revision resets consent and ignores the old completion
+ok 331 - web: an unmounted account or timesheet cannot accept a pending recovery
+ok 332 - web: server conflicts preserve the explanation and show the refresh instruction
+ok 333 - native: missing-session recovery requires explicit worked confirmation and a reason
+ok 334 - native: locked, approved and dirty revisions refuse recovery even through retained handlers
+ok 335 - native: a superseded revision resets consent and ignores the old completion
+ok 336 - native: an unmounted account or timesheet cannot accept a pending recovery
+ok 337 - native: server conflicts preserve the explanation and show the refresh instruction
+ok 338 - the actual My Hours response link opens an existing own historical invoice timesheet
+ok 339 - foreign and malformed correction response links cannot open a timesheet drawer
+ok 340 - old own-history reads are discarded after an account change or session invalidation
+ok 341 - R old web bell list cannot fill next account; current account response still updates
+ok 342 - R old web mark-all response cannot clear a new account badge; current receipt can
+ok 343 - R pending list cannot restore unread after a successful receipt
+ok 344 - C current list updates unread after a receipt
+ok 345 - R silent reload superseding visible load settles spinner
+ok 346 - C visible load settles spinner and displays current rows
+ok 347 - marketplace bell tap verifies the persisted alert and uses document navigation for the Next destination
+ok 348 - marketplace bell does not open a late persisted alert after logout
+ok 349 - marketplace bell does not open a late persisted alert after account
+ok 350 - marketplace bell does not open a late persisted alert after workspace
+ok 351 - marketplace bell does not open a late persisted alert after screen
+ok 352 - marketplace bell does not open a late persisted alert after unmount
+ok 353 - marketplace bell retains a revoked alert without following arbitrary or mismatched destinations
+ok 354 - QR builder only encodes approved public or membership URLs
+ok 355 - unpaired browser kiosk requests a code bound to WEB_ONLINE from its real page handler
+ok 356 - unpaired native kiosk uses secure setup without exposing the browser activation flow
+ok 357 - web kiosk CLOCK_IN: 409 prompts and explicit confirm resubmits the same request
+ok 358 - web kiosk CLOCK_IN: cancelling does not send a second clock request
+ok 359 - web kiosk CLOCK_OUT: 409 prompts and explicit confirm resubmits the same request
+ok 360 - web kiosk CLOCK_OUT: cancelling does not send a second clock request
+ok 361 - desktop kiosk asks locally before capturing an opposite action at +30 seconds
+ok 362 - desktop kiosk also prompts before clock-in just after clock-out
+ok 363 - desktop kiosk cancel leaves the local evidence count unchanged
+ok 364 - desktop kiosk acts normally at +61 seconds
+ok 365 - desktop kiosk recent action is scoped to the worker identifier
+ok 366 - desktop kiosk break capture keeps the last clock action for the 60 s prompt
+ok 367 - desktop kiosk matches the recent action across identifier case and spacing
+ok 368 - desktop kiosk repeated same action keeps its action and does not ask to reverse it
+ok 369 - offline desktop Clock In: rapid opposite action asks locally before signed evidence
+ok 370 - offline desktop Clock Out: rapid opposite action asks locally before signed evidence
+ok 371 - kiosk setup 409 retains OTP and new PIN and confirms against setup, never pin-clock
+ok 372 - cancelling setup confirmation retains credentials for retry without another request
+ok 373 - native kiosk pending server: immediate local prompt and confirmed evidence after Clock In
+ok 374 - native kiosk pending server: Clock In then opposite at 61 seconds captures without a prompt
+ok 375 - native kiosk pending server: repeating Clock In keeps the same action without a prompt
+ok 376 - native kiosk pending server: immediate local prompt and confirmed evidence after Clock Out
+ok 377 - native kiosk pending server: Clock Out then opposite at 61 seconds captures without a prompt
+ok 378 - native kiosk pending server: repeating Clock Out keeps the same action without a prompt
+ok 379 - offline review shows the recorded paid break type before manager approval
+ok 380 - manager page mounts flagged evidence separately with the selected pharmacy
+ok 381 - queue displays worker, device, flags and pharmacy timezone
+ok 382 - approval requires reason and corrected time, then refreshes the queue
+ok 383 - unchanged approval time in the repeated DST hour keeps the instant 2026-04-05T02:30:00+10:00
+ok 384 - unchanged approval time in the repeated DST hour keeps the instant 2026-04-05T02:30:00+11:00
+ok 385 - rejection requires a reason and never submits a corrected timestamp
+ok 386 - HASH_CHAIN_MISMATCH: approval is disabled with an explanation and Reject stays available
+ok 387 - SEQUENCE_GAP: approval is disabled with an explanation and Reject stays available
+ok 388 - UNEXPECTED_INITIAL_HASH: approval is disabled with an explanation and Reject stays available
+ok 389 - DEVICE_REVOKED_DRAIN: approval is disabled with an explanation and Reject stays available
+ok 390 - MONOTONIC_ROLLBACK: approval is disabled with an explanation and Reject stays available
+ok 391 - device revoked after queue entry disables approval while retaining rejection
+ok 392 - 409 decision conflict explains the outcome and refreshes without retrying approval
+ok 393 - pending queue shows loading then rows, and load failure offers Retry
+ok 394 - pharmacy selection clears old rows and the approve dialog before the new queue arrives
+ok 395 - pharmacy selection clears old rows and the reject dialog before the new queue arrives
+ok 396 - late pending response for the previous pharmacy cannot overwrite the selected pharmacy queue
+ok 397 - manager PIN selection drops the previous pharmacy confirmation and rejects a late list
+ok 398 - uncertain PIN update hides stale actions until manager refreshes
+ok 399 - web kiosk PIN guidance tells pending members to accept invitations in the app
+ok 400 - web kiosk PIN entry directs booked locums without staff membership to mobile QR
+ok 401 - desktop kiosk PIN guidance tells pending members to accept invitations in the app
+ok 402 - desktop kiosk PIN entry directs booked locums without staff membership to mobile QR
+ok 403 - kiosk PIN entry explains that a booking alone gives no kiosk PIN
+ok 404 - kiosk PIN entry still submits an eligible worker without a guidance acknowledgement
+ok 405 - web kiosk guides unbooked verified pharmacists to scan pharmacy QR in the ChemistTasker app
+ok 406 - web kiosk explains manager approval before unbooked locum cover is paid
+ok 407 - desktop kiosk guides unbooked verified pharmacists to scan pharmacy QR in the ChemistTasker app
+ok 408 - desktop kiosk explains manager approval before unbooked locum cover is paid
+ok 409 - owner/manager pharmacy detail opens the pairing dialog for its selected pharmacy
+ok 410 - ROSTER_MANAGER-only pharmacy detail hides the pairing trigger when no pharmacies are manageable
+ok 411 - COMMUNICATION_MANAGER-only pharmacy detail hides the pairing trigger when no pharmacies are manageable
+ok 412 - pharmacy detail hides the pairing trigger when only another pharmacy is manageable
+ok 413 - owner pharmacy detail shows the pairing trigger when this pharmacy is manageable
+ok 414 - dialog uses manageable pairing options and the authenticated shared-core web operations
+ok 415 - an out-of-scope pharmacy cannot issue even if a generate handler is invoked
+ok 416 - empty manageable options explain the lack of access and cannot issue
+ok 417 - six-digit code keeps its leading zero, displays expiry and copies the exact code
+ok 418 - expiry uses the server TTL, disables copying and permits a fresh code
+ok 419 - issuance failure is visible without inventing a local code or retrying issuance
+ok 420 - unresolved issuance is submitted once even if the handler is invoked again
+ok 421 - changing pharmacy clears its old code and ignores a late issuance response
+ok 422 - closing during issuance ignores the stale success without changing state or showing its code on reopen
+ok 423 - a response from a closed dialog cannot replace a newer issuance after reopening
+ok 424 - terminal target is explicit and changing it discards the incompatible code
+ok 425 - unbooked manager row uses the explicit Unbooked locum cover label rather than the enum fallback
+ok 426 - unbooked manager row explains no booking and approval before payable
+ok 427 - unbooked manager row with null sources renders the worker without null or undefined text
+ok 428 - unbooked manager row keeps Approve available and opens its decision dialog
+ok 429 - unbooked manager row keeps Reject available and opens its decision dialog
+ok 430 - existing UNROSTERED_LOCAL keeps its manager label and source pharmacy
+ok 431 - existing CROSS_SITE_CHAIN keeps its manager label and source pharmacy
+ok 432 - existing CROSS_SITE_ORG keeps its manager label and source pharmacy
+ok 433 - unbooked manager row renders approval-before-payable guidance as visible text rather than a tooltip
+ok 434 - worker loaded-empty PIN dialog explains accepted staff membership eligibility
+ok 435 - worker loaded-empty PIN dialog sends booked locums to mobile pharmacy QR scanning
+ok 436 - worker loaded-empty PIN dialog links pending invites to the app invitations route
+ok 437 - worker PIN guidance waits for pharmacy loading to finish
+ok 438 - worker PIN guidance is absent on the first open render before effects run
+ok 439 - worker PIN load failure shows the error instead of loaded-empty guidance
+ok 440 - worker eligible pharmacy remains selectable without loaded-empty guidance
+ok 441 - worker PIN backend refusal shows the error and retains all retry controls
+ok 442 - worker PIN network error shows the error and retains all retry controls
+ok 443 - worker PIN Select a pharmacy. validation shows the error and retains all retry controls
+ok 444 - worker timer calls shared formatAttendanceMinutes directly without a local fallback
+ok 445 - worker open shift uses shared hours/minutes formatting at 425 minutes and keeps updating
+ok 446 - web worker unbooked provisional session explains manager approval before payable
+ok 447 - web worker ordinary provisional session keeps the existing recorded-hours review note
+ok 448 - web worker non-provisional session has no provisional approval or payable note
+not ok 449 - web real requirement labels render in the existing dialog without bypassing either consent
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 450 - web changed terms refresh the preview and require fresh consent
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 451 - web failed changed-terms refresh removes stale acceptance and offers retry
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 452 - web FE-B1 accepted backend LIST row shows Terms accepted without Accept terms
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 453 - web FE-B2 local staff blocked invoice preview never offers payment profile repair
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 454 - web FE-B2 TFN cover blocked invoice preview never offers payment profile repair
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 455 - web FE-B2 payroll staff blocked invoice preview never offers payment profile repair
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 456 - web FE-B2 payroll TFN cover blocked invoice preview never offers payment profile repair
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 457 - web R7 approved cover with no pharmacy rate is shown with an ask-the-pharmacy notice
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 458 - web FE-minor profile action resolves from /dashboard/attendance for PHARMACIST
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 459 - web FE-minor profile action resolves from /dashboard/attendance for OTHER_STAFF
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 460 - web FE-minor profile action resolves from /dashboard/pharmacist/attendance for PHARMACIST
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 461 - web FE-minor profile action resolves from /dashboard/otherstaff/attendance for OTHER_STAFF
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 462 - web F3 incomplete ABN cover preserves notice without a profile action for OWNER
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 463 - web F3 incomplete ABN cover preserves notice without a profile action for ORGANIZATION
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 464 - web approved FAVOURITE_COVER discovers closed cover and opens the existing terms dialog
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 465 - web approved UNBOOKED_LOCUM_COVER discovers closed cover and opens the existing terms dialog
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 466 - web pending cover has no accept-terms action
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 467 - web rejected cover has no accept-terms action
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 468 - web TFN cover has no accept-terms action
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 469 - web staff timesheet cover has no accept-terms action
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 470 - web accepted cover has no accept-terms action
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 471 - web both consents are required and success refreshes the cover list
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 472 - web loading cover does not expose premature acceptance
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 473 - web acceptance in flight disables confirmation until the server responds
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 474 - web discovery error remains visible and can retry
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 475 - web failed acceptance keeps an error and permits retry
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 476 - web incomplete ABN cover shows notice and profile completion instead of accepting
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 477 - web CONTROL existing attendance status still loads with no active session
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+not ok 478 - web CONTROL existing booking dialog still requires two consents and returns its payload
+  error: 'Unmocked web dependency: ../../../../../features/shifts/CancellationPayTerms'
+  expected: true
+ok 479 - web worker clock out: ordinary mouse click does not send confirm_opposite:true
+ok 480 - web worker clock out: shared-core 409 opens confirmation and explicit confirm reuses QR
+ok 481 - web worker clock out: cancelling a real 409 sends no confirmation
+ok 482 - web worker clock in: ordinary mouse click does not send confirm_opposite:true
+ok 483 - web worker clock in: shared-core 409 opens confirmation and explicit confirm reuses QR
+ok 484 - web worker clock in: cancelling a real 409 sends no confirmation
+ok 485 - web stale clock out refreshes status without replaying the action
+ok 486 - web stale clock in refreshes status without replaying the action
+ok 487 - web clock-out note stays bound to the observed session through confirmation
+ok 488 - C: web conversion retains exact offset and applies Sydney rollback/Perth wall time
+ok 489 - C: clicking Vite event correction sends an ISO instant for the pharmacy timezone
+ok 490 - R: Vite Explorer tab affordances only permit Public even on a stale Community host
+ok 491 - C: both worker roles retain four personal and public/community Vite tabs
+ok 492 - R: Vite direct Explorer Community/Confirmed/History routes redirect to Public
+ok 493 - R: real Next public entry -> Explorer overview -> real opportunity action -> allowed Vite board without personal calls
+ok 494 - C: Explorer public board failure retains a working refresh; no personal API calls
+ok 495 - C web audience levels retain existing labels, reach, scope, order, icons and lookup
+ok 496 - M1 Vite no-fee booking requires explicit confirmation, keeps exact dates, and fences old scope
+ok 497 - approved covered_days keeps Vite explicit confirmation and the exact selection without a provider redirect
+ok 498 - approved posting_purchase keeps Vite explicit confirmation and the exact selection without a provider redirect
+ok 499 - approved internal_recruitment keeps Vite explicit confirmation and the exact selection without a provider redirect
+ok 500 - Vite sends the reviewed cancellation version only after explicit card acknowledgement
+ok 501 - Vite sends the reviewed cancellation version only after explicit pills acknowledgement
+ok 502 - Vite sends the reviewed cancellation version only after explicit trial acknowledgement
+ok 503 - M6 Vite reviews the server fee before charging, then requires confirmation again after a price change
+ok 504 - M6 Vite ignores a fee preview returned after account change
+ok 505 - web: organization billing reuses canonical screen with verified pharmacy scope
+ok 506 - web: operational chief admin never mounts subscription controls
+ok 507 - web: late organization scope after account switch cannot mount billing controls
+ok 508 - web: a failed organization load can retry with the same pharmacy authority
+ok 509 - mobile: organization billing reuses canonical screen with verified pharmacy scope
+ok 510 - mobile: operational chief admin never mounts subscription controls
+ok 511 - mobile: late organization scope after account switch cannot mount billing controls
+ok 512 - mobile: a failed organization load can retry with the same pharmacy authority
+ok 513 - web: review fetches current scoped dates and makes no cancellation without confirmation
+ok 514 - web: explicit confirmation and double tap use one scope, snapshot and UUID
+ok 515 - web: unknown response keeps the same cancellation intent for a retry
+ok 516 - web: a pending server request resumes after reopening without inventing a new intent
+ok 517 - web: unconfirmed provider result stays open and never announces completion
+ok 518 - web: unavailable preview can retry without sending a cancellation
+ok 519 - web: late cancellation after switchAccount cannot update or close another account's screen
+ok 520 - web: late renewal preview after switchAccount cannot expose previous account details
+ok 521 - web: late cancellation after unmount cannot update or close another account's screen
+ok 522 - web: late renewal preview after unmount cannot expose previous account details
+ok 523 - mobile: review fetches current scoped dates and makes no cancellation without confirmation
+ok 524 - mobile: explicit confirmation and double tap use one scope, snapshot and UUID
+ok 525 - mobile: unknown response keeps the same cancellation intent for a retry
+ok 526 - mobile: a pending server request resumes after reopening without inventing a new intent
+ok 527 - mobile: unconfirmed provider result stays open and never announces completion
+ok 528 - mobile: unavailable preview can retry without sending a cancellation
+ok 529 - mobile: late cancellation after switchAccount cannot update or close another account's screen
+ok 530 - mobile: late renewal preview after switchAccount cannot expose previous account details
+ok 531 - mobile: late cancellation after unmount cannot update or close another account's screen
+ok 532 - mobile: late renewal preview after unmount cannot expose previous account details
+ok 533 - web: scheduled cancellation pauses seat purchases without a provider call
+ok 534 - web: pending cancellation pauses seat purchases without a provider call
+ok 535 - web: grace view retains the saved renewal recovery action
+ok 536 - web: expired view retains the saved renewal recovery action
+ok 537 - web: pending subscription read after switchAccount cannot reveal the previous account's invoice
+ok 538 - web: late checkout after switchAccount cannot navigate or notify
+ok 539 - web: pending subscription read after unmount cannot reveal the previous account's invoice
+ok 540 - web: late checkout after unmount cannot navigate or notify
+ok 541 - web: organization checkout and success navigation preserve explicit pharmacy scope
+ok 542 - mobile: scheduled cancellation pauses seat purchases without a provider call
+ok 543 - mobile: pending cancellation pauses seat purchases without a provider call
+ok 544 - mobile: grace view retains the saved renewal recovery action
+ok 545 - mobile: expired view retains the saved renewal recovery action
+ok 546 - mobile: pending subscription read after switchAccount cannot reveal the previous account's invoice
+ok 547 - mobile: late checkout after switchAccount cannot navigate or notify
+ok 548 - mobile: pending subscription read after unmount cannot reveal the previous account's invoice
+ok 549 - mobile: late checkout after unmount cannot navigate or notify
+ok 550 - mobile: organization checkout and success navigation preserve explicit pharmacy scope
+ok 551 - web: explicit reminder confirmation preserves optional note and ignores double submit
+ok 552 - web: a failed response preserves one intent and note for a safe retry
+ok 553 - web: pending acceptance is shown without reporting success
+ok 554 - web: cancel makes no request and a changed session cannot submit
+ok 555 - web: a late response after switchAccount cannot close or update the next screen
+ok 556 - web: a late response after unmount cannot close or update the next screen
+ok 557 - mobile: explicit reminder confirmation preserves optional note and ignores double submit
+ok 558 - mobile: a failed response preserves one intent and note for a safe retry
+ok 559 - mobile: pending acceptance is shown without reporting success
+ok 560 - mobile: cancel makes no request and a changed session cannot submit
+ok 561 - mobile: a late response after switchAccount cannot close or update the next screen
+ok 562 - mobile: a late response after unmount cannot close or update the next screen
+ok 563 - web: remote account change immediately removes portal invoice, recipient and private note while identity is pending
+ok 564 - R: managed auth/conflict/server/network failures never open the legacy edit surface
+ok 565 - C: explicit 404 allows exactly one legacy lookup without managed write
+ok 566 - C: successful managed invoice navigates to revision-aware workspace, never loads legacy
+ok 567 - R: old account or route completion cannot navigate or show legacy data in new scope
+ok 568 - C: web missing managed and legacy invoices exposes failure without navigation
+ok 569 - C: actual web worksheet download matches shared CSV and revokes its URL
+ok 570 - R: web rejects worksheet after start changes and recalculates
+ok 571 - R: web rejects worksheet after end changes and recalculates
+ok 572 - R: web rejects worksheet after basis changes and recalculates
+ok 573 - C: actual web invoices CSV export matches shared rows and revokes its URL
+ok 574 - C: actual web expenses CSV export matches shared rows and revokes its URL
+ok 575 - Vite shift search forwards the actual field change to its server-filter parent
+ok 576 - Vite direct date and rate changes reach the parent without losing the other filters
+ok 577 - Vite local shift filters still work when there is no server-filter callback
+ok 578 - C \#2/\#7 Vite public entry sends the QR filter through the actual board and feed hook
+ok 579 - C \#2/\#7 migrated Next public TalentBoard entry preserves QR and safe login handoff
+ok 580 - C \#7 real Vite and Next TalentBoard/index render consistent public Candidate cards
+ok 581 - R blank public title survives Pharmacist filter on Vite
+ok 582 - R blank public title survives Pharmacist filter on Next
+ok 583 - R \#2/\#5 Vite login resumes a sanitized QR return, not its generic overview
+ok 584 - C \#5 Vite and Next reject external login next destinations
+ok 585 - C \#5 Next login respects the existing safe browser return destination
+ok 586 - R \#5 Next pending mobile verification wins over a public QR next redirect
+ok 587 - R \#2 Vite QR next survives mobile verification and resumes after success
+ok 588 - web offer requirements have one finite exact route and a distinct receipt family
+ok 589 - web marketplace alerts allow only exact finite destinations and quarantine unsupported kinds
+ok 590 - Vite offer requirements navigation waits for the persisted current-account receipt
+ok 591 - booking-note receipts allow only the exact private inbox destination and retain their event family
+ok 592 - Vite booking notes open only after the exact current-account persisted receipt is read
+ok 593 - Vite booking-note navigation rejects revoked scope, foreign receipt, changed kind and late account/session replacement
+ok 594 - Vite offer requirements ignore revoked receipts, wrong families and a late session change
+ok 595 - Vite shift_post_withdrawn requires the current persisted private inbox receipt
+ok 596 - Vite shift_post_withdrawn rejects revoked or late account receipt results
+ok 597 - Vite shift_post_reopened requires the current persisted private inbox receipt
+ok 598 - Vite shift_post_reopened rejects revoked or late account receipt results
+ok 599 - Vite shift_interest_withdrawn requires the current persisted private inbox receipt
+ok 600 - Vite shift_interest_withdrawn rejects revoked or late account receipt results
+ok 601 - unknown Vite post lifecycle kinds remain quarantined from legacy alert paths
+ok 602 - actual Vite Alerts page verifies the persisted record before opening its authoritative Next destination
+ok 603 - web terms-change alerts open the existing terms page after current-account verification
+ok 604 - Vite marketplace alert lookup cannot navigate or mark read after logout
+ok 605 - Vite marketplace alert lookup cannot navigate or mark read after account
+ok 606 - Vite marketplace alert lookup cannot navigate or mark read after access-scope
+ok 607 - Vite marketplace alert lookup cannot navigate or mark read after screen
+ok 608 - Vite marketplace alert lookup cannot navigate or mark read after unmount
+ok 609 - captured Vite alert handler refuses a new private read after logout invalidates its session
+ok 610 - denied, mismatched and unsupported persisted marketplace records never fall back to SPA or external navigation
+ok 611 - unknown marketplace intents have no Open action while existing rating alerts preserve their dashboard route
+ok 612 - Vite pill_balance_changed receipt verifies before navigating to its existing authenticated surface
+ok 613 - Vite pill_balance_changed cannot open a revoked or mismatched private receipt
+ok 614 - Vite credential_problem receipt verifies before navigating to its existing authenticated surface
+ok 615 - Vite credential_problem cannot open a revoked or mismatched private receipt
+ok 616 - Vite timesheet_correction_requested receipt verifies before navigating to its existing authenticated surface
+ok 617 - Vite timesheet_correction_requested cannot open a revoked or mismatched private receipt
+ok 618 - Vite timesheet_correction_responded receipt verifies before navigating to its existing authenticated surface
+ok 619 - Vite timesheet_correction_responded cannot open a revoked or mismatched private receipt
+ok 620 - paused worker Vite guard permits own alerts while preserving restricted work and capability checks
+ok 621 - money receipts accept only the private inbox destination with an exact event family
+ok 622 - correction receipt destinations retain exact actor journey and one valid timesheet id
+1..622
+# tests 622
+# suites 0
+# pass 587
+# fail 35
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 33683.411279

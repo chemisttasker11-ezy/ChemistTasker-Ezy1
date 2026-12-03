@@ -27,6 +27,15 @@ class NativeOfflineExtensionTests(SimpleTestCase):
         self.assertEqual(optional_extension_policy(self.native, 24), {})
         self.assertEqual(optional_worker_extension(self.native, self.verified, 24), {})
 
+    def test_maximum_extension_is_total_elapsed_hours_from_online_verification(self):
+        for hours, expected in ((72, {'extended_offline_valid_until': (
+            self.verified + timedelta(hours=72)
+        ).isoformat()}), (73, {})):
+            with self.subTest(hours=hours), override_settings(
+                KIOSK_EXTENDED_OFFLINE_HOURS=hours, KIOSK_EXTENDED_OFFLINE_PHARMACY_IDS=[23],
+            ):
+                self.assertEqual(optional_worker_extension(self.native, self.verified, 24), expected)
+
     def test_bad_bounds_allowlist_web_inactive_and_revoked_grant_nothing(self):
         for hours, sites in (
             (None, [23]), (True, [23]), ('48', [23]), (24, [23]),

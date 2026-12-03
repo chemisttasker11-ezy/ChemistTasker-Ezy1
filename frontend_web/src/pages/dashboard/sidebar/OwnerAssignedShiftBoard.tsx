@@ -306,9 +306,11 @@ export default function OwnerAssignedShiftBoard({
               <Pill
                 tone={mode === 'history' ? 'neutral' : 'green'}
                 icon={mode === 'history' ? <History /> : <CalendarCheck />}
-                label={mode === 'history'
-                  ? `Completed · ${assignedEntries.length} of ${totalSlots} ${totalSlots === 1 ? 'date' : 'dates'} booked`
-                  : `Confirmed · ${assignedEntries.length} ${assignedEntries.length === 1 ? 'date' : 'dates'} booked`}
+                label={mode === 'history' && assignedEntries.length === 0
+                  ? 'Closed · No dates booked'
+                  : mode === 'history'
+                    ? `Completed · ${assignedEntries.length} of ${totalSlots} ${totalSlots === 1 ? 'date' : 'dates'} booked`
+                    : `Confirmed · ${assignedEntries.length} ${assignedEntries.length === 1 ? 'date' : 'dates'} booked`}
               />
               <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap justifyContent="center">
                 {mode === 'history' && canCopyShift?.(shift) && onCopyShift && (

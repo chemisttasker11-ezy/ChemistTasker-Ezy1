@@ -282,6 +282,20 @@ export function coverTermsTests(platform) {
     await ui.consent(1); await ui.click(ui.confirm());
     assert.equal(ui.calls.filter(call => call[0] === 'accept')[1][2].termsVersion, 'v-updated-82.50');
   });
+  test(`${platform} worker offer review separates scheduled base from unconfirmed GST and super`, async () => {
+    const ui = await mount(platform, { dialogOnly: true, dialogTerms: {
+      ...camelTerms,
+      incomeEstimate: { currency: 'AUD', scheduledBaseCents: 14700, gstStatus: 'UNCONFIRMED',
+        superStatus: 'UNCONFIRMED', status: 'ESTIMATED' },
+    } });
+    const copy = text(ui.dialog()).replace(/\s+/g, ' ');
+    assert.match(copy, /73\.50\/hr/);
+    assert.match(copy, /Estimated scheduled base pay \(AUD\): \$147\.00/);
+    assert.match(copy, /GST: Not confirmed/);
+    assert.match(copy, /Super: Amount not confirmed/);
+    assert.doesNotMatch(copy, /Total for the shift|\$0\.00/);
+    assert.ok(ui.confirm().props.disabled);
+  });
   test(`${platform} failed changed-terms refresh removes stale acceptance and offers retry`, async () => {
     const ui = await mount(platform, { termsChanged: true, refreshError: true }); await ui.open();
     await ui.consent(0); await ui.consent(1); await ui.click(ui.confirm());

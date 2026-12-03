@@ -13,11 +13,15 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
-from shifts.announcements import announce_availability_matches, announce_posted_shift, record_public_availability_matches
+from shifts.announcements import (
+    MEMBER_NOTICE_CHOICES, announce_availability_matches, announce_posted_shift, record_public_availability_matches,
+)
 from shifts.assignment import check_shift_offer_credentials, offer_dedicated_shift
 from shifts.booking import lock_booking_profiles, lock_booking_participants, require_current_booking_manager
 from shifts.emails import send_shift_updated_notifications
-from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, validate_visibility
+from shifts.escalation import (
+    ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, queue_widening_notices, validate_visibility,
+)
 from shifts.limits import enforce_public_shift_daily_limit, first_publication_values
 from shifts.models import Shift, ShiftCounterOffer, ShiftOffer, ShiftSlot
 from shifts.notifications import notify_worker_credentials
@@ -177,7 +181,14 @@ def post_shift(
             validated_data.update(publication)
             if not validated_data.get('escalate_to_platform'):
                 validated_data['escalate_to_platform'] = publication['public_published_at']
-        shift = Shift.objects.create(**validated_data)
+        shift = Shift.objects.create(
+            **validated_data,
+            widening_notice_choices={
+                'notify_pharmacy_staff': notify_pharmacy_staff is True,
+                'notify_favorite_staff': notify_favorite_staff is True,
+                'notify_chain_members': notify_chain_members is True,
+            },
+        )
         dedicated_user = getattr(shift, 'dedicated_user', None)
         if dedicated_user:
             lock_booking_profiles([dedicated_user])
@@ -232,6 +243,7 @@ def revise_shift(
     rate_request_data=None,
     apply_rates_to_pharmacy=False,
     actor=None,
+    notice_choices=None,
 ):
     """Apply a validated edit: recalculate the escalation level using the resulting pharmacy when needed,
     replace the slots when `slots_payload` is given, optionally copy the rates to the pharmacy, and
@@ -309,7 +321,8 @@ def revise_shift(
                     ('rate_type', 'fixed_rate', 'employment_type', 'role_needed')) else None),
             rate_request_data=rate_request_data,
         )
-        new_vis = validated_data.get('visibility', instance.visibility)
+        previous_visibility = instance.visibility
+        new_vis = validated_data.get('visibility', previous_visibility)
         from organizations.publication_scope import current_publication_pharmacy
         from organizations.regional_escalation import lock_region_authorities, validate_region_selection
         current_pharmacy = current_publication_pharmacy(target or instance.pharmacy)
@@ -365,6 +378,16 @@ def revise_shift(
         for attr, val in validated_data.items():
             if attr != 'slots':
                 setattr(instance, attr, val)
+        if moving:
+            instance.widening_notice_choices = {}
+        elif notice_choices:
+            previous_choices = instance.widening_notice_choices
+            if not isinstance(previous_choices, dict):
+                previous_choices = {}
+            values = {**previous_choices, **notice_choices}
+            instance.widening_notice_choices = {
+                key: values[key] for key in MEMBER_NOTICE_CHOICES if type(values.get(key)) is bool
+            }
         instance.save()
 
         # Replace slots if provided
@@ -389,8 +412,10 @@ def revise_shift(
                 request_data=rate_request_data,
             )
 
-        if became_public and _has_open_posted_work(instance, timezone.now()):
-            record_public_availability_matches(instance.pk)
+        if new_vis != previous_visibility and _has_open_posted_work(instance, timezone.now()):
+            queue_widening_notices(instance, previous_visibility)
+            if became_public:
+                record_public_availability_matches(instance.pk)
         transaction.on_commit(lambda: send_shift_updated_notifications(instance), robust=True)
     return instance
 

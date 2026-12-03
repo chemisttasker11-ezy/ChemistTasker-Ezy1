@@ -213,6 +213,26 @@ it('paginates both deferred payroll offer states without mobile deep transport i
     expect(requested.sort()).toEqual(['ACCEPTED:1','ACCEPTED:2','ACCEPTED_AWAITING_PAYMENT:1','ACCEPTED_AWAITING_PAYMENT:2']);
 });
 
+it('opts into paginated expired offers while preserving the existing one-page call', async () => {
+    const queries: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        const page = Number(url.searchParams.get('page') || 1);
+        queries.push(url.search);
+        return new Response(JSON.stringify({
+            results: [{ id: page, status: 'EXPIRED', offered_slot_date: '2027-01-10' }],
+            next: page === 1 ? '?page=2' : null,
+        }), { headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    configureApi({ baseURL: 'https://dashboard.example.test/api/v1', getToken: async () => null, fetchImpl });
+    const legacy = await fetchShiftOffersService({ status: 'EXPIRED' });
+    const history = await fetchShiftOffersService({ status: 'EXPIRED', allPages: true });
+    expect(legacy.map(offer => offer.id)).toEqual([1]);
+    expect(history.map(offer => offer.id)).toEqual([1, 2]);
+    expect(history[1].offeredSlotDate).toBe('2027-01-10');
+    expect(queries).toEqual(['?status=EXPIRED', '?status=EXPIRED&page=1', '?status=EXPIRED&page=2']);
+});
+
 it('copies a shift using the exact private read and does not project prior money or identities', async () => {
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
         pharmacy_id: 7, booking_id: 77, draft: {

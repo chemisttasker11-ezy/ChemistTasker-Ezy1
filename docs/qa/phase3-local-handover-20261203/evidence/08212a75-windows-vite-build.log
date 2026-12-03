@@ -1,0 +1,5 @@
+Sanitized result excerpt from 08212a75-windows-vite-build.log. Retained 3 of 354 original lines.
+
+SHA 08212a752b00d3f2ff33fdd32631bdfbf7e8702b
+npm run build -- --outDir <disposable evidence directory> --emptyOutDir
+exit=0

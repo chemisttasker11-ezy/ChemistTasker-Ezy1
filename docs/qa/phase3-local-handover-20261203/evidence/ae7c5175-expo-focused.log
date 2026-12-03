@@ -1,0 +1,82 @@
+Sanitized original receipt from ae7c5175-expo-focused.log. Retained 80 of 80 original lines.
+
+SHA ae7c51753e19c6a54a7ac633fa17ea669a24bc44, TypeScript 6.0.3 as pinned
+node --test m5 assigned boards, offer overlap, posting purchases, named posting screen and pattern controls
+✔ opening a pattern creates only a fresh form and relative timing requires Review and confirmation (1566.6262ms)
+✔ initial and deferred recovery, corrupt storage, invalid return and changed session all keep the form (2988.0614ms)
+✔ an unavailable saved tier never silently widens or restores a relative interval (432.5962ms)
+✔ an FT/PT pattern reviews a fresh purchase and cannot leave behind an unresolved saved write (444.2958ms)
+✔ embedded, dedicated-worker and edit entries do not offer named drafts (1261.1847ms)
+✔ named draft never dispatches a different legacy posting intent but can retry its own exact request (440.868ms)
+✔ a delayed private-draft load or Post another cannot overwrite a newer named draft (854.3419ms)
+✔ Start blank releases only the same named draft’s terminal rejection (452.2ms)
+✔ Start blank preserves a same-key result settled before its locked reread (435.351ms)
+✔ Start blank does not remove a rejected receipt if the session changes during the locked read (399.9914ms)
+✔ missing pay fields take current pharmacy defaults; explicit empty and false stay explicit (825.4987ms)
+✔ a restored widening plan at the widest tier is blocked until explicitly turned off (339.4114ms)
+✔ Paper controls distinguish loading, empty and scoped error and capture only approved reusable fields (406.1321ms)
+✔ apply and delete require confirmation, mutations use exact site/revision, and conflicts require reload (118.2719ms)
+✔ an ambiguous save has no blind retries; a stale list response cannot show an earlier account (107.8909ms)
+✔ confirmed and historical assigned boards expose booking notes beside the agreement for their own post (695.4702ms)
+✔ assigned boards execute the real cancellation control with the current pharmacy context (686.8198ms)
+✔ R status_pill: exact confirmed and partially booked history summaries before expanding (153.435ms)
+✔ R dates_toggle: labelled accessible control and collapsed until requested (138.267ms)
+✔ R date_rows: date status, unfilled explanation and profile button (149.0309ms)
+✔ R message_action: row Message only on Confirmed, not History (129.0225ms)
+✔ R copy: display labels and true board empty states (62.8095ms)
+✔ C board_press: existing card press still toggles and has the correct assigned rows (58.048ms)
+✔ C profile_rate: existing callbacks keep the exact user and slot ids and rate only in history (220.8749ms)
+✔ R message navigation: same-render lock, separate users and persona routes; old account completion ignored (372.0337ms)
+✔ C confirmed scope, profile, payroll activation and load retry (168.2121ms)
+✔ C history rating loads existing values and persists them (186.295ms)
+✔ R rating double tap sends one save (133.2328ms)
+✔ C same-account older direct chat completing last never hijacks navigation (84.3204ms)
+✔ C deferred payroll activation locks same-render duplicate taps until request settles (92.5025ms)
+✔ R 360dp large text keeps one full-width slot card and unclipped actions (60.5773ms)
+✔ R child date and action presses stop parent card toggling (58.9467ms)
+✔ R Shifts tab: Sam (admin shell, no MANAGE_ROSTER) opening Active/Confirmed/History makes zero poster or payroll requests (632.1722ms)
+✔ C Shifts tab: owner, org admin with manage_roster and an admin with MANAGE_ROSTER still load poster lists; pharmacist loads its own (2158.1246ms)
+✔ worker confirmed shifts hide raw read errors, allow retry and retain the list on refresh failure (264.9775ms)
+✔ manager exposes booked-change controls only on confirmed board with the real assignment identity (91.9558ms)
+✔ Vite public board warns before accepting without reserving and still allows continuation (1264.2628ms)
+✔ Vite community board warns before accepting without reserving and still allows continuation (315.0138ms)
+✔ Expo public board warns before accepting without reserving and still allows continuation (278.7431ms)
+✔ Expo community board warns before accepting without reserving and still allows continuation (234.275ms)
+✔ Expo direct detail warns before accepting without reserving and still allows continuation (200.0155ms)
+✔ Expo still requires contractual consent and never treats warning as an override for blocked terms (392.388ms)
+✔ Vite preserves immediate no-consent path when no strict-true warning is served (196.3087ms)
+✔ when fresh offer detail cannot load, remain on the board without submitting cached acceptance (174.7411ms)
+✔ Expo simple accept dialog submits only the exact reviewed offer after a background list refresh (145.1884ms)
+✔ Expo same-shift deep-link retarget aborts any outstanding review and never shows its result (126.0202ms)
+✔ fresh native purchase scope neither hydrates nor offers discovery of an earlier draft purchase (163.7831ms)
+✔ actual web retained details display labels without rewriting the purchase snapshot (209.8557ms)
+✔ actual web return locator loads immutable purchase without trusting the return outcome (114.4142ms)
+✔ actual web payment open orders current GET then resume and clears the cached URL (143.2193ms)
+✔ actual web a retained old-account button cannot dispatch under a new account (101.2624ms)
+✔ actual web focus loss discards a late provider response and clears trusted contents (96.2128ms)
+✔ actual web permission loss removes private purchase text and blocks further payment (92.5672ms)
+✔ actual web a changed pharmacy immediately drops the previous retained snapshot (68.6166ms)
+✔ actual web replacement requires live explicit consent even for a retained enabled handler (91.327ms)
+✔ actual native retained details display labels without rewriting the purchase snapshot (66.4825ms)
+✔ actual native return locator loads immutable purchase without trusting the return outcome (73.2115ms)
+✔ actual native payment open orders current GET then resume and clears the cached URL (61.4958ms)
+✔ actual native a retained old-account button cannot dispatch under a new account (65.2029ms)
+✔ actual native focus loss discards a late provider response and clears trusted contents (55.2187ms)
+✔ actual native permission loss removes private purchase text and blocks further payment (58.8752ms)
+✔ actual native a changed pharmacy immediately drops the previous retained snapshot (61.5151ms)
+✔ actual native replacement requires live explicit consent even for a retained enabled handler (55.58ms)
+ℹ tests 63
+ℹ suites 0
+ℹ pass 63
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 11664.6113
+python -X utf8 frontend_mobile/scripts/test_native_engine_config.py
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.029s
+
+OK
+node exit=0, config exit=0

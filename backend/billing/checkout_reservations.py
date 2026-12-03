@@ -253,7 +253,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters, consent_data=Non
         terms_assent = accept_booking_terms(
             consent_data, shift=shift, actor=actor, posted=posted, quote=quote,
             amount_cents=amount_cents, selection_hash=selection_hash,
-        ) if not cancellation_active else None
+        )
         if terms_assent is not None:
             # New-attempt evidence is persisted with the reservation. Keep it
             # out of both request identity and provider metadata.
@@ -478,7 +478,8 @@ def open_checkout(attempt):
 def _create_provider_session(attempt, *, first_send_claim=None):
     provider_parameters = {key: value for key, value in attempt.parameters.items()
                            if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at', BOOKING_TERMS_ASSENT,
-                                          _D02_CUTOFF, _D02_SEND_CLAIM)}
+                                          _D02_CUTOFF, _D02_SEND_CLAIM,
+                                          'manager_cancellation_acknowledgements')}
     if _D02_CUTOFF in attempt.parameters:
         latest = FulfillmentCheckout.objects.only('state', 'parameters', 'expected_amount_cents').get(pk=attempt.pk)
         if (latest.state != FulfillmentCheckout.State.UNKNOWN

@@ -192,6 +192,10 @@ def configure_foundation_services():
     configure_email_delivery_policy('emails/shift_updated.html', _live(opportunity_delivery, 'authorize_shift_update_email'))
     configure_alert_delivery_policy('public_shift_availability_match',
                                     _live(opportunity_delivery, 'authorize_public_availability_alert'))
+    configure_alert_content(opportunity_delivery.MEMBER_WIDENING_ALERT,
+                            _live(opportunity_delivery, 'member_widening_alert_content'))
+    configure_alert_delivery_policy(opportunity_delivery.MEMBER_WIDENING_ALERT,
+                                    _live(opportunity_delivery, 'authorize_member_widening_alert'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
     )

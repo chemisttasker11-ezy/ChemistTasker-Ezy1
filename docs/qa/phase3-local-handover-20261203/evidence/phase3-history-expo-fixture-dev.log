@@ -1,0 +1,45 @@
+Sanitized original receipt from phase3-history-expo-fixture-dev.log. Retained 43 of 43 original lines.
+
+✔ native: StrictMode effect replay discards the first load and keeps the new controller active (368.5878ms)
+✔ native: actual private control confirms, sends one PUT, and supports confirmed unblock (37.7104ms)
+✔ native: unknown PUT result reloads canonical state before another action (41.5869ms)
+✔ native: malformed identity and denied access display retry without adopting another private setting (29.0131ms)
+✔ native: exact pharmacy capability is required before loading private state (28.4038ms)
+✔ native: captured confirmation cannot mutate after account (31.4207ms)
+✔ native: captured confirmation cannot mutate after session (21.6261ms)
+✔ native: captured confirmation cannot mutate after pharmacy (26.0056ms)
+✔ native: captured confirmation cannot mutate after worker (20.5399ms)
+✔ native: captured confirmation cannot mutate after revocation (20.8135ms)
+✔ native: captured confirmation cannot mutate after unmount (20.8206ms)
+✔ native: actual history profile uses the selected booking pharmacy, not ambient admin context (96.3994ms)
+✔ native: an old account profile response cannot mount a private control (81.8352ms)
+✔ native: current history feedback saves through the canonical operation (64.834ms)
+✔ native: a captured rating submit cannot cross account before effect cleanup (61.5321ms)
+✔ native: a captured rating submit cannot cross session before effect cleanup (64.7422ms)
+✔ native: a captured rating submit cannot cross workspace before effect cleanup (58.1129ms)
+✔ web: StrictMode effect replay discards the first load and keeps the new controller active (29.7082ms)
+✔ web: actual private control confirms, sends one PUT, and supports confirmed unblock (19.9819ms)
+✔ web: unknown PUT result reloads canonical state before another action (18.7077ms)
+✔ web: malformed identity and denied access display retry without adopting another private setting (17.8823ms)
+✔ web: exact pharmacy capability is required before loading private state (17.0976ms)
+✔ web: captured confirmation cannot mutate after account (17.597ms)
+✔ web: captured confirmation cannot mutate after session (16.2222ms)
+✔ web: captured confirmation cannot mutate after pharmacy (18.7952ms)
+✔ web: captured confirmation cannot mutate after worker (27.2466ms)
+✔ web: captured confirmation cannot mutate after revocation (17.0854ms)
+✔ web: captured confirmation cannot mutate after unmount (17.2224ms)
+✔ web: actual history profile uses the selected booking pharmacy, not ambient admin context (33.9016ms)
+✔ web: an old account profile response cannot mount a private control (28.69ms)
+✔ web: current history feedback saves through the canonical operation (42.9401ms)
+✔ web: a captured rating submit cannot cross account before effect cleanup (28.4445ms)
+✔ web: a captured rating submit cannot cross session before effect cleanup (27.934ms)
+✔ web: a captured rating submit cannot cross workspace before effect cleanup (27.3272ms)
+ℹ tests 34
+ℹ suites 0
+ℹ pass 34
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1605.9757
+exit=0

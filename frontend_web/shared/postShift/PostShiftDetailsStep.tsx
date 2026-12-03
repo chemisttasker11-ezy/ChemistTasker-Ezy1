@@ -1,6 +1,6 @@
 import type { SupportEntry } from '@chemisttasker/shared-core';
 import { ShiftContextFields } from '../PharmacyProfileFields';
-import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useId, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { Alert, Box, Button, ButtonBase, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, MenuItem, Stack, Switch, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { BedDouble, Car, Siren } from 'lucide-react';
 import { RoleTile } from '../RoleTile';
@@ -12,6 +12,7 @@ type Props = {
   isDarkMode: boolean;
   isEmbedded: boolean;
   pharmacies: PharmacyOption[];
+  pharmaciesLoading?: boolean;
   pharmacyId: number | '';
   setPharmacyId: Setter<number | ''>;
   scopedPharmacyId: number | null;
@@ -67,16 +68,18 @@ export function StepSection({ title, hint, children }: { title: string; hint?: s
 
 /** Details: who you need first, then what the shift involves, then extras. */
 export default function PostShiftDetailsStep({
-  pharmacies, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, roleLocked, employmentType, showCasualChoice, setEmploymentType,
+  pharmacies, pharmaciesLoading = false, pharmacyId, setPharmacyId, scopedPharmacyId, roleNeeded, setRoleNeeded, roleLocked, employmentType, showCasualChoice, setEmploymentType,
   descriptionTemplateLoading, descriptionTemplate, descriptionTemplateSaving, descriptionTemplateError, descriptionTemplateDeleting,
   retryDescriptionTemplate, handleDeleteDescriptionTemplate, handleUseDescriptionTemplate,
   handleSaveDescriptionTemplate, description, setDescription, hasTravel, setHasTravel, hasAccommodation,
   setHasAccommodation, isUrgent, setIsUrgent, workloadTags, setWorkloadTags, supportOnShift, setSupportOnShift,
 }: Props) {
+  const pharmacySelectId = useId();
   const [deleteTarget, setDeleteTarget] = useState<ShiftDescriptionTemplate | null>(null);
   const confirmDelete = Boolean(deleteTarget && descriptionTemplate === deleteTarget && !descriptionTemplateLoading && !descriptionTemplateSaving);
   const pharmacyName = pharmacies.find(pharmacy => pharmacy.id === pharmacyId)?.name;
   const singlePharmacy = scopedPharmacyId != null || pharmacies.length === 1;
+  const roleChoiceDisabled = pharmaciesLoading || pharmacies.length === 0;
   const extras = [
     { key: 'travel', label: 'Travel allowance', hint: 'You cover travel costs.', icon: <Car size={20} />, on: hasTravel, set: setHasTravel },
     { key: 'stay', label: 'Accommodation provided', hint: 'You arrange somewhere to stay.', icon: <BedDouble size={20} />, on: hasAccommodation, set: setHasAccommodation },
@@ -86,12 +89,23 @@ export default function PostShiftDetailsStep({
     <Stack spacing={2.5}>
       <StepSection title="Who do you need?">
         <Stack spacing={2.5}>
-          {singlePharmacy ? (
+          {roleChoiceDisabled ? (
+            <Typography role={pharmaciesLoading ? 'status' : undefined} variant="body2" color="text.secondary">
+              {pharmaciesLoading ? 'Loading pharmacies…' : 'No pharmacy is available for this shift.'}
+            </Typography>
+          ) : singlePharmacy ? (
             <Typography variant="body2" color="text.secondary">
               Pharmacy: <Box component="span" sx={{ fontWeight: 600, color: 'text.primary' }}>{pharmacyName || 'Loading…'}</Box>
             </Typography>
           ) : (
-            <TextField select fullWidth size="small" label="Pharmacy" required value={pharmacyId}
+            <TextField id={pharmacySelectId} select fullWidth size="small" label="Pharmacy" required value={pharmacyId}
+              slotProps={{ select: {
+                SelectDisplayProps: {
+                  'aria-labelledby': `${pharmacySelectId}-label`,
+                  'aria-describedby': pharmacyName ? `${pharmacySelectId}-selected` : undefined,
+                },
+                ...(pharmacyName ? { renderValue: () => <span id={`${pharmacySelectId}-selected`}>{pharmacyName}</span> } : {}),
+              } }}
               onChange={event => setPharmacyId(Number(event.target.value))}>
               {pharmacies.map(pharmacy => <MenuItem key={pharmacy.id} value={pharmacy.id}>{pharmacy.name}</MenuItem>)}
             </TextField>
@@ -109,7 +123,8 @@ export default function PostShiftDetailsStep({
             {ROLES.map(role => {
               const on = roleNeeded === role.value;
               return (
-                <ButtonBase key={role.value} role="radio" aria-checked={on} onClick={() => setRoleNeeded(role.value)}
+                <ButtonBase key={role.value} role="radio" aria-checked={on} disabled={roleChoiceDisabled}
+                  onClick={() => { if (!roleChoiceDisabled) setRoleNeeded(role.value); }}
                   sx={{
                     justifyContent: 'flex-start', gap: 1.25, p: 1.25, minHeight: 60, borderRadius: '14px', textAlign: 'left',
                     border: '1.5px solid', borderColor: on ? 'primary.main' : 'divider', bgcolor: on ? 'action.selected' : 'transparent',

@@ -28,6 +28,7 @@ import {
   formatAttendanceMinutes,
   getLeaveRequests,
   getOnboardingDetail,
+  remainingWorkStartInstant,
   workforce,
 } from '@chemisttasker/shared-core';
 import { ContentState, SectionCard, ViewAllLink } from '@/components/ui';
@@ -39,7 +40,8 @@ import { type DashboardPayload, useScopedDashboard } from './dashboardScope';
 import { BlockLoading, BlockNote, HomeScroll, ItemRow, type NextStep, NextStepCard, Rows } from './ManagerHome';
 import { formatDay, formatTime, plural, roleWord, slotStart, timeRange } from './managerHomeLogic';
 import {
-  bookedShifts,
+  bookedDayLabel,
+  bookedShiftOverview,
   canClockIn,
   isoDay,
   isRunning,
@@ -68,6 +70,7 @@ type HomeData = {
   dashboard: DashboardPayload | null;
   status: ClockStatus | null;
   shiftsFailed: boolean;
+  bookedTimingUnavailable: boolean;
   /** Booked and rostered shifts that have not ended; null when neither source loaded. */
   shifts: WorkerShift[] | null;
   /** Internal workspace: this week's roster, null when it failed. */
@@ -152,7 +155,9 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       internal ? workforce.getMyHours() : skip,
     ]);
     if (id !== generation.current) return;
-    const bookedList = valueOf(booked) ? bookedShifts(valueOf(booked) as any[], at) : null;
+    const bookedOverview = booked.status === 'fulfilled'
+      ? bookedShiftOverview(booked.value, at, remainingWorkStartInstant) : null;
+    const bookedList = bookedOverview?.rows ?? null;
     const ownRoster = valueOf(roster) ? ownRosterAssignments(asList<any>(valueOf(roster)), userId) : null;
     const rosterList = ownRoster ? rosterShifts(ownRoster, at) : null;
     const merged = bookedList || rosterList ? [...(bookedList ?? []), ...(rosterList ?? [])].sort((a, b) => a.start.getTime() - b.start.getTime()) : null;
@@ -163,6 +168,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       dashboard: valueOf(dashboard),
       status: valueOf(status) as ClockStatus | null,
       shiftsFailed: booked.status === 'rejected' || (internal && roster.status === 'rejected'),
+      bookedTimingUnavailable: bookedOverview?.timingUnavailable === true,
       shifts: merged,
       week: internal ? rosterList : null,
       awaiting: awaiting.status === 'fulfilled' ? (awaiting.value as AwaitingOffer[]) : null,
@@ -221,6 +227,9 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       ? { label: 'Directions', icon: <Navigation />, onPress: () => openMap(next.address) }
       : undefined;
     const where = (shift: WorkerShift) => [roleWord(shift.role), shift.pharmacyName].filter(Boolean).join(' at ');
+    const when = (shift: WorkerShift) => shift.source === 'booked'
+      ? `${bookedDayLabel(shift.date)} ${timeRange(shift.startTime, shift.endTime)} (pharmacy time)`
+      : `${formatDay(shift.start, now)} ${timeRange(shift.startTime, shift.endTime)}`;
     const steps: Record<WorkerStepKey, () => NextStep> = {
       retry: () => ({
         key: 'retry',
@@ -243,7 +252,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       soon: () => ({
         key: 'soon',
         title: next && isRunning(next, now) ? `On now at ${next.pharmacyName}` : `${startsIn(next!.start, now)} at ${next!.pharmacyName}`,
-        body: `${where(next!)}, ${formatDay(next!.start, now)} ${timeRange(next!.startTime, next!.endTime)}.`,
+        body: `${where(next!)}, ${when(next!)}.`,
         action: canClockIn(next!, now) ? 'Clock in' : 'View shift',
         icon: canClockIn(next!, now) ? <Clock /> : <CalendarDays />,
         onPress: () => go(canClockIn(next!, now) ? '/attendance/clock' : shiftRoute(next!)),
@@ -274,8 +283,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       }),
       upcoming: () => ({
         key: 'upcoming',
-        title: `Next shift at ${next!.pharmacyName}`,
-        body: `${roleWord(next!.role)}, ${formatDay(next!.start, now)} ${timeRange(next!.startTime, next!.endTime)}.`,
+        title: `${data.bookedTimingUnavailable ? 'Confirmed shift' : 'Next shift'} at ${next!.pharmacyName}`,
+        body: `${roleWord(next!.role)}, ${when(next!)}.`,
         action: 'View shift',
         icon: <CalendarDays />,
         onPress: () => go(shiftRoute(next!)),
@@ -314,6 +323,10 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
   return (
     <HomeScroll refreshing={refreshing} onRefresh={refresh}>
       <NextStepCard step={step} loading={loading} />
+      {data?.bookedTimingUnavailable ? (
+        <BlockNote text="You're still booked. We can't verify the pharmacy time for some confirmed dates here."
+          action="View confirmed shifts" onAction={() => go(`/${persona}/shifts?section=confirmed`)} />
+      ) : null}
       {isNextShiftRelevant(role, step?.key) ? (
         <View style={styles.nextShiftsLinkWrap}>
           <Button

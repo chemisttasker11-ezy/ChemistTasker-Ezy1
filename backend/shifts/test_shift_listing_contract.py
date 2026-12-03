@@ -172,13 +172,43 @@ class ShiftVisibilitySafetyTests(TestCase):
         self.assertEqual(occurrences[0]['start_time'], '10:00:00')
         self.assertEqual(occurrences[0]['end_time'], '18:00:00')
         self.assertTrue(all(item['timezone'] == 'Australia/Sydney' for item in occurrences))
+        self.assertTrue(all(item['display_timezone'] == 'Australia/Sydney' for item in occurrences))
         self.assertTrue(all(set(item) == {'assignment_id','arrival_stamp_available','slot_id','date',
-                                         'start_time','end_time','timezone'} for item in occurrences))
+                                         'start_time','end_time','timezone','display_timezone'} for item in occurrences))
         self.assertEqual({item['assignment_id'] for item in occurrences},
                          set(ShiftSlotAssignment.objects.filter(user=self.worker, shift=self.shift)
                              .values_list('pk', flat=True)))
         self.assertTrue(all(item['arrival_stamp_available'] is True for item in occurrences))
         self.assertNotIn(str(PAST), [item['date'] for item in occurrences])
+
+    @override_settings(TIME_ZONE='Australia/Brisbane')
+    def test_confirmed_display_zone_distinguishes_sealed_unknown_and_known_booked_locations(self):
+        self.pharmacy.timezone = 'Australia/Sydney'
+        self.pharmacy.save(update_fields=['timezone'])
+        self.slot.date = PAST
+        self.slot.is_recurring = True
+        self.slot.recurring_days = list(range(7))
+        self.slot.recurring_end_date = SOON + timedelta(days=7)
+        self.slot.save()
+        for day, site in (
+            (SOON, {'street_address': 'Unknown historical synthetic site'}),
+            (SOON + timedelta(days=1), {'timezone': 'Australia/Perth'}),
+        ):
+            ShiftSlotAssignment.objects.create(
+                shift=self.shift, slot=self.slot, slot_date=day, user=self.worker,
+                engagement_terms_snapshot={'booking_site': site, 'occurrences': [{
+                    'slot_id': self.slot.pk, 'date': str(day),
+                    'start_time': '10:00:00', 'end_time': '18:00:00',
+                }]},
+            )
+        rows = self.rows(self.worker, 'my-confirmed-shifts/')
+        occurrences = next(row['assigned_occurrences'] for row in rows if row['id'] == self.shift.id)
+        self.assertEqual([row['date'] for row in occurrences], [str(SOON), str(SOON + timedelta(days=1))])
+        self.assertEqual([row['display_timezone'] for row in occurrences], [None, 'Australia/Perth'])
+        # Keep the existing calculation and accepted wall-time contract intact.
+        self.assertEqual([row['timezone'] for row in occurrences], ['Australia/Brisbane', 'Australia/Perth'])
+        self.assertEqual([(row['start_time'], row['end_time']) for row in occurrences],
+                         [('10:00:00', '18:00:00'), ('10:00:00', '18:00:00')])
 
     def test_c021_n5_boards_and_lifecycle_use_each_pharmacy_clock(self):
         from datetime import datetime, timezone as dt_timezone

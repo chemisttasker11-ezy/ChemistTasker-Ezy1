@@ -3,9 +3,9 @@ from datetime import timedelta
 
 from django.conf import settings
 
-# This is a technical ceiling, not a policy duration: the current integrity
-# review envelope flags captured records more than seven days from ingest.
-MAX_EXTENDED_OFFLINE_HOURS = 7 * 24
+# Hard limit from successful online verification, not extra hours after the
+# normal lease. Setting and pharmacy opt-in still control whether any grant is issued.
+MAX_EXTENDED_OFFLINE_HOURS = 72
 
 
 def extended_offline_hours(device, standard_hours):

@@ -1,0 +1,26 @@
+Sanitized result excerpt from 2814f822-full-isolated-docker.log. Retained 24 of 464 original lines.
+
+warning: source repository is shallow, ignoring --local
+warning: --local is ignored
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+== JavaScript / TypeScript QA ==
+added 100 packages, and audited 101 packages in 24s
+  npm audit fix
+Error: An error occurred while trying to read the map file at typescript.js.map
+Error: ENOENT: no such file or directory, open '/work/shared-core/node_modules/typescript/lib/typescript.js.map'
+ FAIL  src/authApi.test.ts > mobile session lifecycle > keeps a new account when an old axios refresh finishes or fails
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ FAIL  src/authApi.test.ts > mobile session lifecycle > discards refresh results and failures from a previous ios session
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ FAIL  src/domains/attendance/coverTerms.test.ts > public attendance operations have typed preview and consent contracts
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ FAIL  src/domains/attendance/locumCover.test.ts > section L unbooked locum attendance contracts > public pending and worker types accept typed unbooked fixtures
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ FAIL  src/domains/organizations/proprietorClients.test.ts > web proprietor confirmation > clears private details and write controls when current authority is lost
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+exit=1

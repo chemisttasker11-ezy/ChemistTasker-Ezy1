@@ -1,0 +1,8 @@
+Sanitized result excerpt from 018203da-posting-patterns-retry-browser.log. Retained 6 of 1161 original lines.
+
+SHA 018203da8f097f8b7ad946e09dc653db8ae425d7
+Playwright seeded posting copy and patterns with disposable Django, Next and Vite using the cached dependency-only backend image
+Running 1 test using 1 worker
+[1/1] [chromium] › ..\..\..\018203da-browser-retry-specs\018203da-posting-patterns.spec.mjs:3:1 › owner copies completed work and opens a named pattern as separate private drafts
+  1 passed (6.2m)
+exit=0

@@ -144,7 +144,8 @@ test('actual worker History only adds account-wide outcomes on explicit Platform
   assert.deepEqual(a.reads[0].options, { side: 'worker' });
   assert.match(plain(tree), /Loading booking outcomes/);
   a.reads[0].resolve(page([
-    fixture('cancel', 'cancelled', { pharmacyName: 'Fictional Pharmacy', workerName: 'DON’T SHOW', caseId }),
+    fixture('cancel', 'cancelled', { pharmacyName: 'Fictional Pharmacy', workerName: 'DON’T SHOW', caseId,
+      workDates: ['2026-12-03', '2026-12-04'], reason: 'UNPROJECTED CANCELLATION EVIDENCE', amount: 'PRIVATE AMOUNT' }),
     fixture('expired', 'offer_expired', { caseId, pharmacyName: 'HIDE EXPIRED PHARMACY', workDates: ['not a date', '2026-02-30'] }),
     fixture('reported', 'no_show_reported'),
     fixture('confirmed', 'no_show_confirmed'),
@@ -152,9 +153,9 @@ test('actual worker History only adds account-wide outcomes on explicit Platform
     fixture('neutral', 'no_show_reviewed'),
   ]));
   tree = await a.render();
-  assert.match(plain(tree), /Fictional Pharmacy · 4 Dec 2026/);
+  assert.match(plain(tree), /Fictional Pharmacy · 3 Dec 2026, 4 Dec 2026/);
   for (const label of ['Booking cancelled', 'Offer expired · No booking confirmed', 'No-show reported', 'No-show confirmed', 'No-show report dismissed', 'No-show report reviewed', 'Work date unavailable']) assert.ok(plain(tree).includes(label), label);
-  assert.doesNotMatch(plain(tree), /DON’T SHOW|PRIVATE_INTERNAL_CODE|unexpected\.invalid|HIDE EXPIRED PHARMACY|not a date|2026-02-30/);
+  assert.doesNotMatch(plain(tree), /DON’T SHOW|PRIVATE_INTERNAL_CODE|unexpected\.invalid|HIDE EXPIRED PHARMACY|not a date|2026-02-30|UNPROJECTED CANCELLATION EVIDENCE|PRIVATE AMOUNT/);
   const actions = buttons(tree).filter(row => row.props.children === 'View case details');
   assert.equal(actions.length, 1);
   assert.equal(actions[0].props.to, '/dashboard/booking-cancellations/' + caseId);
@@ -206,6 +207,26 @@ test('actual manager History rejects unsettled site scope, ignores late past-sit
   tree = await a.render('manager');
   assert.doesNotMatch(plain(tree), /CURRENT WORKER/);
   assert.equal(a.reads.length, 4);
+  a.h.unmount();
+});
+
+test('manager History drops previously loaded private details when a later page denies access', async () => {
+  const a = mount({ role: 'OWNER', workspace: 'internal', site: 31,
+    search: '?workspace=internal&pharmacy_id=31', pathname: '/dashboard/owner/shifts/history' });
+  await a.render('manager');
+  a.reads[0].resolve(page([fixture('one', 'cancelled', { workerName: 'PRIVATE WORKER', caseId })], 'opaque:old-scope'));
+  let tree = await a.render('manager');
+  assert.match(plain(tree), /PRIVATE WORKER/);
+  press(tree, 'Load older outcomes');
+  a.reads[1].reject(Object.assign(Error('Untrusted denial'), { status: 403 }));
+  tree = await a.render('manager');
+  assert.doesNotMatch(plain(tree), /PRIVATE WORKER|View case details|Load older outcomes|Untrusted denial/);
+  const feedback = tree.find(row => row.type === 'Feedback');
+  assert.equal(feedback.props.kind, 'error');
+  feedback.props.onAction();
+  assert.deepEqual(a.reads[2].options, { side: 'pharmacy', pharmacyId: 31 });
+  a.reads[2].resolve(page());
+  assert.match(plain(await a.render('manager')), /No booking outcomes yet/);
   a.h.unmount();
 });
 

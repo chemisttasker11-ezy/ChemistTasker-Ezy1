@@ -178,6 +178,329 @@ test('opening a pattern creates only a fresh form and relative timing requires R
   assert.equal(w.calls[0].payload.escalate_to_locum_casual, '2026-11-13T14:00:00.000Z');
 });
 
+const staffOnly = ['FULL_PART_TIME'];
+const staffAndChain = ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN'];
+const noticeSite = allowed_escalation_levels => ({ ...reviewPharmacy(), allowed_escalation_levels });
+
+test('a new Expo shift starting with the pharmacy team can explicitly opt into future favourites and chain notices', async () => {
+  const { w, screen } = await scenario({ renderReview: true, realPostingNoticePolicy: true, pharmacies: [noticeSite(staffAndChain)] });
+  screen.current.setInitialAudience('FULL_PART_TIME'); screen.render(); await screen.settle();
+  const { props } = screen.current.visibility();
+  assert.equal(props.showNotifyFavoriteStaff, true);
+  assert.equal(props.showNotifyChainMembers, true);
+  assert.equal(props.notifyFavoriteStaff, false);
+  assert.equal(props.notifyChainMembers, false);
+  props.setNotifyFavoriteStaff(true);
+  props.setNotifyChainMembers(true);
+  screen.render(); await screen.settle();
+  await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].payload.visibility, 'FULL_PART_TIME');
+  assert.equal(w.calls[0].payload.notify_favorite_staff, true);
+  assert.equal(w.calls[0].payload.notify_chain_members, true);
+  assert.equal(w.calls[0].payload.notify_pharmacy_staff, false, 'opt-in to later audiences did not enable another group');
+});
+
+test('restored pattern keeps future notice opt-ins only where the selected pharmacy is eligible', async () => {
+  for (const [tiers, expected] of [[staffAndChain, true], [staffOnly, false]]) {
+    const { w, screen } = await scenario({ renderReview: true, realPostingNoticePolicy: true, pharmacies: [noticeSite(tiers)],
+      patternSeed: { ...source, eligibleAudience: staffAndChain,
+        settings: { ...source.settings, automaticEscalation: null, audience: { visibility: 'FULL_PART_TIME', notifyFavoriteStaff: true, notifyChainMembers: true } } } });
+    assert.equal(await screen.current.applyPostingPattern(summary, () => true), null);
+    screen.render(); await screen.settle();
+    const { props } = screen.current.visibility();
+    assert.equal(props.showNotifyFavoriteStaff, expected);
+    assert.equal(props.showNotifyChainMembers, expected);
+    assert.equal(props.notifyFavoriteStaff, expected);
+    assert.equal(props.notifyChainMembers, expected);
+    assert.deepEqual(w.calls, [], 'pattern restore itself does not post or notify');
+    screen.current.setSlots([newSlot]); screen.current.setActiveStep('review');
+    screen.render(); await screen.settle();
+    await screen.current.handleSubmit();
+    assert.equal(w.calls.length, 1);
+    assert.equal(w.calls[0].payload.notify_favorite_staff, expected);
+    assert.equal(w.calls[0].payload.notify_chain_members, expected);
+  }
+});
+
+test('dedicated Expo posting never exposes or submits wider notices even when the pharmacy could ordinarily widen', async () => {
+  const { w, screen } = await scenario({ renderReview: true, realPostingNoticePolicy: true,
+    params: { embedded: '1', dedicated_user: '22' }, pharmacies: [noticeSite(staffAndChain)] });
+  screen.current.setInitialAudience('FULL_PART_TIME'); screen.render(); await screen.settle();
+  const { props } = screen.current.visibility();
+  assert.equal(props.showNotifyPharmacyStaff, false);
+  assert.equal(props.showNotifyFavoriteStaff, false);
+  assert.equal(props.showNotifyChainMembers, false);
+  // A stale control should not be able to bypass the private booking payload gate.
+  props.setNotifyFavoriteStaff(true); props.setNotifyChainMembers(true);
+  screen.render(); await screen.settle();
+  await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].payload.dedicated_user, 22);
+  assert.equal(w.calls[0].payload.notify_favorite_staff, false);
+  assert.equal(w.calls[0].payload.notify_chain_members, false);
+});
+
+const editableNoticeShift = {
+  id: 75, pharmacy: 7, roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', visibility: 'FULL_PART_TIME',
+  description: 'An already posted shift', slots: [newSlot],
+  wideningNoticeChoices: { notifyPharmacyStaff: true, notifyFavoriteStaff: true },
+};
+
+async function editNotices(overrides = {}) {
+  return scenario({ renderReview: true, realPostingNoticePolicy: true, pharmacies: [noticeSite(staffAndChain)],
+    params: { edit: '75' }, shiftForEdit: editableNoticeShift, ...overrides });
+}
+
+test('Expo Visibility states when each notice is sent instead of implying all are sent at launch', async () => {
+  const { screen } = await scenario({ renderReview: true, renderNoticeCopy: true, realPostingNoticePolicy: true,
+    pharmacies: [noticeSite(staffAndChain)] });
+  screen.current.setInitialAudience('FULL_PART_TIME'); screen.render(); await screen.settle();
+  const element = screen.current.visibility();
+  const tree = element.type(element.props);
+  assert.match(reviewText(tree), /Who to notify/);
+  assert.doesNotMatch(reviewText(tree), /When it goes live/);
+  const favorite = reviewNode(tree, 'Pressable', 'Email and notify your favourite staffWhen this group can first see the shift.');
+  assert.equal(favorite?.props.accessibilityRole, 'switch');
+});
+
+test('Expo edit keeps current manager choices visible but submits only an explicitly touched legal field', async () => {
+  const untouched = await editNotices();
+  const view = untouched.screen.current.visibility().props;
+  assert.equal(view.notifyPharmacyStaff, true);
+  assert.equal(view.notifyFavoriteStaff, true);
+  assert.equal(view.notifyChainMembers, false);
+  assert.equal(view.showNotifyChainMembers, true, 'chain is eligible later even when the initial tier is the pharmacy team');
+  assert.deepEqual(untouched.w.env.shiftReads, [75]);
+  await untouched.screen.current.handleSubmit();
+  assert.equal(untouched.w.edits.length, 1);
+  for (const field of ['notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'])
+    assert.equal(Object.hasOwn(untouched.w.edits[0].payload, field), false);
+
+  const touched = await editNotices();
+  touched.screen.current.visibility().props.setNotifyFavoriteStaff(false);
+  touched.screen.render(); await touched.screen.settle();
+  await touched.screen.current.handleSubmit();
+  assert.equal(touched.w.edits.length, 1);
+  const actual = touched.w.edits[0].payload;
+  assert.equal(actual.notify_favorite_staff, false, 'explicit disable survives a partial update');
+  assert.equal(Object.hasOwn(actual, 'notify_chain_members'), false);
+  assert.equal(Object.hasOwn(actual, 'notify_pharmacy_staff'), false);
+});
+
+test('empty manager projection permits opt-in but missing, dedicated, or revoked projections do not expose or write notices', async () => {
+  const permitted = await editNotices({ shiftForEdit: { ...editableNoticeShift, wideningNoticeChoices: {} } });
+  const current = permitted.screen.current.visibility().props;
+  assert.equal(current.showNotifyChainMembers, true);
+  assert.equal(current.notifyChainMembers, false);
+  current.setNotifyChainMembers(true);
+  permitted.screen.render(); await permitted.screen.settle();
+  permitted.w.env.manageSites = [];
+  permitted.screen.render(); await permitted.screen.settle();
+  const revoked = permitted.screen.current.visibility().props;
+  assert.equal(revoked.showNotifyChainMembers, false);
+  current.setNotifyChainMembers(true); // the captured old control no longer owns the scope
+  permitted.screen.render(); await permitted.screen.settle();
+  await permitted.screen.current.handleSubmit();
+  assert.equal(Object.hasOwn(permitted.w.edits[0].payload, 'notify_chain_members'), false);
+
+  for (const shiftForEdit of [{ ...editableNoticeShift, wideningNoticeChoices: undefined },
+    { ...editableNoticeShift, dedicatedUser: 22 }, { ...editableNoticeShift, id: 76 }]) {
+    const { w, screen } = await editNotices({ shiftForEdit });
+    const view = screen.current.visibility().props;
+    assert.equal(view.showNotifyPharmacyStaff, false);
+    assert.equal(view.showNotifyFavoriteStaff, false);
+    assert.equal(view.showNotifyChainMembers, false);
+    view.setNotifyFavoriteStaff(true);
+    screen.render(); await screen.settle();
+    await screen.current.handleSubmit();
+    assert.equal(Object.hasOwn(w.edits[0].payload, 'notify_favorite_staff'), false);
+  }
+});
+
+const pharmacyMoveNotice = 'Saving this shift at another pharmacy clears its saved notice choices. Edit it again to review choices for the new pharmacy.';
+const twoNoticePharmacies = () => [noticeSite(staffAndChain), { ...noticeSite(staffAndChain), id: 8 }];
+const renderedVisibility = screen => {
+  const { type, props } = screen.current.visibility();
+  return type(props);
+};
+const selectEditPharmacy = async (screen, id) => {
+  screen.current.details().props.setPharmacyId(id);
+  screen.render(); await screen.settle();
+};
+
+const freshPharmacyMoveNotice = 'Notification choices from the previous pharmacy were cleared. Review who to notify for this pharmacy.';
+
+test('moving an ordinary Expo draft clears all opt-ins even when both pharmacies allow the same audiences', async () => {
+  const { w, screen } = await scenario({ renderReview: true, renderNoticeCopy: true, realPostingNoticePolicy: true, pharmacies: twoNoticePharmacies() });
+  assert.equal(reviewNode(renderedVisibility(screen), 'Text', freshPharmacyMoveNotice), undefined);
+  const old = screen.current.visibility().props;
+  old.setNotifyPharmacyStaff(true); old.setNotifyFavoriteStaff(true); old.setNotifyChainMembers(true);
+  screen.render(); await screen.settle();
+  await selectEditPharmacy(screen, 7);
+  assert.equal(screen.current.visibility().props.notifyChainMembers, true, 'reselecting the same site does not clear choices');
+  assert.equal(reviewNode(renderedVisibility(screen), 'Text', freshPharmacyMoveNotice), undefined);
+
+  await selectEditPharmacy(screen, 8);
+  const view = screen.current.visibility().props;
+  assert.equal(view.showNotifyPharmacyStaff, true);
+  assert.equal(view.showNotifyFavoriteStaff, true);
+  assert.equal(view.showNotifyChainMembers, true);
+  const warning = reviewNode(renderedVisibility(screen), 'Text', freshPharmacyMoveNotice);
+  assert.equal(warning?.props.accessibilityLiveRegion, 'polite');
+  old.setNotifyPharmacyStaff(true); old.setNotifyFavoriteStaff(true); old.setNotifyChainMembers(true);
+  screen.render(); await screen.settle();
+  await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].payload.pharmacy, 8);
+  for (const field of ['notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'])
+    assert.equal(w.calls[0].payload[field], false);
+});
+
+test('an authorized same-pharmacy draft restore keeps explicit Expo choices for review without a reset message', async () => {
+  const { w, screen } = await scenario({ renderReview: true, renderNoticeCopy: true, realPostingNoticePolicy: true, pharmacies: twoNoticePharmacies() });
+  await screen.current.restoreSavedDraft(savedRelativeDraft({ notifyPharmacyStaff: true, notifyFavoriteStaff: true, notifyChainMembers: true }));
+  screen.render(); await screen.settle();
+  const view = screen.current.visibility().props;
+  assert.equal(view.notifyPharmacyStaff, true);
+  assert.equal(view.notifyFavoriteStaff, true);
+  assert.equal(view.notifyChainMembers, true);
+  assert.equal(reviewNode(renderedVisibility(screen), 'Text', freshPharmacyMoveNotice), undefined);
+  assert.deepEqual(w.calls, []);
+});
+
+test('Expo explains that saving a pharmacy move clears notices and sends no old site choice', async () => {
+  const { w, screen } = await editNotices({ renderNoticeCopy: true, pharmacies: twoNoticePharmacies() });
+  assert.equal(reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice), undefined);
+  const old = screen.current.visibility().props;
+  old.setNotifyChainMembers(true);
+  screen.render(); await screen.settle();
+  await selectEditPharmacy(screen, 8);
+  assert.equal(screen.current.pharmacyId, 8);
+  assert.equal(screen.current.visibility().props.showNotifyChainMembers, false);
+  const warning = reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice);
+  assert.equal(warning?.props.accessibilityLiveRegion, 'polite');
+  assert.doesNotMatch(reviewText(renderedVisibility(screen)), /Email and notify/);
+  old.setNotifyChainMembers(true);
+  screen.render(); await screen.settle();
+  await screen.current.handleSubmit();
+  assert.equal(w.edits.length, 1);
+  assert.equal(w.edits[0].payload.pharmacy, 8);
+  assert.equal(Object.hasOwn(w.edits[0].payload, 'notify_chain_members'), false);
+});
+
+test('Expo removes the warning when the move is reversed and restores only saved choices', async () => {
+  const { w, screen } = await editNotices({ renderNoticeCopy: true, pharmacies: twoNoticePharmacies() });
+  screen.current.visibility().props.setNotifyFavoriteStaff(false);
+  screen.render(); await screen.settle();
+  assert.equal(screen.current.visibility().props.notifyFavoriteStaff, false);
+  await selectEditPharmacy(screen, 8);
+  assert.ok(reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice));
+  await selectEditPharmacy(screen, 7);
+  assert.equal(reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice), undefined);
+  assert.equal(screen.current.visibility().props.showNotifyFavoriteStaff, true);
+  assert.equal(screen.current.visibility().props.notifyFavoriteStaff, true);
+  await screen.current.handleSubmit();
+  assert.equal(w.edits.length, 1);
+  for (const field of ['notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'])
+    assert.equal(Object.hasOwn(w.edits[0].payload, field), false);
+});
+
+test('Expo does not infer saved choices on a site move for an unprojected, dedicated, or unauthorized editor', async () => {
+  for (const overrides of [
+    { shiftForEdit: { ...editableNoticeShift, wideningNoticeChoices: undefined } },
+    { shiftForEdit: { ...editableNoticeShift, dedicatedUser: 22 } },
+    { manageSites: [7] },
+  ]) {
+    const { screen } = await editNotices({ renderNoticeCopy: true, pharmacies: twoNoticePharmacies(), ...overrides });
+    await selectEditPharmacy(screen, 8);
+    assert.equal(screen.current.pharmacyId, 8);
+    assert.equal(reviewNode(renderedVisibility(screen), 'Text', pharmacyMoveNotice), undefined);
+  }
+});
+
+test('a session or API origin change cannot submit a prior notice control or its edits', async () => {
+  for (const field of ['session', 'baseURL']) {
+    const { w, screen } = await editNotices();
+    const old = screen.current.visibility().props;
+    old.setNotifyFavoriteStaff(false);
+    screen.render(); await screen.settle();
+    const oldSubmit = screen.current.handleSubmit;
+    w.env[field] = field === 'session' ? 99 : 'https://changed.invalid';
+    screen.render(); await screen.settle();
+    assert.equal(screen.current.visibility().props.showNotifyFavoriteStaff, false);
+    old.setNotifyFavoriteStaff(true);
+    await oldSubmit();
+    assert.deepEqual(w.edits, []);
+    await screen.current.handleSubmit();
+    assert.equal(w.edits.length, 1);
+    assert.equal(Object.hasOwn(w.edits[0].payload, 'notify_favorite_staff'), false);
+  }
+});
+
+function savedRelativeDraft(payload = {}) {
+  return {
+    id: '0d472ab9-8370-49bd-ab94-899490dee2cb', pharmacy_id: 7, revision: 2,
+    payload: { description: 'Saved relative plan', roleNeeded: 'PHARMACIST', employmentType: 'LOCUM',
+      visibility: 'FULL_PART_TIME', slots: [newSlot], escalationDates: {},
+      automaticWidening: { everyHours: 24 }, ...payload },
+  };
+}
+
+test('restoring a relative private draft recalculates in pharmacy-local Review and requires fresh confirmation', async () => {
+  const { w, screen } = await scenario({ renderReview: true, reviewNow: '2026-11-13T01:30:00Z' });
+  const earlier = screen.current.handleSubmit;
+  await screen.current.restoreSavedDraft(savedRelativeDraft());
+  screen.render(); await screen.settle();
+  assert.equal(screen.current.activeStep, 'details');
+  assert.equal(screen.current.postingDraft().description, 'Saved relative plan');
+  assert.equal(screen.current.patternDates, null);
+  assert.deepEqual(Object.keys(screen.current.postingDraft().escalationDates), []);
+  assert.deepEqual(w.calls, []);
+  await earlier();
+  assert.deepEqual(w.calls, [], 'previous form callback cannot post after restore');
+
+  screen.current.setActiveStep('review'); screen.render(); await screen.settle();
+  assert.equal(screen.current.patternDates.LOCUM_CASUAL, '2026-11-14T01:30:00.000Z');
+  assert.match(reviewText(screen.current.review()), /11:30\s*am AEST/);
+  await screen.current.handleSubmit();
+  assert.deepEqual(w.calls, []);
+  const confirm = reviewNode(screen.current.review(), 'Button', 'Confirm widening times');
+  assert.ok(confirm); confirm.props.onPress(); screen.render(); await screen.settle();
+  await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].payload.escalate_to_locum_casual, '2026-11-14T01:30:00.000Z');
+  assert.equal('automaticWidening' in w.calls[0].payload, false);
+});
+
+test('restoring old fixed dates stays exact; malformed or mixed relative drafts leave the form intact', async () => {
+  const { screen } = await scenario();
+  for (const payload of [
+    { automaticWidening: { everyHours: 36 } },
+    { escalationDates: { LOCUM_CASUAL: '2026-11-29T12:00:00+10:00' } },
+  ]) {
+    await assert.rejects(screen.current.restoreSavedDraft(savedRelativeDraft(payload)), /invalid widening/);
+    screen.render(); assert.equal(screen.current.postingDraft().description, 'Original');
+  }
+  const fixed = '2026-11-29T12:00:00+10:00';
+  await screen.current.restoreSavedDraft(savedRelativeDraft({ automaticWidening: undefined, escalationDates: { LOCUM_CASUAL: fixed } }));
+  screen.render(); await screen.settle();
+  assert.equal(screen.current.patternDates, null);
+  assert.equal(screen.current.postingDraft().escalationDates.LOCUM_CASUAL, fixed);
+});
+
+test('a restored relative draft with an unavailable starting audience links back to widening controls', async () => {
+  const { w, screen } = await scenario({ renderReview: true });
+  await screen.current.restoreSavedDraft(savedRelativeDraft({ visibility: 'PLATFORM' }));
+  screen.render(); await screen.settle();
+  screen.current.setActiveStep('review'); screen.render(); await screen.settle();
+  assert.match(screen.current.patternReviewProblem, /Choose who sees/);
+  const back = reviewNode(screen.current.review(), 'Button', 'Review audience settings');
+  assert.ok(back); back.props.onPress(); screen.render(); await screen.settle();
+  assert.equal(screen.current.activeStep, 'visibility');
+  assert.deepEqual(w.calls, []);
+});
+
 test('initial and deferred recovery, corrupt storage, invalid return and changed session all keep the form', async () => {
   for (const overrides of [{ retainedPurchase: { draftWrite: {} } }, { purchaseReadError: true }, { locator: 'invalid' }]) {
     const { w, screen } = await scenario(overrides);

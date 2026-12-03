@@ -1,0 +1,29 @@
+**Verdict: BLOCK**
+
+Visual review of the five synthetic captures from local source `ed8569318a13a6cfb4b3eea82cadc06c6bb40ea1` using `impeccable` (`Operate` mode scanability and task completion) and `ui-ux-pro-max` (Accessibility, Touch & Interaction, Layout & Responsive, Typography & Color).
+
+### Findings (8)
+
+1. **[BLOCK] Action reachability — Primary `Book original dates` button missing on mobile** ([m1-pending-phone-action.png](../images/ed856931-booking/m1-pending-phone-action.png) vs. [m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png))  
+   At the bottom of the `Confirm booking` card in `m1-pending-phone-action.png`, there is an empty ~60px white space below `"These actions book all accepted dates shown for the selected offers. The worker must agree to the proposed dates before you can book fewer dates."` and above the card's bottom border—`Book original dates` (which appears bottom-right in `m1-pending-desktop.png`) is not visible or reachable anywhere in the mobile action area.
+
+2. **[Non-blocking] Action reachability — Borderless text actions lack clear touch-target framing** ([m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png), [m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png), [m1-confirm-desktop.png](../images/ed856931-booking/m1-confirm-desktop.png), [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png))  
+   `Send revised dates` and `Agreed terms PDF` (and `Cancel` in the confirmation modal) render as unbordered text without button/surface boundaries to signal 44×44px tap targets (`ui-ux-pro-max` Touch & Interaction).
+
+3. **[Non-blocking] Pharmacy cancellation pay display — Dense prose list blends into booking-scope notice** ([m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png), [m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png), [m1-pending-phone-action.png](../images/ed856931-booking/m1-pending-phone-action.png))  
+   The five cancellation tiers (`72 hours or more before start · 0%` through `At or after start · 20%`) use plain middot-separated lines instead of an aligned key-value grid/table, and run straight into `"These actions book all accepted dates..."` with identical font weight, color, and spacing—no divider separates the fee schedule from the booking-scope constraint.
+
+4. **[Non-blocking] Date clarity — Time range wraps mid-interval on mobile** ([m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png), [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png))  
+   Under `Revise the date proposal`, `"Thu, 10 Dec 2026 | 09:00 - 17:00"` breaks after the hyphen (`"09:00 -"` / `"17:00"`), while `"Fri, 11 Dec 2026 | 09:00 - 17:00"` stays on one line, making side-by-side shift time scanning uneven.
+
+5. **[Non-blocking] Date clarity — Ambiguous deadline actor and unchanged-selection state** ([m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png), [m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png))  
+   Under `Proposed dates awaiting worker agreement`, `"Respond by 4 Dec 2026, 5:00 pm (your local time)."` does not state whether the worker or pharmacy must respond by that deadline, and `Send revised dates` looks identically active even when the selected date (`Fri, 11 Dec 2026`) matches the currently pending proposal.
+
+6. **[Non-blocking] Mobile scrolling — Long card stack clips content and loses header context** ([m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png), [m1-pending-phone-action.png](../images/ed856931-booking/m1-pending-phone-action.png))  
+   The tall two-row sticky header plus stacked offer/revision/cancellation sections push the bottom of the card below the initial mobile fold (`"These actions book all accepted dates"` clips at the bottom of `m1-pending-phone.png`), while scrolling hides the `"Confirm booking / 1 accepted offer"` card header and provides no sticky footer for the primary action.
+
+7. **[Non-blocking] Confirmation — Clear date/warning truth, but flat hierarchy and slight fee hedging** ([m1-confirm-desktop.png](../images/ed856931-booking/m1-confirm-desktop.png), [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png))  
+   Both captures fit inside the viewport with `Cancel` and `Confirm booking` reachable, accurately list the `Original accepted dates`, and state that the reduced-date proposal is still awaiting worker agreement. However, all body lines share near-identical slate styling and tight rhythm (especially in `m1-confirm-phone.png`) without visually isolating the pending-proposal warning, and the question title `"Confirm booking without a platform fee?"` is slightly undermined by `"ChemistTasker will check the booking and any trial allowance before confirming"`.
+
+8. **[Non-blocking] Accessibility contrast — Dark `M` initial on dark purple user avatar** ([m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png), [m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png), [m1-pending-phone-action.png](../images/ed856931-booking/m1-pending-phone-action.png), [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png))  
+   The `M` inside the top-right Manager avatar circle renders dark-on-dark-purple, failing readable text contrast.

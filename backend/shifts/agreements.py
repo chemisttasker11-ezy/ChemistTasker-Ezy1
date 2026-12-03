@@ -16,6 +16,7 @@ TERM_FIELDS = (
     'award_code', 'award_classification', 'pay_basis', 'owner_bonus', 'super_review_required',
     'super_payable_confirmed', 'facilitator_notice', 'relationship_notice', 'super_notice',
     'invoice_notice', 'notice', 'legal_review_notice', 'payroll_setup_notice', 'cancellation_compensation',
+    'cancellation_policy',  # Preserve the recorded table for historical snapshots only.
 )
 OCCURRENCE_FIELDS = (
     'slot_id', 'date', 'start_time', 'end_time', 'agreed_rate', 'posted_rate', 'award_floor_rate',

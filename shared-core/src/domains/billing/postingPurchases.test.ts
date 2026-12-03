@@ -476,10 +476,29 @@ describe('durable posting purchase commands',()=>{
     await resolving;expect((await h.store.load()).pending).toEqual(pending);expect(h.controller.getState().notice).toBe('');
   });
   it('a private-draft revision conflict is explicitly refreshed before another quote review',async()=>{
-    const h=harness();await h.controller.activate();await h.review();h.drafts.save.mockRejectedValueOnce({status:409});
+    const h=harness();await h.controller.activate();await h.review();h.drafts.save.mockRejectedValueOnce({status:409,payload:{code:'DRAFT_CHANGED'}});
     await h.review();expect(h.controller.getState().quote).toBeNull();expect((await h.store.load()).draftWrite).toBeNull();
     expect(h.controller.getState().error).toContain('visible form is kept');expect(h.api.quote).toHaveBeenCalledOnce();
     await h.review();expect(h.api.quote).toHaveBeenCalledTimes(2);
+  });
+  it.each([undefined, id(90)])('retries scope contention on the same retained draft without quoting (%s)',async fresh=>{
+    const h=harness(fresh);
+    if(fresh)h.api.quote.mockResolvedValue({...quote,draft_id:fresh});
+    await h.controller.activate(); await h.review();
+    const previous=(await h.store.load()).savedDraft;
+    h.drafts.get.mockClear();
+    h.drafts.save.mockRejectedValueOnce({status:409,payload:{code:'DRAFT_SCOPE_BUSY',detail:'Try changing this private draft again.'}});
+    await h.review();
+    const failed=(await h.store.load());
+    expect(failed.savedDraft).toEqual(previous);
+    expect(failed.draftWrite).toMatchObject({id:previous!.id,expected_revision:previous!.revision});
+    expect(h.controller.getState().error).toContain('Try changing this private draft again.');
+    expect(h.drafts.get).not.toHaveBeenCalled();
+    expect(h.api.quote).toHaveBeenCalledTimes(1);
+    await h.review();
+    expect(h.drafts.save.mock.calls[2][0]).toEqual(h.drafts.save.mock.calls[1][0]);
+    expect(h.api.quote).toHaveBeenCalledTimes(2);
+    expect(h.api.create).not.toHaveBeenCalled();
   });
   it('accepts JSONB object reordering while preserving semantic posting equality',()=>{
     expect(postingPurchaseDraftSignature({b:2,a:{z:1,x:3}})).toBe(postingPurchaseDraftSignature({a:{x:3,z:1},b:2}));

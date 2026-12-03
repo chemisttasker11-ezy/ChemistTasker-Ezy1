@@ -1,0 +1,21 @@
+Sanitized original receipt from 925a0d3c-answer-posting-pattern-route.log. Retained 19 of 19 original lines.
+
+SHA 925a0d3c82e739f0aef03907b7294c3278a32e0d
+python manage.py shell --settings=core.contract_test_settings -c from django.urls import Resolver404, resolve
+paths = (
+    '/api/v1/shift-posting-drafts/',
+    '/api/v1/shift-posting-templates/',
+    '/api/v1/shifts/1/copy-seed/',
+)
+for path in paths:
+    try:
+        print(path, resolve(path).url_name)
+    except Resolver404:
+        print(path, 'unregistered')
+[INFO 2026-12-03 06:45:05 39980] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+267 objects imported automatically (use -v 2 for details).
+
+/api/v1/shift-posting-drafts/ shift-posting-draft-list
+/api/v1/shift-posting-templates/ unregistered
+/api/v1/shifts/1/copy-seed/ unregistered
+exit=0

@@ -292,6 +292,11 @@ export function createPostingPurchaseController(options:{
       try{row=await step(()=>options.drafts.save(body));}
       catch(cause){
         if(code(cause)!==409)throw cause;
+        const draftErrorCode=cause&&typeof cause==='object'&&'payload' in cause&&cause.payload
+          &&typeof cause.payload==='object'&&'code' in cause.payload ? cause.payload.code : undefined;
+        // Parent scope contention is retryable without losing the same saved
+        // request. Neither a quote nor another draft may replace that request.
+        if(draftErrorCode==='DRAFT_SCOPE_BUSY')throw cause;
         if(isFreshCopy){
           // An exact retry already replays server success. A 409 means the
           // competing revision must not become authority for this form.
@@ -300,8 +305,7 @@ export function createPostingPurchaseController(options:{
           // The drafts API's definitive DRAFT_CHANGED branch makes no write.
           // Only clear that exact rejected command, never a replacement from
           // another view or any other/uncertain transport response.
-          if(cause&&typeof cause==='object'&&'payload' in cause&&cause.payload
-              &&typeof cause.payload==='object'&&'code' in cause.payload&&cause.payload.code==='DRAFT_CHANGED'){
+          if(draftErrorCode==='DRAFT_CHANGED'){
             await step(()=>persist(current,latest=>{
               checkCopyWrite(latest,observed,body);
               return {...latest,draftWrite:null};
@@ -309,6 +313,7 @@ export function createPostingPurchaseController(options:{
           }
           throw reviewEarlier();
         }
+        if(draftErrorCode!=='DRAFT_CHANGED')throw cause;
         const latest=await step(()=>options.drafts.get(body.id));
         if(latest.id!==body.id||latest.pharmacy_id!==scope.pharmacyId||!Number.isSafeInteger(latest.revision)||latest.revision<1)throw cause;
         await step(()=>persist(current,previous=>{

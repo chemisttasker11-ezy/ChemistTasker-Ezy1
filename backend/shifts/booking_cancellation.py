@@ -775,7 +775,7 @@ def choose_platform_remedy(actor, *, case_id, remedy, request_key, target_visibi
         if target_visibility and target_visibility != case.shift.visibility:
             # This flow has its own explicit choice and occurrence-bound audience.
             escalate_shift(case.shift, allowed_tiers=allowed_tiers(case.pharmacy),
-                           target_visibility=target_visibility, notify_public_matches=False)
+                           target_visibility=target_visibility, notify_public_matches=False, notify_member_matches=False)
             case.shift.refresh_from_db()
         case.shift.is_urgent = True
         case.shift.save(update_fields=['is_urgent'])

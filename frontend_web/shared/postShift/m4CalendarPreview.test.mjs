@@ -405,7 +405,7 @@ function realPostShiftHost(persona, options = {}) {
     normalizeWorkloadTags: (_registry, items) => items,
     normalizeShiftRequirements: (_registry, items) => items,
     pharmacySoftwareDefaults: () => [], mergeSoftwareDefaults: current => current,
-    canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
+    canNotifyShiftChainMembers: visibilityDomain.canNotifyShiftChainMembers, isPrivateShiftBooking: () => false,
     automaticShiftEscalationDates: (options.pattern || options.ordinaryAuto) ? visibilityDomain.automaticShiftEscalationDates : () => ({}),
     fetchPharmaciesService: async () => options.pharmacies ?? [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
     fetchWorkerShiftDetailService: async id => options.shiftDetail?.(id),
@@ -447,6 +447,7 @@ function realPostShiftHost(persona, options = {}) {
     './usePostingPurchase': { usePostingPurchase: options.purchaseBoundary ?? (() => ({controller:{allowLegacy:async()=>true,canAct:()=>true},
       view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false})) },
     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
+    '../../landing_next/shared/browser-session': { saveFormOnSessionExpiry: () => () => {}, takeSessionExpiryForm: () => undefined },
     './PostingPatterns': display('PostingPatterns'),
     './helpers': helpers,
   }, { crypto: { randomUUID: () => '20000000-0000-4000-8000-000000000003' },
@@ -576,7 +577,7 @@ function detailsStepHarness(overrides = {}) {
   const fields = 'Alert Box Button ButtonBase Dialog DialogActions DialogContent DialogContentText DialogTitle MenuItem Stack Switch TextField ToggleButton ToggleButtonGroup Typography'.split(' ');
   let dialogState = null;
   const Details = execute('./PostShiftDetailsStep.tsx', {
-    react: { useState: () => [dialogState, next => { dialogState = typeof next === 'function' ? next(dialogState) : next; }] },
+    react: { useId: () => 'fixture-pharmacy-select', useState: () => [dialogState, next => { dialogState = typeof next === 'function' ? next(dialogState) : next; }] },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     '@mui/material': Object.fromEntries(fields.map(name => [name, name])),
     'lucide-react': { BedDouble: 'BedDouble', Car: 'Car', Siren: 'Siren' },
@@ -600,6 +601,35 @@ function detailsStepHarness(overrides = {}) {
   const dialog = nodes => nodes.find(node => node?.type === 'Dialog');
   return { props, render, button, dialog };
 }
+
+test('web role selection waits for the authorized pharmacy layout to settle', () => {
+  const selected = [];
+  const h = detailsStepHarness({
+    pharmacies: [], pharmaciesLoading: true, pharmacyId: '', roleNeeded: '', setRoleNeeded: role => selected.push(role),
+  });
+  const roleControl = () => h.render().find(node => node?.props?.role === 'radio');
+  assert.equal(roleControl().props.disabled, true);
+  assert.ok(h.render().includes('Loading pharmacies…'));
+  roleControl().props.onClick();
+  assert.deepEqual(selected, []);
+
+  h.props.pharmaciesLoading = false;
+  assert.equal(roleControl().props.disabled, true);
+  assert.ok(h.render().includes('No pharmacy is available for this shift.'));
+  h.props.pharmacies = [{ id: 4, name: 'Synthetic pharmacy' }];
+  h.props.pharmacyId = 4;
+  assert.equal(roleControl().props.disabled, false);
+  roleControl().props.onClick();
+  assert.deepEqual(selected, ['PHARMACIST']);
+  h.props.pharmacies.push({ id: 5, name: 'Another pharmacy' });
+  const selector = h.render().find(node => node?.props?.label === 'Pharmacy');
+  assert.equal(selector.props.value, 4, 'the selected value stays visible');
+  const select = selector.props.slotProps.select;
+  assert.equal(select.SelectDisplayProps['aria-labelledby'], `${selector.props.id}-label`,
+    'the control has a stable accessible name separate from the selected value');
+  assert.equal(select.SelectDisplayProps['aria-describedby'], select.renderValue().props.id);
+  assert.equal(select.renderValue().props.children, 'Synthetic pharmacy', 'the visible selected value is also announced');
+});
 
 test('web details render the locked role and guidance without an edit radio group', () => {
   const h = detailsStepHarness({ roleLocked: true });
@@ -801,6 +831,36 @@ for (const persona of ['owner', 'admin']) {
     if (persona === 'owner') assert.deepEqual(host.completed, ['new daytime callback']);
   });
 }
+
+test('web posting keeps a favourite and chain notice choice while starting with pharmacy staff', async () => {
+  const host = realPostShiftHost('owner', { pharmacies: [{ id: 4, name: 'Chain pharmacy', software: [], hasChain: true }] });
+  let tree = await host.settle();
+  const details = nodeType(tree, 'PostShiftDetailsStep').props;
+  details.setRoleNeeded('PHARMACIST');
+  details.setPharmacyId(4);
+  tree = await host.settle();
+  let shell = nodeType(tree, 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'visibility'));
+  tree = await host.settle();
+  nodeType(tree, 'PostShiftVisibilityStep').props.setVisibility('FULL_PART_TIME');
+  tree = await host.settle();
+  const controls = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(controls.showNotifyFavoriteStaff, true);
+  assert.equal(controls.showNotifyChainMembers, true);
+  controls.setNotifyFavoriteStaff(true);
+  controls.setNotifyChainMembers(true);
+  shell = nodeType(tree, 'PostShiftWizardShell').props;
+  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'timetable'));
+  tree = await host.settle();
+  nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(2, 'day').format('YYYY-MM-DD'))]);
+  tree = await host.settle();
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 1);
+  assert.equal(host.submitted[0].visibility, 'FULL_PART_TIME');
+  assert.equal(host.submitted[0].notify_pharmacy_staff, false);
+  assert.equal(host.submitted[0].notify_favorite_staff, true);
+  assert.equal(host.submitted[0].notify_chain_members, true);
+});
 
 const cleanCopyRecord = () => ({ pending: null, purchaseId: null, draftWrite: null, savedDraft: null });
 const cleanCopyView = () => ({ capability: 'not_needed', busy: false, hasRecovery: false, hasPendingRequest: false, purchase: null, error: null });
@@ -1046,7 +1106,7 @@ test('named FT/PT pattern opens a fresh same-pharmacy review with optional clock
   assert.equal(draft.employmentType, 'PART_TIME'); assert.equal(draft.pharmacyId, 4); assert.equal(draft.editingShiftId, null);
   assert.equal(draft.dedicatedUserId, null); assert.equal(draft.vacancyCount, '1'); assert.equal(draft.slots.length, 0);
   assert.equal(draft.slotRateRows.length, 0); assert.equal(draft.rateWeekday, ''); assert.notEqual(draft.visibility, 'PUBLIC');
-  assert.ok(tree.some(n => n.type === 'Alert' && JSON.stringify(n.props.children).includes('Shift pattern opened in a new draft.')));
+  assert.ok(tree.some(n => n.type === 'Alert' && JSON.stringify(n.props.children).includes('Shift pattern opened in an unsaved private draft.')));
   assert.equal(nodeType(tree, 'PostingPatterns').props.canSave, false);
   const shell = nodeType(tree, 'PostShiftWizardShell').props;
   shell.setActiveStep(shell.steps.findIndex(s => s.key === 'review'));
@@ -1107,7 +1167,7 @@ test('named pattern restores current pay and audience, then calculates automatic
   });
   host.changeContext(namedPresetUrl);
   let tree = await host.settle(), plan = wizardDraft(tree);
-  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, true);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.automaticWideningHours, 12);
   assert.equal(plan.rateWeekday, '71.25'); assert.equal(plan.rateType, 'FIXED'); assert.equal(plan.paymentPreference, 'TFN');
   assert.equal(plan.locumSuperIncluded, false);
   assert.equal(plan.visibility, 'LOCUM_CASUAL'); assert.equal(plan.notifyFavoriteStaff, true); assert.equal(plan.dedicatedUserId, null);
@@ -1120,7 +1180,7 @@ test('named pattern restores current pay and audience, then calculates automatic
   nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(selected)]);
   tree = await host.settle(); assert.equal(Object.keys(wizardDraft(tree).escalationDates).length, 0);
   const reviewAt = Date.now(); tree = await openWizardStep(host, tree, 'review'); plan = wizardDraft(tree);
-  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, true);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.automaticWideningHours, 12);
   assert.equal(plan.slots[0].date, selected);
   assert.deepEqual(Object.keys(plan.escalationDates), ['OWNER_CHAIN', 'PLATFORM']);
   assert.match(plan.escalationDates.OWNER_CHAIN, /Z$/);
@@ -1170,7 +1230,7 @@ test('named pattern restores current pay and audience, then calculates automatic
   tree = await openWizardStep(host, tree, 'visibility');
   nodeType(tree, 'PostShiftVisibilityStep').props.setEscalationPlan({ mode: 'off', everyHours: 12 });
   tree = await host.settle();
-  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, false);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.automaticWideningHours, undefined);
 });
 
 test('named widening Review never asks for approval when the pharmacy local times cannot be shown', async () => {
@@ -1349,6 +1409,39 @@ function manualWideningHost(pharmacy, fields = {}) {
   host.changeContext('?edit=81');
   return host;
 }
+
+test('authorized editing displays saved group choices and only sends explicitly changed choices', async () => {
+  for (const touched of [false, true]) {
+    const host = manualWideningHost(manualSite, {
+      wideningNoticeChoices: { notifyPharmacyStaff: true, notifyFavoriteStaff: false, notifyChainMembers: true },
+    });
+    let tree = await openWizardStep(host, await host.settle(), 'visibility');
+    const visibility = nodeType(tree, 'PostShiftVisibilityStep').props;
+    assert.equal(visibility.editingWideningNotices, true);
+    assert.deepEqual([visibility.notifyPharmacyStaff, visibility.notifyFavoriteStaff, visibility.notifyChainMembers], [true, false, true]);
+    assert.deepEqual([visibility.showNotifyPharmacyStaff, visibility.showNotifyFavoriteStaff, visibility.showNotifyChainMembers], [true, true, true]);
+    const staffSwitch = renderedWidening(tree).find(node => node.type === 'Switch' && node.props.checked === true);
+    assert.ok(staffSwitch);
+    if (touched) staffSwitch.props.onChange({}, false);
+    tree = await host.settle();
+    await nodeType(await openWizardStep(host, tree, 'review'), 'PostShiftWizardShell').props.onSubmit();
+    assert.equal(host.submitted.length, 1);
+    const body = host.submitted[0];
+    assert.equal(Object.hasOwn(body, 'notify_pharmacy_staff'), touched);
+    if (touched) assert.equal(body.notify_pharmacy_staff, false);
+    assert.equal(Object.hasOwn(body, 'notify_favorite_staff'), false);
+    assert.equal(Object.hasOwn(body, 'notify_chain_members'), false);
+    assert.equal(body.escalate_to_owner_chain, secondWidening);
+  }
+});
+
+test('edit without the scoped notice projection does not render the choice', async () => {
+  const host = manualWideningHost(manualSite);
+  const tree = await openWizardStep(host, await host.settle(), 'visibility');
+  const visibility = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(visibility.editingWideningNotices, false);
+  assert.deepEqual([visibility.showNotifyPharmacyStaff, visibility.showNotifyFavoriteStaff, visibility.showNotifyChainMembers], [false, false, false]);
+});
 
 test('manual widening keeps exact stored offsets and compares instants, while picker and auto rows show pharmacy time', async () => {
   const host = manualWideningHost(manualSite);
@@ -1678,6 +1771,38 @@ for (const schedule of ['omitted', 'fixed']) {
   });
 }
 
+test('restoring private relative widening discards stale dates and needs a fresh pharmacy-time review', async () => {
+  const host = realPostShiftHost('owner', { pharmacies: [manualSite], realPricing: true });
+  let tree = await host.settle();
+  const draft = nodeType(tree, 'PrivatePostingDrafts').props;
+  draft.onRestore({ id: 'relative-draft', pharmacy_id: 4, revision: 1, payload: {
+    roleNeeded: 'ASSISTANT', employmentType: 'FULL_TIME', visibility: 'FULL_PART_TIME',
+    description: 'Fresh review required', minHourly: '60', maxHourly: '70', slots: [],
+    automaticWidening: { everyHours: 24 }, escalationDates: {},
+  } });
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  const visibility = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(visibility.escalationPlan.mode, 'auto');
+  assert.equal(visibility.escalationPlan.everyHours, 24);
+  assert.deepEqual(Object.keys(visibility.escalationDates), []);
+  assert.equal(visibility.automaticReviewPending, true);
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  assert.equal(host.submitted.length, 0);
+
+  const reviewAt = Date.now();
+  tree = await openWizardStep(host, tree, 'review');
+  const dates = wizardDraft(tree).escalationDates;
+  assert.ok(Math.abs(Date.parse(dates.LOCUM_CASUAL) - reviewAt - 86400000) < 61000);
+  const assent = nodeType(tree, 'FormControlLabel');
+  assert.equal(assent.props.control.props.checked, false);
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 0);
+  assent.props.control.props.onChange(null, true);
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  assert.equal(host.submitted.length, 0, 'review acknowledgement is not a write');
+});
+
 test('switching a new post from Brisbane to Sydney requires a deliberate choice for a newly authored widening time', async () => {
   const brisbane = { ...manualSite, id: 4, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
   const sydney = { ...manualSite, id: 5 };
@@ -1731,4 +1856,35 @@ test('switching a new post from Brisbane to Sydney requires a deliberate choice 
   assert.equal(host.submitted[0].pharmacy, 5);
   assert.equal(host.submitted[0].escalate_to_locum_casual, '2027-01-14T23:00:00.000Z');
   assert.equal(host.submitted[0].escalate_to_owner_chain, null);
+});
+
+test('a user-driven pharmacy change clears draft outreach, including stale callbacks, without publishing', async () => {
+  const host = realPostShiftHost('owner', { pharmacies: [manualSite, { ...manualSite, id: 5, name: 'Other pharmacy' }], realPricing: true });
+  let tree = await openWizardStep(host, await host.settle(), 'visibility');
+  let props = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(props.showNotifyPharmacyStaff, true);
+  props.setNotifyPharmacyStaff(true);
+  props.setNotifyFavoriteStaff(true);
+  props.setNotifyChainMembers(true);
+  tree = await host.settle();
+  props = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(props.notifyPharmacyStaff, true);
+  const oldToggle = props.setNotifyPharmacyStaff;
+  tree = await openWizardStep(host, tree, 'details');
+  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(4);
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.notifyPharmacyStaff, true, 'same-site selection is not a reset');
+  tree = await openWizardStep(host, tree, 'details');
+  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(5);
+  oldToggle(true);
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  props = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(props.showNotifyPharmacyStaff, true, 'both sites can notify');
+  assert.deepEqual([props.notifyPharmacyStaff, props.notifyFavoriteStaff, props.notifyChainMembers], [false, false, false]);
+  assert.equal(props.draftNoticesReset, true);
+  assert.ok(renderedWidening(tree).some(node => String(node.props?.children).includes('Changing pharmacy cleared your notice choices.')));
+  props.setNotifyPharmacyStaff(true);
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.notifyPharmacyStaff, true, 'a fresh choice at the new site is allowed');
+  assert.equal(host.submitted.length, 0);
 });

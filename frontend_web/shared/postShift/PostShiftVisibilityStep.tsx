@@ -34,6 +34,9 @@ type Props = {
   manualEscalationProblem?: string;
   manualEscalationOutOfOrder?: boolean;
   automaticReviewPending?: boolean;
+  editingWideningNotices?: boolean;
+  noticeResetOnPharmacyMove?: boolean;
+  draftNoticesReset?: boolean;
   setEscalationDates: Setter<Record<string, string>>;
   regionalChoices?: string[]; escalationRegion?: string; setEscalationRegion?: Setter<string>;
   proprietorMessage?: string | null;
@@ -83,6 +86,7 @@ export default function PostShiftVisibilityStep({
   notifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers, setNotifyChainMembers, escalationDates, setEscalationDates, automaticReviewPending = false,
   regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, wideningTimezone,
   manualWallEdits, onEditManualTime, onDiscardManualEdits, manualEscalationProblem, manualEscalationOutOfOrder,
+  editingWideningNotices = false, noticeResetOnPharmacyMove = false, draftNoticesReset = false,
 }: Props) {
   const startIdx = allowedVis.indexOf(visibility);
   const later = !isEmbedded && startIdx > -1 ? allowedVis.slice(startIdx + 1) : [];
@@ -226,11 +230,22 @@ export default function PostShiftVisibilityStep({
         </StepSection>
       )}
 
+      {draftNoticesReset && <Alert severity="info">
+        Changing pharmacy cleared your notice choices. Review who to notify for this pharmacy below.
+      </Alert>}
+      {noticeResetOnPharmacyMove && <Alert severity="info">
+        Saving this shift at another pharmacy clears its saved notice choices. Edit it again to review choices for the new pharmacy.
+      </Alert>}
       {(notify.length > 0 || canPostAnonymously) && (
-        <StepSection title="When it goes live">
+        <StepSection title={editingWideningNotices ? 'Group notifications' : 'When it goes live'}>
           <Stack spacing={1}>
+            {editingWideningNotices && <Typography variant="body2" color="text.secondary">
+              These choices apply when a group first gets access. Changing a choice does not open the shift to anyone new.
+            </Typography>}
             {notify.map(item => (
-              <SwitchRow key={item.key} label={`Email and notify ${item.label.toLowerCase()}`} checked={item.checked} onChange={item.set} />
+              <SwitchRow key={item.key} label={`Email and notify ${item.label.toLowerCase()}`}
+                hint={!isEmbedded && !editingWideningNotices ? 'When this group can first see the shift.' : undefined}
+                checked={item.checked} onChange={item.set} />
             ))}
             {canPostAnonymously && (
               <SwitchRow label="Hide the pharmacy name" hint="Only the pharmacy suburb is shown."

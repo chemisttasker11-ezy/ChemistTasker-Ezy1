@@ -52,10 +52,10 @@ def booking_terms_for_contract(*, shift, user, offer=None):
 
 def confirm_free_booking(owner, offer):
     """Manager explicitly confirms an accepted posted offer before launch."""
+    body = {"offer_ids": [offer.pk], "confirmation_method": "pre_live"}
     with mock.patch("billing.posted_trial.is_billing_active", return_value=False), \
             mock.patch("billing.views.get_billing_state_for_account", return_value="PRE_LIVE"):
-        return client_for(owner).post(f"{API}billing/charge-fulfillment/{offer.shift_id}/",
-                                      {"offer_ids": [offer.pk], "confirmation_method": "pre_live"}, format="json")
+        return client_for(owner).post(f"{API}billing/charge-fulfillment/{offer.shift_id}/", body, format="json")
 
 
 @contextmanager
@@ -1931,6 +1931,48 @@ class BookingSafetyTests(ShiftActionFixture):
             self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
             self.assertIsNotNone(offer.engagement_terms_accepted_at)
             self.assertEqual(offer.engagement_terms_snapshot["occurrences"][0]["agreed_rate"], "75.00")
+
+    def test_worker_offer_preview_keeps_tax_unconfirmed_and_base_separate_for_scheduled_occurrences(self):
+        from shifts.engagement import shift_engagement_terms_version
+
+        shift = self.shift(super_percent=Decimal('12.00'))
+        worker = self.worker(employment_type=None, verified=True)
+        offer = self.offer(shift, worker)
+        terms = {
+            'acceptance_required': True, 'engagement_kind': 'INDEPENDENT_CONTRACTOR',
+            'payment_preference': 'ABN', 'gst_registered': True,
+            'booking_site': {'timezone': 'Australia/Brisbane'},
+            'occurrences': [
+                {'date': '2027-01-10', 'start_time': '09:00:00', 'end_time': '17:00:00',
+                 'unpaid_break_minutes': 30, 'agreed_rate': '70.00'},
+                {'date': '2027-01-11', 'start_time': '22:00:00', 'end_time': '02:00:00',
+                 'unpaid_break_minutes': 0, 'agreed_rate': '80.00'},
+            ],
+        }
+        client = client_for(worker)
+        with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value=terms):
+            result = client.get(f'{API}shift-offers/{offer.pk}/')
+            self.assertEqual(result.status_code, 200, result.data)
+            preview = result.data['engagement_terms_preview']
+            self.assertEqual(preview['terms_version'], shift_engagement_terms_version(terms))
+            baseline = {
+                'currency': 'AUD', 'scheduled_base_cents': 84500, 'gst_status': 'UNCONFIRMED',
+                'super_status': 'UNCONFIRMED', 'status': 'ESTIMATED',
+            }
+            self.assertEqual(preview['income_estimate'], baseline)
+            terms['gst_registered'] = False
+            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
+            self.assertEqual(preview['income_estimate'], baseline)
+            terms.update(payment_preference='TFN', engagement_kind='SHIFT_EMPLOYMENT')
+            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
+            self.assertEqual(preview['income_estimate'], {**baseline, 'gst_status': 'NOT_APPLICABLE'})
+            terms['occurrences'][0]['agreed_rate'] = None
+            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
+            self.assertEqual(preview['income_estimate'], {
+                **baseline, 'scheduled_base_cents': None, 'gst_status': 'NOT_APPLICABLE',
+                'status': 'UNAVAILABLE',
+            })
+            self.assertNotIn('blocked', preview)
 
     def test_public_accept_preserves_onboarding_outcomes_with_enforcement_on_or_off(self):
         for enforcement in (True, False):

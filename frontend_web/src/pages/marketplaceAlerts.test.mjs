@@ -59,7 +59,7 @@ function mount(record = row(), options = {}) {
   const document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
   const modules = {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Checkbox', 'FormControlLabel', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
+    '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Checkbox', 'FormControl', 'FormControlLabel', 'InputLabel', 'NativeSelect', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
     'react-router-dom': { useLocation: () => ({ pathname: scope.pathname }), useNavigate: () => path => routes.push(path) },
     '../contexts/AuthContext': { useAuth: () => ({ user: scope.user }) },
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
@@ -70,6 +70,7 @@ function mount(record = row(), options = {}) {
       markAlertsRead: async ids => { reads.push(ids); return { marked: 1 }; },
       getAlertPreferences: options.getPreferences ?? (async () => ({ categories: {} })),
       updateAlertPreferences: options.updatePreferences ?? (async () => ({ categories: {} })),
+      updateAlertEventPreference: options.updateEventPreference ?? (async () => ({ categories: {} })),
     },
   };
   const component = compile('./AlertsPage.tsx', modules, { window, document, Event: class {} }).default;
@@ -149,6 +150,51 @@ test('Vite Alert settings do not use a held retry or show a late preference from
   gets[2].resolve(alertPrefs(false)); gets[1].resolve(alertPrefs(true)); await h.engine.flush();
   assert.equal(emailSetting(await h.render()).props.checked, false);
   held(); await h.engine.flush(); assert.equal(gets.length, 3);
+  h.unmount();
+});
+
+test('Vite individual alert selections use current server values, inheritance and the same mutation fence', async () => {
+  const preferences = email_enabled => ({
+    categories: { offers: { app_enabled: true, email_enabled: false } },
+    events: {
+      public_shift_availability_match: { category: 'offers', label: 'Matching shift', channels: { email_enabled } },
+      offer_declined: { category: 'offers', label: 'Offer declined', channels: { app_enabled: null, email_enabled: null } },
+    },
+  });
+  const writes = [], responses = [deferred(), deferred()];
+  const h = mount(row(), { pathname: settingsPath, getPreferences: async () => preferences(null),
+    updateEventPreference(kind, channels) { writes.push([kind, { ...channels }]); return responses[writes.length - 1].promise; },
+  });
+  const select = (nodes, id) => nodes.find(node => node.type === 'NativeSelect' && node.props.inputProps.id === id);
+  let nodes = await h.render();
+  select(nodes, 'alert-type').props.onChange({ target: { value: 'public_shift_availability_match' } });
+  nodes = await h.render();
+  assert.equal(select(nodes, 'alert-email_enabled').props.value, 'default');
+  assert.equal(select(nodes, 'alert-app_enabled'), undefined);
+  const change = select(nodes, 'alert-email_enabled').props.onChange;
+  change({ target: { value: 'true' } });
+  change({ target: { value: 'false' } });
+  nodes = await h.render();
+  assert.equal(select(nodes, 'alert-email_enabled').props.disabled, true);
+  assert.equal(select(nodes, 'alert-email_enabled').props.value, 'default');
+  responses[0].resolve(preferences(true)); await h.engine.flush();
+  nodes = await h.render();
+  assert.equal(select(nodes, 'alert-email_enabled').props.value, 'true');
+  assert.equal(emailSetting(nodes).props.checked, false);
+
+  const reset = select(nodes, 'alert-email_enabled').props.onChange;
+  reset({ target: { value: 'default' } });
+  responses[1].resolve(preferences(null)); await h.engine.flush();
+  nodes = await h.render();
+  assert.equal(select(nodes, 'alert-email_enabled').props.value, 'default');
+  assert.deepEqual(writes, [
+    ['public_shift_availability_match', { email_enabled: true }],
+    ['public_shift_availability_match', { email_enabled: null }],
+  ]);
+  h.scope.session++;
+  reset({ target: { value: 'false' } });
+  assert.equal(writes.length, 2);
+  assert.equal(select(await h.render(), 'alert-email_enabled'), undefined);
   h.unmount();
 });
 

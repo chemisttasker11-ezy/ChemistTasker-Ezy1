@@ -457,3 +457,91 @@ test('Expo alert settings load without waiting for inbox and discard old reads a
   assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'GET']);
   inbox.resolve(page([]));
 });
+
+const eventPreferences = email => ({
+  categories: { offers: { app_enabled: true, email_enabled: false } },
+  mandatory: ['confirmations'],
+  events: {
+    public_shift_availability_match: { category: 'offers', label: 'Matching public shift', channels: { email_enabled: email } },
+    offer_declined: { category: 'offers', label: 'Offer declined', channels: { app_enabled: null, email_enabled: null } },
+  },
+});
+const preferenceControl = (nodes, label) => nodes.find(
+  node => node.type === 'Pressable' && node.props.accessibilityLabel === label,
+);
+async function chooseAvailabilityPreference(h, nodes) {
+  preferenceControl(nodes, 'Individual alerts: Offers').props.onPress();
+  nodes = await h.settle();
+  preferenceControl(nodes, 'Settings for: Matching public shift').props.onPress();
+  return h.settle();
+}
+
+test('Expo email-only event overrides are independent, server-confirmed, and can inherit again', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await chooseAvailabilityPreference(h, await focusPreferences(h, eventPreferences(null)));
+  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
+  assert.equal(preferenceControl(nodes, 'In-app delivery: On'), undefined);
+
+  const pending = deferred();
+  h.preferencePatches.push(pending);
+  const on = preferenceControl(nodes, 'Email delivery: On');
+  on.props.onPress();
+  preferenceControl(nodes, 'Email delivery: Off').props.onPress();
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.disabled, true);
+  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.accessibilityState.checked, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.preferenceCalls[1])),
+    ['PATCH_EVENT', 1001, 'public_shift_availability_match', { email_enabled: true }]);
+
+  pending.resolve(eventPreferences(true));
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.accessibilityState.checked, true);
+  assert.equal(nodes.find(node => node.type === 'Switch' && node.props.accessibilityLabel === 'offers email').props.value, false, 'category is untouched');
+
+  h.preferencePatches.push(eventPreferences(null));
+  preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.onPress();
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.preferenceCalls[2])),
+    ['PATCH_EVENT', 1001, 'public_shift_availability_match', { email_enabled: null }]);
+
+  preferenceControl(nodes, 'Settings for: Offer declined').props.onPress();
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'In-app delivery: Use category setting (on)').props.accessibilityState.checked, true);
+  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
+  assert.equal(h.preferenceCalls.length, 3);
+});
+
+test('Expo individual alert errors and session changes prevent stale preference writes', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await chooseAvailabilityPreference(h, await focusPreferences(h, eventPreferences(null)));
+  const oldOn = preferenceControl(nodes, 'Email delivery: On');
+
+  h.preferencePatches.push(Error('Disconnect after write'));
+  oldOn.props.onPress();
+  nodes = await h.settle();
+  assert.match(preferenceError(nodes), /confirm your change.*reload/i);
+  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.disabled, true);
+  oldOn.props.onPress();
+  const reloaded = deferred();
+  h.preferenceGets.push(reloaded);
+  preferenceRetry(nodes).props.onPress();
+  reloaded.resolve(eventPreferences(false));
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'Email delivery: Off').props.accessibilityState.checked, true);
+
+  const stale = deferred();
+  h.preferencePatches.push(stale);
+  const on = preferenceControl(nodes, 'Email delivery: On');
+  on.props.onPress();
+  h.scope.sessionGeneration = 1;
+  h.preferenceGets.push(eventPreferences(false));
+  nodes = await h.settle();
+  on.props.onPress();
+  stale.resolve(eventPreferences(true));
+  nodes = await chooseAvailabilityPreference(h, await h.settle());
+  assert.equal(preferenceControl(nodes, 'Email delivery: Off').props.accessibilityState.checked, true);
+  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH_EVENT', 'GET', 'PATCH_EVENT', 'GET']);
+});

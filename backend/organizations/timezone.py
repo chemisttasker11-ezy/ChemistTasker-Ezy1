@@ -48,6 +48,22 @@ def get_booking_timezone(pharmacy, terms) -> ZoneInfo:
     return get_pharmacy_timezone(pharmacy)
 
 
+def get_known_booking_timezone(pharmacy, terms) -> ZoneInfo | None:
+    """Resolve accepted terms without guessing or replacing a distinct booked site."""
+    if terms is None:
+        terms = {}
+    if not isinstance(terms, dict):
+        return None
+    if "booking_site" not in terms:
+        return get_known_pharmacy_timezone(pharmacy)
+    site = terms["booking_site"]
+    if not isinstance(site, dict):
+        return None
+    if not site:
+        return get_known_pharmacy_timezone(pharmacy)
+    return _known_timezone(site.get("timezone"), site.get("postcode"), site.get("state"))
+
+
 def _resolve_timezone(raw_tz, raw_postcode, raw_state) -> ZoneInfo:
     return _known_timezone(raw_tz, raw_postcode, raw_state) or timezone.get_default_timezone()
 

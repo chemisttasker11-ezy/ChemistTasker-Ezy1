@@ -5,7 +5,9 @@ from unicodedata import category, normalize
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from rest_framework import status
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 
@@ -193,7 +195,7 @@ def _projection(row, *, detail=False):
                          'automaticEscalation': row.settings.get('automaticEscalation')}}
 
 
-def _pharmacy_and_actor(request, raw_pharmacy, *, mutating=False):
+def _pharmacy_and_actor(actor, raw_pharmacy, *, mutating=False):
     if type(raw_pharmacy) is not int and not (
         isinstance(raw_pharmacy, str) and raw_pharmacy.isascii() and raw_pharmacy.isdecimal()
         and len(raw_pharmacy) <= 19
@@ -202,7 +204,6 @@ def _pharmacy_and_actor(request, raw_pharmacy, *, mutating=False):
     if not 0 < int(raw_pharmacy) < 2**63:
         raise ValidationError({'pharmacy_id': 'Choose a pharmacy.'})
     pharmacy = get_pharmacy(raw_pharmacy)
-    actor = request.user
     if mutating:
         if not user_can_manage_pharmacy(actor, pharmacy):
             raise NotFound()
@@ -220,66 +221,155 @@ def erase_private_posting_templates(user):
     ShiftPostingTemplate.objects.filter(user=user).delete()
 
 
-class PostingTemplateListView(PrivateDraftView):
-    def get(self, request):
-        pharmacy, actor = _pharmacy_and_actor(request, request.query_params.get('pharmacy_id'))
-        rows = ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy).order_by('name_key', 'pk')
-        return Response([_projection(row) for row in rows])
+class PatternConflict(Exception):
+    def __init__(self, code, detail):
+        self.code = code
+        self.detail = detail
 
-    @transaction.atomic
+
+def list_patterns(actor, pharmacy_id):
+    pharmacy, actor = _pharmacy_and_actor(actor, pharmacy_id)
+    rows = ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy).order_by('name_key', 'pk')
+    return [_projection(row) for row in rows]
+
+
+def _current_pattern(actor, pk, pharmacy_id, *, mutating=False):
+    pharmacy, actor = _pharmacy_and_actor(actor, pharmacy_id, mutating=mutating)
+    rows = ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy)
+    if mutating:
+        rows = rows.select_for_update()
+    row = get_object_or_404(rows, pk=pk)
+    row.pharmacy = pharmacy
+    return row
+
+
+def get_pattern(actor, pk, pharmacy_id):
+    return _projection(_current_pattern(actor, pk, pharmacy_id), detail=True)
+
+
+def _name_conflict():
+    return PatternConflict('PATTERN_NAME_TAKEN', 'You already have a pattern with this name at this pharmacy.')
+
+
+@transaction.atomic
+def create_pattern(actor, data):
+    body = _require_fields(data, {'pharmacy_id', 'name', 'draft', 'clock_windows', 'settings'}, 'detail')
+    pharmacy, actor = _pharmacy_and_actor(actor, body.get('pharmacy_id'), mutating=True)
+    name = _name(body.get('name'))
+    name_key = name.casefold()
+    draft = _validate_job(body.get('draft'))
+    windows = _validate_clock_windows(body.get('clock_windows', []))
+    settings = _validate_settings(body.get('settings', {}))
+    if ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy, name_key=name_key).exists():
+        raise _name_conflict()
+    row = ShiftPostingTemplate.objects.create(
+        user=actor, pharmacy=pharmacy, name=name, name_key=name_key, draft=draft, clock_windows=windows,
+        settings=settings,
+    )
+    return _projection(row, detail=True)
+
+
+@transaction.atomic
+def rename_pattern(actor, pk, data):
+    body = _require_fields(data, {'pharmacy_id', 'name', 'expected_revision'}, 'detail')
+    row = _current_pattern(actor, pk, body.get('pharmacy_id'), mutating=True)
+    if _revision(body.get('expected_revision')) != row.revision:
+        raise PatternConflict('PATTERN_CHANGED', 'Reload the pattern before renaming it.')
+    name = _name(body.get('name'))
+    if name != row.name:
+        key = name.casefold()
+        if ShiftPostingTemplate.objects.filter(user_id=row.user_id, pharmacy_id=row.pharmacy_id,
+                                               name_key=key).exclude(pk=row.pk).exists():
+            raise _name_conflict()
+        row.name, row.name_key, row.revision = name, key, row.revision + 1
+        row.save(update_fields=['name', 'name_key', 'revision'])
+    return _projection(row, detail=True)
+
+
+@transaction.atomic
+def delete_pattern(actor, pk, data):
+    body = _require_fields(data, {'pharmacy_id', 'expected_revision'}, 'detail')
+    row = _current_pattern(actor, pk, body.get('pharmacy_id'), mutating=True)
+    if _revision(body.get('expected_revision')) != row.revision:
+        raise PatternConflict('PATTERN_CHANGED', 'Reload the pattern before deleting it.')
+    row.delete()
+
+
+class PostingPatternSummarySerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    pharmacy_id = serializers.IntegerField()
+    name = serializers.CharField(max_length=80)
+    revision = serializers.IntegerField()
+
+
+class PostingPatternDetailSerializer(PostingPatternSummarySerializer):
+    draft = serializers.DictField()
+    clock_windows = serializers.ListField(child=serializers.DictField())
+    eligible_audience = serializers.ListField(child=serializers.CharField())
+    settings = serializers.DictField()
+
+
+PHARMACY_SCOPE = OpenApiParameter('pharmacy_id', int, required=True)
+PATTERN_ID = OpenApiParameter('id', OpenApiTypes.UUID, location='path')
+
+
+def _conflict_response(conflict):
+    return Response({'code': conflict.code, 'detail': conflict.detail}, status=status.HTTP_409_CONFLICT)
+
+
+class PostingTemplateListView(PrivateDraftView):
+    @extend_schema(parameters=[PHARMACY_SCOPE], responses=PostingPatternSummarySerializer(many=True))
+    def get(self, request):
+        return Response(list_patterns(request.user, request.query_params.get('pharmacy_id')))
+
+    @extend_schema(
+        request=inline_serializer('CreatePostingPattern', fields={
+            'pharmacy_id': serializers.IntegerField(),
+            'name': serializers.CharField(max_length=80),
+            'draft': serializers.DictField(),
+            'clock_windows': serializers.ListField(child=serializers.DictField(), required=False),
+            'settings': serializers.DictField(required=False),
+        }),
+        responses={201: PostingPatternDetailSerializer, 409: OpenApiTypes.OBJECT},
+    )
     def post(self, request):
-        body = _require_fields(request.data, {'pharmacy_id', 'name', 'draft', 'clock_windows', 'settings'}, 'detail')
-        pharmacy, actor = _pharmacy_and_actor(request, body.get('pharmacy_id'), mutating=True)
-        name = _name(body.get('name'))
-        name_key = name.casefold()
-        draft = _validate_job(body.get('draft'))
-        windows = _validate_clock_windows(body.get('clock_windows', []))
-        settings = _validate_settings(body.get('settings', {}))
-        if ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy, name_key=name_key).exists():
-            return Response({'code': 'PATTERN_NAME_TAKEN', 'detail': 'You already have a pattern with this name at this pharmacy.'}, status=409)
-        row = ShiftPostingTemplate.objects.create(
-            user=actor, pharmacy=pharmacy, name=name, name_key=name_key, draft=draft, clock_windows=windows,
-            settings=settings,
-        )
-        return Response(_projection(row, detail=True), status=status.HTTP_201_CREATED)
+        try:
+            return Response(create_pattern(request.user, request.data), status=status.HTTP_201_CREATED)
+        except PatternConflict as conflict:
+            return _conflict_response(conflict)
 
 
 class PostingTemplateDetailView(PrivateDraftView):
-    def _current(self, request, pk, raw_pharmacy, *, mutating=False):
-        pharmacy, actor = _pharmacy_and_actor(request, raw_pharmacy, mutating=mutating)
-        rows = ShiftPostingTemplate.objects.filter(user=actor, pharmacy=pharmacy)
-        if mutating:
-            rows = rows.select_for_update()
-        row = get_object_or_404(rows, pk=pk)
-        row.pharmacy = pharmacy  # Use the same current pharmacy that was just authorized.
-        return row
-
+    @extend_schema(parameters=[PATTERN_ID, PHARMACY_SCOPE], responses=PostingPatternDetailSerializer)
     def get(self, request, pk):
-        row = self._current(request, pk, request.query_params.get('pharmacy_id'))
-        return Response(_projection(row, detail=True))
+        return Response(get_pattern(request.user, pk, request.query_params.get('pharmacy_id')))
 
-    @transaction.atomic
+    @extend_schema(
+        parameters=[PATTERN_ID],
+        request=inline_serializer('RenamePostingPattern', fields={
+            'pharmacy_id': serializers.IntegerField(),
+            'name': serializers.CharField(max_length=80),
+            'expected_revision': serializers.IntegerField(),
+        }),
+        responses={200: PostingPatternDetailSerializer, 409: OpenApiTypes.OBJECT},
+    )
     def patch(self, request, pk):
-        body = _require_fields(request.data, {'pharmacy_id', 'name', 'expected_revision'}, 'detail')
-        row = self._current(request, pk, body.get('pharmacy_id'), mutating=True)
-        if _revision(body.get('expected_revision')) != row.revision:
-            return Response({'code': 'PATTERN_CHANGED', 'detail': 'Reload the pattern before renaming it.'}, status=409)
-        name = _name(body.get('name'))
-        if name == row.name:
-            return Response(_projection(row, detail=True))
-        key = name.casefold()
-        if ShiftPostingTemplate.objects.filter(user_id=row.user_id, pharmacy_id=row.pharmacy_id,
-                                              name_key=key).exclude(pk=row.pk).exists():
-            return Response({'code': 'PATTERN_NAME_TAKEN', 'detail': 'You already have a pattern with this name at this pharmacy.'}, status=409)
-        row.name, row.name_key, row.revision = name, key, row.revision + 1
-        row.save(update_fields=['name', 'name_key', 'revision'])
-        return Response(_projection(row, detail=True))
+        try:
+            return Response(rename_pattern(request.user, pk, request.data))
+        except PatternConflict as conflict:
+            return _conflict_response(conflict)
 
-    @transaction.atomic
+    @extend_schema(
+        parameters=[PATTERN_ID],
+        request=inline_serializer('DeletePostingPattern', fields={
+            'pharmacy_id': serializers.IntegerField(),
+            'expected_revision': serializers.IntegerField(),
+        }),
+        responses={204: None, 409: OpenApiTypes.OBJECT},
+    )
     def delete(self, request, pk):
-        body = _require_fields(request.data, {'pharmacy_id', 'expected_revision'}, 'detail')
-        row = self._current(request, pk, body.get('pharmacy_id'), mutating=True)
-        if _revision(body.get('expected_revision')) != row.revision:
-            return Response({'code': 'PATTERN_CHANGED', 'detail': 'Reload the pattern before deleting it.'}, status=409)
-        row.delete()
+        try:
+            delete_pattern(request.user, pk, request.data)
+        except PatternConflict as conflict:
+            return _conflict_response(conflict)
         return Response(status=status.HTTP_204_NO_CONTENT)

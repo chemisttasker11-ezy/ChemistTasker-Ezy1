@@ -1,13 +1,14 @@
 import React from 'react';
-import { Alert, Box, Button, Checkbox, FormControlLabel, List, ListItem, ListItemText, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemText, NativeSelect, Stack, Typography } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
+import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../landing_next/shared/browser-session';
 import { verifiedAccountAlertPath, verifiedAccountAlertFamily } from '../features/notifications/marketplaceNotification';
 
 type Row = { id: number; title: string; body: string; read_at: string | null; created_at: string; action_url: string | null; payload?: Record<string, unknown> };
 type Preferences = Awaited<ReturnType<typeof getAlertPreferences>>;
+type AlertChannel = keyof Parameters<typeof updateAlertEventPreference>[1];
 
 export default function AlertsPage() {
   const { user } = useAuth();
@@ -113,6 +114,7 @@ function AlertPreferencesSection() {
   const needsReload = React.useRef(true);
   const [busy, setBusy] = React.useState(true);
   const [preferences, setPreferences] = React.useState<Preferences | null>(null);
+  const [selectedKind, setSelectedKind] = React.useState('');
   const [error, setError] = React.useState('');
 
   const run = React.useCallback(async (operation: () => Promise<Preferences>, failure: string) => {
@@ -141,6 +143,13 @@ function AlertPreferencesSection() {
     if (!needsReload.current) void run(() => updateAlertPreferences(category, { [key]: checked }),
       'Couldn’t confirm your change. Reload your settings before trying again.');
   };
+  const changeEvent = (kind: string, key: AlertChannel, value: boolean | null) => {
+    if (!needsReload.current) void run(() => updateAlertEventPreference(kind, { [key]: value }),
+      'Couldn’t confirm your change. Reload your settings before trying again.');
+  };
+  const events = Object.entries(preferences?.events ?? {});
+  const eventCategories = [...new Set(events.map(([, event]) => event.category))];
+  const selectedEvent = preferences?.events?.[selectedKind];
   const disabled = busy || Boolean(error);
   return <>
     <Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
@@ -152,6 +161,40 @@ function AlertPreferencesSection() {
       {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={disabled} checked={value.app_enabled} onChange={e => change(category, 'app_enabled', e.target.checked)} />} />}
       <FormControlLabel label="Email" control={<Checkbox disabled={disabled} checked={value.email_enabled} onChange={e => change(category, 'email_enabled', e.target.checked)} />} />
     </Box>)}
+    {events.length > 0 && <Stack spacing={2} sx={{ mt: 4, maxWidth: 460 }}>
+      <Typography variant="h6" component="h2">Individual alerts</Typography>
+      <FormControl fullWidth>
+        <InputLabel variant="standard" htmlFor="alert-type" shrink>Alert type</InputLabel>
+        <NativeSelect inputProps={{ id: 'alert-type' }} value={selectedEvent ? selectedKind : ''} disabled={disabled}
+          onChange={e => setSelectedKind(e.target.value)}>
+          <option value="">Choose an alert</option>
+          {eventCategories.map(category => <optgroup key={category}
+            label={category === 'hub_tags' ? 'Hub tags' : category.charAt(0).toUpperCase() + category.slice(1)}>
+            {events.filter(([, value]) => value.category === category).map(([kind, value]) =>
+              <option key={kind} value={kind}>{value.label}</option>)}
+          </optgroup>)}
+        </NativeSelect>
+      </FormControl>
+      {selectedEvent && (['app_enabled', 'email_enabled'] as const).map(channel => {
+        const override = selectedEvent.channels[channel];
+        if (override === undefined) return null;
+        const categoryDefault = preferences?.categories[selectedEvent.category]?.[channel] ?? true;
+        return <FormControl key={channel} fullWidth>
+          <InputLabel variant="standard" htmlFor={`alert-${channel}`} shrink>{channel === 'app_enabled' ? 'In-app delivery' : 'Email delivery'}</InputLabel>
+          <NativeSelect inputProps={{ id: `alert-${channel}` }} value={override === null ? 'default' : String(override)}
+            disabled={disabled} onChange={e => {
+              const choice = e.target.value;
+              if (choice === 'default' || choice === 'true' || choice === 'false') {
+                changeEvent(selectedKind, channel, choice === 'default' ? null : choice === 'true');
+              }
+            }}>
+            <option value="default">Use category setting ({categoryDefault ? 'on' : 'off'})</option>
+            <option value="true">On</option>
+            <option value="false">Off</option>
+          </NativeSelect>
+        </FormControl>;
+      })}
+    </Stack>}
   </>;
 }
 

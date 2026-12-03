@@ -1,0 +1,41 @@
+**Overall Verdict: PASS**
+
+Reviewed [worker-shift-history-390.png](../images/08212a75/worker-shift-history-390.png) (`366×382` capture from the 390 CSS-px worker viewport) and [manager-shift-history.png](../images/08212a75/manager-shift-history.png) (`1116×351` capture) using **impeccable** (Operate mode) and **ui-ux-pro-max**.
+
+- **Release Blockers:** **None.** All text meets WCAG AAA contrast (`#06123a` on `#ffffff` = `18.18:1`), reverse-chronological reading order is intact (`2026-12-01` → `2026-11-30` → `2026-11-29`), and the 390 CSS-px worker view wraps with zero clipping or horizontal overflow.
+- **Optional Polish:** 5 findings below to sharpen outcome/date scannability, card framing, and heading balance.
+
+---
+
+### Axis Summary
+
+| Axis | 390 CSS-px Worker (`366×382`) | Desktop Manager (`1116×351`) |
+|---|---|---|
+| **Reading order** | Clear top-to-bottom flow: Section title → `Outcome · Date` → `Pharmacy` → `Reason` (omitted when absent on `Offer expired`). | Same logical flow, adding `· Worker Acceptance` on line 2 where applicable; ~780 px of empty horizontal space on the right of each card. |
+| **Date & outcome prominence** | Bold first line (`~16 px` height vs `~13 px` body) puts outcome + ISO date first, though both share one undifferentiated middot string. | Identical inline `Outcome · YYYY-MM-DD` styling; outcomes lack semantic badges/color differentiation. |
+| **Contrast** | All text is `#06123a` on `#ffffff` (`18.18:1`) and `#f6f8fb`/`#f7f9fc` (`17.23:1`). Card border `#e5ecf7` is very faint (`1.19:1` vs card, `1.13:1` vs page). | Same high text contrast (`18.18:1`) and faint card border (`1.19:1`). |
+| **Wrapping** | All card lines fit on single lines with generous right margin (`max x=256/366`); section heading leaves `"offers"` as a 1-word orphan on line 2. | Section heading and all card lines sit on single lines with no wrapping issues. |
+
+---
+
+### Named Findings (5 of 6 max)
+
+#### Release Blockers
+*None identified.*
+
+#### Optional Polish
+
+1. **[Optional Polish · P2] Fused Outcome and ISO Date Weakens Quick Scanning** *(ui-ux-pro-max: `weight-hierarchy`, `color-not-decorative-only`; impeccable: Visual Noise Floor)*
+   - Both captures fuse status and date into one bold `#06123a` string (`No-show reported · 2026-12-01`, `Cancelled · 2026-11-30`, `Offer expired · 2026-11-29`). In an operational history list, separating a semantic status badge/pill (with text + icon/tint, never color alone) from a right-aligned or tabular localized date (e.g., `1 Dec 2026`) makes high-severity outcomes like `No-show reported` immediately distinguishable from `Offer expired`.
+
+2. **[Optional Polish · P2] Flat Typographic Hierarchy Between Entity and Reason Lines** *(ui-ux-pro-max: `visual-hierarchy`, `contrast-readability`; impeccable: Operate-mode Typography)*
+   - Line 2 (`Acceptance Bendigo Pharmacy` / `Acceptance Bendigo Pharmacy · Worker Acceptance`) and Line 3 (`Local-only no-show report`, `Local-only agreed cancellation reason`) render in identical `#06123a` weight and `~13 px` height. Muting the secondary reason/note line (while keeping `≥4.5:1` contrast, e.g., slate `#475569`) lets users parse pharmacy/worker at a glance before reading notes.
+
+3. **[Optional Polish · P3] Single-Word Orphan in 390 CSS-px Section Heading** *(ui-ux-pro-max: `heading-line-balance`)*
+   - In [worker-shift-history-390.png](../images/08212a75/worker-shift-history-390.png), `"Cancellations, no-shows and expired"` wraps `"offers"` onto line 2 alone (`51 px` wide in `366 px`). Adding `text-wrap: balance` (or tightening the heading copy) prevents the orphan wrap without breaking layout.
+
+4. **[Optional Polish · P3] Low Card-Boundary Separation Against Page Background** *(impeccable: Restrained surface layering)*
+   - Card white (`#ffffff`) vs page background (`#f7f9fc`) is `1.05:1`, and the 1 px `#e5ecf7` border is `1.19:1` against the card (`1.13:1` against the page). While the `13 px` inter-card gap keeps rows distinct and text contrast is unaffected, a slightly crisper neutral border or subtle elevation improves boundary perception on bright or low-contrast displays.
+
+5. **[Optional Polish · P3] Unbalanced Desktop Card Density in Manager View** *(ui-ux-pro-max: `line-length`, `whitespace-balance`; impeccable: Operate-mode Density)*
+   - In [manager-shift-history.png](../images/08212a75/manager-shift-history.png), cards stretch `1116 px` wide while all text occupies the left `~343 px`, leaving ~70% empty space per row. Aligning the date to the trailing edge (matching a responsive 2-column header row on desktop and stacking/wrapping cleanly at 390 px) or capping container measure would tighten scan efficiency on desktop.

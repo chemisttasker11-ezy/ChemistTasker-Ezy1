@@ -217,6 +217,10 @@ function createInbox() {
       preferenceCalls.push(['PATCH', scope.user?.id ?? null, category, changes]);
       return preferenceResult(preferencePatches, { categories: {} });
     },
+    updateAlertEventPreference: async (kind, changes) => {
+      preferenceCalls.push(['PATCH_EVENT', scope.user?.id ?? null, kind, changes]);
+      return preferenceResult(preferencePatches, { categories: {} });
+    },
     getOrganizationMembership: organizationPolicy().getOrganizationMembership,
   };
   const surface = load('roles/shared/shifts/shiftSurface.ts', {});

@@ -872,6 +872,12 @@ export interface ShiftApi {
     can_copy_for_new_post?: boolean;
     /** Manager-only detail projection; ordinary advertised roles cannot be changed in place. */
     role_change_requires_new_post?: boolean;
+    /** Retrieval only, and restricted to the current authorized pharmacy manager. */
+    widening_notice_choices?: {
+        notify_pharmacy_staff?: boolean;
+        notify_favorite_staff?: boolean;
+        notify_chain_members?: boolean;
+    };
     /** Readonly paid-advertisement terms; successful hires consume vacancies once. */
     recruitment_entitlement?: {
         vacancy_count: number;
@@ -914,6 +920,8 @@ export interface ShiftApi {
         start_time: string;
         end_time: string;
         timezone: string;
+        /** Trusted booked-site display zone; null means unavailable, not permission to guess. */
+        display_timezone?: string | null;
     }>;
     slot_assignments?: ShiftAssignmentApi[];
     pending_payment_slot_ids?: number[];
@@ -1169,7 +1177,7 @@ export interface ShiftBookingOptionApi {
     end_time?: string | null;
     candidate_name: string;
     candidate_email?: string;
-    occurrences: Array<{ occurrence_id: string; slot_id: number; date: string; start_time: string; end_time: string }>;
+    occurrences: Array<{ occurrence_id: string; slot_id: number; date: string; start_time: string; end_time: string; agreed_rate?: string | null }>;
     confirmation_method?: BookingConfirmationMethod | null;
     /** Only on a payment option that must be reviewed before confirmation. */
     cancellation_agreement_review_required?: true;
@@ -1212,6 +1220,7 @@ export interface ShiftOfferApi {
     shift_detail?: ShiftApi;
     slot?: number | null;
     slot_detail?: ShiftSlotApi | null;
+    offered_slot_date?: string | null;
     user: number;
     status?: "PENDING" | "ACCEPTED_AWAITING_PAYMENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
     engagement_terms_preview?: ShiftEngagementTermsApi | null;

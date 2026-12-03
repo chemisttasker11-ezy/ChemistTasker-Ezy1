@@ -339,12 +339,17 @@ for (const previewFailure of ['null','malformed','network']) {
   });
 }
 
-test('Vite same booking confirmation displays both versioned terms with one unchecked choice and cannot bypass re-review', async () => {
+for (const separateProof of [false, true]) {
+test(`Vite presents one unchecked choice for ${separateProof ? 'two distinct proofs' : 'versioned booking terms'} on the original dates and resets changed review`, async () => {
   const { load, createHookScheduler, jsx } = require('../../../../../../../frontend_mobile/scripts/m4-notification-harness.cjs');
   const engine = createHookScheduler();
   const base = '../frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/';
   const location = { search: '', href: '' };
-  const shift = { id: 5, paymentOptions: [{ offerId: 12, occurrences: [{ occurrenceId: '4:2026-12-09' }] }] };
+  const first = { occurrenceId: '4:2026-12-09', date: '2026-12-09', startTime: '08:00', endTime: '12:00', agreedRate: '72.50' };
+  const second = { occurrenceId: '4:2026-12-10', date: '2026-12-10', startTime: '08:00', endTime: '12:00', agreedRate: '84.00' };
+  const shift = { id: 5, paymentOptions: [{ offerId: 12, candidateName: 'Fixture Worker',
+    cancellationAgreementReviewRequired: separateProof, occurrences: [first, second],
+    reducedDateProposal: { occurrenceIds: [second.occurrenceId], occurrences: [{ ...second, startTime: '09:00' }] } }] };
   const { postedBookingSelection } = transpile('../../../../../../../shared-core/src/domains/shifts/bookingSelection.ts', {});
   const checkout = [];
   let version = 1;
@@ -354,6 +359,8 @@ test('Vite same booking confirmation displays both versioned terms with one unch
     react, '@chemisttasker/shared-core': {
       postedBookingSelection,
       previewShiftFulfillment: async () => ({ free: false, amountCents: 3000, currency: 'AUD', confirmationMethod: null,
+        ...(separateProof ? { cancellationAgreement: { status: 'ready', token: 'independent-' + version,
+          policy: { noticeBands: [{ minimumNoticeHours: 24, percent: 10 }], beforeStartPercent: 15, atOrAfterStartPercent: 20 } } } : {}),
         bookingAgreement: { token: 'unified-' + version, documents: {
           bookingPayment: { version: 'p' + version, text: 'Synthetic payment version ' + version },
           cancellation: { version: 'c' + version, text: 'Synthetic cancellation version ' + version },
@@ -392,7 +399,7 @@ test('Vite same booking confirmation displays both versioned terms with one unch
     './hooks/useRevealInterest': { useRevealInterest: () => stub },
     './hooks/useShiftActions': { useShiftActions: () => stub },
     './hooks/useShareShift': { useShareShift: () => stub },
-    './utils/activeShiftRuntime': { toFiniteNumber: value => value === null ? null : Number(value) },
+    './utils/activeShiftRuntime': transpile('./activeShiftRuntime.ts', {}),
     './utils/shiftHelpers': {},
   }, {}, ts);
   async function mount() { return engine.settle(() => jsx(Page, { title: 'Active Shifts' })); }
@@ -411,6 +418,12 @@ test('Vite same booking confirmation displays both versioned terms with one unch
   assert.equal(confirm().disabled, true);
   assert.ok(screenText().includes('Synthetic payment version 1'));
   assert.ok(screenText().includes('Synthetic cancellation version 1'));
+  const rendered = JSON.stringify(nodes);
+  assert.match(rendered, /Original accepted dates/);
+  assert.match(rendered, /Proposed dates, not booked by this confirmation/);
+  assert.match(rendered, /Agreed hourly pay: .*72\.50 AUD/);
+  assert.match(rendered, /Agreed hourly pay: .*84\.00 AUD/);
+  if (separateProof) assert.match(rendered, /not the platform fee/);
   confirm().onClick(); assert.deepEqual(checkout, []);
   getTermsChoice().onChange(null, true); nodes = await mount();
   assert.equal(confirm().disabled, false);
@@ -426,7 +439,10 @@ test('Vite same booking confirmation displays both versioned terms with one unch
   assert.equal(checkout.length, 2);
   assert.equal(checkout[1].acceptBookingAgreement, true);
   assert.equal(checkout[1].bookingAgreementToken, 'unified-2');
-  assert.equal(checkout[1].cancellationAgreementToken, undefined);
-  assert.deepEqual(JSON.parse(JSON.stringify(checkout[1].occurrenceIds)), { 12: ['4:2026-12-09'] });
+  assert.equal(checkout[1].cancellationAgreementToken, separateProof ? 'independent-2' : undefined);
+  assert.equal(checkout[1].cancellationPolicyAccepted, separateProof ? true : undefined);
+  assert.ok(!('cancellationPolicyVersions' in checkout[1]));
+  assert.deepEqual(JSON.parse(JSON.stringify(checkout[1].occurrenceIds)), { 12: [first.occurrenceId, second.occurrenceId] });
   engine.unmount();
 });
+}

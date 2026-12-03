@@ -1,0 +1,6 @@
+Sanitized result excerpt from beea5971-seeded-browser.log. Retained 4 of 934 original lines.
+
+SHA beea5971c7592536f49d4655be2c4f570058e0ab
+npm run test:e2e:seeded -- --workers=1 --retries=0 --reporter=line,json (acceptance venv with pinned wheels)
+Error: Timed out waiting 600000ms from config.webServer.
+exit=1

@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime, parse_time
 
-from organizations.timezone import get_booking_timezone
+from organizations.timezone import get_known_booking_timezone
 from shifts.emails import worker_offer_url
 from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT
 from shifts.events import local_path
@@ -20,8 +20,8 @@ KINDS = ('booking_reminder_24h', 'booking_reminder_2h')
 OUTSIDE_KINDS = (KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT)
 
 
-def _reminder_schedule(assignment):
-    """Read the confirmed start and reminder version from the booked occurrence."""
+def _reminder_details(assignment):
+    """Read current booking/version facts without depending on a display zone."""
     offer = assignment.source_offer
     if (assignment.cover_released_at or assignment.slot.unpublished_at or assignment.shift.is_roster_container
             or assignment.engagement_kind not in OUTSIDE_KINDS
@@ -79,8 +79,6 @@ def _reminder_schedule(assignment):
             local_start = offer.offered_start_time or assignment.slot.start_time
     if local_start is None:
         return None
-    zone = get_booking_timezone(assignment.shift.pharmacy, snapshot)
-    start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
     schedule = snapshot.get('reminder_schedule', {})
     if not isinstance(schedule, dict):
         return None
@@ -97,11 +95,23 @@ def _reminder_schedule(assignment):
         confirmed_at = assignment.assigned_at
     if not confirmed_at or timezone.is_naive(confirmed_at):
         return None
-    return version, start, confirmed_at
+    return version, day, local_start, confirmed_at
+
+
+def _reminder_schedule(assignment, details):
+    """Produce a UTC start only from trusted booked location information."""
+    if not details:
+        return None
+    zone = get_known_booking_timezone(assignment.shift.pharmacy, assignment.engagement_terms_snapshot)
+    if zone is None:
+        return None
+    version, day, local_start, confirmed_at = details
+    start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
+    return version, start, confirmed_at, zone
 
 
 def _due_reminder(schedule, now):
-    version, start, confirmed_at = schedule
+    version, start, confirmed_at, _ = schedule
     now = now.astimezone(dt_timezone.utc)
     if start <= now:
         return None
@@ -117,7 +127,7 @@ def _due_reminder(schedule, now):
 
 def reminder_due(assignment, now):
     """Return one due window, or None; never use current membership to infer scope."""
-    schedule = _reminder_schedule(assignment)
+    schedule = _reminder_schedule(assignment, _reminder_details(assignment))
     return _due_reminder(schedule, now) if schedule else None
 
 
@@ -150,14 +160,17 @@ def reminder_occurrence(*, assignment_id, user_id, version):
     assignment = _recipient_assignment(assignment_id, user_id)
     if assignment is None:
         return None
-    schedule = _reminder_schedule(assignment)
-    if not schedule or schedule[0] != version:
+    details = _reminder_details(assignment)
+    if not details or details[0] != version:
         return None
-    zone = get_booking_timezone(assignment.shift.pharmacy, assignment.engagement_terms_snapshot or {})
+    schedule = _reminder_schedule(assignment, details)
+    if not schedule:
+        return None
+    _, start, _, zone = schedule
     return {
         'assignment_id': assignment.pk,
         'pharmacy_name': assignment.shift.pharmacy.name,
-        'start_at': schedule[1].isoformat(),
+        'start_at': start.isoformat(),
         'timezone': zone.key,
     }
 
@@ -170,16 +183,20 @@ def authorize_booking_reminder(event, *, dispatch=False):
     assignment = _recipient_assignment(match[1], event.user_id)
     if not assignment:
         return False
-    schedule = _reminder_schedule(assignment)
-    if not schedule:
+    details = _reminder_details(assignment)
+    if not details:
         return False
-    version, _, _ = schedule
+    version = details[0]
     window = event.kind.removeprefix('booking_reminder_')
-    return (
-        event.event_key == f'reminder:{assignment.pk}:{version}:{window}'
-        and event.action_url in (_offer_path(assignment), _occurrence_path(assignment, version))
-        and (not dispatch or _due_reminder(schedule, timezone.now()) == (version, window))
-    )
+    if (event.event_key != f'reminder:{assignment.pk}:{version}:{window}'
+            or event.action_url not in (_offer_path(assignment), _occurrence_path(assignment, version))):
+        return False
+    if not dispatch:
+        # The authorized historical inbox copy is generic. A missing time zone
+        # prevents opening exact details or dispatching, not reading that copy.
+        return True
+    schedule = _reminder_schedule(assignment, details)
+    return bool(schedule and _due_reminder(schedule, timezone.now()) == (version, window))
 
 
 def emit_due_booking_reminders():

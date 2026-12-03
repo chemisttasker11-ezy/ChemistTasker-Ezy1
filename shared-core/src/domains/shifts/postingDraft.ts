@@ -38,6 +38,11 @@ export interface ShiftPostingDraft {
   ftptPayMode: 'HOURLY' | 'ANNUAL'; minHourly: string; maxHourly: string; minAnnual: string; maxAnnual: string; superPercent: string;
   showNotifyPharmacyStaff: boolean; showNotifyFavoriteStaff: boolean; showNotifyChainMembers: boolean;
   notifyPharmacyStaff: boolean; notifyFavoriteStaff: boolean; notifyChainMembers: boolean;
+  wideningNoticeEdits?: Partial<{
+    notifyPharmacyStaff: boolean;
+    notifyFavoriteStaff: boolean;
+    notifyChainMembers: boolean;
+  }>;
   slotsModified?: boolean; ratesModified?: boolean;
 }
 
@@ -107,6 +112,14 @@ export function buildShiftPostingPayload(draft: ShiftPostingDraft): Record<strin
     payload.notify_pharmacy_staff = !privateBooking && draft.showNotifyPharmacyStaff && draft.notifyPharmacyStaff;
     payload.notify_favorite_staff = !privateBooking && draft.showNotifyFavoriteStaff && draft.notifyFavoriteStaff;
     payload.notify_chain_members = !privateBooking && draft.showNotifyChainMembers && draft.notifyChainMembers;
+  } else if (!privateBooking && draft.wideningNoticeEdits) {
+    const edits = draft.wideningNoticeEdits;
+    if (draft.showNotifyPharmacyStaff && typeof edits.notifyPharmacyStaff === 'boolean')
+      payload.notify_pharmacy_staff = edits.notifyPharmacyStaff;
+    if (draft.showNotifyFavoriteStaff && typeof edits.notifyFavoriteStaff === 'boolean')
+      payload.notify_favorite_staff = edits.notifyFavoriteStaff;
+    if (draft.showNotifyChainMembers && typeof edits.notifyChainMembers === 'boolean')
+      payload.notify_chain_members = edits.notifyChainMembers;
   }
   if (!locum) Object.assign(payload, draft.ftptPayMode === 'HOURLY'
     ? {min_hourly_rate:draft.minHourly||null,max_hourly_rate:draft.maxHourly||null,min_annual_salary:null,max_annual_salary:null,super_percent:null}

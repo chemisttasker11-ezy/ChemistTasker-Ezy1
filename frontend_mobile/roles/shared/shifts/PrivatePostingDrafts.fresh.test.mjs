@@ -29,14 +29,17 @@ function setup() {
     'react-native':{View:'View',ScrollView:'ScrollView',Alert:{alert:(...args)=>alerts.push(args)}},
     'react-native-paper':{Button:'Button',Dialog:Object.assign('Dialog',{Title:'DialogTitle',ScrollArea:'DialogScrollArea',Actions:'DialogActions'}),Portal:'Portal',Text:'Text'},
     '@chemisttasker/shared-core':{
-      capturePrivatePostingDraft:draft=>plain(draft),postingPurchaseDraftSignature:JSON.stringify,
+      capturePrivatePostingDraft:(draft,hours)=>plain(hours === undefined ? draft :
+        {...draft, escalationDates:{}, automaticWidening:{everyHours:hours}}),
+      privatePostingAutomaticWidening: value => [12,24,48].includes(value?.everyHours) ? value : undefined,
+      postingPurchaseDraftSignature:JSON.stringify,
       getApiConfig:()=>({baseURL:origin}),
       privatePostingDrafts:{
         save:body=>{writes.push(plain(body));return new Promise((res,rej)=>{resolve=res;reject=rej;});},
         list:()=>{throw Error('Fresh draft must not browse');},get:()=>{throw Error('Unexpected get');},remove:()=>{throw Error('Unexpected delete');},
       },
     },
-    '@/features/parity/utils':{idempotencyKey:()=>{throw Error('Must reuse exact copy id');}},
+    '@/features/parity/utils':{idempotencyKey:()=>{if(props.freshDraftId)throw Error('Must reuse exact copy id');return 'ordinary-draft';}},
     '@/utils/authSession':{getSessionGeneration:()=>generation},
   };
   vm.runInNewContext(code,{exports:component.exports,module:component,require:id=>{if(!(id in imports))throw Error('Unexpected '+id);return imports[id];}});
@@ -101,48 +104,72 @@ test('manual draft adopts only the latest verified revision already owned by the
   other.button().onPress();await flush();assert.equal(other.writes[0].expected_revision,0);other.succeed();await flush();
 });
 
-test('named automatic widening never saves an incomplete private draft before or after Review',async()=>{
-  for(const escalationDates of [{},{LOCUM_CASUAL:'2026-12-09T12:00:00Z'}]){
+test('explicit named and ordinary private saves retain only the interval, before or after Review',async()=>{
+  for (const [freshDraftId, escalationDates] of [[copyId, {}], [copyId, {LOCUM_CASUAL:'2026-12-09T12:00:00Z'}],
+    [undefined, {LOCUM_CASUAL:'2026-12-09T12:00:00Z'}]]) {
     const h=setup();
     h.props.draft=()=>({description:'Keep my edits',escalationDates});
-    h.props.freshAutomaticWidening=true;
-    const b=h.button();
-    assert.equal(b.disabled,true);
-    assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('can’t keep automatic widening')));
-    b.onPress();await flush();
-    assert.equal(h.writes.length,0);assert.equal(h.saved.length,0);assert.equal(h.phases.at(-1)??'idle','idle');
-    // Deliberately switching to a supported mode makes the current form saveable.
-    h.props.freshAutomaticWidening=false;
+    h.props.automaticWideningHours=12;
+    if (!freshDraftId) h.props.freshDraftId=undefined;
     assert.equal(h.button().disabled,false);
     h.button().onPress();await flush();
-    assert.deepEqual(h.writes[0].payload,{description:'Keep my edits',escalationDates});
-    h.succeed();await flush();assert.equal(h.saved.length,1);
+    assert.deepEqual(h.writes[0].payload,{description:'Keep my edits',escalationDates:{},automaticWidening:{everyHours:12}});
+    h.succeed();await flush();
+    assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('Draft saved privately')));
   }
 });
 
-test('switching to automatic widening while the save checks authority will not capture a draft',async()=>{
-  const h=setup();let approve;
-  h.hold(new Promise(resolve=>{approve=resolve;}));
-  h.button().onPress();await flush();
-  assert.equal(h.phases.at(-1),'pending');
-  h.props.freshAutomaticWidening=true;
-  h.render();
-  approve(true);await flush();
-  assert.equal(h.writes.length,0);assert.equal(h.saved.length,0);assert.equal(h.phases.at(-1),'idle');
-  assert.equal(h.button().disabled,true);
+test('invalid interval keeps a new save blocked without losing visible edits',async()=>{
+  const h=setup();
+  h.props.automaticWideningHours=36;
+  const b=h.button();
+  assert.equal(b.disabled,true);
+  assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('Choose a valid automatic widening interval')));
+  b.onPress();await flush();
+  assert.equal(h.writes.length,0);assert.equal(h.saved.length,0);
 });
 
-test('switching to automatic widening still allows only the exact unresolved earlier save to settle',async()=>{
+test('changing automatic widening during preflight requires a new save press',async()=>{
+  const h=setup();let approve;
+  h.hold(new Promise(resolve=>{approve=resolve;}));
+  h.props.automaticWideningHours=12;
+  h.button().onPress();await flush();
+  assert.equal(h.phases.at(-1),'pending');
+  h.props.automaticWideningHours=24;
+  h.render();
+  approve(true);await flush();
+  assert.equal(h.writes.length,0);assert.equal(h.phases.at(-1),'idle');
+  h.button().onPress();await flush();
+  assert.equal(h.writes[0].payload.automaticWidening.everyHours,24);
+  h.succeed();await flush();
+});
+
+test('changing the automatic interval during an ambiguous write settles the original request first',async()=>{
   const h=setup();
+  h.props.automaticWideningHours=12;
   h.button().onPress();await flush();h.fail(new Error('Connection lost'));await flush();
   assert.equal(h.phases.at(-1),'pending');
-  h.props.freshAutomaticWidening=true;
+  h.props.automaticWideningHours=24;
   assert.equal(h.button().disabled,false);
   h.button().onPress();await flush();assert.deepEqual(h.writes[1],h.writes[0]);
   h.succeed();await flush();
-  assert.equal(h.saved.length,1);assert.equal(h.phases.at(-1),'idle');assert.equal(h.button().disabled,true);
-  assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('your current automatic widening wasn’t saved')));
-  h.button().onPress();await flush();assert.equal(h.writes.length,2);
+  assert.equal(h.saved[0].payload.automaticWidening.everyHours,12);assert.equal(h.phases.at(-1),'idle');
+  assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('newer edits are still unsaved')));
+  h.button().onPress();await flush();
+  assert.equal(h.writes[2].expected_revision,1);
+  assert.equal(h.writes[2].payload.automaticWidening.everyHours,24);
+  h.succeed();await flush();
+});
+
+test('a response with a different relative interval cannot become the named copy receipt',async()=>{
+  const h=setup();
+  h.props.automaticWideningHours=12;
+  h.button().onPress();await flush();
+  const exact=result(h.writes[0]);
+  h.succeed({...exact,payload:{...exact.payload, automaticWidening:{everyHours:24}}});await flush();
+  assert.equal(h.saved.length,0);assert.equal(h.phases.at(-1),'pending');
+  h.button().onPress();await flush();assert.deepEqual(h.writes[1],h.writes[0]);
+  h.succeed(exact);await flush();assert.equal(h.saved.length,1);
 });
 
 test('older private draft presses and unfinished preflight respect current disabled state',async()=>{
@@ -168,4 +195,16 @@ test('an older save press uses the latest preflight rather than an older allow d
   const h=setup(), oldPress=h.button().onPress;
   h.props.canSaveFresh=async()=>false;h.render();oldPress();await flush();
   assert.equal(h.writes.length,0);assert.equal(h.phases.at(-1),'idle');
+});
+
+
+test('ordinary draft with an unverified save cannot replace its pending draft id',async()=>{
+  const h=setup();h.props.freshDraftId=undefined;
+  const saveNew=()=>h.nodes(h.render(),'Button').find(b=>b.children==='Save as new draft');
+  const staleNew=saveNew();assert.equal(staleNew.disabled,false);
+  h.button().onPress();await flush();h.fail(new Error('Connection lost'));await flush();
+  h.edit('Newer edits');assert.equal(saveNew().disabled,true);
+  staleNew.onPress();await flush();assert.equal(h.writes.length,1);
+  h.button().onPress();await flush();assert.deepEqual(h.writes[1],h.writes[0]);
+  h.succeed();await flush();assert.equal(saveNew().disabled,false);
 });

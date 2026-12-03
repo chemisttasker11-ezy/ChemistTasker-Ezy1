@@ -1,16 +1,19 @@
 """Independent transports must not suppress push, another recipient, or durable business state."""
+from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 from requests.exceptions import ConnectTimeout, ReadTimeout
 
 from django.db import DatabaseError, transaction
 from django.test import TestCase
+from django.utils import timezone
 
 from client_profile.characterization_support import make_user
 from notifications.alerts import emit_alert
-from notifications.models import AlertEvent, Notification, NotificationPushPreference
-from notifications.services import notify_users
-from users.models import DeviceToken
+from notifications.models import AlertEvent, AlertPreference, Notification, NotificationPushPreference
+from notifications.services import ExpoPushOutcome, _send_expo_push, notify_users
+from users.models import DeviceToken, RevokedSession, UserSession
 
 
 class NotificationDeliveryIsolationTests(TestCase):
@@ -52,11 +55,9 @@ class NotificationDeliveryIsolationTests(TestCase):
         self.assertEqual(Notification.objects.count(), 2)
 
     def test_expo_http_and_ticket_failure_are_observed_without_mutating_durable_rows(self):
-        from notifications.services import _send_expo_push
-        from types import SimpleNamespace
         tokens = ["ExponentPushToken[observability-test]"]
         with mock.patch("notifications.services.requests.post") as post, mock.patch("notifications.services.logger") as logger:
-            post.return_value = SimpleNamespace(status_code=503)
+            post.return_value = SimpleNamespace(status_code=503, json=lambda: {})
             _send_expo_push(tokens, "Alert", "Body")
             logger.warning.assert_called_once()
             self.assertNotIn(tokens[0], str(logger.warning.call_args))
@@ -176,6 +177,93 @@ class NotificationDeliveryIsolationTests(TestCase):
         self.assertEqual(attempted[1][0]["data"]["notification_id"], receipt.notification_id)
         self.assertEqual([call.args[1] for call in events.call_args_list], ["notification.created", "notification.counter"])
         queue.assert_called_once_with(receipt.pk)
+
+    def test_http_rejections_without_provider_proof_and_returned_tickets_never_replay(self):
+        for status, body, outcome in (
+            (429, {}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
+            (503, {"errors": [{"code": "TEMPORARY_FAILURE"}]}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
+            (503, {}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
+            (503, {"errors": [{"code": "TEMPORARY_FAILURE"}], "data": [{"status": "ok"}]}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
+            (307, {}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
+            (200, {}, ExpoPushOutcome.UNKNOWN),
+            (200, {"data": [{"status": "error", "details": {"error": "DeviceNotRegistered"}}]}, ExpoPushOutcome.TICKETS_RETURNED),
+        ):
+            with self.subTest(status=status, body=body), mock.patch("notifications.services.requests.post") as post:
+                post.return_value = SimpleNamespace(status_code=status, json=lambda: body)
+                self.assertIs(_send_expo_push(["test-device"], "Alert", "Body"), outcome)
+                self.assertFalse(post.call_args.kwargs["allow_redirects"])
+
+    def test_connect_retry_does_not_use_a_rebound_session_or_expired_notice(self):
+        user = self.users[0]
+        device = DeviceToken.objects.get(user=user)
+        for change in ("session rebound", "same-binding re-registration", "expired notice"):
+            def change_before_retry(*args, **kwargs):
+                if change == "session rebound":
+                    DeviceToken.objects.filter(pk=device.pk).update(session_id="new-session")
+                elif change == "same-binding re-registration":
+                    DeviceToken.objects.filter(pk=device.pk).update(updated_at=timezone.now() + timedelta(seconds=1))
+                else:
+                    notification_id = kwargs["json"][0]["data"]["notification_id"]
+                    Notification.objects.filter(pk=notification_id).update(created_at=timezone.now() - timedelta(minutes=10))
+                raise ConnectTimeout("not connected")
+
+            with (
+                self.subTest(change=change),
+                mock.patch("notifications.services._broadcast") as broadcast,
+                mock.patch("notifications.services.requests.post", side_effect=change_before_retry) as post,
+            ):
+                notify_users([user.pk], title="Confirmed", notification_type=Notification.Type.ALERT)
+                post.assert_called_once()
+                self.assertEqual(broadcast.call_count, 2)
+        self.assertEqual(Notification.objects.count(), 3)
+
+    def test_active_device_with_revoked_or_expired_session_never_receives_push(self):
+        user = self.users[0]
+        binding = DeviceToken.objects.get(user=user)
+        DeviceToken.objects.filter(pk=binding.pk).update(session_id="bound-session")
+        for reason in ('revoked before first send', 'expired before first send', 'revoked before retry'):
+            with self.subTest(reason=reason):
+                RevokedSession.objects.filter(session_id="bound-session").delete()
+                UserSession.objects.filter(sid="bound-session").delete()
+                if reason == 'revoked before first send':
+                    RevokedSession.objects.create(session_id="bound-session")
+                elif reason == 'expired before first send':
+                    UserSession.objects.create(
+                        user=user, sid="bound-session", client_kind="native",
+                        expires_at=timezone.now() - timedelta(seconds=1),
+                    )
+
+                def reject_after_revocation(*args, **kwargs):
+                    RevokedSession.objects.create(session_id="bound-session")
+                    raise ConnectTimeout("not connected")
+
+                with (
+                    mock.patch("notifications.services._broadcast"),
+                    mock.patch("notifications.services.requests.post", side_effect=reject_after_revocation) as post,
+                ):
+                    notify_users([user.pk], title="Confirmed", notification_type=Notification.Type.ALERT)
+                    self.assertEqual(post.call_count, 1 if reason == 'revoked before retry' else 0)
+        self.assertEqual(Notification.objects.count(), 3)
+
+    def test_optional_event_opt_out_before_push_preserves_inbox_and_sibling_push(self):
+        user = self.users[0]
+        with (
+            mock.patch("notifications.services._broadcast") as broadcast,
+            mock.patch("notifications.services._send_expo_push") as push,
+            mock.patch("notifications.alerts.queue_alert_email") as queue,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            for kind in ('offer_declined', 'offer_expired'):
+                emit_alert(event_key=kind, kind=kind, recipient_ids=[user.pk])
+            AlertPreference.objects.create(
+                user=user, category='offers', event_overrides={'offer_declined': {'app_enabled': False}},
+            )
+        self.assertEqual(Notification.objects.count(), 2)
+        self.assertEqual(AlertEvent.objects.count(), 2)
+        self.assertEqual(broadcast.call_count, 4)
+        self.assertEqual(queue.call_count, 2)
+        push.assert_called_once()
+        self.assertEqual(push.call_args.kwargs['data']['kind'], 'offer_expired')
 
     def test_success_retains_payload_active_tokens_and_active_recipient_filter(self):
         self.users[1].is_active = False

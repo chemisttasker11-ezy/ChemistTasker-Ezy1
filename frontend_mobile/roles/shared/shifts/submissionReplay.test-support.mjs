@@ -98,6 +98,11 @@ function runtime(w, h) {
       return { id };
     },
     fetchPharmaciesService: async () => w.env.pharmacies || [], listShiftDescriptionTemplates: async () => [],
+    fetchWorkerShiftDetailService: async (id) => {
+      (w.env.shiftReads ??= []).push(id);
+      if (!w.env.shiftForEdit) throw Error('Unexpected shift detail read');
+      return clone(w.env.shiftForEdit);
+    },
     saveShiftDescriptionTemplate: async (...args) => { (w.env.templateWrites ??= []).push(args); },
     updatePharmacy: async (...args) => { (w.env.pharmacyWrites ??= []).push(args); },
     calculateShiftRates: async () => [], fetchShiftCounterOffersService: async () => [],
@@ -140,7 +145,7 @@ function runtime(w, h) {
           setPatternApproval, setActiveStep, activeStep, allowedVis, resetNamedPatternToBlank, reviewPurchase, restoreSavedDraft,
           trackNamedWrite, trackNamedDraft, canSaveNamedDraft, namedWriteBlocked,
           setEscalationPlan, historyDraft, historyCurrent, historyFailure, handleSaveDescriptionTemplate, handleSavePharmacyRateDefaults
-          ${w.env.renderReview ? ", review: () => renderStep('review')" : ""} };
+          ${w.env.renderReview ? ", review: () => renderStep('review'), visibility: () => renderStep('visibility'), details: () => renderStep('details')" : ""} };
       }`;
     }
     const exports = {};
@@ -148,13 +153,15 @@ function runtime(w, h) {
     const js = ts.transpileModule(source, { fileName: file, compilerOptions: {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React, esModuleInterop: true,
     } }).outputText;
+    const createElement = (type, props, ...children) => ({ type, props: props ?? {}, children });
     vm.runInNewContext(js, { exports, console, Date: Clock, JSON, Promise, Error, Set, Map, URL, URLSearchParams,
+      React: { createElement },
       AbortController, __DEV__: false, setTimeout, clearTimeout, require(name) {
         if (file.endsWith('pendingPitch.ts') && name === './api') return {};
         if (file.endsWith('regionalEscalation.ts') && name === '../../transport/application') return {};
         if (file.endsWith('privateDrafts.ts') && name === '../../transport/operational') return {};
         if (name === 'react') return { ...h.react, default: h.react,
-          createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+          createElement };
         if (name === '@chemisttasker/shared-core') return shared;
         if (name === '@react-native-async-storage/async-storage') return { __esModule: true, default: w.storage };
         if (name === '@/features/parity/utils') return { idempotencyKey: randomUUID };
@@ -162,9 +169,14 @@ function runtime(w, h) {
         if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: w.env.userId },
           hasCapability: (_capability, pharmacyId) => !w.env.manageSites || w.env.manageSites.includes(pharmacyId) }) };
         if (name === 'expo-router') return { useRouter: () => ({ replace(route) { w.env.route = route; } }), useLocalSearchParams: () => w.env.params ?? {}, useFocusEffect() {} };
-        if (name === 'react-native') return { View: 'View', Platform: { OS: 'ios' }, Alert: { alert(_title, _message, buttons) { w.env.alertButtons = buttons; } } };
-        if (name === 'react-native-paper') return { Text: 'Text', Button: 'Button', HelperText: 'HelperText' };
-        if (name === '@/constants/tokens') return { space: { xs: 4, sm: 8 } };
+        if (name === 'react-native') return { View: 'View', Pressable: 'Pressable', StyleSheet: { create: styles => styles },
+          Platform: { OS: 'ios' }, Alert: { alert(_title, _message, buttons) { w.env.alertButtons = buttons; } } };
+        if (name === 'react-native-paper') return { Text: 'Text', Button: 'Button', HelperText: 'HelperText', Surface: 'Surface', Switch: 'Switch', Chip: 'Chip' };
+        if (name === './PostShiftVisibilityStep' && w.env.renderNoticeCopy) return load(resolve(here, 'PostShiftVisibilityStep.tsx'));
+        if (name === '@/components/ui/ResponsiveSegmentedButtons') return { ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' };
+        if (name === 'lucide-react-native') return { Check: 'Check' };
+        if (name === '@/constants/tokens') return { space: { xs: 4, sm: 8 }, touch: { min: 44 }, radius: { control: 12 },
+          colors: { tone: { violet: {} } }, type: { labelLarge: {}, labelSmall: {}, bodyMedium: {}, bodySmall: {} } };
         if (name === './NativeShiftBoardPreview' || name === './PostShiftFeePreview') return { __esModule: true, default: name };
         if (name === './useShiftSurface') return { useShiftSurface: () => ({ scopeKey: `owner:${w.env.userId}`, userId: w.env.userId,
           persona: 'owner', scopedPharmacyId: 7, ready: true, canManageShifts: true, ...w.env.surface }) };
@@ -209,6 +221,10 @@ function runtime(w, h) {
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/commercialRates.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/privateDrafts.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingDraft.ts')));
+  if (w.env.realPostingNoticePolicy) {
+    const { canNotifyShiftChainMembers, isPrivateShiftBooking } = load(resolve(here, '../../../../shared-core/src/domains/shifts/visibility.ts'));
+    Object.assign(shared, { canNotifyShiftChainMembers, isPrivateShiftBooking });
+  }
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/namedPatterns.ts')));
   shared.expandShiftDraftSlots = slots => slots;
   shared.reconcileShiftDraftRateRows = (_slots, rows) => rows || [];

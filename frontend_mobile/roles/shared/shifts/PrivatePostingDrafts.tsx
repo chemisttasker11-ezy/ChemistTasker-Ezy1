@@ -1,22 +1,21 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { Button, Dialog, Portal, Text } from 'react-native-paper';
-import { capturePrivatePostingDraft, getApiConfig, postingPurchaseDraftSignature, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
+import { capturePrivatePostingDraft, getApiConfig, postingPurchaseDraftSignature, privatePostingAutomaticWidening, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 import { idempotencyKey } from '@/features/parity/utils';
 import { getSessionGeneration } from '@/utils/authSession';
 
 export type FreshDraftWriteState = 'idle' | 'pending' | 'conflict';
-const automaticWideningNotice = 'A private draft can’t keep automatic widening yet. Your edits are still here. You can continue to review without saving.';
 
 export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft,
-  onFreshDraftSaved, onFreshWriteState, canSaveFresh, freshAutomaticWidening }: {
+  onFreshDraftSaved, onFreshWriteState, canSaveFresh, automaticWideningHours }: {
   pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => void | Promise<void>; disabled: boolean;
   freshDraftId?: string;
   latestFreshDraft?: PrivatePostingDraft | null;
   onFreshDraftSaved?: (row: PrivatePostingDraft) => void;
   onFreshWriteState?: (state: FreshDraftWriteState) => void;
   canSaveFresh?: () => Promise<boolean>;
-  freshAutomaticWidening?: boolean;
+  automaticWideningHours?: number;
 }) {
   const [rows, setRows] = useState<PrivatePostingDraft[]>([]);
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
@@ -24,9 +23,10 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const selected = useRef<PrivatePostingDraft | null>(null), pending = useRef<PrivatePostingDraftWrite | null>(null);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
-  const liveAutomaticWidening = useRef(false);
-  liveAutomaticWidening.current = Boolean(freshDraftId && freshAutomaticWidening);
-  const cannotSaveNewDraft = () => liveAutomaticWidening.current && !pending.current;
+  const liveAutomaticWidening = useRef<number | undefined>(undefined);
+  liveAutomaticWidening.current = automaticWideningHours;
+  const cannotSaveNewDraft = () => liveAutomaticWidening.current !== undefined && !pending.current
+    && !privatePostingAutomaticWidening({ everyHours: liveAutomaticWidening.current });
   const running = useRef(false), alive = useRef(false);
   const operation = useRef(0);
   const conflictRef = useRef(false), [freshConflict, setFreshConflict] = useState(false);
@@ -74,15 +74,18 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     if (current()) { setRows(next); setOpen(true); }
   });
   const save = (asNew = false) => {
-    if (cannotSaveNewDraft()) return;
+    if (cannotSaveNewDraft() || (asNew && pending.current !== null)) return;
+    const requestedHours = liveAutomaticWidening.current;
     return run(async current => {
-      // A previous ambiguous write can be reconciled, never replaced with an incomplete automatic plan.
-      if (cannotSaveNewDraft()) return;
-      if (asNew && !freshDraftId) { selected.current = null; pending.current = null; }
+      // A previous ambiguous write can only replay its exact payload. If an
+      // initial save's widening changed during preflight, require a new press.
+      if (cannotSaveNewDraft() || (!pending.current && requestedHours !== liveAutomaticWidening.current)) return;
+      if (asNew && pending.current !== null) return;
+      if (asNew && !freshDraftId) selected.current = null;
       if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
         && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
       pending.current ??= { id: selected.current?.id ?? freshDraftId ?? idempotencyKey(), pharmacy_id: pharmacyId,
-        expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current()) };
+        expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current(), requestedHours) };
       const submitted = pending.current;
       const row = await privatePostingDrafts.save(submitted);
       if (!current()) return;
@@ -92,8 +95,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       }
       selected.current = row; pending.current = null;
       if (freshDraftId) onFreshDraftSaved?.(row);
-      setMessage(liveAutomaticWidening.current ? 'The earlier draft was saved, but your current automatic widening wasn’t saved.'
-        : JSON.stringify(capturePrivatePostingDraft(currentDraft.current())) !== JSON.stringify(submitted.payload)
+      setMessage(cannotSaveNewDraft() || postingPurchaseDraftSignature(capturePrivatePostingDraft(currentDraft.current(), liveAutomaticWidening.current))
+        !== postingPurchaseDraftSignature(submitted.payload)
         ? 'The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.'
         : 'Draft saved privately until you delete it.');
     });
@@ -104,7 +107,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     Alert.alert('Load saved draft?', 'This replaces the form you are currently editing.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Load', onPress: async () => {
-        if (!current()) return;
+        if (!current() || liveDisabled.current) return;
         try {
           await onRestore(row);
           if (!current()) return;
@@ -132,10 +135,11 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       <Button disabled={disabled || busy || freshConflict || cannotSaveNewDraft()} loading={busy} onPress={() => void save()}>Save private draft</Button>
       {!freshDraftId ? <>
         <Button disabled={disabled || busy} onPress={() => void browse()}>My saved drafts</Button>
-        <Button disabled={disabled || busy} onPress={() => void save(true)}>Save as new draft</Button>
+        <Button disabled={disabled || busy || pending.current !== null || cannotSaveNewDraft()} onPress={() => void save(true)}>Save as new draft</Button>
+        {!busy && pending.current !== null && <Text accessibilityLiveRegion="polite">Retry Save private draft before starting a new draft.</Text>}
       </> : null}
     </View>
-    {cannotSaveNewDraft() && <Text accessibilityLiveRegion="polite">{automaticWideningNotice}</Text>}
+    {cannotSaveNewDraft() && <Text accessibilityLiveRegion="polite">Choose a valid automatic widening interval before saving this draft.</Text>}
     {!!message && <Text accessibilityRole="alert">{message}</Text>}
     {!!error && <Text accessibilityRole="alert">{error}</Text>}
     <Portal><Dialog visible={open} onDismiss={() => { if (!busy) setOpen(false); }}>

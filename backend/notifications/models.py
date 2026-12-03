@@ -70,6 +70,7 @@ class AlertPreference(models.Model):
     category = models.CharField(max_length=32)
     app_enabled = models.BooleanField(default=True)
     email_enabled = models.BooleanField(default=True)
+    event_overrides = models.JSONField(default=dict, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['user', 'category'], name='unique_alert_preference')]

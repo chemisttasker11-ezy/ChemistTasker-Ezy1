@@ -11,7 +11,7 @@ from client_profile.characterization_support import client_for, make_owner_with_
 from organizations.proprietor_test_support import verified_publication_proprietor
 from memberships.models import Membership
 from notifications.alerts import deliver_alert_email, emit_alert
-from notifications.models import AlertEvent
+from notifications.models import AlertEvent, AlertPreference, Notification
 from onboarding.models import PharmacistOnboarding
 from ratings.private_blocks import set_private_worker_block
 from shifts.announcements import announce_availability_matches, announce_posted_shift, find_availability_matched_shifts
@@ -126,6 +126,61 @@ class QueuedOpportunityDeliveryTests(TestCase):
         self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [shift])
         self.deliver(job)
         self.assertEqual(len(mail.outbox), 1)
+
+    def _whole_post_with_one_declared_overlap(self):
+        shift, job = self.queued('availability', extra_day=True)
+        shift.single_user_only = True
+        shift.save(update_fields=['single_user_only'])
+        UserAvailability.objects.filter(user=self.worker, date=self.day).delete()
+        return shift, job
+
+    def test_confirmed_clash_on_another_mandatory_date_blocks_public_match_and_queued_delivery(self):
+        from shifts.announcements import PUBLIC_AVAILABILITY_MATCH, record_public_availability_matches
+
+        shift, job = self._whole_post_with_one_declared_overlap()
+        self.pharmacy.abn_verified = True
+        self.pharmacy.save(update_fields=['abn_verified'])
+        candidates = Shift.objects.filter(pk=shift.pk)
+        self.assertEqual(find_availability_matched_shifts(self.worker, candidates), [shift])
+        with mock.patch('notifications.alerts.queue_alert_email'):
+            record_public_availability_matches(shift.pk)
+        receipt = AlertEvent.objects.get(kind=PUBLIC_AVAILABILITY_MATCH, user=self.worker)
+
+        self.book_worker_elsewhere()  # No declared availability on this mandatory sibling date.
+        self.assertEqual(find_availability_matched_shifts(self.worker, candidates), [])
+        with mock.patch('celery.app.base.Celery.send_task') as queue:
+            announce_availability_matches(shift)
+        queue.assert_not_called()
+        self.deliver(job)
+        deliver_alert_email(receipt.pk)
+        self.assertEqual(len(mail.outbox), 0)
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.email_status, 'skipped')
+
+        free = shift.slots.get(date=self.day + timedelta(days=1))
+        self.assertEqual(find_availability_matched_shifts(
+            self.worker, candidates, notification_only=True, occurrence_ids={f'{free.pk}:{free.date}'},
+        ), [shift], 'an explicit one-date repost does not include the conflicting sibling')
+        receipt.delete()
+        record_public_availability_matches(shift.pk)
+        self.assertFalse(AlertEvent.objects.filter(kind=PUBLIC_AVAILABILITY_MATCH, user=self.worker).exists())
+
+    def test_another_mandatory_date_personal_calendar_busy_time_does_not_replace_any_overlap_policy(self):
+        from datetime import datetime
+        from uuid import uuid4
+        from zoneinfo import ZoneInfo
+        from talent.personal_calendar_models import PersonalCalendarBusyInterval, PersonalCalendarConnection
+
+        shift, _job = self._whole_post_with_one_declared_overlap()
+        connection = PersonalCalendarConnection.objects.create(user=self.worker, device_id=uuid4(),
+            consent_id=uuid4(), import_enabled=True)
+        zone = ZoneInfo('Australia/Sydney')
+        PersonalCalendarBusyInterval.objects.create(connection=connection,
+            start_at=datetime.combine(self.day, time(9), zone), end_at=datetime.combine(self.day, time(17), zone))
+        self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=shift.pk)), [shift])
+        with mock.patch('celery.app.base.Celery.send_task') as queue:
+            announce_availability_matches(shift)
+        queue.assert_called_once()
 
     def test_availability_announcements_exclude_confirmed_worker_conflicts(self):
         shift, _job = self.queued('availability')
@@ -311,6 +366,171 @@ class QueuedOpportunityDeliveryTests(TestCase):
         UserAvailability.objects.filter(user=self.worker).update(notify_new_shifts=False)
         self.deliver(job)
         self.assertEqual(len(mail.outbox), 0)
+
+    def member_widening(self, shift, previous='FULL_PART_TIME', target='LOCUM_CASUAL'):
+        from shifts.announcements import MEMBER_WIDENING_ALERT, announce_shift_widening
+
+        announce_shift_widening(shift.pk, previous, target, shift.pharmacy_id)
+        return AlertEvent.objects.filter(kind=MEMBER_WIDENING_ALERT)
+
+    def member_shift(self, *, permanent=False, extra_day=False):
+        with self.captureOnCommitCallbacks(execute=False):
+            shift, legacy = self.queued('posted', permanent=permanent, extra_day=extra_day)
+        shift.widening_notice_choices = {'notify_favorite_staff': True}
+        shift.save(update_fields=['widening_notice_choices'])
+        return shift, legacy
+
+    def test_widening_only_notifies_the_new_group_once_via_the_existing_alert_claim(self):
+        shift, legacy = self.member_shift()
+        staff = make_user('PHARMACIST')
+        Membership.objects.create(user=staff, pharmacy=self.pharmacy, role='PHARMACIST',
+            employment_type='FULL_TIME', status=Membership.Status.ACCEPTED, is_active=True)
+        shift.widening_notice_choices['notify_pharmacy_staff'] = True
+        shift.save(update_fields=['widening_notice_choices'])
+
+        with (mock.patch('notifications.alerts.queue_alert_email') as queue,
+              mock.patch('notifications.services._broadcast') as broadcast,
+              mock.patch('notifications.services._send_expo_push'),
+              self.captureOnCommitCallbacks(execute=True)):
+            events = self.member_widening(shift)
+            self.member_widening(shift)
+        event = events.get()
+        self.assertEqual(event.user_id, self.worker.pk)
+        self.assertEqual(event.notification.user_id, self.worker.pk)
+        self.assertEqual(Notification.objects.filter(payload__kind=event.kind).count(), 1)
+        self.assertEqual([call.args[1] for call in broadcast.call_args_list], ['notification.created', 'notification.counter'])
+        queue.assert_called_once_with(event.pk)
+        self.assertEqual(event.email_status, 'pending')
+        self.assertNotIn(self.pharmacy.name, event.notification.body)
+        self.assertNotIn(str(self.day), event.notification.body)
+
+        deliver_alert_email(event.pk)
+        deliver_alert_email(event.pk)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.worker.email])
+        self.assertIn(event.action_url, mail.outbox[0].body)
+        self.assertNotIn(self.pharmacy.name, mail.outbox[0].body)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'sent')
+
+        # A worker deployment may still have a legacy job in-flight; it must
+        # not bypass the canonical claim as a second sender.
+        legacy['context']['opportunity_scope']['widening_tier'] = 'LOCUM_CASUAL'
+        self.deliver(legacy)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_two_source_tiers_cannot_create_a_second_receipt_for_one_target_tier(self):
+        from organizations.models import Chain
+
+        shift, _legacy = self.member_shift()
+        _, peer = make_owner_with_pharmacy('Peer in owner chain')
+        peer.owner = self.pharmacy.owner
+        peer.save(update_fields=['owner'])
+        chain = Chain.objects.create(name='Synthetic widening chain', owner=self.pharmacy.owner)
+        chain.pharmacies.add(self.pharmacy, peer)
+        Membership.objects.filter(user=self.worker, pharmacy=self.pharmacy).update(pharmacy=peer)
+        shift.visibility = 'OWNER_CHAIN'
+        shift.widening_notice_choices = {'notify_chain_members': True}
+        shift.save(update_fields=['visibility', 'widening_notice_choices'])
+        receipts = self.member_widening(shift, previous='FULL_PART_TIME', target='OWNER_CHAIN')
+        self.member_widening(shift, previous='LOCUM_CASUAL', target='OWNER_CHAIN')
+        self.assertEqual(receipts.count(), 1)
+        self.assertTrue(receipts.get().event_key.endswith(':OWNER_CHAIN:FULL_PART_TIME'))
+
+    def test_later_widening_keeps_valid_notice_but_a_narrowed_audience_cannot_deliver(self):
+        shift, _legacy = self.member_shift()
+        event = self.member_widening(shift).get()
+        Shift.objects.filter(pk=shift.pk).update(visibility='ORG_CHAIN')
+        self.assertEqual(client_for(self.worker).get(f'/api/v1/alerts/{event.notification_id}/').status_code, 200)
+        Shift.objects.filter(pk=shift.pk).update(visibility='FULL_PART_TIME')
+        deliver_alert_email(event.pk)
+        self.assertEqual(len(mail.outbox), 0)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        self.assertEqual(client_for(self.worker).get(f'/api/v1/alerts/{event.notification_id}/').status_code, 404)
+
+    def test_widening_email_rechecks_current_choices_membership_and_private_blocks(self):
+        for change in ('choices', 'membership', 'block', 'site'):
+            with self.subTest(change=change):
+                # Each iteration uses its own shift and one pre-existing membership.
+                shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
+                    role_needed='PHARMACIST', employment_type='LOCUM', visibility='LOCUM_CASUAL',
+                    widening_notice_choices={'notify_favorite_staff': True})
+                ShiftSlot.objects.create(shift=shift, date=self.day, start_time=time(9), end_time=time(17))
+                membership, _ = Membership.objects.get_or_create(user=self.worker, pharmacy=self.pharmacy,
+                    defaults={'role': 'PHARMACIST', 'employment_type': 'LOCUM',
+                              'status': Membership.Status.ACCEPTED, 'is_active': True})
+                event = self.member_widening(shift).get(action_url__contains=f'/{shift.pk}')
+                if change == 'choices':
+                    Shift.objects.filter(pk=shift.pk).update(widening_notice_choices={'notify_favorite_staff': False})
+                elif change == 'membership':
+                    Membership.objects.filter(pk=membership.pk).update(is_active=False)
+                elif change == 'site':
+                    _, replacement = make_owner_with_pharmacy('Different site')
+                    Shift.objects.filter(pk=shift.pk).update(pharmacy=replacement)
+                else:
+                    self.block()
+                deliver_alert_email(event.pk)
+                event.refresh_from_db()
+                self.assertEqual(event.email_status, 'skipped')
+                self.assertEqual(len(mail.outbox), 0)
+                self.assertEqual(client_for(self.worker).get(f'/api/v1/alerts/{event.notification_id}/').status_code, 404)
+                Membership.objects.filter(pk=membership.pk).update(is_active=True)
+                if change == 'block':
+                    self.block(False)
+
+    def test_member_booked_elsewhere_after_enqueue_gets_neither_smtp_nor_stale_inbox(self):
+        shift, _legacy = self.member_shift()
+        event = self.member_widening(shift).get()
+        assignment = self.book_worker_elsewhere()
+        deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(client_for(self.worker).get(f'/api/v1/alerts/{event.notification_id}/').status_code, 404)
+        ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(cover_released_at=timezone.now())
+        self.member_widening(shift)
+        deliver_alert_email(event.pk)
+        self.assertEqual(len(mail.outbox), 0, 'skipped receipt must not restart')
+        self.assertEqual(AlertEvent.objects.filter(kind=event.kind).count(), 1)
+
+    def test_member_booking_conflict_needs_all_dates_for_whole_post_but_not_partial(self):
+        shift, _legacy = self.member_shift(extra_day=True)
+        self.book_worker_elsewhere()
+        shift.single_user_only = True
+        shift.save(update_fields=['single_user_only'])
+        self.assertFalse(self.member_widening(shift).exists())
+        shift.single_user_only = False
+        shift.save(update_fields=['single_user_only'])
+        event = self.member_widening(shift).get()
+        deliver_alert_email(event.pk)
+        self.assertEqual(len(mail.outbox), 1, 'the other date is still open to a partial applicant')
+
+    def test_slotless_permanent_member_notice_respects_offer_defaults_and_inherited_opt_in(self):
+        shift, _legacy = self.member_shift(permanent=True)
+        pref = AlertPreference.objects.create(user=self.worker, category='offers',
+            app_enabled=False, email_enabled=False, event_overrides={'member_shift_widened': {'email_enabled': True}})
+        event = self.member_widening(shift).get()
+        self.assertIsNone(event.notification_id)
+        self.assertEqual(event.email_status, 'pending')
+        pref.event_overrides = {}
+        pref.save(update_fields=['event_overrides'])
+        deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'skipped')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_provider_uncertain_member_claim_is_not_replayed(self):
+        shift, _legacy = self.member_shift()
+        event = self.member_widening(shift).get()
+        with mock.patch('notifications.alerts.send_mail', side_effect=RuntimeError('SMTP result unknown')) as smtp:
+            deliver_alert_email(event.pk)
+            self.member_widening(shift)
+            deliver_alert_email(event.pk)
+        event.refresh_from_db()
+        self.assertEqual(event.email_status, 'uncertain')
+        self.assertEqual(AlertEvent.objects.filter(kind=event.kind).count(), 1)
+        smtp.assert_called_once()
 
     def test_current_travel_and_availability_are_rechecked(self):
         _shift, job = self.queued('availability')

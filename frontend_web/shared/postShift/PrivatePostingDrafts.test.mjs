@@ -59,27 +59,30 @@ function harness() {
   };
 }
 
-test('named automatic widening cannot save an empty or generated absolute schedule as a private draft', async () => {
+test('named automatic widening saves only its relative cadence and no calculated dates', async () => {
   for (const escalationDates of [{}, { LOCUM_CASUAL: '2030-07-02T12:00:00Z' }]) {
     const app = harness();
     app.edit({ description: 'Keep this form', escalationDates });
-    app.props.freshAutomaticWidening = true;
+    app.props.automaticWideningHours = 12;
     const control = app.button();
-    assert.equal(control.disabled, true);
-    assert.ok(nodes(app.render(), 'Alert').some(row => String(row.children).includes('can’t keep automatic widening')));
+    assert.equal(control.disabled, false);
     control.onClick(); await flush();
-    assert.deepEqual(app.writes, []);
-    assert.deepEqual(app.blocked, []);
+    assert.deepEqual(app.writes[0].payload, {
+      description: 'Keep this form', escalationDates: {}, slotRateRows: [], automaticWidening: { everyHours: 12 },
+    });
+    app.succeed(); await flush();
+    assert.equal(app.saved.length, 1);
+    assert.equal(app.blocked.at(-1), false);
   }
 });
 
 test('off and manual retain the exact current snapshot even when the earlier callback is held', async () => {
   for (const escalationDates of [{}, { LOCUM_CASUAL: '2030-07-02T12:00:00Z' }]) {
     const app = harness();
-    app.props.freshAutomaticWidening = true;
+    app.props.automaticWideningHours = 24;
     app.edit({ description: 'Old automatic fields', escalationDates: { LOCUM_CASUAL: '2030-07-01T12:00:00Z' } });
     const held = app.button().onClick;
-    app.props.freshAutomaticWidening = false;
+    app.props.automaticWideningHours = undefined;
     app.edit({ description: 'Deliberately changed settings', escalationDates });
     assert.equal(app.button().disabled, false);
     held(); await flush();
@@ -99,16 +102,21 @@ test('an unresolved earlier write can only retry its exact payload when current 
   app.props.disabled = true; app.render();
   earlierRetry(); await flush(); assert.equal(app.writes.length, 1);
   app.props.disabled = false;
-  app.props.freshAutomaticWidening = true;
+  app.props.automaticWideningHours = 24;
   assert.equal(app.button().disabled, false);
   app.button().onClick(); await flush();
   assert.deepEqual(app.writes[1], app.writes[0]);
   app.succeed(); await flush();
   assert.equal(app.blocked.at(-1), false);
-  assert.equal(app.button().disabled, true);
-  assert.ok(nodes(app.render(), 'Alert').some(row => String(row.children).includes('your current automatic widening wasn’t saved')));
+  assert.equal(app.button().disabled, false);
+  assert.ok(nodes(app.render(), 'Alert').some(row => String(row.children).includes('newer edits are still unsaved')));
   app.button().onClick(); await flush();
-  assert.equal(app.writes.length, 2);
+  assert.equal(app.writes.length, 3);
+  assert.equal(app.writes[2].expected_revision, 1);
+  assert.deepEqual(app.writes[2].payload.automaticWidening, { everyHours: 24 });
+  assert.deepEqual(app.writes[2].payload.escalationDates, {});
+  app.succeed(); await flush();
+  assert.equal(app.blocked.at(-1), false);
 });
 
 test('a held enabled callback cannot start while submission is busy or the newest preflight denies it', async () => {

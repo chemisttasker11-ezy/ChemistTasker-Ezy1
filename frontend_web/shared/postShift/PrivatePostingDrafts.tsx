@@ -2,14 +2,14 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import { capturePrivatePostingDraft, getApiConfig, postingPurchaseDraftSignature, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 
-export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh, freshAutomaticWidening }: {
+export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh, automaticWideningHours }: {
   pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => void; disabled: boolean;
   freshDraftId?: string;
   latestFreshDraft?: PrivatePostingDraft | null;
   onFreshDraftSaved?: (row: PrivatePostingDraft) => void;
   onFreshWriteBlocked?: (blocked: boolean) => void;
   canSaveFresh?: () => boolean;
-  freshAutomaticWidening?: boolean;
+  automaticWideningHours?: number;
 }) {
   const [rows, setRows] = useState<PrivatePostingDraft[]>([]);
   const [open, setOpen] = useState(false);
@@ -23,9 +23,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const pending = useRef<PrivatePostingDraftWrite | null>(null);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
-  const liveAutomaticWidening = useRef(false);
-  liveAutomaticWidening.current = Boolean(freshDraftId && freshAutomaticWidening);
-  const cannotSaveNewDraft = () => liveAutomaticWidening.current && !pending.current;
+  const liveAutomaticWidening = useRef(automaticWideningHours);
+  liveAutomaticWidening.current = automaticWideningHours;
+  const snapshot = () => capturePrivatePostingDraft(currentDraft.current(), liveAutomaticWidening.current);
   const running = useRef(false), alive = useRef(false);
   const config = getApiConfig();
   const origin = config.baseURL, session = config.getSessionGeneration?.();
@@ -42,7 +42,6 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const run = async (action: (current: () => boolean) => Promise<void>) => {
     if (running.current || live.current.disabled || !scopeCurrent() ||
       (freshDraftId && (conflictRef.current || live.current.canSaveFresh?.() === false))) return;
-    if (live.current.disabled || !scopeCurrent()) return;
     running.current = true; setBusy(true); setError(''); setMessage(''); setLaterEdits(false);
     if (freshDraftId) onFreshWriteBlocked?.(true);
     const current = scopeCurrent;
@@ -70,15 +69,15 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     if (current()) { setRows(next); setOpen(true); }
   });
   const save = (asNew = false) => run(async current => {
-    // Keep an unresolved earlier attempt intact; never convert a new automatic plan to fixed dates.
-    if (cannotSaveNewDraft()) return;
-    if (asNew) { selected.current = null; pending.current = null; }
+    // Resolve an earlier uncertain save before starting any replacement revision.
+    if (asNew && pending.current) return;
+    if (asNew) selected.current = null;
     const latestFreshDraft = live.current.latestFreshDraft;
     if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
       && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
     pending.current ??= {
       id: selected.current?.id ?? freshDraftId ?? crypto.randomUUID(), pharmacy_id: pharmacyId,
-      expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current()),
+      expected_revision: selected.current?.revision ?? 0, payload: snapshot(),
     };
     const submitted = pending.current;
     const result = await privatePostingDrafts.save(submitted);
@@ -90,9 +89,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     }
     selected.current = result; pending.current = null;
     if (freshDraftId) onFreshDraftSaved?.(result);
-    const changed = liveAutomaticWidening.current || JSON.stringify(capturePrivatePostingDraft(currentDraft.current())) !== JSON.stringify(submitted.payload);
+    const changed = JSON.stringify(snapshot()) !== JSON.stringify(submitted.payload);
     setLaterEdits(changed);
-    setMessage(liveAutomaticWidening.current ? 'The earlier draft was saved, but your current automatic widening wasn’t saved.' : changed
+    setMessage(changed
       ? 'The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.'
       : 'Draft saved privately. It stays available until you delete it.');
   });
@@ -113,13 +112,12 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   });
   return <Stack spacing={1} sx={{ mb: 2 }}>
     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-      <Button onClick={() => { if (!cannotSaveNewDraft()) void save(); }} disabled={disabled || busy || freshConflict || cannotSaveNewDraft()}>Save private draft</Button>
+      <Button sx={freshDraftId ? { minHeight: 44 } : undefined} onClick={() => void save()} disabled={disabled || busy || freshConflict}>Save private draft</Button>
       {!freshDraftId && <>
         <Button onClick={() => void browse()} disabled={disabled || busy}>My saved drafts</Button>
-        <Button disabled={disabled || busy} onClick={() => void save(true)}>Save as new draft</Button>
+        <Button disabled={disabled || busy || pending.current !== null} onClick={() => void save(true)}>Save as new draft</Button>
       </>}
     </Stack>
-    {cannotSaveNewDraft() && <Alert severity="info" role="status">A private draft can’t keep automatic widening yet. Your edits are still here. You can continue to review without saving.</Alert>}
     {message && <Alert severity={laterEdits ? 'warning' : 'success'}>{message}</Alert>}
     {error && <Alert severity="error">{error}</Alert>}
     <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">

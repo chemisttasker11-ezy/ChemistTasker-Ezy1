@@ -50,7 +50,10 @@ function webCard() {
       require(name) {
         if (name in modules) return modules[name];
         if (name === '@chemisttasker/shared-core') return { ...load('shared-core/src/domains/shifts/audience.ts'), ...load('shared-core/src/domains/shifts/bookingSelection.ts') };
-        if (name.startsWith('.')) return load(path.relative(root, path.resolve(path.dirname(filename), `${name}.ts`)));
+        if (name.startsWith('.')) {
+          const target = path.resolve(path.dirname(filename), name);
+          return load(path.relative(root, fs.existsSync(`${target}.ts`) ? `${target}.ts` : `${target}.tsx`));
+        }
         throw new Error(`Unmocked card import ${name}`);
       },
     }, { filename }); return exports;

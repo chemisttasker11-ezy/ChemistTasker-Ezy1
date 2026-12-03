@@ -168,6 +168,54 @@ test('web transports track session generation before logout awaits and on login'
   } finally { restoreLocks(); globalThis.window = oldWindow; globalThis.localStorage = oldStorage; globalThis.fetch = oldFetch; }
 });
 
+test('expiry forms are short-lived, route-bound and cleared by signing out', () => {
+  const previous = { window: globalThis.window, localStorage: globalThis.localStorage, sessionStorage: globalThis.sessionStorage };
+  function storage() {
+    return Object.defineProperties({}, {
+      getItem: { value(key) { return this[key] ?? null; } },
+      setItem: { value(key, value) { this[key] = value; } },
+      removeItem: { value(key) { delete this[key]; } },
+    });
+  }
+  globalThis.window = new EventTarget();
+  globalThis.localStorage = storage();
+  globalThis.sessionStorage = storage();
+  const pathname = '/dashboard/owner/post-shift';
+  window.location = { origin: 'https://example.test', pathname, search: '?pharmacy_id=13', hash: '#form', replace() {} };
+  const { claimUserBrowserStorage, saveFormOnSessionExpiry, expireBrowserSession, takeSessionExpiryForm, announceSession } = browserSession;
+  const stop = saveFormOnSessionExpiry('13', () => ({ description: 'Synthetic posting' }));
+  try {
+    claimUserBrowserStorage(13);
+    expireBrowserSession();
+    const interrupted = sessionStorage.getItem('ct:expired-form');
+    assert.ok(interrupted);
+    assert.match(loginHref(pathname + '?pharmacy_id=13#form'), /&sessionEnded=1$/);
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    claimUserBrowserStorage(13);
+    window.location.search = '?pharmacy_id=14';
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    window.location.search = '?pharmacy_id=13';
+    assert.deepEqual(takeSessionExpiryForm('13'), { description: 'Synthetic posting' });
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    sessionStorage.setItem('ct:expired-form', JSON.stringify({ ...JSON.parse(interrupted), expiresAt: Date.now() - 1 }));
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
+    sessionStorage.setItem('ct:expired-form', JSON.stringify({ ...JSON.parse(interrupted), payload: { description: 'x'.repeat(33000) } }));
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
+    sessionStorage.setItem('ct:expired-form', interrupted);
+    claimUserBrowserStorage(99);
+    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    sessionStorage.setItem('ct:expired-form', interrupted);
+    announceSession('logout');
+    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
+  } finally {
+    stop();
+    Object.assign(globalThis, previous);
+  }
+});
+
 test('the actual exact-offer requirements route waits for authentication before rendering its private detail', async () => {
   const shared = await import('@chemisttasker/shared-core');
   const ts = createRequire(import.meta.url)('typescript');

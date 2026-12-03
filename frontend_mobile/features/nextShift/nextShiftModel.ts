@@ -1,10 +1,20 @@
-import type { Shift } from '@chemisttasker/shared-core';
+import { remainingWorkStartInstant, type Shift } from '@chemisttasker/shared-core';
+import { confirmedShiftDisplayTimezone } from './confirmedShiftTimezone';
 
-export type OfflineShift = {
+type ShiftDisplay = {
  shiftId: number; slotId: number; pharmacy: string; address: string; role: string;
- start: string; end: string; wallStart: string; wallEnd: string; timeZone: string;
+ wallStart: string; wallEnd: string;
+};
+export type OfflineShift = ShiftDisplay & {
+ start: string; end: string; timeZone: string;
  assignmentId?: number; arrivalStampAvailable?: boolean;
 };
+export type ConfirmedShiftDisplayRow = OfflineShift | (ShiftDisplay & {
+ start: null; end: null; timeZone: null;
+ assignmentId?: number; arrivalStampAvailable?: never;
+ /** For display only: the known zone could not produce unique booked instants. */
+ unverifiedTimeZone?: string;
+});
 const STATE_ZONE: Record<string,string> = {
  QLD:'Australia/Brisbane', NSW:'Australia/Sydney', ACT:'Australia/Sydney',
  VIC:'Australia/Melbourne', TAS:'Australia/Hobart', SA:'Australia/Adelaide',
@@ -26,39 +36,37 @@ function zoneFor(state?: string | null, explicit?: string | null): string | null
  try {new Intl.DateTimeFormat('en-AU',{timeZone:zone});return zone;}
  catch{return null;}
 }
-/** Resolve a pharmacy-local wall clock to an instant, including Australian DST.
- * Nonexistent spring-forward wall times are rejected rather than silently shifted.
- */
+/** Resolve the booked minute uniquely before adding any supplied seconds. */
 function zonedInstant(date:string,time:string,zone:string):string|null {
- if(!validDate(date)||!validTime(time))return null;
- const [year,month,day]=date.split('-').map(Number);
- const [hour,minute,second=0]=time.split(':').map(Number);
- const desired=Date.UTC(year,month-1,day,hour,minute,second);
- const formatter=new Intl.DateTimeFormat('en-AU',{
-  timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',
-  hourCycle:'h23'
- });
- let epoch=desired;
- for(let i=0;i<4;i++){
-  const map=Object.fromEntries(formatter.formatToParts(new Date(epoch)).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));
-  const wall=Date.UTC(map.year,map.month-1,map.day,map.hour,map.minute,map.second);
-  epoch+=desired-wall;
- }
- const parts=Object.fromEntries(formatter.formatToParts(new Date(epoch)).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));
- if(parts.year!==year||parts.month!==month||parts.day!==day||parts.hour!==hour||parts.minute!==minute||parts.second!==second)return null;
- return new Date(epoch).toISOString();
+ const minute=remainingWorkStartInstant(`${date}T${time.slice(0,5)}`,zone);
+ if(!minute)return null;
+ const seconds=Number(time.slice(6));
+ return seconds ? new Date(Date.parse(minute)+seconds*1000).toISOString() : minute;
 }
 function nextDate(date:string):string{
  return new Date(Date.parse(date+'T00:00:00Z')+86400000).toISOString().slice(0,10);
 }
 
-export function offlineShiftKey(shift: Pick<OfflineShift, 'shiftId' | 'slotId' | 'wallStart'>): string {
+export function offlineShiftKey(shift: Pick<ShiftDisplay, 'shiftId' | 'slotId' | 'wallStart'>): string {
  return `${shift.shiftId}:${shift.slotId}:${shift.wallStart}`;
 }
 
-export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | string | null): OfflineShift[] {
+/** A v2 snapshot written by an older app can contain a guessed DST instant. */
+export function verifyCachedConfirmedShift(row:ConfirmedShiftDisplayRow):ConfirmedShiftDisplayRow {
+ if(row.timeZone===null)return row;
+ const matches=(wall:string,instant:string)=>{
+  const minute=remainingWorkStartInstant(wall.slice(0,16),row.timeZone);
+  if(!minute)return false;
+  const delta=Date.parse(instant)-Date.parse(minute);
+  return delta>=0&&delta<60000;
+ };
+ if(matches(row.wallStart,row.start)&&matches(row.wallEnd,row.end)&&Date.parse(row.end)>Date.parse(row.start))return row;
+ return {...row,start:null,end:null,timeZone:null,arrivalStampAvailable:undefined,unverifiedTimeZone:row.timeZone};
+}
+
+export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | string | null): ConfirmedShiftDisplayRow[] {
  if(userId==null)return [];
- const rows:OfflineShift[]=[];
+ const rows:ConfirmedShiftDisplayRow[]=[];
  for(const shift of shifts){
   if(!Number.isSafeInteger(shift?.id)||shift.id<=0)continue;
   const pharmacy=shift.pharmacyDetail;
@@ -68,30 +76,45 @@ export function sanitizeConfirmedShifts(shifts: Shift[], userId?: number | strin
    if(!Number.isSafeInteger(occurrence.slotId)||occurrence.slotId<=0)continue;
    const date=occurrence.date||'',from=occurrence.startTime||'',to=occurrence.endTime||'';
    if(!validDate(date)||!validTime(from)||!validTime(to)||from.slice(0,5)===to.slice(0,5))continue;
-   const zone=zoneFor(pharmacy?.state,occurrence.timezone);
-   if(!zone)continue;
    const endDate=to.slice(0,5)<from.slice(0,5)?nextDate(date):date;
-   const start=zonedInstant(date,from,zone),end=zonedInstant(endDate,to,zone);
-   if(!start||!end||Date.parse(end)<=Date.parse(start))continue;
-   rows.push({
+   const assignmentId=Number.isSafeInteger(occurrence.assignmentId)&&occurrence.assignmentId!>0?occurrence.assignmentId:undefined;
+   const display={
     shiftId:shift.id,slotId:occurrence.slotId,pharmacy:String(pharmacy?.name||'Pharmacy').slice(0,120),
     address:address.slice(0,300),role:String(shift.roleLabel||shift.roleNeeded||'Shift').slice(0,100),
-    start,end,wallStart:date+'T'+from.slice(0,5)+':00',wallEnd:endDate+'T'+to.slice(0,5)+':00',timeZone:zone
-    ,...(Number.isSafeInteger(occurrence.assignmentId) && occurrence.assignmentId! > 0 ? {
-      assignmentId: occurrence.assignmentId, arrivalStampAvailable: occurrence.arrivalStampAvailable === true,
-    } : {})
+    wallStart:date+'T'+from.slice(0,5)+':00',wallEnd:endDate+'T'+to.slice(0,5)+':00',
+    ...(assignmentId ? { assignmentId } : {}),
+   };
+   const displayZone=confirmedShiftDisplayTimezone(occurrence);
+   if(displayZone===null){
+    rows.push({...display,start:null,end:null,timeZone:null});
+    continue;
+   }
+   const zone=displayZone===undefined?zoneFor(pharmacy?.state,occurrence.timezone):displayZone;
+   if(!zone)continue;
+   const start=zonedInstant(date,from,zone),end=zonedInstant(endDate,to,zone);
+   if(!start||!end||Date.parse(end)<=Date.parse(start)){
+    rows.push({...display,start:null,end:null,timeZone:null,unverifiedTimeZone:zone});
+    continue;
+   }
+   rows.push({...display,start,end,timeZone:zone,
+    ...(assignmentId ? { arrivalStampAvailable: occurrence.arrivalStampAvailable===true } : {}),
    });
   }
  }
  const seen=new Set<string>();
- return rows.sort((a,b)=>a.start.localeCompare(b.start)).filter(row=>{
+ return rows.sort((a,b)=>{
+  if(a.start===null)return b.start===null?a.wallStart.localeCompare(b.wallStart):1;
+  return b.start===null?-1:a.start.localeCompare(b.start);
+ }).filter(row=>{
   const key=offlineShiftKey(row);if(seen.has(key))return false;seen.add(key);return true;
  }).slice(0,100);
 }
-export function upcomingShifts(rows:OfflineShift[],now=new Date()):OfflineShift[]{
- return rows.filter(row=>Date.parse(row.end)>now.getTime()).sort((a,b)=>a.start.localeCompare(b.start));
+export function upcomingShifts(rows:ConfirmedShiftDisplayRow[],now=new Date()):OfflineShift[]{
+ return rows.filter((row):row is OfflineShift=>row.timeZone!==null&&Date.parse(row.end)>now.getTime())
+  .sort((a,b)=>a.start.localeCompare(b.start));
 }
-export function calendarEditorUrl(shift:OfflineShift):string{
+export function calendarEditorUrl(shift:ConfirmedShiftDisplayRow):string|null{
+ if(shift.timeZone===null)return null;
  const wall=(value:string)=>value.replace(/[-:]/g,'');
  const query=new URLSearchParams({
   action:'TEMPLATE',text:shift.role+' — '+shift.pharmacy,
@@ -101,6 +124,6 @@ export function calendarEditorUrl(shift:OfflineShift):string{
  });
  return 'https://calendar.google.com/calendar/render?'+query.toString();
 }
-export function directionsUrl(shift:OfflineShift):string|null{
+export function directionsUrl(shift:ShiftDisplay):string|null{
  return shift.address?'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(shift.address):null;
 }

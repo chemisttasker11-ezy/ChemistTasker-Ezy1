@@ -25,6 +25,7 @@ type Props = {
   allowedVis: VisibilityTier[];
   initialAudience: string;
   setInitialAudience: Setter<string>;
+  noticeResetOnPharmacyMove?: 'edit' | 'new';
   notifyPharmacyStaff: boolean;
   showNotifyPharmacyStaff: boolean;
   setNotifyPharmacyStaff: Setter<boolean>;
@@ -63,7 +64,7 @@ export default function PostShiftVisibilityStep({
   isEmbedded, canPostAnonymously, hideName, setHideName, allowedVis, initialAudience, setInitialAudience,
   notifyPharmacyStaff, showNotifyPharmacyStaff, setNotifyPharmacyStaff, notifyFavoriteStaff, showNotifyFavoriteStaff, setNotifyFavoriteStaff, notifyChainMembers,
   setNotifyChainMembers, showNotifyChainMembers, escalationDates, setEscalationDates, setEscalationPicker, setEscalationTimePicker,
-  escalationPlan, setEscalationPlan,
+  escalationPlan, setEscalationPlan, noticeResetOnPharmacyMove,
   regionalChoices = [], escalationRegion = '', setEscalationRegion, proprietorMessage, namedPattern = false, pharmacyTimeZone,
 }: Props) {
   const startIdx = allowedVis.indexOf(initialAudience as VisibilityTier);
@@ -224,11 +225,21 @@ export default function PostShiftVisibilityStep({
         </View>
       ) : null}
 
+      {noticeResetOnPharmacyMove && !isEmbedded ? (
+        <View style={s.section}>
+          <Text accessibilityLiveRegion="polite">
+            {noticeResetOnPharmacyMove === 'edit'
+              ? 'Saving this shift at another pharmacy clears its saved notice choices. Edit it again to review choices for the new pharmacy.'
+              : 'Notification choices from the previous pharmacy were cleared. Review who to notify for this pharmacy.'}
+          </Text>
+        </View>
+      ) : null}
+
       {!isEmbedded && (notify.length > 0 || canPostAnonymously) ? (
         <View style={s.section}>
-          <Text style={s.h2}>When it goes live</Text>
+          <Text style={s.h2}>Who to notify</Text>
           <View style={{ gap: space.xxs, marginTop: space.xs }}>
-            {notify.map(item => switchRow(item.key, item.label, item.checked, item.set))}
+            {notify.map(item => switchRow(item.key, item.label, item.checked, item.set, 'When this group can first see the shift.'))}
             {canPostAnonymously ? switchRow('anon', 'Hide the pharmacy name', hideName, setHideName, 'Only the pharmacy suburb is shown.') : null}
           </View>
         </View>

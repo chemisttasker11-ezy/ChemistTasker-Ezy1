@@ -14,9 +14,9 @@ const button = (nodes, label) => nodes.find(n => n.type === 'Button' && n.props.
 
 const { cancellationReviewDependencies } = require('./cancellation-review-harness.cjs');
 
-function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false } = {}) {
+function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false, allowPartial = true, slotCount = 2 } = {}) {
   const engine = createHookScheduler(), writes = [], opened = [], offerReads = [];
-  const slots = [81, 82].map(id => ({ id, date: '2031-01-10', startTime: '09:00', endTime: '16:00' }));
+  const slots = [81, 82].slice(0, slotCount).map(id => ({ id, date: '2031-01-10', startTime: '09:00', endTime: '16:00' }));
   const serialization = load('../shared-core/src/utils/serialization.ts', {
     '../transport/application': {},
   });
@@ -41,7 +41,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
     '../utils/date': { formatDateLong: x => x, formatTime: x => x },
     '../utils/rates': { getSlotRate: () => 70 },
     '../utils/shift': { getShiftPharmacyId: () => 1, getShiftPharmacyName: () => 'Fictional pharmacy',
-      getUpcomingSlotsForDisplay: s => s, getShiftAllowPartial: () => true, getShiftNegotiable: () => true,
+      getUpcomingSlotsForDisplay: s => s, getShiftAllowPartial: () => allowPartial, getShiftNegotiable: () => true,
       getShiftFlexibleTime: () => false },
     './ShiftList.model': { buildMapAddress: () => '' },
   }).default;
@@ -124,6 +124,20 @@ for (const details of [false, true]) {
       app.engine.unmount();
     });
   }
+}
+
+for (const [slotCount, allowPartial, required] of [[2, false, true], [2, true, false], [1, false, false]]) {
+  test(`collapsed shift card discloses all-dates rule only for a required bundle (${slotCount}, ${allowPartial})`, async () => {
+    const app = mountBoard('browse', { worker: true, slotCount, allowPartial });
+    const nodes = await app.settle();
+    const labelIndex = nodes.findIndex(n => n.type === 'Pill' && n.props.label === 'All dates required');
+    const applyIndex = nodes.indexOf(button(nodes, 'Apply now'));
+    assert.ok(applyIndex >= 0, 'the worker can find the apply action without expanding');
+    if (required) assert.ok(labelIndex >= 0 && labelIndex < applyIndex, 'the label precedes commitment');
+    else assert.equal(labelIndex, -1);
+    assert.deepEqual(app.writes, [], 'showing the label does not apply or write');
+    app.engine.unmount();
+  });
 }
 
 test('posted classification stays visibly separate from different personal offer terms on live detail', async () => {

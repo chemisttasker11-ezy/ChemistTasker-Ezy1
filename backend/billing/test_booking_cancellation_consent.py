@@ -1,5 +1,6 @@
 """Synthetic existing booking routes, with the GM15-47 capability explicitly enabled."""
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase, override_settings
@@ -9,6 +10,7 @@ from rest_framework.exceptions import ValidationError
 
 from billing import test_posted_booking_policy as fixtures
 from billing.models import FulfillmentCheckout, FulfillmentReservation, PostedTrialUsage, ShiftPayment
+from billing.test_booking_terms_assent import _DOCUMENTS
 from client_profile.characterization_support import client_for
 from invoicing.services import _internal_invoice_source_snapshot
 from rewards.models import PillLedgerEntry
@@ -24,6 +26,8 @@ from worker_finance.services import _source_snapshot
 class ManagerCancellationAgreementIntegrationTests(TestCase):
     setUp = fixtures.PostedBookingPolicyTests.setUp
     terms = fixtures.PostedBookingPolicyTests.terms
+    next_slot = fixtures.PostedBookingPolicyTests.next_slot
+    paid = fixtures.PostedBookingPolicyTests.paid
 
     def selection(self, **extra):
         return {'offer_ids': [self.offer.pk], 'occurrence_ids': {
@@ -93,6 +97,107 @@ class ManagerCancellationAgreementIntegrationTests(TestCase):
         self.assertEqual(retry.data['checkout_id'], paid.data['checkout_id'])
         self.assertEqual(BookingCancellationConsent.objects.count(), 1)
         self.checkout.assert_called_once()
+
+    def test_original_dates_remain_bookable_with_exact_proof_while_reduction_is_pending(self):
+        later = self.next_slot()
+        self.shift.single_user_only = True
+        self.shift.save(update_fields=['single_user_only'])
+        self.offer.slot = None
+        self.offer.save(update_fields=['slot'])
+        self.terms(self.offer, self.slot, later)
+        self.accepted_worker_review()
+        frozen = self.offer.engagement_terms_snapshot
+        original_dates = sorted(frozen['booking_occurrence_ids'])
+        reduced_id = f'{later.pk}:{later.date}'
+        base = f'/api/v1/shift-offers/{self.offer.pk}'
+        proposed = self.client.post(f'{base}/propose-reduced-dates/',
+                                    {'occurrence_ids': [reduced_id]}, format='json')
+        self.assertEqual(proposed.status_code, 200, proposed.data)
+        proposal_version = proposed.data['reduced_date_proposal']['version']
+
+        preview = self.preview()
+        self.assertEqual(preview.status_code, 200, preview.data)
+        review = preview.data['cancellation_agreement']
+        self.assertEqual(review['status'], 'ready')
+        reduced = self.client.post(self.url, self.selection(
+            occurrence_ids={str(self.offer.pk): [reduced_id]}, **self.reviewed(review),
+        ), format='json')
+        self.assertEqual((reduced.status_code, reduced.data['code']), (400, 'worker_date_consent_required'))
+        self.assert_no_state_created()
+
+        opened = self.client.post(self.url, self.selection(**self.reviewed(review)), format='json')
+        self.assertEqual(opened.status_code, 200, opened.data)
+        attempt = FulfillmentCheckout.objects.get(pk=opened.data['checkout_id'])
+        receipt = BookingCancellationConsent.objects.get(operation_key=f'card:{attempt.pk}')
+        self.assertEqual(receipt.snapshot['offers'][0]['occurrence_ids'], original_dates)
+        self.paid(attempt, intent='pi_original_dates_canonical')
+        self.paid(attempt, intent='pi_original_dates_canonical')
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.engagement_terms_snapshot, frozen)
+        self.assertEqual(self.offer.reduced_date_proposal, {})
+        self.assertEqual(BookingCancellationConsent.objects.count(), 1)
+        self.assertCountEqual(self.shift.slot_assignments.values_list('slot_id', flat=True),
+                              [self.slot.pk, later.pk])
+        stale = client_for(self.worker).post(f'{base}/decide-reduced-dates/',
+            {'version': proposal_version, 'decision': 'accept'}, format='json')
+        self.assertEqual(stale.status_code, 400, stale.data)
+
+    @override_settings(BOOKING_TERMS_AGREEMENT_TEST_DOCUMENTS=_DOCUMENTS)
+    def test_owner_card_requires_both_exact_assents_before_gateway_and_persists_each_once(self):
+        self.accepted_worker_review()
+        preview = self.preview()
+        self.assertEqual(preview.status_code, 200, preview.data)
+        fee = preview.data['booking_agreement']
+        policy = preview.data['cancellation_agreement']
+        self.assertEqual(fee['documents'], _DOCUMENTS)
+        self.assertEqual(policy['status'], 'ready')
+        self.assertNotEqual(fee['token'], policy['token'])
+        self.assert_no_state_created()
+
+        fee_only = {'accept_booking_agreement': True, 'booking_agreement_token': fee['token']}
+        policy_only = self.reviewed(policy)
+        for supplied, code in (
+            (fee_only, 'cancellation_agreement_required'),
+            (policy_only, 'booking_agreement_required'),
+            ({**policy_only, **fee_only, 'booking_agreement_token': policy['token']},
+             'booking_agreement_required'),
+            ({**policy_only, **fee_only, 'cancellation_agreement_token': fee['token']},
+             'cancellation_terms_changed'),
+        ):
+            with self.subTest(code=code):
+                denied = self.client.post(self.url, self.selection(**supplied), format='json')
+                self.assertEqual((denied.status_code, denied.data['code']), (400, code))
+                self.assert_no_state_created()
+
+        opened = self.client.post(self.url, self.selection(**policy_only, **fee_only), format='json')
+        self.assertEqual(opened.status_code, 200, opened.data)
+        attempt = FulfillmentCheckout.objects.get(pk=opened.data['checkout_id'])
+        assent = attempt.parameters['booking_terms_assent']
+        self.assertEqual(assent['owner_id'], self.owner.pk)
+        self.assertEqual(assent['amount_cents'], attempt.expected_amount_cents)
+        receipt = BookingCancellationConsent.objects.get(operation_key=f'card:{attempt.pk}')
+        self.assertEqual(receipt.snapshot['policy'], policy['policy'])
+        self.assertEqual(receipt.actor_id, self.owner.pk)
+        wire = str(self.checkout.call_args.kwargs)
+        for secret in (fee['token'], policy['token'], 'booking_terms_assent'):
+            self.assertNotIn(secret, wire)
+
+        replay = self.client.post(self.url, self.selection(), format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data['checkout_id'], str(attempt.pk))
+        self.assertEqual(BookingCancellationConsent.objects.count(), 1)
+        self.assertEqual(FulfillmentCheckout.objects.count(), 1)
+        self.checkout.assert_called_once()
+
+    def test_legacy_checkout_audit_fields_are_not_forwarded_on_recovery(self):
+        from billing.checkout_reservations import _create_provider_session
+
+        historic = SimpleNamespace(pk='historic', parameters={
+            'mode': 'payment',
+            'manager_cancellation_acknowledgements': {'synthetic-private-evidence': True},
+        })
+        self.assertEqual(_create_provider_session(historic), self.checkout.return_value)
+        self.checkout.assert_called_once_with(mode='payment', idempotency_key='shift-fulfillment:historic')
 
     def test_legacy_accepted_without_issue_is_held_but_already_issued_recovery_is_unchanged(self):
         review = self.preview()

@@ -1,0 +1,17 @@
+Sanitized result excerpt from bdf83951-seeded-browser.log. Retained 15 of 3201 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+Playwright seeded spec with publisher runner; Turbopack in the disposable Next copy after webpack readiness timeout.
+Running 10 tests using 1 worker
+[1/10] [chromium] › frontend-alert-preferences-seeded.spec.mjs:3:1 › seeded alert preferences persist after a browser reload without changing mandatory channels
+[2/10] [chromium] › frontend-availability-seeded.spec.mjs:10:1 › seeded availability persists regular hours, dates off and review without replacing saved hours
+[3/10] [chromium] › frontend-marketplace-seeded.spec.mjs:81:1 › real marketplace enquiry snapshots goods terms and seller acceptance protects the stock
+[4/10] [chromium] › frontend-marketplace-seeded.spec.mjs:141:1 › real seller withdrawal and relist preserves audience and refuses committed stock
+[5/10] [chromium] › frontend-marketplace-seeded.spec.mjs:178:1 › real receiving manager approves and receives while source dispatch and unrelated scope stay enforced
+[6/10] [chromium] › frontend-ratings-seeded.spec.mjs:93:1 › real first-pair ratings and a pharmacy-private block preserve completed work and privacy
+[7/10] [chromium] › frontend-referee-seeded.spec.mjs:62:1 › captured signed mail submits the real questionnaire without ambient account credentials and keeps the terminal receipt
+[8/10] [chromium] › frontend-referee-seeded.spec.mjs:166:1 › captured signed decline mail records one terminal decision and refuses a later questionnaire answer on phone
+[9/10] [chromium] › frontend-seeded-acceptance.spec.mjs:4:1 › seeded Next login preserves the return destination and real candidate work profiles
+[10/10] [chromium] › frontend-seeded-acceptance.spec.mjs:62:1 › Next public board preserves server ranking and sends organisation, search, role and urgency filters
+  10 passed (10.3m)
+exit=0

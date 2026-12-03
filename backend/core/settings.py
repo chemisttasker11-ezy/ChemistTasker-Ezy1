@@ -321,6 +321,14 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'chat.tasks.retry_attachment_deletions',
         'schedule': 300.0,
     },
+    'recover-due-account-deletions': {
+        'task': 'users.lifecycle_tasks.recover_account_deletions',
+        'schedule': 300.0,
+    },
+    'retry-profile-file-erasures': {
+        'task': 'onboarding.tasks.retry_profile_file_erasures',
+        'schedule': crontab(minute='*/15'),
+    },
     'retry-recorded-gov-id-deletions': {
         'task': 'onboarding.tasks.retry_gov_id_deletions',
         'schedule': crontab(minute='*/15'),

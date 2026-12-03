@@ -632,7 +632,8 @@ fn mark_device_revoked(connection: &Connection) -> Result<(), String> {
     set_config_value(connection, "offline_extension_revoked", "1")
 }
 
-const MAX_EXTENDED_OFFLINE_HOURS: i64 = 7 * 24;
+// Total elapsed time from successful online verification, not extra lease hours.
+const MAX_EXTENDED_OFFLINE_HOURS: i64 = 72;
 const EXTRA_OFFLINE_UNAVAILABLE: &str = "Extended offline attendance is unavailable. Reconnect to verify the kiosk and worker.";
 
 fn clear_worker_extensions(connection: &Connection) -> Result<(), String> {
@@ -3342,6 +3343,8 @@ mod tests {
         assert!(fixed(&pairing, 12, "synthetic-gen", within).is_err());
         assert!(fixed(&pairing, 13, "old-gen", within).is_err());
         assert!(fixed(&pairing, 13, "synthetic-gen", parse_expiry(extended).unwrap()).is_err());
+        assert!(fixed_extension_expiry(verified, baseline, "2026-12-06T00:00:00Z").is_some());
+        assert!(fixed_extension_expiry(verified, baseline, "2026-12-06T01:00:00Z").is_none());
         assert!(fixed_extension_expiry(verified, baseline, "2026-12-11T00:00:00Z").is_none());
         set_config_value(&connection, "pairing_generation", "new-pair").unwrap();
         let new_pairing = current_pairing(&connection).unwrap().unwrap();

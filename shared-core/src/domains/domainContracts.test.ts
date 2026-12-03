@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as publicApi from '../api';
 import exportOwners from '../contracts/applicationExports.json';
@@ -31,6 +32,14 @@ function responses(...payloads: unknown[]) {
 afterEach(()=>vi.unstubAllGlobals());
 
 describe('source-backed wire/domain contracts after extraction',()=>{
+  it('declares every application export owner once in the raw manifest', () => {
+    const raw = readFileSync(new URL('../contracts/applicationExports.json', import.meta.url), 'utf8');
+    const names = [...raw.matchAll(/(?:^[\t ]*|[,{]\s*)("(?:[^"\\]|\\.)*")\s*:/gm)]
+      .map((match) => JSON.parse(match[1]) as string);
+    expect(names).toHaveLength(Object.keys(exportOwners).length);
+    expect(new Set(names)).toEqual(new Set(Object.keys(exportOwners)));
+  });
+
   it('opens the exact booking reminder occurrence through one authenticated read', async () => {
     const data = { assignment_id: 51, pharmacy_name: 'Fixture Pharmacy', start_at: '2026-10-03T22:00:00Z', timezone: 'Australia/Sydney' };
     const calls = responses(data);
@@ -52,7 +61,6 @@ describe('source-backed wire/domain contracts after extraction',()=>{
     const checkoutRecoveryExports = ['resumeFulfillmentCheckout', 'expireFulfillmentCheckout'] as const;
     const newUtilityExports = {
       fetchPostingCopySeed: 'domains/shifts/api.ts',
-      getBookingReminderOccurrence: 'domains/shifts/api.ts',
       // M13 / GM26-Q40 / decision 59: read and transition the canonical
       // pause/deletion lifecycle. Keep exact owner resolution for each export.
       getAccountLifecycle: 'domains/auth/api.ts',
@@ -64,6 +72,8 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       deleteSavedProfessionalContact: 'domains/talent/api.ts',
       downloadChatAttachment: 'domains/chat/api.ts',
       getPharmacyBookingImpact: 'domains/organizations/api.ts',
+      // M14 reminder links resolve one recipient-scoped confirmed occurrence.
+      getBookingReminderOccurrence: 'domains/shifts/api.ts',
       // M1 posted booking: worker consent to reduced dates and booked amendments, talent reference offers.
       proposeReducedShiftDates: 'domains/shifts/api.ts',
       decideReducedShiftDates: 'domains/shifts/api.ts',
@@ -138,6 +148,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       markAlertsRead: 'domains/notifications/api.ts',
       getAlertPreferences: 'domains/notifications/api.ts',
       updateAlertPreferences: 'domains/notifications/api.ts',
+      updateAlertEventPreference: 'domains/notifications/api.ts',
       registerPushDeviceToken: 'domains/notifications/api.ts',
       getPharmacyWorkerBlock: 'domains/ratings/api.ts',
       setPharmacyWorkerBlock: 'domains/ratings/api.ts',
@@ -153,8 +164,8 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       previewShiftPostingFee: 'domains/billing/api.ts',
     } as const;
     const newValueExports = {
-      shiftPostingPatterns: 'domains/shifts/api.ts',
       bookingNotes: 'domains/shifts/api.ts',
+      shiftPostingPatterns: 'domains/shifts/api.ts',
       offerRequirements: 'domains/shifts/api.ts',
       postLifecycle: 'domains/shifts/api.ts',
       // Owner decision 54: own work export and explicit private busy-time import.

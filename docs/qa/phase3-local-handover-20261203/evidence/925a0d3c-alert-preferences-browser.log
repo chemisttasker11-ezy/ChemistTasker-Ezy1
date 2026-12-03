@@ -1,0 +1,8 @@
+Sanitized result excerpt from 925a0d3c-alert-preferences-browser.log. Retained 6 of 1203 original lines.
+
+SHA 925a0d3c82e739f0aef03907b7294c3278a32e0d
+Playwright seeded alert preferences with disposable Django, Next and Vite using the cached dependency-only backend image
+Running 1 test using 1 worker
+[1/1] [chromium] › frontend-alert-preferences-seeded.spec.mjs:3:1 › seeded alert preferences persist after a browser reload without changing mandatory channels
+  1 passed (6.4m)
+exit=0

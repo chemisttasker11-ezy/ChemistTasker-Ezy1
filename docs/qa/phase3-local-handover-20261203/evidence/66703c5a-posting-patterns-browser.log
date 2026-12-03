@@ -1,0 +1,8 @@
+Sanitized result excerpt from 66703c5a-posting-patterns-browser.log. Retained 6 of 1112 original lines.
+
+SHA 66703c5a34b74ddccdfc8f6db30b35af568dd4f0
+Playwright seeded posting copy and patterns with disposable Django, Next and Vite using the cached dependency-only backend image
+Running 1 test using 1 worker
+[1/1] [chromium] › ..\..\..\phase3-web-33d32617-evidence\66703c5a-browser-specs\66703c5a-posting-patterns.spec.mjs:3:1 › owner copies completed work and opens a named pattern as separate private drafts
+  1 passed (9.6m)
+exit=0

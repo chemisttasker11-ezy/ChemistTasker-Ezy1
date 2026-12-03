@@ -1,0 +1,6 @@
+Sanitized original receipt from 09b091de-acceptance-carry-forward.log. Retained 4 of 4 original lines.
+
+Current Git HEAD 09b091def80a212ccd3bda21c4d515ec5d200489
+Runtime acceptance commit 08212a752b00d3f2ff33fdd32631bdfbf7e8702b
+Only changed path is frontend_mobile/scripts/pharmacy-worker-block.test.cjs. Git index and worktree clean.
+379 original answers. One owner discussion remains open, GM17-Q15.

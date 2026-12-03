@@ -476,6 +476,8 @@ class PostedBookingPolicyTests(TestCase):
         self.offer.refresh_from_db()
         attempt = self.checkout_for(self.offer, session_id='cs_original_dates')
         self.paid(attempt, intent='pi_original_dates')
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.reduced_date_proposal, {})
         self.assertSetEqual(set(self.shift.slot_assignments.values_list('slot_id', flat=True)),
                             {self.slot.pk, later.pk})
         stale = client_for(self.worker).post(f'{base}/decide-reduced-dates/',

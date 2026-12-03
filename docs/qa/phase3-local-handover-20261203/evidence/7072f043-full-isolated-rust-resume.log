@@ -1,0 +1,12 @@
+Sanitized result excerpt from 7072f043-full-isolated-rust-resume.log. Retained 10 of 2351 original lines.
+
+== Tauri / Rust QA ==
+After this operation, 677 MB of additional disk space will be used.
+running 5 tests
+test tests::device_authorization_lease_blocks_expired_and_revoked_kiosks ... ok
+test tests::kiosk_api_urls_use_only_the_canonical_v1_root ... ok
+test tests::offline_pin_locks_for_five_minutes_after_five_failures ... ok
+test tests::local_schema_migration_preserves_duplicate_legacy_requests ... ok
+test tests::preparation_resumes_only_unresolved_requests_for_all_actions ... ok
+running 0 tests
+running 0 tests

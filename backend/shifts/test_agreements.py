@@ -6,7 +6,8 @@ from unittest.mock import patch
 import fitz
 from django.core import mail
 from django.db import transaction
-from django.test import TestCase, override_settings
+from django.template.loader import render_to_string
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
@@ -18,6 +19,41 @@ from shifts.agreement_documents import render_agreement_pdf
 from shifts.agreements import record_booking_agreement
 from shifts.engagement import shift_engagement_terms_version
 from shifts.models import BookingAgreement, BookingAgreementDelivery, Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
+
+
+class AgreementCancellationTableTests(SimpleTestCase):
+    @staticmethod
+    def render(terms, **snapshot):
+        return render_to_string('shifts/booking_agreement.html', {
+            'agreement': {'version': 'synthetic-agreement-version'},
+            'terms': terms, 'snapshot': snapshot,
+        })
+
+    def test_render_uses_frozen_percentages_and_does_not_claim_manager_acceptance(self):
+        html = self.render({'cancellation_compensation': {
+            'policy_version': 'synthetic-frozen-policy',
+            'notice_bands': [{'minimum_notice_hours': 36, 'percent': 4}],
+            'before_start_percent': 17, 'at_or_after_start_percent': 21,
+        }}, cancellation_agreement_token='not-for-disclosure')
+        self.assertIn('synthetic-frozen-policy', html)
+        self.assertIn('At least 36 hours', html)
+        self.assertIn('Less than 36 hours before start', html)
+        self.assertIn('>17%<', html)
+        self.assertIn('>21%<', html)
+        self.assertNotIn('Pharmacy manager accepted', html)
+        self.assertNotIn('not-for-disclosure', html)
+
+    def test_legacy_record_displays_its_own_recorded_policy_and_timestamp(self):
+        html = self.render({'cancellation_policy': {
+            'version': 'synthetic-historical-policy',
+            'bands': [{'notice': 'Historical terms', 'percent': 18}],
+        }}, manager_cancellation_acknowledgement={
+            'accepted_at': '2026-01-11T01:02:03Z', 'accepted_by_user_id': 'not-for-disclosure',
+        })
+        self.assertIn('synthetic-historical-policy', html)
+        self.assertIn('2026-01-11T01:02:03Z', html)
+        self.assertNotIn('not-for-disclosure', html)
+        self.assertNotIn('Pharmacy cancellation pay', self.render({}))
 
 
 class AgreementFixture:

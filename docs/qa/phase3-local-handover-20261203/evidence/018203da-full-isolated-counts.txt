@@ -1,0 +1,17 @@
+Sanitized original receipt from 018203da-full-isolated-counts.txt. Retained 15 of 15 original lines.
+
+Reached: JavaScript / TypeScript QA
+Reached: Backend QA
+Reached: PostgreSQL migration / concurrency QA
+Reached: Tauri / Rust QA
+Vitest: 128 files, 1144 passed
+Node suite: 625 run, 625 passed, 0 failed, 0 skipped
+Node suite: 75 run, 75 passed, 0 failed, 0 skipped
+Node suite: 1403 run, 1403 passed, 0 failed, 0 skipped
+Backend QA: 13 suites, 1929 run, 218 skipped, reported failures []
+PostgreSQL migration / concurrency QA: 1 suites, 2475 run, 0 skipped, reported failures []
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+QA_SUITE=PASS
+QA_WRAPPER_EXIT=0

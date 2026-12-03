@@ -3,7 +3,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from notifications.alerts import deliver_alert_email, emit_alert
 from notifications.models import AlertEvent, AlertPreference
@@ -15,6 +15,7 @@ from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_STAFF_EMPLOYMENT
 from shifts.events import local_path
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.reminders import emit_due_booking_reminders
+from users.models import DeviceToken
 
 
 class BookingReminderTests(TestCase):
@@ -80,6 +81,7 @@ class BookingReminderTests(TestCase):
                 inbox = worker.get(f"/api/v1/alerts/{event.notification_id}/")
                 self.assertEqual(inbox.data["action_url"], event.action_url)
 
+        DeviceToken.objects.create(user=self.worker, platform="ios", token="ExponentPushToken[reminder-positive]")
         with patch("shifts.reminders.timezone.now", return_value=self.start), \
                 patch("notifications.alerts.send_mail", return_value=1) as email, \
                 patch("notifications.services._send_expo_push") as push:
@@ -118,6 +120,89 @@ class BookingReminderTests(TestCase):
         inbox = client_for(self.worker).get(f"/api/v1/alerts/{event.notification_id}/")
         self.assertEqual(inbox.status_code, 200)
         self.assertEqual(inbox.data["action_url"], old_link)
+
+    def test_sealed_location_and_legacy_same_pharmacy_use_known_zones(self):
+        self.pharmacy.timezone = ""
+        self.pharmacy.state = "NSW"
+        self.pharmacy.postcode = "2000"
+        self.pharmacy.save(update_fields=["timezone", "state", "postcode"])
+        legacy = self.booking()
+        empty_site = self.booking()
+        sealed = self.booking()
+        broken_hill_start = self.start + timedelta(minutes=30)
+        worker = client_for(self.worker)
+        for booking, snapshot, zone, start in (
+            (legacy, {}, "Australia/Sydney", self.start),
+            (empty_site, {"booking_site": {}}, "Australia/Sydney", self.start),
+            (sealed, {"booking_site": {"timezone": "invalid", "state": "NSW", "postcode": "2880"}},
+             "Australia/Broken_Hill", broken_hill_start),
+        ):
+            with self.subTest(zone=zone, snapshot=snapshot):
+                booking.engagement_terms_snapshot = snapshot
+                booking.save(update_fields=["engagement_terms_snapshot"])
+                url = f"/api/v1/booking-reminders/{booking.pk}/?version=initial"
+                current = worker.get(url)
+                self.assertEqual(current.status_code, 200, current.data)
+                self.assertEqual(current.data["timezone"], zone)
+                self.assertEqual(current.data["start_at"], start.isoformat())
+                self.run_at(start - timedelta(hours=24))
+                self.assertTrue(AlertEvent.objects.filter(event_key=f"reminder:{booking.pk}:initial:24h").exists())
+
+    @override_settings(TIME_ZONE="Australia/Brisbane")
+    def test_unknown_booked_zone_blocks_exact_open_and_delivery_but_retains_generic_receipt(self):
+        booking = self.booking()
+        legacy = self.booking()
+        key = f"reminder:{booking.pk}:initial:24h"
+        legacy_key = f"reminder:{legacy.pk}:initial:24h"
+        # A nonempty frozen site can no longer borrow either current Sydney or
+        # the server default just because its historical location is unknown.
+        booking.engagement_terms_snapshot = {"booking_site": {"street_address": "Old synthetic site"}}
+        booking.save(update_fields=["engagement_terms_snapshot"])
+        instant_if_guessed = self.start + timedelta(hours=1)
+        due_if_guessed = instant_if_guessed - timedelta(hours=24)
+        client = client_for(self.worker)
+        url = f"/api/v1/booking-reminders/{booking.pk}/?version=initial"
+        refused = client.get(url)
+        self.assertEqual(refused.status_code, 404, refused.data)
+        self.assertEqual(refused["Cache-Control"], "private, no-store")
+        self.run_at(self.start - timedelta(hours=24))
+        self.run_at(due_if_guessed)
+        self.assertFalse(AlertEvent.objects.filter(event_key=key).exists())
+
+        # An existing inbox receipt remains authorized, while stale versions,
+        # wrong recipients and delivery of this guessed-time receipt stay denied.
+        old_link = local_path(worker_offer_url(self.worker, booking.shift, booking.source_offer))
+        emit_alert(event_key=key, kind="booking_reminder_24h", recipient_ids=[self.worker.pk], action_url=old_link)
+        event = AlertEvent.objects.get(event_key=key)
+        inbox = f"/api/v1/alerts/{event.notification_id}/"
+        self.assertEqual(client.get(inbox).data["action_url"], old_link)
+        self.assertEqual(client_for(self.owner).get(inbox).status_code, 404)
+        DeviceToken.objects.create(user=self.worker, platform="ios", token="ExponentPushToken[reminder-unknown-zone]")
+        with patch("shifts.reminders.timezone.now", return_value=due_if_guessed), \
+                patch("notifications.alerts.send_mail") as email, \
+                patch("notifications.services._send_expo_push") as push:
+            deliver_alert_email(event.pk)
+            deliver_created_notification(event.notification)
+        email.assert_not_called()
+        push.assert_not_called()
+        booking.engagement_terms_snapshot["reminder_schedule"] = {"version": "amended"}
+        booking.save(update_fields=["engagement_terms_snapshot"])
+        self.assertEqual(client.get(inbox).status_code, 404)
+
+        legacy.engagement_terms_snapshot = {}
+        legacy.save(update_fields=["engagement_terms_snapshot"])
+        self.pharmacy.timezone = ""
+        self.pharmacy.state = ""
+        self.pharmacy.postcode = ""
+        self.pharmacy.save(update_fields=["timezone", "state", "postcode"])
+        self.run_at(due_if_guessed)
+        # This specific legacy date had an earlier authorized 24h receipt while
+        # current Sydney was known; the versioned destination is now unavailable
+        # and no second due window may start from a guessed UTC instant.
+        self.assertTrue(AlertEvent.objects.filter(event_key=legacy_key).exists())
+        self.run_at(instant_if_guessed - timedelta(hours=2))
+        self.assertFalse(AlertEvent.objects.filter(event_key=f"reminder:{legacy.pk}:initial:2h").exists())
+        self.assertEqual(client.get(f"/api/v1/booking-reminders/{legacy.pk}/?version=initial").status_code, 404)
 
     def test_unpublished_occurrence_stops_dispatch_and_opening(self):
         booking = self.booking()

@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import {
     Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Button,
-    Container,
+    Box, Container,
     Alert, Checkbox, FormControlLabel,
     Typography,
     Snackbar,
@@ -79,6 +79,14 @@ function CheckoutReturnNotice({ shiftId, checkoutId }: { shiftId: number | null;
         action={shiftId && checkoutId ? <Button color="inherit" size="small" onClick={() => setRevision(v => v + 1)}>Refresh status</Button> : undefined}>
         {notice.text}
     </Alert>;
+}
+
+const bookingRateFormat = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
+
+function frozenBookingRate(value: string | null | undefined) {
+    if (typeof value !== 'string' || !/^\d+(?:\.\d{1,2})?$/.test(value)) return null;
+    const amount = Number(value);
+    return Number.isFinite(amount) ? bookingRateFormat.format(amount) : null;
 }
 
 type ActiveShiftsPageProps = {
@@ -351,17 +359,30 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                     title={pillsReview ? 'Review payment with Pills'
                         : bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
                     body={<>
-                        {confirmingOriginalDates && <>
-                            <strong>Dates this will book</strong>
-                            <ul>
-                                {confirmationOptions.map((option) => (
+                        {confirmationOptions.some(option => option.occurrences.length > 0) && <>
+                            <Typography component="h3" fontWeight={700}>Dates this will book</Typography>
+                            <Box component="ul" sx={{ my: 0.5, pl: 3 }}>
+                                {confirmationOptions.filter(option => option.occurrences.length > 0).map((option) => (
                                     <li key={option.offerId}>
                                         <strong>{option.candidateName}{option.reducedDateProposal ? ' · Original accepted dates' : ''}</strong>
-                                        {option.occurrences.map((row) => <div key={row.occurrenceId}>{formatAuSlotDateTime(row)}</div>)}
+                                        {option.occurrences.map((row) => {
+                                            const rate = frozenBookingRate(row.agreedRate);
+                                            return <div key={row.occurrenceId}>{formatAuSlotDateTime(row)}
+                                                {rate && ` · Agreed hourly pay: ${rate} AUD`}
+                                            </div>;
+                                        })}
+                                        {option.reducedDateProposal && option.reducedDateProposal.occurrences.length > 0 && <div>
+                                            <Typography variant="body2" component="p">Proposed dates, not booked by this confirmation:</Typography>
+                                            <ul>{option.reducedDateProposal.occurrences.map((row, index) => (
+                                                <li key={index}>{formatAuSlotDateTime(row)}</li>
+                                            ))}</ul>
+                                        </div>}
                                     </li>
                                 ))}
-                            </ul>
-                            <p>The reduced-date proposal is still awaiting worker agreement.</p>
+                            </Box>
+                            {confirmingOriginalDates && <Typography variant="body2" sx={{ mt: 0.5 }}>
+                                The reduced-date proposal is still awaiting worker agreement. This confirmation books the original accepted dates, not the proposal.
+                            </Typography>}
                         </>}
                         {pillsReview ? 'Use Pills to pay the platform fee for the selected accepted dates. Worker pay is separate.'
                             : bookingConfirmation?.quote && !bookingConfirmation.quote.free
@@ -374,11 +395,8 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                             <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mb: 2 }}>{bookingAgreement.documents.bookingPayment.text}</Typography>
                             <Typography component="h3" fontWeight={700}>Cancellation terms</Typography>
                             <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{bookingAgreement.documents.cancellation.text}</Typography>
-                            <FormControlLabel control={<Checkbox checked={cancellationAccepted} disabled={confirmingBooking}
-                                onChange={(_, checked) => setCancellationAcceptedFor(checked ? bookingConfirmation : null)} />}
-                                label="I agree to the payment and cancellation terms for this booking." />
                         </>}
-                        {!bookingAgreement && cancellationAgreement && <div>
+                        {cancellationAgreement && <div>
                             <Typography component="h3" fontWeight={700}>Cancellation pay</Typography>
                             <Typography>If your pharmacy cancels a confirmed shift and cancellation pay applies, it is based on the worker’s agreed pay for the cancelled work, not the platform fee.</Typography>
                             <ul>
@@ -390,12 +408,18 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                                 <li>At or after start: {cancellationAgreement.policy.atOrAfterStartPercent}%</li>
                             </ul>
                             {cancellationAgreement.status === 'worker_review_required'
-                                ? <Alert severity="info">The worker still needs to review the cancellation policy. Check this booking again after they’ve agreed.</Alert>
-                                : <FormControlLabel control={<Checkbox checked={cancellationAccepted} disabled={confirmingBooking}
-                                    onChange={(_, checked) => setCancellationAcceptedFor(checked ? bookingConfirmation : null)} />}
-                                    label="I have reviewed and agree to this cancellation policy." />}
+                                && <Alert severity="info">The worker still needs to review the cancellation policy. Close this review and check the booking again after they’ve agreed.</Alert>}
                         </div>}
                     </>}
+                    reviewLayout
+                    acknowledgement={cancellationAgreement?.status !== 'worker_review_required'
+                        && (bookingAgreement || cancellationAgreement?.status === 'ready') && (
+                        <FormControlLabel sx={{ minHeight: 44, mr: 0 }}
+                            control={<Checkbox checked={cancellationAccepted} disabled={confirmingBooking}
+                                onChange={(_, checked) => setCancellationAcceptedFor(checked ? bookingConfirmation : null)} />}
+                            label={bookingAgreement ? 'I agree to the payment and cancellation terms for this booking.'
+                                : 'I have reviewed and agree to this cancellation policy.'} />
+                    )}
                     confirmLabel={pillsReview ? 'Confirm and pay with Pills'
                         : bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Continue to payment' : 'Confirm booking'}
                     busyLabel="Confirming…"

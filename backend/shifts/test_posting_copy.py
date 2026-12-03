@@ -204,6 +204,16 @@ class PostingCopySeedTests(TestCase):
         self.assertEqual(response.status_code, 200, getattr(response, 'data', None))
         self.assertEqual(response.data['draft']['description'], 'Ordinary historical ad')
         self.assertEqual(response.data['clock_windows'], [{'start_time': '08:00', 'end_time': '16:00'}])
+        history = {row['id']: row for row in self.history(self.manager)}
+        self.assertIs(history[self.shift.pk]['can_copy_for_new_post'], True)
+        self.assertFalse(any(row['id'] == self.shift.pk for row in self.history(self.other)))
+
+    def test_released_booking_is_not_a_never_booked_history_card(self):
+        worker = make_user('PHARMACIST')
+        ShiftSlotAssignment.objects.create(
+            shift=self.shift, slot=self.slot, slot_date=self.slot.date, user=worker, cover_released_at=self.now,
+        )
+        self.assertFalse(any(row['id'] == self.shift.pk for row in self.history(self.manager)))
 
     def test_nonadvertised_or_moderated_sources_are_not_reposted(self):
         for updates in (

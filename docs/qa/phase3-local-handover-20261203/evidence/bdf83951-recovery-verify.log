@@ -1,0 +1,7 @@
+Sanitized result excerpt from bdf83951-recovery-verify.log. Retained 5 of 356 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+python backend/manage.py shell --settings=core.postgres_test_settings -c from core.test_recovery_fixture import verify_candidate, inventory; verify_candidate(); inventory('<evidence>/bdf83951-recovery-inventory.json'); print('CURRENT CANDIDATE FIXTURES VERIFIED')
+RECOVERY_INVENTORY=277 tables
+CURRENT CANDIDATE FIXTURES VERIFIED
+exit=0

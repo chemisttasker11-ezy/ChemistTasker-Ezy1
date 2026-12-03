@@ -87,6 +87,7 @@ class ShiftSerializer(serializers.ModelSerializer):
     notify_pharmacy_staff = serializers.BooleanField(write_only=True, required=False, default=False)
     notify_favorite_staff = serializers.BooleanField(write_only=True, required=False, default=False)
     notify_chain_members = serializers.BooleanField(write_only=True, required=False, default=False)
+    widening_notice_choices = serializers.SerializerMethodField()
     apply_rates_to_pharmacy = serializers.BooleanField(write_only=True, required=False, default=False)
 
     class Meta:
@@ -107,6 +108,7 @@ class ShiftSerializer(serializers.ModelSerializer):
             'role_label', 'ui_is_negotiable', 'ui_is_flexible_time', 'ui_allow_partial',
             'ui_location_city', 'ui_location_state', 'ui_address_line', 'ui_distance_km', 'ui_is_urgent',
             'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members',
+            'widening_notice_choices',
             'apply_rates_to_pharmacy',
             'payment_status',
             'published_rates_visible',
@@ -225,12 +227,23 @@ class ShiftSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    @extend_schema_field(serializers.DictField(child=serializers.BooleanField()))
+    def get_widening_notice_choices(self, instance):
+        choices = instance.widening_notice_choices
+        if not isinstance(choices, dict):
+            return {}
+        return {key: choices[key] for key in ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members')
+                if type(choices.get(key)) is bool}
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get('request')
         user = getattr(request, 'user', None) if request else None
         data['pharmacy_detail'] = project_shift_pharmacy(instance, user, data.get('pharmacy_detail'))
         can_manage = user_can_manage_pharmacy(user, instance.pharmacy)
+        if (not can_manage or getattr(self.context.get('view'), 'action', None) != 'retrieve'
+                or instance.dedicated_user_id or instance.is_roster_container):
+            data.pop('widening_notice_choices', None)
         if not can_manage:
             data.pop('escalation_region', None)
         elif getattr(self.context.get('view'), 'action', None) == 'retrieve':
@@ -383,9 +396,11 @@ class ShiftSerializer(serializers.ModelSerializer):
         )
 
     def update(self, instance, validated_data):
-        validated_data.pop('notify_pharmacy_staff', None)
-        validated_data.pop('notify_favorite_staff', None)
-        validated_data.pop('notify_chain_members', None)
+        notice_choices = {}
+        for key in ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'):
+            value = validated_data.pop(key, None)
+            if key in self.initial_data and value is not None:
+                notice_choices[key] = value
         apply_rates_to_pharmacy = validated_data.pop('apply_rates_to_pharmacy', False)
         return revise_shift(
             instance,
@@ -394,6 +409,7 @@ class ShiftSerializer(serializers.ModelSerializer):
             rate_request_data=getattr(self.context.get('request'), 'data', {}),
             apply_rates_to_pharmacy=apply_rates_to_pharmacy,
             actor=getattr(self.context.get('request'), 'user', None),
+            notice_choices=notice_choices,
         )
 
     def get_slots(self, obj): # NEW METHOD
@@ -524,6 +540,14 @@ class ShiftSerializer(serializers.ModelSerializer):
             user = offer.user
             name = user.get_full_name() or user.email or getattr(user, 'username', '') or 'Participant'
             occurrences = booking_occurrences(offer)
+            terms = offer.engagement_terms_snapshot
+            snapshot_rows = terms.get('occurrences') if can_manage and isinstance(terms, dict) else None
+            agreed_rates = {
+                (str(row['slot_id']), str(row['date'])): row['agreed_rate']
+                for row in snapshot_rows or []
+                if isinstance(row, dict) and row.get('slot_id') is not None and row.get('date')
+                and isinstance(row.get('agreed_rate'), str)
+            } if isinstance(snapshot_rows, list) else {}
             review_required = can_manage and cancellation_consent_enabled() and manager_review_required(
                 shift, offer, has_dated_selection=bool(occurrences),
             )
@@ -542,6 +566,9 @@ class ShiftSerializer(serializers.ModelSerializer):
                     'date': str(row['date']),
                     'start_time': str(offer.offered_start_time or row['start_time']),
                     'end_time': str(offer.offered_end_time or row['end_time']),
+                    **({'agreed_rate': agreed_rate} if (
+                        agreed_rate := agreed_rates.get((str(row['slot'].pk), str(row['date'])))
+                    ) else {}),
                 } for row in occurrences],
                 **({'cancellation_agreement_review_required': True} if review_required else {}),
                 'confirmation_method': displayed_confirmation_method(shift, offer, actor=viewer),

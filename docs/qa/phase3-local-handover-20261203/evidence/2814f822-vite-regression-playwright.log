@@ -1,0 +1,288 @@
+Sanitized result excerpt from 2814f822-vite-regression-playwright.log. Retained 286 of 302 original lines.
+
+Running 282 tests using 2 workers
+[1/282] [chromium] › frontend-access.spec.mjs:4:1 › forbidden workspace explains access and submits a deliberate support request without opening protected data
+[2/282] [chromium] › calendar-wire.spec.mjs:73:3 › calendar wire interactions › create recurring event capturing payload with null all-day times
+[3/282] [chromium] › frontend-access.spec.mjs:44:1 › missing roster permission remains denied and cancelling an access request sends nothing
+[4/282] [chromium] › calendar-wire.spec.mjs:115:3 › calendar wire interactions › create work note with booleans/assignees/recurrence and retain modal on backend 400
+[5/282] [chromium] › frontend-access.spec.mjs:61:1 › an authorised manager still opens the leave page through the same guard
+[6/282] [chromium] › frontend-ahpra.spec.mjs:5:1 › a pending first check polls for five minutes and refreshes on foreground afterward
+[7/282] [chromium] › calendar-wire.spec.mjs:163:3 › calendar wire interactions › toggle existing recurring note capturing correct base ID and occurrence date
+[8/282] [chromium] › frontend-alert-preferences-seeded.spec.mjs:3:1 › seeded alert preferences persist after a browser reload without changing mandatory channels
+[9/282] [chromium] › frontend-availability-seeded.spec.mjs:10:1 › seeded availability persists regular hours, dates off and review without replacing saved hours
+[10/282] [chromium] › frontend-behaviour.spec.mjs:17:3 › invoice links while the workspace is open › first-load ?new=1 opens a blank composer without saving anything
+[11/282] [chromium] › frontend-ahpra.spec.mjs:34:3 › membership accept refreshes AHPRA without changing identity
+[12/282] [chromium] › frontend-behaviour.spec.mjs:26:3 › invoice links while the workspace is open › same-route ?new=1 and consecutive ?invoice= links each open, and Back returns to the list
+[13/282] [chromium] › frontend-ahpra.spec.mjs:34:3 › membership reject refreshes AHPRA without changing identity
+[14/282] [chromium] › frontend-behaviour.spec.mjs:43:3 › invoice links while the workspace is open › a link that arrives during a failed load still opens after Try again
+[15/282] [chromium] › frontend-breadth.spec.mjs:13:5 › attendance corrections in pharmacy time (C039-N1) › an owner can save unchanged and edited times for Australia/Brisbane 2026-01-12T07:00:00.000Z
+[16/282] [chromium] › frontend-behaviour.spec.mjs:52:3 › shared section tabs › arrow keys, Home and End move focus; Enter opens the section
+[17/282] [chromium] › frontend-breadth.spec.mjs:13:5 › attendance corrections in pharmacy time (C039-N1) › an owner can save unchanged and edited times for Australia/Sydney 2026-01-12T06:00:00.000Z
+[18/282] [chromium] › frontend-behaviour.spec.mjs:77:3 › legacy invoice links › /invoice/new?shiftId= opens a composer and keeps the shift through the shell settling the workspace
+[19/282] [chromium] › frontend-behaviour.spec.mjs:95:3 › legacy invoice links › /invoice/:id of a managed invoice opens it in Invoices
+[20/282] [chromium] › frontend-breadth.spec.mjs:13:5 › attendance corrections in pharmacy time (C039-N1) › an owner can save unchanged and edited times for Australia/Sydney 2026-04-04T15:30:12.345Z
+[21/282] [chromium] › frontend-calendar-operations.spec.mjs:11:1 › confirmed booked locum sees the working-day calendar without membership or write access
+[22/282] [chromium] › frontend-breadth.spec.mjs:13:5 › attendance corrections in pharmacy time (C039-N1) › an owner can save unchanged and edited times for Australia/Sydney 2026-04-04T16:30:12.345Z
+[23/282] [chromium] › frontend-calendar-operations.spec.mjs:31:1 › manager daily overview and complete deleted history retain retry while communications-only scope excludes workforce
+[24/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner roster
+[25/282] [chromium] › frontend-calendar-operations.spec.mjs:77:1 › scope refresh revocation removes calendar content and ignores a delayed old daily response
+[26/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner attendance
+[27/282] [chromium] › frontend-cancellations.spec.mjs:32:1 › pharmacy reviews server cancellation pay and retries an interrupted confirmation with the same identity
+[28/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner post shift
+[29/282] [chromium] › frontend-cancellations.spec.mjs:66:1 › no-show cover release is explicitly attested and private dispute proof is submitted separately
+[30/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner active shift centre
+[31/282] [chromium] › frontend-cancellations.spec.mjs:96:1 › replacement referral uses ordinary worker application and explicit consent with a return to the app
+[32/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner learning
+[33/282] [chromium] › frontend-cancellations.spec.mjs:119:1 › current permission loss removes case contents and invalid pharmacy filters never fetch the board
+[34/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner calendar
+[35/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner manage pharmacies
+[36/282] [chromium] › frontend-cancellations.spec.mjs:153:1 › workspace normalization defaults missing pharmacy scope and preserves an explicit valid selection
+[37/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner invoices
+[38/282] [chromium] › frontend-cancellations.spec.mjs:175:1 › worker cancellation records a manager request and permits reasoned withdrawal without claiming release
+[39/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner chat
+[40/282] [chromium] › frontend-candidates.spec.mjs:5:3 › internal candidates load for slotless vacancies
+[41/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Owner pharmacy hub
+[42/282] [chromium] › frontend-candidates.spec.mjs:5:3 › internal candidates load for dated vacancies
+[43/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Admin manage pharmacies
+[44/282] [chromium] › frontend-candidates.spec.mjs:31:1 › accepting one counteroffer date keeps its remaining date available for review
+[45/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Admin roster
+[46/282] [chromium] › frontend-candidates.spec.mjs:70:3 › Student platform interest retains the work profile after a reload
+[47/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Admin post shift
+[48/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Admin active shift centre
+[49/282] [chromium] › frontend-candidates.spec.mjs:70:3 › Student platform interest retains the work profile after reveal
+[50/282] [chromium] › frontend-candidates.spec.mjs:70:3 › Pharmacist platform interest retains the work profile after a reload
+[51/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Admin calendar
+[52/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Admin invoices
+[53/282] [chromium] › frontend-candidates.spec.mjs:70:3 › Pharmacist platform interest retains the work profile after reveal
+[54/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Admin chat
+[55/282] [chromium] › frontend-candidates.spec.mjs:121:1 › a slow earlier candidate review cannot replace the candidate selected afterward
+[56/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Organisation invite staff
+[57/282] [chromium] › frontend-candidates.spec.mjs:165:3 › counteroffer review keeps the full interest profile after reload
+[58/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Organisation roster
+[59/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Organisation post shift
+[60/282] [chromium] › frontend-candidates.spec.mjs:165:3 › counteroffer review keeps the full interest profile after a failed reveal and retry
+[61/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Organisation active shift centre
+[62/282] [chromium] › frontend-chat.spec.mjs:51:1 › reopening a cached room fetches missed messages before marking it read
+[63/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Organisation learning
+[64/282] [chromium] › frontend-chat.spec.mjs:63:1 › deletion events clear the message, sidebar preview, search and personal pin
+[65/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Organisation invoices
+[66/282] [chromium] › frontend-chat.spec.mjs:85:1 › failed send preserves the draft; retry sends once to the same room and clears it after success
+[67/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Organisation chat
+[68/282] [chromium] › frontend-chat.spec.mjs:100:1 › Shift+Enter keeps a newline; editing and cancelling restore the parked draft
+[69/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Organisation pharmacy hub
+[70/282] [chromium] › frontend-chat.spec.mjs:117:1 › switching rooms resets the composer and sends to the selected room
+[71/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist onboarding
+[72/282] [chromium] › frontend-chat.spec.mjs:128:1 › attachment previews survive a failed upload and release their object URL on removal
+[73/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist roster
+[74/282] [chromium] › frontend-chat.spec.mjs:149:1 › loading older messages preserves the visible message and issues one pagination request
+[75/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist attendance
+[76/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist availability
+[77/282] [chromium] › frontend-chat.spec.mjs:162:1 › chat attachments reject raw storage origins and download via protected message endpoint
+[78/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist learning
+[79/282] [chromium] › frontend-chat.spec.mjs:194:3 › participant reporting works in an empty writable conversation with retry
+[80/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist calendar
+[81/282] [chromium] › frontend-chat.spec.mjs:194:3 › participant reporting works in an empty read-only conversation with retry
+[82/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist talent
+[83/282] [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 320px
+[84/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist invoices
+[85/282] [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 390px
+[86/282] [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 768px
+[87/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist chat
+[88/282] [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 1024px
+[89/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Pharmacist pharmacy hub
+[90/282] [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 1440px
+[91/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Other Staff roster
+[92/282] [chromium] › frontend-dashboard-contrast.spec.mjs:35:39 › desktop title and approved logo stay readable in dark mode without changing the phone shell
+[93/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Other Staff attendance
+[94/282] [chromium] › frontend-dashboard-contrast.spec.mjs:35:39 › desktop title and approved logo stay readable in light mode without changing the phone shell
+[95/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Other Staff availability
+[96/282] [chromium] › frontend-integration-contracts.spec.mjs:12:3 › owner: Pharmacy Hub remains on the authenticated Vite route and uses existing API
+[97/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Other Staff learning
+[98/282] [chromium] › frontend-integration-contracts.spec.mjs:12:3 › pharmacist: Pharmacy Hub remains on the authenticated Vite route and uses existing API
+[99/282] [chromium] › frontend-integration-contracts.spec.mjs:12:3 › otherstaff: Pharmacy Hub remains on the authenticated Vite route and uses existing API
+[100/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Other Staff talent
+[101/282] [chromium] › frontend-integration-contracts.spec.mjs:12:3 › explorer: Pharmacy Hub remains on the authenticated Vite route and uses existing API
+[102/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Other Staff invoices
+[103/282] [chromium] › frontend-integration-contracts.spec.mjs:36:3 › owner logo is the public site rather than a dashboard route at 390px
+[104/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Other Staff chat
+[105/282] [chromium] › frontend-integration-contracts.spec.mjs:36:3 › owner logo is the public site rather than a dashboard route at 1440px
+[106/282] [chromium] › frontend-leave-balances.spec.mjs:29:1 › worker sees recorded zero and uninitialized balance before the first request, with read-only history on desktop and phone
+[107/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Other Staff pharmacy hub
+[108/282] [chromium] › frontend-leave-balances.spec.mjs:56:1 › manager sees the requested amount and cannot approve an insufficient balance
+[109/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer onboarding
+[110/282] [chromium] › frontend-leave-balances.spec.mjs:81:1 › a conflicting approval remains blocked until refresh and only the fresh token is sent on the next review
+[111/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer public shifts
+[112/282] [chromium] › frontend-leave-balances.spec.mjs:111:1 › current balance permission loss clears the previous pharmacy content and approval actions
+[113/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer community shifts
+[114/282] [chromium] › frontend-leave-balances.spec.mjs:129:1 › explicit invalid pharmacy links make no balance or leave reads until the manager selects a pharmacy
+[115/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer confirmed shifts
+[116/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer history
+[117/282] [chromium] › frontend-legal-status.spec.mjs:4:1 › malformed successful agreement status shows retry and never invents recorded consent
+[118/282] [chromium] › frontend-marketplace-seeded.spec.mjs:81:1 › real marketplace enquiry snapshots goods terms and seller acceptance protects the stock
+[119/282] [chromium] › frontend-marketplace-seeded.spec.mjs:141:1 › real seller withdrawal and relist preserves audience and refuses committed stock
+[120/282] [chromium] › frontend-marketplace-seeded.spec.mjs:178:1 › real receiving manager approves and receives while source dispatch and unrelated scope stay enforced
+[121/282] [chromium] › frontend-next-live.spec.mjs:5:1 › real Vite dashboard logo navigates to running Next public home
+[122/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer availability
+[123/282] [chromium] › frontend-personal-calendar.spec.mjs:4:34 › own imported busy times and confirmed-work warning remain readable at 1440px
+[124/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer talent
+[125/282] [chromium] › frontend-personal-calendar.spec.mjs:4:34 › own imported busy times and confirmed-work warning remain readable at 390px
+[126/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer learning
+[127/282] [chromium] › frontend-personal-calendar.spec.mjs:28:1 › private busy times recover from failure without rendering another account response
+[128/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer calendar
+[129/282] [chromium] › frontend-posting-purchases.spec.mjs:107:1 › owner retains an uncertain exact request across reload, then explicitly reauthorizes before checkout
+[130/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Explorer chat
+[131/282] [chromium] › frontend-breadth.spec.mjs:177:5 › authenticated route breadth › Manager leave review
+[132/282] [chromium] › frontend-breadth.spec.mjs:183:1 › manager leave approval requires every staffing choice and confirms the pharmacy-scoped decision once
+[133/282] [chromium] › frontend-posting-purchases.spec.mjs:122:1 › retained purchase terms and the immutable snapshot remain readable on desktop and phone
+[134/282] [chromium] › frontend-posting-purchases.spec.mjs:142:1 › only explicit disabled capability permits the existing FTPT posting path
+[135/282] [chromium] › frontend-breadth.spec.mjs:283:1 › worker leave form validates required fields and submits the established leave payload once
+[136/282] [chromium] › frontend-breadth.spec.mjs:337:1 › worker QR clock-in uses the existing attendance contract once and renders success
+[137/282] [chromium] › frontend-posting-purchases.spec.mjs:147:1 › capability failure blocks a new FTPT submission and keeps the form
+[138/282] [chromium] › frontend-breadth.spec.mjs:380:1 › worker QR clock-in handles server failure without duplicate submission or dead-end
+[139/282] [chromium] › frontend-posting-purchases.spec.mjs:153:1 › a returned URL is only a locator and permission loss removes purchase details
+[140/282] [chromium] › frontend-breadth.spec.mjs:414:1 › worker roster acknowledgement uses the established acknowledgement endpoint and period ID
+[141/282] [chromium] › frontend-posting-purchases.spec.mjs:161:1 › an explicitly reviewed expired purchase replaces only its exact unpaid attempt
+[142/282] [chromium] › frontend-breadth.spec.mjs:474:1 › owner pharmacy selector lists all authorised locations and delegates Admin-only pharmacies
+[143/282] [chromium] › frontend-posting-purchases.spec.mjs:170:47 › admin uses its actual posting route surface and retains the same terms
+[144/282] [chromium] › frontend-breadth.spec.mjs:511:3 › pharmacy action=edit link opens only when the API allows editing
+[145/282] [chromium] › frontend-posting-purchases.spec.mjs:170:47 › organization uses its actual posting route surface and retains the same terms
+[146/282] [chromium] › frontend-breadth.spec.mjs:541:3 › pharmacy action=edit does not hydrate revoked legacy pharmacy data
+[147/282] [chromium] › frontend-posting-purchases.spec.mjs:177:1 › an expired uncertain create requires an explicit authoritative resolution before a fresh review
+[148/282] [chromium] › frontend-breadth.spec.mjs:580:3 › pharmacy action=edit in-app link waits for a focus refetch that revokes can_edit
+[149/282] [chromium] › frontend-breadth.spec.mjs:511:3 › pharmacy action=delete link opens only when the API allows editing
+[150/282] [chromium] › frontend-posting-purchases.spec.mjs:191:1 › saved purchases remain discoverable without a local locator and detail uses the retained snapshot
+[151/282] [chromium] › frontend-breadth.spec.mjs:541:3 › pharmacy action=delete does not hydrate revoked legacy pharmacy data
+[152/282] [chromium] › frontend-breadth.spec.mjs:580:3 › pharmacy action=delete in-app link waits for a focus refetch that revokes can_edit
+[153/282] [chromium] › frontend-breadth.spec.mjs:621:1 › pharmacy edit dialog keeps unsaved typing through a same-user focus refetch
+[154/282] [chromium] › frontend-posting-purchases.spec.mjs:200:3 › expired posting keeps unsaved inputs scoped to their account and pharmacy (same account)
+[155/282] [chromium] › frontend-breadth.spec.mjs:666:1 › pharmacy edit permission revocation closes an unsaved draft while retaining read access
+[156/282] [chromium] › frontend-posting-purchases.spec.mjs:200:3 › expired posting keeps unsaved inputs scoped to their account and pharmacy (different account)
+[157/282] [chromium] › frontend-breadth.spec.mjs:702:1 › pharmacy edit dialog closes when a same-user focus refetch no longer returns the pharmacy
+[158/282] [chromium] › frontend-posting-purchases.spec.mjs:200:3 › expired posting keeps unsaved inputs scoped to their account and pharmacy (same account without pharmacy access)
+[159/282] [chromium] › frontend-breadth.spec.mjs:723:1 › pharmacy never shows the previous organisation scope after a same-user org scope change
+[160/282] [chromium] › frontend-posting-purchases.spec.mjs:260:1 › expired posting retains a different authorized pharmacy and its edited locum rate
+[161/282] [chromium] › frontend-breadth.spec.mjs:764:3 › pharmacy cache isolates same-tab logout and login while the next user's request is delayed (failure)
+[162/282] [chromium] › frontend-posting-purchases.spec.mjs:295:1 › paid and reconciliation receipts never offer another payment
+[163/282] [chromium] › frontend-breadth.spec.mjs:764:3 › pharmacy cache isolates same-tab logout and login while the next user's request is delayed (success)
+[164/282] [chromium] › frontend-product-acceptance.spec.mjs:4:1 › dashboard search uses authorised navigation and preserves the selected pharmacy
+[165/282] [chromium] › frontend-product-acceptance.spec.mjs:15:1 › a worker sees applications and recommendations as distinct work and opens the existing shift destination
+[166/282] [chromium] › frontend-breadth.spec.mjs:868:3 › pharmacy hides prior team data after a failed access re-check (forbidden)
+[167/282] [chromium] › frontend-product-acceptance.spec.mjs:32:1 › a worker cannot find owner-only pages through dashboard search
+[168/282] [chromium] › frontend-ratings-seeded.spec.mjs:93:1 › real first-pair ratings and a pharmacy-private block preserve completed work and privacy
+[169/282] [chromium] › frontend-ratings.spec.mjs:9:1 › rating alert opens current-account receipts with server pagination and a retryable page failure
+[170/282] [chromium] › frontend-breadth.spec.mjs:868:3 › pharmacy hides prior team data after a failed access re-check (unavailable)
+[171/282] [chromium] › frontend-ratings.spec.mjs:43:1 › current pharmacy authority is rechecked and withdrawn access clears existing feedback
+[172/282] [chromium] › frontend-ratings.spec.mjs:64:1 › invalid pharmacy scope never requests feedback
+[173/282] [chromium] › frontend-breadth.spec.mjs:907:1 › pharmacy detail shell selection keeps both scope params on the selected pharmacy without a loop
+[174/282] [chromium] › frontend-ratings.spec.mjs:76:1 › late previous-pharmacy response cannot restore the former receipt after a scope change
+[175/282] [chromium] › frontend-referee-seeded.spec.mjs:62:1 › captured signed mail submits the real questionnaire without ambient account credentials and keeps the terminal receipt
+[176/282] [chromium] › frontend-referee-seeded.spec.mjs:166:1 › captured signed decline mail records one terminal decision and refuses a later questionnaire answer on phone
+[177/282] [chromium] › frontend-breadth.spec.mjs:934:1 › pharmacy view=detail link survives a cold load
+[178/282] [chromium] › frontend-seeded-acceptance.spec.mjs:4:1 › seeded Next login preserves the return destination and real candidate work profiles
+[179/282] [chromium] › frontend-seeded-acceptance.spec.mjs:62:1 › Next public board preserves server ranking and sends organisation, search, role and urgency filters
+[180/282] [chromium] › frontend-shift-tabs.spec.mjs:7:3 › public shift list tabs fit without overlap on narrow phones
+[181/282] [chromium] › frontend-breadth.spec.mjs:943:1 › pharmacy create asks for a retry after a lost response and shows one already-saved notice on 409
+[182/282] [chromium] › frontend-shift-tabs.spec.mjs:7:3 › community shift list tabs fit without overlap on narrow phones
+[183/282] [chromium] › frontend-smoke.spec.mjs:207:3 › session focus reconciliation › same authenticated user keeps the mounted dashboard on focus
+[184/282] [chromium] › frontend-breadth.spec.mjs:983:1 › pharmacy create keeps its key when the 409 recovery read fails
+[185/282] [chromium] › frontend-smoke.spec.mjs:236:3 › session focus reconciliation › different authenticated user opens their own dashboard in a new document before continuing
+[186/282] [chromium] › frontend-breadth.spec.mjs:1026:3 › roster email pharmacy link survives a cold load in a fresh tab
+[187/282] [chromium] › frontend-smoke.spec.mjs:260:1 › owner CONTACT membership never offers the quit action
+[188/282] [chromium] › frontend-smoke.spec.mjs:300:3 › public/auth wiring › login requires email and password before any auth request
+[189/282] [chromium] › frontend-smoke.spec.mjs:317:3 › public/auth wiring › invalid login uses POST with normalized email and existing payload keys
+[190/282] [chromium] › frontend-breadth.spec.mjs:1026:3 › roster pharmacy link survives a cold load in a fresh tab
+[191/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 400 without crashing or spinning forever
+[192/282] [chromium] › frontend-breadth.spec.mjs:1026:3 › calendar pharmacy link survives a cold load in a fresh tab
+[193/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 401 without crashing or spinning forever
+[194/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 403 without crashing or spinning forever
+[195/282] [chromium] › frontend-breadth.spec.mjs:1026:3 › post-shift pharmacy link survives a cold load in a fresh tab
+[196/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 404 without crashing or spinning forever
+[197/282] [chromium] › frontend-breadth.spec.mjs:1052:1 › owner sidebar collapses without losing access to navigation or widening the viewport
+[198/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 409 without crashing or spinning forever
+[199/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 422 without crashing or spinning forever
+[200/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 429 without crashing or spinning forever
+[201/282] [chromium] › frontend-breadth.spec.mjs:1067:1 › owner navigation presents nested pharmacy tools on demand without losing the active page
+[202/282] [chromium] › frontend-breadth.spec.mjs:1086:1 › collapsed owner icon rail keeps all nested routes available through an accessible submenu
+[203/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 500 without crashing or spinning forever
+[204/282] [chromium] › frontend-smoke.spec.mjs:354:5 › public/auth wiring › login handles HTTP 503 without crashing or spinning forever
+[205/282] [chromium] › frontend-breadth.spec.mjs:1104:1 › authenticated Owner pages render the public type families rather than system fallbacks
+[206/282] [chromium] › frontend-smoke.spec.mjs:379:3 › public/auth wiring › login handles CSRF bootstrap 500/503 outage safely
+[207/282] [chromium] › frontend-wiring.spec.mjs:5:1 › dashboard community stays in Vite with public community enabled and uses the scoped hub APIs
+[208/282] [chromium] › frontend-smoke.spec.mjs:408:3 › public/auth wiring › login clears a legacy storage-only session and never sends its refresh token
+[209/282] [chromium] › frontend-smoke.spec.mjs:435:3 › public/auth wiring › login sanitizes 500 HTML/traceback responses
+[210/282] [chromium] › frontend-wiring.spec.mjs:20:34 › shell logo opens the public home at 390px
+[211/282] [chromium] › frontend-smoke.spec.mjs:461:3 › public/auth wiring › login redirects unverified email with email_not_verified code
+[212/282] [chromium] › frontend-wiring.spec.mjs:20:34 › shell logo opens the public home at 1440px
+[213/282] [chromium] › frontend-smoke.spec.mjs:481:3 › public/auth wiring › login handles network failure safely
+[214/282] [chromium] › frontend-wiring.spec.mjs:38:1 › payroll switch preserves pharmacy ID and the existing PATCH payload
+[215/282] [chromium] › frontend-smoke.spec.mjs:499:3 › public/auth wiring › login prevents duplicate submission while request is pending
+[216/282] [chromium] › frontend-smoke.spec.mjs:535:5 › public/auth wiring › login as another account wipes the previous account's browser storage
+[217/282] [chromium] › frontend-wiring.spec.mjs:54:1 › an approved invoice whose list refresh fails reports the saved change and closes the action
+[218/282] [chromium] › frontend-smoke.spec.mjs:535:5 › public/auth wiring › login over unowned legacy data wipes that browser storage
+[219/282] [chromium] › frontend-wiring.spec.mjs:73:3 › received invoice mark-paid requires the right confirmation at 390px
+[220/282] [chromium] › frontend-smoke.spec.mjs:607:3 › login keeps hub drafts per account › login as A restores A drafts after logout; login as B shows none of them
+[221/282] [chromium] › frontend-smoke.spec.mjs:681:3 › login keeps hub drafts per account › login with reaction-only hub access cannot open a post or comment composer
+[222/282] [chromium] › frontend-smoke.spec.mjs:705:3 › login keeps hub drafts per account › cross-tab login drops A's identity and draft while the check is slow and after it fails
+[223/282] [chromium] › frontend-smoke.spec.mjs:748:3 › cross-tab sign-in › real Vite login announces account change to an already-open tab
+[224/282] [chromium] › frontend-wiring.spec.mjs:73:3 › received super_request mark-paid requires the right confirmation at 390px
+[225/282] [chromium] › frontend-smoke.spec.mjs:794:5 › cross-tab sign-in › another tab signing in as the same account keeps the mounted page
+[226/282] [chromium] › frontend-wiring.spec.mjs:73:3 › received invoice mark-paid requires the right confirmation at 1440px
+[227/282] [chromium] › frontend-smoke.spec.mjs:794:5 › cross-tab sign-in › another tab signing in as another account hides this tab until it reloads
+[228/282] [chromium] › frontend-smoke.spec.mjs:832:3 › cross-tab sign-in › a stalled identity check after another tab signs in shows the Reconnect prompt
+[229/282] [chromium] › frontend-wiring.spec.mjs:73:3 › received super_request mark-paid requires the right confirmation at 1440px
+[230/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Owner overview
+[231/282] [chromium] › frontend-appearance.spec.mjs:23:3 › invoices light 390px keeps its appearance
+[232/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Delegated Admin overview
+[233/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Organisation overview
+[234/282] [chromium] › frontend-appearance.spec.mjs:23:3 › invoice-review light 390px keeps its appearance
+[235/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Pharmacist overview
+[236/282] [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-overview light 390px keeps its appearance
+[237/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Other Staff overview
+[238/282] [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-settings light 390px keeps its appearance
+[239/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Explorer overview
+[240/282] [chromium] › frontend-appearance.spec.mjs:23:3 › chat light 390px keeps its appearance
+[241/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Worker My Hours
+[242/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Worker My Leave
+[243/282] [chromium] › frontend-appearance.spec.mjs:23:3 › shift-filters light 390px keeps its appearance
+[244/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Workforce settings
+[245/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Timesheets
+[246/282] [chromium] › frontend-appearance.spec.mjs:23:3 › invoices dark 390px keeps its appearance
+[247/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Attendance approvals
+[248/282] [chromium] › frontend-appearance.spec.mjs:23:3 › invoice-review dark 390px keeps its appearance
+[249/282] [chromium] › frontend-smoke.spec.mjs:870:5 › authenticated route skeleton › Shared Pharmacy Hub
+[250/282] [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-overview dark 390px keeps its appearance
+[251/282] [chromium] › frontend-smoke.spec.mjs:877:1 › timesheets Recalculate uses the established period recalculation contract
+[252/282] [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-settings dark 390px keeps its appearance
+[253/282] [chromium] › frontend-smoke.spec.mjs:968:1 › attendance approval uses existing pharmacy-scoped pending and approve contracts
+[254/282] [chromium] › frontend-smoke.spec.mjs:1058:1 › pharmacist membership accept uses the existing my-memberships action endpoint
+[255/282] [chromium] › frontend-appearance.spec.mjs:23:3 › chat dark 390px keeps its appearance
+[256/282] [chromium] › frontend-smoke.spec.mjs:1140:3 › pharmacist membership accept shows 400 detail and leaves pending invitation intact
+[257/282] [chromium] › frontend-appearance.spec.mjs:23:3 › shift-filters dark 390px keeps its appearance
+[258/282] [chromium] › frontend-smoke.spec.mjs:1140:3 › pharmacist membership accept sanitizes 503 HTML traceback with friendly error
+[259/282] [chromium] › frontend-smoke.spec.mjs:1208:1 › workforce kiosk revoke uses the existing scoped manager kiosk contract
+[260/282] [chromium] › frontend-appearance.spec.mjs:23:3 › invoices light 1440px keeps its appearance
+[261/282] [chromium] › frontend-smoke.spec.mjs:1298:1 › delegated admin direct route preserves requested pharmacy scope
+[262/282] [chromium] › frontend-appearance.spec.mjs:23:3 › invoice-review light 1440px keeps its appearance
+[263/282] [chromium] › frontend-smoke.spec.mjs:1317:3 › owner/admin persona routing hardening › genuine owner stale admin URL canonicalizes to owner route and preserves selected pharmacy query
+[264/282] [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-overview light 1440px keeps its appearance
+[265/282] [chromium] › frontend-smoke.spec.mjs:1329:3 › owner/admin persona routing hardening › owner-level admin assignment is authority and canonicalizes to owner route
+[266/282] [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-settings light 1440px keeps its appearance
+[267/282] [chromium] › frontend-smoke.spec.mjs:1340:3 › owner/admin persona routing hardening › owner with a delegated manager assignment can use that exact admin route
+[268/282] [chromium] › frontend-appearance.spec.mjs:23:3 › chat light 1440px keeps its appearance
+[269/282] [chromium] › frontend-smoke.spec.mjs:1353:3 › owner/admin persona routing hardening › delegated admin cannot silently fall back from an unassigned pharmacy route
+[270/282] [chromium] › frontend-appearance.spec.mjs:23:3 › shift-filters light 1440px keeps its appearance
+[271/282] [chromium] › frontend-smoke.spec.mjs:1364:3 › owner/admin persona routing hardening › pharmacy manager keeps the existing exact admin workspace behaviour
+[272/282] [chromium] › frontend-smoke.spec.mjs:1385:3 › owner/admin persona routing hardening › unassigned pharmacy manager receives an access explanation and can return to invitations without opening the workspace
+[273/282] [chromium] › frontend-appearance.spec.mjs:23:3 › invoices dark 1440px keeps its appearance
+[274/282] [chromium] › frontend-smoke.spec.mjs:1405:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home
+[275/282] [chromium] › frontend-appearance.spec.mjs:23:3 › invoice-review dark 1440px keeps its appearance
+[276/282] [chromium] › frontend-smoke.spec.mjs:1417:3 › owner/admin persona routing hardening › stale admin link for owner authority becomes the equivalent owner route
+[277/282] [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-overview dark 1440px keeps its appearance
+[278/282] [chromium] › frontend-smoke.spec.mjs:1430:3 › failed route chunk offers reload recovery at 1440px
+[279/282] [chromium] › frontend-smoke.spec.mjs:1430:3 › failed route chunk offers reload recovery at 390px
+[280/282] [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-settings dark 1440px keeps its appearance
+[281/282] [chromium] › frontend-appearance.spec.mjs:23:3 › chat dark 1440px keeps its appearance
+[282/282] [chromium] › frontend-appearance.spec.mjs:23:3 › shift-filters dark 1440px keeps its appearance
+  14 skipped
+  268 passed (10.0m)
+exit=0

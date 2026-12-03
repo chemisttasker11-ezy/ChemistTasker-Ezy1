@@ -107,7 +107,12 @@ class AcceptedBreakCancellationTests(TestCase):
         self.assertEqual(assignment.engagement_terms_snapshot['agreed_booking_changes']['break_minutes'], 0)
         preview, _ = self.preview(assignment)
         self.assertEqual(preview['occurrences'][0]['agreed_pay'], '480.00')
-        self.assertEqual(record_booking_agreement(self.offer, assignment=assignment).snapshot['occurrences'][0]['unpaid_break_minutes'], 0)
+        amended = record_booking_agreement(self.offer, assignment=assignment)
+        self.assertEqual(amended.snapshot['occurrences'][0]['unpaid_break_minutes'], 0)
+        self.assertNotIn('manager_cancellation_acknowledgement', amended.snapshot)
+        self.assertNotEqual(amended.version, original.version)
+        self.assertEqual(record_booking_agreement(self.offer, assignment=assignment).pk, amended.pk)
+        self.assertEqual(BookingAgreement.objects.filter(offer=self.offer).count(), 2)
         original.refresh_from_db()
         self.assertEqual(original.snapshot['occurrences'][0]['unpaid_break_minutes'], 30)
 

@@ -1,17 +1,19 @@
 """Read-only form seed for copying previously advertised work at one pharmacy."""
 from datetime import timedelta
 
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, F, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
-from organizations.access import user_can_manage_pharmacy
+from organizations.access import managed_pharmacies, user_can_manage_pharmacy
 from organizations.timezone import get_pharmacy_timezone
-from shifts.models import Shift
+from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
 from shifts.posting_drafts import PrivateDraftView, get_pharmacy
-from shifts.selectors import slot_occurrence_ended
+from shifts.selectors import current_or_future_slots, slot_occurrence_ended
 
 
 def _last_advertised_date(slot):
@@ -36,6 +38,21 @@ def with_copy_source_status(queryset):
     return queryset.annotate(copy_source_is_attendance_backfill=Exists(
         Shift.objects.filter(pk=OuterRef('pk'), provisional_backfills__isnull=False),
     ))
+
+
+def include_closed_advertisements(queryset, actor, *, now, today):
+    """Keep existing booked history and include closed work managers can find to copy."""
+    pharmacies = managed_pharmacies(actor)
+    slots = ShiftSlot.objects.filter(shift_id=OuterRef('pk'))
+    bookings = ShiftSlotAssignment.objects.filter(shift_id=OuterRef('pk'))
+    unavailable = slots.filter(Q(unpublished_at__isnull=False) | Q(start_time=F('end_time')))
+    unfinished = current_or_future_slots(now=now, today=today, pharmacies=pharmacies).filter(shift_id=OuterRef('pk'))
+    closed = Q(
+        pharmacy__in=pharmacies, copy_source_is_attendance_backfill=False,
+        is_roster_container=False, dedicated_user__isnull=True,
+        withdrawn_at__isnull=True, public_hidden_at__isnull=True,
+    ) & Q(Exists(slots), ~Exists(bookings), ~Exists(unavailable), ~Exists(unfinished))
+    return with_copy_source_status(queryset).filter(Q(has_history_slot=True) | closed)
 
 
 def copy_clock_windows(source, *, now):
@@ -84,14 +101,26 @@ def _job_fields(shift):
     }
 
 
+def load_copy_seed(actor, shift_id, pharmacy_id):
+    pharmacy = get_pharmacy(pharmacy_id)
+    if not user_can_manage_pharmacy(actor, pharmacy):
+        raise NotFound()
+    sources = with_copy_source_status(Shift.objects.select_related('pharmacy'))
+    source = get_object_or_404(sources, pk=shift_id, pharmacy=pharmacy)
+    windows = copy_clock_windows(source, now=timezone.now())
+    if not windows:
+        raise NotFound()
+    return {'pharmacy_id': pharmacy.pk, 'draft': _job_fields(source), 'clock_windows': windows}
+
+
 class PostingCopySeedView(PrivateDraftView):
+    @extend_schema(
+        parameters=[OpenApiParameter('pharmacy_id', int, required=True), OpenApiParameter('shift_id', int, location='path')],
+        responses=inline_serializer('PostingCopySeed', fields={
+            'pharmacy_id': serializers.IntegerField(),
+            'draft': serializers.DictField(),
+            'clock_windows': serializers.ListField(child=serializers.DictField()),
+        }),
+    )
     def get(self, request, shift_id):
-        pharmacy = get_pharmacy(request.query_params.get('pharmacy_id'))
-        if not user_can_manage_pharmacy(request.user, pharmacy):
-            raise NotFound()
-        sources = with_copy_source_status(Shift.objects.select_related('pharmacy'))
-        source = get_object_or_404(sources, pk=shift_id, pharmacy=pharmacy)
-        windows = copy_clock_windows(source, now=timezone.now())
-        if not windows:
-            raise NotFound()
-        return Response({'pharmacy_id': pharmacy.pk, 'draft': _job_fields(source), 'clock_windows': windows})
+        return Response(load_copy_seed(request.user, shift_id, request.query_params.get('pharmacy_id')))

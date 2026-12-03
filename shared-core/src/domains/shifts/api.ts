@@ -466,6 +466,7 @@ export async function fetchShiftOffersService(filters?: {
     status?: string;
     offerIds?: readonly number[];
     signal?: AbortSignal;
+    allPages?: boolean;
 }) {
     const params = new URLSearchParams();
     if (filters?.status)
@@ -488,7 +489,19 @@ export async function fetchShiftOffersService(filters?: {
         }
         return offers.map(offer => camelCaseKeysDeep(reviewedShiftOffer(offer, 'detail')));
     }
-    return asList(await fetchShiftOffers(suffix)).map(offer => camelCaseKeysDeep(reviewedShiftOffer(offer, 'list')));
+    const generation = getSessionGeneration();
+    const fetchPage = (page?: number) => {
+        if (page !== undefined) params.set('page', String(page));
+        const listQuery = params.size ? `?${params}` : '';
+        return filters?.signal || filters?.allPages
+            ? fetchApi<Collection<ShiftOfferApi>>(`/shift-offers/${listQuery}`, { signal: filters?.signal, cache: 'no-store' })
+            : fetchShiftOffers(listQuery);
+    };
+    const offers = filters?.allPages ? await fetchAllPages(fetchPage) : asList(await fetchPage());
+    if (filters?.signal?.aborted || generation !== getSessionGeneration()) {
+        throw new Error('Offer list is no longer current.');
+    }
+    return offers.map(offer => camelCaseKeysDeep(reviewedShiftOffer(offer, 'list')));
 }
 /** Owner shift centre must exhaust both accepted-offer pages through public SDK ownership. */
 export async function fetchDeferredPayrollOffersService() {

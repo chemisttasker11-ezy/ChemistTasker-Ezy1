@@ -277,7 +277,10 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
 
         if offer.status != ShiftOffer.Status.ACCEPTED:
             offer.status = ShiftOffer.Status.ACCEPTED
-            offer.save(update_fields=["status", "updated_at"])
+            # Confirmation uses the actual accepted occurrence set. A pending
+            # request to reduce that set did not amend the worker's agreement.
+            offer.reduced_date_proposal = {}
+            offer.save(update_fields=["status", "reduced_date_proposal", "updated_at"])
             if not shift.is_roster_container:
                 from shifts.notifications import shift_manager_recipients
                 version = shift_engagement_terms_version(offer.engagement_terms_snapshot)

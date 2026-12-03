@@ -1,0 +1,9 @@
+Sanitized original receipt from dadb7965-recovery.log. Retained 7 of 7 original lines.
+
+SHA dadb79653b430d560b79f156633d6fc993216b67
+createdb -h 127.0.0.1 -p 55437 -U postgres ct_release_closeout_dadb_restore
+pg_restore -d ct_release_closeout_dadb_restore --exit-on-error ed856931-recovery.dump
+pg_restore exit=0
+Equivalent PostgreSQL text-array deparse verified: provisional_decision_timestamp_matches_status
+Equivalent PostgreSQL text-array deparse verified: wf_lb_credit_nonnegative
+inventory compare exit=0

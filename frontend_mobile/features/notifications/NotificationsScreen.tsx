@@ -3,7 +3,7 @@ import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitt
 import { Text, Surface, Icon, IconButton, Badge, Button, Switch } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
+import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertEventPreference, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
@@ -517,6 +517,7 @@ export default function NotificationsScreen() {
 }
 
 type AlertPreferences = Awaited<ReturnType<typeof getAlertPreferences>>;
+type AlertChannel = keyof Parameters<typeof updateAlertEventPreference>[1];
 
 function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boolean }) {
   const active = useRef(false);
@@ -525,6 +526,8 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
   const needsReload = useRef(true);
   const [busy, setBusy] = useState(true);
   const [preferences, setPreferences] = useState<AlertPreferences | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedKind, setSelectedKind] = useState('');
   const [error, setError] = useState('');
 
   const run = useCallback(async (operation: () => Promise<AlertPreferences>, failure: string) => {
@@ -572,6 +575,15 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
         'Couldn’t confirm your change. Reload your settings before trying again.');
     }
   };
+  const changeEvent = (kind: string, channel: AlertChannel, value: boolean | null) => {
+    if (!needsReload.current) {
+      void run(() => updateAlertEventPreference(kind, { [channel]: value }),
+        'Couldn’t confirm your change. Reload your settings before trying again.');
+    }
+  };
+  const entries = Object.entries(preferences?.events ?? {});
+  const categories = [...new Set(entries.map(([, event]) => event.category))];
+  const selectedEvent = preferences?.events?.[selectedKind];
   const disabled = busy || Boolean(error);
   return <>
     <Text variant="titleMedium">Alert preferences</Text>
@@ -598,10 +610,61 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
         </View>
       </View>
     ))}
+    {categories.length > 0 ? <View style={styles.individualPreferences}>
+      <Text variant="titleMedium">Individual alerts</Text>
+      <Text>Change an alert without changing its category setting.</Text>
+      {categories.map(category => {
+        const open = selectedCategory === category;
+        const label = category === 'hub_tags' ? 'Hub tags' : category.charAt(0).toUpperCase() + category.slice(1);
+        return <View key={category}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Individual alerts: ${label}`}
+            accessibilityState={{ expanded: open, disabled }} disabled={disabled} style={styles.preferenceChoice}
+            onPress={() => { setSelectedCategory(open ? '' : category); setSelectedKind(''); }}>
+            <Text variant="titleSmall">{label}</Text>
+            <Text>{open ? 'Hide' : 'Choose an alert'}</Text>
+          </Pressable>
+          {open ? entries.filter(([, event]) => event.category === category).map(([kind, event]) => {
+            const expanded = kind === selectedKind;
+            return <View key={kind} style={styles.eventPreference}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Settings for: ${event.label}`}
+                accessibilityState={{ expanded, disabled }} disabled={disabled} style={styles.preferenceChoice}
+                onPress={() => setSelectedKind(expanded ? '' : kind)}>
+                <Text variant="bodyMedium">{event.label}</Text>
+              </Pressable>
+              {expanded && selectedEvent ? (['app_enabled', 'email_enabled'] as const).map(channel => {
+                const value = selectedEvent.channels[channel];
+                if (value === undefined) return null;
+                const channelLabel = channel === 'app_enabled' ? 'In-app delivery' : 'Email delivery';
+                const categoryDefault = preferences?.categories[category]?.[channel] ?? true;
+                const options = [
+                  { value: null, label: `Use category setting (${categoryDefault ? 'on' : 'off'})` },
+                  { value: true, label: 'On' },
+                  { value: false, label: 'Off' },
+                ];
+                return <View key={channel} accessibilityRole="radiogroup" accessibilityLabel={channelLabel}>
+                  <Text variant="titleSmall">{channelLabel}</Text>
+                  {options.map(option => <Pressable key={option.label} accessibilityRole="radio"
+                    accessibilityLabel={`${channelLabel}: ${option.label}`}
+                    accessibilityState={{ checked: value === option.value, disabled }} disabled={disabled}
+                    style={styles.preferenceChoice} onPress={() => {
+                      if (value !== option.value) changeEvent(kind, channel, option.value);
+                    }}>
+                    <Text>{value === option.value ? '✓ ' : ''}{option.label}</Text>
+                  </Pressable>)}
+                </View>;
+              }) : null}
+            </View>;
+          }) : null}
+        </View>;
+      })}
+    </View> : null}
   </>;
 }
 
 const styles = StyleSheet.create({
+  individualPreferences: { marginTop: space.lg, gap: space.sm },
+  preferenceChoice: { minHeight: touch.min, paddingVertical: space.sm, justifyContent: 'center' },
+  eventPreference: { paddingLeft: space.md, paddingBottom: space.sm },
   preferenceRow: {
     flexDirection: 'row',
     alignItems: 'center',

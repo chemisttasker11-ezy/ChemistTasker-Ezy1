@@ -1,0 +1,17 @@
+Sanitized original receipt from bdf83951-service-cleanup.log. Retained 15 of 15 original lines.
+
+Stopping disposable cluster on port 55437, process 8708
+waiting for server to shut down.... done
+server stopped
+postgres stop exit=0
+127.0.0.1:55437 - no response
+Final seeded supervisor 33380 remained live after its last browser case; stopping its dedicated tree.
+SUCCESS: The process with PID 3368 (child process of PID 37864) has been terminated.
+SUCCESS: The process with PID 33116 (child process of PID 37864) has been terminated.
+SUCCESS: The process with PID 16160 (child process of PID 24632) has been terminated.
+SUCCESS: The process with PID 37864 (child process of PID 18040) has been terminated.
+SUCCESS: The process with PID 24632 (child process of PID 33380) has been terminated.
+SUCCESS: The process with PID 9336 (child process of PID 33380) has been terminated.
+SUCCESS: The process with PID 18040 (child process of PID 33380) has been terminated.
+SUCCESS: The process with PID 33380 (child process of PID 27336) has been terminated.
+final seeded stack cleanup exit=0

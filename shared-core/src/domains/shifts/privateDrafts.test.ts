@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { capturePrivatePostingDraft, restorePrivatePostingDraft } from './privateDrafts';
+import { capturePrivatePostingDraft, privatePostingAutomaticWidening, restorePrivatePostingDraft } from './privateDrafts';
+import { postingPurchaseDraftSignature } from '../billing/postingPurchaseController';
 
 function hooks() {
   const state: any[] = [], cleanup: Array<undefined | (() => void)> = [], effects: Array<() => void> = [];
@@ -30,7 +31,7 @@ function client(platform: string, api: any, confirmImmediately = true) {
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
     if (name === '@mui/material' || name === 'react-native-paper') return ui;
     if (name === 'react-native') return { View: 'View', ScrollView: 'ScrollView', Alert: { alert: (_title: string, _body: string, choices: any[]) => { confirm = choices.at(-1).onPress; if (confirmImmediately) confirm?.(); } } };
-    if (name === '@chemisttasker/shared-core') return { capturePrivatePostingDraft, privatePostingDrafts: api, getApiConfig: () => ({ getSessionGeneration: () => session }) };
+    if (name === '@chemisttasker/shared-core') return { capturePrivatePostingDraft, privatePostingAutomaticWidening, postingPurchaseDraftSignature, privatePostingDrafts: api, getApiConfig: () => ({ getSessionGeneration: () => session }) };
     if (name === '@/features/parity/utils') return { idempotencyKey: () => '11111111-1111-4111-8111-111111111111' };
     if (name === '@/utils/authSession') return { getSessionGeneration: () => session };
     throw new Error(name);

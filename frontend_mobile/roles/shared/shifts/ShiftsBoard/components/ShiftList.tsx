@@ -171,6 +171,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
                 const hasRejectedSlots = allSlots.some((slot) => rejectedSlotIds.has(slot.id));
                 const slotRejected = (slotId: number) => rejectedSlotIds.has(slotId) || isRejectedShift;
                 const allowPartial = getShiftAllowPartial(shift);
+                const allDatesRequired = allSlots.length > 1 && !allowPartial;
                 const canSelectSlots = !applyBlocked && !shift.singleUserOnly && isMulti && (allowPartial || isOffersMode) && !disableSlotActions;
                 const shiftLevelLocked = isShiftApplied || isRejectedShift || hasShiftLevelCounter;
                 const slotLevelLocked = isShiftApplied || isRejectedShift;
@@ -262,9 +263,10 @@ const ShiftList: React.FC<ShiftListProps> = ({
                         status={saveToggle}
                         footer={actions}
                     >
-                        {postedClassification || isRejectedShift || hasVisibleCounterOffer || hasAwaitingPaymentSlots || flexibleTime || (ratingSummary && ratingSummary.count > 0) || (!slots.length && isFullOrPartTime) ? (
+                        {postedClassification || allDatesRequired || isRejectedShift || hasVisibleCounterOffer || hasAwaitingPaymentSlots || flexibleTime || (ratingSummary && ratingSummary.count > 0) || (!slots.length && isFullOrPartTime) ? (
                             <View style={styles.pillRow}>
                                 {postedClassification ? <Pill label={postedClassification} accessibilityLabel={postedClassification} outlined /> : null}
+                                {allDatesRequired ? <Pill label="All dates required" outlined /> : null}
                                 {isRejectedShift ? <Pill label="Rejected" tone="red" /> : null}
                                 {hasAwaitingPaymentSlots ? <Pill label="Waiting for owner payment" tone="amber" /> : null}
                                 {!slots.length && isFullOrPartTime ? <Pill label={getEmploymentLabel(shift)} outlined /> : null}

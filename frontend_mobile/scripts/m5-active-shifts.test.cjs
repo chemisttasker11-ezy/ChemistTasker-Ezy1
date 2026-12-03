@@ -49,6 +49,10 @@ function collect(node, predicate, output = []) {
   return output;
 }
 
+const bookingReviewText = body => typeof body === 'string' ? body : collect(body, node => node.type === 'Text')
+  .map(node => [node.props.children].flat(Infinity).filter(child => typeof child === 'string').join(''))
+  .join('\n\n');
+
 function mount() {
   const state = { role: 'EXPLORER', id: 501, pathname: '/explorer/shifts',
     section: 'confirmed', tab: null, workspace: 'platform' };
@@ -606,7 +610,7 @@ test('C mounted ActiveShiftsPage keeps rapid payment taps single-flight', async 
   assert.equal(h.calls.checkout.length, 0, 'review does not start a payment');
   await Promise.all([first, second]);
   const review = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
-  assert.match(review.props.body, /AUD \$60\.00/);
+  assert.match(bookingReviewText(review.props.body), /AUD \$60\.00/);
   review.props.onConfirm(); review.props.onConfirm();
   assert.equal(h.calls.checkout.length, 1, 'rapid confirmation starts one checkout');
   assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81, 83], occurrenceIds: { 81: ['34:2026-11-20'], 83: ['35:2026-11-21'] }, mixed: false, quotedAmountCents: 6000, platform: 'mobile' }],
@@ -921,7 +925,7 @@ test('M6 a changed server fee opens another review without automatically chargin
   h.render();
   await actions.handlePayWithStripe(shift, [81]);
   const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
-  assert.match(dialog().props.body, /AUD \$50\.00/);
+  assert.match(bookingReviewText(dialog().props.body), /AUD \$50\.00/);
   assert.equal(h.calls.checkout.length, 0);
   h.finishCheckout();
   dialog().props.onConfirm();
@@ -929,7 +933,7 @@ test('M6 a changed server fee opens another review without automatically chargin
   assert.equal(h.calls.checkout.length, 1);
   assert.equal(h.calls.checkout[0][1].quotedAmountCents, 5000);
   assert.equal(dialog().props.open, true);
-  assert.match(dialog().props.body, /AUD \$30\.00/);
+  assert.match(bookingReviewText(dialog().props.body), /AUD \$30\.00/);
   dialog().props.onConfirm();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.calls.checkout.length, 2);
@@ -975,11 +979,11 @@ test('manager countdown uses the earliest of precisely the reviewed offers, with
   touchableWith(h.render(), /Offer #83/)[0].props.onPress();
   await touchableWith(h.render(), /Pay by card/)[0].props.onPress();
   const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
-  assert.match(dialog().props.body, /AUD \$60\.00.*\n\nEarliest selected deadline: 5 min left to confirm\./);
-  assert.doesNotMatch(dialog().props.body, /1 min left to confirm/);
+  assert.match(bookingReviewText(dialog().props.body), /AUD \$60\.00.*\n\nEarliest selected deadline: 5 min left to confirm\./);
+  assert.doesNotMatch(bookingReviewText(dialog().props.body), /1 min left to confirm/);
   assert.equal(h.calls.checkout.length, 0, 'countdown and review are read-only');
   h.displayClock.advance(5 * 60_000);
-  assert.match(dialog().props.body, /deadline has passed.*Check the booking status/);
+  assert.match(bookingReviewText(dialog().props.body), /deadline has passed.*Check the booking status/);
   dialog().props.onConfirm();
   assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81, 83], occurrenceIds: {
     81: ['34:2026-11-20'], 83: ['35:2026-11-21'],
@@ -1004,13 +1008,13 @@ test('manager D02 uses a tender-qualified row and the authoritative selected fee
   assert.equal(action.props.disabled, false);
   await action.props.onPress();
   const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
-  assert.match(dialog().props.body, /AUD \$30\.00/);
-  assert.match(dialog().props.body, /2 min left to pay\./);
-  assert.doesNotMatch(dialog().props.body, /left to confirm|pay by card or Pills/);
+  assert.match(bookingReviewText(dialog().props.body), /AUD \$30\.00/);
+  assert.match(bookingReviewText(dialog().props.body), /2 min left to pay\./);
+  assert.doesNotMatch(bookingReviewText(dialog().props.body), /left to confirm|pay by card or Pills/);
   assert.deepEqual(plain(h.calls.previews), [[12, { offerIds: [81], occurrenceIds: { 81: ['34:2026-11-20'] } }]]);
   assert.equal(h.calls.checkout.length, 0, 'clock and review alone do not submit a charge');
   h.displayClock.advance(2 * 60_000);
-  assert.match(dialog().props.body, /payment deadline has passed.*Check the booking options/);
+  assert.match(bookingReviewText(dialog().props.body), /payment deadline has passed.*Check the booking options/);
   dialog().props.onConfirm();
   assert.deepEqual(plain(h.calls.checkout[0]), [12, { offerIds: [81], occurrenceIds: { 81: ['34:2026-11-20'] },
     mixed: false, quotedAmountCents: 3000, platform: 'mobile' }]);
@@ -1029,7 +1033,7 @@ test('authoritative explicit-null fee preview suppresses a stale manager countdo
   await touchableWith(h.render(), /Pay by card/)[0].props.onPress();
   const dialog = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Continue to payment');
   assert.ok(dialog.props.open);
-  assert.doesNotMatch(dialog.props.body, /left to confirm|left to pay|deadline has passed/);
+  assert.doesNotMatch(bookingReviewText(dialog.props.body), /left to confirm|left to pay|deadline has passed/);
   assert.equal(h.calls.checkout.length, 0);
   dialog.props.onConfirm();
   assert.equal(h.calls.checkout.length, 1);
@@ -1051,8 +1055,8 @@ test('manager does not forecast a bundled review deadline if any selected deadli
   assert.equal(action.props.disabled, false);
   action.props.onPress();
   const dialog = h.render().find(n => n.type === 'ConfirmDialog' && n.props.confirmLabel === 'Confirm booking');
-  assert.match(dialog.props.body, /agreed worker pay/);
-  assert.doesNotMatch(dialog.props.body, /left to confirm|deadline has passed/);
+  assert.match(bookingReviewText(dialog.props.body), /agreed worker pay/);
+  assert.doesNotMatch(bookingReviewText(dialog.props.body), /left to confirm|deadline has passed/);
   assert.equal(h.calls.checkout.length, 0);
   dialog.props.onClose();
   assert.equal(h.calls.checkout.length, 0);
@@ -1142,6 +1146,11 @@ for (const tender of ['card', 'waived', 'pills']) {
       tender === 'pills' ? [12, [81], occurrenceIds] : [12, { offerIds: [81], occurrenceIds }],
     ]);
     assert.equal(dialog().props.confirmDisabled, true);
+    const text = bookingReviewText(dialog().props.body);
+    assert.match(text, /Dates this will book/);
+    assert.match(text, /20 Nov 2026/);
+    if (tender === 'pills') assert.match(text, /Use Pills to pay the platform fee.*Worker pay is separate/);
+    if (tender === 'waived') assert.match(text, /agreed worker pay.*no platform fee/);
     dialog().props.onConfirm();
     assert.deepEqual([h.calls.checkout.length, h.calls.pills.length], [0, 0]);
     assert.ok(collect(dialog().props.body, n => n.props?.children === 'At or after start: 19%').length);
@@ -1160,6 +1169,8 @@ for (const tender of ['card', 'waived', 'pills']) {
       assert.deepEqual(plain(h.calls.checkout[0][1].occurrenceIds), occurrenceIds);
       assert.equal(h.calls.checkout[0][1].cancellationPolicyAccepted, true);
       assert.equal(h.calls.checkout[0][1].cancellationAgreementToken, 'opaque-' + tender);
+      assert.equal(h.calls.checkout[0][1].acceptBookingAgreement, undefined);
+      assert.equal(h.calls.checkout[0][1].bookingAgreementToken, undefined);
       assert.deepEqual(h.calls.pills, []);
     }
   });
@@ -1420,4 +1431,137 @@ test('Expo same card confirmation shows both documents with one checkbox, and ch
   assert.equal(h.calls.checkout[1][1].acceptBookingAgreement, true);
   assert.equal(h.calls.checkout[1][1].bookingAgreementToken, 'unified-2');
   assert.equal(h.calls.checkout[1][1].cancellationAgreementToken, undefined);
+});
+
+const dualBookingAgreement = (version = 1) => ({ token: 'owner-fee-' + version, documents: {
+  bookingPayment: { version: 'fee-' + version, text: 'Reviewed owner fee terms ' + version },
+  cancellation: { version: 'cancel-' + version, text: 'Reviewed cancellation document ' + version },
+} });
+
+test('Expo original dates stay reviewable during a pending reduction with both proofs and only one checkbox', async () => {
+  const original = bookingOption(81, 34, '2026-11-20');
+  original.occurrences[0].agreedRate = '97.25';
+  const later = { ...bookingOption(81, 35, '2026-11-21').occurrences[0], agreedRate: '105' };
+  const option = { ...original, cancellationAgreementReviewRequired: true, occurrences: [...original.occurrences, later],
+    reducedDateProposal: { version: 'pending-revision', occurrenceIds: [later.occurrenceId], occurrences: [later] } };
+  const notSelected = bookingOption(82, 36, '2026-11-22');
+  const shift = linkedShift({ paymentOptions: [option, notSelected] });
+  let actions, version = 1;
+  const h = mountedActive({ shifts: [shift], captureActions: value => { actions = value; },
+    preview: async () => ({ free: false, amountCents: 5000, currency: 'AUD', confirmationMethod: null,
+      bookingAgreement: dualBookingAgreement(version),
+      cancellationAgreement: { status: 'ready', token: 'policy-' + version, policy: cancellationPolicy } }),
+    checkout: () => {
+      if (version === 1) { version = 2; throw { status: 400, payload: { code: 'booking_agreement_required' } }; }
+      return {};
+    },
+  });
+  h.render();
+  await actions.handlePayWithStripe(shift, [81]);
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.open);
+  const choices = () => collect(dialog().props.body, n => n.props?.accessibilityRole === 'checkbox');
+  const occurrenceIds = { 81: ['34:2026-11-20', '35:2026-11-21'] };
+  assert.deepEqual(plain(h.calls.previews), [[12, { offerIds: [81], occurrenceIds }]]);
+  const text = bookingReviewText(dialog().props.body);
+  const [booked, proposed] = text.split('Pending proposed dates (reduction not applied)');
+  assert.match(booked, /Dates this will book/);
+  assert.match(booked, /Worker 81 · Original accepted dates/);
+  assert.match(booked, /20 Nov 2026.*09:00 - 17:00.*Agreed hourly pay: AUD \$97\.25/);
+  assert.match(booked, /21 Nov 2026.*09:00 - 17:00.*Agreed hourly pay: AUD \$105\.00/);
+  assert.match(proposed, /^\s*Sat.*21 Nov 2026/);
+  assert.match(proposed, /worker still needs to agree.*This confirmation books the original accepted dates/);
+  assert.doesNotMatch(text, /Worker 82|22 Nov 2026|owner-fee-1|policy-1/);
+  assert.equal(collect(dialog().props.body, n => n.props?.accessibilityRole === 'header'
+    && n.props.children === 'Dates this will book').length, 1);
+  assert.match(JSON.stringify(dialog().props.body), /Reviewed owner fee terms 1/);
+  assert.match(JSON.stringify(dialog().props.body), /Reviewed cancellation document 1/);
+  assert.ok(collect(dialog().props.body, n => n.props?.children === 'At or after start: 19%').length);
+  assert.equal(choices().length, 1);
+  assert.equal(choices()[0].props.accessibilityState.checked, false);
+  assert.equal(dialog().props.confirmDisabled, true);
+  dialog().props.onConfirm();
+  assert.deepEqual(h.calls.checkout, []);
+
+  choices()[0].props.onPress();
+  assert.equal(dialog().props.confirmDisabled, false);
+  h.finishCheckout();
+  const firstTap = dialog().props.onConfirm;
+  firstTap(); firstTap();
+  await h.flush();
+  assert.equal(h.calls.checkout.length, 1);
+  let [shiftId, payload] = h.calls.checkout[0];
+  assert.equal(shiftId, 12);
+  assert.deepEqual(plain(payload.occurrenceIds), occurrenceIds);
+  assert.equal(payload.acceptBookingAgreement, true);
+  assert.equal(payload.bookingAgreementToken, 'owner-fee-1');
+  assert.equal(payload.cancellationPolicyAccepted, true);
+  assert.equal(payload.cancellationAgreementToken, 'policy-1');
+
+  assert.equal(choices().length, 1);
+  assert.equal(choices()[0].props.accessibilityState.checked, false);
+  assert.match(JSON.stringify(dialog().props.body), /Reviewed owner fee terms 2/);
+  dialog().props.onConfirm();
+  assert.equal(h.calls.checkout.length, 1);
+  choices()[0].props.onPress();
+  dialog().props.onConfirm();
+  await h.flush();
+  assert.equal(h.calls.checkout.length, 2);
+  [, payload] = h.calls.checkout[1];
+  assert.deepEqual(plain(payload.occurrenceIds), occurrenceIds);
+  assert.equal(payload.bookingAgreementToken, 'owner-fee-2');
+  assert.equal(payload.cancellationAgreementToken, 'policy-2');
+});
+
+test('Expo dual consent cannot be submitted for changed dates or held worker proof; fee-free never uses owner fee assent', async () => {
+  const opt = { ...bookingOption(81, 34, '2026-11-20'), cancellationAgreementReviewRequired: true };
+  opt.occurrences[0].agreedRate = '97.25';
+  const shift = linkedShift({ paymentOptions: [opt] });
+  const shifts = [shift];
+  const fee = dualBookingAgreement();
+  let actions, free = false, agreement = { status: 'ready', token: 'valid-policy', policy: cancellationPolicy };
+  const h = mountedActive({ shifts, captureActions: value => { actions = value; },
+    preview: async () => ({ free, amountCents: free ? 0 : 3000, currency: 'AUD', confirmationMethod: free ? 'trial' : null,
+      bookingAgreement: fee, cancellationAgreement: agreement }),
+  });
+  h.render();
+  const dialog = () => h.render().find(n => n.type === 'ConfirmDialog' && n.props.open);
+  const choices = () => collect(dialog().props.body, n => n.props?.accessibilityRole === 'checkbox');
+  await actions.handlePayWithStripe(shift, [81]);
+  choices()[0].props.onPress();
+  const held = dialog().props.onConfirm;
+  shifts[0] = { ...shift, paymentOptions: [{
+    ...opt, occurrences: [{ ...opt.occurrences[0], endTime: '18:00', agreedRate: '110' }],
+  }] };
+  assert.equal(dialog(), undefined);
+  held();
+  assert.equal(h.calls.checkout.length, 0);
+
+  agreement = { status: 'worker_review_required', policy: cancellationPolicy };
+  await actions.handlePayWithStripe(shifts[0], [81]);
+  assert.equal(choices().length, 0);
+  assert.doesNotMatch(JSON.stringify(dialog().props.body), /Reviewed owner fee terms/);
+  assert.match(JSON.stringify(dialog().props.body), /worker needs to agree/);
+  const refreshed = bookingReviewText(dialog().props.body);
+  assert.match(refreshed, /20 Nov 2026.*09:00 - 18:00.*Agreed hourly pay: AUD \$110\.00/);
+  assert.doesNotMatch(refreshed, /97\.25|17:00|Pending proposed dates/);
+  dialog().props.onConfirm(); await h.flush();
+  assert.equal(h.calls.checkout.length, 0);
+
+  free = true;
+  agreement = { status: 'ready', token: 'waived-policy', policy: cancellationPolicy };
+  await actions.handlePayWithStripe(shifts[0], [81]);
+  assert.equal(dialog().props.confirmLabel, 'Review again');
+  assert.equal(choices().length, 0);
+  dialog().props.onConfirm(); await h.flush();
+  assert.equal(h.calls.checkout.length, 0);
+
+  // A malformed or duplicate occurrence cannot create a fresh approval scope.
+  dialog().props.onClose();
+  shifts[0] = { ...shift, paymentOptions: [{
+    ...opt, occurrences: [opt.occurrences[0], { ...opt.occurrences[0], occurrenceId: undefined }],
+  }] };
+  h.render();
+  await actions.handlePayWithStripe(shifts[0], [81]);
+  assert.equal(dialog(), undefined);
+  assert.equal(h.calls.checkout.length, 0);
 });
