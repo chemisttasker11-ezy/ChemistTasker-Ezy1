@@ -1,0 +1,256 @@
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
+index b6141111..d551d34d 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
+@@ -87,26 +87,30 @@ export default function HubPage() {
+   const clearDeepLinkParams = useCallback(() => {
+     if (!searchParams.get('post')) return;
+     const nextParams = new URLSearchParams(searchParams);
+-    ['post', 'scope', 'pharmacy_id', 'organization_id', 'group_id', 'platform_hub'].forEach((key) =>
+-      nextParams.delete(key),
+-    );
++    // Consuming the highlight does not leave the Hub that owns the post.
++    nextParams.delete('post');
+     setSearchParams(nextParams, { replace: true });
+     setResolvedTargetPostId(null);
+   }, [searchParams, setSearchParams]);
+ 
++  const scope = searchParams.get('scope') ?? (
++    searchParams.get('workspace') === 'internal' && searchParams.has('pharmacy_id')
++      ? 'pharmacy'
++      : null
++  );
++  const pharmacyParam = searchParams.get('pharmacy_id');
++  const organizationParam = searchParams.get('organization_id');
++  const groupParam = searchParams.get('group_id');
++  const platformParam = searchParams.get('platform_hub');
++
+   useEffect(() => {
+     const getScopedViewFromSearch = (data: HubContext): SelectedView | null => {
+       // The dashboard pharmacy selector uses workspace/pharmacy_id. Explicit hub
+       // deep links still take precedence for posts, groups and organisations.
+-      const scope = searchParams.get('scope') ?? (
+-        searchParams.get('workspace') === 'internal' && searchParams.has('pharmacy_id')
+-          ? 'pharmacy'
+-          : null
+-      );
+       if (!scope) return null;
+ 
+       if (scope === 'pharmacy') {
+-        const pharmacyId = Number(searchParams.get('pharmacy_id'));
++        const pharmacyId = Number(pharmacyParam);
+         if (Number.isFinite(pharmacyId) && data.pharmacies.some((item) => item.id === pharmacyId)) {
+           setSelectedPharmacyId(pharmacyId);
+           return { type: 'home', id: pharmacyId };
+@@ -114,28 +118,30 @@ export default function HubPage() {
+       }
+ 
+       if (scope === 'organization') {
+-        const organizationId = Number(searchParams.get('organization_id'));
++        const organizationId = Number(organizationParam);
+         if (Number.isFinite(organizationId) && data.organizations.some((item) => item.id === organizationId)) {
+           return { type: 'orgHome', id: organizationId };
+         }
+       }
+ 
+       if (scope === 'group') {
+-        const groupId = Number(searchParams.get('group_id'));
++        const groupId = Number(groupParam);
+         if (!Number.isFinite(groupId)) return null;
+-        const communityGroup = data.communityGroups.find((item) => item.id === groupId);
++        // The backend also includes organization groups in communityGroups.
++        if (data.organizationGroups.some((item) => item.id === groupId)) {
++          return { type: 'orgGroup', id: groupId };
++        }
++        const communityGroup = data.communityGroups.find(
++          (item) => item.id === groupId && !item.organizationId,
++        );
+         if (communityGroup) {
+           setSelectedPharmacyId(communityGroup.pharmacyId);
+           return { type: 'group', id: groupId };
+         }
+-        const organizationGroup = data.organizationGroups.find((item) => item.id === groupId);
+-        if (organizationGroup) {
+-          return { type: 'orgGroup', id: groupId };
+-        }
+       }
+ 
+       if (scope === 'platform') {
+-        const platformHub = searchParams.get('platform_hub');
++        const platformHub = platformParam;
+         if (platformHub && data.chemisttaskerHubs?.some((item) => item.key === platformHub)) {
+           return { type: 'platformHome', id: platformHub };
+         }
+@@ -178,7 +184,7 @@ export default function HubPage() {
+     };
+     void getHubContext();
+     return () => { active = false; };
+-  }, [contextReadAttempt, searchParams]);
++  }, [contextReadAttempt, scope, pharmacyParam, organizationParam, groupParam, platformParam]);
+ 
+   const pharmacies = useMemo(() => hubContext?.pharmacies || [], [hubContext]);
+   const communityGroups = useMemo(() => hubContext?.communityGroups || [], [hubContext]);
+@@ -195,15 +201,18 @@ export default function HubPage() {
+     [selectedPharmacyId, pharmacies],
+   );
+ 
++  const selectedOrganizationGroup = selectedView.type === 'orgGroup'
++    ? organizationGroups.find((group) => group.id === selectedView.id)
++    : undefined;
+   const selectedOrganization = useMemo(() => {
+-    if (!organizations.length) return null;
+-    if (selectedView.type === 'orgHome' || selectedView.type === 'orgGroup') {
+-      const targetId = typeof selectedView.id === 'number' ? selectedView.id : Number(selectedView.id);
+-      const match = organizations.find((org) => org.id === targetId);
+-      if (match) return match;
++    if (selectedView.type === 'orgGroup') {
++      return organizations.find((org) => org.id === selectedOrganizationGroup?.organizationId) ?? null;
++    }
++    if (selectedView.type === 'orgHome') {
++      return organizations.find((org) => org.id === selectedView.id) ?? null;
+     }
+     return organizations[0] ?? null;
+-  }, [organizations, selectedView]);
++  }, [organizations, selectedView, selectedOrganizationGroup]);
+ 
+   const selectedChemistTaskerHub = useMemo(() => {
+     if (selectedView.type !== 'platformHome') return null;
+@@ -238,9 +247,13 @@ export default function HubPage() {
+ 
+   const isOrganizationContext = selectedView.type === 'orgHome' || selectedView.type === 'orgGroup';
+   const filteredOrganizationGroups = useMemo(() => {
+-    if (!selectedOrganization) return organizationGroups;
++    if (!selectedOrganization) {
++      return selectedView.type === 'orgGroup'
++        ? organizationGroups.filter((group) => group.id === selectedView.id)
++        : organizationGroups;
++    }
+     return organizationGroups.filter((group) => group.organizationId === selectedOrganization.id);
+-  }, [organizationGroups, selectedOrganization]);
++  }, [organizationGroups, selectedOrganization, selectedView]);
+ 
+   const currentPharmacyDetails = useMemo(() => {
+     if (selectedView.type === 'home' && selectedPharmacy) {
+@@ -258,8 +271,8 @@ export default function HubPage() {
+   }, [selectedView, selectedPharmacy]);
+ 
+   const currentOrganizationDetails = useMemo(() => {
+-    if (selectedView.type === 'orgHome' && organizations.length > 0) {
+-      const org = organizations.find((item) => item.id === selectedView.id) || organizations[0];
++    if (selectedView.type === 'orgHome' && selectedOrganization) {
++      const org = selectedOrganization;
+       return {
+         name: org.name,
+         coverImage: org.coverImageUrl || 'https://placehold.co/1200x300/16a34a/FFFFFF?text=Organization+Cover',
+@@ -271,7 +284,7 @@ export default function HubPage() {
+       };
+     }
+     return null;
+-  }, [selectedView, organizations]);
++  }, [selectedView, selectedOrganization]);
+ 
+   const canCreateCommunityGroup = Boolean(selectedPharmacy?.canCreateGroup);
+   const canCreateOrganizationGroup = Boolean(selectedOrganization?.canManageProfile);
+@@ -533,6 +546,7 @@ export default function HubPage() {
+         communityGroups={filteredCommunityGroups}
+         organizationGroups={filteredOrganizationGroups}
+         selectedViewId={selectedView.id}
++        selectedViewType={selectedView.type}
+         onSelectView={handleSelectView}
+         canCreateCommunityGroup={canCreateCommunityGroup}
+         canCreateOrganizationGroup={canCreateOrganizationGroup}
+@@ -604,7 +618,7 @@ export default function HubPage() {
+           />
+         ) : selectedView.type === 'orgGroup' ? (
+           <OrgGroupContent
+-            group={organizationGroups.find((g) => g.id === selectedView.id)}
++            group={selectedOrganizationGroup}
+             scope={{ type: 'group', id: selectedView.id as number }}
+             onEditGroup={handleRequestEditGroup}
+             onDeleteGroup={handleDeleteGroup}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubSidebar.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubSidebar.tsx
+index 22a1560e..79638d71 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubSidebar.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubSidebar.tsx
+@@ -32,6 +32,8 @@ import type {
+   HubPharmacy,
+ } from '../../../../types/hub';
+ 
++type HubViewType = 'home' | 'orgHome' | 'group' | 'orgGroup' | 'platformHome';
++
+ interface InternalSidebarProps {
+   isOpen: boolean;
+   toggleSidebar: () => void;
+@@ -45,8 +47,9 @@ interface InternalSidebarProps {
+   organizationGroups: HubGroup[];
+   organizations: HubOrganization[];
+   selectedViewId: number | string;
++  selectedViewType: HubViewType;
+   onSelectView: (view: {
+-    type: 'home' | 'orgHome' | 'group' | 'orgGroup' | 'platformHome';
++    type: HubViewType;
+     id: number | string;
+   }) => void;
+   canCreateCommunityGroup: boolean;
+@@ -74,6 +77,7 @@ export function InternalSidebar({
+   organizationGroups,
+   organizations,
+   selectedViewId,
++  selectedViewType,
+   onSelectView,
+   canCreateCommunityGroup,
+   canCreateOrganizationGroup,
+@@ -87,7 +91,7 @@ export function InternalSidebar({
+   const showExpandedContent = isMobile || isOpen;
+   const drawerWidth = isMobile ? 328 : isOpen ? 380 : 80;
+   const mobileDrawerTopOffset = 96;
+-  const primaryOrganizationId = activeOrganizationId ?? (organizations[0]?.id ?? null);
++  const primaryOrganizationId = activeOrganizationId;
+ 
+   return (
+     <Drawer
+@@ -184,7 +188,7 @@ export function InternalSidebar({
+         >
+           <ListItemButton
+             onClick={() => onSelectView({ type: 'home', id: selectedPharmacyId || 'home' })}
+-            selected={selectedViewId === (selectedPharmacyId || 'home')}
++            selected={selectedViewType === 'home' && selectedViewId === (selectedPharmacyId || 'home')}
+             sx={{
+               borderRadius: 1,
+               mb: 1,
+@@ -243,7 +247,7 @@ export function InternalSidebar({
+               <ListItemButton
+                 key={group.id}
+                 onClick={() => onSelectView({ type: 'group', id: group.id })}
+-                selected={selectedViewId === group.id}
++                selected={selectedViewType === 'group' && selectedViewId === group.id}
+                 title={group.name}
+                 sx={{
+                   borderRadius: 1,
+@@ -272,7 +276,7 @@ export function InternalSidebar({
+           {organizations.length > 0 && primaryOrganizationId ? (
+             <ListItemButton
+               onClick={() => onSelectView({ type: 'orgHome', id: primaryOrganizationId })}
+-              selected={selectedViewId === primaryOrganizationId}
++              selected={selectedViewType === 'orgHome' && selectedViewId === primaryOrganizationId}
+               sx={{
+                 borderRadius: 1,
+                 mb: 1,
+@@ -330,7 +334,7 @@ export function InternalSidebar({
+               <ListItemButton
+                 key={group.id}
+                 onClick={() => onSelectView({ type: 'orgGroup', id: group.id })}
+-                selected={selectedViewId === group.id}
++                selected={selectedViewType === 'orgGroup' && selectedViewId === group.id}
+                 title={group.name}
+                 sx={{
+                   borderRadius: 1,
+@@ -370,7 +374,7 @@ export function InternalSidebar({
+                   <ListItemButton
+                     key={hub.key}
+                     onClick={() => onSelectView({ type: 'platformHome', id: hub.key })}
+-                    selected={selectedViewId === hub.key}
++                    selected={selectedViewType === 'platformHome' && selectedViewId === hub.key}
+                     title={hub.label}
+                     sx={{
+                       borderRadius: 1,
