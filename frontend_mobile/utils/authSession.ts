@@ -41,6 +41,30 @@ let legacyMigrationPromise: Promise<StoredUserSession | null> | null = null;
 let sessionGeneration = 0;
 let storageWrite: Promise<void> = Promise.resolve();
 let expiryListener: (() => void) | undefined;
+let expiryFormCapture: (() => { scope: string; inputs: unknown } | undefined) | undefined;
+const EXPIRED_FORM_TTL = 30 * 60 * 1000;
+let expiredForm: { owner: number; scope: string; inputs: unknown; expiresAt: number } | undefined;
+let expiryFormTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearExpiredForm() {
+  clearTimeout(expiryFormTimer);
+  expiryFormTimer = undefined;
+  expiredForm = undefined;
+}
+
+export function watchExpiredForm(capture: NonNullable<typeof expiryFormCapture>): () => void {
+  expiryFormCapture = capture;
+  return () => { if (expiryFormCapture === capture) expiryFormCapture = undefined; };
+}
+
+export function readExpiredForm<T>(owner: number, scope: string, discard = false): T | undefined {
+  if (expiredForm && Date.now() >= expiredForm.expiresAt) clearExpiredForm();
+  if ((inMemorySession?.user as { id?: number } | undefined)?.id !== owner
+    || expiredForm?.owner !== owner || expiredForm.scope !== scope) return;
+  const inputs = expiredForm.inputs as T;
+  if (discard) clearExpiredForm();
+  return inputs;
+}
 
 export function watchSessionExpiry(listener: () => void): () => void {
   expiryListener = listener;
@@ -49,8 +73,19 @@ export function watchSessionExpiry(listener: () => void): () => void {
 
 export function expireAuthSession(refreshError?: unknown): Promise<void> | undefined {
   if (!inMemorySession || (refreshError !== undefined && !isSessionRejection(refreshError))) return;
+  const owner = (inMemorySession.user as { id?: number } | undefined)?.id;
+  try {
+    const form = expiryFormCapture?.();
+    if (owner != null && form) {
+      clearExpiredForm();
+      expiredForm = { owner, ...form, expiresAt: Date.now() + EXPIRED_FORM_TTL };
+      expiryFormTimer = setTimeout(clearExpiredForm, EXPIRED_FORM_TTL);
+    }
+  } catch {
+    // A form must never prevent the rejected session from ending.
+  }
   if (Platform.OS === 'web') markBrowserSessionSignedOut();
-  const clearing = clearStoredSession();
+  const clearing = clearStoredSession(owner, true);
   expiryListener?.();
   return clearing;
 }
@@ -291,6 +326,7 @@ export async function writeStoredSession(next: StoredUserSession, generation = s
     await stopCalendarSession(previousUserId).catch(() => undefined);
     if (generation !== sessionGeneration) return false;
   }
+  if (expiredForm && expiredForm.owner !== nextUserId) clearExpiredForm();
   inMemorySession = merged;
   storageWrite = storageWrite.catch(() => undefined).then(async () => {
     if (generation !== sessionGeneration) return;
@@ -302,7 +338,8 @@ export async function writeStoredSession(next: StoredUserSession, generation = s
   return generation === sessionGeneration;
 }
 
-export async function clearStoredSession(userId = (inMemorySession?.user as { id?: number } | undefined)?.id): Promise<void> {
+export async function clearStoredSession(userId = (inMemorySession?.user as { id?: number } | undefined)?.id, preserveExpiryForm = false): Promise<void> {
+  if (!preserveExpiryForm) clearExpiredForm();
   const calendarCleanup = userId == null ? undefined : stopCalendarSession(userId).catch(() => undefined);
   invalidateSessionGeneration();
   inMemorySession = null;
@@ -378,5 +415,6 @@ export async function getValidAccessToken(baseURL: string): Promise<string | nul
 }
 
 export function primeInMemorySession(session: StoredUserSession | null): void {
+  if (session && expiredForm && expiredForm.owner !== (session.user as { id?: number } | undefined)?.id) clearExpiredForm();
   inMemorySession = session;
 }

@@ -141,7 +141,7 @@ function runtime(w, h) {
         return { handleSubmit, dismissToast, setDescription, setSlots, setPharmacyId, markTouched, description, slots, pharmacyId,
           setPharmacies, setPharmaciesLoaded, initialSlotsJsonRef, setInitialAudience, setEscalationDates, setRateWeekday, setNiceToHave, error, toast,
           setEmploymentType, setMinHourly, setMaxHourly, explicitActions: { ${actions.join(',')} },
-          canUsePatterns, applyPostingPattern, postingDraft, namedPattern, patternDates, patternReviewKey, patternReviewProblem,
+          expiredPosting, resumeExpiredPosting, discardExpiredPosting, canUsePatterns, applyPostingPattern, postingDraft, namedPattern, patternDates, patternReviewKey, patternReviewProblem,
           setPatternApproval, setActiveStep, activeStep, allowedVis, resetNamedPatternToBlank, reviewPurchase, restoreSavedDraft,
           trackNamedWrite, trackNamedDraft, canSaveNamedDraft, namedWriteBlocked,
           setEscalationPlan, historyDraft, historyCurrent, historyFailure, handleSaveDescriptionTemplate, handleSavePharmacyRateDefaults
@@ -165,10 +165,22 @@ function runtime(w, h) {
         if (name === '@chemisttasker/shared-core') return shared;
         if (name === '@react-native-async-storage/async-storage') return { __esModule: true, default: w.storage };
         if (name === '@/features/parity/utils') return { idempotencyKey: randomUUID };
-        if (name === '@/utils/authSession') return { getSessionGeneration: () => w.env.session ?? w.env.userId };
+        if (name === '@/utils/authSession') return {
+          getSessionGeneration: () => w.env.session ?? w.env.userId,
+          watchExpiredForm(capture) {
+            w.env.captureExpiry = () => { w.env.expiredForm = { ...capture(), owner: w.env.userId }; };
+            return () => { w.env.captureExpiry = undefined; };
+          },
+          readExpiredForm(owner, scope, discard) {
+            const form = w.env.expiredForm;
+            if (form?.owner !== owner || form?.scope !== scope) return;
+            if (discard) w.env.expiredForm = undefined;
+            return form.inputs;
+          },
+        };
         if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: w.env.userId },
           hasCapability: (_capability, pharmacyId) => !w.env.manageSites || w.env.manageSites.includes(pharmacyId) }) };
-        if (name === 'expo-router') return { useRouter: () => ({ replace(route) { w.env.route = route; } }), useLocalSearchParams: () => w.env.params ?? {}, useFocusEffect() {} };
+        if (name === 'expo-router') return { useRouter: () => ({ replace(route) { w.env.route = route; } }), useLocalSearchParams: () => w.env.params ?? {}, useFocusEffect(callback) { if (w.env.capturePostingExpiry) h.react.useEffect(callback, [callback]); } };
         if (name === 'react-native') return { View: 'View', Pressable: 'Pressable', StyleSheet: { create: styles => styles },
           Platform: { OS: 'ios' }, Alert: { alert(_title, _message, buttons) { w.env.alertButtons = buttons; } } };
         if (name === 'react-native-paper') return { Text: 'Text', Button: 'Button', HelperText: 'HelperText', Surface: 'Surface', Switch: 'Switch', Chip: 'Chip' };

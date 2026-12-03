@@ -1,7 +1,7 @@
 import PrivatePostingDrafts, { type FreshDraftWriteState } from './PrivatePostingDrafts';
 import PostingPatterns from './PostingPatterns';
 import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
-import { postingPurchaseDraftSignature, postingPurchaseSelection, privatePostingAutomaticWidening, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+import { capturePrivatePostingDraft, privatePostingDrafts, postingPurchaseDraftSignature, postingPurchaseSelection, privatePostingAutomaticWidening, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { inspectMobilePostingPurchase, usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
 import { ApiError, buildPostingPurchasePayload, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, shiftPostingDateWindow, splitPostableDates, type ShiftPostingDraft } from '@chemisttasker/shared-core';
@@ -9,7 +9,7 @@ import { formatPharmacyShiftInstant, formatPharmacyWallMinute, getApiConfig, rem
 import { intersectNamedPatternAudience, locumPharmacistRateError, namedPatternAutomaticDates, namedPatternAutomaticIssue,
     fetchPostingCopySeed, shiftPostingPatterns, type PostingCopySeed, type PostingPatternDetails, type PostingPatternSummary } from '@chemisttasker/shared-core';
 import { idempotencyKey } from '@/features/parity/utils';
-import { getSessionGeneration } from '@/utils/authSession';
+import { getSessionGeneration, readExpiredForm, watchExpiredForm } from '@/utils/authSession';
 import { isTerminalIntentError, mobilePendingIntentStore } from '../talent-board/pendingPitch';
 import NativeShiftBoardPreview from './NativeShiftBoardPreview';
 import { expandShiftDraftSlots, reconcileShiftDraftRateRows } from '@chemisttasker/shared-core';
@@ -109,6 +109,27 @@ function postingNoticeTiers(allowed: readonly VisibilityTier[], initial: string,
 
 type WideningNoticeFields = NonNullable<ShiftPostingDraft['wideningNoticeEdits']>;
 type WideningNoticeField = keyof WideningNoticeFields;
+
+type ExpiredPostingInputs = {
+    site: number;
+    payload: PrivatePostingDraft['payload'];
+    step: StepKey;
+    plan: ShiftEscalationPlan;
+    notices?: WideningNoticeFields;
+    baseline?: string;
+    named?: PostingPatternSummary;
+    saved?: Pick<PrivatePostingDraft, 'id' | 'revision'>;
+    timetable: {
+        date: string;
+        start: string;
+        end: string;
+        recurring: boolean;
+        recurringDays: number[];
+        recurringEnd: string;
+        selectedDates: string[];
+        selectedDateTimes: Record<string, { startTime: string; endTime: string }>;
+    };
+};
 const wideningNoticeKeys = ['notifyPharmacyStaff', 'notifyFavoriteStaff', 'notifyChainMembers'] as const;
 
 function wideningNoticeAuthorizationScope(roleEditScope: string): string {
@@ -145,6 +166,7 @@ export default function PostShiftScreen() {
     ]);
     const parsedParams = useMemo(() => parsePostShiftSearchParams(historyKey === null ? params : {}), [paramsKey, historyKey]);
     const { editingId, isEmbedded } = parsedParams;
+    const editRecoveryBase = React.useRef<{ scope: string; site: number; signature: string } | null>(null);
     const routePharmacyId = historyRequest?.kind === 'history' ? historyRequest.pharmacyId : parsedParams.routePharmacyId;
     const hasAccess = canAccessPostShift(surface, routePharmacyId, hasCapability);
     const roleEditScope = JSON.stringify([user?.id, surface.scopeKey, surface.scopedPharmacyId, routePharmacyId, editingId, historyKey]);
@@ -955,6 +977,10 @@ export default function PostShiftScreen() {
 
         if (result.status === 'success' && result.shift) {
             hydrateShift(result.shift, pharmacyList, gen, { noticeScope });
+            const currentSite = Number(result.shift.pharmacy ?? result.shift.pharmacyId ?? result.shift.pharmacyDetail?.id);
+            if (Number(result.shift.id) === editingId && currentSite > 0) {
+                editRecoveryBase.current = { scope: noticeScope, site: currentSite, signature: postingPurchaseDraftSignature(result.shift) };
+            }
             setLoading(false);
         }
     }, [applyBookingPrefillFromParams, editingId, hydrateShift, resetForm, roleEditScope, routePharmacyId, surface.scopedPharmacyId, user?.id]);
@@ -1760,7 +1786,8 @@ export default function PostShiftScreen() {
         void load();
         return () => { active = false; };
     }, [historyScope, historyCurrent, historyRetry, surface.ready]);
-    const applyPostingPattern = async (row: PostingPatternSummary, isDialogCurrent: () => boolean) => {
+    const applyPostingPattern = async (row: PostingPatternSummary, isDialogCurrent: () => boolean,
+        recovery?: { baseline: string; draftId?: string }) => {
         if (!canUsePatterns || !pharmacyId || row.pharmacyId !== pharmacyId || user?.id == null || !postingSurface
             || hydrating || loading || patternTransition.current) return 'This pharmacy is no longer available for a new draft.';
         if (namedWriteBlocked(true)) return 'Resolve the pending private draft save before opening another pattern.';
@@ -1777,7 +1804,10 @@ export default function PostShiftScreen() {
             const seed = await shiftPostingPatterns.get(site, row.id);
             if (!await canLeavePatternDraft(actor, site, postingSurface, current) || !current()) return needRecovery;
             if (seed.pharmacyId !== site) return 'This pattern belongs to a different pharmacy. Your current form was kept.';
-            const draftId = idempotencyKey();
+            if (recovery && recovery.baseline !== postingPurchaseDraftSignature(seed)) {
+                return 'The pattern changed while you were signed out. Your saved inputs are still available to discard.';
+            }
+            const draftId = recovery?.draftId ?? idempotencyKey();
             const tiers = intersectNamedPatternAudience(pharmacyAudiences, seed.eligibleAudience);
             const { job, settings } = seed, pay = settings?.pay, audience = settings?.audience;
             const region = audience?.escalationRegion && regionalChoices.includes(audience.escalationRegion) ? audience.escalationRegion : '';
@@ -1925,16 +1955,23 @@ export default function PostShiftScreen() {
             throw new Error('This draft has conflicting or invalid widening times. Your current form has been kept.');
         }
         purchaseDraftRef.current=row;
+        applyDraftInputs(row.payload, relative ? { mode: 'auto', everyHours: relative.everyHours }
+            : { mode: Object.values(dates).some(Boolean) ? 'custom' : 'off', everyHours: 24 }, row.id);
+    };
+
+    const applyDraftInputs = (payload: PrivatePostingDraft['payload'], plan: ShiftEscalationPlan, relativeId: string | null) => {
+        const dates = payload.escalationDates || {};
+        const relative = plan.mode === 'auto';
         touchedRef.current = true;
         manualRateEdits.current = { pharmacyId, fields: new Set(['rateType', 'rateWeekday', 'rateSaturday', 'rateSunday', 'ratePublicHoliday', 'rateEarlyMorning', 'rateLateNight']) };
         recoverySoftwarePharmacy.current = Number(pharmacyId);
-        const restoredAudience = row.payload.visibility || '';
+        const restoredAudience = payload.visibility || '';
         const supportedAudience = !relative || allowedVis.includes(restoredAudience as VisibilityTier) ? restoredAudience : '';
         recoveryAudience.current = supportedAudience;
-        setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
-        latestTemplateAppliedKeyRef.current = `${pharmacyId}:${row.payload.roleNeeded}`;
-        previousRateOccurrences.current = expandShiftDraftSlots(row.payload.slots || []);
-        restorePrivatePostingDraft(row.payload, {
+        setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${payload.roleNeeded}`);
+        latestTemplateAppliedKeyRef.current = `${pharmacyId}:${payload.roleNeeded}`;
+        previousRateOccurrences.current = expandShiftDraftSlots(payload.slots || []);
+        restorePrivatePostingDraft(payload, {
             roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription, vacancyCount: setVacancyCount,
             workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
             dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
@@ -1959,16 +1996,138 @@ export default function PostShiftScreen() {
         liveOrdinaryWideningKey.current = '';
         setPatternSchedule(null);
         setPatternApproval('');
-        setRestoredRelativeDraftId(relative ? row.id : null);
+        setRestoredRelativeDraftId(relative ? relativeId : null);
         loadedWidening.current = null;
         setEscalationDates(relative ? {} : { locum_casual: dates.LOCUM_CASUAL || '', owner_chain: dates.OWNER_CHAIN || '', region: dates.REGION || '', org_chain: dates.ORG_CHAIN || '', platform: dates.PLATFORM || '' });
-        setEscalationPlan(relative ? { mode: 'auto', everyHours: relative.everyHours }
-            : { mode: Object.values(dates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
+        setEscalationPlan(plan);
         setActiveStep('details');
     };
 
     const recoveredShiftRef = React.useRef<{ id: number; scope: string; payload: Record<string, unknown> } | null>(null);
     if (recoveredShiftRef.current?.scope !== postingScopeRef.current) recoveredShiftRef.current = null;
+
+    const expiryScope = JSON.stringify([roleEditScope, paramsKey, manualOrigin]);
+    const expiryEligible = Boolean(user?.id && postingSurface && hasAccess && surface.ready !== false
+        && !isEmbedded && !isPrivateBooking && purchaseRecovery.locator.kind === 'none');
+    const retainedPosting = expiryEligible && user?.id != null
+        ? readExpiredForm<ExpiredPostingInputs>(user.id, expiryScope) : undefined;
+    const expiredPosting = retainedPosting && hasCapability('MANAGE_ROSTER', retainedPosting.site) ? retainedPosting : undefined;
+    const [resumingPosting, setResumingPosting] = useState(false);
+    const resumeLock = React.useRef(false);
+    const [, redrawExpiryForm] = useState(0);
+    const expiryLive = React.useRef({ scope: expiryScope, eligible: expiryEligible, hasCapability });
+    expiryLive.current = { scope: expiryScope, eligible: expiryEligible, hasCapability };
+    const captureExpiredPosting = React.useRef<() => { scope: string; inputs: ExpiredPostingInputs } | undefined>(() => undefined);
+    captureExpiredPosting.current = () => {
+        if (!expiryEligible || user?.id == null) return;
+        if (!touchedRef.current || resumeLock.current || !selectedPharmacy || !pharmacyId || loading || hydrating || patternTransition.current
+            || !expiryLive.current.hasCapability('MANAGE_ROSTER', pharmacyId)
+            || !postingSessionIsCurrent() || postingBusyRef.current || postSuccessDestinationRef.current
+            || namedWriteBlocked() || purchaseLive.current.view.busy || purchaseLive.current.view.hasRecovery
+            || purchaseLive.current.view.hasPendingRequest || purchaseLive.current.view.purchase
+            || purchaseLive.current.controller?.getState().busy) return;
+        const base = editRecoveryBase.current;
+        const seed = namedPattern?.seed ?? historyDraft?.seed;
+        if (editingId && (base?.scope !== wideningNoticeAuthorizationScope(roleEditScope) || base.site !== pharmacyId)) return;
+        if (historyKey !== null && !historyCurrent) return;
+        const draft = postingDraft();
+        const saved = purchaseDraftRef.current;
+        const payload = capturePrivatePostingDraft(draft);
+        if (escalationPlan.mode !== 'custom') payload.escalationDates = {};
+        const inputs: ExpiredPostingInputs = {
+            site: pharmacyId, payload, step: activeStep, plan: escalationPlan,
+            notices: draft.wideningNoticeEdits,
+            baseline: seed ? postingPurchaseDraftSignature(seed) : editingId ? base?.signature : undefined,
+            named: namedPattern ? { id: namedPattern.seed.id, pharmacyId, name: namedPattern.seed.name,
+                revision: namedPattern.seed.revision } : undefined,
+            saved: saved ? { id: saved.id, revision: saved.revision } : undefined,
+            timetable: { date: slotDate, start: slotStart, end: slotEnd, recurring: slotRecurring,
+                recurringDays: slotRecurringDays, recurringEnd: slotRecurringEnd, selectedDates, selectedDateTimes },
+        };
+        return { scope: expiryScope, inputs };
+    };
+    useFocusEffect(useCallback(() => {
+        if (expiryEligible) return watchExpiredForm(() => captureExpiredPosting.current());
+    }, [expiryEligible]));
+
+    const discardExpiredPosting = () => {
+        if (user?.id == null) return;
+        readExpiredForm(user.id, expiryScope, true);
+        redrawExpiryForm(value => value + 1);
+        setError('');
+    };
+
+    const resumeExpiredPosting = async () => {
+        if (!expiredPosting || !postingSurface || user?.id == null || hydrating || loading || resumeLock.current) return;
+        const actor = user.id;
+        const form = expiredPosting;
+        const session = getSessionGeneration();
+        const initialInputs = draftSnapshotRef.current;
+        const screenScope = postingScopeRef.current;
+        const valid = () => postingScopeRef.current === screenScope && expiryLive.current.scope === expiryScope && expiryLive.current.eligible
+            && getSessionGeneration() === session && postingSessionIsCurrent() && !postingBusyRef.current
+            && !postSuccessDestinationRef.current && expiryLive.current.hasCapability('MANAGE_ROSTER', form.site)
+            && readExpiredForm(actor, expiryScope) === form;
+        const current = () => valid() && draftSnapshotRef.current === initialInputs;
+        if (!current() || !pharmacies.some(site => site.id === form.site)
+            || (surface.scopedPharmacyId != null && surface.scopedPharmacyId !== form.site)) return;
+        const base = editRecoveryBase.current;
+        if ((editingId && (base?.scope !== wideningNoticeAuthorizationScope(roleEditScope) || base.site !== form.site
+            || base.signature !== form.baseline))
+            || (historyKey !== null && (!historyCurrent || postingPurchaseDraftSignature(historyDraft?.seed) !== form.baseline))) {
+            setError('The shift or source changed while you were signed out. Review the current form or discard the saved inputs.');
+            return;
+        }
+        if (pharmacyId !== form.site) {
+            setPharmacyId(form.site);
+            setError('The original pharmacy is selected. Resume saved inputs again when it has loaded.');
+            return;
+        }
+        resumeLock.current = true;
+        setResumingPosting(true);
+        try {
+            if (!editingId && !await canLeavePatternDraft(actor, form.site, postingSurface, current)) {
+                if (current()) setError('Review the earlier posting purchase or request before resuming saved inputs.');
+                return;
+            }
+            let saved: PrivatePostingDraft | null = null;
+            if (form.saved) {
+                saved = await privatePostingDrafts.get(form.saved.id);
+                if (!current()) return;
+                if (saved.id !== form.saved.id || saved.pharmacy_id !== form.site || saved.revision !== form.saved.revision) {
+                    setError('The private draft changed while you were signed out. Review it or discard the saved inputs.');
+                    return;
+                }
+                if (!await canLeavePatternDraft(actor, form.site, postingSurface, current)) return;
+            }
+            if (!current()) return;
+            if (form.named && form.baseline) {
+                const problem = await applyPostingPattern(form.named, current, { baseline: form.baseline, draftId: saved?.id });
+                if (!valid()) return;
+                if (problem) { setError(problem); return; }
+            }
+            purchaseDraftRef.current = saved;
+            applyDraftInputs(form.payload, form.plan, saved?.id ?? null);
+            if (editingId && form.notices && editableNotices && editNoticeControlIsCurrent()) {
+                const edits = form.notices;
+                setNoticeEditor(current => current?.scope === currentNoticeAuthorization && current.pharmacyId === form.site
+                    ? { ...current, edits } : current);
+            }
+            const time = form.timetable;
+            setSlotDate(time.date); setSlotStart(time.start); setSlotEnd(time.end);
+            setSlotRecurring(time.recurring); setSlotRecurringDays(time.recurringDays); setSlotRecurringEnd(time.recurringEnd);
+            setSelectedDates(time.selectedDates); setSelectedDateTimes(time.selectedDateTimes);
+            setCalendarMonthAnchor(new Date(`${time.selectedDates[0] || time.date}T00:00:00`));
+            setActiveStep(form.step);
+            discardExpiredPosting();
+        } catch {
+            if (valid()) setError('Saved inputs are still available. Try resuming again.');
+        } finally {
+            resumeLock.current = false;
+            if (expiryLive.current.scope === expiryScope && getSessionGeneration() === session) setResumingPosting(false);
+        }
+    };
+
 
     const anotherPost = async () => {
         if (historyKey !== null || editingId || user?.id == null || !hasAccess || postingBusyRef.current || resettingPostRef.current || namedWriteBlocked(true)) return;
@@ -2542,6 +2701,12 @@ export default function PostShiftScreen() {
                         </Text>
                     </>
                 ) : null}
+
+                {expiredPosting && <View>
+                    <Text accessibilityLiveRegion="polite">You have unsaved shift inputs from before sign-in.</Text>
+                    <Button disabled={resumingPosting} onPress={() => { void resumeExpiredPosting(); }}>Resume saved inputs</Button>
+                    <Button disabled={resumingPosting} onPress={discardExpiredPosting}>Discard saved inputs</Button>
+                </View>}
 
                 {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
                     pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}

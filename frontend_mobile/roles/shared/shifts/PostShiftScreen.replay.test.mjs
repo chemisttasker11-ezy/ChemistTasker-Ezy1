@@ -686,3 +686,104 @@ test('a different intent appearing between initial read and locked acquire is no
   assert.equal(w.edits.length, 0);
   assert.deepEqual(await storage.load(), other);
 });
+
+for (const persona of ['admin', 'organization']) {
+  test(`GM01-Q08 Expo restores unsaved ${persona} posting only after renewed roster authorization`, async () => {
+    const w = world();
+    w.env.surface = { persona, scopeKey: `${persona}:7` };
+    w.env.capturePostingExpiry = true;
+    w.env.pharmacies = [{ id: 7, name: 'Replay Pharmacy', allowed_escalation_levels: ['LOCUM_CASUAL'] }];
+    const first = await postScreen(w, { fill: true });
+    first.current.markTouched();
+    first.current.setDescription('Unsaved delegated description');
+    first.current.setActiveStep('skills');
+    first.render();
+    w.env.captureExpiry();
+    assert.equal(w.env.expiredForm.inputs.payload.description, 'Unsaved delegated description');
+    first.unmount();
+    w.env.session = 2;
+    w.env.manageSites = [];
+    const revoked = await postScreen(w, { fill: true });
+    assert.equal(revoked.current.expiredPosting, undefined);
+    revoked.unmount();
+    w.env.manageSites = [7];
+    const reopened = await postScreen(w, { fill: true });
+    assert.ok(reopened.current.expiredPosting);
+    await reopened.current.resumeExpiredPosting();
+    reopened.render();
+    assert.equal(reopened.current.postingDraft().description, 'Unsaved delegated description');
+    assert.equal(reopened.current.activeStep, 'skills');
+    assert.equal(reopened.current.expiredPosting, undefined);
+    assert.equal(w.calls.length, 0);
+  });
+}
+
+test('GM01-Q08 Expo resumes an unchanged live edit and holds it when the fetched shift changed', async () => {
+  for (const changed of [false, true]) {
+    const w = world();
+    w.env.capturePostingExpiry = true;
+    w.env.pharmacies = [{ id: 7, name: 'Replay Pharmacy', allowed_escalation_levels: ['LOCUM_CASUAL'] }];
+    w.env.params = { edit: '51' };
+    w.env.shiftForEdit = { id: 51, pharmacy: 7, roleNeeded: 'PHARMACIST', employmentType: 'LOCUM',
+      visibility: 'LOCUM_CASUAL', slots: [], description: 'Committed' };
+    const first = await postScreen(w);
+    first.current.markTouched();
+    first.current.setDescription('Unsaved live edits');
+    first.render();
+    w.env.captureExpiry();
+    assert.equal(w.env.expiredForm.inputs.payload.description, 'Unsaved live edits');
+    first.unmount();
+    w.env.session = 2;
+    if (changed) w.env.shiftForEdit.description = 'Updated on server';
+    const next = await postScreen(w);
+    await next.current.resumeExpiredPosting();
+    next.render();
+    assert.equal(next.current.description, changed ? 'Updated on server' : 'Unsaved live edits');
+    assert.equal(Boolean(next.current.expiredPosting), changed);
+    assert.equal(w.edits.length, 0);
+  }
+});
+
+const recoveryJob = { roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', description: 'Seed description', workloadTags: [],
+  supportOnShift: [], mustHave: [], niceToHave: [], singleUserOnly: false, flexibleTiming: false };
+const recoverySeed = { pharmacyId: 7, job: recoveryJob, clockWindows: [{ startTime: '09:00', endTime: '17:00' }] };
+
+for (const kind of ['history', 'pattern']) {
+  test(`GM01-Q08 Expo revalidates the ${kind} seed before resuming unsaved inputs`, async () => {
+    for (const changed of [false, true]) {
+      const w = world();
+      w.env.capturePostingExpiry = true;
+      w.env.pharmacies = [{ id: 7, name: 'Replay Pharmacy', allowed_escalation_levels: ['LOCUM_CASUAL'] }];
+      const pattern = { id: '3e00a4cf-254a-4207-b39c-9d35d2b6dc09', pharmacyId: 7, name: 'Pattern', revision: 1 };
+      if (kind === 'history') {
+        w.env.params = { copyFromShiftId: '51', pharmacyId: '7' };
+        w.env.historySeed = recoverySeed;
+      } else {
+        w.env.patternSeed = { ...recoverySeed, ...pattern };
+      }
+      const first = await postScreen(w);
+      if (kind === 'pattern') {
+        assert.equal(await first.current.applyPostingPattern(pattern, () => true), null);
+        await first.settle();
+        first.render();
+      }
+      first.current.markTouched();
+      first.current.setDescription('Unsaved seeded inputs');
+      first.render();
+      w.env.captureExpiry();
+      assert.equal(w.env.expiredForm.inputs.payload.description, 'Unsaved seeded inputs');
+      first.unmount();
+      w.env.session = 2;
+      if (changed) {
+        if (kind === 'history') w.env.historySeed = { ...recoverySeed, job: { ...recoveryJob, description: 'Updated seed' } };
+        else w.env.patternSeed = { ...w.env.patternSeed, revision: 2 };
+      }
+      const next = await postScreen(w);
+      await next.current.resumeExpiredPosting();
+      next.render();
+      assert.equal(next.current.description === 'Unsaved seeded inputs', !changed);
+      assert.equal(Boolean(next.current.expiredPosting), changed);
+      assert.equal(w.calls.length, 0);
+    }
+  });
+}

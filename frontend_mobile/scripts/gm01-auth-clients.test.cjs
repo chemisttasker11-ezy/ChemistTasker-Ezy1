@@ -373,7 +373,7 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
     secureRemove: async key => secure.removeItem(key),
     logoutSession,
     refreshNativeSession: () => new Promise(resolve => { finishRotation = resolve; }),
-  }, ['primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken']);
+  }, ['primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken', 'watchExpiredForm', 'readExpiredForm']);
   await AsyncStorage.setItem('ct.offline.confirmed-shifts.v2.7', 'private old shifts');
   await AsyncStorage.setItem('saved_shift_ids:pharmacist:platform:all:7', '[11]');
   await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.header', 'private pending draft');
@@ -401,6 +401,8 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   assert.equal((await mobile.readStoredSession()).refresh, 'new-refresh');
   let messages = 0;
   mobile.watchSessionExpiry(() => messages++);
+  const inputs = { description: 'memory-only posting' };
+  const cleanupExpiryForm = mobile.watchExpiredForm(() => ({ scope: 'owner:posting', inputs }));
   await Promise.all([mobile.expireAuthSession(), mobile.expireAuthSession()]);
   assert.equal(await AsyncStorage.getItem('ct.offline.confirmed-shifts.v2.9'), null);
   assert.equal(messages, 1);
@@ -408,6 +410,15 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   assert.equal(profileQrStops, 2, 'session expiry invalidates saved QR requests');
   assert.equal(leaveStops, 2, 'session expiry invalidates saved leave requests');
 
+  cleanupExpiryForm();
+  assert.equal(mobile.readExpiredForm(9, 'owner:posting'), undefined, 'signed-out app cannot read the form');
+  mobile.primeInMemorySession({ refresh: 'same-account', user: { id: 9 } });
+  assert.equal(mobile.readExpiredForm(9, 'other:posting'), undefined);
+  assert.equal(mobile.readExpiredForm(9, 'owner:posting'), inputs);
+  mobile.primeInMemorySession({ refresh: 'unrotated', user: { id: 12 } });
+  assert.equal(mobile.readExpiredForm(12, 'owner:posting'), undefined);
+  mobile.primeInMemorySession({ refresh: 'same-account', user: { id: 9 } });
+  assert.equal(mobile.readExpiredForm(9, 'owner:posting'), undefined, 'switching account erased the form');
   mobile.primeInMemorySession({ refresh: 'unrotated', user: { id: 12 } });
   const refresh = mobile.refreshAccessToken('https://example.test');
   await new Promise(setImmediate);
