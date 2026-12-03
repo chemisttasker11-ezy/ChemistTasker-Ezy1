@@ -189,7 +189,7 @@ index 92151d55..4bfce2ea 100644
          return
      try:
 diff --git a/backend/notifications/services.py b/backend/notifications/services.py
-index c9689ff4..5f67a364 100644
+index c9689ff4..7d8a0b73 100644
 --- a/backend/notifications/services.py
 +++ b/backend/notifications/services.py
 @@ -1,6 +1,8 @@
@@ -201,7 +201,12 @@ index c9689ff4..5f67a364 100644
  from typing import Iterable, Optional, Sequence
  import logging
  import re
-@@ -22,6 +24,7 @@ from users.models import DeviceToken
+@@ -18,10 +20,11 @@ from rest_framework.exceptions import ValidationError
+ 
+ from notifications.models import AlertEvent, AlertPreference, Notification, NotificationPushPreference
+ from notifications.delivery_port import CURRENT_ACCESS_KINDS, authorize_alert_delivery
+-from users.models import DeviceToken
++from users.models import DeviceToken, RevokedSession, UserSession
  from notifications.recipient_lock import lock_notification_recipients, require_notification_recipient
  
  USER_GROUP_FMT = "user.{user_id}"
@@ -312,7 +317,7 @@ index c9689ff4..5f67a364 100644
  
  
  @transaction.atomic
-@@ -241,40 +246,67 @@ def _deliver_notification(notification: Notification) -> None:
+@@ -241,40 +246,87 @@ def _deliver_notification(notification: Notification) -> None:
          _broadcast(notification.user_id, "notification.counter", {"unread": unread})
      except Exception:
          logger.exception("Notification %s counter delivery failed", notification.pk)
@@ -360,15 +365,41 @@ index c9689ff4..5f67a364 100644
 +    return alert_delivery_channels(event.kind, preference)[0]
 +
 +
++def _current_push_notification(original):
++    current = _current_notification_for_delivery(original)
++    if (current is None or current.type != original.type or current.payload != original.payload
++            or current.title != original.title or current.body != original.body
++            or current.action_url != original.action_url
++            or (current.type == Notification.Type.ALERT and timezone.now() >= current.created_at + PUSH_RETRY_MAX_AGE)
++            or not push_allowed_for_notification(current) or not _catalogue_push_enabled(current)
++            or not notification_is_authorized(current, dispatch=True)):
++        return None
++    return current
++
++
 +def _push_notification(notification):
 +    if not (push_allowed_for_notification(notification) and _catalogue_push_enabled(notification)
 +            and notification_is_authorized(notification, dispatch=True)):
 +        return
 +
++    # Registration locks the same device row, including an account rebind.
++    # Lock order follows current recipient first, device second.
++    registered = DeviceToken.objects.filter(user_id=notification.user_id, active=True).order_by('pk')
++    device_ids = list(registered.select_for_update().values_list('pk', flat=True))
++    if not device_ids:
++        return
++    if _current_push_notification(notification) is None:
++        return  # Check current policy and exact content after any device lock wait.
++
 +    def current_devices():
-+        # Registration also locks the device row, including for an account
-+        # rebind. Lock order follows current recipient first, device second.
-+        return DeviceToken.objects.select_for_update().filter(user_id=notification.user_id, active=True).order_by('pk')
++        inactive_sessions = UserSession.objects.filter(
++            Q(revoked_at__isnull=False) | Q(expires_at__lte=timezone.now()) | ~Q(user_id=notification.user_id),
++        ).values('sid')
++        # Existing unbound registrations remain compatible; a known revoked
++        # or expired session is not a current target even if active stayed true.
++        return registered.filter(pk__in=device_ids).exclude(
++            session_id__in=RevokedSession.objects.values('session_id'),
++        ).exclude(session_id__in=inactive_sessions)
 +
 +    # Later sign-out, re-registration and even A→B→A reuse of the same token
 +    # must not make a changed binding eligible for an old batch.
@@ -386,13 +417,7 @@ index c9689ff4..5f67a364 100644
 +        return
 +    try:
 +        with transaction.atomic():
-+            current = _current_notification_for_delivery(notification)
-+            if (current is None or timezone.now() >= current.created_at + PUSH_RETRY_MAX_AGE
-+                    or current.type != notification.type or current.payload != notification.payload
-+                    or current.title != notification.title or current.body != notification.body
-+                    or current.action_url != notification.action_url
-+                    or not push_allowed_for_notification(current) or not _catalogue_push_enabled(current)
-+                    or not notification_is_authorized(current, dispatch=True)):
++            if _current_push_notification(notification) is None:
                  return
 -            # Never add a new device to an old batch. There is no loop, delayed
 -            # resend, or retry on the second result.
@@ -400,7 +425,7 @@ index c9689ff4..5f67a364 100644
 -                [token for token in tokens if token in active],
 -                title=title, body=body, data=push_data, timeout=(1, 2),
 -            )
-+            active = set(current_devices().filter(pk__in=[device[0] for device in devices]).values_list(*binding_fields))
++            active = set(current_devices().values_list(*binding_fields))
 +    except Exception:
 +        # Best-effort transport must fail closed when current eligibility
 +        # cannot be verified. Never log routing metadata or a device token.
@@ -413,7 +438,7 @@ index c9689ff4..5f67a364 100644
  
  
  @transaction.atomic
-@@ -346,13 +378,22 @@ def alert_queryset(user):
+@@ -346,13 +398,22 @@ def alert_queryset(user):
  
  
  def alert_preferences(user):
@@ -436,7 +461,7 @@ index c9689ff4..5f67a364 100644
      }
  
  
-@@ -372,4 +413,31 @@ def set_alert_preference(user, category, values):
+@@ -372,4 +433,31 @@ def set_alert_preference(user, category, values):
  
  
  def hub_tag_email_enabled(user_id):
@@ -555,10 +580,10 @@ index 78267d25..bc4481a9 100644
          with self.captureOnCommitCallbacks(execute=True), patch('notifications.alerts.queue_alert_email') as queue:
              emit_alert(event_key='pill-return:91', kind='pill_booking_returned',
 diff --git a/backend/notifications/test_delivery_isolation.py b/backend/notifications/test_delivery_isolation.py
-index 16dec24d..03e25a50 100644
+index 16dec24d..bf07bbd7 100644
 --- a/backend/notifications/test_delivery_isolation.py
 +++ b/backend/notifications/test_delivery_isolation.py
-@@ -1,15 +1,18 @@
+@@ -1,16 +1,19 @@
  """Independent transports must not suppress push, another recipient, or durable business state."""
 +from datetime import timedelta
 +from types import SimpleNamespace
@@ -574,11 +599,13 @@ index 16dec24d..03e25a50 100644
  from notifications.alerts import emit_alert
 -from notifications.models import AlertEvent, Notification, NotificationPushPreference
 -from notifications.services import notify_users
+-from users.models import DeviceToken
 +from notifications.models import AlertEvent, AlertPreference, Notification, NotificationPushPreference
 +from notifications.services import ExpoPushOutcome, _send_expo_push, notify_users
- from users.models import DeviceToken
++from users.models import DeviceToken, RevokedSession, UserSession
  
  
+ class NotificationDeliveryIsolationTests(TestCase):
 @@ -52,11 +55,9 @@ class NotificationDeliveryIsolationTests(TestCase):
          self.assertEqual(Notification.objects.count(), 2)
  
@@ -592,7 +619,7 @@ index 16dec24d..03e25a50 100644
              _send_expo_push(tokens, "Alert", "Body")
              logger.warning.assert_called_once()
              self.assertNotIn(tokens[0], str(logger.warning.call_args))
-@@ -177,6 +178,65 @@ class NotificationDeliveryIsolationTests(TestCase):
+@@ -177,6 +178,93 @@ class NotificationDeliveryIsolationTests(TestCase):
          self.assertEqual([call.args[1] for call in events.call_args_list], ["notification.created", "notification.counter"])
          queue.assert_called_once_with(receipt.pk)
  
@@ -633,6 +660,34 @@ index 16dec24d..03e25a50 100644
 +                notify_users([user.pk], title="Confirmed", notification_type=Notification.Type.ALERT)
 +                post.assert_called_once()
 +                self.assertEqual(broadcast.call_count, 2)
++        self.assertEqual(Notification.objects.count(), 3)
++
++    def test_active_device_with_revoked_or_expired_session_never_receives_push(self):
++        user = self.users[0]
++        binding = DeviceToken.objects.get(user=user)
++        DeviceToken.objects.filter(pk=binding.pk).update(session_id="bound-session")
++        for reason in ('revoked before first send', 'expired before first send', 'revoked before retry'):
++            with self.subTest(reason=reason):
++                RevokedSession.objects.filter(session_id="bound-session").delete()
++                UserSession.objects.filter(sid="bound-session").delete()
++                if reason == 'revoked before first send':
++                    RevokedSession.objects.create(session_id="bound-session")
++                elif reason == 'expired before first send':
++                    UserSession.objects.create(
++                        user=user, sid="bound-session", client_kind="native",
++                        expires_at=timezone.now() - timedelta(seconds=1),
++                    )
++
++                def reject_after_revocation(*args, **kwargs):
++                    RevokedSession.objects.create(session_id="bound-session")
++                    raise ConnectTimeout("not connected")
++
++                with (
++                    mock.patch("notifications.services._broadcast"),
++                    mock.patch("notifications.services.requests.post", side_effect=reject_after_revocation) as post,
++                ):
++                    notify_users([user.pk], title="Confirmed", notification_type=Notification.Type.ALERT)
++                    self.assertEqual(post.call_count, 1 if reason == 'revoked before retry' else 0)
 +        self.assertEqual(Notification.objects.count(), 3)
 +
 +    def test_optional_event_opt_out_before_push_preserves_inbox_and_sibling_push(self):
@@ -694,6 +749,192 @@ index f2d5a522..13474033 100644
  )
  OCCURRENCE_FIELDS = (
      'slot_id', 'date', 'start_time', 'end_time', 'agreed_rate', 'posted_rate', 'award_floor_rate',
+diff --git a/backend/shifts/announcements.py b/backend/shifts/announcements.py
+index 637c4eb6..429c195a 100644
+--- a/backend/shifts/announcements.py
++++ b/backend/shifts/announcements.py
+@@ -28,6 +28,7 @@ from talent.availability_rules import positive_slot_matches, saved_availability_
+ logger = logging.getLogger(__name__)
+ 
+ SHIFT_EMAIL_RECIPIENT_CAP = 50
++MEMBER_NOTICE_CHOICES = ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members')
+ 
+ 
+ def _collect_membership_users(shift, pharmacy_ids, employment_types):
+@@ -317,12 +318,16 @@ def _posted_shift_recipients(
+     notify_pharmacy_staff=False,
+     notify_favorite_staff=False,
+     notify_chain_members=False,
++    visibility=None,
++    cap=True,
++    widening=False,
+ ):
+     if getattr(shift, 'dedicated_user_id', None):
+         return [], set()  # Direct offers notify through offer_dedicated_shift.
+     from organizations.proprietor_publication import public_advertising_q
+     if not Shift.objects.filter(public_advertising_q(), pk=shift.pk).exists():
+         return [], set()
++    visibility = visibility or shift.visibility
+     visibility_rules = {
+         'FULL_PART_TIME': {'notify_pharmacy_staff'},
+         'LOCUM_CASUAL': {'notify_pharmacy_staff', 'notify_favorite_staff'},
+@@ -331,7 +336,7 @@ def _posted_shift_recipients(
+         'ORG_CHAIN': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
+         'PLATFORM': {'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'},
+     }
+-    allowed = set(visibility_rules.get(shift.visibility, set()))
++    allowed = set(visibility_rules.get(visibility, set()))
+     if getattr(shift, "post_anonymously", False):
+         anonymous_rules = {
+             'FULL_PART_TIME': {'notify_pharmacy_staff'},
+@@ -341,7 +346,7 @@ def _posted_shift_recipients(
+             'ORG_CHAIN': {'notify_chain_members'},
+             'PLATFORM': set(),
+         }
+-        allowed &= anonymous_rules.get(shift.visibility, set())
++        allowed &= anonymous_rules.get(visibility, set())
+     if not allowed:
+         return [], set()
+ 
+@@ -370,14 +375,17 @@ def _posted_shift_recipients(
+             recipient_map[user.id] = user
+ 
+     if 'notify_chain_members' in allowed:
+-        users = _collect_membership_users(
+-            shift, active_owner_chain_peer_pharmacy_ids(shift.pharmacy), staff_types | favorite_types,
+-        )
+-        for user in users:
++        chain_peers = active_owner_chain_peer_pharmacy_ids(shift.pharmacy)
++        if widening:
++            chain_peers = chain_peers.exclude(pk=shift.pharmacy_id)
++        for user in _collect_membership_users(shift, chain_peers, staff_types | favorite_types):
+             recipient_map[user.id] = user
+-        if shift.visibility == 'REGION':
++        if visibility == 'REGION':
+             from organizations.regional_escalation import region_pharmacy_ids
+-            for user in _collect_membership_users(shift, region_pharmacy_ids(shift), staff_types):
++            regional_pharmacies = region_pharmacy_ids(shift)
++            if widening:
++                regional_pharmacies = [pharmacy_id for pharmacy_id in regional_pharmacies if pharmacy_id != shift.pharmacy_id]
++            for user in _collect_membership_users(shift, regional_pharmacies, staff_types):
+                 recipient_map[user.id] = user
+ 
+     if not recipient_map:
+@@ -386,7 +394,7 @@ def _posted_shift_recipients(
+     from shifts.private_blocks import blocked_workers_for_shift
+     blocked_ids = set(blocked_workers_for_shift(shift))
+     recipients = sorted((user for user in recipient_map.values() if user.pk not in blocked_ids), key=lambda user: user.id)
+-    if len(recipients) > SHIFT_EMAIL_RECIPIENT_CAP:
++    if cap and len(recipients) > SHIFT_EMAIL_RECIPIENT_CAP:
+         logger.warning(
+             "Shift %s posted notification recipient cap hit: sending %s of %s recipients.",
+             shift.id,
+@@ -418,6 +426,38 @@ def announce_posted_shift(
+         shift, notify_pharmacy_staff=notify_pharmacy_staff,
+         notify_favorite_staff=notify_favorite_staff, notify_chain_members=notify_chain_members,
+     )
++    _send_member_notices(shift, slots_data, recipients, audiences)
++
++
++def announce_shift_widening(shift_id, previous_visibility, visibility, pharmacy_id):
++    from shifts.escalation import _has_open_posted_work, audience_at_least
++    shift = Shift.objects.select_related('pharmacy').filter(
++        pk=shift_id, pharmacy_id=pharmacy_id,
++        withdrawn_at__isnull=True, public_hidden_at__isnull=True,
++    ).first()
++    if (shift is None or not audience_at_least(shift.visibility, visibility)
++            or not _has_open_posted_work(shift, timezone.now())):
++        return
++    choices = {key: shift.widening_notice_choices.get(key) is True for key in MEMBER_NOTICE_CHOICES}
++    previous, _ = _posted_shift_recipients(shift, **choices, visibility=previous_visibility, cap=False, widening=True)
++    previous_ids = {user.pk for user in previous}
++    recipients, audiences = _posted_shift_recipients(shift, **choices, visibility=visibility, cap=False, widening=True)
++    if shift.visibility != visibility:
++        current, _ = _posted_shift_recipients(shift, **choices, cap=False, widening=True)
++        current_ids = {user.pk for user in current}
++        recipients = [user for user in recipients if user.pk in current_ids]
++    new_recipients = [user for user in recipients if user.pk not in previous_ids]
++    new_recipients = new_recipients[:SHIFT_EMAIL_RECIPIENT_CAP]
++    if not new_recipients:
++        return
++    slots = [
++        {**entry, 'rate': entry['slot'].rate}
++        for entry in open_posted_occurrences(shift, expand_shift_slots(shift))
++    ]
++    _send_member_notices(shift, slots, new_recipients, audiences, widening_tier=visibility)
++
++
++def _send_member_notices(shift, slots_data, recipients, audiences, *, widening_tier=None):
+ 
+     for user in recipients:
+         ctx = build_shift_email_context(shift, user=user)
+@@ -430,6 +470,8 @@ def announce_posted_shift(
+             "opportunity_scope": _opportunity_scope(shift, user, audiences),
+             **slot_meta,
+         })
++        if widening_tier is not None:
++            ctx['opportunity_scope']['widening_tier'] = widening_tier
+         notification_payload = {
+             "title": "New shift available",
+             "body": f"{ctx['role_label']} shift at {pharmacy_display_name}.",
+diff --git a/backend/shifts/escalation.py b/backend/shifts/escalation.py
+index 33c2675f..c54843c5 100644
+--- a/backend/shifts/escalation.py
++++ b/backend/shifts/escalation.py
+@@ -20,6 +20,7 @@ from shifts.models import Shift, ShiftOffer
+ COMMUNITY_LEVELS = ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN']
+ 
+ PUBLIC_LEVEL = 'PLATFORM'
++VISIBILITY_ORDER = (*COMMUNITY_LEVELS, PUBLIC_LEVEL)
+ 
+ ESCALATION_FIELD_MAP = {
+     'LOCUM_CASUAL': 'escalate_to_locum_casual',
+@@ -98,7 +99,8 @@ def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True,
+     require_posting_operation(shift, 'audience', changes={'visibility': target_visibility},
+                              locked=transaction.get_connection().in_atomic_block)
+     update_fields = ['visibility', 'escalation_level']
+-    became_public = shift.visibility != PUBLIC_LEVEL and target_visibility == PUBLIC_LEVEL
++    previous_visibility = shift.visibility
++    became_public = previous_visibility != PUBLIC_LEVEL and target_visibility == PUBLIC_LEVEL
+     if became_public and advertised:
+         if shift.public_published_at is None:
+             for field, value in first_publication_values(shift.pharmacy).items():
+@@ -120,12 +122,32 @@ def apply_escalation(shift, allowed_tiers, target_index, *, stamp_missing=True,
+ 
+     # Remove duplicates while preserving order
+     shift.save(update_fields=list(dict.fromkeys(update_fields)))
+-    if notify_public_matches and became_public and _has_open_posted_work(shift, timestamp or timezone.now()):
+-        from shifts.announcements import record_public_availability_matches
+-        record_public_availability_matches(shift.pk)
++    if target_visibility != previous_visibility and _has_open_posted_work(shift, timestamp or timezone.now()):
++        queue_widening_notices(shift, previous_visibility)
++        if notify_public_matches and became_public:
++            from shifts.announcements import record_public_availability_matches
++            record_public_availability_matches(shift.pk)
+     return target_visibility
+ 
+ 
++def audience_at_least(visibility, baseline):
++    return (visibility in VISIBILITY_ORDER and baseline in VISIBILITY_ORDER
++            and VISIBILITY_ORDER.index(visibility) >= VISIBILITY_ORDER.index(baseline))
++
++
++def queue_widening_notices(shift, previous_visibility):
++    if shift.visibility == previous_visibility or not audience_at_least(shift.visibility, previous_visibility):
++        return
++    from shifts.announcements import MEMBER_NOTICE_CHOICES, announce_shift_widening
++    shift_id, visibility, pharmacy_id = shift.pk, shift.visibility, shift.pharmacy_id
++    choices = shift.widening_notice_choices
++    if isinstance(choices, dict) and any(choices.get(key) is True for key in MEMBER_NOTICE_CHOICES):
++        transaction.on_commit(
++            lambda: announce_shift_widening(shift_id, previous_visibility, visibility, pharmacy_id),
++            robust=True,
++        )
++
++
+ def _has_open_posted_work(shift, now):
+     """Do not use interest or provisional offer state as proof that work is booked."""
+     from shifts.engagement import open_posted_occurrences
 diff --git a/backend/shifts/finalize.py b/backend/shifts/finalize.py
 index fca92441..f457ebf4 100644
 --- a/backend/shifts/finalize.py
@@ -768,6 +1009,92 @@ index 00000000..f3673cad
 +    ]
 +
 +    operations = []
+diff --git a/backend/shifts/posting.py b/backend/shifts/posting.py
+index 292ac080..a429b243 100644
+--- a/backend/shifts/posting.py
++++ b/backend/shifts/posting.py
+@@ -13,11 +13,15 @@ from django.db.models import Q
+ from django.utils import timezone
+ from rest_framework import serializers
+ 
+-from shifts.announcements import announce_availability_matches, announce_posted_shift, record_public_availability_matches
++from shifts.announcements import (
++    MEMBER_NOTICE_CHOICES, announce_availability_matches, announce_posted_shift, record_public_availability_matches,
++)
+ from shifts.assignment import check_shift_offer_credentials, offer_dedicated_shift
+ from shifts.booking import lock_booking_profiles, lock_booking_participants, require_current_booking_manager
+ from shifts.emails import send_shift_updated_notifications
+-from shifts.escalation import ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, validate_visibility
++from shifts.escalation import (
++    ESCALATION_FIELD_MAP, allowed_tiers as pharmacy_allowed_tiers, queue_widening_notices, validate_visibility,
++)
+ from shifts.limits import enforce_public_shift_daily_limit, first_publication_values
+ from shifts.models import Shift, ShiftCounterOffer, ShiftOffer, ShiftSlot
+ from shifts.notifications import notify_worker_credentials
+@@ -177,7 +181,14 @@ def post_shift(
+             validated_data.update(publication)
+             if not validated_data.get('escalate_to_platform'):
+                 validated_data['escalate_to_platform'] = publication['public_published_at']
+-        shift = Shift.objects.create(**validated_data)
++        shift = Shift.objects.create(
++            **validated_data,
++            widening_notice_choices={
++                'notify_pharmacy_staff': notify_pharmacy_staff is True,
++                'notify_favorite_staff': notify_favorite_staff is True,
++                'notify_chain_members': notify_chain_members is True,
++            },
++        )
+         dedicated_user = getattr(shift, 'dedicated_user', None)
+         if dedicated_user:
+             lock_booking_profiles([dedicated_user])
+@@ -232,6 +243,7 @@ def revise_shift(
+     rate_request_data=None,
+     apply_rates_to_pharmacy=False,
+     actor=None,
++    notice_choices=None,
+ ):
+     """Apply a validated edit: recalculate the escalation level using the resulting pharmacy when needed,
+     replace the slots when `slots_payload` is given, optionally copy the rates to the pharmacy, and
+@@ -309,7 +321,8 @@ def revise_shift(
+                     ('rate_type', 'fixed_rate', 'employment_type', 'role_needed')) else None),
+             rate_request_data=rate_request_data,
+         )
+-        new_vis = validated_data.get('visibility', instance.visibility)
++        previous_visibility = instance.visibility
++        new_vis = validated_data.get('visibility', previous_visibility)
+         from organizations.publication_scope import current_publication_pharmacy
+         from organizations.regional_escalation import lock_region_authorities, validate_region_selection
+         current_pharmacy = current_publication_pharmacy(target or instance.pharmacy)
+@@ -365,6 +378,16 @@ def revise_shift(
+         for attr, val in validated_data.items():
+             if attr != 'slots':
+                 setattr(instance, attr, val)
++        if moving:
++            instance.widening_notice_choices = {}
++        elif notice_choices:
++            previous_choices = instance.widening_notice_choices
++            if not isinstance(previous_choices, dict):
++                previous_choices = {}
++            values = {**previous_choices, **notice_choices}
++            instance.widening_notice_choices = {
++                key: values[key] for key in MEMBER_NOTICE_CHOICES if type(values.get(key)) is bool
++            }
+         instance.save()
+ 
+         # Replace slots if provided
+@@ -389,8 +412,10 @@ def revise_shift(
+                 request_data=rate_request_data,
+             )
+ 
+-        if became_public and _has_open_posted_work(instance, timezone.now()):
+-            record_public_availability_matches(instance.pk)
++        if new_vis != previous_visibility and _has_open_posted_work(instance, timezone.now()):
++            queue_widening_notices(instance, previous_visibility)
++            if became_public:
++                record_public_availability_matches(instance.pk)
+         transaction.on_commit(lambda: send_shift_updated_notifications(instance), robust=True)
+     return instance
+ 
 diff --git a/backend/shifts/posting_copy.py b/backend/shifts/posting_copy.py
 index f6f1daa8..fbf53214 100644
 --- a/backend/shifts/posting_copy.py
@@ -1094,6 +1421,94 @@ index d7b8f95f..04310e6c 100644
 +        except PatternConflict as conflict:
 +            return _conflict_response(conflict)
          return Response(status=status.HTTP_204_NO_CONTENT)
+diff --git a/backend/shifts/test_agreements.py b/backend/shifts/test_agreements.py
+index 15c5c4f9..52c22b5e 100644
+--- a/backend/shifts/test_agreements.py
++++ b/backend/shifts/test_agreements.py
+@@ -6,7 +6,8 @@ from unittest.mock import patch
+ import fitz
+ from django.core import mail
+ from django.db import transaction
+-from django.test import TestCase, override_settings
++from django.template.loader import render_to_string
++from django.test import SimpleTestCase, TestCase, override_settings
+ from django.utils import timezone
+ 
+ from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+@@ -20,6 +21,41 @@ from shifts.engagement import shift_engagement_terms_version
+ from shifts.models import BookingAgreement, BookingAgreementDelivery, Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
+ 
+ 
++class AgreementCancellationTableTests(SimpleTestCase):
++    @staticmethod
++    def render(terms, **snapshot):
++        return render_to_string('shifts/booking_agreement.html', {
++            'agreement': {'version': 'synthetic-agreement-version'},
++            'terms': terms, 'snapshot': snapshot,
++        })
++
++    def test_render_uses_frozen_percentages_and_does_not_claim_manager_acceptance(self):
++        html = self.render({'cancellation_compensation': {
++            'policy_version': 'synthetic-frozen-policy',
++            'notice_bands': [{'minimum_notice_hours': 36, 'percent': 4}],
++            'before_start_percent': 17, 'at_or_after_start_percent': 21,
++        }}, cancellation_agreement_token='not-for-disclosure')
++        self.assertIn('synthetic-frozen-policy', html)
++        self.assertIn('At least 36 hours', html)
++        self.assertIn('Less than 36 hours before start', html)
++        self.assertIn('>17%<', html)
++        self.assertIn('>21%<', html)
++        self.assertNotIn('Pharmacy manager accepted', html)
++        self.assertNotIn('not-for-disclosure', html)
++
++    def test_legacy_record_displays_its_own_recorded_policy_and_timestamp(self):
++        html = self.render({'cancellation_policy': {
++            'version': 'synthetic-historical-policy',
++            'bands': [{'notice': 'Historical terms', 'percent': 18}],
++        }}, manager_cancellation_acknowledgement={
++            'accepted_at': '2026-01-11T01:02:03Z', 'accepted_by_user_id': 'not-for-disclosure',
++        })
++        self.assertIn('synthetic-historical-policy', html)
++        self.assertIn('2026-01-11T01:02:03Z', html)
++        self.assertNotIn('not-for-disclosure', html)
++        self.assertNotIn('Pharmacy cancellation pay', self.render({}))
++
++
+ class AgreementFixture:
+     def setUp(self):
+         self.owner, self.pharmacy = make_owner_with_pharmacy('Agreed Pharmacy')
+diff --git a/backend/shifts/test_cancellation_accepted_breaks.py b/backend/shifts/test_cancellation_accepted_breaks.py
+index 66d2dfb4..1e9ea539 100644
+--- a/backend/shifts/test_cancellation_accepted_breaks.py
++++ b/backend/shifts/test_cancellation_accepted_breaks.py
+@@ -107,7 +107,12 @@ class AcceptedBreakCancellationTests(TestCase):
+         self.assertEqual(assignment.engagement_terms_snapshot['agreed_booking_changes']['break_minutes'], 0)
+         preview, _ = self.preview(assignment)
+         self.assertEqual(preview['occurrences'][0]['agreed_pay'], '480.00')
+-        self.assertEqual(record_booking_agreement(self.offer, assignment=assignment).snapshot['occurrences'][0]['unpaid_break_minutes'], 0)
++        amended = record_booking_agreement(self.offer, assignment=assignment)
++        self.assertEqual(amended.snapshot['occurrences'][0]['unpaid_break_minutes'], 0)
++        self.assertNotIn('manager_cancellation_acknowledgement', amended.snapshot)
++        self.assertNotEqual(amended.version, original.version)
++        self.assertEqual(record_booking_agreement(self.offer, assignment=assignment).pk, amended.pk)
++        self.assertEqual(BookingAgreement.objects.filter(offer=self.offer).count(), 2)
+         original.refresh_from_db()
+         self.assertEqual(original.snapshot['occurrences'][0]['unpaid_break_minutes'], 30)
+ 
+diff --git a/backend/shifts/test_cancellation_replacements.py b/backend/shifts/test_cancellation_replacements.py
+index 4ad4e10a..40a8378d 100644
+--- a/backend/shifts/test_cancellation_replacements.py
++++ b/backend/shifts/test_cancellation_replacements.py
+@@ -84,7 +84,8 @@ class RemainingFixture(CancellationFixture):
+ 
+     def confirm(self, offer):
+         return client_for(self.owner).post(f'/api/v1/billing/charge-fulfillment/{self.shift.pk}/',
+-            {'offer_ids': [offer.pk], 'confirmation_method': 'suspension_repost'}, format='json')
++            {'offer_ids': [offer.pk], 'confirmation_method': 'suspension_repost'},
++            format='json')
+ 
+     def refund_event(self, cents=4500):
+         return SimpleNamespace(data=SimpleNamespace(object={
 diff --git a/backend/shifts/test_posting_copy.py b/backend/shifts/test_posting_copy.py
 index 87a70120..dcb4ea53 100644
 --- a/backend/shifts/test_posting_copy.py
@@ -1115,6 +1530,292 @@ index 87a70120..dcb4ea53 100644
  
      def test_nonadvertised_or_moderated_sources_are_not_reposted(self):
          for updates in (
+diff --git a/backend/shifts/test_shift_actions_contract.py b/backend/shifts/test_shift_actions_contract.py
+index a0712777..2f63de9f 100644
+--- a/backend/shifts/test_shift_actions_contract.py
++++ b/backend/shifts/test_shift_actions_contract.py
+@@ -52,10 +52,10 @@ def booking_terms_for_contract(*, shift, user, offer=None):
+ 
+ def confirm_free_booking(owner, offer):
+     """Manager explicitly confirms an accepted posted offer before launch."""
++    body = {"offer_ids": [offer.pk], "confirmation_method": "pre_live"}
+     with mock.patch("billing.posted_trial.is_billing_active", return_value=False), \
+             mock.patch("billing.views.get_billing_state_for_account", return_value="PRE_LIVE"):
+-        return client_for(owner).post(f"{API}billing/charge-fulfillment/{offer.shift_id}/",
+-                                      {"offer_ids": [offer.pk], "confirmation_method": "pre_live"}, format="json")
++        return client_for(owner).post(f"{API}billing/charge-fulfillment/{offer.shift_id}/", body, format="json")
+ 
+ 
+ @contextmanager
+@@ -1932,6 +1932,48 @@ class BookingSafetyTests(ShiftActionFixture):
+             self.assertIsNotNone(offer.engagement_terms_accepted_at)
+             self.assertEqual(offer.engagement_terms_snapshot["occurrences"][0]["agreed_rate"], "75.00")
+ 
++    def test_worker_offer_preview_keeps_tax_unconfirmed_and_base_separate_for_scheduled_occurrences(self):
++        from shifts.engagement import shift_engagement_terms_version
++
++        shift = self.shift(super_percent=Decimal('12.00'))
++        worker = self.worker(employment_type=None, verified=True)
++        offer = self.offer(shift, worker)
++        terms = {
++            'acceptance_required': True, 'engagement_kind': 'INDEPENDENT_CONTRACTOR',
++            'payment_preference': 'ABN', 'gst_registered': True,
++            'booking_site': {'timezone': 'Australia/Brisbane'},
++            'occurrences': [
++                {'date': '2027-01-10', 'start_time': '09:00:00', 'end_time': '17:00:00',
++                 'unpaid_break_minutes': 30, 'agreed_rate': '70.00'},
++                {'date': '2027-01-11', 'start_time': '22:00:00', 'end_time': '02:00:00',
++                 'unpaid_break_minutes': 0, 'agreed_rate': '80.00'},
++            ],
++        }
++        client = client_for(worker)
++        with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value=terms):
++            result = client.get(f'{API}shift-offers/{offer.pk}/')
++            self.assertEqual(result.status_code, 200, result.data)
++            preview = result.data['engagement_terms_preview']
++            self.assertEqual(preview['terms_version'], shift_engagement_terms_version(terms))
++            baseline = {
++                'currency': 'AUD', 'scheduled_base_cents': 84500, 'gst_status': 'UNCONFIRMED',
++                'super_status': 'UNCONFIRMED', 'status': 'ESTIMATED',
++            }
++            self.assertEqual(preview['income_estimate'], baseline)
++            terms['gst_registered'] = False
++            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
++            self.assertEqual(preview['income_estimate'], baseline)
++            terms.update(payment_preference='TFN', engagement_kind='SHIFT_EMPLOYMENT')
++            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
++            self.assertEqual(preview['income_estimate'], {**baseline, 'gst_status': 'NOT_APPLICABLE'})
++            terms['occurrences'][0]['agreed_rate'] = None
++            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
++            self.assertEqual(preview['income_estimate'], {
++                **baseline, 'scheduled_base_cents': None, 'gst_status': 'NOT_APPLICABLE',
++                'status': 'UNAVAILABLE',
++            })
++            self.assertNotIn('blocked', preview)
++
+     def test_public_accept_preserves_onboarding_outcomes_with_enforcement_on_or_off(self):
+         for enforcement in (True, False):
+             with self.subTest(enforcement=enforcement), override_settings(AHPRA_ENFORCEMENT_ENABLED=enforcement):
+diff --git a/backend/shifts/test_shift_posting_contract.py b/backend/shifts/test_shift_posting_contract.py
+index a7916dbb..c4b7f199 100644
+--- a/backend/shifts/test_shift_posting_contract.py
++++ b/backend/shifts/test_shift_posting_contract.py
+@@ -12,12 +12,13 @@ from decimal import Decimal
+ from unittest import mock
+ 
+ from django.test import TestCase, override_settings
++from django.utils import timezone
+ 
+ from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+ from memberships.models import Membership
+ from notifications.models import Notification
+ from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
+-from organizations.models import Chain
++from organizations.models import Chain, Organization
+ from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment
+ from talent.models import UserAvailability
+ 
+@@ -83,6 +84,62 @@ class ShiftPostingFixture(TestCase):
+ 
+ 
+ class PostedShiftAnnouncementTests(ShiftPostingFixture):
++    def test_widening_uses_saved_choices_and_never_broadcasts_to_organisation(self):
++        org = Organization.objects.create(name='Widening org')
++        self.pharmacy.organization = org
++        self.pharmacy.save(update_fields=['organization'])
++        _, sibling = make_owner_with_pharmacy('Owner chain')
++        sibling.owner = self.pharmacy.owner
++        sibling.save(update_fields=['owner'])
++        chain = Chain.objects.create(owner=self.pharmacy.owner, name='Widening chain')
++        chain.pharmacies.add(self.pharmacy, sibling)
++        _, other = make_owner_with_pharmacy('Organisation only')
++        other.organization = org
++        other.save(update_fields=['organization'])
++        self.member('FULL_TIME')
++        favorite = self.member('LOCUM')
++        chain_worker = self.member('FULL_TIME', pharmacy=sibling)
++        self.member('FULL_TIME', pharmacy=other)
++
++        response, sent = self.post_shift(visibility='FULL_PART_TIME', notify_favorite_staff=True, notify_chain_members=True)
++        self.assertEqual(response.status_code, 201, response.data)
++        self.assertEqual(sent, [])
++        shift = Shift.objects.get(pk=response.data['id'])
++        self.assertIs(shift.widening_notice_choices['notify_favorite_staff'], True)
++        url = f'{API}shifts/{shift.pk}/escalate/'
++        for tier, expected in [('LOCUM_CASUAL', [favorite.email]), ('OWNER_CHAIN', [chain_worker.email]),
++                               ('ORG_CHAIN', [])]:
++            with self.subTest(tier=tier), queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
++                reply = client_for(self.owner).post(url, {'target_visibility': tier}, format='json')
++                self.assertEqual(reply.status_code, 200, reply.data)
++            self.assertEqual([entry['to'][0] for entry in sent], expected)
++        with queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
++            reply = client_for(self.owner).post(url, {'target_visibility': 'ORG_CHAIN'}, format='json')
++            self.assertEqual(reply.status_code, 400)
++        self.assertEqual(sent, [])
++
++    def test_scheduled_public_widening_keeps_availability_opt_in_and_is_retry_safe(self):
++        from shifts.escalation import auto_escalate_due_shifts
++
++        due = timezone.now() + timedelta(hours=2)
++        favorite = self.member('LOCUM')
++        opted_in, opted_out = make_user('PHARMACIST'), make_user('PHARMACIST')
++        for worker, enabled in [(opted_in, True), (opted_out, False)]:
++            PharmacistOnboarding.objects.create(user=worker, open_to_travel=True, travel_states=['NSW'])
++            UserAvailability.objects.create(user=worker, date=DAY, start_time=time(8), end_time=time(18),
++                                            notify_new_shifts=enabled)
++        response, sent = self.post_shift(visibility='FULL_PART_TIME', notify_favorite_staff=True,
++                                         escalate_to_platform=due.isoformat())
++        self.assertEqual(response.status_code, 201, response.data)
++        self.assertEqual(sent, [])
++        with queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
++            auto_escalate_due_shifts(due)
++            auto_escalate_due_shifts(due)
++        self.assertCountEqual([(entry['template'], entry['to'][0]) for entry in sent], [
++            ('emails/shift_posted.html', favorite.email),
++            ('emails/shift_availability_match.html', opted_in.email),
++        ])
++
+     def test_platform_chain_flag_cannot_notify_an_unrelated_chain(self):
+         _, sibling = make_owner_with_pharmacy('Elsewhere')
+         sibling.owner = self.pharmacy.owner
+diff --git a/backend/templates/shifts/booking_agreement.html b/backend/templates/shifts/booking_agreement.html
+index 36101744..6a84a9ab 100644
+--- a/backend/templates/shifts/booking_agreement.html
++++ b/backend/templates/shifts/booking_agreement.html
+@@ -54,6 +54,25 @@
+     <h2>Accepted changes included in this version</h2>
+     {% for change in snapshot.amendments %}<p>{{ change.date }}: {{ change.start_time }} to {{ change.end_time }}, break {{ change.break_minutes }} minutes.{% if change.notes %} {{ change.notes }}{% endif %}<br><span class="reference">Change reference: {{ change.version }}</span></p>{% endfor %}
+   {% endif %}
++  {% if terms.cancellation_compensation %}
++    <h2>Pharmacy cancellation pay</h2>
++    <p class="reference">Cancellation policy version: {{ terms.cancellation_compensation.policy_version }}</p>
++    <table><thead><tr><th>Notice before start</th><th>Percentage of agreed pay</th></tr></thead><tbody>
++      {% for band in terms.cancellation_compensation.notice_bands %}<tr><td>At least {{ band.minimum_notice_hours }} hours{% if not forloop.first %}, below the preceding band{% endif %}</td><td>{{ band.percent }}%</td></tr>{% endfor %}
++      {% with lowest=terms.cancellation_compensation.notice_bands|last %}<tr><td>Less than {{ lowest.minimum_notice_hours }} hours before start</td><td>{{ terms.cancellation_compensation.before_start_percent }}%</td></tr>{% endwith %}
++      <tr><td>At or after start</td><td>{{ terms.cancellation_compensation.at_or_after_start_percent }}%</td></tr>
++    </tbody></table>
++    <p>This is the compensation policy recorded with the accepted shift terms, not a payment receipt or confirmation of cancellation compensation.</p>
++  {% elif terms.cancellation_policy %}
++    <h2>Pharmacy cancellation pay</h2>
++    <p class="reference">Cancellation policy version: {{ terms.cancellation_policy.version }}</p>
++    <table><thead><tr><th>Notice</th><th>Percentage of agreed pay</th></tr></thead><tbody>
++      {% for band in terms.cancellation_policy.bands %}<tr><td>{{ band.notice }}</td><td>{{ band.percent }}%</td></tr>{% endfor %}
++    </tbody></table>
++    {% if snapshot.manager_cancellation_acknowledgement %}
++      <p>Pharmacy manager accepted this cancellation policy on {{ snapshot.manager_cancellation_acknowledgement.accepted_at }}.</p>
++    {% endif %}
++  {% endif %}
+   <h2>Recorded terms and notices</h2>
+   {% if terms.facilitator_notice %}<p>{{ terms.facilitator_notice }}</p>{% endif %}
+   {% if terms.relationship_notice %}<p>{{ terms.relationship_notice }}</p>{% endif %}
+diff --git a/frontend_mobile/features/notifications/NotificationsScreen.tsx b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+index c381fcf1..92e1f7bc 100644
+--- a/frontend_mobile/features/notifications/NotificationsScreen.tsx
++++ b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+@@ -3,7 +3,7 @@ import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitt
+ import { Text, Surface, Icon, IconButton, Badge, Button, Switch } from 'react-native-paper';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+-import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
++import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertEventPreference, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
+ import { useFocusEffect, usePathname, useRouter } from 'expo-router';
+ import { useAuth } from '@/context/AuthContext';
+ import { useAdminCan } from '@/context/AdminWorkspaceContext';
+@@ -517,6 +517,7 @@ export default function NotificationsScreen() {
+ }
+ 
+ type AlertPreferences = Awaited<ReturnType<typeof getAlertPreferences>>;
++type AlertChannel = keyof Parameters<typeof updateAlertEventPreference>[1];
+ 
+ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boolean }) {
+   const active = useRef(false);
+@@ -525,6 +526,8 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
+   const needsReload = useRef(true);
+   const [busy, setBusy] = useState(true);
+   const [preferences, setPreferences] = useState<AlertPreferences | null>(null);
++  const [selectedCategory, setSelectedCategory] = useState('');
++  const [selectedKind, setSelectedKind] = useState('');
+   const [error, setError] = useState('');
+ 
+   const run = useCallback(async (operation: () => Promise<AlertPreferences>, failure: string) => {
+@@ -572,6 +575,15 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
+         'Couldn’t confirm your change. Reload your settings before trying again.');
+     }
+   };
++  const changeEvent = (kind: string, channel: AlertChannel, value: boolean | null) => {
++    if (!needsReload.current) {
++      void run(() => updateAlertEventPreference(kind, { [channel]: value }),
++        'Couldn’t confirm your change. Reload your settings before trying again.');
++    }
++  };
++  const entries = Object.entries(preferences?.events ?? {});
++  const categories = [...new Set(entries.map(([, event]) => event.category))];
++  const selectedEvent = preferences?.events?.[selectedKind];
+   const disabled = busy || Boolean(error);
+   return <>
+     <Text variant="titleMedium">Alert preferences</Text>
+@@ -598,10 +610,61 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
+         </View>
+       </View>
+     ))}
++    {categories.length > 0 ? <View style={styles.individualPreferences}>
++      <Text variant="titleMedium">Individual alerts</Text>
++      <Text>Change an alert without changing its category setting.</Text>
++      {categories.map(category => {
++        const open = selectedCategory === category;
++        const label = category === 'hub_tags' ? 'Hub tags' : category.charAt(0).toUpperCase() + category.slice(1);
++        return <View key={category}>
++          <Pressable accessibilityRole="button" accessibilityLabel={`Individual alerts: ${label}`}
++            accessibilityState={{ expanded: open, disabled }} disabled={disabled} style={styles.preferenceChoice}
++            onPress={() => { setSelectedCategory(open ? '' : category); setSelectedKind(''); }}>
++            <Text variant="titleSmall">{label}</Text>
++            <Text>{open ? 'Hide' : 'Choose an alert'}</Text>
++          </Pressable>
++          {open ? entries.filter(([, event]) => event.category === category).map(([kind, event]) => {
++            const expanded = kind === selectedKind;
++            return <View key={kind} style={styles.eventPreference}>
++              <Pressable accessibilityRole="button" accessibilityLabel={`Settings for: ${event.label}`}
++                accessibilityState={{ expanded, disabled }} disabled={disabled} style={styles.preferenceChoice}
++                onPress={() => setSelectedKind(expanded ? '' : kind)}>
++                <Text variant="bodyMedium">{event.label}</Text>
++              </Pressable>
++              {expanded && selectedEvent ? (['app_enabled', 'email_enabled'] as const).map(channel => {
++                const value = selectedEvent.channels[channel];
++                if (value === undefined) return null;
++                const channelLabel = channel === 'app_enabled' ? 'In-app delivery' : 'Email delivery';
++                const categoryDefault = preferences?.categories[category]?.[channel] ?? true;
++                const options = [
++                  { value: null, label: `Use category setting (${categoryDefault ? 'on' : 'off'})` },
++                  { value: true, label: 'On' },
++                  { value: false, label: 'Off' },
++                ];
++                return <View key={channel} accessibilityRole="radiogroup" accessibilityLabel={channelLabel}>
++                  <Text variant="titleSmall">{channelLabel}</Text>
++                  {options.map(option => <Pressable key={option.label} accessibilityRole="radio"
++                    accessibilityLabel={`${channelLabel}: ${option.label}`}
++                    accessibilityState={{ checked: value === option.value, disabled }} disabled={disabled}
++                    style={styles.preferenceChoice} onPress={() => {
++                      if (value !== option.value) changeEvent(kind, channel, option.value);
++                    }}>
++                    <Text>{value === option.value ? '✓ ' : ''}{option.label}</Text>
++                  </Pressable>)}
++                </View>;
++              }) : null}
++            </View>;
++          }) : null}
++        </View>;
++      })}
++    </View> : null}
+   </>;
+ }
+ 
+ const styles = StyleSheet.create({
++  individualPreferences: { marginTop: space.lg, gap: space.sm },
++  preferenceChoice: { minHeight: touch.min, paddingVertical: space.sm, justifyContent: 'center' },
++  eventPreference: { paddingLeft: space.md, paddingBottom: space.sm },
+   preferenceRow: {
+     flexDirection: 'row',
+     alignItems: 'center',
 diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
 index 73a90326..848d947a 100644
 --- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
@@ -1139,6 +1840,117 @@ index 73a90326..848d947a 100644
                                  {isRejectedShift ? <Pill label="Rejected" tone="red" /> : null}
                                  {hasAwaitingPaymentSlots ? <Pill label="Waiting for owner payment" tone="amber" /> : null}
                                  {!slots.length && isFullOrPartTime ? <Pill label={getEmploymentLabel(shift)} outlined /> : null}
+diff --git a/frontend_mobile/scripts/m4-notification-harness.cjs b/frontend_mobile/scripts/m4-notification-harness.cjs
+index 46e08c92..aaca497c 100644
+--- a/frontend_mobile/scripts/m4-notification-harness.cjs
++++ b/frontend_mobile/scripts/m4-notification-harness.cjs
+@@ -217,6 +217,10 @@ function createInbox() {
+       preferenceCalls.push(['PATCH', scope.user?.id ?? null, category, changes]);
+       return preferenceResult(preferencePatches, { categories: {} });
+     },
++    updateAlertEventPreference: async (kind, changes) => {
++      preferenceCalls.push(['PATCH_EVENT', scope.user?.id ?? null, kind, changes]);
++      return preferenceResult(preferencePatches, { categories: {} });
++    },
+     getOrganizationMembership: organizationPolicy().getOrganizationMembership,
+   };
+   const surface = load('roles/shared/shifts/shiftSurface.ts', {});
+diff --git a/frontend_mobile/scripts/m4-notifications.test.cjs b/frontend_mobile/scripts/m4-notifications.test.cjs
+index 4f7e5ea1..9c928b93 100644
+--- a/frontend_mobile/scripts/m4-notifications.test.cjs
++++ b/frontend_mobile/scripts/m4-notifications.test.cjs
+@@ -457,3 +457,91 @@ test('Expo alert settings load without waiting for inbox and discard old reads a
+   assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'GET']);
+   inbox.resolve(page([]));
+ });
++
++const eventPreferences = email => ({
++  categories: { offers: { app_enabled: true, email_enabled: false } },
++  mandatory: ['confirmations'],
++  events: {
++    public_shift_availability_match: { category: 'offers', label: 'Matching public shift', channels: { email_enabled: email } },
++    offer_declined: { category: 'offers', label: 'Offer declined', channels: { app_enabled: null, email_enabled: null } },
++  },
++});
++const preferenceControl = (nodes, label) => nodes.find(
++  node => node.type === 'Pressable' && node.props.accessibilityLabel === label,
++);
++async function chooseAvailabilityPreference(h, nodes) {
++  preferenceControl(nodes, 'Individual alerts: Offers').props.onPress();
++  nodes = await h.settle();
++  preferenceControl(nodes, 'Settings for: Matching public shift').props.onPress();
++  return h.settle();
++}
++
++test('Expo email-only event overrides are independent, server-confirmed, and can inherit again', async t => {
++  const h = createInbox();
++  t.after(h.unmount);
++  let nodes = await chooseAvailabilityPreference(h, await focusPreferences(h, eventPreferences(null)));
++  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
++  assert.equal(preferenceControl(nodes, 'In-app delivery: On'), undefined);
++
++  const pending = deferred();
++  h.preferencePatches.push(pending);
++  const on = preferenceControl(nodes, 'Email delivery: On');
++  on.props.onPress();
++  preferenceControl(nodes, 'Email delivery: Off').props.onPress();
++  nodes = await h.settle();
++  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.disabled, true);
++  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.accessibilityState.checked, false);
++  assert.deepEqual(JSON.parse(JSON.stringify(h.preferenceCalls[1])),
++    ['PATCH_EVENT', 1001, 'public_shift_availability_match', { email_enabled: true }]);
++
++  pending.resolve(eventPreferences(true));
++  nodes = await h.settle();
++  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.accessibilityState.checked, true);
++  assert.equal(nodes.find(node => node.type === 'Switch' && node.props.accessibilityLabel === 'offers email').props.value, false, 'category is untouched');
++
++  h.preferencePatches.push(eventPreferences(null));
++  preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.onPress();
++  nodes = await h.settle();
++  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
++  assert.deepEqual(JSON.parse(JSON.stringify(h.preferenceCalls[2])),
++    ['PATCH_EVENT', 1001, 'public_shift_availability_match', { email_enabled: null }]);
++
++  preferenceControl(nodes, 'Settings for: Offer declined').props.onPress();
++  nodes = await h.settle();
++  assert.equal(preferenceControl(nodes, 'In-app delivery: Use category setting (on)').props.accessibilityState.checked, true);
++  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
++  assert.equal(h.preferenceCalls.length, 3);
++});
++
++test('Expo individual alert errors and session changes prevent stale preference writes', async t => {
++  const h = createInbox();
++  t.after(h.unmount);
++  let nodes = await chooseAvailabilityPreference(h, await focusPreferences(h, eventPreferences(null)));
++  const oldOn = preferenceControl(nodes, 'Email delivery: On');
++
++  h.preferencePatches.push(Error('Disconnect after write'));
++  oldOn.props.onPress();
++  nodes = await h.settle();
++  assert.match(preferenceError(nodes), /confirm your change.*reload/i);
++  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.disabled, true);
++  oldOn.props.onPress();
++  const reloaded = deferred();
++  h.preferenceGets.push(reloaded);
++  preferenceRetry(nodes).props.onPress();
++  reloaded.resolve(eventPreferences(false));
++  nodes = await h.settle();
++  assert.equal(preferenceControl(nodes, 'Email delivery: Off').props.accessibilityState.checked, true);
++
++  const stale = deferred();
++  h.preferencePatches.push(stale);
++  const on = preferenceControl(nodes, 'Email delivery: On');
++  on.props.onPress();
++  h.scope.sessionGeneration = 1;
++  h.preferenceGets.push(eventPreferences(false));
++  nodes = await h.settle();
++  on.props.onPress();
++  stale.resolve(eventPreferences(true));
++  nodes = await chooseAvailabilityPreference(h, await h.settle());
++  assert.equal(preferenceControl(nodes, 'Email delivery: Off').props.accessibilityState.checked, true);
++  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH_EVENT', 'GET', 'PATCH_EVENT', 'GET']);
++});
 diff --git a/frontend_mobile/scripts/public-shift-eligibility.test.cjs b/frontend_mobile/scripts/public-shift-eligibility.test.cjs
 index f834ec53..d9390d4f 100644
 --- a/frontend_mobile/scripts/public-shift-eligibility.test.cjs
@@ -1328,7 +2140,7 @@ index 1b628367..c39bd7e2 100644
   login.searchParams.set('sessionEnded','1');
   window.location.replace(login.pathname+login.search);
 diff --git a/frontend_web/shared/postShift/PostShiftForm.tsx b/frontend_web/shared/postShift/PostShiftForm.tsx
-index 21097838..b185d86f 100644
+index 21097838..bce746be 100644
 --- a/frontend_web/shared/postShift/PostShiftForm.tsx
 +++ b/frontend_web/shared/postShift/PostShiftForm.tsx
 @@ -1,7 +1,8 @@
@@ -1337,7 +2149,7 @@ index 21097838..b185d86f 100644
  import PostingPatterns from './PostingPatterns';
  import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
 -import { createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
-+import { capturePrivatePostingDraft, PRIVATE_POSTING_FIELDS, createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
++import { capturePrivatePostingDraft, privatePostingAutomaticWidening, PRIVATE_POSTING_FIELDS, createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
  import { usePostingPurchase } from './usePostingPurchase';
  import PostingPurchasePanel from './PostingPurchasePanel';
  import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
@@ -1496,7 +2308,7 @@ index 21097838..b185d86f 100644
        roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription, vacancyCount: setVacancyCount,
        workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
        dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
-@@ -869,16 +932,108 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -869,16 +932,110 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
        hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
        flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, postAnonymously: setPostAnonymously,
      });
@@ -1506,6 +2318,7 @@ index 21097838..b185d86f 100644
      setAuthoredManualWidening({});
 -    // Older drafts may omit widening entirely. Loading replaces the schedule
 -    // rather than retaining dates from a different posting that was open.
+-    const savedDates = Object.fromEntries(Object.entries(row.payload.escalationDates ?? {}).map(([tier, stamp]) => [tier, stamp ?? '']));
 +    setPatternSchedule(null);
 +    setReviewedPatternScheduleKey('');
 +  };
@@ -1516,10 +2329,13 @@ index 21097838..b185d86f 100644
 +    restorePostingInputs(row.payload, row.pharmacy_id);
 +    // Legacy drafts may omit widening entirely. Never retain a different
 +    // posting's dates or infer an automatic plan from offset-bearing times.
-     const savedDates = Object.fromEntries(Object.entries(row.payload.escalationDates ?? {}).map(([tier, stamp]) => [tier, stamp ?? '']));
++    const relative = privatePostingAutomaticWidening(row.payload.automaticWidening);
++    const savedDates = relative ? {} : Object.fromEntries(Object.entries(row.payload.escalationDates ?? {}).map(([tier, stamp]) => [tier, stamp ?? '']));
      setEscalationDates(savedDates);
-+    setRequiresRelativeWideningReview(false);
-     setEscalationPlan({ mode: Object.values(savedDates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
+-    setEscalationPlan({ mode: Object.values(savedDates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
++    setRequiresRelativeWideningReview(Boolean(relative));
++    setEscalationPlan(relative ? { mode: 'auto', everyHours: relative.everyHours }
++      : { mode: Object.values(savedDates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
      setActiveStep(0);
    };
 +  // The owner surface uses the default non-delegated 'staff' persona.
@@ -1608,7 +2424,7 @@ index 21097838..b185d86f 100644
    const buildPayload = () => buildShiftPostingPayload(postingDraft());
  
    // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.
-@@ -1224,7 +1379,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+@@ -1224,7 +1381,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
              </Stack>}
            </Stack>}
            {copy && copyState === 'applied' && (patternSeed || priorClockWindows.length > 0) && <Alert severity="info" sx={{ mb: 2 }}>
@@ -1618,6 +2434,15 @@ index 21097838..b185d86f 100644
            </Alert>}
            {patternSeed && copyState === 'applied' && patternSettingNotice && <Alert severity="warning" sx={{ mb: 2 }}>{patternSettingNotice}</Alert>}
            {patternSeed && copyState === 'applied' && patternReviewProblem && <Alert severity="warning" sx={{ mb: 2 }}>{patternReviewProblem}</Alert>}
+@@ -1232,7 +1390,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+             key={JSON.stringify([user.id, activePersona, pharmacyId, freshCopyDraftId, getApiConfig().baseURL, getApiConfig().getSessionGeneration?.()])}
+             pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
+             freshDraftId={freshCopyDraftId}
+-            freshAutomaticWidening={Boolean(patternAuto)}
++            automaticWideningHours={!isPrivateBooking && escalationPlan.mode === 'auto' ? escalationPlan.everyHours : undefined}
+             latestFreshDraft={freshSavedDraft}
+             onFreshDraftSaved={trackFreshDraft}
+             onFreshWriteBlocked={trackFreshWrite}
 diff --git a/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx b/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
 index 77ec4d72..41b620db 100644
 --- a/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
@@ -1719,6 +2544,139 @@ index dc2b2a99..ed763bfe 100644
        {!freshDraftId && <>
          <Button onClick={() => void browse()} disabled={disabled || busy}>My saved drafts</Button>
          <Button disabled={disabled || busy} onClick={() => void save(true)}>Save as new draft</Button>
+diff --git a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
+index 234db129..9322b4d9 100644
+--- a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
++++ b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
+@@ -405,7 +405,7 @@ function realPostShiftHost(persona, options = {}) {
+     normalizeWorkloadTags: (_registry, items) => items,
+     normalizeShiftRequirements: (_registry, items) => items,
+     pharmacySoftwareDefaults: () => [], mergeSoftwareDefaults: current => current,
+-    canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
++    canNotifyShiftChainMembers: visibilityDomain.canNotifyShiftChainMembers, isPrivateShiftBooking: () => false,
+     automaticShiftEscalationDates: (options.pattern || options.ordinaryAuto) ? visibilityDomain.automaticShiftEscalationDates : () => ({}),
+     fetchPharmaciesService: async () => options.pharmacies ?? [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
+     fetchWorkerShiftDetailService: async id => options.shiftDetail?.(id),
+@@ -447,6 +447,7 @@ function realPostShiftHost(persona, options = {}) {
+     './usePostingPurchase': { usePostingPurchase: options.purchaseBoundary ?? (() => ({controller:{allowLegacy:async()=>true,canAct:()=>true},
+       view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false})) },
+     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
++    '../../landing_next/shared/browser-session': { saveFormOnSessionExpiry: () => () => {}, takeSessionExpiryForm: () => undefined },
+     './PostingPatterns': display('PostingPatterns'),
+     './helpers': helpers,
+   }, { crypto: { randomUUID: () => '20000000-0000-4000-8000-000000000003' },
+@@ -802,6 +803,36 @@ for (const persona of ['owner', 'admin']) {
+   });
+ }
+ 
++test('web posting keeps a favourite and chain notice choice while starting with pharmacy staff', async () => {
++  const host = realPostShiftHost('owner', { pharmacies: [{ id: 4, name: 'Chain pharmacy', software: [], hasChain: true }] });
++  let tree = await host.settle();
++  const details = nodeType(tree, 'PostShiftDetailsStep').props;
++  details.setRoleNeeded('PHARMACIST');
++  details.setPharmacyId(4);
++  tree = await host.settle();
++  let shell = nodeType(tree, 'PostShiftWizardShell').props;
++  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'visibility'));
++  tree = await host.settle();
++  nodeType(tree, 'PostShiftVisibilityStep').props.setVisibility('FULL_PART_TIME');
++  tree = await host.settle();
++  const controls = nodeType(tree, 'PostShiftVisibilityStep').props;
++  assert.equal(controls.showNotifyFavoriteStaff, true);
++  assert.equal(controls.showNotifyChainMembers, true);
++  controls.setNotifyFavoriteStaff(true);
++  controls.setNotifyChainMembers(true);
++  shell = nodeType(tree, 'PostShiftWizardShell').props;
++  shell.setActiveStep(shell.steps.findIndex(step => step.key === 'timetable'));
++  tree = await host.settle();
++  nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(2, 'day').format('YYYY-MM-DD'))]);
++  tree = await host.settle();
++  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
++  assert.equal(host.submitted.length, 1);
++  assert.equal(host.submitted[0].visibility, 'FULL_PART_TIME');
++  assert.equal(host.submitted[0].notify_pharmacy_staff, false);
++  assert.equal(host.submitted[0].notify_favorite_staff, true);
++  assert.equal(host.submitted[0].notify_chain_members, true);
++});
++
+ const cleanCopyRecord = () => ({ pending: null, purchaseId: null, draftWrite: null, savedDraft: null });
+ const cleanCopyView = () => ({ capability: 'not_needed', busy: false, hasRecovery: false, hasPendingRequest: false, purchase: null, error: null });
+ const safeCopySeed = { pharmacyId: 4, job: {
+@@ -1046,7 +1077,7 @@ test('named FT/PT pattern opens a fresh same-pharmacy review with optional clock
+   assert.equal(draft.employmentType, 'PART_TIME'); assert.equal(draft.pharmacyId, 4); assert.equal(draft.editingShiftId, null);
+   assert.equal(draft.dedicatedUserId, null); assert.equal(draft.vacancyCount, '1'); assert.equal(draft.slots.length, 0);
+   assert.equal(draft.slotRateRows.length, 0); assert.equal(draft.rateWeekday, ''); assert.notEqual(draft.visibility, 'PUBLIC');
+-  assert.ok(tree.some(n => n.type === 'Alert' && JSON.stringify(n.props.children).includes('Shift pattern opened in a new draft.')));
++  assert.ok(tree.some(n => n.type === 'Alert' && JSON.stringify(n.props.children).includes('Shift pattern opened in an unsaved private draft.')));
+   assert.equal(nodeType(tree, 'PostingPatterns').props.canSave, false);
+   const shell = nodeType(tree, 'PostShiftWizardShell').props;
+   shell.setActiveStep(shell.steps.findIndex(s => s.key === 'review'));
+@@ -1107,7 +1138,7 @@ test('named pattern restores current pay and audience, then calculates automatic
+   });
+   host.changeContext(namedPresetUrl);
+   let tree = await host.settle(), plan = wizardDraft(tree);
+-  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, true);
++  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.automaticWideningHours, 12);
+   assert.equal(plan.rateWeekday, '71.25'); assert.equal(plan.rateType, 'FIXED'); assert.equal(plan.paymentPreference, 'TFN');
+   assert.equal(plan.locumSuperIncluded, false);
+   assert.equal(plan.visibility, 'LOCUM_CASUAL'); assert.equal(plan.notifyFavoriteStaff, true); assert.equal(plan.dedicatedUserId, null);
+@@ -1120,7 +1151,7 @@ test('named pattern restores current pay and audience, then calculates automatic
+   nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(selected)]);
+   tree = await host.settle(); assert.equal(Object.keys(wizardDraft(tree).escalationDates).length, 0);
+   const reviewAt = Date.now(); tree = await openWizardStep(host, tree, 'review'); plan = wizardDraft(tree);
+-  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, true);
++  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.automaticWideningHours, 12);
+   assert.equal(plan.slots[0].date, selected);
+   assert.deepEqual(Object.keys(plan.escalationDates), ['OWNER_CHAIN', 'PLATFORM']);
+   assert.match(plan.escalationDates.OWNER_CHAIN, /Z$/);
+@@ -1170,7 +1201,7 @@ test('named pattern restores current pay and audience, then calculates automatic
+   tree = await openWizardStep(host, tree, 'visibility');
+   nodeType(tree, 'PostShiftVisibilityStep').props.setEscalationPlan({ mode: 'off', everyHours: 12 });
+   tree = await host.settle();
+-  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, false);
++  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.automaticWideningHours, undefined);
+ });
+ 
+ test('named widening Review never asks for approval when the pharmacy local times cannot be shown', async () => {
+@@ -1678,6 +1709,38 @@ for (const schedule of ['omitted', 'fixed']) {
+   });
+ }
+ 
++test('restoring private relative widening discards stale dates and needs a fresh pharmacy-time review', async () => {
++  const host = realPostShiftHost('owner', { pharmacies: [manualSite], realPricing: true });
++  let tree = await host.settle();
++  const draft = nodeType(tree, 'PrivatePostingDrafts').props;
++  draft.onRestore({ id: 'relative-draft', pharmacy_id: 4, revision: 1, payload: {
++    roleNeeded: 'ASSISTANT', employmentType: 'FULL_TIME', visibility: 'FULL_PART_TIME',
++    description: 'Fresh review required', minHourly: '60', maxHourly: '70', slots: [],
++    automaticWidening: { everyHours: 24 }, escalationDates: {},
++  } });
++  tree = await openWizardStep(host, await host.settle(), 'visibility');
++  const visibility = nodeType(tree, 'PostShiftVisibilityStep').props;
++  assert.equal(visibility.escalationPlan.mode, 'auto');
++  assert.equal(visibility.escalationPlan.everyHours, 24);
++  assert.deepEqual(Object.keys(visibility.escalationDates), []);
++  assert.equal(visibility.automaticReviewPending, true);
++  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
++  assert.equal(host.submitted.length, 0);
++
++  const reviewAt = Date.now();
++  tree = await openWizardStep(host, tree, 'review');
++  const dates = wizardDraft(tree).escalationDates;
++  assert.ok(Math.abs(Date.parse(dates.LOCUM_CASUAL) - reviewAt - 86400000) < 61000);
++  const assent = nodeType(tree, 'FormControlLabel');
++  assert.equal(assent.props.control.props.checked, false);
++  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
++  assert.equal(host.submitted.length, 0);
++  assent.props.control.props.onChange(null, true);
++  tree = await host.settle();
++  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
++  assert.equal(host.submitted.length, 0, 'review acknowledgement is not a write');
++});
++
+ test('switching a new post from Brisbane to Sydney requires a deliberate choice for a newly authored widening time', async () => {
+   const brisbane = { ...manualSite, id: 4, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
+   const sydney = { ...manualSite, id: 5 };
 diff --git a/frontend_web/src/components/ui/ConfirmDialog.tsx b/frontend_web/src/components/ui/ConfirmDialog.tsx
 index d4b309aa..e461cdfe 100644
 --- a/frontend_web/src/components/ui/ConfirmDialog.tsx
@@ -1779,10 +2737,10 @@ index d4b309aa..e461cdfe 100644
            {busy ? busyLabel : confirmLabel}
          </Button>
 diff --git a/frontend_web/src/pages/AlertsPage.tsx b/frontend_web/src/pages/AlertsPage.tsx
-index 4585fdda..a88252dd 100644
+index 4585fdda..ce2815bd 100644
 --- a/frontend_web/src/pages/AlertsPage.tsx
 +++ b/frontend_web/src/pages/AlertsPage.tsx
-@@ -1,8 +1,8 @@
+@@ -1,13 +1,14 @@
  import React from 'react';
 -import { Alert, Box, Button, Checkbox, FormControlLabel, List, ListItem, ListItemText, Stack, Typography } from '@mui/material';
 +import { Alert, Box, Button, Checkbox, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemText, NativeSelect, Stack, Typography } from '@mui/material';
@@ -1793,7 +2751,13 @@ index 4585fdda..a88252dd 100644
  import { getSessionGeneration } from '../../landing_next/shared/browser-session';
  import { verifiedAccountAlertPath, verifiedAccountAlertFamily } from '../features/notifications/marketplaceNotification';
  
-@@ -113,6 +113,7 @@ function AlertPreferencesSection() {
+ type Row = { id: number; title: string; body: string; read_at: string | null; created_at: string; action_url: string | null; payload?: Record<string, unknown> };
+ type Preferences = Awaited<ReturnType<typeof getAlertPreferences>>;
++type AlertChannel = keyof Parameters<typeof updateAlertEventPreference>[1];
+ 
+ export default function AlertsPage() {
+   const { user } = useAuth();
+@@ -113,6 +114,7 @@ function AlertPreferencesSection() {
    const needsReload = React.useRef(true);
    const [busy, setBusy] = React.useState(true);
    const [preferences, setPreferences] = React.useState<Preferences | null>(null);
@@ -1801,7 +2765,7 @@ index 4585fdda..a88252dd 100644
    const [error, setError] = React.useState('');
  
    const run = React.useCallback(async (operation: () => Promise<Preferences>, failure: string) => {
-@@ -141,6 +142,12 @@ function AlertPreferencesSection() {
+@@ -141,6 +143,13 @@ function AlertPreferencesSection() {
      if (!needsReload.current) void run(() => updateAlertPreferences(category, { [key]: checked }),
        'Couldn’t confirm your change. Reload your settings before trying again.');
    };
@@ -1810,11 +2774,12 @@ index 4585fdda..a88252dd 100644
 +      'Couldn’t confirm your change. Reload your settings before trying again.');
 +  };
 +  const events = Object.entries(preferences?.events ?? {});
++  const eventCategories = [...new Set(events.map(([, event]) => event.category))];
 +  const selectedEvent = preferences?.events?.[selectedKind];
    const disabled = busy || Boolean(error);
    return <>
      <Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
-@@ -152,6 +159,36 @@ function AlertPreferencesSection() {
+@@ -152,6 +161,40 @@ function AlertPreferencesSection() {
        {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={disabled} checked={value.app_enabled} onChange={e => change(category, 'app_enabled', e.target.checked)} />} />}
        <FormControlLabel label="Email" control={<Checkbox disabled={disabled} checked={value.email_enabled} onChange={e => change(category, 'email_enabled', e.target.checked)} />} />
      </Box>)}
@@ -1825,7 +2790,11 @@ index 4585fdda..a88252dd 100644
 +        <NativeSelect inputProps={{ id: 'alert-type' }} value={selectedEvent ? selectedKind : ''} disabled={disabled}
 +          onChange={e => setSelectedKind(e.target.value)}>
 +          <option value="">Choose an alert</option>
-+          {events.map(([kind, value]) => <option key={kind} value={kind}>{value.label}</option>)}
++          {eventCategories.map(category => <optgroup key={category}
++            label={category === 'hub_tags' ? 'Hub tags' : category.charAt(0).toUpperCase() + category.slice(1)}>
++            {events.filter(([, value]) => value.category === category).map(([kind, value]) =>
++              <option key={kind} value={kind}>{value.label}</option>)}
++          </optgroup>)}
 +        </NativeSelect>
 +      </FormControl>
 +      {selectedEvent && (['app_enabled', 'email_enabled'] as const).map(channel => {
@@ -1833,7 +2802,7 @@ index 4585fdda..a88252dd 100644
 +        if (override === undefined) return null;
 +        const categoryDefault = preferences?.categories[selectedEvent.category]?.[channel] ?? true;
 +        return <FormControl key={channel} fullWidth>
-+          <InputLabel variant="standard" htmlFor={`alert-${channel}`}>{channel === 'app_enabled' ? 'In-app delivery' : 'Email delivery'}</InputLabel>
++          <InputLabel variant="standard" htmlFor={`alert-${channel}`} shrink>{channel === 'app_enabled' ? 'In-app delivery' : 'Email delivery'}</InputLabel>
 +          <NativeSelect inputProps={{ id: `alert-${channel}` }} value={override === null ? 'default' : String(override)}
 +            disabled={disabled} onChange={e => {
 +              const choice = e.target.value;

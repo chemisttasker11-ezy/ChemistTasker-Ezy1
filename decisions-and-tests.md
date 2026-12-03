@@ -48,3 +48,11 @@ D06 retained the canonical scoped History UI and removed the unused alternate cl
 Exact index still has 17 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 008
+
+Widening now retains remote authoritative publication scope, pharmacy day quota, and durable public email receipt once per widening; selected member notice choices use the current owner-chain helper and no second public callback. New and edited choices persist only recognized booleans; moving sites clears old choices. Python syntax and patch checks passed, real transaction/delivery tests pending. The D05 exact scoped mounted calendar/form suite previously passed 51/51 including role lock, widening and site-scoped behaviour; verify the new combined source and authenticated browser checks separately. The isolated Expo PR #286 audit totals 203 focused checks (197 production-source harness and Git-fixture tests, six structural; no native app acceptance). A scoped D03 native settings harness passed 94 checks before latest delivery eligibility tightening; no combined acceptance. The booking agreement renders canonical frozen compensation separately from payment and preserves legacy recorded acknowledgements; three standalone template renders passed, backend cohort remains pending. Preserve the remote signed cancellation proof and independent fee proof on Web. Next: shared client and serializer reconciliation, authenticated draft and exact original-date reruns, then both Web builds and final local gates.
+
+Exact index still has 10 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
