@@ -42,6 +42,7 @@ backend/shifts/test_agreements.py
 backend/shifts/test_booking_reminders.py
 backend/shifts/test_cancellation_accepted_breaks.py
 backend/shifts/test_cancellation_replacements.py
+backend/shifts/test_opportunity_delivery.py
 backend/shifts/test_post_lifecycle_producers.py
 backend/shifts/test_posting_copy.py
 backend/shifts/test_posting_drafts.py

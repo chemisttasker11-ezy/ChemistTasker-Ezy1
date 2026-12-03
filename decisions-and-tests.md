@@ -149,3 +149,11 @@ V020 exact combined source 1005c62090524e8300773d926ebebad636281dfb. Optional me
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 021
+
+V021 exact combined source tree 01f1303b7991b5077f8cb2d4b3f092944522763b. Added end-to-end synthetic assertions for member receipt identity, only newly reached and currently eligible members, no duplicate send, loss/rebook/current access fences, no legacy widening mail retry, and distinct public email-only receipt. The current registry/source-line runtime ledger was regenerated and checked; no bypass or app configuration changes. These source/test changes are backed up before tests run. Past combined V019 scoped SQLite rerun: 90 pass + six PostgreSQL-only skips for notice edit privacy, origin-bound callbacks, repost-only choice and Python 72/73 boundaries; do not claim this proves new durable V021 member delivery. Remaining final tested source reconciliation and acceptance; no remote gates.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
