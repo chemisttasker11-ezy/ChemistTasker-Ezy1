@@ -1,0 +1,104 @@
+diff --git a/frontend_mobile/app/admin/index.tsx b/frontend_mobile/app/admin/index.tsx
+index 4202fb9a..695570c7 100644
+--- a/frontend_mobile/app/admin/index.tsx
++++ b/frontend_mobile/app/admin/index.tsx
+@@ -101,7 +101,7 @@ export default function AdminHomeScreen() {
+       inbox: loadedInbox ?? FAILED_INBOX,
+       active: valueOf(active) as ShiftLike[] | null,
+       roster: valueOf(roster) == null ? null : asList<RosterRow>(valueOf(roster)),
+-      counts: adminShiftCounts(valueOf(dashboard)?.shift_summary),
++      counts: adminShiftCounts(valueOf(dashboard)),
+       pills: adminPillBalance(valueOf(pills)),
+       unavailable: [dashboard, pills, invitations].every((result) => result.status === 'rejected')
+         && valueOf(active) == null && valueOf(roster) == null
+@@ -142,7 +142,7 @@ export default function AdminHomeScreen() {
+     try {
+       // A tap in one card refetches only its own read; never re-run the other cards or any write.
+       const result = section === 'counts'
+-        ? { counts: adminShiftCounts((await readDashboard(pharmacyId)).shift_summary) }
++        ? { counts: adminShiftCounts(await readDashboard(pharmacyId)) }
+         : { pills: adminPillBalance(await fetchPillBalanceService()) };
+       if (generation.current !== request.generation) return;
+       setData((current) => current?.scopeKey === request.scope ? { ...current, ...result } : current);
+diff --git a/frontend_mobile/roles/shared/dashboard/adminHomeMetrics.test.mjs b/frontend_mobile/roles/shared/dashboard/adminHomeMetrics.test.mjs
+new file mode 100644
+index 00000000..b66215fc
+--- /dev/null
++++ b/frontend_mobile/roles/shared/dashboard/adminHomeMetrics.test.mjs
+@@ -0,0 +1,30 @@
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { test } from 'node:test';
++import vm from 'node:vm';
++import ts from 'typescript';
++
++const source = readFileSync(new URL('./adminHomeMetrics.ts', import.meta.url), 'utf8');
++const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
++const exports = {};
++vm.runInNewContext(compiled, { exports });
++const { adminShiftCounts, adminPillBalance } = exports;
++const plain = (result) => JSON.parse(JSON.stringify(result));
++
++test('incomplete shift summary does not borrow historical confirmations or invent zero', () => {
++  assert.deepEqual(plain(adminShiftCounts({ shift_summary: { confirmed_count: 29 } })), { open: null, upcoming: null });
++  assert.deepEqual(plain(adminShiftCounts()), { open: null, upcoming: null });
++});
++
++test('real zeros and known partial values stay distinguishable from missing data', () => {
++  assert.deepEqual(plain(adminShiftCounts({ shift_summary: { open_count: 0, upcoming_confirmed_count: 0, confirmed_count: 29 } })), { open: 0, upcoming: 0 });
++  assert.deepEqual(plain(adminShiftCounts({ shift_summary: { open_count: 7, upcoming_confirmed_count: '0' } })), { open: 7, upcoming: null });
++  assert.deepEqual(plain(adminShiftCounts({ shift_summary: { open_count: -1, upcoming_confirmed_count: 1.5 } })), { open: null, upcoming: null });
++});
++
++test('personal pill balance and cost are independent, including explicit zero', () => {
++  assert.deepEqual(plain(adminPillBalance({})), { balance: null, cost: null });
++  assert.deepEqual(plain(adminPillBalance({ balance: 0, shift_post_cost: 0 })), { balance: 0, cost: 0 });
++  assert.deepEqual(plain(adminPillBalance({ balance: 4, shift_post_cost: '5' })), { balance: 4, cost: null });
++  assert.deepEqual(plain(adminPillBalance({ balance: -2, shift_post_cost: -1 })), { balance: -2, cost: null });
++});
+diff --git a/frontend_mobile/roles/shared/dashboard/adminHomeMetrics.ts b/frontend_mobile/roles/shared/dashboard/adminHomeMetrics.ts
+index 86d0fb22..987bd641 100644
+--- a/frontend_mobile/roles/shared/dashboard/adminHomeMetrics.ts
++++ b/frontend_mobile/roles/shared/dashboard/adminHomeMetrics.ts
+@@ -1,21 +1,31 @@
+-type ShiftSummary = { open_count?: number; upcoming_confirmed_count?: number };
+-type PillBalance = { balance?: number; shift_post_cost?: number };
++function record(value: unknown): Record<string, unknown> | undefined {
++  return value != null && typeof value === 'object' && !Array.isArray(value)
++    ? value as Record<string, unknown>
++    : undefined;
++}
++
++function integer(value: unknown) {
++  return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
++}
+ 
+-/** Do not treat a missing count as zero or substitute all-time confirmations for upcoming cover. */
+-export function adminShiftCounts(summary?: ShiftSummary | null) {
++function nonNegativeCount(value: unknown) {
++  const count = integer(value);
++  return count != null && count >= 0 ? count : null;
++}
++
++/** Missing counts are unavailable, and all-time confirmations do not represent upcoming cover. */
++export function adminShiftCounts(payload: unknown) {
++  const summary = record(record(payload)?.shift_summary);
+   return {
+     open: nonNegativeCount(summary?.open_count),
+     upcoming: nonNegativeCount(summary?.upcoming_confirmed_count),
+   };
+ }
+ 
+-export function adminPillBalance(pills?: PillBalance | null) {
++export function adminPillBalance(payload: unknown) {
++  const pills = record(payload);
+   return {
+-    balance: Number.isSafeInteger(pills?.balance) ? pills!.balance! : null,
++    balance: integer(pills?.balance),
+     cost: nonNegativeCount(pills?.shift_post_cost),
+   };
+ }
+-
+-function nonNegativeCount(value?: number) {
+-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+-}

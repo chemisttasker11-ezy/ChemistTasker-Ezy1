@@ -1,0 +1,29 @@
+diff --git a/frontend_mobile/app/admin/index.tsx b/frontend_mobile/app/admin/index.tsx
+index 695570c7..aff4bf0f 100644
+--- a/frontend_mobile/app/admin/index.tsx
++++ b/frontend_mobile/app/admin/index.tsx
+@@ -241,6 +241,7 @@ export default function AdminHomeScreen() {
+       {canAttendance ? (
+         <SectionCard
+           title="Today's roster"
++          wrapHeaderAction
+           icon={<CalendarDays />}
+           flush
+           action={<ViewAllLink onPress={() => go('/manager/roster')}>Roster</ViewAllLink>}
+@@ -300,6 +301,7 @@ export default function AdminHomeScreen() {
+       {canRoster ? (
+         <SectionCard
+           title="Shift fill"
++          wrapHeaderAction
+           icon={<CalendarClock />}
+           subtitle={open[0] ? `Next gap ${formatDay(open[0].start, now)}, ${timeRange(open[0].startTime, open[0].endTime)}` : undefined}
+           action={<ViewAllLink onPress={() => go('/admin/shifts')}>Shift Centre</ViewAllLink>}
+@@ -309,7 +311,7 @@ export default function AdminHomeScreen() {
+               loading={loading}
+               rows={[
+                 ...(loading || counts?.open != null ? [{ label: 'Open shifts', value: counts?.open ?? '' }] : []),
+-                ...(loading || counts?.upcoming != null ? [{ label: 'Upcoming confirmations', value: counts?.upcoming ?? '' }] : []),
++                ...(loading || counts?.upcoming != null ? [{ label: 'Upcoming confirmed shifts', value: counts?.upcoming ?? '' }] : []),
+               ]}
+             />
+           ) : null}

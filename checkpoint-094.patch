@@ -1,0 +1,54 @@
+diff --git a/frontend_web/e2e/frontend-gst-worksheet.spec.mjs b/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
+index 89bc1a55..e65c9c8f 100644
+--- a/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
++++ b/frontend_web/e2e/frontend-gst-worksheet.spec.mjs
+@@ -4,6 +4,7 @@ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
+ 
+ const basUrl = '/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101&tool=bas';
+ const baseline = process.env.CT_WORKSHEET_BASELINE === '1';
++test.use({ locale: 'en-AU' });
+ const report = {
+   start: '2026-07-01', end: '2026-12-03', basis: 'cash',
+   G1: '1000.00', '1A': '100.00', '1B': '20.00', estimated_gst_net: '80.00',
+@@ -52,6 +53,7 @@ for (const [width, mode] of [[390, 'dark'], [1440, 'light']]) {
+     await page.goto(basUrl);
+     await expect(page.getByRole('heading', { level: 1, name: baseline ? 'Invoices' : 'GST worksheet' })).toBeVisible();
+     await expect(page.getByRole('button', { name: 'Calculate' })).toBeEnabled();
++    if (!baseline) await expect(page.getByText('1 July 2026 to 3 Dec 2026', { exact: true })).toBeVisible();
+     await capture(page, info, '01-ready', width);
+     await page.getByRole('button', { name: 'Calculate' }).click();
+     await expect(page.getByText('$80.00', { exact: true })).toBeVisible();
+@@ -83,7 +85,7 @@ test('worksheet is independent of an unavailable invoice list and recovers from
+     return;
+   }
+   await page.getByRole('button', { name: 'Calculate' }).click();
+-  await expect(page.getByText("Couldn't calculate the worksheet. Your dates and GST basis are unchanged. Try again.")).toBeVisible();
++  await expect(page.getByText("Couldn't calculate the worksheet. Your dates and GST basis are unchanged.")).toBeVisible();
+   await expect(page.getByRole('button', { name: 'Download worksheet (CSV)' })).toHaveCount(0);
+   await expect(page.getByText('Synthetic worksheet outage')).toHaveCount(0);
+   await capture(page, info, 'worksheet-outage', 390);
+diff --git a/frontend_web/src/pages/finance/GstWorksheet.tsx b/frontend_web/src/pages/finance/GstWorksheet.tsx
+index 1e30cb4b..ad9a4a29 100644
+--- a/frontend_web/src/pages/finance/GstWorksheet.tsx
++++ b/frontend_web/src/pages/finance/GstWorksheet.tsx
+@@ -11,7 +11,7 @@ type FieldError = { field: 'start' | 'end'; text: string };
+ type Failure = 'unavailable' | 'invalid-period' | 'restricted';
+ const basisLabel: Record<Basis, string> = { cash: 'Cash: payments received', accrual: 'Accrual: invoices issued' };
+ const errors: Record<Failure, string> = {
+-  unavailable: "Couldn't calculate the worksheet. Your dates and GST basis are unchanged. Try again.",
++  unavailable: "Couldn't calculate the worksheet. Your dates and GST basis are unchanged.",
+   'invalid-period': 'Check your dates and GST basis. The reporting period can’t exceed 366 days.',
+   restricted: 'This account does not have access to calculate a GST worksheet.',
+ };
+@@ -92,8 +92,10 @@ export default function GstWorksheet() {
+     }
+   }
+ 
++  const periodLabel = dates.start && dates.end && dates.start <= dates.end
++    ? `${formatDay(dates.start)} to ${formatDay(dates.end)}` : undefined;
+   return <Stack spacing={2}>
+-    <SectionCard dense title="Choose a reporting period">
++    <SectionCard dense title="Choose a reporting period" subtitle={periodLabel}>
+       <Stack component="form" noValidate onSubmit={calculate} spacing={1.5}>
+         <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))', lg: '1fr 1fr 1.4fr auto' }, alignItems: 'start' }}>
+           <TextField id="gst-period-start" type="date" label="Period start" size="small" InputLabelProps={{ shrink: true }}
