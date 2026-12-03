@@ -1635,6 +1635,30 @@ class BookingSafetyTests(ShiftActionFixture):
             self.assertIsNotNone(offer.engagement_terms_accepted_at)
             self.assertEqual(offer.engagement_terms_snapshot["occurrences"][0]["agreed_rate"], "75.00")
 
+    def test_expired_offer_pages_use_a_stable_order_without_showing_another_workers_offers(self):
+        from shifts.offers import ShiftOfferViewSet
+
+        worker = self.worker(employment_type=None, verified=True)
+        outsider = self.worker(employment_type=None, verified=True)
+        page_size = ShiftOfferViewSet.pagination_class.page_size
+        shift = self.shift(single_user_only=False, slots=page_size + 2)
+        slots = list(shift.slots.all())
+        offers = ShiftOffer.objects.bulk_create([
+            ShiftOffer(user=worker, shift=shift, slot=slot, status=ShiftOffer.Status.EXPIRED) for slot in slots
+        ])
+        ShiftOffer.objects.filter(pk__in=[offer.pk for offer in offers]).update(updated_at=timezone.now())
+        ShiftOffer.objects.create(user=outsider, shift=shift, slot=slots[0], status=ShiftOffer.Status.EXPIRED)
+
+        client = client_for(worker)
+        url = f'{API}shift-offers/'
+        with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}):
+            first = client.get(url, {'status': 'EXPIRED', 'page': 1})
+            second = client.get(url, {'status': 'EXPIRED', 'page': 2})
+        self.assertEqual((first.status_code, second.status_code), (200, 200))
+        expected = sorted((offer.pk for offer in offers), reverse=True)
+        self.assertEqual([item['id'] for item in first.data['results']], expected[:page_size])
+        self.assertEqual([item['id'] for item in second.data['results']], expected[page_size:])
+
     def test_worker_offer_preview_shows_separate_gst_and_total_for_scheduled_occurrences(self):
         from shifts.engagement import shift_engagement_terms_version
 
