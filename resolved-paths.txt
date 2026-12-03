@@ -66,11 +66,13 @@ frontend_web/shared/postShift/PrivatePostingDrafts.tsx
 frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 frontend_web/src/components/ui/ConfirmDialog.tsx
 frontend_web/src/features/offers/offerRequirements.test.mjs
+frontend_web/src/features/shifts/CancellationPayTerms.tsx
 frontend_web/src/main.tsx
 frontend_web/src/pages/AlertsPage.tsx
 frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
 frontend_web/src/pages/dashboard/shiftCenter/ShiftHistoryOutcomes.test.mjs
 frontend_web/src/pages/dashboard/shiftCenter/ShiftHistoryOutcomes.tsx
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx
 frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftPaymentActions.ts
 frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
 frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs

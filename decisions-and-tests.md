@@ -107,3 +107,11 @@ Exact combined auth diagnostics reproduced the apparent missing role before sign
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 016
+
+V016 source tree 40f3b7f7ff2fadce9bd55c806f474993958efdae. The active-shift card no longer renders an obsolete L cancellation-policy shape from offer list data, which was both untyped and rendered an alternate copy disconnected from the signed review. Its direct booking action, original-date list and workflow remain; the current signed cancellation compensation is shown in the canonical review dialog. The unused L-only component is listed as an explicit removal. Root is rerunning both production Web builds and the Vite standalone typecheck. Earlier exact combined migrated SQLite v014 result: 142 passed, one PostgreSQL-only skip. PostgreSQL 16.2 synthetic fresh fixture began at product tree 85b755ddbfb6691759b3ad800f0f7958f8d33713; both ancestor upgrades run separately. The previously completed 390px original-date browser outcome pertains v011. Repeat latest browser workflow before declaring engineering-ready. No remote test gates.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

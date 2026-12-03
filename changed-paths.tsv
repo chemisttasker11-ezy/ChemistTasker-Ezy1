@@ -372,11 +372,9 @@ M	frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 M	frontend_web/src/components/ui/ConfirmDialog.tsx
 M	frontend_web/src/features/cancellations/routes.test.mjs
 M	frontend_web/src/features/offers/offerRequirements.test.mjs
-A	frontend_web/src/features/shifts/CancellationPayTerms.tsx
 M	frontend_web/src/features/shifts/postLifecycle.test.mjs
 M	frontend_web/src/pages/AlertsPage.tsx
 M	frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
-M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs
 M	frontend_web/src/pages/dashboard/sidebar/OwnerAssignedShiftBoard.tsx
