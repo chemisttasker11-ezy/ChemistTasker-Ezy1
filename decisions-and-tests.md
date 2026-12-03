@@ -15,3 +15,20 @@ Exact staged Git blobs for the local Expo mounted tests:
 100644 d9390d4fd1d05e002fff8458426fbcd2c2cc2b6c 0	frontend_mobile/scripts/public-shift-eligibility.test.cjs
 
 Independent scratch restore verified the complete stage-index hash, all unresolved paths and the unchanged handoff archive.
+
+## Scoped local SQLite follow-up
+
+Twenty passed and one PostgreSQL-only case skipped (21 total). Ran the two Django suites shifts.test_posting_copy and shifts.test_posting_templates on frozen remote plus the exact D05 paths and the merged selectors shown below. Local synthetic process settings used an in-memory SQLite database, local-memory caches, no provider, and an HTTP-only fixture; product settings were not changed. This is not exact unified-source or PostgreSQL acceptance. Earlier scoped runs were blocked before meaningful behaviour verification by an omitted selector and then the synthetic HTTP redirect.
+
+Frozen base: 81b59bcc300e472203e359b3f5424f437741d1fb
+
+Exact test-scope file blobs:
+
+fbf53214bcc2832ff15b1e639cc1aefe648f5a31 backend/shifts/posting_copy.py
+04310e6c3ffd9e4235a20461f9e9c20566e72b4c backend/shifts/posting_templates.py
+dcb4ea533ce44ceeda18082e02dc82cc0f131d51 backend/shifts/test_posting_copy.py
+39a20b37be0a3db939837c605b6b408f16b7f830 backend/shifts/lifecycle.py
+8d205267d425364f4b1f51400c51dfecd1990097 frontend_web/shared/postShift/PostingPatterns.tsx
+6a5c0a697132ef0f4fbb6f3e9e823569e075bd49 backend/shifts/selectors.py
+78e0602d10a9080d3e1076164ffa9502742db1fe backend/shifts/test_posting_templates.py
+e1ff4677e2e915ca9ffccba2ad180a14af31a568 backend/shifts/urls.py
