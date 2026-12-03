@@ -133,3 +133,11 @@ Fresh combined synthetic PostgreSQL 16.2 exact tree 85b755ddbfb6691759b3ad800f0f
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 019
+
+V019 exact combined source tree c606424a866c4a75a01abfc576731e11780728d3. Manager-only Web and Expo edit options load persisted staff choices and submit only explicit legal touches for the current site; moving site clears saved choices and does not transfer intent. Python/TypeScript contract is shared. Web mounted 55 pass including actually clicking edit, explicit false, untouched omission, and no scoped projection hides controls. Expo mounted current edit verification separately in progress; earlier exact local native typecheck and 81 narrow mounted tests passed on preceding V017. Cancellation repost now suppresses both generic widening paths so only its own explicit occurrence-bound notice can send. Durable replay-safe member widening is a separate active lane; do not treat it as complete. Regenerated checked runtime ledger for source line changes. Both frozen parent test databases upgraded independently to earlier exact combined backend with preserved seeded historical rows, converged to identical schema/467 migration records, no drift/no repeat or fake. These proofs cover unchanged migration blobs; they are not current full UI/device acceptance. No remote gates.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

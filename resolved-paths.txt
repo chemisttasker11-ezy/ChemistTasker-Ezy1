@@ -18,6 +18,7 @@ backend/rewards/services.py
 backend/rewards/views.py
 backend/shifts/agreements.py
 backend/shifts/announcements.py
+backend/shifts/booking_cancellation.py
 backend/shifts/cancellation_policy.py
 backend/shifts/engagement.py
 backend/shifts/escalation.py
@@ -44,6 +45,7 @@ backend/shifts/test_shift_actions_contract.py
 backend/shifts/test_shift_posting_contract.py
 backend/shifts/urls.py
 backend/templates/shifts/booking_agreement.html
+docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
 frontend_mobile/features/notifications/NotificationsScreen.tsx
 frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
 frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
