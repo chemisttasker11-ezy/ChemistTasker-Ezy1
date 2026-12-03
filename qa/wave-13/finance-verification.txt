@@ -1,0 +1,29 @@
+=== 390 ===
+  ✓  1 frontend-gst-worksheet.spec.mjs:49:3 › worksheet task and estimate at 390 (2.5s)
+  1 passed (3.0s)
+=== 1440 ===
+  ✓  1 frontend-gst-worksheet.spec.mjs:49:3 › worksheet task and estimate at 1440 (2.2s)
+  1 passed (2.6s)
+=== recovers ===
+  ✓  1 frontend-gst-worksheet.spec.mjs:71:1 › worksheet is independent of an unavailable invoice list and recovers from its own read error (2.0s)
+  1 passed (2.5s)
+=== discards ===
+  ✓  1 frontend-gst-worksheet.spec.mjs:104:1 › changing the period discards an in-flight estimate and invalid dates do not read (1.4s)
+  1 passed (1.8s)
+=== rejected ===
+  ✓  1 frontend-gst-worksheet.spec.mjs:136:1 › a rejected or mismatched worksheet cannot expose an export (1.3s)
+  1 passed (1.8s)
+=== matched worksheet service outage ===
+  ✓  1 frontend-gst-worksheet.spec.mjs:162:1 › matched worksheet service outage (1.5s)
+  1 passed (1.9s)
+
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 900.482516
+Full Web tsc passed; Vite production build passed.
+Scoped axe:6

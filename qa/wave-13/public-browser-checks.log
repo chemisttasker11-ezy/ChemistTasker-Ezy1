@@ -1,0 +1,56 @@
+
+Running 1 test using 1 worker
+
+(node:40) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-organisation-recovery.spec.mjs:44:3 › organisation outage has truthful accessible recovery at 320px (1.6s)
+
+  1 passed (2.5s)
+
+Running 1 test using 1 worker
+
+(node:107) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-organisation-recovery.spec.mjs:44:3 › organisation outage has truthful accessible recovery at 390px (1.4s)
+
+  1 passed (2.0s)
+
+Running 1 test using 1 worker
+
+(node:174) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-organisation-recovery.spec.mjs:44:3 › organisation outage has truthful accessible recovery at 1440px (1.9s)
+
+  1 passed (2.5s)
+
+Running 1 test using 1 worker
+
+(node:239) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-organisation-recovery.spec.mjs:62:1 › keyboard retry issues one additional same-profile GET and restores the scoped board link (2.4s)
+
+  1 passed (2.9s)
+
+Running 1 test using 1 worker
+
+(node:305) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-organisation-recovery.spec.mjs:80:1 › missing profile offers only a direct public board action and never retries itself (1.4s)
+
+  1 passed (1.9s)
+
+Running 1 test using 1 worker
+
+(node:370) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-organisation-recovery.spec.mjs:92:1 › denied profile does not infer a missing organisation or offer a futile retry (1.2s)
+
+  1 passed (1.8s)
+
+Running 1 test using 1 worker
+
+(node:434) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-organisation-recovery.spec.mjs:101:1 › an invalid success body cannot generate a scoped application destination (1.2s)
+
+  1 passed (1.7s)

@@ -1,0 +1,41 @@
+✔ owner and organization pharmacy activity opens real native destinations (1.307877ms)
+✔ delegated admin activity keeps the admin shell and routes shared work correctly (0.151824ms)
+✔ normal native detail, profile and query destinations remain usable (0.250789ms)
+✔ unknown managed or unsafe web destinations cannot silently open a different native task (0.174086ms)
+✔ incomplete shift summary does not borrow historical confirmations or invent zero (1.407803ms)
+✔ real zeros and known partial values stay distinguishable from missing data (0.202157ms)
+✔ personal pill balance and cost are independent, including explicit zero (0.245602ms)
+✔ open slots skip ended, booked and awaiting-payment slots, soonest first (2.561142ms)
+✔ week cover names the person, in progress included, beyond the week excluded (0.50964ms)
+✔ pharmacy gaps sort by open slots then name (6.073456ms)
+✔ counts and first step (0.292231ms)
+✔ actual owner selector: setup, invitations, payment, applicants, urgent cover, attendance, timesheets, post (0.42121ms)
+✔ actual organization selector: invitations, applicants, cover, attendance, timesheets, then permitted fallback (0.423724ms)
+✔ actual admin selector: invitations, attendance, cover, timesheets, post; current permissions gate every candidate (0.274034ms)
+✔ the same competing triggers distinguish every persona pair, so swapping their priorities fails (0.239283ms)
+✔ legacy organization role never grants Invite; roster-only retains its own permissions (30.594952ms)
+✔ dashboard response decisions require both the latest request and the selected scope (0.337598ms)
+✔ single-pharmacy default preserves many-pharmacy, organization, explicit and platform scopes (0.173185ms)
+✔ null backend selection defaults a sole pharmacy only while its request and scope are current (241.904098ms)
+✔ late success and 403 cannot undo a shell picker selection, even before its new load starts (481.696952ms)
+✔ local pharmacy, platform and all-pharmacies selections invalidate pending defaults immediately (140.173559ms)
+✔ overlapping initial load and refresh only allow the latest request to apply a default (146.095916ms)
+✔ current initial defaults and 403 fallbacks still update the scope (90.537248ms)
+✔ returning to the original scope or unmounting cannot revive its old request (72.373556ms)
+✔ all backend dashboard activity link families reach mobile routes with query and fragment intact (1.766461ms)
+✔ activity guards preserve each permitted entry and deny shift taps to communications-only users (0.479266ms)
+✔ activity render isolates pharmacy snapshots and applies current rights to already loaded rows (49.931923ms)
+✔ inbox preserves partial attendance and reports failure from either attendance source or any pharmacy (21.175188ms)
+✔ inbox distinguishes failed requests from successfully empty queues (49.777765ms)
+✔ admin render hides prior account and pharmacy data immediately, before effects, and gates loaded candidates (149.511657ms)
+✔ owner and organization render only the current pharmacy snapshot before effects run (81.355064ms)
+✔ manager Home initial load and refresh each fetch the dashboard once without a render loop (63.637578ms)
+✔ plain day and time words (0.403254ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2184.495999

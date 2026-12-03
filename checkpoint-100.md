@@ -1,0 +1,5 @@
+# Wave 13 final scoped evidence — no source patch
+
+Exact product ec3a015edf380753421945ee26aad18d446b0d63 tree 66b82fa78d3cf867e7b6145f6545d7ed8418f0a9. Restore baseline 3a20cda85026d9940505b4589e3ba1231c405126 with patches 012 019 049 051 052 053 054 055 056 057 058 061 062 063 064 065 067 068 069 070 072 073 074 075 076 077 078 080 081 082 083 084 087 088 089 090 091 092 093 094 095 096 097 in that order. Skip evidence-only 079, 085, 086 and here 100. [Wave 13 scoped evidence](PHASE4_WAVE_13_GST_PUBLIC_ORGANISATION_AND_ADMIN_HOME.md). Nothing here is final combined acceptance, release or authority for a live operation.
+
+For archive continuation rather than the Wave 13 snapshot, additionally apply 098 and 099 (new independent platform Support work) and verify product tree 69a5ac9c225160b91a37a569c221ca78e98d7242; Wave 13 evidence was captured on the prior exact product, not on the unreleased platform Support templates. If a later source checkpoint follows 098, append only its documented patches.
