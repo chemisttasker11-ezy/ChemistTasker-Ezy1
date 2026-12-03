@@ -23,7 +23,7 @@ from notifications.models import Notification
 from onboarding.models import OtherStaffOnboarding
 from organizations.models import Organization, PharmacyAdmin
 from pharmacy_hub.models import PharmacyCommunityGroup, PharmacyCommunityGroupMembership, PharmacyHubPost
-from users.models import OrganizationMembership
+from users.models import DeviceToken, OrganizationMembership
 
 def png_upload(name):
     buffer = io.BytesIO()
@@ -724,6 +724,7 @@ class ContextTests(HubFixture):
 class PostingAcrossScopesTests(HubFixture):
     def test_removed_group_author_receives_no_comment_or_reaction_notifications(self):
         author = self.users["staff"]
+        DeviceToken.objects.create(user=author, platform='android', token='ExponentPushToken[synthetic-hub-author]')
         owner = client_for(self.owner)
         created = client_for(author).post(
             HUB + "posts/", {"scope": "group", "group_id": self.group.id, "body": "Private"}, format="json"

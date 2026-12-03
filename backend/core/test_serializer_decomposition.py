@@ -114,6 +114,9 @@ class SerializerDecompositionContracts(SimpleTestCase):
                 if qualified in ('shifts.ShiftSerializer', 'shifts.ShiftOfferSerializer'):
                     posting_fields = actual['fields'] if qualified == 'shifts.ShiftSerializer' else actual['fields']['shift_detail']['fields']
                     self.assertEqual(posting_fields.pop('posting_state', None), method_field)
+                    # Pharmacy-scoped widening controls are a read-only projection;
+                    # the original direct and nested contracts remain pinned.
+                    self.assertEqual(posting_fields.pop('widening_notice_choices', None), method_field)
                     # Approved recruitment and regional-audience policy adds
                     # these exact fields to both direct and nested shifts.
                     # Preserve every historical field and hash below.

@@ -85,28 +85,51 @@ class RequirementFixture:
 
 @override_settings(AHPRA_ENFORCEMENT_ENABLED=False, EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class OfferRequirementTests(RequirementFixture, TestCase):
+    @override_settings(BOOKING_CANCELLATION_CONSENT_ENABLED=True)
     def test_worker_accepts_the_disclosed_cancellation_policy_with_the_exact_terms(self):
+        from shifts.cancellation_agreement import manager_cancellation_review
         from shifts.cancellation_policy import POLICY_VERSION
 
         url = f'/api/v1/shift-offers/{self.offer.pk}/'
         worker = client_for(self.worker)
-        preview = worker.get(url).data['engagement_terms_preview']
-        policy = preview['cancellation_policy']
-        self.assertEqual(policy['version'], POLICY_VERSION)
-        self.assertEqual([band['percent'] for band in policy['bands']], [0, 5, 10, 15, 20])
+        detail = worker.get(url)
+        self.assertEqual(detail.status_code, 200, detail.data)
+        preview = detail.data['engagement_terms_preview']
+        self.assertIs(preview['cancellation_policy_consent_required'], True)
+        policy = preview['cancellation_compensation']
+        self.assertEqual(policy['policy_version'], POLICY_VERSION)
+        self.assertEqual(policy['notice_bands'], [
+            {'minimum_notice_hours': 72, 'percent': 0},
+            {'minimum_notice_hours': 48, 'percent': 5},
+            {'minimum_notice_hours': 24, 'percent': 10},
+        ])
+        self.assertEqual((policy['before_start_percent'], policy['at_or_after_start_percent']), (15, 20))
 
         undisclosed = build_shift_engagement_terms(shift=self.shift, user=self.worker, offer=self.offer)
-        undisclosed.pop('cancellation_policy')
-        response = worker.post(f'{url}accept/', {
+        payload = {
             'engagement_terms_accepted': True, 'independent_contractor_status_confirmed': True,
-            'terms_version': shift_engagement_terms_version(undisclosed),
+            'cancellation_policy_accepted': True,
+        }
+        stale = worker.post(f'{url}accept/', {
+            **payload, 'terms_version': shift_engagement_terms_version(undisclosed),
         }, format='json')
-        self.assertEqual((response.status_code, response.data.get('code')), (409, 'TERMS_CHANGED'))
-        self.assertEqual(self.accept()['cancellation_policy'], policy)
+        self.assertEqual((stale.status_code, stale.data.get('code')), (409, 'TERMS_CHANGED'))
+
+        accepted = worker.post(f'{url}accept/', {
+            **payload, 'terms_version': preview['terms_version'],
+        }, format='json')
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.engagement_terms_snapshot['cancellation_compensation'], policy)
+
+        review = manager_cancellation_review(
+            shift=self.shift, actor=self.owner, offers=[self.offer], dated_offer_ids={self.offer.pk}, tender='card',
+        )
+        self.assertEqual(review['status'], 'ready')
+        self.assertEqual(review['policy'], policy)
         response = client_for(self.owner).get(f'/api/v1/shifts/{self.shift.pk}/')
         self.assertEqual(response.status_code, 200, response.data)
         payment_option = response.data['payment_options'][0]
-        self.assertEqual(payment_option['cancellation_policy'], policy)
         self.assertEqual(payment_option['occurrences'][0]['agreed_rate'], '75.00')
 
     def test_public_offer_without_optional_id_or_indemnity_can_accept_and_confirm(self):

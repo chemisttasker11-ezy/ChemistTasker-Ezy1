@@ -697,6 +697,9 @@ class PaidOfferLosingOccurrenceContracts(TestCase):
     def test_refund_alert_delivers_after_commit_when_transport_is_healthy(self):
         from notifications.models import Notification
         from shifts.models import ShiftOffer
+        from users.models import DeviceToken
+
+        DeviceToken.objects.create(user=self.owner, platform='android', token='ExponentPushToken[synthetic-refund]')
         expired = self.offer(ShiftOffer.Status.EXPIRED, self.day)
         with patch("notifications.services._broadcast") as send, patch("notifications.services._send_expo_push") as push:
             response, _ = self.pay(expired, "pi_healthy_refund", real_notifications=True)
