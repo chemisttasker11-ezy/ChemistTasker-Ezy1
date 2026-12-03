@@ -508,6 +508,21 @@ index f834ec53..d9390d4f 100644
  test('posted classification stays visibly separate from different personal offer terms on live detail', async () => {
    const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true,
      projectedTerms: { payment_preference: 'TFN', employment_type: 'LOCUM', published_rates_visible: true } });
+diff --git a/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx b/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
+index 77ec4d72..41b620db 100644
+--- a/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
++++ b/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
+@@ -230,7 +230,9 @@ export default function PostShiftVisibilityStep({
+         <StepSection title="When it goes live">
+           <Stack spacing={1}>
+             {notify.map(item => (
+-              <SwitchRow key={item.key} label={`Email and notify ${item.label.toLowerCase()}`} checked={item.checked} onChange={item.set} />
++              <SwitchRow key={item.key} label={`Email and notify ${item.label.toLowerCase()}`}
++                hint={!isEmbedded ? 'When this group can first see the shift.' : undefined}
++                checked={item.checked} onChange={item.set} />
+             ))}
+             {canPostAnonymously && (
+               <SwitchRow label="Hide the pharmacy name" hint="Only the pharmacy suburb is shown."
 diff --git a/frontend_web/shared/postShift/PostingPatterns.tsx b/frontend_web/shared/postShift/PostingPatterns.tsx
 index 39372259..8d205267 100644
 --- a/frontend_web/shared/postShift/PostingPatterns.tsx

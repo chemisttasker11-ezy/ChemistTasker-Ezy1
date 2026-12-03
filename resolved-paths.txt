@@ -14,6 +14,8 @@ backend/shifts/urls.py
 frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
 frontend_mobile/scripts/public-shift-eligibility.test.cjs
 frontend_web/landing_next/next.config.ts
+frontend_web/shared/postShift/PostShiftDetailsStep.tsx
+frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
 frontend_web/shared/postShift/PostingPatterns.tsx
 frontend_web/src/components/ui/ConfirmDialog.tsx
 frontend_web/src/main.tsx

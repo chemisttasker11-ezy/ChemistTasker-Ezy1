@@ -17,9 +17,7 @@ backend/shifts/serialization/shifts.py
 backend/shifts/test_shift_posting_contract.py
 frontend_mobile/scripts/m5-post-shift-components.test.cjs
 frontend_mobile/scripts/pharmacy-worker-block.test.cjs
-frontend_web/shared/postShift/PostShiftDetailsStep.tsx
 frontend_web/shared/postShift/PostShiftForm.tsx
-frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
 frontend_web/shared/postShift/PrivatePostingDrafts.tsx
 frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 frontend_web/src/features/offers/offerRequirements.test.mjs
