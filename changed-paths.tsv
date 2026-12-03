@@ -1,4 +1,5 @@
 M	backend/billing/checkout_reservations.py
+M	backend/billing/test_booking_cancellation_consent.py
 M	backend/billing/test_posted_booking_policy.py
 A	backend/client_profile/migrations/0116_shift_widening_notice_choices.py
 A	backend/client_profile/migrations/0121_merge_phase3_widening_and_remote.py
@@ -8,9 +9,9 @@ M	backend/core/test_task_contracts.py
 M	backend/notifications/alerts.py
 A	backend/notifications/migrations/0009_alertpreference_event_overrides.py
 M	backend/notifications/models.py
-U	backend/notifications/services.py
+M	backend/notifications/services.py
 M	backend/notifications/test_alert_foundation.py
-U	backend/notifications/test_delivery_isolation.py
+M	backend/notifications/test_delivery_isolation.py
 M	backend/notifications/views.py
 M	backend/shifts/agreements.py
 U	backend/shifts/announcements.py
@@ -350,10 +351,10 @@ M	frontend_web/e2e/frontend-posting-purchases.spec.mjs
 M	frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
 M	frontend_web/landing_next/shared/browser-session.ts
 M	frontend_web/scripts/auth-flow.test.mjs
-U	frontend_web/shared/postShift/PostShiftForm.tsx
+M	frontend_web/shared/postShift/PostShiftForm.tsx
 M	frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
 M	frontend_web/shared/postShift/PostingPatterns.tsx
-U	frontend_web/shared/postShift/PrivatePostingDrafts.tsx
+M	frontend_web/shared/postShift/PrivatePostingDrafts.tsx
 U	frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 M	frontend_web/src/components/ui/ConfirmDialog.tsx
 M	frontend_web/src/features/cancellations/routes.test.mjs
@@ -361,8 +362,7 @@ U	frontend_web/src/features/offers/offerRequirements.test.mjs
 A	frontend_web/src/features/shifts/CancellationPayTerms.tsx
 M	frontend_web/src/features/shifts/postLifecycle.test.mjs
 M	frontend_web/src/pages/AlertsPage.tsx
-A	frontend_web/src/pages/dashboard/shiftCenter/ShiftHistoryOutcomes.test.mjs
-A	frontend_web/src/pages/dashboard/shiftCenter/ShiftHistoryOutcomes.tsx
+M	frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx
 U	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftPaymentActions.ts
 U	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx

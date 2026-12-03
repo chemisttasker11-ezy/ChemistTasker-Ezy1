@@ -40,3 +40,11 @@ Parallel source recovery, not a candidate or test acceptance. The canonical hist
 Exact index still has 21 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 007
+
+D06 retained the canonical scoped History UI and removed the unused alternate client after confirming it had no callers; both local-only removals are explicit in the resolution manifest. Mounted canonical tests add both work dates, redaction, and purge of rows/links/cursor on revoked pagination. Isolated fixture-mounted History and profile suite: 40 pass, no skips, no browser/installed-native claim. PR #286 focused live-source Node harness: 197 pass across 2,600 stage-0 paths verified by Git blob; conflicted Web form/harness, native installed, and full combined acceptance excluded. D03 adds a single pre-connect alert retry with registration and current opt-in guards; provider HTTP retries remain held without definitive non-delivery proof. D02 tests now cover exact signed original pending-reduction dates, invalid subset, replay and committed per-date receipts. D05 source now reconciles expiry draft capture for the ordinary owner, scope-bound selected pharmacy/site restoration, retained purchase authority, and stale widening reset/review. These new booking, alerts, and draft paths are backed up before test results, not claimed as validated. Continue combined synthetic tests, draft test harness, native alert settings, client contracts and widening. Do not run remote gates.
+
+Exact index still has 17 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

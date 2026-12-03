@@ -12,6 +12,83 @@ index b71a5d3f..dafa9a60 100644
      if _D02_CUTOFF in attempt.parameters:
          latest = FulfillmentCheckout.objects.only('state', 'parameters', 'expected_amount_cents').get(pk=attempt.pk)
          if (latest.state != FulfillmentCheckout.State.UNKNOWN
+diff --git a/backend/billing/test_booking_cancellation_consent.py b/backend/billing/test_booking_cancellation_consent.py
+index a1e69d36..4d83fb27 100644
+--- a/backend/billing/test_booking_cancellation_consent.py
++++ b/backend/billing/test_booking_cancellation_consent.py
+@@ -24,6 +24,8 @@ from worker_finance.services import _source_snapshot
+ class ManagerCancellationAgreementIntegrationTests(TestCase):
+     setUp = fixtures.PostedBookingPolicyTests.setUp
+     terms = fixtures.PostedBookingPolicyTests.terms
++    next_slot = fixtures.PostedBookingPolicyTests.next_slot
++    paid = fixtures.PostedBookingPolicyTests.paid
+ 
+     def selection(self, **extra):
+         return {'offer_ids': [self.offer.pk], 'occurrence_ids': {
+@@ -94,6 +96,50 @@ class ManagerCancellationAgreementIntegrationTests(TestCase):
+         self.assertEqual(BookingCancellationConsent.objects.count(), 1)
+         self.checkout.assert_called_once()
+ 
++    def test_original_dates_remain_bookable_with_exact_proof_while_reduction_is_pending(self):
++        later = self.next_slot()
++        self.shift.single_user_only = True
++        self.shift.save(update_fields=['single_user_only'])
++        self.offer.slot = None
++        self.offer.save(update_fields=['slot'])
++        self.terms(self.offer, self.slot, later)
++        self.accepted_worker_review()
++        frozen = self.offer.engagement_terms_snapshot
++        original_dates = sorted(frozen['booking_occurrence_ids'])
++        reduced_id = f'{later.pk}:{later.date}'
++        base = f'/api/v1/shift-offers/{self.offer.pk}'
++        proposed = self.client.post(f'{base}/propose-reduced-dates/',
++                                    {'occurrence_ids': [reduced_id]}, format='json')
++        self.assertEqual(proposed.status_code, 200, proposed.data)
++        proposal_version = proposed.data['reduced_date_proposal']['version']
++
++        preview = self.preview()
++        self.assertEqual(preview.status_code, 200, preview.data)
++        review = preview.data['cancellation_agreement']
++        self.assertEqual(review['status'], 'ready')
++        reduced = self.client.post(self.url, self.selection(
++            occurrence_ids={str(self.offer.pk): [reduced_id]}, **self.reviewed(review),
++        ), format='json')
++        self.assertEqual((reduced.status_code, reduced.data['code']), (400, 'worker_date_consent_required'))
++        self.assert_no_state_created()
++
++        opened = self.client.post(self.url, self.selection(**self.reviewed(review)), format='json')
++        self.assertEqual(opened.status_code, 200, opened.data)
++        attempt = FulfillmentCheckout.objects.get(pk=opened.data['checkout_id'])
++        receipt = BookingCancellationConsent.objects.get(operation_key=f'card:{attempt.pk}')
++        self.assertEqual(receipt.snapshot['offers'][0]['occurrence_ids'], original_dates)
++        self.paid(attempt, intent='pi_original_dates_canonical')
++        self.paid(attempt, intent='pi_original_dates_canonical')
++        self.offer.refresh_from_db()
++        self.assertEqual(self.offer.engagement_terms_snapshot, frozen)
++        self.assertEqual(self.offer.reduced_date_proposal, {})
++        self.assertEqual(BookingCancellationConsent.objects.count(), 1)
++        self.assertCountEqual(self.shift.slot_assignments.values_list('slot_id', flat=True),
++                              [self.slot.pk, later.pk])
++        stale = client_for(self.worker).post(f'{base}/decide-reduced-dates/',
++            {'version': proposal_version, 'decision': 'accept'}, format='json')
++        self.assertEqual(stale.status_code, 400, stale.data)
++
+     def test_legacy_accepted_without_issue_is_held_but_already_issued_recovery_is_unchanged(self):
+         review = self.preview()
+         self.assertEqual(review.status_code, 200, review.data)
+diff --git a/backend/billing/test_posted_booking_policy.py b/backend/billing/test_posted_booking_policy.py
+index 34c65404..76cfa400 100644
+--- a/backend/billing/test_posted_booking_policy.py
++++ b/backend/billing/test_posted_booking_policy.py
+@@ -476,6 +476,8 @@ class PostedBookingPolicyTests(TestCase):
+         self.offer.refresh_from_db()
+         attempt = self.checkout_for(self.offer, session_id='cs_original_dates')
+         self.paid(attempt, intent='pi_original_dates')
++        self.offer.refresh_from_db()
++        self.assertEqual(self.offer.reduced_date_proposal, {})
+         self.assertSetEqual(set(self.shift.slot_assignments.values_list('slot_id', flat=True)),
+                             {self.slot.pk, later.pk})
+         stale = client_for(self.worker).post(f'{base}/decide-reduced-dates/',
 diff --git a/backend/client_profile/migrations/0121_merge_phase3_widening_and_remote.py b/backend/client_profile/migrations/0121_merge_phase3_widening_and_remote.py
 new file mode 100644
 index 00000000..799dbe5b
@@ -111,6 +188,476 @@ index 92151d55..4bfce2ea 100644
          AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
          return
      try:
+diff --git a/backend/notifications/services.py b/backend/notifications/services.py
+index c9689ff4..5f67a364 100644
+--- a/backend/notifications/services.py
++++ b/backend/notifications/services.py
+@@ -1,6 +1,8 @@
+ """Notification services: create/deliver notifications (database, WebSocket, Expo push) and mark them read."""
+ from __future__ import annotations
+ 
++from datetime import timedelta
++from enum import Enum, auto
+ from typing import Iterable, Optional, Sequence
+ import logging
+ import re
+@@ -22,6 +24,7 @@ from users.models import DeviceToken
+ from notifications.recipient_lock import lock_notification_recipients, require_notification_recipient
+ 
+ USER_GROUP_FMT = "user.{user_id}"
++PUSH_RETRY_MAX_AGE = timedelta(minutes=10)
+ logger = logging.getLogger(__name__)
+ 
+ 
+@@ -52,56 +55,58 @@ def _broadcast(user_id: int, event_type: str, payload: dict):
+ 
+ 
+ 
++class ExpoPushOutcome(Enum):
++    NO_SEND_PROVEN = auto()
++    TICKETS_RETURNED = auto()
++    HTTP_REJECTION_UNVERIFIED = auto()
++    UNKNOWN = auto()
++
++
+ def _send_expo_push(
+     tokens: Sequence[str], title: str, body: str, data: Optional[dict] = None, *, timeout=5,
+-) -> bool:
+-    """Attempt once; return True only when the client failed before connecting."""
++) -> ExpoPushOutcome:
++    """Send one batch; contact ambiguity never implies that a replay is safe."""
+     if not tokens:
+-        return False
+-    payloads = []
+-    for token in tokens:
+-        payloads.append({
+-            "to": token,
+-            "title": title,
+-            "body": body,
+-            "data": data or {},
+-            "sound": "default",
+-        })
++        return ExpoPushOutcome.UNKNOWN
++    payloads = [{
++        "to": token,
++        "title": title,
++        "body": body,
++        "data": data or {},
++        "sound": "default",
++    } for token in tokens]
+     try:
+-        try:
+-            response = requests.post(
+-                "https://exp.host/--/api/v2/push/send",
+-                json=payloads,
+-                timeout=timeout,
+-                # A redirected connection can fail after the first server
+-                # accepted the batch. Never follow a redirect.
+-                allow_redirects=False,
+-            )
+-        except requests.exceptions.ConnectTimeout:
+-            # Requests distinguishes this documented pre-connect, retryable
+-            # failure from ReadTimeout and generic connection errors.
+-            logger.warning("Expo push transport could not connect for %d devices", len(payloads))
+-            return True
+-        # Push is a disposable transport; record failure without exposing tokens or
+-        # changing durable in-app notifications. HTTP/ticket outcomes are not replayed.
+-        if not (200 <= response.status_code < 300):
+-            logger.warning("Expo push transport returned HTTP %s for %d devices",
+-                           response.status_code, len(payloads))
+-            return False
+-        try:
+-            tickets = response.json()
+-        except ValueError:
+-            logger.warning("Expo push transport returned invalid ticket JSON for %d devices", len(payloads))
+-            return False
+-        rows = tickets.get("data") if isinstance(tickets, dict) else None
+-        if isinstance(rows, list):
+-            rejected = sum(isinstance(item, dict) and item.get("status") == "error" for item in rows)
+-            if rejected:
+-                logger.warning("Expo push transport rejected %d of %d tickets", rejected, len(payloads))
++        response = requests.post(
++            "https://exp.host/--/api/v2/push/send",
++            json=payloads,
++            timeout=timeout,
++            # A redirect can fail after the original endpoint accepted the batch.
++            allow_redirects=False,
++        )
++    except requests.exceptions.ConnectTimeout:
++        logger.warning("Expo push transport could not connect for %d devices", len(payloads))
++        return ExpoPushOutcome.NO_SEND_PROVEN
+     except Exception:
+-        # An outbound push failure cannot roll back notification state or another recipient.
++        # The provider may already have accepted part or all of this batch.
+         logger.warning("Expo push transport unavailable for %d devices", len(payloads))
+-    return False
++        return ExpoPushOutcome.UNKNOWN
++    if not (200 <= response.status_code < 300):
++        logger.warning("Expo push transport returned HTTP %s for %d devices", response.status_code, len(payloads))
++        # Provider proof of a definitive whole-batch rejection is not yet
++        # established; neither a status code nor a shaped error is that proof.
++        return ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED
++    try:
++        tickets = response.json()
++    except ValueError:
++        logger.warning("Expo push transport returned invalid ticket JSON for %d devices", len(payloads))
++        return ExpoPushOutcome.UNKNOWN
++    rows = tickets.get("data") if isinstance(tickets, dict) else None
++    if not isinstance(rows, list):
++        return ExpoPushOutcome.UNKNOWN
++    rejected = sum(isinstance(item, dict) and item.get("status") == "error" for item in rows)
++    if rejected:
++        logger.warning("Expo push transport rejected %d of %d tickets", rejected, len(payloads))
++    return ExpoPushOutcome.TICKETS_RETURNED
+ 
+ 
+ @transaction.atomic
+@@ -241,40 +246,67 @@ def _deliver_notification(notification: Notification) -> None:
+         _broadcast(notification.user_id, "notification.counter", {"unread": unread})
+     except Exception:
+         logger.exception("Notification %s counter delivery failed", notification.pk)
+-    if push_allowed_for_notification(notification) and notification_is_authorized(notification, dispatch=True):
+-        tokens = list(
+-            DeviceToken.objects.filter(user_id=notification.user_id, active=True).values_list("token", flat=True)
+-        )
+-        title, body, push_data, push_path = _push_content(notification)
+-        push_data['notification_id'] = notification.pk
+-        if push_path:
+-            # Do not let domain payload data replace the persisted destination.
+-            push_data['action_url'] = push_path
+-        connect_failed = _send_expo_push(tokens, title=title, body=body, data=push_data)
+-        if connect_failed is True and notification.type == Notification.Type.ALERT:
+-            try:
+-                with transaction.atomic():
+-                    current = _current_notification_for_delivery(notification)
+-                    if (current is None or current.type != notification.type
+-                            or current.payload != notification.payload or current.title != notification.title
+-                            or current.body != notification.body or current.action_url != notification.action_url
+-                            or not push_allowed_for_notification(current)
+-                            or not notification_is_authorized(current, dispatch=True)):
+-                        return
+-                    active = set(DeviceToken.objects.filter(
+-                        user_id=current.user_id, active=True, token__in=tokens,
+-                    ).values_list("token", flat=True))
+-            except Exception:
+-                # A retry is best-effort and must fail closed if its current
+-                # eligibility cannot be rechecked.
+-                logger.warning("Expo alert retry eligibility could not be verified")
++    _push_notification(notification)
++
++
++def _catalogue_push_enabled(notification):
++    """Current app-channel opt-out suppresses queued push, not existing inbox rows."""
++    from notifications.alerts import CATALOGUE, alert_delivery_channels
++
++    event = AlertEvent.objects.filter(notification_id=notification.pk, user_id=notification.user_id).first()
++    if event is None:
++        return True  # Legacy, non-catalogue producers keep their push preferences.
++    definition = CATALOGUE.get(event.kind)
++    if definition is None or (notification.payload or {}).get('kind') != event.kind:
++        return False
++    preference = AlertPreference.objects.filter(user_id=notification.user_id, category=definition[0]).first()
++    return alert_delivery_channels(event.kind, preference)[0]
++
++
++def _push_notification(notification):
++    if not (push_allowed_for_notification(notification) and _catalogue_push_enabled(notification)
++            and notification_is_authorized(notification, dispatch=True)):
++        return
++
++    def current_devices():
++        # Registration also locks the device row, including for an account
++        # rebind. Lock order follows current recipient first, device second.
++        return DeviceToken.objects.select_for_update().filter(user_id=notification.user_id, active=True).order_by('pk')
++
++    # Later sign-out, re-registration and even A→B→A reuse of the same token
++    # must not make a changed binding eligible for an old batch.
++    binding_fields = ('pk', 'token', 'session_id', 'updated_at')
++    devices = list(current_devices().values_list(*binding_fields))
++    if not devices:
++        return
++    title, body, push_data, push_path = _push_content(notification)
++    push_data['notification_id'] = notification.pk
++    if push_path:
++        # Do not let domain payload data replace the persisted destination.
++        push_data['action_url'] = push_path
++    outcome = _send_expo_push([device[1] for device in devices], title=title, body=body, data=push_data)
++    if outcome is not ExpoPushOutcome.NO_SEND_PROVEN or notification.type != Notification.Type.ALERT:
++        return
++    try:
++        with transaction.atomic():
++            current = _current_notification_for_delivery(notification)
++            if (current is None or timezone.now() >= current.created_at + PUSH_RETRY_MAX_AGE
++                    or current.type != notification.type or current.payload != notification.payload
++                    or current.title != notification.title or current.body != notification.body
++                    or current.action_url != notification.action_url
++                    or not push_allowed_for_notification(current) or not _catalogue_push_enabled(current)
++                    or not notification_is_authorized(current, dispatch=True)):
+                 return
+-            # Never add a new device to an old batch. There is no loop, delayed
+-            # resend, or retry on the second result.
+-            _send_expo_push(
+-                [token for token in tokens if token in active],
+-                title=title, body=body, data=push_data, timeout=(1, 2),
+-            )
++            active = set(current_devices().filter(pk__in=[device[0] for device in devices]).values_list(*binding_fields))
++    except Exception:
++        # Best-effort transport must fail closed when current eligibility
++        # cannot be verified. Never log routing metadata or a device token.
++        logger.warning("Expo alert retry eligibility could not be verified")
++        return
++    retry_tokens = [device[1] for device in devices if device in active]
++    if retry_tokens:
++        # One prompt retry only; no delayed replay and no new devices.
++        _send_expo_push(retry_tokens, title=title, body=body, data=push_data, timeout=(1, 2))
+ 
+ 
+ @transaction.atomic
+@@ -346,13 +378,22 @@ def alert_queryset(user):
+ 
+ 
+ def alert_preferences(user):
++    from notifications.alerts import CATALOGUE, configurable_alert_channels
++
+     existing = {p.category: p for p in AlertPreference.objects.filter(user=user)}
++    events = {}
++    for kind, (category, _, label) in CATALOGUE.items():
++        channels = configurable_alert_channels(kind)
++        if channels:
++            overrides = existing[category].event_overrides.get(kind, {}) if category in existing else {}
++            events[kind] = {'category': category, 'label': label, 'channels': {key: overrides.get(key) for key in channels}}
+     return {
+         'categories': {category: {
+             'app_enabled': True if category == 'hub_tags' else (existing[category].app_enabled if category in existing else True),
+             'email_enabled': existing[category].email_enabled if category in existing else True,
+         } for category in ALERT_OPTIONAL_CATEGORIES},
+         'mandatory': list(ALERT_MANDATORY_CATEGORIES),
++        'events': events,
+     }
+ 
+ 
+@@ -372,4 +413,31 @@ def set_alert_preference(user, category, values):
+ 
+ 
+ def hub_tag_email_enabled(user_id):
+-    return not AlertPreference.objects.filter(user_id=user_id, category='hub_tags', email_enabled=False).exists()
++    from notifications.alerts import alert_delivery_channels
++
++    preference = AlertPreference.objects.filter(user_id=user_id, category='hub_tags').first()
++    return alert_delivery_channels('hub_tag', preference)[1]
++
++
++@transaction.atomic
++def set_alert_event_preference(user, kind, values):
++    from notifications.alerts import CATALOGUE, configurable_alert_channels
++
++    if not isinstance(kind, str) or kind not in CATALOGUE:
++        raise ValidationError({'kind': 'Select a configurable alert type.'})
++    channels = configurable_alert_channels(kind)
++    if not values or any(key not in channels or (value is not None and type(value) is not bool)
++                         for key, value in values.items()):
++        raise ValidationError({'detail': 'Provide a configurable channel and choose on, off or the category default.'})
++
++    user = require_notification_recipient(user.pk)
++    category = CATALOGUE[kind][0]
++    preference, _ = AlertPreference.objects.select_for_update().get_or_create(user=user, category=category)
++    overrides = {**preference.event_overrides.get(kind, {}), **values}
++    overrides = {channel: value for channel, value in overrides.items() if value is not None}
++    if overrides:
++        preference.event_overrides[kind] = overrides
++    else:
++        preference.event_overrides.pop(kind, None)
++    preference.save(update_fields=['event_overrides'])
++    return alert_preferences(user)
+diff --git a/backend/notifications/test_alert_foundation.py b/backend/notifications/test_alert_foundation.py
+index 78267d25..bc4481a9 100644
+--- a/backend/notifications/test_alert_foundation.py
++++ b/backend/notifications/test_alert_foundation.py
+@@ -29,6 +29,80 @@ class AlertFoundationTests(TestCase):
+         self.assertIsNone(event.notification)
+         self.assertEqual(event.email_status, 'skipped')
+ 
++    def test_notice_overrides_are_per_channel_and_can_return_to_the_category_default(self):
++        url = '/api/v1/alert-preferences/'
++        self.assertEqual(self.client.patch(url, {
++            'category': 'offers', 'app_enabled': False, 'email_enabled': False,
++        }, format='json').status_code, 200)
++        for channel in ('app_enabled', 'email_enabled'):
++            saved = self.client.patch(url, {'kind': 'offer_declined', channel: True}, format='json')
++            self.assertEqual(saved.status_code, 200, saved.data)
++        self.assertEqual(saved.data['events']['offer_declined']['channels'], {'app_enabled': True, 'email_enabled': True})
++        self.assertEqual(saved.data['events']['offer_expired']['channels'], {'app_enabled': None, 'email_enabled': None})
++        self.assertEqual(saved.data['categories']['offers'], {'app_enabled': False, 'email_enabled': False})
++        other = client_for(make_user('PHARMACIST')).get(url)
++        self.assertEqual(other.data['events']['offer_declined']['channels'], {'app_enabled': None, 'email_enabled': None})
++
++        for kind in ('offer_declined', 'offer_expired'):
++            emit_alert(event_key=kind, kind=kind, recipient_ids=[self.user.pk])
++        opted_in = AlertEvent.objects.get(event_key='offer_declined')
++        inherited = AlertEvent.objects.get(event_key='offer_expired')
++        self.assertIsNotNone(opted_in.notification_id)
++        self.assertEqual(opted_in.email_status, 'pending')
++        self.assertIsNone(inherited.notification_id)
++        self.assertEqual(inherited.email_status, 'skipped')
++
++        reset = self.client.patch(url, {'kind': 'offer_declined', 'app_enabled': None}, format='json')
++        self.assertEqual(reset.status_code, 200, reset.data)
++        self.assertEqual(reset.data['events']['offer_declined']['channels'], {'app_enabled': None, 'email_enabled': True})
++        emit_alert(event_key='reset', kind='offer_declined', recipient_ids=[self.user.pk])
++        event = AlertEvent.objects.get(event_key='reset')
++        self.assertIsNone(event.notification_id)
++        self.assertEqual(event.email_status, 'pending')
++
++    def test_queued_email_rechecks_the_notice_override_without_changing_sibling_or_reviving_a_skip(self):
++        url = '/api/v1/alert-preferences/'
++        for kind in ('offer_declined', 'offer_expired'):
++            emit_alert(event_key=kind, kind=kind, recipient_ids=[self.user.pk])
++        disabled = self.client.patch(url, {'kind': 'offer_declined', 'email_enabled': False}, format='json')
++        self.assertEqual(disabled.status_code, 200, disabled.data)
++        declined = AlertEvent.objects.get(kind='offer_declined')
++        expired = AlertEvent.objects.get(kind='offer_expired')
++        with patch('notifications.alerts.send_mail', return_value=1) as send:
++            deliver_alert_email(declined.pk)
++            self.assertEqual(self.client.patch(url, {'kind': 'offer_declined', 'email_enabled': True},
++                                               format='json').status_code, 200)
++            deliver_alert_email(declined.pk)
++            deliver_alert_email(expired.pk)
++        declined.refresh_from_db()
++        expired.refresh_from_db()
++        self.assertEqual((declined.email_status, expired.email_status), ('skipped', 'sent'))
++        send.assert_called_once()
++
++    def test_reserved_channels_and_mixed_preference_targets_are_rejected(self):
++        url = '/api/v1/alert-preferences/'
++        before = self.client.get(url).data['events']
++        self.assertEqual(before['hub_tag']['channels'], {'email_enabled': None})
++        self.assertEqual(before['public_shift_availability_match']['channels'], {'email_enabled': None})
++        self.assertNotIn('booking_confirmed', before)
++        self.assertNotIn('rating_received', before)
++        for payload in (
++            {'kind': 'booking_confirmed', 'email_enabled': False},
++            {'kind': 'rating_received', 'app_enabled': False},
++            {'kind': 'hub_tag', 'app_enabled': False},
++            {'kind': 'public_shift_availability_match', 'app_enabled': True},
++            {'kind': ['offer_declined'], 'email_enabled': True},
++            {'kind': 'offer_declined', 'email_enabled': 'false'},
++            {'kind': 'offer_declined', 'category': 'offers', 'email_enabled': True},
++        ):
++            with self.subTest(payload=payload):
++                self.assertEqual(self.client.patch(url, payload, format='json').status_code, 400)
++        self.assertFalse(AlertPreference.objects.filter(user=self.user).exists())
++        update = self.client.patch(url, {'kind': 'public_shift_availability_match', 'email_enabled': False}, format='json')
++        self.assertEqual(update.status_code, 200, update.data)
++        self.assertEqual(update.data['events']['public_shift_availability_match']['channels'], {'email_enabled': False})
++        self.assertEqual(update.data['events']['offer_expired']['channels'], {'app_enabled': None, 'email_enabled': None})
++
+     def test_pills_return_is_durable_app_only_even_if_a_legacy_email_row_is_pending(self):
+         with self.captureOnCommitCallbacks(execute=True), patch('notifications.alerts.queue_alert_email') as queue:
+             emit_alert(event_key='pill-return:91', kind='pill_booking_returned',
+diff --git a/backend/notifications/test_delivery_isolation.py b/backend/notifications/test_delivery_isolation.py
+index 16dec24d..03e25a50 100644
+--- a/backend/notifications/test_delivery_isolation.py
++++ b/backend/notifications/test_delivery_isolation.py
+@@ -1,15 +1,18 @@
+ """Independent transports must not suppress push, another recipient, or durable business state."""
++from datetime import timedelta
++from types import SimpleNamespace
+ from unittest import mock
+ 
+ from requests.exceptions import ConnectTimeout, ReadTimeout
+ 
+ from django.db import DatabaseError, transaction
+ from django.test import TestCase
++from django.utils import timezone
+ 
+ from client_profile.characterization_support import make_user
+ from notifications.alerts import emit_alert
+-from notifications.models import AlertEvent, Notification, NotificationPushPreference
+-from notifications.services import notify_users
++from notifications.models import AlertEvent, AlertPreference, Notification, NotificationPushPreference
++from notifications.services import ExpoPushOutcome, _send_expo_push, notify_users
+ from users.models import DeviceToken
+ 
+ 
+@@ -52,11 +55,9 @@ class NotificationDeliveryIsolationTests(TestCase):
+         self.assertEqual(Notification.objects.count(), 2)
+ 
+     def test_expo_http_and_ticket_failure_are_observed_without_mutating_durable_rows(self):
+-        from notifications.services import _send_expo_push
+-        from types import SimpleNamespace
+         tokens = ["ExponentPushToken[observability-test]"]
+         with mock.patch("notifications.services.requests.post") as post, mock.patch("notifications.services.logger") as logger:
+-            post.return_value = SimpleNamespace(status_code=503)
++            post.return_value = SimpleNamespace(status_code=503, json=lambda: {})
+             _send_expo_push(tokens, "Alert", "Body")
+             logger.warning.assert_called_once()
+             self.assertNotIn(tokens[0], str(logger.warning.call_args))
+@@ -177,6 +178,65 @@ class NotificationDeliveryIsolationTests(TestCase):
+         self.assertEqual([call.args[1] for call in events.call_args_list], ["notification.created", "notification.counter"])
+         queue.assert_called_once_with(receipt.pk)
+ 
++    def test_http_rejections_without_provider_proof_and_returned_tickets_never_replay(self):
++        for status, body, outcome in (
++            (429, {}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
++            (503, {"errors": [{"code": "TEMPORARY_FAILURE"}]}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
++            (503, {}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
++            (503, {"errors": [{"code": "TEMPORARY_FAILURE"}], "data": [{"status": "ok"}]}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
++            (307, {}, ExpoPushOutcome.HTTP_REJECTION_UNVERIFIED),
++            (200, {}, ExpoPushOutcome.UNKNOWN),
++            (200, {"data": [{"status": "error", "details": {"error": "DeviceNotRegistered"}}]}, ExpoPushOutcome.TICKETS_RETURNED),
++        ):
++            with self.subTest(status=status, body=body), mock.patch("notifications.services.requests.post") as post:
++                post.return_value = SimpleNamespace(status_code=status, json=lambda: body)
++                self.assertIs(_send_expo_push(["test-device"], "Alert", "Body"), outcome)
++                self.assertFalse(post.call_args.kwargs["allow_redirects"])
++
++    def test_connect_retry_does_not_use_a_rebound_session_or_expired_notice(self):
++        user = self.users[0]
++        device = DeviceToken.objects.get(user=user)
++        for change in ("session rebound", "same-binding re-registration", "expired notice"):
++            def change_before_retry(*args, **kwargs):
++                if change == "session rebound":
++                    DeviceToken.objects.filter(pk=device.pk).update(session_id="new-session")
++                elif change == "same-binding re-registration":
++                    DeviceToken.objects.filter(pk=device.pk).update(updated_at=timezone.now() + timedelta(seconds=1))
++                else:
++                    notification_id = kwargs["json"][0]["data"]["notification_id"]
++                    Notification.objects.filter(pk=notification_id).update(created_at=timezone.now() - timedelta(minutes=10))
++                raise ConnectTimeout("not connected")
++
++            with (
++                self.subTest(change=change),
++                mock.patch("notifications.services._broadcast") as broadcast,
++                mock.patch("notifications.services.requests.post", side_effect=change_before_retry) as post,
++            ):
++                notify_users([user.pk], title="Confirmed", notification_type=Notification.Type.ALERT)
++                post.assert_called_once()
++                self.assertEqual(broadcast.call_count, 2)
++        self.assertEqual(Notification.objects.count(), 3)
++
++    def test_optional_event_opt_out_before_push_preserves_inbox_and_sibling_push(self):
++        user = self.users[0]
++        with (
++            mock.patch("notifications.services._broadcast") as broadcast,
++            mock.patch("notifications.services._send_expo_push") as push,
++            mock.patch("notifications.alerts.queue_alert_email") as queue,
++            self.captureOnCommitCallbacks(execute=True),
++        ):
++            for kind in ('offer_declined', 'offer_expired'):
++                emit_alert(event_key=kind, kind=kind, recipient_ids=[user.pk])
++            AlertPreference.objects.create(
++                user=user, category='offers', event_overrides={'offer_declined': {'app_enabled': False}},
++            )
++        self.assertEqual(Notification.objects.count(), 2)
++        self.assertEqual(AlertEvent.objects.count(), 2)
++        self.assertEqual(broadcast.call_count, 4)
++        self.assertEqual(queue.call_count, 2)
++        push.assert_called_once()
++        self.assertEqual(push.call_args.kwargs['data']['kind'], 'offer_expired')
++
+     def test_success_retains_payload_active_tokens_and_active_recipient_filter(self):
+         self.users[1].is_active = False
+         self.users[1].save(update_fields=["is_active"])
 diff --git a/backend/notifications/views.py b/backend/notifications/views.py
 index 6511a379..38c8d5d2 100644
 --- a/backend/notifications/views.py
@@ -638,6 +1185,439 @@ index f834ec53..d9390d4f 100644
  test('posted classification stays visibly separate from different personal offer terms on live detail', async () => {
    const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true,
      projectedTerms: { payment_preference: 'TFN', employment_type: 'LOCUM', published_rates_visible: true } });
+diff --git a/frontend_web/landing_next/shared/browser-session.ts b/frontend_web/landing_next/shared/browser-session.ts
+index 1b628367..c39bd7e2 100644
+--- a/frontend_web/landing_next/shared/browser-session.ts
++++ b/frontend_web/landing_next/shared/browser-session.ts
+@@ -4,6 +4,13 @@ import {browserCsrfToken,browserLogoutQueue,browserRefreshSession,browserSession
+ export type SessionUser={id:number;email:string;first_name?:string;last_name?:string;role:string;admin_assignments?:{id?:number|null;pharmacy_id?:number|null;admin_level?:string|null}[];content_capabilities?:{administrator:boolean;areas:Record<string,string>}};
+ export const SESSION_EVENT='ct:session-changed';
+ const EVENT_KEY='ct:session-event';
++const EXPIRING_EVENT = 'ct:session-expiring';
++const EXPIRED_DESTINATION_KEY = 'ct:session-ended-at';
++const EXPIRY_DRAFT_KEY = 'ct:expired-form';
++const EXPIRY_DRAFT_LIFETIME = 30 * 60 * 1000;
++const MAX_EXPIRY_DRAFT_CHARS = 32_768;
++type ExpiringSession = { owner: string; destination: string };
++type ExpiryDraft = ExpiringSession & { expiresAt: number; payload: unknown };
+ let sessionGeneration=0;
+ let claimedUser:string|undefined;
+ if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('storage',(event:StorageEvent)=>{if(event.key===EVENT_KEY&&event.newValue)sessionGeneration++;});
+@@ -12,10 +19,53 @@ export const getSessionGeneration=()=>sessionGeneration;
+ // (each user reads only their own key). Server-backed caches and unscoped legacy copies are wiped.
+ const DEVICE_KEY=/^(ct_auth_storage|ct-theme-mode|toolpad-mode|mui-.*|ct-dashboard-sidebar-collapsed|ct:session-event|ct:pending-logout|ct:signed-out|ct:cookie-session-version|ct:return-to|ct:last-login-redirect|ctk_kiosk_.*|ct:shift-skill-preset:.*|active_shift_slot_seen_v2:.*|ct:(?:hub|comment)-draft:\d+:.+|saved_shift_ids:\d+|talent\.pitch\.create:v1:.+)$/;
+ const OWNER_KEY='ct:storage-owner';
+-const clearStore=(store:Storage)=>{for(const key of Object.keys(store))if(!DEVICE_KEY.test(key))store.removeItem(key);};
++const clearStore=(store:Storage, keepExpiryDraft=false)=>{
++ for(const key of Object.keys(store))if(!DEVICE_KEY.test(key)&&!(keepExpiryDraft&&(key===EXPIRY_DRAFT_KEY||key===EXPIRED_DESTINATION_KEY)))store.removeItem(key);
++};
++
++function readExpiryDraft(): ExpiryDraft | undefined {
++ try {
++  const raw = sessionStorage.getItem(EXPIRY_DRAFT_KEY);
++  if (!raw) return;
++  const draft = raw.length <= MAX_EXPIRY_DRAFT_CHARS ? JSON.parse(raw) as ExpiryDraft | null : null;
++  const now = Date.now();
++  if (draft && typeof draft.owner === 'string' && typeof draft.destination === 'string'
++      && safeNext(draft.destination) === draft.destination && Number.isFinite(draft.expiresAt)
++      && draft.expiresAt > now && draft.expiresAt <= now + EXPIRY_DRAFT_LIFETIME) return draft;
++ } catch { /* Invalid JSON or unavailable storage. */ }
++ try { sessionStorage.removeItem(EXPIRY_DRAFT_KEY); } catch { /* Storage may be disabled. */ }
++}
++
++export function saveFormOnSessionExpiry(owner: string, capture: () => unknown) {
++ const onExpiry = (event: Event) => {
++  const scope = (event as CustomEvent<ExpiringSession>).detail;
++  if (!scope || scope.owner !== owner || claimedUser !== owner || safeNext(scope.destination) !== scope.destination) return;
++  try {
++   if (sessionStorage.getItem(OWNER_KEY) !== owner) return;
++   sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
++   const payload = capture();
++   if (payload === undefined) return;
++   const encoded = JSON.stringify({ ...scope, expiresAt: Date.now() + EXPIRY_DRAFT_LIFETIME, payload });
++   if (encoded.length <= MAX_EXPIRY_DRAFT_CHARS) sessionStorage.setItem(EXPIRY_DRAFT_KEY, encoded);
++  } catch { /* Storage failures must not stop the sign-in redirect. */ }
++ };
++ window.addEventListener(EXPIRING_EVENT, onExpiry);
++ return () => window.removeEventListener(EXPIRING_EVENT, onExpiry);
++}
++
++export function takeSessionExpiryForm<T>(owner: string): T | undefined {
++ const draft = readExpiryDraft();
++ const { pathname, search, hash } = window.location;
++ if (claimedUser !== owner || draft?.owner !== owner || draft.destination !== pathname + search + hash) return;
++ try {
++  if (sessionStorage.getItem(OWNER_KEY) !== owner) return;
++  sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
++  return draft.payload as T;
++ } catch { /* Storage may be disabled. */ }
++}
+ /** Removes every other key (route state, shift markers, page caches) from both storages of this tab. */
+-export function clearUserBrowserStorage() {
+- try{clearStore(localStorage);clearStore(sessionStorage);}catch{}
++export function clearUserBrowserStorage(keepExpiryDraft=false) {
++ try{clearStore(localStorage);clearStore(sessionStorage,keepExpiryDraft);}catch{}
+ }
+ /** Call before rendering a signed-in user: a storage owned by another account, or by no proven account, is wiped. */
+ export function claimUserBrowserStorage(userId:unknown) {
+@@ -23,18 +73,25 @@ export function claimUserBrowserStorage(userId:unknown) {
+  const id=String(userId);
+  if(claimedUser!==undefined&&claimedUser!==id)sessionGeneration++;
+  claimedUser=id;
+- try{for(const store of [localStorage,sessionStorage]){if(store.getItem(OWNER_KEY)!==id)clearStore(store);store.setItem(OWNER_KEY,id);}}catch{}
++ try{
++  const keepExpiryDraft = readExpiryDraft()?.owner === id;
++  if (!keepExpiryDraft) sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
++  for(const store of [localStorage,sessionStorage]){
++   if(store.getItem(OWNER_KEY)!==id)clearStore(store,store===sessionStorage&&keepExpiryDraft);
++   store.setItem(OWNER_KEY,id);
++  }
++ }catch{}
+ }
+-export function announceSession(action:'login'|'logout') {
++export function announceSession(action:'login'|'logout', expired=false) {
+  sessionGeneration++;
+- if(action==='logout'){claimedUser=undefined;clearUserBrowserStorage();}
++ if(action==='logout'){claimedUser=undefined;clearUserBrowserStorage(expired);}
+  window.dispatchEvent(new CustomEvent(SESSION_EVENT,{detail:action}));
+- try{localStorage.setItem(EVENT_KEY,JSON.stringify({action,at:Date.now()}));}catch{}
++ try{localStorage.setItem(EVENT_KEY,JSON.stringify({action,expired,at:Date.now()}));}catch{}
+ }
+ export function watchSession(listener:(action:string,remote:boolean)=>void) {
+  const local=(event:Event)=>listener((event as CustomEvent).detail,false);
+  // Another tab signed out: drop this tab's sessionStorage too (localStorage was cleared there).
+- const remote=(event:StorageEvent)=>{if(event.key===EVENT_KEY&&event.newValue){try{const {action}=JSON.parse(event.newValue);if(action==='logout')clearUserBrowserStorage();listener(action,true);}catch{}}};
++ const remote=(event:StorageEvent)=>{if(event.key===EVENT_KEY&&event.newValue){try{const {action,expired}=JSON.parse(event.newValue);if(action==='logout')clearUserBrowserStorage(expired===true);listener(action,true);}catch{}}};
+  window.addEventListener(SESSION_EVENT,local);window.addEventListener('storage',remote);
+  return ()=>{window.removeEventListener(SESSION_EVENT,local);window.removeEventListener('storage',remote);};
+ }
+@@ -53,16 +110,29 @@ export function returnDestination(){
+  if(next)return next;
+  try{return safeNext(sessionStorage.getItem('ct:return-to'));}catch{return null;}
+ }
+-function clearReturnDestination(){try{sessionStorage.removeItem('ct:return-to');}catch{}}
++function clearReturnDestination(){try{sessionStorage.removeItem('ct:return-to');sessionStorage.removeItem(EXPIRED_DESTINATION_KEY);}catch{}}
+ export function finishDestination(path:string,navigate:(path:string)=>void=path=>window.location.assign(path)){clearReturnDestination();navigate(path);}
+-export function loginHref(path:string){const next=safeNext(path);return next?`/login?next=${encodeURIComponent(next)}`:'/login';}
++export function loginHref(path:string){
++ const next=safeNext(path);
++ if(!next)return '/login';
++ let expired=false;
++ try{expired=sessionStorage.getItem(EXPIRED_DESTINATION_KEY)===next;}catch{}
++ return `/login?next=${encodeURIComponent(next)}${expired?'&sessionEnded=1':''}`;
++}
+ export function expireBrowserSession(refreshError?:unknown) {
+  if(typeof window==='undefined'||browserSessionIsSignedOut()||(refreshError!==undefined&&!isSessionRejection(refreshError)))return;
+- if(claimedUser===undefined&&!localStorage.getItem(OWNER_KEY))return;
+- const path=rememberDestination(window.location.pathname+window.location.search);
+- if(!path)clearReturnDestination();
++ let owner = claimedUser;
++ try { owner ??= localStorage.getItem(OWNER_KEY) ?? undefined; } catch { /* Storage may be disabled. */ }
++ if (!owner) return;
++ const { pathname, search, hash } = window.location;
++ const path=rememberDestination(pathname+search+hash);
++ if (path) {
++  // The protected route can redirect while auth listeners clear the current user.
++  try { sessionStorage.setItem(EXPIRED_DESTINATION_KEY, path); } catch {}
++  window.dispatchEvent(new CustomEvent<ExpiringSession>(EXPIRING_EVENT, { detail: { owner, destination: path } }));
++ } else clearReturnDestination();
+  markBrowserSessionSignedOut();
+- announceSession('logout');
++ announceSession('logout',true);
+  const login=new URL(loginHref(path||''),window.location.origin);
+  login.searchParams.set('sessionEnded','1');
+  window.location.replace(login.pathname+login.search);
+diff --git a/frontend_web/shared/postShift/PostShiftForm.tsx b/frontend_web/shared/postShift/PostShiftForm.tsx
+index 21097838..b185d86f 100644
+--- a/frontend_web/shared/postShift/PostShiftForm.tsx
++++ b/frontend_web/shared/postShift/PostShiftForm.tsx
+@@ -1,7 +1,8 @@
+ import PrivatePostingDrafts from './PrivatePostingDrafts';
++import { saveFormOnSessionExpiry, takeSessionExpiryForm } from '../../landing_next/shared/browser-session';
+ import PostingPatterns from './PostingPatterns';
+ import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
+-import { createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
++import { capturePrivatePostingDraft, PRIVATE_POSTING_FIELDS, createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+ import { usePostingPurchase } from './usePostingPurchase';
+ import PostingPurchasePanel from './PostingPurchasePanel';
+ import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
+@@ -59,7 +60,7 @@ import {
+ export type PostShiftFormProps = {
+   onCompleted?: () => void;
+   /** Signed-in user from the host app's auth context. */
+-  user: { id?: number | string; memberships?: any[] } | null | undefined;
++  user: { id?: number | string; role?: string; memberships?: any[] } | null | undefined;
+   activePersona?: string | null;
+   activeAdminPharmacyId?: number | null;
+   postingSurface?: PostingPurchaseSurface | null;
+@@ -76,6 +77,68 @@ export type PostShiftFormProps = {
+   renderPreview?: (draft: Shift) => React.ReactNode;
+ };
+ 
++type InterruptedPosting = {
++  version: 1;
++  apiOrigin: string;
++  pharmacyId: number;
++  payload: PrivatePostingDraft['payload'];
++  step: number;
++  escalationPlan: ShiftEscalationPlan;
++  timetable: Pick<ReturnType<typeof useShiftTimetable>, 'slotDate' | 'slotStartTime' | 'slotEndTime' | 'isRecurring' |
++    'recurringDays' | 'recurringEndDate' | 'selectedDates' | 'selectedDateTimes' | 'calendarView'>;
++};
++
++const expiryStringFields = new Set([
++  'roleNeeded', 'employmentType', 'description', 'vacancyCount', 'rateType', 'ownerBonus', 'paymentPreference',
++  'rateWeekday', 'rateSaturday', 'rateSunday', 'ratePublicHoliday', 'rateEarlyMorning', 'rateLateNight',
++  'ftptPayMode', 'minHourly', 'maxHourly', 'minAnnual', 'maxAnnual', 'superPercent', 'visibility', 'escalationRegion',
++]);
++const expiryStringLists = new Set(['workloadTags', 'mustHave', 'niceToHave']);
++const expiryRecord = (value: unknown): value is Record<string, unknown> =>
++  !!value && typeof value === 'object' && !Array.isArray(value);
++const expiryDay = (value: unknown) => typeof value === 'string' && /^(?:\d{4}-\d{2}-\d{2})?$/.test(value);
++const expiryClock = (value: unknown) => typeof value === 'string' && /^(?:[0-2]\d:[0-5]\d(?::[0-5]\d)?)?$/.test(value);
++const expiryDays = (value: unknown) => Array.isArray(value) && value.length <= 7
++  && value.every(day => Number.isInteger(day) && day >= 0 && day <= 6);
++const expiryTiers = new Set(['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM']);
++
++/** Session data is a convenience, not a role, workspace or purchase record. */
++function validInterruptedPosting(draft: InterruptedPosting): boolean {
++  const { payload, step, escalationPlan: plan, timetable: time } = draft;
++  if (!expiryRecord(payload) || typeof payload.roleNeeded !== 'string' || typeof payload.employmentType !== 'string'
++    || !Number.isInteger(step) || step < 0 || step > (['LOCUM', 'CASUAL'].includes(payload.employmentType) ? 5 : 4)
++    || !expiryRecord(plan) || !['off', 'auto', 'custom'].includes(plan.mode)
++    || !Number.isInteger(plan.everyHours) || ![12, 24, 48].includes(plan.everyHours)) return false;
++  const knownFields = new Set<string>(PRIVATE_POSTING_FIELDS);
++  for (const [key, item] of Object.entries(payload)) {
++    if (!knownFields.has(key)) return false;
++    if (expiryStringFields.has(key)) { if (typeof item !== 'string') return false; }
++    else if (expiryStringLists.has(key)) {
++      if (!Array.isArray(item) || !item.every(entry => typeof entry === 'string')) return false;
++    } else if (key === 'dedicatedUserId') { if (item !== null) return false; }
++    else if (key === 'slotRateRows') {
++      if (!Array.isArray(item) || !item.every(row => expiryRecord(row) && typeof row.rate === 'string'
++        && typeof row.dirty === 'boolean')) return false;
++    } else if (key === 'slots') {
++      if (!Array.isArray(item) || !item.every(row => expiryRecord(row) && expiryDay(row.date)
++        && expiryClock(row.startTime) && expiryClock(row.endTime) && typeof row.isRecurring === 'boolean'
++        && expiryDays(row.recurringDays) && expiryDay(row.recurringEndDate))) return false;
++    } else if (key === 'supportOnShift') {
++      if (!Array.isArray(item) || !item.every(row => expiryRecord(row) && typeof row.role === 'string'
++        && typeof row.count === 'number' && Number.isInteger(row.count) && row.count >= 0 && row.count <= 1000)) return false;
++    } else if (key === 'escalationDates') {
++      if (!expiryRecord(item) || !Object.entries(item).every(([tier, when]) => expiryTiers.has(tier)
++        && (when === null || when === '' || typeof when === 'string' && wideningInstantMs(when) !== null))) return false;
++    } else if (typeof item !== 'boolean') return false;
++  }
++  return expiryRecord(time) && expiryDay(time.slotDate) && expiryClock(time.slotStartTime) && expiryClock(time.slotEndTime)
++    && typeof time.isRecurring === 'boolean' && expiryDays(time.recurringDays) && expiryDay(time.recurringEndDate)
++    && Array.isArray(time.selectedDates) && time.selectedDates.every(expiryDay)
++    && expiryRecord(time.selectedDateTimes) && Object.entries(time.selectedDateTimes).every(([day, value]) =>
++      expiryDay(day) && expiryRecord(value) && expiryClock(value.startTime) && expiryClock(value.endTime))
++    && ['month', 'week', 'day'].includes(time.calendarView);
++}
++
+ /** The whole Post shift wizard, shared by Vite and Next; the hosts only supply routing, auth, API and header. */
+ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+   onCompleted, user, activePersona, activeAdminPharmacyId, postingSurface = null, copy, patterns, onStartNewPosting, navigate, search, isDarkMode, renderHeader, renderPreview,
+@@ -145,6 +208,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+   const [storedWidening, setStoredWidening] = useState<{ scope: string; pharmacyId: number; dates: Record<string, string> } | null>(null);
+   const [pendingManualWidening, setPendingManualWidening] = useState<{ site: string; edits: Record<string, string> } | null>(null);
+   const [authoredManualWidening, setAuthoredManualWidening] = useState<Record<string, { site: string; instant: string }>>({});
++  const [requiresRelativeWideningReview, setRequiresRelativeWideningReview] = useState(false);
+   const [escalationPlan, setEscalationPlan] = useState<ShiftEscalationPlan>({ mode: 'off', everyHours: 24 });
+   const [singleUserOnly, setSingleUserOnly] = useState(false);
+   const [flexibleTiming, setFlexibleTiming] = useState(false);
+@@ -473,15 +537,16 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+   useEffect(() => { setEscalationRegion(current => regionalChoices.includes(current) ? current : ''); }, [pharmacyId, regionalChoiceKey]);
+   const escalationTierKey = allowedVis.join(',');
+   useEffect(() => {
+-    if (!patternSeed && escalationPlan.mode === 'auto' && !isPrivateBooking) {
++    if (!patternSeed && !requiresRelativeWideningReview && escalationPlan.mode === 'auto' && !isPrivateBooking) {
+       setEscalationDates(automaticShiftEscalationDates(allowedVis, visibility, escalationPlan.everyHours));
+       setAuthoredManualWidening({});
+     }
+-  }, [escalationTierKey, visibility, escalationPlan.mode, escalationPlan.everyHours, isPrivateBooking, patternSeed]); // eslint-disable-line react-hooks/exhaustive-deps
++  }, [escalationTierKey, visibility, escalationPlan.mode, escalationPlan.everyHours, isPrivateBooking, patternSeed, requiresRelativeWideningReview]); // eslint-disable-line react-hooks/exhaustive-deps
+ 
+   const showNotifyPharmacyStaff = !isPrivateBooking && !editingShiftId && ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'].includes(visibility);
+-  const showNotifyFavoriteStaff = !isPrivateBooking && !editingShiftId && ['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'].includes(visibility);
+-  const showNotifyChainMembers = !isPrivateBooking && !editingShiftId && canNotifyShiftChainMembers(allowedVis, visibility);
++  const noticeTiers = isEmbedded ? [visibility] : allowedVis.slice(Math.max(0, allowedVis.indexOf(visibility)));
++  const showNotifyFavoriteStaff = showNotifyPharmacyStaff && noticeTiers.some(tier => tier !== 'FULL_PART_TIME');
++  const showNotifyChainMembers = showNotifyPharmacyStaff && noticeTiers.some(tier => canNotifyShiftChainMembers(allowedVis, tier));
+   const canPostAnonymously = !isPrivateBooking && ['ORG_CHAIN', 'PLATFORM'].includes(visibility);
+ 
+   useEffect(() => {
+@@ -541,7 +606,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+   };
+ 
+ 
+-  const patternReviewProblem = patternSeed ? (!allowedVis.includes(visibility)
++  const patternReviewProblem = (patternSeed || requiresRelativeWideningReview && escalationPlan.mode === 'auto') ? (!allowedVis.includes(visibility)
+     ? 'Choose who sees this shift first.'
+     : visibility === 'REGION' && !regionalChoices.includes(escalationRegion)
+       ? 'Choose a current organisation region.'
+@@ -549,7 +614,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+         || (escalationPlan.mode === 'auto'
+           ? namedPatternAutomaticIssue(allowedVis, visibility, regionalChoices.includes(escalationRegion) ? escalationRegion : '',
+             pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, 'PLATFORM')) : '')) : '';
+-  const patternAuto = patternSeed && escalationPlan.mode === 'auto';
++  const patternAuto = (patternSeed || requiresRelativeWideningReview) && escalationPlan.mode === 'auto' && !isPrivateBooking;
+   const patternScheduleKey = patternAuto && !patternReviewProblem && (!isLocumLike || slots.length > 0)
+     ? JSON.stringify([pharmacyId, roleNeeded, employmentType, visibility, escalationRegion, escalationTierKey, escalationPlan.everyHours, slots]) : '';
+   const [patternSchedule, setPatternSchedule] = useState<{ key: string; dates: Record<string, string> } | null>(null);
+@@ -830,8 +895,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+           if (!invalid) {
+             if (anonymousAllowed && audience.postAnonymously !== undefined) setPostAnonymously(audience.postAnonymously);
+             if (audience.notifyPharmacyStaff !== undefined) setNotifyPharmacyStaff(audience.notifyPharmacyStaff);
+-            if (audience.notifyFavoriteStaff !== undefined) setNotifyFavoriteStaff(proposed !== 'FULL_PART_TIME' && audience.notifyFavoriteStaff);
+-            if (audience.notifyChainMembers !== undefined) setNotifyChainMembers(canNotifyShiftChainMembers(eligibleTiers, proposed) && audience.notifyChainMembers);
++            const eligibleNoticeTiers = eligibleTiers.slice(eligibleTiers.indexOf(proposed));
++            if (audience.notifyFavoriteStaff !== undefined) setNotifyFavoriteStaff(eligibleNoticeTiers.some(tier => tier !== 'FULL_PART_TIME') && audience.notifyFavoriteStaff);
++            if (audience.notifyChainMembers !== undefined) setNotifyChainMembers(eligibleNoticeTiers.some(tier => canNotifyShiftChainMembers(eligibleTiers, tier)) && audience.notifyChainMembers);
+           }
+           if (automaticEscalation) {
+             const issue = invalid ? 'Choose a current starting audience first.' : namedPatternAutomaticIssue(eligibleTiers, proposed, region, publicBlock);
+@@ -850,13 +916,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+     })();
+   }, [copy, copySite, copySiteStatus, copyState, freshCopyDraftId, lockedPharmacyId, patternSeed, pharmacyId, postingSurface, user?.id, allowedVis, regionalChoiceKey, selectedPharmacy]);
+ 
+-  const restoreSavedDraft = (row: PrivatePostingDraft) => {
+-    if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
+-    setPriorClockWindows([]);
+-    purchaseDraftRef.current = row;
+-    restoredSoftwareScope.current = `${pharmacyId}:${row.payload.roleNeeded}`;
+-    setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
+-    restorePrivatePostingDraft(row.payload, {
++  const restorePostingInputs = (payload: PrivatePostingDraft['payload'], site: number) => {
++    restoredSoftwareScope.current = `${site}:${payload.roleNeeded}`;
++    setDescriptionTemplateAutoAppliedKey(`${site}:${payload.roleNeeded}`);
++    restorePrivatePostingDraft(payload, {
+       roleNeeded: setRoleNeeded, employmentType: setEmploymentType, description: setDescription, vacancyCount: setVacancyCount,
+       workloadTags: setWorkloadTags, supportOnShift: setSupportOnShift, mustHave: setMustHave, niceToHave: setNiceToHave,
+       dedicatedUserId: setDedicatedUserId, singleUserOnly: setSingleUserOnly, rateType: setRateType, ownerBonus: setOwnerBonus,
+@@ -869,16 +932,108 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+       hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
+       flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, postAnonymously: setPostAnonymously,
+     });
+-    restoreSavedPricing(row.payload.slots || [], row.payload.slotRateRows || []);
++    restoreSavedPricing(payload.slots || [], payload.slotRateRows || []);
+     setPendingManualWidening(null);
+     setAuthoredManualWidening({});
+-    // Older drafts may omit widening entirely. Loading replaces the schedule
+-    // rather than retaining dates from a different posting that was open.
++    setPatternSchedule(null);
++    setReviewedPatternScheduleKey('');
++  };
++  const restoreSavedDraft = (row: PrivatePostingDraft) => {
++    if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
++    setPriorClockWindows([]);
++    purchaseDraftRef.current = row;
++    restorePostingInputs(row.payload, row.pharmacy_id);
++    // Legacy drafts may omit widening entirely. Never retain a different
++    // posting's dates or infer an automatic plan from offset-bearing times.
+     const savedDates = Object.fromEntries(Object.entries(row.payload.escalationDates ?? {}).map(([tier, stamp]) => [tier, stamp ?? '']));
+     setEscalationDates(savedDates);
++    setRequiresRelativeWideningReview(false);
+     setEscalationPlan({ mode: Object.values(savedDates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
+     setActiveStep(0);
+   };
++  // The owner surface uses the default non-delegated 'staff' persona.
++  // Keep this convenience separate from existing live edits, seeded/retained
++  // drafts, delegated views and all purchase return commands.
++  const expiryOwner = user?.role === 'OWNER' && activePersona === 'staff' && postingSurface === 'owner'
++    && !editingShiftId && !copy && !onCompleted && !isEmbedded && !isPrivateBooking ? String(user.id ?? '') : '';
++  const expiryOrigin = getApiConfig().baseURL;
++  const expiryGeneration = getApiConfig().getSessionGeneration?.();
++  const expiryDestination = typeof window === 'undefined' || !window.location ? '' : window.location.pathname + window.location.search + window.location.hash;
++  const expiryScope = expiryOwner && expiryDestination ? JSON.stringify([expiryOwner, expiryOrigin, expiryGeneration, expiryDestination]) : '';
++  const activeExpiry = useRef({ scope: '', site: pharmacyId, recovery: false });
++  const authorityRecoveryPending = purchaseRecovery.view.hasRecovery || purchaseRecovery.view.hasPendingRequest
++    || purchaseRecovery.locator.kind !== 'none';
++  activeExpiry.current = { scope: expiryScope, site: pharmacyId, recovery: authorityRecoveryPending };
++  const heldExpiry = useRef<{ scope: string; draft: InterruptedPosting } | null>(null);
++  useEffect(() => {
++    if (!expiryScope || !pharmacies.length || activeExpiry.current.recovery) return;
++    const previous = heldExpiry.current;
++    const draft = previous?.scope === expiryScope ? previous.draft : takeSessionExpiryForm<InterruptedPosting>(expiryOwner);
++    if (!draft) return;
++    heldExpiry.current = null;
++    if (draft.version !== 1 || draft.apiOrigin !== expiryOrigin || !Number.isSafeInteger(draft.pharmacyId)
++      || !pharmacies.some(site => Number(site.id) === draft.pharmacyId) || !validInterruptedPosting(draft)) return;
++    const { pharmacyId: site, payload, escalationPlan: plan, timetable, step } = draft;
++    if (site !== pharmacyId) {
++      // Let the selected pharmacy load its current default rates first.
++      heldExpiry.current = { scope: expiryScope, draft };
++      setPharmacyId(site);
++      return;
++    }
++    let current = true;
++    let restored = false;
++    const readOnly = createBrowserPostingPurchaseRecoveryStore({
++      environment: expiryOrigin, userId: expiryOwner, pharmacyId: site, surface: 'owner', platform: 'web',
++    });
++    // Preserve the one-time snapshot while checking local purchase state. An
++    // ordinary background read is not a write and must not block capture.
++    heldExpiry.current = { scope: expiryScope, draft };
++    void readOnly.load().then(record => {
++      if (!current || restored || activeExpiry.current.scope !== expiryScope || activeExpiry.current.site !== site) return;
++      heldExpiry.current = null;
++      if (activeExpiry.current.recovery || record.pending || record.purchaseId || record.draftWrite) return;
++      restored = true;
++      setPriorClockWindows([]);
++      purchaseDraftRef.current = null;
++      restorePostingInputs(payload, site);
++      setEscalationDates(plan.mode === 'custom'
++        ? Object.fromEntries(Object.entries(payload.escalationDates ?? {}).map(([tier, stamp]) => [tier, stamp ?? ''])) : {});
++      setRequiresRelativeWideningReview(plan.mode === 'auto');
++      setEscalationPlan(plan);
++      setActiveStep(step);
++      setSlotDate(timetable.slotDate);
++      setSlotStartTime(timetable.slotStartTime);
++      setSlotEndTime(timetable.slotEndTime);
++      setIsRecurring(timetable.isRecurring);
++      setRecurringDays(timetable.recurringDays);
++      setRecurringEndDate(timetable.recurringEndDate);
++      setSelectedDates(timetable.selectedDates);
++      setSelectedDateTimes(timetable.selectedDateTimes);
++      setCalendarView(timetable.calendarView);
++      const calendarFocus = timetable.selectedDates[0] || timetable.slotDate;
++      if (calendarFocus) setCalendarDate(dayjs(calendarFocus).toDate());
++    }).catch(() => { if (current && activeExpiry.current.scope === expiryScope) heldExpiry.current = null; });
++    return () => { current = false; };
++    // Re-run only for authoritative owner/route/site changes, not ordinary form renders.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [expiryScope, pharmacyId, pharmacies, authorityRecoveryPending]);
++
++  useEffect(() => {
++    if (!expiryScope || !pharmacyId || !pharmacies.some(site => Number(site.id) === pharmacyId)
++      || purchaseRecovery.locator.kind !== 'none') return;
++    return saveFormOnSessionExpiry(expiryOwner, (): InterruptedPosting | undefined => {
++      const livePurchase = purchaseRecovery.controller?.getState() ?? purchaseRecovery.view;
++      if (submitting || livePurchase.hasRecovery || livePurchase.hasPendingRequest || livePurchase.purchase
++        || purchaseDraftRef.current || freshWriteBlockedRef.current || activeExpiry.current.scope !== expiryScope
++        || activeExpiry.current.site !== pharmacyId || getApiConfig().getSessionGeneration?.() !== expiryGeneration
++        || getApiConfig().baseURL !== expiryOrigin) return;
++      const payload = capturePrivatePostingDraft(postingDraft());
++      payload.dedicatedUserId = null;
++      if (escalationPlan.mode !== 'custom') payload.escalationDates = {};
++      return { version: 1, apiOrigin: expiryOrigin, pharmacyId, payload, step: activeStep, escalationPlan,
++        timetable: { slotDate, slotStartTime, slotEndTime, isRecurring, recurringDays, recurringEndDate, selectedDates, selectedDateTimes, calendarView } };
++    });
++  });
+   const buildPayload = () => buildShiftPostingPayload(postingDraft());
+ 
+   // shortcut: the preview leaves out server-computed fields (distance, ratings); fine for a pre-post check.
+@@ -1224,7 +1379,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+             </Stack>}
+           </Stack>}
+           {copy && copyState === 'applied' && (patternSeed || priorClockWindows.length > 0) && <Alert severity="info" sx={{ mb: 2 }}>
+-            {patternSeed ? 'Shift pattern opened in a new draft.' : 'Job details copied into a new draft.'} Add new dates and review pay, audience and fees before posting.
++            {`${patternSeed ? 'Shift pattern opened' : 'Job details copied'} in ${freshSavedDraft ? 'a private draft' : 'an unsaved private draft'}.`}
++            {' Add new dates and review pay, who sees the shift and when, and any fees before posting.'}
+           </Alert>}
+           {patternSeed && copyState === 'applied' && patternSettingNotice && <Alert severity="warning" sx={{ mb: 2 }}>{patternSettingNotice}</Alert>}
+           {patternSeed && copyState === 'applied' && patternReviewProblem && <Alert severity="warning" sx={{ mb: 2 }}>{patternReviewProblem}</Alert>}
 diff --git a/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx b/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
 index 77ec4d72..41b620db 100644
 --- a/frontend_web/shared/postShift/PostShiftVisibilityStep.tsx
@@ -718,6 +1698,27 @@ index 39372259..8d205267 100644
            color={mode.kind === 'delete' ? 'error' : 'primary'}>
            {mode.kind === 'delete' ? 'Delete pattern' : mode.kind === 'rename' ? 'Save name' : 'Save pattern'}
          </Button>}
+diff --git a/frontend_web/shared/postShift/PrivatePostingDrafts.tsx b/frontend_web/shared/postShift/PrivatePostingDrafts.tsx
+index dc2b2a99..ed763bfe 100644
+--- a/frontend_web/shared/postShift/PrivatePostingDrafts.tsx
++++ b/frontend_web/shared/postShift/PrivatePostingDrafts.tsx
+@@ -42,7 +42,6 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+   const run = async (action: (current: () => boolean) => Promise<void>) => {
+     if (running.current || live.current.disabled || !scopeCurrent() ||
+       (freshDraftId && (conflictRef.current || live.current.canSaveFresh?.() === false))) return;
+-    if (live.current.disabled || !scopeCurrent()) return;
+     running.current = true; setBusy(true); setError(''); setMessage(''); setLaterEdits(false);
+     if (freshDraftId) onFreshWriteBlocked?.(true);
+     const current = scopeCurrent;
+@@ -113,7 +112,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+   });
+   return <Stack spacing={1} sx={{ mb: 2 }}>
+     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+-      <Button onClick={() => { if (!cannotSaveNewDraft()) void save(); }} disabled={disabled || busy || freshConflict || cannotSaveNewDraft()}>Save private draft</Button>
++      <Button sx={freshDraftId ? { minHeight: 44 } : undefined} onClick={() => { if (!cannotSaveNewDraft()) void save(); }} disabled={disabled || busy || freshConflict || cannotSaveNewDraft()}>Save private draft</Button>
+       {!freshDraftId && <>
+         <Button onClick={() => void browse()} disabled={disabled || busy}>My saved drafts</Button>
+         <Button disabled={disabled || busy} onClick={() => void save(true)}>Save as new draft</Button>
 diff --git a/frontend_web/src/components/ui/ConfirmDialog.tsx b/frontend_web/src/components/ui/ConfirmDialog.tsx
 index d4b309aa..e461cdfe 100644
 --- a/frontend_web/src/components/ui/ConfirmDialog.tsx
@@ -850,3 +1851,56 @@ index 4585fdda..a88252dd 100644
    </>;
  }
  
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs b/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
+index 131ed617..a4ec6f34 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
++++ b/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
+@@ -144,7 +144,8 @@ test('actual worker History only adds account-wide outcomes on explicit Platform
+   assert.deepEqual(a.reads[0].options, { side: 'worker' });
+   assert.match(plain(tree), /Loading booking outcomes/);
+   a.reads[0].resolve(page([
+-    fixture('cancel', 'cancelled', { pharmacyName: 'Fictional Pharmacy', workerName: 'DON’T SHOW', caseId }),
++    fixture('cancel', 'cancelled', { pharmacyName: 'Fictional Pharmacy', workerName: 'DON’T SHOW', caseId,
++      workDates: ['2026-12-03', '2026-12-04'], reason: 'UNPROJECTED CANCELLATION EVIDENCE', amount: 'PRIVATE AMOUNT' }),
+     fixture('expired', 'offer_expired', { caseId, pharmacyName: 'HIDE EXPIRED PHARMACY', workDates: ['not a date', '2026-02-30'] }),
+     fixture('reported', 'no_show_reported'),
+     fixture('confirmed', 'no_show_confirmed'),
+@@ -152,9 +153,9 @@ test('actual worker History only adds account-wide outcomes on explicit Platform
+     fixture('neutral', 'no_show_reviewed'),
+   ]));
+   tree = await a.render();
+-  assert.match(plain(tree), /Fictional Pharmacy · 4 Dec 2026/);
++  assert.match(plain(tree), /Fictional Pharmacy · 3 Dec 2026, 4 Dec 2026/);
+   for (const label of ['Booking cancelled', 'Offer expired · No booking confirmed', 'No-show reported', 'No-show confirmed', 'No-show report dismissed', 'No-show report reviewed', 'Work date unavailable']) assert.ok(plain(tree).includes(label), label);
+-  assert.doesNotMatch(plain(tree), /DON’T SHOW|PRIVATE_INTERNAL_CODE|unexpected\.invalid|HIDE EXPIRED PHARMACY|not a date|2026-02-30/);
++  assert.doesNotMatch(plain(tree), /DON’T SHOW|PRIVATE_INTERNAL_CODE|unexpected\.invalid|HIDE EXPIRED PHARMACY|not a date|2026-02-30|UNPROJECTED CANCELLATION EVIDENCE|PRIVATE AMOUNT/);
+   const actions = buttons(tree).filter(row => row.props.children === 'View case details');
+   assert.equal(actions.length, 1);
+   assert.equal(actions[0].props.to, '/dashboard/booking-cancellations/' + caseId);
+@@ -209,6 +210,26 @@ test('actual manager History rejects unsettled site scope, ignores late past-sit
+   a.h.unmount();
+ });
+ 
++test('manager History drops previously loaded private details when a later page denies access', async () => {
++  const a = mount({ role: 'OWNER', workspace: 'internal', site: 31,
++    search: '?workspace=internal&pharmacy_id=31', pathname: '/dashboard/owner/shifts/history' });
++  await a.render('manager');
++  a.reads[0].resolve(page([fixture('one', 'cancelled', { workerName: 'PRIVATE WORKER', caseId })], 'opaque:old-scope'));
++  let tree = await a.render('manager');
++  assert.match(plain(tree), /PRIVATE WORKER/);
++  press(tree, 'Load older outcomes');
++  a.reads[1].reject(Object.assign(Error('Untrusted denial'), { status: 403 }));
++  tree = await a.render('manager');
++  assert.doesNotMatch(plain(tree), /PRIVATE WORKER|View case details|Load older outcomes|Untrusted denial/);
++  const feedback = tree.find(row => row.type === 'Feedback');
++  assert.equal(feedback.props.kind, 'error');
++  feedback.props.onAction();
++  assert.deepEqual(a.reads[2].options, { side: 'pharmacy', pharmacyId: 31 });
++  a.reads[2].resolve(page());
++  assert.match(plain(await a.render('manager')), /No booking outcomes yet/);
++  a.h.unmount();
++});
++
+ test('delegated Admin must match the verified active assignment; empty, failure and replacement account stay distinct', async () => {
+   const a = mount({ role: 'PHARMACIST', persona: 'admin', workspace: 'internal', site: 31,
+     search: '', adminSite: 31, activeAdminSite: 32, pathname: '/dashboard/admin/31/shift-center/history' });

@@ -1,13 +1,9 @@
-backend/notifications/services.py
-backend/notifications/test_delivery_isolation.py
 backend/shifts/announcements.py
 backend/shifts/escalation.py
 backend/shifts/posting.py
 backend/shifts/serialization/shifts.py
 backend/shifts/test_shift_posting_contract.py
 frontend_mobile/scripts/m5-post-shift-components.test.cjs
-frontend_web/shared/postShift/PostShiftForm.tsx
-frontend_web/shared/postShift/PrivatePostingDrafts.tsx
 frontend_web/shared/postShift/m4CalendarPreview.test.mjs
 frontend_web/src/features/offers/offerRequirements.test.mjs
 frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftPaymentActions.ts
