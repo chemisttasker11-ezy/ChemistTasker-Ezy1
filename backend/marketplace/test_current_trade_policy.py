@@ -114,6 +114,72 @@ class CurrentTradePolicyTests(RestrictionFixture, AgreementFixture, TestCase):
             IdentityVerification.objects.filter(user=user).update(status='VERIFIED')
         self.assertEqual(self.exchange_action(self.tom, exchange, 'accept').status_code, 200)
 
+    def test_profile_move_pauses_new_trade_and_preserves_agreed_pickup_and_thread(self):
+        site = self.tom_site
+        site.street_address = 'Suite 2, 15 Main Road'
+        site.suburb, site.postcode = 'Brisbane', '4000'
+        site.marketplace_review_status = 'APPROVED'
+        site.marketplace_reviewed_by, site.marketplace_reviewed_at = self.tom, timezone.now()
+        site.save()
+        open_listing = self.published()
+        listing = self.published()
+        exchange = self.enquiry(listing)
+        agreed_pickup = 'Collect from the agreed loading bay by appointment.'
+        terms = {**exchange.proposed_terms, 'delivery': {
+            **exchange.proposed_terms['delivery'], 'notes': agreed_pickup,
+        }}
+        proposal = self.proposed(exchange, terms=terms)
+        self.assertEqual(proposal.status_code, 200, proposal.data)
+        exchange.refresh_from_db()
+        accepted = self.exchange_action(self.tom, exchange, 'accept')
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        exchange.refresh_from_db()
+        reservation_id = MarketplaceReservation.objects.get(exchange=exchange).pk
+        agreed_terms = exchange.agreed_terms
+        self.assertEqual(agreed_terms['delivery']['method'], 'PICKUP')
+        self.assertEqual(agreed_terms['delivery']['notes'], agreed_pickup)
+        seller, buyer = self.client_for(self.tom), self.client_for(self.nadia)
+        detail_url = API + f'exchanges/{exchange.pk}/'
+        thread_url = detail_url + 'messages/'
+        first = buyer.post(thread_url, {'body': 'I will collect as agreed.'}, format='json')
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertIsNone(site.marketplace_rereview_required_at)
+        self.assertIn(site.pk, [row['id'] for row in seller.get(API + 'me/access/').data['eligible_pharmacies']])
+
+        moved = seller.patch(f'/api/v1/pharmacies/{site.pk}/',
+                             {'street_address': 'Suite 8, 15 Main Road'}, format='json')
+        self.assertEqual(moved.status_code, 200, moved.data)
+        self.assertTrue(moved.data['marketplace_rereview_required_at'])
+        site.refresh_from_db()
+        self.assertEqual(site.street_address, 'Suite 8, 15 Main Road')
+        self.assertIsNotNone(site.marketplace_rereview_required_at)
+        self.assertEqual((site.verified, site.marketplace_review_status, site.marketplace_reviewed_by_id),
+                         (True, 'APPROVED', self.tom.pk))
+        denied = seller.post(API + 'listings/', self.create_payload(), format='json')
+        self.assertEqual((denied.status_code, denied.data['code']), (403, 'PHARMACY_VERIFICATION_REQUIRED'))
+        self.assertEqual(self.contact(open_listing).status_code, 404)
+        self.assertFalse(MarketplaceExchange.objects.filter(listing=open_listing).exists())
+        self.assertEqual(MarketplaceReservation.objects.get(exchange=exchange).pk, reservation_id)
+        for participant in (seller, buyer):
+            detail = participant.get(detail_url)
+            self.assertEqual(detail.status_code, 200, detail.data)
+            self.assertEqual(detail.data['agreed_terms'], agreed_terms)
+            self.assertIn(first.data['id'], [row['id'] for row in detail.data['messages']])
+        reply = seller.post(thread_url, {'body': 'The agreed collection details remain the same.'}, format='json')
+        self.assertEqual(reply.status_code, 201, reply.data)
+        thread = buyer.get(thread_url)
+        self.assertEqual(thread.status_code, 200, thread.data)
+        self.assertEqual({row['id']: row['body'] for row in thread.data}, {
+            first.data['id']: 'I will collect as agreed.',
+            reply.data['id']: 'The agreed collection details remain the same.',
+        })
+        for actor in (self.nadia, self.tom):
+            exchange.refresh_from_db()
+            complete = self.exchange_action(actor, exchange, 'confirm-completion')
+            self.assertEqual(complete.status_code, 200, complete.data)
+        exchange.refresh_from_db()
+        self.assertEqual((exchange.state, exchange.agreed_terms), ('COMPLETED', agreed_terms))
+
     def test_pending_reverification_pauses_only_new_trade_for_the_changed_pharmacy(self):
         pending = self.published()
         unaccepted = self.enquiry(pending)

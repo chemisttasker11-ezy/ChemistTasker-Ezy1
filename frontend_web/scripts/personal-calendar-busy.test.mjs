@@ -30,7 +30,9 @@ function harness(){
 test('real web panel uses own account and displays private times with a separate confirmed-work warning',async()=>{
  const h=harness();assert.match(text(await h.settle()),/Loading private busy times/);assert.deepEqual(h.pending.map(row=>row.id),[7,7]);
  h.respond(7,[{start_at:'2026-12-04T14:30:00Z',end_at:'2026-12-04T15:30:00Z'}],[{busy_conflict:true}]);
- const tree=await h.settle();assert.match(text(tree),/Unavailable · 5 Dec 2026,? 12:30\s*am – 5 Dec 2026,? 1:30\s*am/i);assert.match(text(tree),/1 confirmed work occurrence overlaps/);assert.match(text(tree),/separate from your manual availability/);
+ const tree=await h.settle();assert.match(text(tree),/Unavailable · 5 Dec 2026,? 12:30\s*am – 5 Dec 2026,? 1:30\s*am/i);assert.match(text(tree),/separate from your manual availability/);
+ assert.equal(text(tree.find(row=>row.type==='Alert'&&row.props.severity==='warning')),
+  'Your calendar overlaps with 1 scheduled work period. Your work schedule hasn’t changed.');
  assert.equal(tree.some(row=>row.type==='Button'&&/Delete|Cancel|Change/.test(text(row))),false);h.unmount();
 });
 test('foreign-account payload and failed transport never render personal times and retry recovers',async()=>{

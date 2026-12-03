@@ -208,9 +208,12 @@ function createPitchHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, init
     './components/AvailabilitySidebar': () => null,
     './components/FiltersSidebar': () => null,
     './components/TalentCardV2': () => null,
+    './components/TalentOfferDialog': { TalentOfferDialog: () => null },
     './useTalentFeed': {
       useTalentFeed: () => ({
         posts: currentPost ? [currentPost] : [],
+        totalCount: currentPost ? 1 : 0,
+        facets: { roles: [], states: [], work_types: [], role_skills: {}, software: [] },
         loading: false,
         error: null,
         reload: async () => reloadServiceImplementation(),
@@ -265,6 +268,12 @@ function createPitchHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, init
     path.resolve(__dirname, '../../shared-core/src/domains/talent/pendingPitch.ts'),
     () => ({ createExplorerPost: (...args) => mocks['@chemisttasker/shared-core'].createExplorerPost(...args) }),
   ));
+  mocks['@chemisttasker/shared-core'].talentFeedParams = loadTs(
+    path.resolve(__dirname, '../../shared-core/src/talent.ts'), () => ({}),
+  ).talentFeedParams;
+  mocks['@chemisttasker/shared-core'].availabilityPitchSnapshot = loadTs(
+    path.resolve(__dirname, '../../shared-core/src/domains/talent/availabilityDatesOff.ts'), () => ({}),
+  ).availabilityPitchSnapshot;
   mocks['./pendingPitch'] = loadTs(path.resolve(__dirname, '../roles/shared/talent-board/pendingPitch.ts'), (name) => {
     if (name === '@react-native-async-storage/async-storage') return { __esModule: true, default: storage };
     if (name === '@/features/parity/utils') return { idempotencyKey: () => '12345678-1234-4123-8123-123456789abc' };
@@ -435,6 +444,23 @@ for (const role of ['PHARMACIST', 'OTHER_STAFF']) {
     assert.equal(days[1].notes, 'Public note');
     assert.equal(JSON.stringify(harness.createPostCalls[0]).includes('private secret'), false);
   });
+  test(`${role}: an existing empty pitch does not import live dates when an unrelated edit is saved`, async () => {
+    const post = { id: 7, authorUserId: 7001, headline: 'Available', postKind: 'AVAILABILITY', availabilityDays: [] };
+    const harness = createPitchHarness({ id: 7001, role }, post);
+    harness.setAvailabilityService(async () => [{ date: '2099-01-01', startTime: '09:00', endTime: '17:00', notes: 'private calendar note' }]);
+    let dialog = harness.findPitchDialog(await harness.mountWithPitch());
+    assert.equal(dialog.props.pitchForm.availabilitySlots.length, 0);
+    dialog.props.setPitchForm(prev => ({ ...prev, headline: 'Different title only' }));
+    dialog = harness.findPitchDialog(harness.renderInner());
+    await dialog.props.onSave();
+    assert.equal(harness.updatePostCalls.length, 1);
+    assert.equal(harness.updatePostCalls[0].id, 7);
+    assert.equal(harness.updatePostCalls[0].payload.headline, 'Different title only');
+    assert.equal(harness.updatePostCalls[0].payload.availability_days.length, 0);
+    assert.equal(JSON.stringify(harness.updatePostCalls[0]).includes('private calendar note'), false);
+    assert.equal(harness.createPostCalls.length, 0);
+  });
+
   test(`${role}: saved availability notes survive loading and submission`, async () => {
     const post = { id: 7, authorUserId: 7001, headline: 'Available', postKind: 'AVAILABILITY', availabilityDays: [{ date: '2099-01-01', startTime: '09:00', endTime: '17:00', notes: 'After school' }] };
     const harness = createPitchHarness({ id: 7001, role }, post);

@@ -19,7 +19,7 @@ for (const width of [1440, 390]) test(`own imported busy times and confirmed-wor
   await expect(panel.getByRole('heading', { name: 'Personal calendar busy times' })).toBeVisible();
   await expect(panel.getByText(/Unavailable · 4 Dec 2026, 12:30 am – 4 Dec 2026, 1:15 am/)).toBeVisible();
   await expect(panel.getByText('Do not display private event title')).toHaveCount(0);
-  await expect(panel.getByText(/1 confirmed work occurrence overlaps/)).toBeVisible();
+  await expect(panel.getByRole('alert').filter({ hasText: 'Your calendar overlaps with 1 scheduled work period. Your work schedule hasn’t changed.' })).toBeVisible();
   await expect(panel.getByText(/Only busy start and end times are saved/)).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Refresh private busy times' })).toBeEnabled();
   expect(requests.every(row => row.accountId === '4' && row.method === 'GET')).toBe(true);
@@ -30,7 +30,7 @@ for (const width of [1440, 390]) test(`own imported busy times and confirmed-wor
   expect(await panel.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
   conflicts = 2;
   await panel.getByRole('button', { name: 'Refresh private busy times' }).click();
-  await expect(panel.getByText(/2 confirmed work occurrences overlap/)).toBeVisible();
+  await expect(panel.getByRole('alert').filter({ hasText: 'Your calendar overlaps with 2 scheduled work periods. Your work schedule hasn’t changed.' })).toBeVisible();
 });
 
 test('private busy times recover from failure without rendering another account response', async ({ page }) => {
