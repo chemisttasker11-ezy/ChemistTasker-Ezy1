@@ -1,0 +1,25 @@
+diff --git a/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx b/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
+index 775fd2d9..eb7f4ed6 100644
+--- a/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
++++ b/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
+@@ -498,7 +498,7 @@ export function SetAvailabilityInner() {
+   const availabilityRetryRef = useRef<AvailabilityRetry | null>(null);
+   const restoreAvailabilityFocusRef = useRef<AvailabilityRetry | null>(null);
+   const saveSlotRef = useRef<View>(null!);
+-  const savedSlotsHeadingRef = useRef<View>(null);
++  const savedSlotsHeadingRef = useRef<React.ComponentRef<typeof View>>(null);
+ 
+   const retrySavedAvailability = (origin: RetryOrigin) => {
+     if (!user?.id || availabilityLoading || isBusy || availabilityRetryRef.current) return;
+@@ -519,8 +519,9 @@ export function SetAvailabilityInner() {
+     // A person may have moved on while the request was pending. Only restore focus
+     // when their retry held it and its removal left the browser's body focused.
+     if (document.activeElement !== document.body) return;
+-    if (retry.origin === 'composer') saveSlotRef.current?.focus();
+-    else savedSlotsHeadingRef.current?.focus();
++    if (retry.origin === 'composer') {
++      if (saveSlotRef.current instanceof HTMLElement) saveSlotRef.current.focus();
++    } else savedSlotsHeadingRef.current?.focus();
+   }, [accountKey, availabilityLoading]);
+ 
+   useEffect(() => {

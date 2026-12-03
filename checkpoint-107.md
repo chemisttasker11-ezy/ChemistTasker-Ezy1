@@ -1,0 +1,3 @@
+# Wave 15 ref typing and host keyboard safety
+
+Restore through 106 then apply 107. Parent 3fdf096c8b74c99664b7f2964b927366face7f48, product 5908c5c5cdf482b412e26fca9b2d28b6d67c94d5, tree 95e8a6948e4cafce0d569179a931d7353f921c08. Isolated Expo 95b2d30d75966bbed78b3025eaa1cb8098e7a191. Use the actual native view ref type and guard the imperative focus operation to real browser HTMLElement hosts. Existing RNW keyboard test demonstrates focus return for deliberate local retry but not focus theft if the user moved; installed OS focus and hardware remain unverified. No API, permission, write, offline queue, Phase 3 or provider changes.
