@@ -1,0 +1,8 @@
+Repo visual/read-only verification source 3a20cda85026d9940505b4589e3ba1231c405126 (not accepted baseline)
+Impeccable SKILL.md 4.4.0, pinned engine 0.1.9
+Impeccable x64 binary sha256 b7a6c6b9c2b1f2e3941ae17fb4c3bee33637e4a13b0e245d32b896e778a45763
+Playwright 1.63.0; Playwright CLI 0.1.7; @axe-core/playwright 4.11.1 (web-qa package-lock.json)
+Maestro Android-workflow-parity CLI 2.11.0; cli-2.11.0/maestro.zip sha256 5384593cb4e7a106489e75a821d157dd43f4e438df6bc308b72e82c685e1283a; iOS workflow pins 2.13.0
+Vercel agent skills 5a37a6329fbad3666c3207392a6a7c0110e92efb
+Vercel Web Interface Guidelines 434b7f91364665f2f733b310ec54809bf8f37937
+Emil motion skills f2a50de0df80919bea4a498af1c7d2b38bce5ebf
