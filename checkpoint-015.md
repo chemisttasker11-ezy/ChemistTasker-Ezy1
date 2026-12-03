@@ -1,0 +1,6 @@
+tree 04afd4ed37a11bf5905d431066e3d32be2081a42
+base 3a20cda85026d9940505b4589e3ba1231c405126
+patch_from 6a067577de7f3219511a03d502b447074318e73f
+commit a5ffe51176e45b674eedcbf3f18040f4ebc77215
+recovery: apply checkpoint-012.patch to the exact Phase 3 base, then apply this cumulative delta from 6a067577 unless this checkpoint specifies another patch base. All listed patches are in this workflow-free backup. Compare the exact product tree below.
+J11 Expo Marketplace now distinguishes unavailable/empty/zero results, with direct reset, retry and named paging retry. J14 Support shows a direct same-case read-only return after failed validation; no change to authority or decision codes. J02 phone-width actual paths owner and pharmacy setup 2/2 confirmed correct entry point and scoped GET only. J08 historical invoice read-only proof passed: no current actions or writes, exact old PDF, explicit return restores current. Expo finance mounted 56/56. Scoped J12 empty chat, existing failed send and historical reopening checked separately. Pending other exact joint reruns, marketplace and Support suite, independent review and full installed isolation. No production/staging/provider contact or #287 edits.
