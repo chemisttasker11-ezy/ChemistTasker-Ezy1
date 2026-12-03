@@ -18,6 +18,20 @@ import { reviewedShiftOffer, workerCancellationConsentBody } from '../../contrac
 export { offerRequirements } from './offerRequirements';
 export { postLifecycle } from './postLifecycle';
 export { bookingNotes } from './bookingNotes';
+export interface BookingReminderOccurrence {
+    assignment_id: number;
+    pharmacy_name: string;
+    start_at: string;
+    timezone: string;
+}
+
+export function getBookingReminderOccurrence(assignmentId: string, version: string, signal?: AbortSignal) {
+    return fetchApi<BookingReminderOccurrence>(
+        `/booking-reminders/${encodeURIComponent(assignmentId)}/${buildQuery({ version })}`,
+        { method: 'GET', signal, cache: 'no-store' },
+    );
+}
+
 export function calculateShiftRates(payload: unknown) {
     return fetchApi<Array<{
         date?: string;

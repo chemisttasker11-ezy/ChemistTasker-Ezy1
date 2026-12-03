@@ -220,6 +220,7 @@ function cardFixture() {
     '@chemisttasker/shared-core': { ...audienceModule.exports, ...deadlinePresentation, ...load('../shared-core/src/domains/shifts/bookingSelection.ts', {}) },
     './ReducedDatesReview': { ReducedDatesReview: 'ReducedDatesReview' },
     '../BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+    '@/features/cancellations/CancellationLink': { ShiftNoShowLink: 'ShiftNoShowLink' },
     '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
     '../OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
     '@/features/offers/OfferRequirements': { ManagerOfferRequirements: 'ManagerOfferRequirements' },

@@ -65,6 +65,49 @@ class CancellationFixture:
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
 class CancellationTests(CancellationFixture, TestCase):
+    def test_scoped_owner_reports_contractor_at_booked_start_without_clock_in_evidence(self):
+        from attendance.models import AttendanceSession
+
+        start = self.now + timedelta(hours=23)
+        other_shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
+            role_needed='PHARMACIST', employment_type='LOCUM', visibility='PLATFORM')
+        with patch.object(self, 'shift', other_shift):
+            self.book(start)
+        board = f'/api/v1/booking-cancellations/?shift_id={self.shift.pk}&intent=report_no_show'
+        preview = f'/api/v1/shifts/{self.shift.pk}/cancellation-preview/'
+        report = f'/api/v1/shifts/{self.shift.pk}/cancellations/'
+        selection = {'assignment_ids': [self.assignment.pk], 'kind': 'no_show', 'party': 'pharmacy'}
+        client = client_for(self.owner)
+        with patch('django.utils.timezone.now', return_value=start - timedelta(seconds=1)):
+            self.assertEqual(client.get(board).data['bookings'], [])
+            self.assertEqual(client.post(preview, selection, format='json').status_code, 400)
+        with patch('django.utils.timezone.now', return_value=start):
+            self.assertFalse(AttendanceSession.objects.filter(assignment=self.assignment).exists())
+            for ineligible in (self.worker, self.other_owner):
+                self.assertEqual(client_for(ineligible).get(board).data['bookings'], [])
+            rows = client.get(board).data['bookings']
+            self.assertEqual([row['assignment_id'] for row in rows], [self.assignment.pk])
+            self.assertTrue(rows[0]['can_report_no_show'])
+            self.assertFalse(rows[0]['can_cancel'])
+            self.assertFalse(BookingCancellation.objects.exists())
+            reviewed = client.post(preview, selection, format='json')
+            self.assertEqual(reviewed.status_code, 200, reviewed.data)
+            self.assertFalse(BookingCancellation.objects.exists())
+            recorded = client.post(report, {**selection, 'preview_token': reviewed.data['preview_token'],
+                'request_key': str(uuid4()), 'reason': 'Synthetic manager confirmed the reported absence.'}, format='json')
+            self.assertEqual(recorded.status_code, 201, recorded.data)
+            self.assertEqual(recorded.data['state'], 'response_due')
+            case = BookingCancellation.objects.get()
+            self.assertEqual((case.response_due_at, case.support_due_at),
+                (start + timedelta(hours=48), start + timedelta(days=5)))
+            self.assertEqual((case.fee_amount, case.incident_state), (Decimal('0.00'), 'none'))
+            self.assertIsNone(case.cancelled_at)
+            self.assertIsNone(case.invoice_id)
+            self.assertFalse(AttendanceSession.objects.filter(assignment=self.assignment).exists())
+            self.assertIsNone(ShiftSlotAssignment.objects.get(pk=self.assignment.pk).cover_released_at)
+            self.assertEqual(client.get(board).data['bookings'], [])
+            self.assertEqual(len(client.get(board).data['cases']), 1)
+
     def test_all_exact_cutoffs_and_commencement_use_owner_policy(self):
         start = datetime(2027, 1, 3, 9, tzinfo=ZoneInfo('Australia/Brisbane'))
         for hours, expected in [(73, 0), (72, 0), (71.999, 5), (48, 5), (47.999, 10), (24, 10),

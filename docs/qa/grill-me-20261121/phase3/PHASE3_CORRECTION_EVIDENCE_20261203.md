@@ -295,3 +295,116 @@ The combined exact source passed 11/11 on fresh migrated PostgreSQL,
 including the organization boundary and adjacent booking-safety case.
 No new migration or owner policy. Hosted verification and the rest of
 the PC handoff reconciliation are outstanding.
+
+### PC handoff: issued worker invoice PDF
+
+Issued-vs-draft rendering only from handoff `888393116`: isolated
+`90538684ace9b661a34ceeb87d30e3662736efa5`, composed as `fa7070ce8`
+with identical backend and clients. The worker invoice finance flow used
+by Web and Expo preserves the draft marker for unsent previews and new
+unsent revisions. The delivery attachment and receipt-backed issued
+download omit it; prior issued revision snapshots stay unchanged. This
+does not mark anything sent or paid, change access or trigger new mail.
+Legacy documents without the worker-finance receipt keep their existing
+behavior.
+
+The regression reproduced the incorrect attachment on the base. A real
+synthetic PDF extraction check covered draft, delivery attachment, issued
+download, unsent replacement and historical revision. Finance cohort:
+49 passed, 8 expected skips; separately, 3/3 focused delivery and
+revocation checks passed on a freshly migrated SQLite fixture. Code
+review confirmed no recipient or privacy change. Hosted and final
+combined acceptance remain separate; no real outbound or payment.
+
+### PC handoff: open the exact confirmed booking reminder
+
+Isolated `586dcd08c2ce922d436dfa430c8ce261f4713c36`, composed as
+`2c8fb4ce8`. Web resolves only the authenticated worker's exact
+confirmed occurrence and booked version; unavailable and stale targets
+fail closed. Existing transport preferences, recipients, dispatch window
+and stored reminder receipts were retained. The already-supported
+accepted-offer fallback is preserved on installed native clients. No
+provider communication was tested or sent.
+
+Independent scope: 21/21 freshly migrated PostgreSQL reminder and ASGI
+checks, 27 shared contracts, 2 actual Chromium checks on the Vite build,
+adjacent Vite/Next route checks, Vite typecheck and strict boundaries.
+The initial composed reminder/invoice/admin PostgreSQL cohort ran 22:
+21 passed, 1 expected finance settings skip; the issued-PDF test already
+has its separate real PDF, contract and delivery evidence above. Fresh
+combined branch and installed acceptance remain separate.
+
+### GM15-16 owner report from the exact shift card
+
+Source review `eae2de03314bac993523d3dd650ae32c5eea891c`, test-only
+successor `86833add0b3b92350025e6605b2261ee2eafa1c7`, composed
+`2e29a559f` plus `a3f19d092`. The owner-facing Web and Expo shift card
+opens the existing explicitly confirmed no-show flow for that specific
+posting. The server already uses the booked start and current authority.
+No missing-punch inference, new grace period, automatic finding, cover,
+payment action or changed appeal. The pending response has no incident
+finding until the existing review determines it.
+
+Focused final PostgreSQL 3/3, mounted native card/role 81, adjacent
+cancellation 85, shared 24 and actual Chromium 1/1, full Web and focused
+Expo typechecks. Earlier broad PostgreSQL satisfied its 69 existing cases;
+the first new case asserted the wrong canonical incident fixture and was
+corrected without a production change; the original reported result is
+not represented as a full pass. Full Expo typecheck was resource-limited
+and the installed and combined acceptance remain outstanding.
+
+### Financial record creation: evidence only, no change to disposal
+
+Owner selected creation of the record. Independently reviewed report-only
+`e5a13814487caa408903f0931fc834bdf0795c74`, composed `570d19bf2`.
+Nominal UTC creation anniversaries for recorded paid/refunded shift
+payments and subscription payment receipts only; aggregate counts, no
+identifiers. Missing, ambiguous or leap-day cases are not treated as
+eligible. Both clean migrated PostgreSQL and SQLite passed 18/18 adjacent
+and focused checks. No access provision, migration, real data run, layout
+or deletion behavior changed. Other record classes, compliance and
+legal-hold clearance remain independently unassessed. No deletion or
+retention activation is authorized by this report.
+
+### GM-08-Q05: bounded, disabled-by-default offline kiosk extension
+
+Scoped isolated changes `25e244bfa68bad47d2aa12acfc8e87644c7abe72`
+and independently re-reviewed `a9fb469a1c36cab9c9c8267cd7324949c4804bac`;
+composed as `84a39a2bd` and `cee95a07a`, with kiosk and attendance
+sources byte-identical to the reviewed isolated head. The normal 24-hour
+source fallback is unchanged. With both an explicitly approved duration
+and approved pharmacy configuration, only an authenticated online check
+can issue a fixed extra worker authorisation. Confirmed transport
+unavailability, same-boot trusted time, stored worker authentication and
+current pairing/site must all hold, and the queue write rechecks the
+scope. A definite scoped denial retires only the matching extra grant,
+invalid replies cannot expand trust, and stale replies cannot restore
+authority across a denial or opt-out. No offline self-renewal; existing
+queued evidence is preserved across restart, but the extra window is
+unavailable after restart until time and authority can be established
+again.
+
+Locked Rust Linux 28/28; fresh migrated PostgreSQL attendance 62/62,
+including 7 new focused API checks. Existing lost-rostered-record path
+still requires explicit worked hours and audited missed-clocking review,
+not inferred hours or no-show. No runtime extension enabled. Exact
+duration/site approval, installed Windows transport and restart/outbox
+evidence, and operational acceptance remain open.
+
+### Final pre-integration draft verification
+
+The exactly composed implementation tree `100126b3a20b90c2e84a2a0479dec9871f40500e`
+at local source `cee95a07ab0bb168060281390e014286d7c04fe8` passed
+**121/121** tests on fresh migrated disposable PostgreSQL, with zero
+skips. This checks cancellation/no-show, exact booking reminders,
+financial creation-age reporting, invoice delivery, the flagged-payment
+admin route, kiosk pairing, PIN eligibility and the offline extension in
+one composition. Independent review resolved the prior offline HOLD.
+Shared-core strict boundary, API v1 cutover, and architecture checks
+passed (0 direct and 36 existing combined cyclic edges). Final edits here
+and the register/index are documentation only, not new runtime changes.
+
+Pause after publishing this reviewed draft; do not start the integration
+or its full test pass here. The future combined PR owns its own final
+verification. No deployment, rollout, disposal, real notification, or
+live payment follows from this result.

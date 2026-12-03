@@ -130,6 +130,7 @@
   "fetchWorkerShiftDetailService": "domains/shifts/api.ts",
   "fetchPosterShiftDetailService": "domains/shifts/api.ts",
   "fetchPostingCopySeed": "domains/shifts/api.ts",
+  "getBookingReminderOccurrence": "domains/shifts/api.ts",
   "shiftPostingPatterns": "domains/shifts/api.ts",
   "fetchShiftInterests": "domains/shifts/api.ts",
   "fetchShiftRejections": "domains/shifts/api.ts",

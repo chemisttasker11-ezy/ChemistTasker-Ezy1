@@ -1,6 +1,7 @@
 use std::{
     collections::BTreeMap,
     fs,
+    io::ErrorKind,
     sync::{
         atomic::{AtomicBool, Ordering},
         Mutex,
@@ -110,6 +111,8 @@ struct EnrollmentResponse {
     verified_at: String,
     offline_valid_until: String,
     credential_generation: String,
+    #[serde(default)]
+    extended_offline_valid_until: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -121,6 +124,8 @@ struct ConfigResponse {
     pharmacy_timezone: PharmacyTimezoneUpdate,
     server_time: String,
     max_offline_hours: i64,
+    #[serde(default)]
+    offline_extension_enabled: bool,
 }
 
 // Only the authenticated, matching server response can update this display metadata.
@@ -183,6 +188,10 @@ struct SyncResponse {
     results: Vec<Value>,
     #[serde(default)]
     max_offline_hours: Option<i64>,
+    #[serde(default, skip_serializing)]
+    pharmacy_id: Option<i64>,
+    #[serde(default, skip_serializing)]
+    offline_extension_enabled: bool,
     #[serde(default)]
     device_revoked: bool,
 }
@@ -616,7 +625,200 @@ fn set_config_value(connection: &Connection, key: &str, value: &str) -> Result<(
 }
 
 fn mark_device_revoked(connection: &Connection) -> Result<(), String> {
-    set_config_value(connection, "device_revoked", "1")
+    set_config_value(connection, "device_revoked", "1")?;
+    clear_worker_extensions(connection)?;
+    // A known revocation cannot be undone for this pairing's extra mode.
+    // Existing disconnect/re-pair cleanup removes this local marker.
+    set_config_value(connection, "offline_extension_revoked", "1")
+}
+
+const MAX_EXTENDED_OFFLINE_HOURS: i64 = 7 * 24;
+const EXTRA_OFFLINE_UNAVAILABLE: &str = "Extended offline attendance is unavailable. Reconnect to verify the kiosk and worker.";
+
+fn clear_worker_extensions(connection: &Connection) -> Result<(), String> {
+    connection
+        .execute("DELETE FROM local_state WHERE key GLOB 'extended_offline_worker:*'", [])
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+fn parse_expiry(value: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(value).ok().map(|value| value.with_timezone(&Utc))
+}
+
+fn remember_extension_policy(
+    connection: &Connection,
+    observed_at: &str,
+    enabled: bool,
+) -> Result<bool, String> {
+    let observed = parse_expiry(observed_at).ok_or_else(|| EXTRA_OFFLINE_UNAVAILABLE.to_string())?;
+    let previous = config_value(connection, "offline_extension_policy_at")?
+        .as_deref().and_then(parse_expiry);
+    let revoked = config_value(connection, "offline_extension_revoked")?.as_deref() == Some("1");
+    let enabled = enabled && !revoked;
+    let mut disabled_at = config_value(connection, "offline_extension_disabled_at")?
+        .as_deref().and_then(parse_expiry);
+    // Remember the newest negative observation independently: a delayed
+    // worker grant must not cross an intervening opt-out even when the site
+    // has subsequently enabled the feature again.
+    if !enabled && disabled_at.is_none_or(|disabled| disabled < observed) {
+        set_config_value(connection, "offline_extension_disabled_at", observed_at)?;
+        disabled_at = Some(observed);
+    }
+    if previous.is_none_or(|previous| previous < observed || previous == observed && !enabled) {
+        if !enabled {
+            clear_worker_extensions(connection)?;
+        }
+        set_config_value(connection, "offline_extension_policy_at", observed_at)?;
+        set_config_value(connection, "offline_extension_enabled", if enabled { "1" } else { "0" })?;
+    }
+    let currently_enabled = config_value(connection, "offline_extension_enabled")?.as_deref() == Some("1");
+    Ok(enabled && currently_enabled && disabled_at.is_none_or(|disabled| disabled < observed))
+}
+
+fn remember_bound_extension_policy(
+    connection: &Connection,
+    pairing: &KioskPairing,
+    response_pharmacy_id: Option<i64>,
+    observed_at: &str,
+    enabled: bool,
+) -> Result<bool, String> {
+    let matching_site = response_pharmacy_id == Some(pairing.pharmacy_id);
+    if enabled && !matching_site {
+        // An affirmative result outside the current site can never carry an
+        // extension. Suspend extra privileges without touching normal limits.
+        clear_worker_extensions(connection)?;
+        set_config_value(connection, "offline_extension_enabled", "0")?;
+    }
+    remember_extension_policy(connection, observed_at, enabled && matching_site)
+}
+
+fn remember_sync_extension_policy(
+    connection: &Connection,
+    pairing: &KioskPairing,
+    receipt: &SyncResponse,
+) -> Result<(), String> {
+    if receipt.max_offline_hours.is_some() || receipt.offline_extension_enabled {
+        // A positive advertisement without its ordinary authenticated device
+        // policy is incomplete. Do not let it preserve an extra cached lease.
+        let site = receipt.max_offline_hours.and(receipt.pharmacy_id);
+        remember_bound_extension_policy(connection, pairing, site, &receipt.server_time,
+                                        receipt.offline_extension_enabled)?;
+    }
+    Ok(())
+}
+
+fn fixed_extension_expiry(
+    issued_at: &str,
+    normal_until: &str,
+    extended_until: &str,
+) -> Option<DateTime<Utc>> {
+    let issued = parse_expiry(issued_at)?;
+    let normal = parse_expiry(normal_until)?;
+    let extended = parse_expiry(extended_until)?;
+    let ceiling = issued.checked_add_signed(ChronoDuration::hours(MAX_EXTENDED_OFFLINE_HOURS))?;
+    (issued < normal && normal < extended && extended <= ceiling).then_some(extended)
+}
+
+#[derive(Deserialize, Serialize)]
+struct WorkerExtension {
+    installation_id: String,
+    pharmacy_id: i64,
+    pairing_generation: Option<String>,
+    credential_generation: String,
+    issued_at: String,
+    extended_until: String,
+}
+
+fn worker_extension_key(worker_id: i64) -> String {
+    format!("extended_offline_worker:{worker_id}")
+}
+
+fn worker_extension_denial_key(worker_id: i64) -> String {
+    format!("extended_offline_denied:{worker_id}")
+}
+
+fn remember_worker_extension(
+    connection: &Connection,
+    pairing: &KioskPairing,
+    enrollment: &EnrollmentResponse,
+) -> Result<(), String> {
+    let eligible = enrollment.extended_offline_valid_until.as_deref().filter(|expiry| {
+        fixed_extension_expiry(&enrollment.verified_at, &enrollment.offline_valid_until, expiry).is_some()
+    });
+    let enabled = remember_extension_policy(connection, &enrollment.verified_at, eligible.is_some())?;
+    let key = worker_extension_key(enrollment.worker_id);
+    let issued = parse_expiry(&enrollment.verified_at).ok_or_else(|| EXTRA_OFFLINE_UNAVAILABLE.to_string())?;
+    let newer_grant = config_value(connection, &key)?.and_then(|raw| {
+        serde_json::from_str::<WorkerExtension>(&raw).ok()
+    }).and_then(|grant| parse_expiry(&grant.issued_at)).is_some_and(|existing| existing > issued);
+    if newer_grant {
+        return Ok(());
+    }
+    let denied = config_value(connection, &worker_extension_denial_key(enrollment.worker_id))?
+        .as_deref().and_then(parse_expiry).is_some_and(|denied| denied >= issued);
+    if let Some(extended_until) = eligible.filter(|_| enabled && !denied) {
+        let grant = WorkerExtension {
+            installation_id: pairing.installation_id.clone(),
+            pharmacy_id: pairing.pharmacy_id,
+            pairing_generation: pairing.generation.clone(),
+            credential_generation: enrollment.credential_generation.clone(),
+            issued_at: enrollment.verified_at.clone(),
+            extended_until: extended_until.to_string(),
+        };
+        set_config_value(connection, &key, &serde_json::to_string(&grant).map_err(|error| error.to_string())?)?;
+    } else {
+        connection.execute("DELETE FROM local_state WHERE key = ?1", [key])
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+fn extended_time(wall: DateTime<Utc>, trusted: Option<DateTime<Utc>>) -> Option<DateTime<Utc>> {
+    let trusted = trusted?;
+    // Mirror the existing ingest drift tolerance, but do not let the less
+    // advanced of the two clocks extend this additional window.
+    ((wall - trusted).abs() <= ChronoDuration::minutes(5)).then_some(wall.max(trusted))
+}
+
+fn allow_worker_extension(
+    connection: &Connection,
+    pairing: &KioskPairing,
+    worker_id: i64,
+    credential_generation: Option<&str>,
+    verified_at: Option<&str>,
+    normal_until: Option<&str>,
+    now: DateTime<Utc>,
+) -> Result<(), String> {
+    let key = worker_extension_key(worker_id);
+    let missing = || EXTRA_OFFLINE_UNAVAILABLE.to_string();
+    let grant: WorkerExtension = serde_json::from_str(&config_value(connection, &key)?.ok_or_else(missing)?)
+        .map_err(|_| missing())?;
+    if grant.installation_id != pairing.installation_id || grant.pharmacy_id != pairing.pharmacy_id
+        || grant.pairing_generation != pairing.generation
+        || Some(grant.credential_generation.as_str()) != credential_generation
+        || grant.credential_generation.is_empty()
+    {
+        return Err(missing());
+    }
+    let verified_at = verified_at.ok_or_else(missing)?;
+    let issued = parse_expiry(verified_at).ok_or_else(missing)?;
+    if parse_expiry(&grant.issued_at) != Some(issued) {
+        return Err(missing());
+    }
+    for key in ["offline_extension_disabled_at".to_string(), worker_extension_denial_key(worker_id)] {
+        if config_value(connection, &key)?.as_deref().and_then(parse_expiry)
+            .is_some_and(|denied| denied >= issued)
+        {
+            return Err(missing());
+        }
+    }
+    let expiry = fixed_extension_expiry(verified_at, normal_until.ok_or_else(missing)?, &grant.extended_until)
+        .ok_or_else(missing)?;
+    if now < issued || now >= expiry {
+        return Err(missing());
+    }
+    Ok(())
 }
 
 fn refresh_device_authorization(
@@ -1191,6 +1393,9 @@ fn trusted_time_estimate(
         .map_err(|error| error.to_string())?
         .with_timezone(&Utc);
     let current_elapsed = runtime.boot_started.elapsed().as_millis() as i64;
+    if anchor_elapsed < 0 || current_elapsed < anchor_elapsed {
+        return Ok(None);
+    }
     Ok(Some(
         (parsed + ChronoDuration::milliseconds(current_elapsed - anchor_elapsed)).to_rfc3339(),
     ))
@@ -1212,6 +1417,57 @@ fn anchor_is_fresh(connection: &Connection, runtime: &RuntimeState) -> Result<bo
     }))
 }
 
+fn extension_clock(
+    connection: &Connection,
+    runtime: &RuntimeState,
+    pairing: &KioskPairing,
+    wall: DateTime<Utc>,
+) -> Result<DateTime<Utc>, String> {
+    require_current_pairing(connection, pairing)?;
+    if config_value(connection, "device_revoked")?.as_deref() == Some("1")
+        || config_value(connection, "offline_extension_revoked")?.as_deref() == Some("1")
+    {
+        return Err(DEVICE_REVOKED.to_string());
+    }
+    let ordinary_expiry = config_value(connection, "device_authorized_until")?;
+    if config_value(connection, "offline_extension_enabled")?.as_deref() != Some("1")
+        || ordinary_expiry.as_deref().and_then(parse_expiry).is_none()
+    {
+        return Err(EXTRA_OFFLINE_UNAVAILABLE.to_string());
+    }
+    extended_time(wall, trusted_time_estimate(connection, runtime)?.as_deref().and_then(parse_expiry))
+        .ok_or_else(|| EXTRA_OFFLINE_UNAVAILABLE.to_string())
+}
+
+fn verify_extension_for_queue(
+    connection: &Connection,
+    runtime: &RuntimeState,
+    pairing: &KioskPairing,
+    employee_id: i64,
+    expected_generation: Option<&str>,
+    wall: DateTime<Utc>,
+) -> Result<(), String> {
+    let now = extension_clock(connection, runtime, pairing, wall)?;
+    let grant_baseline: (Option<String>, Option<String>, Option<String>) = connection.query_row(
+        "SELECT credential_generation, server_verified_at, offline_valid_until
+         FROM worker_credential WHERE employee_id = ?1",
+        [employee_id],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    ).map_err(|_| EXTRA_OFFLINE_UNAVAILABLE.to_string())?;
+    if grant_baseline.0.as_deref() != expected_generation {
+        return Err(EXTRA_OFFLINE_UNAVAILABLE.to_string());
+    }
+    let review = connection.query_row(
+        "SELECT needs_reconciliation FROM worker_local_state WHERE employee_id = ?1",
+        [employee_id], |row| row.get::<_, bool>(0),
+    ).optional().map_err(|error| error.to_string())?.unwrap_or(false);
+    if review {
+        return Err("Local attendance state requires online reconciliation before another action".to_string());
+    }
+    allow_worker_extension(connection, pairing, employee_id, expected_generation,
+                           grant_baseline.1.as_deref(), grant_baseline.2.as_deref(), now)
+}
+
 fn record_attendance_internal(
     app: &AppHandle,
     runtime: &RuntimeState,
@@ -1220,6 +1476,7 @@ fn record_attendance_internal(
     event_type: String,
     local_request_id: String,
     break_kind: Option<String>,
+    extension: Option<(&KioskPairing, Option<&str>)>,
 ) -> Result<LocalEventReceipt, String> {
     if !["CLOCK_IN", "CLOCK_OUT", "BREAK_START", "BREAK_END"].contains(&event_type.as_str()) {
         return Err("Unsupported attendance event type".to_string());
@@ -1235,9 +1492,20 @@ fn record_attendance_internal(
         _ => None,
     };
     let mut connection = open_database(app)?;
-    let transaction = connection
-        .transaction()
-        .map_err(|error| error.to_string())?;
+    let transaction = if let Some((pairing, _)) = extension {
+        current_pairing_transaction(&mut connection, pairing)?
+    } else {
+        connection.transaction().map_err(|error| error.to_string())?
+    };
+    let extension_capture_time = if let Some((pairing, generation)) = extension {
+        // Recheck opt-out, revocation and grant at the actual queue write,
+        // under the same write reservation as the recorded file event.
+        let wall = Utc::now();
+        verify_extension_for_queue(&transaction, runtime, pairing, employee_id, generation, wall)?;
+        Some(wall)
+    } else {
+        None
+    };
     let installation_id: String = transaction
         .query_row(
             "SELECT installation_id FROM device_config WHERE singleton = 1",
@@ -1314,7 +1582,7 @@ fn record_attendance_internal(
         "employee_id": employee_id,
         "shift_id": shift_id,
         "event_type": event_type,
-        "device_timestamp": Utc::now().to_rfc3339(),
+        "device_timestamp": extension_capture_time.unwrap_or_else(Utc::now).to_rfc3339(),
         "trusted_time_estimate": trusted_time_estimate(&transaction, runtime)?,
         "monotonic_elapsed_ms": monotonic_elapsed_ms,
         "boot_session_id": runtime.boot_session_id.clone(),
@@ -1501,36 +1769,202 @@ fn store_worker_credential(
     Ok(())
 }
 
+#[derive(PartialEq, Eq)]
+struct WorkerCredentialStamp {
+    worker_id: i64,
+    credential_generation: Option<String>,
+    verified_at: Option<String>,
+}
+
+fn worker_credential_stamp(
+    connection: &Connection,
+    identifier: &str,
+) -> Result<Option<WorkerCredentialStamp>, String> {
+    connection.query_row(
+        "SELECT employee_id, credential_generation, server_verified_at
+         FROM worker_credential WHERE identifier = ?1",
+        [identifier.trim().to_lowercase()],
+        |row| Ok(WorkerCredentialStamp {
+            worker_id: row.get(0)?, credential_generation: row.get(1)?, verified_at: row.get(2)?,
+        }),
+    ).optional().map_err(|error| error.to_string())
+}
+
+fn require_current_worker_enrollment(
+    connection: &Connection,
+    identifier: &str,
+    enrollment: &EnrollmentResponse,
+) -> Result<(), String> {
+    let issued = parse_expiry(&enrollment.verified_at).ok_or_else(|| EXTRA_OFFLINE_UNAVAILABLE.to_string())?;
+    let mut statement = connection.prepare(
+        "SELECT employee_id, credential_generation, server_verified_at
+         FROM worker_credential WHERE employee_id = ?1 OR identifier = ?2",
+    ).map_err(|error| error.to_string())?;
+    let matching = statement.query_map(params![enrollment.worker_id, identifier.trim().to_lowercase()], |row| {
+        Ok(WorkerCredentialStamp {
+            worker_id: row.get(0)?, credential_generation: row.get(1)?, verified_at: row.get(2)?,
+        })
+    }).map_err(|error| error.to_string())?;
+    for row in matching {
+        let current = row.map_err(|error| error.to_string())?;
+        if current.verified_at.as_deref().and_then(parse_expiry).is_some_and(|existing| {
+            existing > issued || existing == issued && (
+                current.worker_id != enrollment.worker_id
+                || current.credential_generation.as_deref() != Some(enrollment.credential_generation.as_str())
+            )
+        }) {
+            return Err("A more recent worker verification is already saved. Try again.".to_string());
+        }
+    }
+    Ok(())
+}
+
+enum WorkerDenial {
+    Scoped(DateTime<Utc>),
+    LegacyObservedGrant,
+}
+
+fn exact_worker_denial(
+    status: StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    body: &str,
+    pairing: &KioskPairing,
+) -> Option<WorkerDenial> {
+    let body: Value = serde_json::from_str(body).ok()?;
+    let message = body.get("error")?.as_str()?;
+    let locked = body.get("locked").and_then(Value::as_bool);
+    let canonical = matches!((status, message, locked),
+        (StatusCode::BAD_REQUEST, "Invalid worker identifier or PIN.", Some(false))
+        | (StatusCode::BAD_REQUEST, "Worker PIN is temporarily locked.", Some(true))
+        | (StatusCode::CONFLICT, "Worker has an active attendance session at another pharmacy.", None));
+    if !canonical {
+        return None;
+    }
+    let version = headers.get("x-kiosk-offline-denial-version").and_then(|value| value.to_str().ok());
+    let at = headers.get("x-kiosk-offline-worker-denied-at");
+    let device = headers.get("x-kiosk-offline-denial-device");
+    let site = headers.get("x-kiosk-offline-denial-pharmacy");
+    match (version, at, device, site) {
+        (None, None, None, None) if !headers.contains_key("x-kiosk-offline-denial-version") =>
+            Some(WorkerDenial::LegacyObservedGrant),
+        (Some("1"), Some(at), Some(device), Some(site))
+            if device.to_str().ok()?.eq_ignore_ascii_case(&pairing.installation_id)
+                && site.to_str().ok()?.parse::<i64>().ok() == Some(pairing.pharmacy_id) =>
+        {
+            parse_expiry(at.to_str().ok()?).map(WorkerDenial::Scoped)
+        }
+        _ => None,
+    }
+}
+
+fn clear_denied_worker_extension(
+    connection: &mut Connection,
+    pairing: &KioskPairing,
+    identifier: &str,
+    observed: Option<&WorkerCredentialStamp>,
+    denial: WorkerDenial,
+) -> Result<(), String> {
+    let Some(observed) = observed else { return Ok(()); };
+    let transaction = current_pairing_transaction(connection, pairing)?;
+    let Some(current) = worker_credential_stamp(&transaction, identifier)? else { return Ok(()); };
+    if current.worker_id != observed.worker_id || current.credential_generation != observed.credential_generation {
+        return Ok(());
+    }
+    let Some(current_verified) = current.verified_at.as_deref().and_then(parse_expiry) else { return Ok(()); };
+    let denied_at = match denial {
+        WorkerDenial::Scoped(at) if at >= current_verified => at,
+        // No authenticated timestamp on legacy replies. Only remove the
+        // exact grant observed before dispatch and record a conservative
+        // revoke cutoff; this local clock cannot grant an extension.
+        WorkerDenial::LegacyObservedGrant if current == *observed => current_verified.max(Utc::now()),
+        _ => return Ok(()),
+    };
+    let cutoff = worker_extension_denial_key(current.worker_id);
+    if config_value(&transaction, &cutoff)?.as_deref().and_then(parse_expiry)
+        .is_none_or(|previous| previous < denied_at)
+    {
+        set_config_value(&transaction, &cutoff, &denied_at.to_rfc3339())?;
+    }
+    transaction.execute("DELETE FROM local_state WHERE key = ?1", [worker_extension_key(current.worker_id)])
+        .map_err(|error| error.to_string())?;
+    transaction.commit().map_err(|error| error.to_string())
+}
+
+enum EnrollmentFailure {
+    Rejected(String),
+    TransportUnavailable(KioskPairing, String),
+}
+
+impl From<String> for EnrollmentFailure {
+    fn from(message: String) -> Self {
+        Self::Rejected(message)
+    }
+}
+
+fn definite_offline_transport(kind: ErrorKind) -> bool {
+    matches!(kind, ErrorKind::NetworkDown | ErrorKind::NetworkUnreachable
+        | ErrorKind::HostUnreachable | ErrorKind::NotConnected)
+}
+
+fn enrollment_connection_unavailable(error: &reqwest::Error) -> bool {
+    if !error.is_connect() || error.is_timeout() {
+        return false;
+    }
+    let mut cause = std::error::Error::source(error);
+    while let Some(item) = cause {
+        if item.downcast_ref::<std::io::Error>().is_some_and(|io| definite_offline_transport(io.kind())) {
+            return true;
+        }
+        cause = item.source();
+    }
+    false
+}
+
 async fn enrol_worker_from_server(
     app: &AppHandle,
     identifier: &str,
     pin: &str,
-) -> Result<(KioskPairing, EnrollmentResponse), String> {
+) -> Result<(KioskPairing, EnrollmentResponse), EnrollmentFailure> {
     let mut connection = open_database(app)?;
     let pairing = current_pairing(&connection)?
         .ok_or_else(|| "This kiosk has not been paired".to_string())?;
     let token = pairing_request_token(&connection, &pairing)?;
-    let response = restricted_http_client()?
+    let observed_worker = worker_credential_stamp(&connection, identifier)?;
+    let response = match restricted_http_client()?
         .post(kiosk_api_url(&pairing.api_base_url, "attendance/kiosk/workers/enrol/")?)
         .header("X-Device-Token", token)
         .json(&json!({ "identifier": identifier, "pin": pin }))
         .send()
         .await
-        .map_err(|error| format!("Online enrollment is unavailable: {error}"))?;
+    {
+        Ok(response) => response,
+        Err(error) => {
+            let unavailable = enrollment_connection_unavailable(&error);
+            let message = format!("Online enrollment is unavailable: {error}");
+            return Err(if unavailable {
+                EnrollmentFailure::TransportUnavailable(pairing, message)
+            } else {
+                EnrollmentFailure::Rejected(message)
+            });
+        }
+    };
     if response.status() == StatusCode::UNAUTHORIZED {
         revoke_current_pairing(&mut connection, &pairing)?;
-        return Err(DEVICE_REVOKED.to_string());
+        return Err(DEVICE_REVOKED.to_string().into());
     }
     if !response.status().is_success() {
-        return Err(response
-            .text()
-            .await
-            .unwrap_or_else(|_| "Worker enrollment failed".to_string()));
+        let status = response.status();
+        let headers = response.headers().clone();
+        let text = response.text().await.unwrap_or_else(|_| "Worker enrollment failed".to_string());
+        if let Some(denial) = exact_worker_denial(status, &headers, &text, &pairing) {
+            clear_denied_worker_extension(&mut connection, &pairing, identifier, observed_worker.as_ref(), denial)?;
+        }
+        return Err(text.into());
     }
     let enrollment: EnrollmentResponse =
         response.json().await.map_err(|error| error.to_string())?;
     if enrollment.pharmacy_id != pairing.pharmacy_id {
-        return Err("Worker enrollment response belongs to a different pharmacy".to_string());
+        return Err("Worker enrollment response belongs to a different pharmacy".to_string().into());
     }
     Ok((pairing, enrollment))
 }
@@ -1554,6 +1988,7 @@ fn record_offline_pin_attendance(
     requested_action: String,
     local_request_id: String,
     break_kind: Option<String>,
+    unreachable_pairing: Option<&KioskPairing>,
 ) -> Result<OfflinePinReceipt, String> {
     if !["CLOCK_IN", "CLOCK_OUT", "BREAK_START", "BREAK_END"].contains(&requested_action.as_str()) {
         return Err("Choose an attendance action before confirming".to_string());
@@ -1562,10 +1997,16 @@ fn record_offline_pin_attendance(
         return Err("Choose PAID or UNPAID only when starting a break".to_string());
     }
     let connection = open_database(app)?;
-    ensure_device_offline_authorized(&connection)?;
-    let credential: (i64, String, String, i64, Option<String>, Option<String>) = connection
+    let extended_now = if let Some(pairing) = unreachable_pairing {
+        Some(extension_clock(&connection, runtime, pairing, Utc::now())?)
+    } else {
+        ensure_device_offline_authorized(&connection)?;
+        None
+    };
+    let credential: (i64, String, String, i64, Option<String>, Option<String>, Option<String>, Option<String>) = connection
         .query_row(
-            "SELECT employee_id, display_name, pin_hash, failed_attempts, locked_until, offline_valid_until
+            "SELECT employee_id, display_name, pin_hash, failed_attempts, locked_until,
+                    offline_valid_until, server_verified_at, credential_generation
              FROM worker_credential WHERE identifier = ?1",
             [identifier.trim().to_lowercase()],
             |row| {
@@ -1576,6 +2017,8 @@ fn record_offline_pin_attendance(
                     row.get(3)?,
                     row.get(4)?,
                     row.get(5)?,
+                    row.get(6)?,
+                    row.get(7)?,
                 ))
             },
         )
@@ -1609,6 +2052,12 @@ fn record_offline_pin_attendance(
             [credential.0],
         )
         .map_err(|error| error.to_string())?;
+    if let (Some(pairing), Some(now)) = (unreachable_pairing, extended_now) {
+        allow_worker_extension(
+            &connection, pairing, credential.0, credential.7.as_deref(),
+            credential.6.as_deref(), credential.5.as_deref(), now,
+        )?;
+    }
     let request_binding: Option<(String, String)> = connection
         .query_row(
             "SELECT identifier_hash, requested_action FROM capture_request WHERE request_id = ?1",
@@ -1693,7 +2142,7 @@ fn record_offline_pin_attendance(
     let valid_until = DateTime::parse_from_rfc3339(offline_valid_until)
         .map_err(|_| "Stored offline worker authorization is invalid".to_string())?
         .with_timezone(&Utc);
-    if valid_until <= Utc::now() {
+    if extended_now.is_none() && valid_until <= Utc::now() {
         return Err("Offline worker authorization expired; reconnect to verify this worker before recording attendance".to_string());
     }
     let needs_reconciliation: bool = connection
@@ -1740,6 +2189,7 @@ fn record_offline_pin_attendance(
         requested_action.clone(),
         local_request_id,
         break_kind,
+        unreachable_pairing.map(|pairing| (pairing, credential.7.as_deref())),
     )?;
     Ok(OfflinePinReceipt {
         action: match requested_action.as_str() {
@@ -1779,6 +2229,7 @@ async fn capture_pin_attendance(
             requested_action.clone(),
             local_request_id.clone(),
             break_kind.clone(),
+            None,
         )
     };
     match first_attempt {
@@ -1790,12 +2241,29 @@ async fn capture_pin_attendance(
                 || error.contains("Kiosk authorization expired")
                 || error.contains("requires online reconciliation") =>
         {
-            let (pairing, enrollment) = enrol_worker_from_server(&app, &identifier, &pin).await?;
+            let (pairing, enrollment) = match enrol_worker_from_server(&app, &identifier, &pin).await {
+                Ok(response) => response,
+                Err(EnrollmentFailure::TransportUnavailable(pairing, cause))
+                    if error.contains("Offline worker authorization expired")
+                        || error.contains("Kiosk authorization expired") =>
+                {
+                    let _guard = runtime.capture_lock.lock().await;
+                    let _pairing_guard = pairing_state_guard()?;
+                    return record_offline_pin_attendance(
+                        &app, &runtime, identifier, pin, requested_action, local_request_id,
+                        break_kind, Some(&pairing),
+                    ).map_err(|error| if error == EXTRA_OFFLINE_UNAVAILABLE { cause } else { error });
+                }
+                Err(EnrollmentFailure::TransportUnavailable(_, message) | EnrollmentFailure::Rejected(message)) =>
+                    return Err(message),
+            };
             let _guard = runtime.capture_lock.lock().await;
             let _pairing_guard = pairing_state_guard()?;
             let mut connection = open_database(&app)?;
             let transaction = current_pairing_transaction(&mut connection, &pairing)?;
+            require_current_worker_enrollment(&transaction, &identifier, &enrollment)?;
             refresh_device_authorization_until(&transaction, &enrollment.offline_valid_until)?;
+            remember_worker_extension(&transaction, &pairing, &enrollment)?;
             store_worker_credential(
                 &transaction,
                 enrollment.worker_id,
@@ -1817,6 +2285,7 @@ async fn capture_pin_attendance(
                 requested_action,
                 local_request_id,
                 break_kind,
+                None,
             )
         }
         Err(error) => Err(error),
@@ -1919,6 +2388,8 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
                     .unwrap_or_else(|| Utc::now().to_rfc3339()),
                 results: vec![],
                 max_offline_hours: None,
+                pharmacy_id: Some(pairing.pharmacy_id),
+                offline_extension_enabled: false,
                 device_revoked: false,
             });
         }
@@ -1945,6 +2416,9 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
         }
         let transaction = current_pairing_transaction(&mut connection, &pairing)?;
         refresh_device_authorization(&transaction, &refreshed.server_time, refreshed.max_offline_hours)?;
+        remember_bound_extension_policy(
+            &transaction, &pairing, refreshed.pharmacy_id, &refreshed.server_time, refreshed.offline_extension_enabled,
+        )?;
         transaction
             .execute(
                 "INSERT OR REPLACE INTO clock_anchor(singleton, server_utc, boot_session_id, monotonic_elapsed_ms)
@@ -1970,6 +2444,8 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
             server_time: refreshed.server_time,
             results: vec![],
             max_offline_hours: Some(refreshed.max_offline_hours),
+            pharmacy_id: refreshed.pharmacy_id,
+            offline_extension_enabled: refreshed.offline_extension_enabled,
             device_revoked: false,
         });
     }
@@ -2016,6 +2492,7 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
         if let Some(max_offline_hours) = receipt.max_offline_hours {
             refresh_device_authorization(&transaction, &receipt.server_time, max_offline_hours)?;
         }
+        remember_sync_extension_policy(&transaction, &pairing, &receipt)?;
         transaction
     };
     for result in &receipt.results {
@@ -2685,6 +3162,268 @@ mod tests {
             "new-mocked-entry",
         ).unwrap();
         assert_eq!(token.borrow().as_deref(), Some("new-mocked-entry"));
+    }
+
+    #[test]
+    fn exact_online_worker_denials_require_existing_classification_and_extension_scope() {
+        use reqwest::header::{HeaderMap, HeaderValue};
+
+        let connection = pairing_lifecycle_fixture();
+        let pairing = current_pairing(&connection).unwrap().unwrap();
+        let invalid = r#"{"error":"Invalid worker identifier or PIN.","locked":false}"#;
+        let locked = r#"{"error":"Worker PIN is temporarily locked.","locked":true}"#;
+        let other_site = r#"{"error":"Worker has an active attendance session at another pharmacy."}"#;
+        let mut headers = HeaderMap::new();
+        assert!(matches!(exact_worker_denial(StatusCode::BAD_REQUEST, &headers, invalid, &pairing),
+                         Some(WorkerDenial::LegacyObservedGrant)));
+        headers.insert("x-kiosk-offline-denial-version", HeaderValue::from_static("1"));
+        assert!(exact_worker_denial(StatusCode::BAD_REQUEST, &headers, invalid, &pairing).is_none());
+        headers.insert("x-kiosk-offline-worker-denied-at", HeaderValue::from_static("2026-12-03T01:00:00Z"));
+        headers.insert("x-kiosk-offline-denial-device", HeaderValue::from_static("synthetic-a"));
+        headers.insert("x-kiosk-offline-denial-pharmacy", HeaderValue::from_static("12"));
+        assert!(exact_worker_denial(StatusCode::BAD_REQUEST, &headers, invalid, &pairing).is_none());
+        headers.insert("x-kiosk-offline-denial-pharmacy", HeaderValue::from_static("11"));
+        for (status, body) in [(StatusCode::BAD_REQUEST, invalid), (StatusCode::BAD_REQUEST, locked),
+                               (StatusCode::CONFLICT, other_site)] {
+            assert!(matches!(exact_worker_denial(status, &headers, body, &pairing), Some(WorkerDenial::Scoped(_))));
+        }
+        assert!(exact_worker_denial(StatusCode::BAD_REQUEST, &headers, "malformed JSON", &pairing).is_none());
+        assert!(exact_worker_denial(StatusCode::BAD_REQUEST, &headers, other_site, &pairing).is_none());
+        for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::SERVICE_UNAVAILABLE, StatusCode::UNAUTHORIZED] {
+            assert!(exact_worker_denial(status, &headers, invalid, &pairing).is_none());
+        }
+    }
+
+    fn extension_policy_fixture() -> (Connection, KioskPairing, EnrollmentResponse) {
+        let connection = pairing_lifecycle_fixture();
+        let pairing = current_pairing(&connection).unwrap().unwrap();
+        connection.execute_batch(
+            "CREATE TABLE worker_credential(employee_id INTEGER PRIMARY KEY, identifier TEXT UNIQUE,
+                credential_generation TEXT, server_verified_at TEXT);
+             CREATE TABLE attendance_event(device_seq INTEGER PRIMARY KEY, status TEXT);
+             INSERT INTO worker_credential VALUES
+               (13, 'synthetic-one', 'synthetic-gen', '2026-12-03T00:00:00Z'),
+               (14, 'synthetic-two', 'synthetic-gen-2', '2026-12-03T00:00:00Z');
+             INSERT INTO attendance_event VALUES (1, 'PENDING');",
+        ).unwrap();
+        let enrollment = EnrollmentResponse {
+            worker_id: 13, worker_name: "Synthetic worker".to_string(), pharmacy_id: pairing.pharmacy_id,
+            is_clocked_in: false, is_on_break: false, verified_at: "2026-12-03T00:00:00Z".to_string(),
+            offline_valid_until: "2026-12-04T00:00:00Z".to_string(),
+            credential_generation: "synthetic-gen".to_string(),
+            extended_offline_valid_until: Some("2026-12-05T00:00:00Z".to_string()),
+        };
+        (connection, pairing, enrollment)
+    }
+
+    #[test]
+    fn a_worker_denial_only_clears_the_observed_worker_and_orders_late_positive_replies() {
+        let (mut connection, pairing, mut enrollment) = extension_policy_fixture();
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        set_config_value(&connection, &worker_extension_key(14), "synthetic-other-cached-grant").unwrap();
+        let observed = worker_credential_stamp(&connection, "Synthetic-One").unwrap().unwrap();
+        clear_denied_worker_extension(
+            &mut connection, &pairing, "Synthetic-One", Some(&observed),
+            WorkerDenial::Scoped(parse_expiry("2026-12-03T00:03:00Z").unwrap()),
+        ).unwrap();
+        assert!(config_value(&connection, &worker_extension_key(13)).unwrap().is_none());
+        assert!(config_value(&connection, &worker_extension_key(14)).unwrap().is_some());
+        assert!(worker_credential_stamp(&connection, "synthetic-one").unwrap().is_some());
+        let queue: i64 = connection.query_row("SELECT COUNT(*) FROM attendance_event", [], |row| row.get(0)).unwrap();
+        assert_eq!(queue, 1);
+
+        enrollment.verified_at = "2026-12-03T00:02:00Z".to_string();
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        assert!(config_value(&connection, &worker_extension_key(13)).unwrap().is_none());
+        enrollment.verified_at = "2026-12-03T00:04:00Z".to_string();
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        assert!(config_value(&connection, &worker_extension_key(13)).unwrap().is_some());
+        connection.execute(
+            "UPDATE worker_credential SET server_verified_at=?1 WHERE employee_id=13",
+            [&enrollment.verified_at],
+        ).unwrap();
+        clear_denied_worker_extension(
+            &mut connection, &pairing, "synthetic-one", Some(&observed),
+            WorkerDenial::LegacyObservedGrant,
+        ).unwrap();
+        assert!(config_value(&connection, &worker_extension_key(13)).unwrap().is_some());
+    }
+
+    #[test]
+    fn concurrent_policy_observations_do_not_erase_newer_credentials_or_cross_opt_out() {
+        let (connection, pairing, mut enrollment) = extension_policy_fixture();
+        remember_bound_extension_policy(&connection, &pairing, Some(11), "2026-12-03T00:06:00Z", true).unwrap();
+        enrollment.verified_at = "2026-12-03T00:04:00Z".to_string();
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        let good = config_value(&connection, &worker_extension_key(13)).unwrap().unwrap();
+        connection.execute(
+            "UPDATE worker_credential SET server_verified_at=?1 WHERE employee_id=13",
+            [&enrollment.verified_at],
+        ).unwrap();
+        enrollment.verified_at = "2026-12-03T00:02:00Z".to_string();
+        assert!(require_current_worker_enrollment(&connection, "synthetic-one", &enrollment).is_err());
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        assert_eq!(config_value(&connection, &worker_extension_key(13)).unwrap(), Some(good));
+
+        // An intervening opt-out is newer than the saved worker authorization,
+        // even though the device has already seen a later positive site policy.
+        remember_bound_extension_policy(&connection, &pairing, Some(11), "2026-12-03T00:05:00Z", false).unwrap();
+        assert_eq!(config_value(&connection, "offline_extension_enabled").unwrap().as_deref(), Some("1"));
+        assert!(allow_worker_extension(
+            &connection, &pairing, 13, Some("synthetic-gen"), Some("2026-12-03T00:04:00Z"),
+            Some("2026-12-04T00:00:00Z"), parse_expiry("2026-12-04T12:00:00Z").unwrap(),
+        ).is_err());
+        enrollment.verified_at = "2026-12-03T00:07:00Z".to_string();
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        allow_worker_extension(
+            &connection, &pairing, 13, Some("synthetic-gen"), Some("2026-12-03T00:07:00Z"),
+            Some("2026-12-04T00:00:00Z"), parse_expiry("2026-12-04T12:00:00Z").unwrap(),
+        ).unwrap();
+    }
+
+    #[test]
+    fn positive_site_policy_needs_exact_pharmacy_without_touching_ordinary_authorization() {
+        let (connection, pairing, enrollment) = extension_policy_fixture();
+        set_config_value(&connection, "device_authorized_until", &enrollment.offline_valid_until).unwrap();
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        assert!(!remember_bound_extension_policy(&connection, &pairing, None, "2026-12-03T00:02:00Z", true).unwrap());
+        assert!(config_value(&connection, &worker_extension_key(13)).unwrap().is_none());
+        assert!(!remember_bound_extension_policy(&connection, &pairing, Some(12), "2026-12-03T00:03:00Z", true).unwrap());
+        assert_eq!(config_value(&connection, "offline_extension_enabled").unwrap().as_deref(), Some("0"));
+        assert_eq!(config_value(&connection, "device_authorized_until").unwrap(),
+                   Some(enrollment.offline_valid_until));
+        assert!(remember_bound_extension_policy(&connection, &pairing, Some(11), "2026-12-03T00:04:00Z", true).unwrap());
+        assert!(config_value(&connection, &worker_extension_key(13)).unwrap().is_none());
+        let marked_incomplete: SyncResponse = serde_json::from_value(json!({
+            "device_id": "synthetic-a", "acknowledged_through": 0,
+            "server_time": "2026-12-03T00:05:00Z", "results": [],
+            "pharmacy_id": 11, "offline_extension_enabled": true,
+        })).unwrap();
+        remember_sync_extension_policy(&connection, &pairing, &marked_incomplete).unwrap();
+        assert_eq!(config_value(&connection, "offline_extension_enabled").unwrap().as_deref(), Some("0"));
+    }
+
+    #[test]
+    fn extension_requires_a_definite_transport_outage_and_a_trusted_current_clock() {
+        assert!(definite_offline_transport(ErrorKind::NetworkUnreachable));
+        assert!(definite_offline_transport(ErrorKind::HostUnreachable));
+        for uncertain in [ErrorKind::TimedOut, ErrorKind::ConnectionRefused, ErrorKind::InvalidData,
+                          ErrorKind::PermissionDenied, ErrorKind::Other] {
+            assert!(!definite_offline_transport(uncertain));
+        }
+        let wall = parse_expiry("2026-12-03T00:00:00Z").unwrap();
+        assert!(extended_time(wall, None).is_none());
+        assert!(extended_time(wall, Some(wall + ChronoDuration::minutes(6))).is_none());
+        assert_eq!(extended_time(wall, Some(wall - ChronoDuration::minutes(1))), Some(wall));
+        assert_eq!(extended_time(wall, Some(wall + ChronoDuration::minutes(1))),
+                   Some(wall + ChronoDuration::minutes(1)));
+    }
+
+    #[test]
+    fn extended_grant_is_fixed_and_bound_to_the_worker_and_current_pairing() {
+        let connection = pairing_lifecycle_fixture();
+        let pairing = current_pairing(&connection).unwrap().unwrap();
+        let verified = "2026-12-03T00:00:00Z";
+        let baseline = "2026-12-04T00:00:00Z";
+        let extended = "2026-12-05T00:00:00Z";
+        let enrollment = EnrollmentResponse {
+            worker_id: 13, worker_name: "Synthetic worker".to_string(), pharmacy_id: pairing.pharmacy_id,
+            is_clocked_in: false, is_on_break: false, verified_at: verified.to_string(),
+            offline_valid_until: baseline.to_string(), credential_generation: "synthetic-gen".to_string(),
+            extended_offline_valid_until: Some(extended.to_string()),
+        };
+        let within = parse_expiry("2026-12-04T12:00:00Z").unwrap();
+        let fixed = |pairing: &KioskPairing, worker, credential, now| allow_worker_extension(
+            &connection, pairing, worker, Some(credential), Some(verified), Some(baseline), now,
+        );
+        assert!(fixed(&pairing, 13, "synthetic-gen", within).is_err());
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        fixed(&pairing, 13, "synthetic-gen", within).unwrap();
+        assert!(fixed(&pairing, 12, "synthetic-gen", within).is_err());
+        assert!(fixed(&pairing, 13, "old-gen", within).is_err());
+        assert!(fixed(&pairing, 13, "synthetic-gen", parse_expiry(extended).unwrap()).is_err());
+        assert!(fixed_extension_expiry(verified, baseline, "2026-12-11T00:00:00Z").is_none());
+        set_config_value(&connection, "pairing_generation", "new-pair").unwrap();
+        let new_pairing = current_pairing(&connection).unwrap().unwrap();
+        assert!(fixed(&new_pairing, 13, "synthetic-gen", within).is_err());
+    }
+
+    #[test]
+    fn extension_is_revalidated_inside_the_queue_write_reservation() {
+        let mut connection = pairing_lifecycle_fixture();
+        connection.execute_batch(
+            "CREATE TABLE clock_anchor (singleton INTEGER PRIMARY KEY, server_utc TEXT,
+               boot_session_id TEXT, monotonic_elapsed_ms INTEGER);
+             CREATE TABLE worker_credential (employee_id INTEGER PRIMARY KEY,
+               credential_generation TEXT, server_verified_at TEXT, offline_valid_until TEXT);
+             CREATE TABLE worker_local_state (employee_id INTEGER PRIMARY KEY,
+               needs_reconciliation INTEGER NOT NULL);",
+        ).unwrap();
+        let runtime = RuntimeState {
+            boot_session_id: "synthetic-boot".to_string(),
+            boot_started: Instant::now(),
+            sync_lock: tokio::sync::Mutex::new(()),
+            capture_lock: tokio::sync::Mutex::new(()),
+            pairing_flight: PairingFlight::default(),
+        };
+        let wall = Utc::now();
+        let verified = (wall - ChronoDuration::hours(36)).to_rfc3339();
+        let normal = (wall - ChronoDuration::hours(12)).to_rfc3339();
+        let extended = (wall + ChronoDuration::hours(12)).to_rfc3339();
+        let pairing = current_pairing(&connection).unwrap().unwrap();
+        let enrollment = EnrollmentResponse {
+            worker_id: 22, worker_name: "Synthetic worker".to_string(), pharmacy_id: pairing.pharmacy_id,
+            is_clocked_in: false, is_on_break: false, verified_at: verified.clone(),
+            offline_valid_until: normal.clone(), credential_generation: "synthetic-worker-gen".to_string(),
+            extended_offline_valid_until: Some(extended),
+        };
+        connection.execute(
+            "INSERT INTO clock_anchor VALUES (1, ?1, ?2, 0)",
+            params![wall.to_rfc3339(), runtime.boot_session_id],
+        ).unwrap();
+        connection.execute(
+            "INSERT INTO worker_credential VALUES (22, 'synthetic-worker-gen', ?1, ?2)",
+            params![verified, normal],
+        ).unwrap();
+        set_config_value(&connection, "device_authorized_until", &normal).unwrap();
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        let writing = current_pairing_transaction(&mut connection, &pairing).unwrap();
+        verify_extension_for_queue(&writing, &runtime, &pairing, 22, Some("synthetic-worker-gen"), wall).unwrap();
+        assert!(verify_extension_for_queue(&writing, &runtime, &pairing, 22, Some("older-worker-gen"), wall).is_err());
+        writing.commit().unwrap();
+
+        mark_device_revoked(&connection).unwrap();
+        let revoked = current_pairing_transaction(&mut connection, &pairing).unwrap();
+        assert_eq!(verify_extension_for_queue(&revoked, &runtime, &pairing, 22, Some("synthetic-worker-gen"), wall)
+                   .unwrap_err(), DEVICE_REVOKED);
+    }
+
+    #[test]
+    fn newer_opt_out_and_known_revocation_clear_previous_extra_grants() {
+        let connection = pairing_lifecycle_fixture();
+        let pairing = current_pairing(&connection).unwrap().unwrap();
+        let enrollment = EnrollmentResponse {
+            worker_id: 13, worker_name: "Synthetic worker".to_string(), pharmacy_id: pairing.pharmacy_id,
+            is_clocked_in: false, is_on_break: false, verified_at: "2026-12-03T00:00:00Z".to_string(),
+            offline_valid_until: "2026-12-04T00:00:00Z".to_string(),
+            credential_generation: "synthetic-gen".to_string(),
+            extended_offline_valid_until: Some("2026-12-05T00:00:00Z".to_string()),
+        };
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        assert!(config_value(&connection, "extended_offline_worker:13").unwrap().is_some());
+        remember_extension_policy(&connection, "2026-12-03T00:01:00Z", false).unwrap();
+        remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+        assert!(config_value(&connection, "extended_offline_worker:13").unwrap().is_none());
+        let mut fresh = enrollment;
+        fresh.verified_at = "2026-12-03T00:01:00Z".to_string();
+        remember_worker_extension(&connection, &pairing, &fresh).unwrap();
+        assert!(config_value(&connection, "extended_offline_worker:13").unwrap().is_none());
+        fresh.verified_at = "2026-12-03T00:02:00Z".to_string();
+        remember_worker_extension(&connection, &pairing, &fresh).unwrap();
+        assert!(config_value(&connection, "extended_offline_worker:13").unwrap().is_some());
+        mark_device_revoked(&connection).unwrap();
+        assert!(config_value(&connection, "extended_offline_worker:13").unwrap().is_none());
+        assert!(!remember_extension_policy(&connection, "2026-12-03T00:03:00Z", true).unwrap());
     }
 
     #[test]

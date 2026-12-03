@@ -1,3 +1,4 @@
+import { ShiftNoShowLink } from '../../../features/cancellations/CancellationLink';
 import { BookingChanges } from '../shiftCenter/BookingChanges';
 import { BookingAgreements } from '../shiftCenter/BookingAgreements';
 import { WholePostCancellationPreview } from '../../../features/cancellations/WholePostCancellationPreview';
@@ -422,7 +423,10 @@ export default function OwnerAssignedShiftBoard({
                     );
                   })}
                 </Box>
-                {mode === 'confirmed' && isExpanded && <WholePostCancellationPreview shift={shift} />}
+                {mode === 'confirmed' && isExpanded && <>
+                  <WholePostCancellationPreview shift={shift} />
+                  <ShiftNoShowLink shift={shift} />
+                </>}
                 <BookingAgreements shiftId={shift.id} />
                 <BookingNotes shiftId={shift.id} />
                 {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (

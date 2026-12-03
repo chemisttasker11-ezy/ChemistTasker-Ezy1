@@ -13,7 +13,7 @@ tr { break-inside: avoid; } thead { display: table-header-group; }
 .notice { padding: 4mm; background: #f1f4f8; margin-top: 7mm; }
 .pre { white-space: pre-wrap; overflow-wrap: anywhere; } footer { margin-top: 12mm; font-size: 8pt; }
 </style></head><body>
-{% if not document.locked %}<p class="meta">DRAFT - NOT ISSUED</p>{% endif %}
+{% if not document.locked and not document.for_delivery and document.delivery_status != 'sent' %}<p class="meta">DRAFT - NOT ISSUED</p>{% endif %}
 <h1>{% if document.kind == 'super_request' %}Super contribution request{% elif document.payload.gst_registered %}Tax invoice{% else %}Invoice{% endif %}</h1>
 <p class="meta">{{ document.number }} | {{ document.payload.invoice_date }} | Due {{ document.payload.due_date }}</p>
 <h2>{{ document.payload.issuer_name }}</h2><p>ABN: {{ document.payload.issuer_abn|default:'Not supplied' }}</p>

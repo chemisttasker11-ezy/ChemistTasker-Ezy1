@@ -47,7 +47,7 @@ D9 expressly requires worker consent before booking a reduced subset. PR #281 ad
 
 GM15-24 approves 2 business days for the first support review plus the separate 14-day appeal and 5-day response. Use Brisbane support weekdays, excluding covered Queensland statewide full-day holidays, as the provisional local rule. This does not shorten the 48-hour worker reply. Do not guess a year not covered by the reviewed calendar; flag it for operational review. Existing support, refund and Pills operational deadlines retain their own scope. No separate approval of this calendar has been presumed.
 
-### Earlier kiosk evidence proposal (superseded by the 3 December decision below)
+### Earlier kiosk evidence proposal (superseded on 3 December)
 
 GM-08-Q05 asks to keep recording while offline; currently a valid cached worker/device lease expires and capture stops. Preserve all automatic-trust and explicit-revocation safeguards. The narrow proposed alternative is a clearly labelled review-only signed record for a known worker on a still-paired, non-revoked kiosk with cached information at most an attribution hint, never current authentication or a confirmed clock-in/out or bypass of scoped manual verification. Do not capture unknown or incorrectly authenticated identity, reopen a revoked device, or activate a new retention policy without approval. Keep actual Windows and prolonged outage acceptance separate.
 

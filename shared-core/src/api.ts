@@ -157,6 +157,8 @@ export {
   fetchWorkerShiftDetailService,
   fetchPosterShiftDetailService,
   fetchPostingCopySeed,
+  getBookingReminderOccurrence,
+  type BookingReminderOccurrence,
   type PostingCopySeed,
   shiftPostingPatterns,
   type PostingPatternSummary,

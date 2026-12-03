@@ -35,6 +35,7 @@ function webCard() {
       '../BookingPaymentCountdown': { BookingPaymentCountdown: 'BookingPaymentCountdown' },
       '../../shiftCenter/OfferWithdrawals': { OfferWithdrawals: 'OfferWithdrawals' },
       '../../../../features/shifts/PostLifecycle': { PostLifecycleControl: 'PostLifecycleControl' },
+      '../../../../features/cancellations/CancellationLink': { ShiftNoShowLink: 'ShiftNoShowLink' },
       '../../../../features/cancellations/WholePostCancellationPreview': { WholePostCancellationPreview: 'WholePostCancellationPreview' },
       '../../../../features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
       '../../../../features/offers/OfferRequirements': { ManagerOfferRequirements: 'ManagerOfferRequirements' },

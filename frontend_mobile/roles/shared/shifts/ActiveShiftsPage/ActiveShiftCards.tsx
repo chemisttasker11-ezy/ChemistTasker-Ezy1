@@ -1,3 +1,4 @@
+import { ShiftNoShowLink } from '@/features/cancellations/CancellationLink';
 import React from 'react';
 import { ManagerOfferRequirements } from '@/features/offers/OfferRequirements';
 import { PostLifecycleControl } from '@/features/shifts/PostLifecycle';
@@ -543,6 +544,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                         <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                                         {Boolean(shift.slotAssignments?.length || shift.bookingChanges?.length) ? (
                                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                                                <ShiftNoShowLink shift={shift} />
                                                 <BookingAgreements shiftId={shift.id} />
                                                 <BookingNotes shiftId={shift.id} />
                                             </View>

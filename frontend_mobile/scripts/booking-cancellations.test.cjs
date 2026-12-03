@@ -413,3 +413,24 @@ test('native case keeps the platform refund quote separate from worker pay and r
     read.scheduler.unmount();
   }
 });
+
+test('focused native no-show report stays on the selected posting and waits for explicit submit', async () => {
+  const eligible = { ...board().bookings[0], party: 'pharmacy', parties: ['pharmacy'], can_cancel: false, can_report_no_show: true };
+  const h = harness({ params: { pharmacy_id: '21', shift_id: '31', intent: 'report_no_show' },
+    initial: { ...board(), bookings: [eligible, { ...eligible, assignment_id: 72, shift_id: 32 }] } });
+  let nodes = await h.settle();
+  assert.equal(h.calls[0].path, '/booking-cancellations/?pharmacy_id=21&shift_id=31&intent=report_no_show');
+  assert.equal(nodes.filter(node => node.type === 'Checkbox').length, 1);
+  assert.ok(nodes.some(node => text(node).includes('missing clock-in does not establish')));
+  assert.equal(h.calls.length, 1);
+  select(nodes); nodes = await h.settle();
+  assert.equal(nodes.filter(node => node.type === 'RadioGroup').length, 0);
+  input(nodes, 'Reason for the other party and support', 'Confirmed actual non-attendance.');
+  nodes = await h.settle();
+  click(nodes, 'Review no-show report'); nodes = await h.settle();
+  assert.deepEqual(h.calls[1].body, { assignment_ids: [71], kind: 'no_show', party: 'pharmacy' });
+  click(nodes, 'Submit no-show report'); nodes = await h.settle();
+  assert.equal(h.calls[2].body.kind, 'no_show');
+  assert.ok(nodes.some(node => text(node).includes('worker has 48 hours to respond')));
+  h.scheduler.unmount();
+});

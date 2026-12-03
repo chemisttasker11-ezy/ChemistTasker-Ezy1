@@ -31,6 +31,19 @@ function responses(...payloads: unknown[]) {
 afterEach(()=>vi.unstubAllGlobals());
 
 describe('source-backed wire/domain contracts after extraction',()=>{
+  it('opens the exact booking reminder occurrence through one authenticated read', async () => {
+    const data = { assignment_id: 51, pharmacy_name: 'Fixture Pharmacy', start_at: '2026-10-03T22:00:00Z', timezone: 'Australia/Sydney' };
+    const calls = responses(data);
+    const abort = new AbortController();
+    expect(await publicApi.getBookingReminderOccurrence('51', 'test+version', abort.signal)).toEqual(data);
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0].url).pathname).toBe('/api/v1/booking-reminders/51/');
+    expect(new URL(calls[0].url).searchParams.get('version')).toBe('test+version');
+    expect(calls[0].init).toMatchObject({ method: 'GET', signal: abort.signal, cache: 'no-store' });
+    expect(calls[0].init?.body).toBeUndefined();
+  });
+
+
   it('retains existing runtime exports and explicitly owns the two checkout recovery operations',()=>{
     const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts", "./talent/personalCalendar.ts", "./memberships/profileQr.ts"],{eager:true});
     const retiredExports = ['createOnboarding', 'getShiftApplications',
@@ -39,6 +52,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
     const checkoutRecoveryExports = ['resumeFulfillmentCheckout', 'expireFulfillmentCheckout'] as const;
     const newUtilityExports = {
       fetchPostingCopySeed: 'domains/shifts/api.ts',
+      getBookingReminderOccurrence: 'domains/shifts/api.ts',
       // M13 / GM26-Q40 / decision 59: read and transition the canonical
       // pause/deletion lifecycle. Keep exact owner resolution for each export.
       getAccountLifecycle: 'domains/auth/api.ts',

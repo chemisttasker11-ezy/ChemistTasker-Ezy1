@@ -2,6 +2,7 @@ import { bookingOptionsOverlap, postedBookingSelection } from '@chemisttasker/sh
 import { ReducedDatesReview } from './ReducedDatesReview';
 import { BookingPaymentCountdown } from '../BookingPaymentCountdown';
 import { BookingAgreements } from '../../shiftCenter/BookingAgreements';
+import { ShiftNoShowLink } from '../../../../features/cancellations/CancellationLink';
 import { WholePostCancellationPreview } from '../../../../features/cancellations/WholePostCancellationPreview';
 import { BookingNotes } from '../../../../features/booking-notes/BookingNotes';
 import { OfferWithdrawals } from '../../shiftCenter/OfferWithdrawals';
@@ -569,6 +570,7 @@ export default function ActiveShiftCard({
                         <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                         {Boolean(shift.slotAssignments?.length || shift.bookingChanges?.length) && (
                             <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                                <ShiftNoShowLink shift={shift} />
                                 <BookingAgreements shiftId={shift.id} />
                                 <BookingNotes shiftId={shift.id} />
                             </Stack>

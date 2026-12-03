@@ -313,7 +313,8 @@ class CancellationInvoiceDeliveryTests(CancellationInvoiceFixture, TransactionTe
         self.assertEqual(Delivery.objects.get().status, 'sent')
 
     def test_revocation_during_pdf_preparation_cancels_before_smtp_without_returning_private_document(self):
-        def render_then_revoke(_record):
+        def render_then_revoke(_record, *, for_delivery=False):
+            self.assertTrue(for_delivery)
             type(self.worker).objects.filter(pk=self.worker.pk).update(is_active=False)
             return b'synthetic pdf'
         with patch('worker_finance.documents.render_pdf', side_effect=render_then_revoke), \

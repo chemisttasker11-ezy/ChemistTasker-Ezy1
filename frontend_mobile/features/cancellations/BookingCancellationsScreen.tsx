@@ -32,11 +32,15 @@ const actionLabels: Partial<Record<CancellationActionInput['action'], string>> =
 
 export function cancellationFilters(params: Record<string, string | string[] | undefined>): CancellationFilters | null {
   const result: CancellationFilters = {};
-  for (const key of ['pharmacy_id', 'worker_id'] as const) {
+  for (const key of ['pharmacy_id', 'worker_id', 'shift_id'] as const) {
     const value = params[key];
     if (value === undefined) continue;
     if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) return null;
     result[key] = Number(value);
+  }
+  if (params.intent !== undefined) {
+    if (params.intent !== 'report_no_show' || !result.shift_id) return null;
+    result.intent = 'report_no_show';
   }
   return result;
 }
@@ -232,14 +236,17 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
     const unsubscribe = NetInfo.addEventListener(network => { connected.current = network.isConnected !== false && network.isInternetReachable !== false; if (alive.current) setOnline(connected.current); });
     void next.load();
     return () => { alive.current = false; next.dispose(); unsubscribe(); controller.current = null; };
-  }, [accountId, generation, filters.pharmacy_id, filters.worker_id]);
+  }, [accountId, generation, filters.pharmacy_id, filters.worker_id, filters.shift_id, filters.intent]);
   const api = controller.current;
+  const reporting = filters.intent === 'report_no_show';
+  const bookings = (state.data?.bookings ?? []).filter(row => !reporting || (row.shift_id === filters.shift_id && row.can_report_no_show));
   const chosen = (state.data?.bookings || []).filter(row => state.selected.includes(row.assignment_id));
   const cases = caseId ? state.data?.cases.filter(row => row.id === caseId) || [] : state.data?.cases || [];
   return <SafeAreaView style={styles.page}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Button icon="arrow-left" onPress={() => router.back()}>Back</Button>
-    <Text variant="headlineMedium">Cancellations and booking cases</Text>
-    <Text>Review confirmed posted work, cancellation fees, no-show reports and case decisions. Ordinary internal roster changes stay in the roster.</Text>
+    <Text variant="headlineMedium">{reporting ? `Report a no-show · Posting #${filters.shift_id}` : 'Cancellations and booking cases'}</Text>
+    <Text>{reporting ? 'You can report a no-show from the booked start time. A missing clock-in does not establish that the worker was absent. Report only after checking what happened.'
+      : 'Review confirmed posted work, cancellation fees, no-show reports and case decisions. Ordinary internal roster changes stay in the roster.'}</Text>
     {!online ? <Text accessibilityRole="alert">You are offline. Previously loaded information may be out of date. Reconnect before taking action.</Text> : null}
     {state.loading ? <BrandActivityIndicator accessibilityLabel="Loading booking cases"/> : null}
     {state.slow ? <Text accessibilityRole="alert">This request is taking longer than usual. Keep this screen open while its result is checked.</Text> : null}
@@ -254,21 +261,23 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
     </Card.Content></Card> : null}
     {!caseId && state.data ? <Card mode="outlined"><Card.Content style={styles.group}>
       <Text variant="titleLarge">Review a confirmed booking</Text>
-      {!state.data.bookings.length ? <Text>No eligible confirmed posted work was found for this account and selection.</Text> : <Text>Select occurrences for one worker on one posting. Review the server-calculated fee before confirming.</Text>}
-      {state.data.bookings.map(row => { const named = row as typeof row & { pharmacy_name?: string; worker_name?: string };
+      {!bookings.length ? <Text>{reporting ? 'No confirmed work on this posting is currently eligible for a no-show report. Refresh when the booked shift starts.'
+        : 'No eligible confirmed posted work was found for this account and selection.'}</Text>
+        : <Text>{reporting ? 'Select the work you want to report.' : 'Select occurrences for one worker on one posting. Review the server-calculated fee before confirming.'}</Text>}
+      {bookings.map(row => { const named = row as typeof row & { pharmacy_name?: string; worker_name?: string };
         return <Checkbox.Item key={row.assignment_id} label={`${named.pharmacy_name || 'Confirmed booking'}${named.worker_name ? ` · ${named.worker_name}` : ''} · ${occurrence(row)}`}
           status={state.selected.includes(row.assignment_id) ? 'checked' : 'unchecked'} disabled={state.busy || !online}
           onPress={() => api?.select(state.selected.includes(row.assignment_id) ? state.selected.filter(id => id !== row.assignment_id) : [...state.selected, row.assignment_id])}/>; })}
       {chosen.length ? <>
-        <RadioButton.Group value={state.party} onValueChange={value => api?.setParty(value as 'worker' | 'pharmacy')}>
+        {!reporting && <><RadioButton.Group value={state.party} onValueChange={value => api?.setParty(value as 'worker' | 'pharmacy')}>
           {(['worker', 'pharmacy'] as const).filter(party => chosen.every(row => row.parties.includes(party))).map(party => <RadioButton.Item key={party} value={party} label={party === 'worker' ? 'Acting as the booked worker' : 'Acting for the pharmacy'} disabled={state.busy || !online}/>)}</RadioButton.Group>
         <RadioButton.Group value={state.kind} onValueChange={value => api?.setKind(value as 'cancel' | 'mutual' | 'no_show')}>
           <RadioButton.Item value="cancel" label={state.party === 'worker' ? 'Request cancellation of confirmed work' : 'Cancel confirmed work'} disabled={state.busy || !online || chosen.some(row => !row.can_cancel)}/>
           <RadioButton.Item value="mutual" label="Propose mutual cancellation" disabled={state.busy || !online || chosen.some(row => !row.can_cancel)}/>
           <RadioButton.Item value="no_show" label="Report a worker no-show" disabled={state.busy || !online || state.party !== 'pharmacy' || chosen.some(row => !row.can_report_no_show)}/>
-        </RadioButton.Group>
+        </RadioButton.Group></>}
         <TextInput label="Reason for the other party and support" multiline maxLength={2000} value={state.reason} disabled={state.busy || !online} onChangeText={value => api?.setReason(value)}/>
-        <Button mode="outlined" disabled={state.busy || !online} onPress={() => void api?.previewSelection()}>Review fees and affected work</Button>
+        <Button mode="outlined" disabled={state.busy || !online} onPress={() => void api?.previewSelection()}>{reporting ? 'Review no-show report' : 'Review fees and affected work'}</Button>
       </> : null}
       {state.preview ? <View style={styles.form}>
         <Text variant="titleMedium">Review before confirming</Text>
@@ -291,13 +300,13 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
 
 export default function BookingCancellationsScreen() {
   const { user } = useAuth();
-  const params = useLocalSearchParams<{ pharmacy_id?: string; worker_id?: string; caseId?: string }>();
+  const params = useLocalSearchParams<{ pharmacy_id?: string; worker_id?: string; shift_id?: string; intent?: string; caseId?: string }>();
   const filters = cancellationFilters(params), generation = getSessionGeneration();
   const caseId = typeof params.caseId === 'string' ? params.caseId : undefined;
   if (!user?.id) return <SafeAreaView style={styles.content}><Text>Sign in to review your bookings and cancellation cases.</Text></SafeAreaView>;
   if (!filters || (params.caseId !== undefined && (!caseId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId)))) return <SafeAreaView style={styles.content}><Text accessibilityRole="alert">This booking link is invalid. Open cancellations from your confirmed bookings.</Text></SafeAreaView>;
   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
-  return <CancellationBoard key={`${user.id}:${generation}:${filters.pharmacy_id || ''}:${filters.worker_id || ''}:${caseId || ''}:${authority}`} accountId={user.id} generation={generation} filters={filters} caseId={caseId}/>;
+  return <CancellationBoard key={`${user.id}:${generation}:${filters.pharmacy_id || ''}:${filters.worker_id || ''}:${filters.shift_id || ''}:${filters.intent || ''}:${caseId || ''}:${authority}`} accountId={user.id} generation={generation} filters={filters} caseId={caseId}/>;
 }
 const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: colors.pageBg }, content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
   group: { gap: space.md }, form: { gap: space.md, padding: space.md, borderWidth: 1, borderColor: colors.border, borderRadius: 12 }, error: { color: colors.status.red.fg } });

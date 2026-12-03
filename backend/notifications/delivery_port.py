@@ -8,6 +8,7 @@ from collections.abc import Callable
 
 
 _policies: dict[str, tuple[Callable, Callable]] = {}
+BOOKING_REMINDER_KINDS = frozenset({'booking_reminder_24h', 'booking_reminder_2h'})
 GUARDED_KINDS = frozenset({'referee_request', 'referee_declined', 'booking_reliability_warning', 'booking_cancellation_support_due', 'urgent_replacement_match', 'booking_cancellation_update', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'duplicate_payment_refund', 'pill_balance_changed', 'credential_problem', 'availability_review_due', 'shift_completion_review_due', 'hub_tag', 'chat_report_created', 'chat_report_assigned',
                            'subscription_payment_failed', 'subscription_grace_ended', 'offer_withdrawn',
                            'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation',

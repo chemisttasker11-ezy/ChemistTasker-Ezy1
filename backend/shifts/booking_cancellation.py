@@ -162,7 +162,7 @@ def _preview(actor, shift, rows, *, party=None, kind='cancel', now=None):
              for row in rows]
     if kind == 'no_show' and (acting_party != 'pharmacy' or any(
             datetime.fromisoformat(row['start_at']) > now for row in facts)):
-        raise ValidationError({'kind': 'The pharmacy may report a no-show only after the booked start.'})
+        raise ValidationError({'kind': 'The pharmacy may report a no-show at or after the booked start.'})
     if kind == 'no_show':
         pending = list(BookingCancellation.objects.filter(initiator='worker', kind='cancel', state='awaiting_approval',
             occurrences__original_assignment_id__in=[row.pk for row in rows], occurrences__active=True)
@@ -323,7 +323,7 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
         raise ValidationError({'detail': 'A cancellation or no-show case already exists for this booking.'})
     if kind == 'no_show' and (acting_party != 'pharmacy' or any(
             datetime.fromisoformat(row['start_at']) > now for row in preview['occurrences'])):
-        raise ValidationError({'kind': 'The pharmacy may report a no-show only after the booked start.'})
+        raise ValidationError({'kind': 'The pharmacy may report a no-show at or after the booked start.'})
     preview.pop('preview_token')
     # Capture only after validating the preview. A clock timestamp must never
     # make a reviewed preview change every second or be supplied by the client.

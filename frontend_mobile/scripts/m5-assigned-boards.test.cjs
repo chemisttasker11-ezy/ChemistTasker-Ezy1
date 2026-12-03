@@ -64,7 +64,7 @@ function textOf(node) {
   if (typeof node.type === 'function') return textOf(node.type(node.props));
   return textOf(node.props && node.props.children);
 }
-function boardHarness(screenWidth = 360, fontScale = 1) {
+function boardHarness(screenWidth = 360, fontScale = 1, actor = null) {
   const navigation = [];
   const slots = [];
   let index = 0;
@@ -83,6 +83,11 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
   Card.Content = 'Card.Content';
   paper.Card = Card;
   const cancellation = load('features/cancellations/CancellationLink.tsx', {
+    '@chemisttasker/shared-core': load('../shared-core/src/policy/accessPolicy.ts', {
+      '../constants/capabilities': load('../shared-core/src/constants/capabilities.ts', {}),
+      '../constants/roles': load('../shared-core/src/constants/roles.ts', {}),
+    }),
+    '@/context/AuthContext': { useAuth: () => ({ user: actor }) },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native-paper': paper,
     'expo-router': { useRouter: () => ({ push: target => navigation.push(target) }) },
@@ -173,6 +178,18 @@ test('assigned boards execute the real cancellation control with the current pha
         : '/booking-cancellations']);
     }
   }
+});
+
+test('the actual native shift card opens a direct no-show report only for its owner', () => {
+  const owner = { id: 91, role: 'OWNER', memberships: [{ pharmacy_id: 7, role: 'OWNER' }] };
+  const h = boardHarness(360, 1, owner);
+  const actions = buttons(openDates(h, 'confirmed'), 'Report a no-show');
+  assert.equal(actions.length, 1);
+  actions[0].props.onPress();
+  assert.deepEqual(h.navigation, ['/booking-cancellations?pharmacy_id=7&shift_id=12&intent=report_no_show']);
+  assert.equal(buttons(openDates(boardHarness(360, 1, owner), 'history'), 'Report a no-show').length, 0);
+  const other = boardHarness(360, 1, { ...owner, memberships: [{ pharmacy_id: 8, role: 'OWNER' }] });
+  assert.equal(buttons(openDates(other, 'confirmed'), 'Report a no-show').length, 0);
 });
 
 test('R status_pill: exact confirmed and partially booked history summaries before expanding', () => {

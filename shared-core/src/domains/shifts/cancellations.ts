@@ -72,7 +72,7 @@ export interface CancellationReliability {
 export interface CancellationBoard {
   cases: BookingCancellationCase[]; bookings: CancellableBooking[]; reliability: CancellationReliability;
 }
-export interface CancellationFilters { pharmacy_id?: number; worker_id?: number }
+export interface CancellationFilters { pharmacy_id?: number; worker_id?: number; shift_id?: number; intent?: 'report_no_show' }
 export interface CancellationSelection { assignment_ids: number[]; kind: CancellationKind; party: CancellationParty }
 export interface CancellationActionInput {
   action: CancellationActionName; message?: string; evidence?: string; target_visibility?: string;
@@ -143,7 +143,9 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
   isCurrent: () => boolean; isOnline: () => boolean; newRequestKey: () => string;
   onChange: (state: CancellationControllerState) => void; filters?: CancellationFilters;
 }) {
-  let state: CancellationControllerState = { ...initialCancellationState, selected: [] };
+  const reporting = filters.intent === 'report_no_show';
+  let state: CancellationControllerState = { ...initialCancellationState, selected: [],
+    ...(reporting ? { kind: 'no_show', party: 'pharmacy' } : {}) };
   let active = true, running = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const attempts = new Map<string, string>();
@@ -183,6 +185,10 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
     if (!rows.length || rows.length !== state.selected.length || rows.some(row => row.shift_id !== rows[0].shift_id || row.worker_id !== rows[0].worker_id)) {
       publish({ error: 'Select occurrences for one worker on one posting.' }); return null;
     }
+    if (reporting && (state.kind !== 'no_show' || state.party !== 'pharmacy'
+      || !filters.shift_id || rows.some(row => row.shift_id !== filters.shift_id))) {
+      publish({ error: 'Select confirmed work from this posting to report a no-show.' }); return null;
+    }
     if (rows.some(row => !row.parties.includes(state.party) || (state.kind === 'no_show' ? !row.can_report_no_show || state.party !== 'pharmacy' : !row.can_cancel))) {
       publish({ error: 'Choose an available action and booking party for every selected occurrence.' }); return null;
     }
@@ -218,10 +224,10 @@ export function createCancellationController({ isCurrent, isOnline, newRequestKe
       if (!editable()) return;
       const selected = [...new Set(ids)];
       const first = state.data?.bookings.find(row => row.assignment_id === selected[0]);
-      publish({ selected, party: first?.parties.includes(state.party) ? state.party : first?.party ?? 'worker', preview: null, error: '', success: '' });
+      publish({ selected, party: reporting ? 'pharmacy' : first?.parties.includes(state.party) ? state.party : first?.party ?? 'worker', preview: null, error: '', success: '' });
     },
-    setKind(kind: CancellationKind) { if (editable()) publish({ kind, preview: null, error: '' }); },
-    setParty(party: CancellationParty) { if (editable()) publish({ party, preview: null, error: '' }); },
+    setKind(kind: CancellationKind) { if (editable() && !reporting) publish({ kind, preview: null, error: '' }); },
+    setParty(party: CancellationParty) { if (editable() && !reporting) publish({ party, preview: null, error: '' }); },
     setReason(reason: string) { if (editable()) publish({ reason, error: '' }); },
     previewSelection() {
       if (!editable()) return Promise.resolve();

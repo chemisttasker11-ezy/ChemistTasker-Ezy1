@@ -14,7 +14,7 @@ import { ToastProvider } from './contexts/ToastContext';
 import { initSharedCoreApi } from './config/api';
 import './index.css';
 
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, redirect, RouterProvider } from 'react-router-dom';
 
 import App from './App';
 import AlertsPage from './pages/AlertsPage';
@@ -22,6 +22,16 @@ import ShareQrPage from './pages/ShareQrPage';
 import MobileInstallPrompt from './components/MobileInstallPrompt';
 import PublicRouteBridge from './components/PublicRouteBridge';
 function WebRoot(){return <PublicRouteBridge><App/><MobileInstallPrompt path={window.location.pathname} /></PublicRouteBridge>;}
+function bookingReminderLinkLoader({ request }: { request: Request }) {
+  const params = new URL(request.url).searchParams;
+  if (!params.has('reminder_assignment_id')) return null;
+  const scoped = new URLSearchParams();
+  for (const key of ['reminder_assignment_id', 'reminder_version']) {
+    for (const value of params.getAll(key)) scoped.append(key, value);
+  }
+  return redirect(`/dashboard/booking-reminder?${scoped}`);
+}
+
 function ExplorerShiftBoardRedirect() {
   const { search, hash } = useLocation();
   return <Navigate to={`/dashboard/explorer/shifts/public${search}${hash}`} replace />;
@@ -70,6 +80,7 @@ const TimesheetsPage = React.lazy(() => import('./features/workforce/TimesheetsP
 const MyHoursPage = React.lazy(() => import('./features/workforce/MyHoursPage'));
 const ShiftCompletionReviewsPage = React.lazy(() => import('./features/ratings/ShiftCompletionReviewsPage'));
 const ReceivedRatingsPage = React.lazy(() => import('./features/ratings/ReceivedRatingsPage'));
+const BookingReminderPage = React.lazy(() => import('./pages/dashboard/sidebar/BookingReminderPage'));
 const BookingCancellationsPage = React.lazy(() => import('./features/cancellations/BookingCancellationsPage'));
 const ReplacementReferralPage = React.lazy(() => import('./features/cancellations/ReplacementReferralPage'));
 const CancellationInvoicePage = React.lazy(() => import('./features/cancellations/CancellationInvoicePage'));
@@ -245,6 +256,7 @@ const router = createBrowserRouter([
         ),
         children: [
           { path: 'dashboard/legal-agreements', element: <LegalAgreementsPage /> },
+          { path: 'dashboard/booking-reminder', element: <BookingReminderPage /> },
           { path: 'dashboard/booking-cancellations', element: <BookingCancellationsPage /> },
           { path: 'dashboard/booking-cancellations/:caseId', element: <BookingCancellationsPage /> },
           { path: 'dashboard/booking-cancellation-referral', element: <ReplacementReferralPage /> },
@@ -545,7 +557,7 @@ const router = createBrowserRouter([
           {
             path: 'shifts',
             children: [
-              { index: true, element: <PublicShiftsPage /> },
+              { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
               { path: 'public', element: <PublicShiftsPage /> },
               { path: 'community', element: <CommunityShiftsPage /> },
               { path: 'confirmed', element: <MyConfirmedShiftsPage /> },
@@ -590,7 +602,7 @@ const router = createBrowserRouter([
           {
             path: 'shifts',
             children: [
-              { index: true, element: <PublicShiftsPage /> },
+              { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
               { path: 'public', element: <PublicShiftsPage /> },
               { path: 'community', element: <CommunityShiftsPage /> },
               { path: 'confirmed', element: <MyConfirmedShiftsPage /> },
@@ -636,7 +648,7 @@ const router = createBrowserRouter([
           {
             path: 'shifts',
             children: [
-              { index: true, element: <PublicShiftsPage /> },
+              { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
               { path: 'public', element: <PublicShiftsPage /> },
               { path: 'community', element: <ExplorerShiftBoardRedirect /> },
               { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },

@@ -13,7 +13,7 @@ from datetime import datetime, timezone as dt_timezone
 
 from notifications.models import AlertEvent, AlertPreference, Notification
 from notifications.services import deliver_created_notification
-from notifications.delivery_port import authorize_alert_delivery
+from notifications.delivery_port import BOOKING_REMINDER_KINDS, authorize_alert_delivery
 from notifications.content_port import CONTENT_KINDS, resolve_alert_content
 from users.authority_lock import lock_authority_users
 from notifications.recipient_lock import lock_notification_recipients
@@ -246,7 +246,7 @@ def _deliver_current_alert_email(event):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'public_shift_availability_match'):
+        if event.kind in BOOKING_REMINDER_KINDS or event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'public_shift_availability_match'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path
