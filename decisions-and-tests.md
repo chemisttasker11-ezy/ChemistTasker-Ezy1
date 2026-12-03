@@ -248,3 +248,11 @@ Focused D10 validation extends Next to known-zone DST fold/gap, Lord Howe, overn
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 036
+
+Exact source v033 1c0b04e6acc1163f9decfe85fca8f1ddc6b76786 passed 288/288 migrated PostgreSQL tests, no skips, including whole-bundle confirmed conflict suppression in both initial and held receipt, current opt-in, explicit dates-only repost, historical reminder recipient and quiet legacy time rule, private draft/booking/History role tests. The follow-up makemigrations run reported no changes but warned its default non-test database was not created; earlier verified migrations/real PG both-parent evidence remain authoritative, recheck final on a genuinely migrated throwaway database. Web exact 65/65 and Expo 231/231 mounted in overseas-device zones, both web production builds passing; aggregate browser process hit startup errors, then six separate real Chromium runs passed. On exact isolated latest Expo DST source/testing, 73/73 in Los Angeles and 31/31 focused Honolulu, strict Expo tsc clean; old v2 cache DST ambiguity remains view-only. These changes add those mounted/model/cache tests to the shared integration tree. Final post-fix combined verification and normal-path owner evidence packaging remain in progress. No remote gates, staging, live provider or deployment.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

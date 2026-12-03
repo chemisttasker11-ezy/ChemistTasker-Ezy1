@@ -3426,10 +3426,10 @@ index 00000000..455ede79
 +
 +export const unavailablePharmacyTimezone = 'Pharmacy time zone unavailable';
 diff --git a/frontend_mobile/features/nextShift/nextShiftModel.test.mjs b/frontend_mobile/features/nextShift/nextShiftModel.test.mjs
-index 273477f8..91869f30 100644
+index 273477f8..6427bbd4 100644
 --- a/frontend_mobile/features/nextShift/nextShiftModel.test.mjs
 +++ b/frontend_mobile/features/nextShift/nextShiftModel.test.mjs
-@@ -5,7 +5,11 @@ import {runInNewContext} from 'node:vm';
+@@ -5,7 +5,17 @@ import {runInNewContext} from 'node:vm';
  import ts from 'typescript';
  const source=readFileSync(new URL('./nextShiftModel.ts',import.meta.url),'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -3437,12 +3437,18 @@ index 273477f8..91869f30 100644
 +const timezone={exports:{},Intl};
 +runInNewContext(ts.transpileModule(readFileSync(new URL('./confirmedShiftTimezone.ts',import.meta.url),'utf8'),
 + {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,timezone);
++const canonical={exports:{},Date,Intl};
++runInNewContext(ts.transpileModule(readFileSync(new URL('../../../shared-core/src/domains/shifts/remainingWork.ts',import.meta.url),'utf8'),
++ {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,canonical);
 +const scope={exports:{},Date,Intl,Set,Number,String,URLSearchParams,Object,encodeURIComponent,
-+ require:id=>{assert.equal(id,'./confirmedShiftTimezone');return timezone.exports;}};
++ require:id=>{
++  if(id==='@chemisttasker/shared-core')return canonical.exports;
++  assert.equal(id,'./confirmedShiftTimezone');return timezone.exports;
++ }};
  runInNewContext(js,scope);
  const {sanitizeConfirmedShifts,upcomingShifts,calendarEditorUrl,directionsUrl,offlineShiftKey}=scope.exports;
  const sample={id:5,roleNeeded:'PHARMACIST',pharmacyDetail:{name:'Test pharmacy',streetAddress:'10 Example St',suburb:'Brisbane',state:'QLD'},assignedOccurrences:[{slotId:9,date:'2027-01-08',startTime:'09:00:00',endTime:'17:00:00',timezone:'Australia/Brisbane'},{slotId:10,date:'2027-01-10',startTime:'09:00',endTime:'17:00',timezone:'Australia/Brisbane'}],hourlyRate:'999.99',lineItems:[{bankAccount:'PRIVATE'}]};
-@@ -66,3 +70,28 @@ test('distinct occurrence keys avoid collision for repeated slot assignments',()
+@@ -66,3 +76,67 @@ test('distinct occurrence keys avoid collision for repeated slot assignments',()
   assert.equal(keys[0],'5:55:2027-01-08T09:00:00');
   assert.equal(keys[1],'5:55:2027-01-10T10:00:00');
  });
@@ -3470,6 +3476,45 @@ index 273477f8..91869f30 100644
 + const rows=sanitizeConfirmedShifts([shifts],7);
 + assert.equal(rows[0].start,'2027-01-07T22:00:00.000Z');
 + assert.equal(rows[1].start,'2027-01-09T23:00:00.000Z');
++});
++
++test('Sydney folds and gaps preserve booked wall rows but never invent either instant',()=>{
++ const shifts={...sample,assignedOccurrences:[
++  {slotId:20,date:'2030-04-07',startTime:'02:30:20',endTime:'04:00',timezone:'Australia/Sydney'},
++  {slotId:21,date:'2030-10-06',startTime:'02:30:40',endTime:'04:00',timezone:'Australia/Brisbane',displayTimezone:'Australia/Sydney'},
++  {slotId:22,date:'2030-04-06',startTime:'23:30',endTime:'02:15:35',timezone:'Australia/Brisbane',displayTimezone:'Australia/Sydney'},
++  {slotId:23,date:'2030-04-07',startTime:'01:45',endTime:'03:00',timezone:'Australia/Brisbane',displayTimezone:'Australia/Lord_Howe'},
++ ]};
++ const rows=sanitizeConfirmedShifts([shifts],7);
++ assert.equal(rows.length,4);
++ const bySlot=new Map(rows.map(row=>[row.slotId,row]));
++ assert.equal(bySlot.get(20).wallStart,'2030-04-07T02:30:00');
++ assert.equal(bySlot.get(21).wallStart,'2030-10-06T02:30:00');
++ assert.equal(bySlot.get(22).wallEnd,'2030-04-07T02:15:00');
++ assert.equal(bySlot.get(23).unverifiedTimeZone,'Australia/Lord_Howe');
++ assert.equal(upcomingShifts(rows,new Date('2030-01-01')).length,0);
++ for(const row of rows){
++  assert.equal(row.start,null);
++  assert.equal(row.end,null);
++  assert.equal(row.timeZone,null);
++  assert.equal(calendarEditorUrl(row),null);
++  assert.match(directionsUrl(row),/google\.com/);
++ }
++});
++
++test('verified Sydney, Brisbane and Broken Hill minutes retain supplied seconds and civil overnight rollover',()=>{
++ const shifts={...sample,assignedOccurrences:['Australia/Sydney','Australia/Brisbane','Australia/Broken_Hill']
++  .map((displayTimezone,index)=>({slotId:index+30,date:'2030-01-08',startTime:'19:30:42',endTime:'08:15:17',
++   timezone:'Australia/Perth',displayTimezone}))};
++ const rows=sanitizeConfirmedShifts([shifts],7);
++ const bySlot=new Map(rows.map(row=>[row.slotId,row]));
++ assert.equal(bySlot.get(30).start,'2030-01-08T08:30:42.000Z');
++ assert.equal(bySlot.get(31).start,'2030-01-08T09:30:42.000Z');
++ assert.equal(bySlot.get(32).start,'2030-01-08T09:00:42.000Z');
++ assert.equal(bySlot.get(30).end,'2030-01-08T21:15:17.000Z');
++ assert.equal(bySlot.get(31).end,'2030-01-08T22:15:17.000Z');
++ assert.equal(bySlot.get(32).end,'2030-01-08T21:45:17.000Z');
++ assert.equal(bySlot.get(32).wallEnd,'2030-01-09T08:15:00');
 +});
 diff --git a/frontend_mobile/features/nextShift/nextShiftModel.ts b/frontend_mobile/features/nextShift/nextShiftModel.ts
 index 37303bfa..9bfa436b 100644
@@ -3628,10 +3673,46 @@ index 37303bfa..9bfa436b 100644
   return shift.address?'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(shift.address):null;
  }
 diff --git a/frontend_mobile/features/nextShift/offlineConfirmedShifts.test.mjs b/frontend_mobile/features/nextShift/offlineConfirmedShifts.test.mjs
-index 63082f8e..ac02ceee 100644
+index 63082f8e..7d2cd554 100644
 --- a/frontend_mobile/features/nextShift/offlineConfirmedShifts.test.mjs
 +++ b/frontend_mobile/features/nextShift/offlineConfirmedShifts.test.mjs
-@@ -58,6 +58,7 @@ function loadSequenceModule() {
+@@ -4,6 +4,23 @@ import { readFileSync } from 'node:fs';
+ import { runInNewContext } from 'node:vm';
+ import ts from 'typescript';
+ 
++function loadTimeModule(path, imports = {}) {
++  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
++  const js = ts.transpileModule(source, {
++    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
++  }).outputText;
++  const exports = {};
++  runInNewContext(js, { exports, Date, Intl, require: id => {
++    if (!(id in imports)) throw Error('Unexpected time-model import: ' + id);
++    return imports[id];
++  } });
++  return exports;
++}
++const model = loadTimeModule('./nextShiftModel.ts', {
++  './confirmedShiftTimezone': loadTimeModule('./confirmedShiftTimezone.ts'),
++  '@chemisttasker/shared-core': loadTimeModule('../../../shared-core/src/domains/shifts/remainingWork.ts'),
++});
++
+ function loadOfflineShifts(asyncStorageMock) {
+   const source = readFileSync(new URL('./offlineConfirmedShifts.ts', import.meta.url), 'utf8');
+   const js = ts.transpileModule(source, {
+@@ -15,9 +32,10 @@ function loadOfflineShifts(asyncStorageMock) {
+       if (id === '@react-native-async-storage/async-storage') return asyncStorageMock;
+       if (id === './nextShiftModel') {
+         return {
++          verifyCachedConfirmedShift: model.verifyCachedConfirmedShift,
+           sanitizeConfirmedShifts: (shifts) => shifts.map((s) => ({
+             shiftId: s.id, slotId: 10, pharmacy: 'Test', address: '123 St',
+-            role: 'Pharmacist', start: '2027-01-01T00:00:00.000Z', end: '2027-01-01T08:00:00.000Z',
++            role: 'Pharmacist', start: '2026-12-31T23:00:00.000Z', end: '2027-01-01T07:00:00.000Z',
+             wallStart: '2027-01-01T09:00:00', wallEnd: '2027-01-01T17:00:00', timeZone: 'Australia/Brisbane',
+           })),
+         };
+@@ -58,6 +76,7 @@ function loadSequenceModule() {
            upcomingShifts: (r) => r,
          };
        }
@@ -3639,7 +3720,7 @@ index 63082f8e..ac02ceee 100644
        if (id === '@/roles/shared/shifts/shiftSurface') return shiftSurfacePolicy;
        if (id === '@/features/nextShift/OfflineActionsPanel' || id === '@/features/nextShift/ShiftEvidenceActions') return {};
        if (id === '@/features/nextShift/offlineConfirmedShifts') {
-@@ -213,3 +214,16 @@ test('failed cache deletion overwrites old data and cannot resurrect it', async
+@@ -213,3 +232,36 @@ test('failed cache deletion overwrites old data and cannot resurrect it', async
    const restarted = loadOfflineShifts({getItem:async k=>storage.get(k)??null,removeItem:async k=>{storage.delete(k);}});
    assert.equal(await restarted.readConfirmedShiftSnapshot(42),null);
  });
@@ -3655,6 +3736,26 @@ index 63082f8e..ac02ceee 100644
 +  assert.equal(result.rows[0].end, null);
 +  assert.equal(result.rows[0].timeZone, null);
 +  assert.equal(result.rows[0].wallStart, row.wallStart);
++});
++
++test('older v2 snapshot guessed DST fold instants retain the booked walls but lose all temporal authority', async () => {
++  const guessed = { shiftId: 77, slotId: 10, assignmentId: 99, start: '2030-04-06T15:30:15.000Z', end: '2030-04-06T18:00:00.000Z',
++    timeZone: 'Australia/Sydney', pharmacy: 'Test', address: '10 Example St', role: 'Pharmacist', arrivalStampAvailable: true,
++    wallStart: '2030-04-07T02:30:00', wallEnd: '2030-04-07T04:00:00' };
++  const verified = { ...guessed, slotId: 11, timeZone: 'Australia/Brisbane', start: '2030-04-06T16:30:15.000Z' };
++  const snapshot = { savedAt: new Date().toISOString(), rows: [guessed, verified] };
++  const cache = loadOfflineShifts({ getItem: async () => JSON.stringify(snapshot) });
++  const result = await cache.readConfirmedShiftSnapshot(42);
++  assert.equal(result.rows.length, 2);
++  assert.equal(result.rows[0].start, null);
++  assert.equal(result.rows[0].end, null);
++  assert.equal(result.rows[0].timeZone, null);
++  assert.equal(result.rows[0].arrivalStampAvailable, undefined);
++  assert.equal(result.rows[0].unverifiedTimeZone, 'Australia/Sydney');
++  assert.equal(result.rows[0].wallStart, guessed.wallStart);
++  assert.equal(result.rows[0].assignmentId, guessed.assignmentId);
++  assert.equal(result.rows[1].start, verified.start);
++  assert.equal(result.rows[1].arrivalStampAvailable, true);
 +});
 diff --git a/frontend_mobile/features/nextShift/offlineConfirmedShifts.ts b/frontend_mobile/features/nextShift/offlineConfirmedShifts.ts
 index 3ca70467..3ba81d53 100644
@@ -5633,10 +5734,10 @@ index 4a411256..d177def0 100644
    shared.expandShiftDraftSlots = slots => slots;
    shared.reconcileShiftDraftRateRows = (_slots, rows) => rows || [];
 diff --git a/frontend_mobile/scripts/m4-next-shifts-guard.test.cjs b/frontend_mobile/scripts/m4-next-shifts-guard.test.cjs
-index 3068a695..f2a51327 100644
+index 3068a695..ff70c531 100644
 --- a/frontend_mobile/scripts/m4-next-shifts-guard.test.cjs
 +++ b/frontend_mobile/scripts/m4-next-shifts-guard.test.cjs
-@@ -19,9 +19,22 @@ const shiftJs = ts.transpileModule(shiftSource, {
+@@ -19,9 +19,25 @@ const shiftJs = ts.transpileModule(shiftSource, {
  }).outputText;
  const shiftExports = { exports: {} };
  vm.runInNewContext(shiftJs, { exports: shiftExports.exports, module: shiftExports, URLSearchParams });
@@ -5651,7 +5752,10 @@ index 3068a695..f2a51327 100644
 +  return exports;
 +}
 +const confirmedTimezone = loadModel('confirmedShiftTimezone.ts');
-+const nextShiftModel = loadModel('nextShiftModel.ts', { './confirmedShiftTimezone': confirmedTimezone });
++const remainingWork = loadModel('../../../shared-core/src/domains/shifts/remainingWork.ts');
++const nextShiftModel = loadModel('nextShiftModel.ts', {
++  './confirmedShiftTimezone': confirmedTimezone, '@chemisttasker/shared-core': remainingWork,
++});
  
 -function mount(role, loading = false) {
 +function mount(role, loading = false, fixtures = {}) {
@@ -5660,7 +5764,7 @@ index 3068a695..f2a51327 100644
    let hook = 0, fetches = 0, snapshots = 0, redirects = 0;
    const react = {
      useState(initial) {
-@@ -37,26 +50,26 @@ function mount(role, loading = false) {
+@@ -37,26 +53,26 @@ function mount(role, loading = false) {
    const user = role ? { id: role === 'EXPLORER' ? 71 : 72, role } : null;
    const mock = {
      react, 'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -5694,7 +5798,7 @@ index 3068a695..f2a51327 100644
    };
    const module = { exports: {} };
    vm.runInNewContext(compiled, {
-@@ -75,11 +88,72 @@ function mount(role, loading = false) {
+@@ -75,11 +91,95 @@ function mount(role, loading = false) {
      child = entry.type(entry.props);
    } else if (entry.type === 'Redirect') redirects++;
    const runEffects = () => effects.forEach(effect => effect());
@@ -5763,6 +5867,29 @@ index 3068a695..f2a51327 100644
 +  await settle();
 +  assert.equal(h.links.length, 1, 'the authoritative unknown zone must never launch calendar');
 +  assert.match(texts(h.render()), /booking could not be verified or has changed/);
++});
++
++test('D10 mounted Next keeps a Sydney DST fold and gap visible without temporal actions', async () => {
++  const occurrences = [
++    { ...booked.assignedOccurrences[0], date: '2030-04-07', startTime: '02:30:21', endTime: '04:00', displayTimezone: 'Australia/Sydney' },
++    { ...booked.assignedOccurrences[0], assignmentId: 100, slotId: 10, date: '2030-10-06',
++      startTime: '02:30:32', endTime: '04:15', displayTimezone: 'Australia/Sydney' },
++  ];
++  const h = mount('PHARMACIST', false, { shifts: [{ ...booked, assignedOccurrences: occurrences }] });
++  h.runEffects();
++  await settle();
++  const tree = h.render();
++  const text = texts(tree);
++  assert.match(text, /7 Apr.*02:30–04:00/);
++  assert.match(text, /6 Oct.*02:30–04:15/);
++  assert.equal((text.match(/Booked time could not be verified in Australia\/Sydney/g) || []).length, 2);
++  assert.doesNotMatch(text, /NEXT SHIFT|No upcoming confirmed shifts|Add to calendar|Location clock-in|Pharmacy time zone unavailable/);
++  assert.equal(walk(tree, n => n?.type === 'ShiftEvidenceActions').length, 0);
++  const directions = walk(tree, n => n?.type === 'Button' && n.props.children === 'Directions');
++  assert.equal(directions.length, 2);
++  directions[0].props.onPress();
++  await settle();
++  assert.match(h.links[0], /google\.com\/maps\/dir.*10%20Example%20Street/);
 +});
 +
  test('R: Explorer deep link redirects synchronously, without mounting personal loader or touching snapshot/API', async () => {
