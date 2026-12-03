@@ -1,0 +1,110 @@
+diff --git a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+index da5a18c0..49bb2318 100644
+--- a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+@@ -156,12 +156,26 @@ test('pending search never labels or exposes older listings as its own results',
+ });
+ 
+ test('invalid organisation board link offers the authorised public board, not a retry loop', async ({ page }) => {
+-  const result = await openBoard(page, (route, params) => params.has('organization')
+-    ? json(route, { organization: ['Organisation identifier invalid'] }, 400)
+-    : json(route, empty), board + '?organization=stale-link');
++  let release;
++  const pending = new Promise(resolve => { release = resolve; });
++  const result = await openBoard(page, async (route, params) => {
++    if (!params.has('organization')) return json(route, empty);
++    await pending;
++    return json(route, { organization: ['Organisation identifier invalid'] }, 400);
++  }, board + '?organization=stale-link');
++  try {
++    await search(page).focus();
++    await expect(search(page)).toBeFocused();
++  } finally {
++    release();
++  }
+   await expect(page.getByRole('heading', { name: 'This organisation link doesn’t work' })).toBeVisible();
++  await expect(listHeading(page)).toBeFocused();
+   await expect(page.getByRole('button', { name: 'Reload shifts' })).toHaveCount(0);
+   await expect(page.locator('#public-content').getByRole('link', { name: 'Log in' })).toHaveCount(0);
++  await expect(search(page)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: /^Filters/ })).toHaveCount(0);
++  expect(result.reads).toHaveLength(1);
+   const freshBoard = page.getByRole('link', { name: 'Browse all public shifts', exact: true });
+   await expect(freshBoard).toHaveAttribute('href', board);
+   await freshBoard.press('Enter');
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+index 13d56ffc..9944832b 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+@@ -96,6 +96,19 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+ }) => {
+   const publicSearchRef = useRef<HTMLInputElement>(null);
+   const publicHeadingRef = useRef<HTMLHeadingElement>(null);
++  const lastPublicFocus = useRef<HTMLElement | null>(null);
++  const hasInvalidPublicScope = publicPresentation && publicResultsError === 'invalid-organization';
++
++  useEffect(() => {
++    if (!hasInvalidPublicScope) return;
++    // When a request proves the scope invalid, the unavailable filter controls
++    // disappear. Only restore focus if it was on a control that disappeared.
++    const previous = lastPublicFocus.current;
++    if (previous && !previous.isConnected && document.activeElement === document.body) {
++      publicHeadingRef.current?.focus();
++    }
++  }, [hasInvalidPublicScope]);
++
+   const slotFilterMode: SlotFilterMode = slotFilterModeProp ?? 'all';
+   const auth = useAuth();
+   const currentUserId = (auth as any)?.user?.id ?? null;
+@@ -575,7 +588,17 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+   const publicResultCount = totalCount ?? displayShifts.length;
+ 
+   return (
+-    <Box sx={{ px: publicPresentation ? 0 : { xs: 0, lg: 2 }, py: publicPresentation ? 0 : 2, maxWidth: publicPresentation ? 1240 : undefined, mx: publicPresentation ? "auto" : undefined, width: "100%", minWidth: 0, boxSizing: "border-box" }}>
++    <Box
++      onFocusCapture={publicPresentation ? (event) => {
++        lastPublicFocus.current = event.target;
++      } : undefined}
++      onBlurCapture={publicPresentation ? (event) => {
++        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
++          lastPublicFocus.current = null;
++        }
++      } : undefined}
++      sx={{ px: publicPresentation ? 0 : { xs: 0, lg: 2 }, py: publicPresentation ? 0 : 2, maxWidth: publicPresentation ? 1240 : undefined, mx: publicPresentation ? "auto" : undefined, width: "100%", minWidth: 0, boxSizing: "border-box" }}
++    >
+       <GlobalStyles styles={{ '.pac-container': { zIndex: 1400 } }} />
+       <CounterOfferDialog
+         open={counterOfferOpen}
+@@ -653,7 +676,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+                 : null}
+             </Typography>
+           </Box>
+-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', lg: 'auto' }, minWidth: 0, flexShrink: 0 }}>
++          {!hasInvalidPublicScope && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', lg: 'auto' }, minWidth: 0, flexShrink: 0 }}>
+             <TextField
+               size='small'
+               label='Search shifts'
+@@ -667,12 +690,12 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+             <Button variant='outlined' startIcon={<TuneIcon />} onClick={() => setIsSidebarOpen(true)} sx={{ display: isMobile ? 'inline-flex' : 'none', minHeight: 48, fontWeight: 800, textTransform: 'none', color: '#5222B8', borderColor: '#C8B8E5', flexShrink: 0 }}>
+               Filters{activeFilterCount > 0 ? ' (' + activeFilterCount + ')' : ''}
+             </Button>
+-          </Stack>
++          </Stack>}
+         </Stack>
+       )}
+ 
+       <Box sx={{ display: 'flex', gap: publicPresentation ? 2.5 : 3, width: '100%', minWidth: 0, alignItems: 'flex-start' }}>
+-        {!isMobile && !hideFiltersAndSort && (
++        {!isMobile && !hideFiltersAndSort && !hasInvalidPublicScope && (
+           <Paper
+             component="aside"
+             aria-label="Shift filters"
+@@ -836,7 +859,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+         </Box>
+       </Box>
+ 
+-      {!hideFiltersAndSort && (
++      {!hideFiltersAndSort && !hasInvalidPublicScope && (
+         <Drawer
+           anchor={publicPresentation ? 'right' : 'left'}
+           open={isSidebarOpen}
