@@ -256,3 +256,12 @@ Exact source v033 1c0b04e6acc1163f9decfe85fca8f1ddc6b76786 passed 288/288 migrat
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 037
+
+Vite and Next collapsed production cards now have rendered regression tests for mandatory multiple exact upcoming dates (including recurring templates), partial and single-date cases, and one past/one remaining case. Both isolated rendered tests passed; no UI code change. Corrected semantic handover: the retired generic local cancellation preview had three callers (active card, owner confirmation, worker agreement), and canonical exact signed review supersedes it; generic pre-review caption deliberately absent. Local earlier copy/live-edit forced-session recovery is a narrower intentional safety exclusion in combined source; exact normal owner/site recovery and explicit private named/History drafts remain separate and tested. Backend D05 writer source now follows canonical pharmacy/organization scope then author then draft row and rechecks current actor after lock, preserving bounded exact retry, revisions and tombstones; defensive fixtures and transaction tests pending. Fast fail on concurrent parent scope uses documented typed 409; do not silently block holding other locks. Independent 22 Web/Next, 25 Expo/Shared, 15 P1 backend and 18 normal backend composed cohorts reviewed, with intended supersessions recorded separately from installed/full acceptance. No hosted gates or live providers.
+Included the isolated D05 policy-transition assertion and PostgreSQL separate-connection contention tests. A retry after parent scope clears can settle the exact prior operation; stale revision/tombstone still cannot create an extra row or revive a deleted draft. Test execution pending at source backup. No operational inputs.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

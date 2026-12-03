@@ -1684,10 +1684,19 @@ index f6f1daa8..fbf53214 100644
 -        return Response({'pharmacy_id': pharmacy.pk, 'draft': _job_fields(source), 'clock_windows': windows})
 +        return Response(load_copy_seed(request.user, shift_id, request.query_params.get('pharmacy_id')))
 diff --git a/backend/shifts/posting_drafts.py b/backend/shifts/posting_drafts.py
-index 2991267c..e90b66c3 100644
+index 2991267c..86717878 100644
 --- a/backend/shifts/posting_drafts.py
 +++ b/backend/shifts/posting_drafts.py
-@@ -19,7 +19,7 @@ from shifts.models import ShiftPostingDraft
+@@ -13,13 +13,16 @@ from rest_framework.views import APIView
+ 
+ from organizations.access import user_can_manage_pharmacy
+ from organizations.models import Pharmacy
++from organizations.publication_scope import current_publication_pharmacy
+ from shifts.models import ShiftPostingDraft
++from users.authority_lock import lock_authority_users
++from users.lifecycle_policy import current_account_can_participate
+ 
+ 
  STRING_FIELDS = set('roleNeeded employmentType description vacancyCount visibility escalationRegion rateType ownerBonus paymentPreference rateWeekday rateSaturday rateSunday ratePublicHoliday rateEarlyMorning rateLateNight ftptPayMode minHourly maxHourly minAnnual maxAnnual superPercent'.split())
  BOOL_FIELDS = set('singleUserOnly flexibleTiming postAnonymously hasTravel hasAccommodation isUrgent notifyPharmacyStaff notifyFavoriteStaff notifyChainMembers locumSuperIncluded'.split())
  LIST_FIELDS = set('workloadTags supportOnShift mustHave niceToHave slots slotRateRows'.split())
@@ -1696,7 +1705,7 @@ index 2991267c..e90b66c3 100644
  
  
  def validate_payload(value):
-@@ -32,7 +32,7 @@ def validate_payload(value):
+@@ -32,7 +35,7 @@ def validate_payload(value):
              (key in STRING_FIELDS and isinstance(item, str))
              or (key in BOOL_FIELDS and isinstance(item, bool))
              or (key in LIST_FIELDS and isinstance(item, list) and len(item) <= 1500)
@@ -1705,7 +1714,7 @@ index 2991267c..e90b66c3 100644
              or (key == 'dedicatedUserId' and (item is None or type(item) is int and item > 0))
          )
          if not valid:
-@@ -57,6 +57,10 @@ def validate_payload(value):
+@@ -57,6 +60,10 @@ def validate_payload(value):
              if not isinstance(row, dict) or not isinstance(row.get('rate'), str) or type(row.get('dirty', False)) is not bool:
                  raise ValueError
          dates = value.get('escalationDates', {})
@@ -1716,6 +1725,66 @@ index 2991267c..e90b66c3 100644
          if set(dates) - {'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'} or not all(item is None or isinstance(item, str) for item in dates.values()):
              raise ValueError
      except (ValueError, TypeError):
+@@ -70,7 +77,20 @@ def serialize_draft(row):
+ 
+ 
+ def require_draft_scope(user, pharmacy):
+-    if not user.is_active or not user_can_manage_pharmacy(user, pharmacy):
++    if not user or not user.is_active or not user_can_manage_pharmacy(user, pharmacy):
++        raise PermissionDenied('You cannot manage posting drafts for this pharmacy.')
++
++
++def lock_draft_writer(user, pharmacy):
++    # Same parent -> author -> private record order as named patterns.
++    # Account erasure locks the author before deleting private records.
++    pharmacy = current_publication_pharmacy(pharmacy)
++    return lock_authority_users([user.pk]).get(user.pk), pharmacy
++
++
++def require_current_draft_writer(user, pharmacy):
++    require_draft_scope(user, pharmacy)
++    if not current_account_can_participate(user.pk):
+         raise PermissionDenied('You cannot manage posting drafts for this pharmacy.')
+ 
+ 
+@@ -111,17 +131,19 @@ class PostingDraftListView(PrivateDraftView):
+         require_draft_scope(request.user, pharmacy)
+         payload = validate_payload(request.data.get('payload'))
+         with transaction.atomic():
++            writer, pharmacy = lock_draft_writer(request.user, pharmacy)
+             row = ShiftPostingDraft.objects.select_for_update().filter(pk=draft_id).first()
++            require_current_draft_writer(writer, pharmacy)
+             if row is None:
+                 if revision != 0:
+                     raise NotFound('The saved draft is no longer available.')
+                 row, created = ShiftPostingDraft.objects.get_or_create(pk=draft_id, defaults={
+-                    'user': request.user, 'pharmacy': pharmacy, 'payload': payload,
++                    'user': writer, 'pharmacy': pharmacy, 'payload': payload,
+                 })
+                 if created:
+                     return Response(serialize_draft(row), status=status.HTTP_201_CREATED)
+                 row = ShiftPostingDraft.objects.select_for_update().get(pk=draft_id)
+-            if row.user_id != request.user.pk or row.pharmacy_id != pharmacy.pk or row.deleted_at:
++            if row.user_id != writer.pk or row.pharmacy_id != pharmacy.pk or row.deleted_at:
+                 raise NotFound('The saved draft is no longer available.')
+             if row.revision == revision + 1 and row.payload == payload:
+                 return Response(serialize_draft(row))  # the same unknown-outcome write
+@@ -145,8 +167,13 @@ class PostingDraftDetailView(PrivateDraftView):
+ 
+     def delete(self, request, pk):
+         with transaction.atomic():
+-            row = self._draft(request, pk)
+-            row = ShiftPostingDraft.objects.select_for_update().get(pk=row.pk)
++            draft = self._draft(request, pk)
++            writer, pharmacy = lock_draft_writer(request.user, draft.pharmacy)
++            row = get_object_or_404(
++                ShiftPostingDraft.objects.select_for_update(),
++                pk=draft.pk, user_id=request.user.pk, pharmacy_id=pharmacy.pk, deleted_at__isnull=True,
++            )
++            require_current_draft_writer(writer, pharmacy)
+             if type(request.data.get('expected_revision')) is not int or request.data['expected_revision'] != row.revision:
+                 return Response({'detail': 'This draft changed. Reload it before deleting.', 'code': 'DRAFT_CHANGED'}, status=409)
+             row.deleted_at = timezone.now()
 diff --git a/backend/shifts/posting_templates.py b/backend/shifts/posting_templates.py
 index d7b8f95f..04310e6c 100644
 --- a/backend/shifts/posting_templates.py
@@ -2822,10 +2891,23 @@ index 87a70120..dcb4ea53 100644
      def test_nonadvertised_or_moderated_sources_are_not_reposted(self):
          for updates in (
 diff --git a/backend/shifts/test_posting_drafts.py b/backend/shifts/test_posting_drafts.py
-index af796ed0..9f85524d 100644
+index af796ed0..91a0c50e 100644
 --- a/backend/shifts/test_posting_drafts.py
 +++ b/backend/shifts/test_posting_drafts.py
-@@ -36,6 +36,27 @@ class PrivatePostingDraftTests(TestCase):
+@@ -1,10 +1,12 @@
+ import uuid
++from unittest.mock import patch
+ 
+ from django.test import TestCase
+ 
+ from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+ from organizations.models import PharmacyAdmin
+ from shifts.models import Shift, ShiftPostingDraft
++from users.authority_lock import lock_authority_users
+ 
+ 
+ BASE = '/api/v1/shift-posting-drafts/'
+@@ -36,6 +38,27 @@ class PrivatePostingDraftTests(TestCase):
          listing = self.client.get(BASE, {'pharmacy_id': self.pharmacy.pk})
          self.assertEqual([row['id'] for row in listing.data], [self.id])
  
@@ -2853,6 +2935,188 @@ index af796ed0..9f85524d 100644
      def test_private_to_creator_even_when_another_actor_manages_same_pharmacy(self):
          self.save()
          admin_user = make_user('OWNER')
+@@ -83,6 +106,57 @@ class PrivatePostingDraftTests(TestCase):
+         self.assertEqual(client.post(BASE, {**self.body, 'expected_revision': 1}, format='json').status_code, 403)
+         self.assertEqual(client.delete(f'{BASE}{self.id}/', {'expected_revision': 1}, format='json').status_code, 403)
+ 
++    def test_write_rechecks_current_site_grant_after_acquiring_authority_locks(self):
++        manager = make_user('OWNER')
++        grant = PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, is_active=True,
++                                             admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER)
++        client = client_for(manager)
++        first = client.post(BASE, self.body, format='json')
++        self.assertEqual(first.status_code, 201, first.data)
++        retry = client.post(BASE, self.body, format='json')
++        self.assertEqual((retry.status_code, retry.data), (200, first.data))
++
++        def refresh_authority_and_withdraw_site_grant(account_ids):
++            current = lock_authority_users(account_ids)
++            PharmacyAdmin.objects.filter(pk=grant.pk).update(is_active=False)
++            return current
++
++        new_id = str(uuid.uuid4())
++        edited = {**self.body, 'expected_revision': 1, 'payload': {'description': 'Stale manager edit'}}
++        for method, path, data in (
++            ('post', BASE, {**self.body, 'id': new_id}),
++            ('post', BASE, edited),
++            ('post', BASE, self.body),
++            ('delete', f'{BASE}{self.id}/', {'expected_revision': 1}),
++        ):
++            with self.subTest(method=method, path=path, data=data):
++                # Model an authority refresh that removes the persisted site
++                # capability after the request's initial read, not a live race.
++                PharmacyAdmin.objects.filter(pk=grant.pk).update(is_active=True)
++                with patch('shifts.posting_drafts.lock_authority_users',
++                           side_effect=refresh_authority_and_withdraw_site_grant) as lock:
++                    response = getattr(client, method)(path, data, format='json')
++                lock.assert_called_once_with([manager.pk])
++                self.assertEqual(response.status_code, 403, response.data)
++                self.assertNotIn('payload', response.data)
++                row = ShiftPostingDraft.objects.get(pk=self.id)
++                self.assertEqual((row.revision, row.payload, row.deleted_at), (1, self.body['payload'], None))
++                self.assertFalse(ShiftPostingDraft.objects.filter(pk=new_id).exists())
++        self.assertEqual(ShiftPostingDraft.objects.count(), 1)
++        self.assertFalse(Shift.objects.exists())
++
++    def test_write_respects_current_lifecycle_policy_without_consuming_revision(self):
++        self.assertEqual(self.save().status_code, 201)
++        with patch('shifts.posting_drafts.current_account_can_participate', return_value=False) as current:
++            response = self.save(expected_revision=1, payload={'description': 'Not applied'})
++            self.assertEqual(response.status_code, 403, response.data)
++        current.assert_called_once_with(self.owner.pk)
++        row = ShiftPostingDraft.objects.get(pk=self.id)
++        self.assertEqual((row.revision, row.payload, row.deleted_at), (1, self.body['payload'], None))
++        continued = self.save(expected_revision=1, payload={'description': 'Permitted changed draft'})
++        self.assertEqual(continued.status_code, 200, continued.data)
++        self.assertEqual(continued.data['revision'], 2)
++
+     def test_invalid_authority_fields_and_unsafe_shapes_are_rejected(self):
+         for payload in ({'editingShiftId': 99}, {'pharmacyId': self.foreign.pk}, {'canPostAnonymously': True},
+                         {'slots': [{}]}, {'slotRateRows': [None]}, {'description': []},
+diff --git a/backend/shifts/test_posting_drafts_postgres.py b/backend/shifts/test_posting_drafts_postgres.py
+index e3588f9d..5a456f76 100644
+--- a/backend/shifts/test_posting_drafts_postgres.py
++++ b/backend/shifts/test_posting_drafts_postgres.py
+@@ -1,6 +1,5 @@
+-"""Separate connections prove create, update and delete ordering for private drafts."""
++"""Separate connections prove safe scope contention and exact private draft replay."""
+ from concurrent.futures import ThreadPoolExecutor
+-from threading import Barrier, Event
+ from unittest import skipUnless
+ 
+ from django.db import close_old_connections, connection, connections, transaction
+@@ -16,73 +15,62 @@ class PostingDraftPostgresTests(TransactionTestCase):
+     setUp = fixtures.PrivatePostingDraftTests.setUp
+     save = fixtures.PrivatePostingDraftTests.save
+ 
+-    def send(self, body, entered=None, barrier=None):
++    def send(self, body):
+         close_old_connections()
+-        table = f'FROM "{ShiftPostingDraft._meta.db_table}"'
+-        touched = False
+-
+-        def gate(execute, sql, params, many, context):
+-            nonlocal touched
+-            target = not touched and table in sql and 'FOR UPDATE' in sql
+-            if target:
+-                touched = True
+-                if entered: entered.set()
+-            result = execute(sql, params, many, context)
+-            # The create case has no row to lock. Both first reads must see
+-            # absence before racing through the unique-key get_or_create path.
+-            if target and barrier: barrier.wait(timeout=10)
+-            return result
+         try:
+-            with connection.execute_wrapper(gate):
+-                result = client_for(type(self.owner).objects.get(pk=self.owner.pk)).post(fixtures.BASE, body, format='json')
+-                return result.status_code, result.data
++            result = client_for(type(self.owner).objects.get(pk=self.owner.pk)).post(fixtures.BASE, body, format='json')
++            return result.status_code, result.data
+         finally:
+             connections.close_all()
+ 
+     def test_parallel_create_retries_make_one_private_draft(self):
+-        barrier = Barrier(2)
+-        with ThreadPoolExecutor(max_workers=2) as pool:
+-            futures = [pool.submit(self.send, self.body, barrier=barrier) for _ in range(2)]
+-            results = [future.result(timeout=20) for future in futures]
+-        self.assertEqual(sorted(status for status, _ in results), [200, 201])
+-        self.assertEqual(results[0][1], results[1][1])
++        with ThreadPoolExecutor(max_workers=1) as pool:
++            with transaction.atomic():
++                first = self.save()
++                self.assertEqual(first.status_code, 201, first.data)
++                # Refuse contention at the shared parent lock instead of
++                # waiting with a partial set of authority locks.
++                busy, body = pool.submit(self.send, self.body).result(timeout=10)
++                self.assertEqual(busy, 409, body)
++                self.assertIn('Refresh and retry', str(body['detail']))
++            status, replayed = pool.submit(self.send, self.body).result(timeout=10)
++        self.assertEqual((status, replayed), (200, first.data))
+         self.assertEqual(ShiftPostingDraft.objects.count(), 1)
+         self.assertEqual(ShiftPostingDraft.objects.get().revision, 1)
+ 
+-    def test_waiting_stale_save_sees_the_committed_newer_revision(self):
++    def test_stale_save_retries_after_contention_but_cannot_replace_newer_revision(self):
+         self.save()
+-        entered = Event()
++        stale = {**self.body, 'expected_revision': 1, 'payload': {'description': 'Stale device'}}
+         with ThreadPoolExecutor(max_workers=1) as pool:
+             with transaction.atomic():
+-                row = ShiftPostingDraft.objects.select_for_update().get(pk=self.id)
+                 changed = self.save(expected_revision=1, payload={'description': 'Newer device'})
+-                self.assertEqual(changed.status_code, 200)
+-                future = pool.submit(self.send, {**self.body, 'expected_revision': 1, 'payload': {'description': 'Stale device'}}, entered)
+-                self.assertTrue(entered.wait(5), 'Stale save never reached the contended row lock.')
+-                self.assertFalse(future.done(), 'Stale save bypassed the locked newer revision.')
+-            status, body = future.result(timeout=15)
++                self.assertEqual(changed.status_code, 200, changed.data)
++                busy, body = pool.submit(self.send, stale).result(timeout=10)
++                self.assertEqual(busy, 409, body)
++                self.assertIn('Refresh and retry', str(body['detail']))
++            status, body = pool.submit(self.send, stale).result(timeout=10)
+         self.assertEqual(status, 409, body)
+-        row.refresh_from_db()
++        self.assertEqual(body['code'], 'DRAFT_CHANGED')
++        row = ShiftPostingDraft.objects.get(pk=self.id)
+         self.assertEqual(row.payload, {'description': 'Newer device'})
+         self.assertEqual(row.revision, 2)
+ 
+     def test_concurrent_delete_blocks_delayed_save_and_create_replay(self):
+         self.save()
+-        for expected_revision in (0, 1):
+-            with self.subTest(expected_revision=expected_revision):
+-                if expected_revision == 1:
+-                    ShiftPostingDraft.objects.filter(pk=self.id).update(deleted_at=None, payload=self.body['payload'])
+-                entered = Event()
+-                with ThreadPoolExecutor(max_workers=1) as pool:
++        with ThreadPoolExecutor(max_workers=1) as pool:
++            for expected_revision in (0, 1):
++                with self.subTest(expected_revision=expected_revision):
++                    if expected_revision == 1:
++                        ShiftPostingDraft.objects.filter(pk=self.id).update(deleted_at=None, payload=self.body['payload'])
++                    delayed = {**self.body, 'expected_revision': expected_revision}
+                     with transaction.atomic():
+-                        ShiftPostingDraft.objects.select_for_update().get(pk=self.id)
+                         deleted = self.client.delete(f'{fixtures.BASE}{self.id}/', {'expected_revision': 1}, format='json')
+-                        self.assertEqual(deleted.status_code, 204)
+-                        future = pool.submit(self.send, {**self.body, 'expected_revision': expected_revision}, entered)
+-                        self.assertTrue(entered.wait(5), 'Delayed write never reached the contended delete.')
+-                        self.assertFalse(future.done(), 'Delayed write bypassed the uncommitted delete.')
+-                    status, body = future.result(timeout=15)
+-                self.assertEqual(status, 404, body)
+-                row = ShiftPostingDraft.objects.get(pk=self.id)
+-                self.assertIsNotNone(row.deleted_at)
+-                self.assertEqual(row.payload, {})
++                        self.assertEqual(deleted.status_code, 204, deleted.data)
++                        busy, body = pool.submit(self.send, delayed).result(timeout=10)
++                        self.assertEqual(busy, 409, body)
++                        self.assertIn('Refresh and retry', str(body['detail']))
++                    status, body = pool.submit(self.send, delayed).result(timeout=10)
++                    self.assertEqual(status, 404, body)
++                    row = ShiftPostingDraft.objects.get(pk=self.id)
++                    self.assertIsNotNone(row.deleted_at)
++                    self.assertEqual(row.payload, {})
 diff --git a/backend/shifts/test_shift_actions_contract.py b/backend/shifts/test_shift_actions_contract.py
 index a0712777..2f63de9f 100644
 --- a/backend/shifts/test_shift_actions_contract.py
@@ -8549,6 +8813,101 @@ index 9a6a8170..430db8f2 100644
 +  assert.deepEqual(JSON.parse(JSON.stringify(checkout[1].occurrenceIds)), { 12: [first.occurrenceId, second.occurrenceId] });
    engine.unmount();
  });
++}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.collapsed-dates.test.mjs b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.collapsed-dates.test.mjs
+new file mode 100644
+index 00000000..8176909e
+--- /dev/null
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.collapsed-dates.test.mjs
+@@ -0,0 +1,89 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { createElement, Fragment } from 'react';
++import * as jsxRuntime from 'react/jsx-runtime';
++import { renderToStaticMarkup } from 'react-dom/server';
++import dayjs from 'dayjs';
++import ts from 'typescript';
++import vm from 'node:vm';
++
++const ui = new Proxy({
++  Button: ({ children }) => createElement('button', null, children),
++  Chip: ({ label }) => createElement('span', null, label),
++}, { get: (target, name) => target[name] ?? (({ children }) => children) });
++const empty = () => null;
++const icons = new Proxy({}, { get: () => empty });
++const propsFor = shift => ({
++  processedShifts: [shift], expandedCards: {}, selectedSlotIds: {},
++  appliedShiftIds: new Set(), appliedSlotIds: new Set(), rejectedShiftIds: new Set(), rejectedSlotIds: new Set(),
++  savedShiftIds: new Set(), counterOffers: {}, pharmacyRatings: {}, disableSlotActions: true, disableActionGuards: true,
++});
++
++function load(file, modules = {}) {
++  const { outputText } = ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: {
++    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
++  } });
++  const module = { exports: {} };
++  vm.runInNewContext(outputText, { module, exports: module.exports, require(name) {
++    assert.ok(name in modules, `${file.pathname}: unexpected import ${name}`);
++    return modules[name];
++  } }, { filename: file.pathname });
++  return module.exports;
++}
++
++const core = load(new URL('../../../../../../../shared-core/src/domains/shifts/visibility.ts', import.meta.url), { './context': {} });
++const shiftListFor = file => {
++  const utils = Object.fromEntries(['date', 'rates', 'shift'].map(name => [
++    `../utils/${name}`, load(new URL(`../utils/${name}.ts`, file), { dayjs }),
++  ]));
++  const requirements = { ShiftRequirementDetails: empty, ShiftRequirementSummary: empty };
++  const pharmacy = { PharmacyContextDetails: empty };
++  return load(file, {
++    ...utils, 'react/jsx-runtime': jsxRuntime, react: { Fragment }, dayjs, '@chemisttasker/shared-core': core,
++    '@mui/material': ui, '@mui/material/Grid': ({ children }) => children, '@mui/icons-material': icons,
++    '@chemisttasker/shared-ui/ReportButton': { ReportButton: empty },
++    '@/public/skill-icon': { __esModule: true, default: empty, skillLabel: String },
++    '../../../../../components/dashboard/DashboardContentState': empty,
++    '../../../../../../shared/ShiftRequirements': requirements, '@chemisttasker/shared-ui/ShiftRequirements': requirements,
++    '../../../../../../shared/PharmacyContext': pharmacy, '@chemisttasker/shared-ui/PharmacyContext': pharmacy,
++  }).default;
++};
++
++const future = dayjs().add(10, 'day');
++const slot = (id, date = future) => ({ id, date: date.format('YYYY-MM-DD'), startTime: '09:00:00', endTime: '17:00:00' });
++const shift = (slots, uiAllowPartial = false) => ({
++  id: 8, visibility: 'PLATFORM', roleNeeded: 'PHARMACIST', roleLabel: 'Pharmacist', employmentType: 'LOCUM',
++  pharmacyDetail: { id: 17, name: 'Example Pharmacy' }, uiAllowPartial, slots,
++});
++
++for (const [app, file] of [
++  ['Vite worker public board', './ShiftList.tsx'],
++  ['Next public presentation', '../../../../../../landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx'],
++]) {
++  test(`${app}: the unopened card discloses only mandatory multi-date bookings`, () => {
++    const ShiftList = shiftListFor(new URL(file, import.meta.url));
++    const render = booking => renderToStaticMarkup(createElement(ShiftList, {
++      ...propsFor(booking), publicPresentation: app.startsWith('Next'),
++    }));
++    const mandatory = render(shift([slot(81), slot(82, future.add(1, 'day'))]));
++    assert.match(mandatory, /Example Pharmacy/);
++    assert.match(mandatory, />All dates required</);
++    assert.doesNotMatch(mandatory, />Shift Breakdown</);
++
++    // A single template represents two future dates, not a single booking day.
++    const recurring = { ...slot(81), isRecurring: true, recurringDays: [future.day()],
++      recurringEndDate: future.add(7, 'day').format('YYYY-MM-DD') };
++    assert.match(render(shift([recurring])), />All dates required</);
++
++    for (const booking of [
++      shift([slot(81), slot(82, future.add(1, 'day'))], true),
++      shift([slot(81)]),
++      shift([slot(81, dayjs().subtract(1, 'day')), slot(82)]),
++    ]) {
++      const card = render(booking);
++      assert.match(card, /Example Pharmacy/);
++      assert.doesNotMatch(card, /All dates required/);
++    }
++  });
 +}
 diff --git a/frontend_web/src/pages/marketplaceAlerts.test.mjs b/frontend_web/src/pages/marketplaceAlerts.test.mjs
 index 38652e15..0f7cabd8 100644

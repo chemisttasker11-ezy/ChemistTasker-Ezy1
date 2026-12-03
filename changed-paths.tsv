@@ -48,6 +48,7 @@ M	backend/shifts/test_opportunity_delivery.py
 M	backend/shifts/test_post_lifecycle_producers.py
 M	backend/shifts/test_posting_copy.py
 M	backend/shifts/test_posting_drafts.py
+M	backend/shifts/test_posting_drafts_postgres.py
 M	backend/shifts/test_shift_actions_contract.py
 M	backend/shifts/test_shift_listing_contract.py
 M	backend/shifts/test_shift_posting_contract.py
@@ -412,6 +413,7 @@ M	frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.tsx
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
 M	frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs
 M	frontend_web/src/pages/dashboard/sidebar/OwnerAssignedShiftBoard.tsx
+A	frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.collapsed-dates.test.mjs
 M	frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
 M	frontend_web/src/pages/marketplaceAlerts.test.mjs
 M	scripts/run-staging-qa.sh
