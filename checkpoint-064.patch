@@ -1,0 +1,85 @@
+diff --git a/frontend_web/e2e/frontend-marketplace-listing-recovery.spec.mjs b/frontend_web/e2e/frontend-marketplace-listing-recovery.spec.mjs
+index c37cbf1a..49d38342 100644
+--- a/frontend_web/e2e/frontend-marketplace-listing-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-marketplace-listing-recovery.spec.mjs
+@@ -105,3 +105,27 @@ test('verified blocker keeps its authorized next step without looking like empty
+   expect(calls.filter(call => call.endpoint.endsWith(listingsPath))).toHaveLength(0);
+   expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+ });
++
++test('verified listings preserve server-provided actions and the shared shortcut remains on other pages', async ({ page }, testInfo) => {
++  const title = 'Riverside display cabinet';
++  const listing = {
++    id: 'd7ebb2b2-08f6-493c-82cf-28d5582024be', slug: 'riverside-display-cabinet', title,
++    mode: 'FREE', amount: '0.00', seller_context: 'PERSONAL', category: {slug: 'equipment', name: 'Equipment'},
++    publication_status: 'PUBLISHED', availability_status: 'AVAILABLE', version: 13, allowed_actions: ['withdraw'],
++    allowed_buyer_roles: [], images: [], escalation_steps: [],
++  };
++  const calls = await installMarketplace(page, testInfo, { listings: [[[listing], 200]] });
++  await page.goto(path);
++  const main = page.getByRole('main');
++  const card = main.getByRole('article').filter({has: page.getByRole('heading', {name: title})});
++  await expect(card.getByRole('heading', {name: title})).toBeVisible();
++  await expect(card.getByRole('button', {name: 'Withdraw', exact: true})).toBeVisible();
++  await expect(card.getByRole('button', {name: 'Publish listing', exact: true})).toHaveCount(0);
++  await expect(card.getByRole('link', {name: 'Public view'})).toHaveAttribute('href', `/marketplace/items/${listing.id}/${listing.slug}`);
++  await expect(card.getByText(/version 13/i)).toHaveCount(0);
++  await expect(main.getByRole('link', {name: 'Add item', exact: true})).toHaveCount(1);
++  await expect(page.getByRole('banner').getByRole('link', {name: '+ Add item', exact: true})).toHaveCount(0);
++  expect(calls.every(({ method }) => method === 'GET')).toBe(true);
++  await page.goto('/pricing');
++  await expect(page.getByRole('banner').getByRole('link', {name: '+ Add item', exact: true})).toHaveAttribute('href', '/marketplace/new');
++});
+diff --git a/frontend_web/e2e/phase4-hub-navigation.spec.mjs b/frontend_web/e2e/phase4-hub-navigation.spec.mjs
+index 3646d342..f46af287 100644
+--- a/frontend_web/e2e/phase4-hub-navigation.spec.mjs
++++ b/frontend_web/e2e/phase4-hub-navigation.spec.mjs
+@@ -95,6 +95,10 @@ for (const [width, theme] of [[1440, 'light'], [390, 'light'], [320, 'dark']]) {
+     expect(currentBounds.height).toBeGreaterThanOrEqual(44);
+     const navBounds = await nav.boundingBox();
+     expect(navBounds.x + navBounds.width).toBeLessThanOrEqual(width + 1);
++    const leftInset = currentBounds.x - navBounds.x;
++    const rightInset = navBounds.x + navBounds.width - currentBounds.x - currentBounds.width;
++    expect(leftInset).toBeGreaterThanOrEqual(8);
++    expect(Math.abs(leftInset - rightInset)).toBeLessThanOrEqual(2);
+     if (!mobile) {
+       expect(navBounds.width).toBeLessThanOrEqual(220);
+       expect(navBounds.height).toBeLessThan(260);
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubSidebar.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubSidebar.tsx
+index 5a2a4aa9..41d0c8dc 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubSidebar.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubSidebar.tsx
+@@ -67,6 +67,7 @@ const toolSx = {
+ 
+ const rowSx = (expanded: boolean) => ({
+   width: '100%',
++  m: 0,
+   minHeight: 44,
+   borderRadius: 1.5,
+   textAlign: 'left',
+@@ -161,7 +162,16 @@ export function InternalSidebar({
+         {showExpandedContent && (
+           <Box component="span" sx={{ display: 'block', minWidth: 0, overflowWrap: 'anywhere' }}>
+             <Typography component="span" variant="body2" display="block" fontWeight={current ? 700 : 500}>{name}</Typography>
+-            {description && <Typography component="span" variant="caption" display="block" color="text.secondary">{description}</Typography>}
++            {description && (
++              <Typography
++                component="span"
++                variant="caption"
++                display="block"
++                sx={{ color: current ? 'var(--ct-tone-violet-fg)' : 'text.secondary' }}
++              >
++                {description}
++              </Typography>
++            )}
+           </Box>
+         )}
+       </ListItemButton>
+@@ -209,6 +219,7 @@ export function InternalSidebar({
+           display: 'flex',
+           flexDirection: 'column',
+           width: '100%',
++          boxSizing: 'border-box',
+           p: isMobile ? 1.5 : 1,
+         }}
+       >
