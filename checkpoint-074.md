@@ -1,0 +1,5 @@
+# Wave 11 follow-up: source checkpoint
+
+Restore through 073 then apply 074. Product parent 8f818d87b39f635e78c2dd0b9a3cc83385eed776; source 2a40da1fc718220675a6ddc822d4012705ecb273; product tree 4acf82d19b725470c5353d1e22650f3e0b21ae02. Commits isolated: 139d7206, 98a4564d, 63537e0b, 6688d563. Public result panel alignment, radius and next-action language tightened after actual review; browser test observes pending query with no old application controls, keyboard focus and honest result states. Owner exact synthetic same-pharmacy fixture and production Chromium regression. Expo refresh busy state stays with the current data loader, including when scope changes away and back.
+
+Outstanding: Owner action affordance and narrow-width independent review findings; Expo rendered evidence/auth-scope and public final rerender. Continue editing the tested local product, not this archive, and replay all source patches into exact trees. No remote acceptance, deployment, Phase 3 edits or live operations.

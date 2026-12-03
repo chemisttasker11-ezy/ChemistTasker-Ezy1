@@ -1,0 +1,292 @@
+diff --git a/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx b/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+index 6bb5df58..48e40acc 100644
+--- a/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
++++ b/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+@@ -129,9 +129,6 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
+   const [snapshot, setData] = useState<HomeData | null>(null);
+   const data = !scopeLoading && snapshot?.scopeKey === scopeKey ? snapshot : null;
+   const [failedScope, setFailedScope] = useState<string | null>(null);
+-  const refreshOwner = useRef<{ scopeKey: string } | null>(null);
+-  const [refreshRequest, setRefreshRequest] = useState<{ scopeKey: string } | null>(null);
+-  const refreshing = refreshRequest?.scopeKey === scopeKey && refreshOwner.current === refreshRequest;
+   const [now, setNow] = useState(() => new Date());
+   // Only the newest load may land, so a workspace switch mid-load never shows the old workspace.
+   const generation = useRef(0);
+@@ -189,6 +186,10 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
+     });
+   }, [fetchDashboard, platform, role, scopeKey, scopeLoading, selectedPharmacyId, userId]);
+ 
++  type RefreshRequest = { load: typeof load };
++  const refreshOwner = useRef<RefreshRequest | null>(null);
++  const [refreshRequest, setRefreshRequest] = useState<RefreshRequest | null>(null);
++  const refreshing = refreshRequest?.load === load;
+   useEffect(() => {
+     void load();
+     return () => {
+@@ -198,8 +199,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
+   }, [load]);
+ 
+   const refresh = useCallback(async () => {
+-    if (scopeLoading || refreshOwner.current?.scopeKey === scopeKey) return;
+-    const request = { scopeKey };
++    if (scopeLoading || refreshOwner.current?.load === load) return;
++    const request = { load };
+     refreshOwner.current = request;
+     setRefreshRequest(request);
+     try {
+@@ -211,7 +212,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
+         setRefreshRequest(null);
+       }
+     }
+-  }, [load, scopeKey, scopeLoading]);
++  }, [load, scopeLoading]);
+ 
+   const shiftRoute = useCallback(
+     (shift: WorkerShift) => (shift.source === 'booked' && shift.shiftId != null ? `/${persona}/shifts/${shift.shiftId}` : `/${persona}/roster`),
+diff --git a/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs b/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs
+new file mode 100644
+index 00000000..9b3b86bb
+--- /dev/null
++++ b/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs
+@@ -0,0 +1,127 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const name = 'Harbour Health Pharmacy and Wellness Centre';
++const baseline = process.env.CT_OWNER_OVERVIEW_BASELINE === '1';
++const pharmacy = { id: 101, name };
++const owner = {
++  ...roleUsers.owner,
++  first_name: 'Morgan',
++  last_name: 'Harper',
++  memberships: [{ ...roleUsers.owner.memberships[0], pharmacy_name: name }],
++  pharmacies: [pharmacy],
++};
++const scopedUrl = '/dashboard/owner/overview?workspace=internal&pharmacy_id=101';
++const dashboard = {
++  selected_pharmacy: pharmacy,
++  shift_summary: { open_count: 3, confirmed_count: 9, upcoming_confirmed_count: 5, all_count: 9 },
++  upcoming_stats: { today: 12, week: 20, month: 25 },
++  workspace_upcoming_stats: { today: 2, week: 6, month: 11 },
++  invoice_summary: { unpaid_count: 2, unpaid_total: '$12,740.50' },
++  shifts: [{ id: 401, pharmacy_name: name, date: '2027-01-12' },
++    { id: 402, pharmacy_name: name, date: '2027-01-13' }],
++  activity: [{ title: 'Booked cover', description: name, kind: 'shift', time: 'Today' }],
++};
++
++async function fixture(page, { response = () => [dashboard, 200], user = owner, pharmacies = () => [[pharmacy], 200] } = {}) {
++  const reads = [];
++  const pharmacyReads = [];
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    return url.hostname === '127.0.0.1' || url.hostname === 'localhost' ? route.continue() : route.abort();
++  });
++  await installApiFixture(page, user, (route, { path, method, url }) => {
++    if (path.endsWith('/dashboard/owner/')) {
++      reads.push({ method, workspace: url.searchParams.get('workspace'), id: url.searchParams.get('pharmacy_id') });
++      return json(route, ...response());
++    }
++    if (path.endsWith('/pharmacies/')) {
++      pharmacyReads.push(method);
++      return json(route, ...pharmacies());
++    }
++    if (path.endsWith('/pill-rewards/balance/')) return json(route, { balance: 46 });
++  });
++  return { reads, pharmacyReads };
++}
++
++
++for (const { width, mode, amount } of [
++  { width: 390, mode: 'light', amount: '$12,740.50' },
++  { width: 1440, mode: 'light', amount: '$12,740.50' },
++  { width: 320, mode: 'dark', amount: '$912,740.50' },
++]) {
++  test(`owner operational overview shows current scope and visible work at ${width}px`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height: 960 });
++    await page.addInitScript(value => localStorage.setItem('ct-theme-mode', value), mode);
++    const { reads } = await fixture(page, { response: () => [{
++      ...dashboard, invoice_summary: { ...dashboard.invoice_summary, unpaid_total: amount },
++    }, 200] });
++    await page.goto(scopedUrl);
++    const heading = page.getByRole('heading', { name: 'Upcoming shifts' });
++    await expect(heading).toBeVisible();
++    await expect(page.getByText(amount, { exact: true })).toBeVisible();
++    await expect(page.getByText('Booked cover', { exact: true })).toBeVisible();
++    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
++    expect(reads.at(-1)).toEqual({ method: 'GET', workspace: 'internal', id: '101' });
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++    if (!baseline) {
++      await expect(page.getByRole('heading', { name: 'Pharmacy operations', level: 1 })).toBeInViewport();
++      await expect(page.getByRole('button', { name: 'Post a shift', exact: true })).toBeInViewport();
++      const metrics = page.getByRole('region', { name: 'Operational overview' });
++      await expect(metrics.getByRole('button', { name: /Outstanding invoices/ })).toContainText('2 unpaid invoices');
++      await expect(metrics.getByText(amount, { exact: true })).toBeInViewport();
++      await expect(metrics.getByRole('button', { name: /Confirmed cover/ })).toContainText('5');
++      await expect(metrics.getByRole('button', { name: /Shifts today/ })).toContainText('2');
++      const shifts = page.getByRole('region', { name: 'Upcoming shifts' });
++      await expect(shifts.getByText(/Tue, 12 Jan/)).toBeInViewport();
++      await expect(shifts.getByText(/Wed, 13 Jan/)).toBeVisible();
++      // A dated row must not look like a detail action if it does not open that shift.
++      await expect(shifts.getByRole('button', { name: new RegExp(name) })).toHaveCount(0);
++      expect((await heading.boundingBox()).y).toBeLessThan(width < 600 ? 640 : 540);
++      expect((await page.getByRole('button', { name: 'Post a shift', exact: true }).boundingBox()).height).toBeGreaterThanOrEqual(44);
++      if (process.env.CT_OWNER_OVERVIEW_AXE) {
++        await page.addScriptTag({ path: process.env.CT_OWNER_OVERVIEW_AXE });
++        const problems = await page.evaluate(async () => {
++          const overview = document.querySelector('main [data-ct-tokens]:has(h1)');
++          const results = await window.axe.run(overview, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
++          return results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }));
++        });
++        expect(problems).toEqual([]);
++      }
++    }
++    await page.screenshot({ path: testInfo.outputPath(`owner-overview-${width}.png`), animations: 'disabled' });
++    if (!baseline && width === 390) {
++      const confirmed = page.getByRole('button', { name: /Confirmed cover/ });
++      await confirmed.focus();
++      await page.keyboard.press('Enter');
++      await expect(page).toHaveURL(/\/dashboard\/owner\/shift-center\/confirmed/);
++      await expect(page.getByRole('tab', { name: 'Confirmed' })).toHaveAttribute('aria-selected', 'true');
++    }
++  });
++}
++
++test('owner overview outage keeps tools available and keyboard recovery only reloads its scoped read', async ({ page }, testInfo) => {
++  await page.setViewportSize({ width: 390, height: 960 });
++  await page.addInitScript(() => localStorage.setItem('ct-theme-mode', 'light'));
++  let outage = true;
++  const { reads } = await fixture(page, {
++    response: () => outage ? [{ detail: 'Synthetic upstream unavailable' }, 503] : [dashboard, 200],
++  });
++  await page.goto(scopedUrl);
++  const retry = page.getByRole('button', { name: baseline ? 'Retry' : 'Reload overview', exact: true });
++  await expect(retry).toBeVisible();
++  await expect(page.getByText('No upcoming shifts in this view.')).toHaveCount(0);
++  await expect(page.getByText('$12,740.50')).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Post a shift', exact: true })).toBeInViewport();
++  const before = reads.length;
++  await page.screenshot({ path: testInfo.outputPath('owner-overview-outage-390.png'), animations: 'disabled' });
++  if (baseline) return;
++
++  outage = false;
++  await retry.focus();
++  await page.keyboard.press('Enter');
++  await expect(page.getByRole('heading', { name: 'Pharmacy operations', level: 1 })).toBeFocused();
++  await expect(page.getByText('$12,740.50', { exact: true })).toBeInViewport();
++  await expect(page).toHaveURL(/\/dashboard\/owner\/overview\?workspace=internal&pharmacy_id=101/);
++  expect(reads.slice(before)).toEqual([{ method: 'GET', workspace: 'internal', id: '101' }]);
++});
+diff --git a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+index 33536a39..82abb745 100644
+--- a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+@@ -42,12 +42,12 @@ async function openBoard(page, respond, location = board) {
+ }
+ 
+ const search = page => page.getByRole('textbox', { name: 'Search shifts' });
+-const listHeading = page => page.getByRole('heading', { name: 'Available shifts', exact: true });
++const listHeading = page => page.getByRole('heading', { name: 'Browse shifts', exact: true });
+ const emptyBoard = page => page.getByRole('heading', { name: 'No public shifts right now', exact: true });
+ 
+-for (const width of [390, 1440]) {
++for (const width of [320, 390, 1440]) {
+   test(`public shift browse starts with the real search and one fresh-read affordance at ${width}px`, async ({ page }) => {
+-    const height = width === 390 ? 844 : 1000;
++    const height = width < 1000 ? 844 : 1000;
+     await page.setViewportSize({ width, height });
+     const result = await openBoard(page, route => json(route, empty));
+     await expect(emptyBoard(page)).toBeVisible();
+@@ -91,13 +91,16 @@ test('a failed public shift request has one direct recovery; keyboard retry reta
+   await expect(page.getByRole('button', { name: 'Reset filters', exact: true })).toHaveCount(0);
+   await expect(page.getByRole('button', { name: 'Clear filters', exact: true })).toHaveCount(0);
+   await expect(emptyBoard(page)).toHaveCount(0);
+-  await expect(page.getByRole('alert')).toHaveCount(0);
++  await expect(page.locator('#public-content').getByRole('alert')).toHaveCount(0);
++  await expect(page.locator('.MuiSnackbar-root').getByRole('alert')).toHaveCount(0);
+   const retry = page.getByRole('button', { name: 'Reload shifts', exact: true });
+   await expect(retry).toHaveCount(1);
+   searchingFails = false;
+   const original = result.reads.at(-1);
+   await retry.press('Enter');
+   await expect(listHeading(page)).toBeFocused();
++  expect(await listHeading(page).evaluate(el => getComputedStyle(el).outlineStyle)).toBe('solid');
++  await expect(listHeading(page)).toBeInViewport({ ratio: 1 });
+   await expect(page.getByRole('heading', { name: 'No shifts match your search', exact: true })).toBeVisible();
+   await expect(search(page)).toHaveValue('Brisbane');
+   expect(result.reads.at(-1)).toBe(original);
+@@ -127,3 +130,27 @@ test('anonymous recovered results preserve dates and route Apply through sign-in
+   await expect(dialog.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login?next=%2Fshifts%2Fpublic-board');
+   expect(result.mutations).toEqual([]);
+ });
++
++test('pending search never labels or exposes older listings as its own results', async ({ page }) => {
++  let release;
++  const pending = new Promise(resolve => { release = resolve; });
++  const response = await openBoard(page, async (route, params) => {
++    if (!params.get('search')) return json(route, populated);
++    await pending;
++    return json(route, { detail: 'Synthetic outage' }, 503);
++  });
++  const previous = page.getByRole('heading', { name: fixtureShift.pharmacy_detail.name });
++  await expect(previous).toBeVisible();
++  await search(page).fill('Caboolture');
++  try {
++    await expect(page.getByRole('heading', { name: 'Checking current listings…', exact: true })).toBeVisible();
++    await expect(previous).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Apply Now' })).toHaveCount(0);
++    await expect(emptyBoard(page)).toHaveCount(0);
++  } finally {
++    release();
++  }
++  await expect(page.getByRole('heading', { name: 'We couldn’t load shifts' })).toBeVisible();
++  await expect(previous).toHaveCount(0);
++  expect(response.mutations).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/app/(public)/public.css b/frontend_web/landing_next/app/(public)/public.css
+index c4a65c8c..24952dc0 100644
+--- a/frontend_web/landing_next/app/(public)/public.css
++++ b/frontend_web/landing_next/app/(public)/public.css
+@@ -34,6 +34,8 @@
+   background:#fff;
+   border-bottom:1px solid var(--public-line);
+ }
++.public-board-intro + .public-migrated{padding-top:8px}
++@media(max-width:780px){.public-board-intro > .container{padding-inline:16px}}
+ .public-board-intro h1{
+   font-size:clamp(32px,4vw,52px);
+   line-height:1.08;
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx
+index 5d7cc83a..3ee57726 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx
+@@ -4,7 +4,7 @@ import { RotateCw } from 'lucide-react';
+ const copy = {
+   unavailable: {
+     title: 'We couldn’t load shifts',
+-    detail: 'Try loading the listings again. Your search and filters will stay in place.',
++    detail: 'Your search and filters are still set.',
+     action: 'Reload shifts',
+   },
+   filtered: {
+@@ -34,7 +34,7 @@ export default function PublicBoardResultState({ kind, loading, onReload, onClea
+       variant="outlined"
+       sx={{
+         p: { xs: 2.25, md: 3.25 },
+-        borderRadius: 3,
++        borderRadius: '14px',
+         borderColor: 'var(--public-line)',
+         boxShadow: 'none !important',
+         color: 'var(--public-ink)',
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+index b403bddd..30bed4c5 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+@@ -646,7 +646,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+       {publicPresentation && !hideFiltersAndSort && (
+         <Stack direction={{ xs: 'column', lg: 'row' }} justifyContent='space-between' alignItems={{ lg: 'flex-end' }} spacing={2} sx={{ mb: 2.5, width: '100%', minWidth: 0 }}>
+           <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
+-            <Typography component='h2' ref={publicHeadingRef} tabIndex={-1} sx={{ scrollMarginTop: 96, '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 4 }, fontFamily: 'Outfit, sans-serif', fontWeight: 700, fontSize: { xs: 25, md: 29 }, color: '#06123A', lineHeight: 1.2, overflowWrap: 'break-word' }}>Available shifts</Typography>
++            <Typography component='h2' ref={publicHeadingRef} tabIndex={-1} sx={{ scrollMarginTop: 96, '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 4 }, fontFamily: 'Outfit, sans-serif', fontWeight: 700, fontSize: { xs: 25, md: 29 }, color: '#06123A', lineHeight: 1.2, overflowWrap: 'break-word' }}>Browse shifts</Typography>
+             <Typography aria-live='polite' sx={{ mt: 0.45, fontSize: 14, color: '#445474' }}>
+               {!showPublicResultState && publicResultCount > 0
+                 ? `${publicResultCount} ${publicResultCount === 1 ? 'listing' : 'listings'}`
