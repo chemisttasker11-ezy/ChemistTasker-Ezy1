@@ -7,6 +7,8 @@ backend/shifts/reminder_views.py
 backend/shifts/reminders.py
 backend/shifts/test_booking_reminders.py
 backend/shifts/urls.py
+frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
+frontend_mobile/scripts/public-shift-eligibility.test.cjs
 frontend_web/landing_next/next.config.ts
 frontend_web/src/components/ui/ConfirmDialog.tsx
 frontend_web/src/main.tsx
