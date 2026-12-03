@@ -1,4 +1,5 @@
 M	backend/billing/checkout_reservations.py
+M	backend/billing/shift_payments.py
 M	backend/billing/test_booking_cancellation_consent.py
 M	backend/billing/test_posted_booking_policy.py
 A	backend/client_profile/migrations/0116_shift_widening_notice_choices.py
@@ -345,13 +346,14 @@ A	docs/qa/phase3-local-handover-20261203/evidence/serial-runner-receipt.txt
 A	docs/qa/phase3-local-handover-20261203/evidence/session-resume-other-site-red-playwright.log
 A	docs/qa/phase3-local-handover-20261203/evidence/source-history.txt
 M	frontend_mobile/features/notifications/NotificationsScreen.tsx
+M	frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
 M	frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
+M	frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
 M	frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx
 M	frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
 M	frontend_mobile/scripts/gm01-auth-clients.test.cjs
 M	frontend_mobile/scripts/m4-notification-harness.cjs
 M	frontend_mobile/scripts/m4-notifications.test.cjs
-U	frontend_mobile/scripts/m5-post-shift-components.test.cjs
 M	frontend_mobile/scripts/public-shift-eligibility.test.cjs
 M	frontend_web/e2e/frontend-alert-preferences-seeded.spec.mjs
 M	frontend_web/e2e/frontend-breadth.spec.mjs
@@ -381,6 +383,8 @@ M	frontend_web/src/pages/marketplaceAlerts.test.mjs
 M	scripts/run-staging-qa.sh
 M	shared-core/src/api.ts
 M	shared-core/src/contracts/applicationExports.json
+M	shared-core/src/domains/billing/api.fulfillment.test.ts
+M	shared-core/src/domains/billing/api.ts
 M	shared-core/src/domains/domainContracts.test.ts
 M	shared-core/src/domains/notifications/api.ts
 M	shared-core/src/domains/shifts/api.test.ts

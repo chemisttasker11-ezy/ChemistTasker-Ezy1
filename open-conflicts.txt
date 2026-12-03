@@ -1,1 +1,0 @@
-frontend_mobile/scripts/m5-post-shift-components.test.cjs

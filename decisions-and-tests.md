@@ -64,3 +64,11 @@ Canonical shared contracts keep expiry/session validation, worker-only pay estim
 Exact index still has 1 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 010
+
+All textual conflicts are resolved. Exact integrated source tree at backup: a46cbe11d773f43e21213f5be7ef67907919ced4. This is not local engineering acceptance yet. One explicit manager checkbox preserves separately signed proofs in the existing guarded positive card scope; fee-free and pending worker review cannot supply fee assent, receipts are distinct and provider request gets neither token. Added exact shared client guards and original-date proof tests. Initial shared build found duplicate auto-merge exports, now removed; rerun remains required for this exact scope. Added exact-current manager site authority to Web draft recovery, and mobile relative cadence restore with an accessible Review action and no scheduled instants persisted. Isolated Web booking fixture suite passed 62; scope does not prove full backend pairing. Scoped pre-final-dual booking SQLite passed 85 and frozen agreement templates passed 2; do not attribute to latest dual behaviour. Isolated Web draft mounted 57 and auth 38 before final synthetic browser retest; no combined build claim. Next: combined targeted gates, exact original-date and account/site expiry browser matrix, both Web builds, then remaining source/decision lineage reconciliation. Keep backup-only and no remote gates.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

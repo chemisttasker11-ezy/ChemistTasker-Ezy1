@@ -1,7 +1,16 @@
 diff --git a/backend/billing/checkout_reservations.py b/backend/billing/checkout_reservations.py
-index b71a5d3f..dafa9a60 100644
+index b71a5d3f..20bf31b9 100644
 --- a/backend/billing/checkout_reservations.py
 +++ b/backend/billing/checkout_reservations.py
+@@ -253,7 +253,7 @@ def prepare_checkout(*, shift_id, actor, offer_ids, parameters, consent_data=Non
+         terms_assent = accept_booking_terms(
+             consent_data, shift=shift, actor=actor, posted=posted, quote=quote,
+             amount_cents=amount_cents, selection_hash=selection_hash,
+-        ) if not cancellation_active else None
++        )
+         if terms_assent is not None:
+             # New-attempt evidence is persisted with the reservation. Keep it
+             # out of both request identity and provider metadata.
 @@ -478,7 +478,8 @@ def open_checkout(attempt):
  def _create_provider_session(attempt, *, first_send_claim=None):
      provider_parameters = {key: value for key, value in attempt.parameters.items()
@@ -12,6 +21,20 @@ index b71a5d3f..dafa9a60 100644
      if _D02_CUTOFF in attempt.parameters:
          latest = FulfillmentCheckout.objects.only('state', 'parameters', 'expected_amount_cents').get(pk=attempt.pk)
          if (latest.state != FulfillmentCheckout.State.UNKNOWN
+diff --git a/backend/billing/shift_payments.py b/backend/billing/shift_payments.py
+index d83e399d..3df3ea54 100644
+--- a/backend/billing/shift_payments.py
++++ b/backend/billing/shift_payments.py
+@@ -168,7 +168,8 @@ def _charge_shift_fulfillment(user, shift, shift_id, account, billing_state, dat
+         booking_agreement = review_booking_terms(
+             shift=shift, actor=user, posted=modern, quote=quote, amount_cents=amount,
+             selection_hash=selection_fingerprint(selected_offers, freeze_terms=True),
+-        ) if modern and not free and not consent_enabled and booking_terms_test_documents() else None
++        ) if (modern and not free and booking_terms_test_documents()
++              and (cancellation is None or cancellation['status'] == 'ready')) else None
+         return Response({'free': free, 'confirmation_method': method, 'currency': 'AUD',
+             'amount_cents': amount,
+             **({'booking_agreement': booking_agreement} if booking_agreement is not None else {}),
 diff --git a/backend/billing/test_booking_cancellation_consent.py b/backend/billing/test_booking_cancellation_consent.py
 index a1e69d36..062ba88f 100644
 --- a/backend/billing/test_booking_cancellation_consent.py
@@ -2009,8 +2032,82 @@ index c381fcf1..92e1f7bc 100644
    preferenceRow: {
      flexDirection: 'row',
      alignItems: 'center',
+diff --git a/frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs b/frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
+index 6b716dba..ac212943 100644
+--- a/frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
++++ b/frontend_mobile/roles/shared/shifts/PostShiftScreen.patterns.test.mjs
+@@ -178,6 +178,69 @@ test('opening a pattern creates only a fresh form and relative timing requires R
+   assert.equal(w.calls[0].payload.escalate_to_locum_casual, '2026-11-13T14:00:00.000Z');
+ });
+ 
++function savedRelativeDraft(payload = {}) {
++  return {
++    id: '0d472ab9-8370-49bd-ab94-899490dee2cb', pharmacy_id: 7, revision: 2,
++    payload: { description: 'Saved relative plan', roleNeeded: 'PHARMACIST', employmentType: 'LOCUM',
++      visibility: 'FULL_PART_TIME', slots: [newSlot], escalationDates: {},
++      automaticWidening: { everyHours: 24 }, ...payload },
++  };
++}
++
++test('restoring a relative private draft recalculates in pharmacy-local Review and requires fresh confirmation', async () => {
++  const { w, screen } = await scenario({ renderReview: true, reviewNow: '2026-11-13T01:30:00Z' });
++  const earlier = screen.current.handleSubmit;
++  await screen.current.restoreSavedDraft(savedRelativeDraft());
++  screen.render(); await screen.settle();
++  assert.equal(screen.current.activeStep, 'details');
++  assert.equal(screen.current.postingDraft().description, 'Saved relative plan');
++  assert.equal(screen.current.patternDates, null);
++  assert.deepEqual(Object.keys(screen.current.postingDraft().escalationDates), []);
++  assert.deepEqual(w.calls, []);
++  await earlier();
++  assert.deepEqual(w.calls, [], 'previous form callback cannot post after restore');
++
++  screen.current.setActiveStep('review'); screen.render(); await screen.settle();
++  assert.equal(screen.current.patternDates.LOCUM_CASUAL, '2026-11-14T01:30:00.000Z');
++  assert.match(reviewText(screen.current.review()), /11:30\s*am AEST/);
++  await screen.current.handleSubmit();
++  assert.deepEqual(w.calls, []);
++  const confirm = reviewNode(screen.current.review(), 'Button', 'Confirm widening times');
++  assert.ok(confirm); confirm.props.onPress(); screen.render(); await screen.settle();
++  await screen.current.handleSubmit();
++  assert.equal(w.calls.length, 1);
++  assert.equal(w.calls[0].payload.escalate_to_locum_casual, '2026-11-14T01:30:00.000Z');
++  assert.equal('automaticWidening' in w.calls[0].payload, false);
++});
++
++test('restoring old fixed dates stays exact; malformed or mixed relative drafts leave the form intact', async () => {
++  const { screen } = await scenario();
++  for (const payload of [
++    { automaticWidening: { everyHours: 36 } },
++    { escalationDates: { LOCUM_CASUAL: '2026-11-29T12:00:00+10:00' } },
++  ]) {
++    await assert.rejects(screen.current.restoreSavedDraft(savedRelativeDraft(payload)), /invalid widening/);
++    screen.render(); assert.equal(screen.current.postingDraft().description, 'Original');
++  }
++  const fixed = '2026-11-29T12:00:00+10:00';
++  await screen.current.restoreSavedDraft(savedRelativeDraft({ automaticWidening: undefined, escalationDates: { LOCUM_CASUAL: fixed } }));
++  screen.render(); await screen.settle();
++  assert.equal(screen.current.patternDates, null);
++  assert.equal(screen.current.postingDraft().escalationDates.LOCUM_CASUAL, fixed);
++});
++
++test('a restored relative draft with an unavailable starting audience links back to widening controls', async () => {
++  const { w, screen } = await scenario({ renderReview: true });
++  await screen.current.restoreSavedDraft(savedRelativeDraft({ visibility: 'PLATFORM' }));
++  screen.render(); await screen.settle();
++  screen.current.setActiveStep('review'); screen.render(); await screen.settle();
++  assert.match(screen.current.patternReviewProblem, /Choose who sees/);
++  const back = reviewNode(screen.current.review(), 'Button', 'Review audience settings');
++  assert.ok(back); back.props.onPress(); screen.render(); await screen.settle();
++  assert.equal(screen.current.activeStep, 'visibility');
++  assert.deepEqual(w.calls, []);
++});
++
+ test('initial and deferred recovery, corrupt storage, invalid return and changed session all keep the form', async () => {
+   for (const overrides of [{ retainedPurchase: { draftWrite: {} } }, { purchaseReadError: true }, { locator: 'invalid' }]) {
+     const { w, screen } = await scenario(overrides);
 diff --git a/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx b/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
-index 5a481c45..1a0b87ab 100644
+index 5a481c45..5b4a0924 100644
 --- a/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
 +++ b/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
 @@ -1,7 +1,7 @@
@@ -2062,6 +2159,37 @@ index 5a481c45..1a0b87ab 100644
      useEffect(() => {
          if (historyKey !== null && !historyCurrent) return;
          if (!showNotifyPharmacyStaff) setNotifyPharmacyStaff(false);
+@@ -576,10 +577,10 @@ export default function PostShiftScreen() {
+ 
+     // Ensure initial audience stays within allowed tiers
+     useEffect(() => {
+-        if (!freshDraft && historyKey === null && allowedVis.length && !allowedVis.includes(initialAudience as VisibilityTier)) {
++        if (!freshDraft && !restoredRelativeDraftId && historyKey === null && allowedVis.length && !allowedVis.includes(initialAudience as VisibilityTier)) {
+             setInitialAudience(allowedVis[0]);
+         }
+-    }, [allowedVis, initialAudience, freshDraft, historyKey]);
++    }, [allowedVis, initialAudience, freshDraft, restoredRelativeDraftId, historyKey]);
+ 
+     useEffect(() => {
+         if (!allowedVis.length || !isPrivateBooking) return;
+@@ -594,7 +595,7 @@ export default function PostShiftScreen() {
+ 
+     // When pharmacy changes, align initial audience to first allowed tier
+     useEffect(() => {
+-        if (!freshDraft && historyKey === null && allowedVis.length) {
++        if (!freshDraft && !restoredRelativeDraftId && historyKey === null && allowedVis.length) {
+             setInitialAudience((prev) => {
+                 if (editingId && loadedVisibilityRef.current && allowedVis.includes(loadedVisibilityRef.current as VisibilityTier)) {
+                     return loadedVisibilityRef.current;
+@@ -602,7 +603,7 @@ export default function PostShiftScreen() {
+                 return prev && allowedVis.includes(prev as VisibilityTier) ? prev : allowedVis[0];
+             });
+         }
+-    }, [allowedVis, pharmacyId, editingId, freshDraft, historyKey]);
++    }, [allowedVis, pharmacyId, editingId, freshDraft, restoredRelativeDraftId, historyKey]);
+ 
+     const hydrateShift = useCallback((data: any, currentPharmacies: PharmacyOption[], gen: number, options?: { rateDefaults?: boolean }) => {
+         if (gen !== loadGenRef.current) return;
 @@ -1484,17 +1485,17 @@ export default function PostShiftScreen() {
          setter(next);
      };
@@ -2070,7 +2198,7 @@ index 5a481c45..1a0b87ab 100644
 +    const requiresAutomaticReview = Boolean((namedPattern || restoredRelativeDraftId) && escalationPlan.mode === 'auto' && !isPrivateBooking);
      const validRegion = regionalChoices.includes(escalationRegion) ? escalationRegion : '';
 -    const patternReviewProblem = freshDraft
-+    const patternReviewProblem = freshDraft || requiresAutomaticReview
++    const patternReviewProblem = freshDraft || (restoredRelativeDraftId && !isPrivateBooking)
          ? (!allowedVis.includes(initialAudience as VisibilityTier) ? 'Choose who sees this shift first.'
              : initialAudience === 'REGION' && !validRegion ? 'Choose a current organisation region.'
                  : pharmacistAdvertisingMessage(selectedPharmacy, roleNeeded, initialAudience)
@@ -2123,7 +2251,14 @@ index 5a481c45..1a0b87ab 100644
              await controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
          } catch(cause) {
              if(postingSessionIsCurrent()&&postingScopeRef.current===scope&&controller.canAct())setError(cause instanceof Error?cause.message:'The saved shift request could not be checked. Keep your form and try again.');
-@@ -1826,11 +1827,16 @@ export default function PostShiftScreen() {
+@@ -1820,22 +1821,30 @@ export default function PostShiftScreen() {
+     };
+ 
+     const restoreSavedDraft = async (row: PrivatePostingDraft) => {
+-        if (historyKey !== null || row.pharmacy_id !== pharmacyId || editingId || user?.id == null || patternTransition.current || namedPatternId.current) return;
++        if (historyKey !== null || row.pharmacy_id !== pharmacyId || editingId || user?.id == null || !hasAccess || patternTransition.current || namedPatternId.current) return;
+         const scope = postingScopeRef.current;
+         const generation = patternFormGeneration.current;
          const oldPatternScope = patternScope;
          const store = mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', user?.id, 'shift.create');
          const intent = await store.load();
@@ -2135,14 +2270,29 @@ index 5a481c45..1a0b87ab 100644
          }
 +        const dates = row.payload.escalationDates || {};
 +        const relative = privatePostingAutomaticWidening(row.payload.automaticWidening);
-+        if (row.payload.automaticWidening !== undefined && (!relative || Object.keys(dates).length)) {
++        if (row.payload.automaticWidening !== undefined && (!relative || Object.keys(dates).length
++            || isPrivateShiftBooking(row.payload.dedicatedUserId ?? params.dedicated_user))) {
 +            throw new Error('This draft has conflicting or invalid widening times. Your current form has been kept.');
 +        }
          purchaseDraftRef.current=row;
          touchedRef.current = true;
          manualRateEdits.current = { pharmacyId, fields: new Set(['rateType', 'rateWeekday', 'rateSaturday', 'rateSunday', 'ratePublicHoliday', 'rateEarlyMorning', 'rateLateNight']) };
-@@ -1855,9 +1861,17 @@ export default function PostShiftScreen() {
+         recoverySoftwarePharmacy.current = Number(pharmacyId);
+-        recoveryAudience.current = row.payload.visibility || '';
++        const restoredAudience = row.payload.visibility || '';
++        const supportedAudience = !relative || allowedVis.includes(restoredAudience as VisibilityTier) ? restoredAudience : '';
++        recoveryAudience.current = supportedAudience;
+         setDescriptionTemplateAutoAppliedKey(`${pharmacyId}:${row.payload.roleNeeded}`);
+         latestTemplateAppliedKeyRef.current = `${pharmacyId}:${row.payload.roleNeeded}`;
+         previousRateOccurrences.current = expandShiftDraftSlots(row.payload.slots || []);
+@@ -1851,13 +1860,23 @@ export default function PostShiftScreen() {
+             slotRateRows: rows => setSlotRateRows(rows.map((item: { rate: string; dirty?: boolean }) => ({ rate: item.rate, dirty: Boolean(item.dirty), status: 'idle' as const }))),
+             notifyPharmacyStaff: setNotifyPharmacyStaff, notifyFavoriteStaff: setNotifyFavoriteStaff, notifyChainMembers: setNotifyChainMembers,
+             hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
+-            flexibleTiming: setFlexibleTiming, visibility: setInitialAudience, escalationRegion: setEscalationRegion, postAnonymously: setHideName,
++            flexibleTiming: setFlexibleTiming, visibility: () => setInitialAudience(supportedAudience), escalationRegion: setEscalationRegion, postAnonymously: setHideName,
          });
++        if (relative && !supportedAudience) setInitialAudience('');
          setRejectedManualWidening(null);
          setWideningPharmacyReview(false);
 -        const dates = row.payload.escalationDates || {};
@@ -2152,6 +2302,7 @@ index 5a481c45..1a0b87ab 100644
 +        // Invalidate callbacks from the previous Review before showing the restored form.
 +        livePatternReviewKey.current = '';
 +        livePatternApprovalKey.current = '';
++        liveOrdinaryWideningKey.current = '';
 +        setPatternSchedule(null);
 +        setPatternApproval('');
 +        setRestoredRelativeDraftId(relative ? row.id : null);
@@ -2162,7 +2313,7 @@ index 5a481c45..1a0b87ab 100644
          setActiveStep('details');
      };
  
-@@ -1976,9 +1990,9 @@ export default function PostShiftScreen() {
+@@ -1976,9 +1995,10 @@ export default function PostShiftScreen() {
              if (liveManualWideningProblem.current && (!pending || pending.resultId)) {
                  setError(liveManualWideningProblem.current); return;
              }
@@ -2170,11 +2321,12 @@ index 5a481c45..1a0b87ab 100644
 +            if ((!pending || pending.resultId) && !requiresAutomaticReview && !ordinaryWideningIsCurrent()) return;
              const recoveredWideningProblem = () => liveManualWideningProblem.current
 -                || (!namedAuto && liveOrdinaryWideningKey.current !== ordinaryWideningKey
-+                || (!requiresAutomaticReview && liveOrdinaryWideningKey.current !== ordinaryWideningKey
++                || ((requiresAutomaticReview ? livePatternApprovalKey.current !== patternReviewKey
++                    : liveOrdinaryWideningKey.current !== ordinaryWideningKey)
                      ? 'Widening changed. Review the latest times before continuing.' : '');
              const maySendRecoveredEdit = () => {
                  const problem = recoveredWideningProblem();
-@@ -2026,9 +2040,9 @@ export default function PostShiftScreen() {
+@@ -2026,9 +2046,9 @@ export default function PostShiftScreen() {
                  const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before continuing.');return;}
                  const legacy=await controller.allowLegacy(buildPostingPurchasePayload(postingDraft()));
                  if(!stillCurrent()||!controller.canAct())return;
@@ -2186,7 +2338,7 @@ index 5a481c45..1a0b87ab 100644
                  if(!legacy){
                      if(controller.getState().capability==='enabled'&&!controller.getState().error)await controller.review(draft,buildPostingPurchasePayload(draft),formSignature,purchaseDraftRef.current);
                      return;
-@@ -2054,7 +2068,7 @@ export default function PostShiftScreen() {
+@@ -2054,7 +2074,7 @@ export default function PostShiftScreen() {
              } else {
                  if (user?.id == null) throw new Error('Sign in to post a shift.');
                  if (!store) throw new Error('Sign in to post a shift.');
@@ -2195,7 +2347,7 @@ index 5a481c45..1a0b87ab 100644
                  const pendingMatches = (intent: Awaited<ReturnType<typeof store.acquire>>, existing: boolean) =>
                      existing ? pending?.key === intent.key : !pending;
                  const startCreate = (intent: Awaited<ReturnType<typeof store.acquire>>, existing: boolean) => {
-@@ -2068,9 +2082,9 @@ export default function PostShiftScreen() {
+@@ -2068,9 +2088,9 @@ export default function PostShiftScreen() {
                      if ((intent as typeof intent & { rejected?: boolean }).rejected) {
                          setError('Start another post before submitting again.'); return;
                      }
@@ -2207,16 +2359,22 @@ index 5a481c45..1a0b87ab 100644
                      let request: ReturnType<typeof createOwnerShiftService>;
                      try { request = createOwnerShiftService(intent.exactPayload, intent.key); }
                      catch (error) { request = Promise.reject(error); }
-@@ -2316,7 +2330,7 @@ export default function PostShiftScreen() {
+@@ -2314,9 +2334,12 @@ export default function PostShiftScreen() {
+                             This is how your shift appears on the job board. Go back to change anything.
+                         </Text>
                          <NativeShiftBoardPreview shift={buildShiftPostingPreview(postingDraft(), selectedPharmacy) as any} />
-                         {!!patternReviewProblem && <HelperText type="error" accessibilityLiveRegion="polite">{patternReviewProblem}</HelperText>}
+-                        {!!patternReviewProblem && <HelperText type="error" accessibilityLiveRegion="polite">{patternReviewProblem}</HelperText>}
++                        {!!patternReviewProblem && <View>
++                            <HelperText type="error" accessibilityLiveRegion="polite">{patternReviewProblem}</HelperText>
++                            <Button onPress={() => { if (postingSessionIsCurrent()) setActiveStep('visibility'); }}>Review audience settings</Button>
++                        </View>}
                          {!!manualWideningProblem && <HelperText type="error" accessibilityLiveRegion="polite">{manualWideningProblem}</HelperText>}
 -                        {namedAuto && patternDates && Object.keys(patternDates).length > 0 && <View style={{ gap: space.xs }}>
 +                        {requiresAutomaticReview && patternDates && Object.keys(patternDates).length > 0 && <View style={{ gap: space.xs }}>
                              <Text variant="titleMedium">Review automatic widening</Text>
                              <Text>Starts with: {reviewAudienceLabel[initialAudience] || initialAudience}</Text>
                              {!!validRegion && (initialAudience === 'REGION' || Boolean(patternDates.REGION))
-@@ -2433,7 +2447,8 @@ export default function PostShiftScreen() {
+@@ -2433,7 +2456,8 @@ export default function PostShiftScreen() {
  
                  {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
                      pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
@@ -2226,7 +2384,7 @@ index 5a481c45..1a0b87ab 100644
                      onFreshDraftSaved={trackNamedDraft} onFreshWriteState={trackNamedWrite} canSaveFresh={canSaveNamedDraft}
                      disabled={loading || hydrating || showingPostSuccess || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none'} />}
                  {canUsePatterns && selectedPharmacy && <PostingPatterns key={patternScope}
-@@ -2513,7 +2528,7 @@ export default function PostShiftScreen() {
+@@ -2513,7 +2537,7 @@ export default function PostShiftScreen() {
                              mode="contained"
                              onPress={handleSubmit}
                              disabled={!canSubmit || loading || showingPostSuccess || purchaseRecovery.view.busy || (!editingId&&purchaseRecovery.view.hasRecovery)
@@ -2235,6 +2393,124 @@ index 5a481c45..1a0b87ab 100644
                              loading={loading}
                              style={[styles.primaryBtn, styles.navBtnPrimary]}
                              contentStyle={styles.navBtnContent}
+diff --git a/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs b/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
+index 40981702..986db5b0 100644
+--- a/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
++++ b/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs
+@@ -29,14 +29,17 @@ function setup() {
+     'react-native':{View:'View',ScrollView:'ScrollView',Alert:{alert:(...args)=>alerts.push(args)}},
+     'react-native-paper':{Button:'Button',Dialog:Object.assign('Dialog',{Title:'DialogTitle',ScrollArea:'DialogScrollArea',Actions:'DialogActions'}),Portal:'Portal',Text:'Text'},
+     '@chemisttasker/shared-core':{
+-      capturePrivatePostingDraft:draft=>plain(draft),postingPurchaseDraftSignature:JSON.stringify,
++      capturePrivatePostingDraft:(draft,hours)=>plain(hours === undefined ? draft :
++        {...draft, escalationDates:{}, automaticWidening:{everyHours:hours}}),
++      privatePostingAutomaticWidening: value => [12,24,48].includes(value?.everyHours) ? value : undefined,
++      postingPurchaseDraftSignature:JSON.stringify,
+       getApiConfig:()=>({baseURL:origin}),
+       privatePostingDrafts:{
+         save:body=>{writes.push(plain(body));return new Promise((res,rej)=>{resolve=res;reject=rej;});},
+         list:()=>{throw Error('Fresh draft must not browse');},get:()=>{throw Error('Unexpected get');},remove:()=>{throw Error('Unexpected delete');},
+       },
+     },
+-    '@/features/parity/utils':{idempotencyKey:()=>{throw Error('Must reuse exact copy id');}},
++    '@/features/parity/utils':{idempotencyKey:()=>{if(props.freshDraftId)throw Error('Must reuse exact copy id');return 'ordinary-draft';}},
+     '@/utils/authSession':{getSessionGeneration:()=>generation},
+   };
+   vm.runInNewContext(code,{exports:component.exports,module:component,require:id=>{if(!(id in imports))throw Error('Unexpected '+id);return imports[id];}});
+@@ -101,48 +104,72 @@ test('manual draft adopts only the latest verified revision already owned by the
+   other.button().onPress();await flush();assert.equal(other.writes[0].expected_revision,0);other.succeed();await flush();
+ });
+ 
+-test('named automatic widening never saves an incomplete private draft before or after Review',async()=>{
+-  for(const escalationDates of [{},{LOCUM_CASUAL:'2026-12-09T12:00:00Z'}]){
++test('explicit named and ordinary private saves retain only the interval, before or after Review',async()=>{
++  for (const [freshDraftId, escalationDates] of [[copyId, {}], [copyId, {LOCUM_CASUAL:'2026-12-09T12:00:00Z'}],
++    [undefined, {LOCUM_CASUAL:'2026-12-09T12:00:00Z'}]]) {
+     const h=setup();
+     h.props.draft=()=>({description:'Keep my edits',escalationDates});
+-    h.props.freshAutomaticWidening=true;
+-    const b=h.button();
+-    assert.equal(b.disabled,true);
+-    assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('can’t keep automatic widening')));
+-    b.onPress();await flush();
+-    assert.equal(h.writes.length,0);assert.equal(h.saved.length,0);assert.equal(h.phases.at(-1)??'idle','idle');
+-    // Deliberately switching to a supported mode makes the current form saveable.
+-    h.props.freshAutomaticWidening=false;
++    h.props.automaticWideningHours=12;
++    if (!freshDraftId) h.props.freshDraftId=undefined;
+     assert.equal(h.button().disabled,false);
+     h.button().onPress();await flush();
+-    assert.deepEqual(h.writes[0].payload,{description:'Keep my edits',escalationDates});
+-    h.succeed();await flush();assert.equal(h.saved.length,1);
++    assert.deepEqual(h.writes[0].payload,{description:'Keep my edits',escalationDates:{},automaticWidening:{everyHours:12}});
++    h.succeed();await flush();
++    assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('Draft saved privately')));
+   }
+ });
+ 
+-test('switching to automatic widening while the save checks authority will not capture a draft',async()=>{
++test('invalid interval keeps a new save blocked without losing visible edits',async()=>{
++  const h=setup();
++  h.props.automaticWideningHours=36;
++  const b=h.button();
++  assert.equal(b.disabled,true);
++  assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('Choose a valid automatic widening interval')));
++  b.onPress();await flush();
++  assert.equal(h.writes.length,0);assert.equal(h.saved.length,0);
++});
++
++test('changing automatic widening during preflight requires a new save press',async()=>{
+   const h=setup();let approve;
+   h.hold(new Promise(resolve=>{approve=resolve;}));
++  h.props.automaticWideningHours=12;
+   h.button().onPress();await flush();
+   assert.equal(h.phases.at(-1),'pending');
+-  h.props.freshAutomaticWidening=true;
++  h.props.automaticWideningHours=24;
+   h.render();
+   approve(true);await flush();
+-  assert.equal(h.writes.length,0);assert.equal(h.saved.length,0);assert.equal(h.phases.at(-1),'idle');
+-  assert.equal(h.button().disabled,true);
++  assert.equal(h.writes.length,0);assert.equal(h.phases.at(-1),'idle');
++  h.button().onPress();await flush();
++  assert.equal(h.writes[0].payload.automaticWidening.everyHours,24);
++  h.succeed();await flush();
+ });
+ 
+-test('switching to automatic widening still allows only the exact unresolved earlier save to settle',async()=>{
++test('changing the automatic interval during an ambiguous write settles the original request first',async()=>{
+   const h=setup();
++  h.props.automaticWideningHours=12;
+   h.button().onPress();await flush();h.fail(new Error('Connection lost'));await flush();
+   assert.equal(h.phases.at(-1),'pending');
+-  h.props.freshAutomaticWidening=true;
++  h.props.automaticWideningHours=24;
+   assert.equal(h.button().disabled,false);
+   h.button().onPress();await flush();assert.deepEqual(h.writes[1],h.writes[0]);
+   h.succeed();await flush();
+-  assert.equal(h.saved.length,1);assert.equal(h.phases.at(-1),'idle');assert.equal(h.button().disabled,true);
+-  assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('your current automatic widening wasn’t saved')));
+-  h.button().onPress();await flush();assert.equal(h.writes.length,2);
++  assert.equal(h.saved[0].payload.automaticWidening.everyHours,12);assert.equal(h.phases.at(-1),'idle');
++  assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('newer edits are still unsaved')));
++  h.button().onPress();await flush();
++  assert.equal(h.writes[2].expected_revision,1);
++  assert.equal(h.writes[2].payload.automaticWidening.everyHours,24);
++  h.succeed();await flush();
++});
++
++test('a response with a different relative interval cannot become the named copy receipt',async()=>{
++  const h=setup();
++  h.props.automaticWideningHours=12;
++  h.button().onPress();await flush();
++  const exact=result(h.writes[0]);
++  h.succeed({...exact,payload:{...exact.payload, automaticWidening:{everyHours:24}}});await flush();
++  assert.equal(h.saved.length,0);assert.equal(h.phases.at(-1),'pending');
++  h.button().onPress();await flush();assert.deepEqual(h.writes[1],h.writes[0]);
++  h.succeed(exact);await flush();assert.equal(h.saved.length,1);
+ });
+ 
+ test('older private draft presses and unfinished preflight respect current disabled state',async()=>{
 diff --git a/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx b/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx
 index 7b29825d..4b5ce334 100644
 --- a/frontend_mobile/roles/shared/shifts/PrivatePostingDrafts.tsx
@@ -2513,6 +2789,119 @@ index f834ec53..d9390d4f 100644
  test('posted classification stays visibly separate from different personal offer terms on live detail', async () => {
    const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true,
      projectedTerms: { payment_preference: 'TFN', employment_type: 'LOCUM', published_rates_visible: true } });
+diff --git a/frontend_web/e2e/frontend-posting-purchases.spec.mjs b/frontend_web/e2e/frontend-posting-purchases.spec.mjs
+index 505ef756..13fb79fc 100644
+--- a/frontend_web/e2e/frontend-posting-purchases.spec.mjs
++++ b/frontend_web/e2e/frontend-posting-purchases.spec.mjs
+@@ -203,6 +203,108 @@ test('saved purchases remain discoverable without a local locator and detail use
+   expect(calls.create).toHaveLength(0);expect(calls.resume).toHaveLength(0);
+ });
+ 
++for (const resumedAs of ['same account', 'different account', 'same account without pharmacy access', 'same account with read-only pharmacy access']) {
++  test(`expired posting keeps unsaved inputs scoped to their account and pharmacy (${resumedAs})`, async ({ page }) => {
++    const destination = '/dashboard/owner/post-shift?pharmacy_id=101&employment_type=FULL_TIME&workspace=internal';
++    const owner = roleUsers.owner;
++    const newOwner = { ...owner, id: 601, email: 'second-owner@example.test' };
++    const originalSite = { id: 101, name: 'Synthetic Posting Pharmacy', timezone: 'Australia/Brisbane' };
++    const anotherSite = { ...originalSite, id: 102, name: 'Other Posting Pharmacy' };
++    const draftText = 'Unsaved details from a synthetic posting';
++    let current = owner;
++    let sites = [originalSite];
++    let expired = false;
++    let refreshes = 0;
++    const writes = [];
++    await installApiFixture(page, owner, (route, { path, method }) => {
++      if (path.endsWith('/users/login/')) {
++        expired = false;
++        if (resumedAs === 'different account') current = newOwner;
++        if (resumedAs === 'same account without pharmacy access') sites = [anotherSite];
++        if (resumedAs === 'same account with read-only pharmacy access') {
++          current = { ...owner, memberships: [], pharmacies: [] };
++        }
++        return json(route, { access: 'synthetic-access', user: current });
++      }
++      if (path.endsWith('/users/me/')) return expired ? json(route, { detail: 'Expired.' }, 401) : json(route, current);
++      if (expired && path.endsWith('/users/token/refresh/')) {
++        refreshes++;
++        return json(route, { detail: 'Token is invalid or expired.' }, 401);
++      }
++      if (path.endsWith('/pharmacies/')) return json(route, sites);
++      if (method === 'POST' && /\/(shift-posting-drafts|posting-purchases|shifts)\/$/.test(path)) writes.push(path);
++    });
++
++    await page.goto(destination);
++    const description = page.getByRole('textbox', { name: 'Description', exact: true });
++    const back = page.getByRole('button', { name: 'Back', exact: true });
++    await page.getByRole('radio', { name: 'Pharmacist', exact: true }).click();
++    await description.fill(draftText);
++    await page.getByRole('button', { name: 'Next', exact: true }).click();
++    await expect(description).toHaveCount(0);
++    expect(await page.evaluate(() => sessionStorage.getItem('ct:expired-form'))).toBeNull();
++
++    expired = true;
++    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++    await expect(page.getByText('Your session ended. Sign in to carry on where you left off.')).toBeVisible();
++    expect(new URL(page.url()).searchParams.get('next')).toBe(destination);
++    expect(refreshes).toBe(1);
++    await page.getByLabel('Email', { exact: true }).fill(resumedAs === 'different account' ? newOwner.email : owner.email);
++    await page.getByLabel('Password', { exact: true }).fill('synthetic-only');
++    await page.getByRole('button', { name: 'Login', exact: true }).click();
++    await expect(page).toHaveURL(url => url.pathname + url.search === destination);
++
++    if (resumedAs === 'same account') {
++      await expect(description).toHaveCount(0);
++      await back.click();
++      await expect(description).toHaveValue(draftText);
++      await expect(page.getByRole('radio', { name: 'Pharmacist', exact: true })).toBeChecked();
++    } else {
++      await expect(description).toHaveValue('');
++    }
++    await expect.poll(() => page.evaluate(() => sessionStorage.getItem('ct:expired-form'))).toBeNull();
++    expect(writes).toEqual([]);
++  });
++}
++
++test('expired posting retains a different authorized pharmacy and its edited locum rate', async ({ page }) => {
++  const date = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
++  const destination = `/dashboard/owner/post-shift?pharmacy_id=101&employment_type=LOCUM&date=${date}&workspace=internal`;
++  const owner = { ...roleUsers.owner, memberships: [
++    ...roleUsers.owner.memberships,
++    { ...roleUsers.owner.memberships[0], id: 1021, pharmacy_id: 102, pharmacy_name: 'Selected Pharmacy' },
++  ], pharmacies: [...roleUsers.owner.pharmacies, { id: 102, name: 'Selected Pharmacy' }] };
++  let expired = false;
++  await installApiFixture(page, owner, (route, { path }) => {
++    if (path.endsWith('/users/login/')) { expired = false; return json(route, { access: 'synthetic-access', user: owner }); }
++    if (expired && /\/users\/(me|token\/refresh)\/$/.test(path)) return json(route, { detail: 'Token is invalid or expired.' }, 401);
++    if (path.endsWith('/pharmacies/')) return json(route, [
++      { id: 101, name: 'Original Pharmacy', timezone: 'Australia/Brisbane', default_rate_type: 'FLEXIBLE', rate_weekday: 60 },
++      { id: 102, name: 'Selected Pharmacy', timezone: 'Australia/Brisbane', default_rate_type: 'FLEXIBLE', rate_weekday: 65 },
++    ]);
++  });
++  await page.goto(destination);
++  await page.getByRole('combobox', { name: 'Pharmacy', exact: true }).click();
++  await page.getByRole('option', { name: 'Selected Pharmacy', exact: true }).click();
++  await page.getByRole('radio', { name: 'Pharmacist', exact: true }).click();
++  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Synthetic locum draft');
++  for (let step = 0; step < 4; step++) await page.getByRole('button', { name: 'Next', exact: true }).click();
++  await page.getByRole('radio', { name: /Fixed rate/ }).click();
++  const weekday = page.getByRole('spinbutton', { name: 'Weekday', exact: true });
++  await weekday.fill('83');
++  expired = true;
++  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++  await expect(page.getByText('Your session ended. Sign in to carry on where you left off.')).toBeVisible();
++  await page.getByLabel('Email', { exact: true }).fill(owner.email);
++  await page.getByLabel('Password', { exact: true }).fill('synthetic-only');
++  await page.getByRole('button', { name: 'Login', exact: true }).click();
++  await expect(page).toHaveURL(url => url.pathname + url.search === destination);
++  await expect(weekday).toHaveValue('83');
++  await expect(page.getByRole('radio', { name: /Fixed rate/ })).toBeChecked();
++  await page.getByRole('button', { name: 'Details, done', exact: true }).click();
++  await expect(page.getByRole('combobox', { name: /^Pharmacy/ })).toHaveText('Selected Pharmacy');
++});
++
+ test('paid and reconciliation receipts never offer another payment',async({page})=>{
+   const {state,calls}=await fixture(page,'owner',{purchase:{...status(),payment_state:'paid',publication_state:'pending'}});
+   await page.goto(`/dashboard/owner/post-shift?pharmacy_id=101&posting_purchase_id=${id(2)}&posting_checkout=returned`);
 diff --git a/frontend_web/landing_next/shared/browser-session.ts b/frontend_web/landing_next/shared/browser-session.ts
 index 1b628367..c39bd7e2 100644
 --- a/frontend_web/landing_next/shared/browser-session.ts
@@ -2655,8 +3044,67 @@ index 1b628367..c39bd7e2 100644
   const login=new URL(loginHref(path||''),window.location.origin);
   login.searchParams.set('sessionEnded','1');
   window.location.replace(login.pathname+login.search);
+diff --git a/frontend_web/scripts/auth-flow.test.mjs b/frontend_web/scripts/auth-flow.test.mjs
+index 0c28e6bb..5c212ac2 100644
+--- a/frontend_web/scripts/auth-flow.test.mjs
++++ b/frontend_web/scripts/auth-flow.test.mjs
+@@ -168,6 +168,54 @@ test('web transports track session generation before logout awaits and on login'
+   } finally { restoreLocks(); globalThis.window = oldWindow; globalThis.localStorage = oldStorage; globalThis.fetch = oldFetch; }
+ });
+ 
++test('expiry forms are short-lived, route-bound and cleared by signing out', () => {
++  const previous = { window: globalThis.window, localStorage: globalThis.localStorage, sessionStorage: globalThis.sessionStorage };
++  function storage() {
++    return Object.defineProperties({}, {
++      getItem: { value(key) { return this[key] ?? null; } },
++      setItem: { value(key, value) { this[key] = value; } },
++      removeItem: { value(key) { delete this[key]; } },
++    });
++  }
++  globalThis.window = new EventTarget();
++  globalThis.localStorage = storage();
++  globalThis.sessionStorage = storage();
++  const pathname = '/dashboard/owner/post-shift';
++  window.location = { origin: 'https://example.test', pathname, search: '?pharmacy_id=13', hash: '#form', replace() {} };
++  const { claimUserBrowserStorage, saveFormOnSessionExpiry, expireBrowserSession, takeSessionExpiryForm, announceSession } = browserSession;
++  const stop = saveFormOnSessionExpiry('13', () => ({ description: 'Synthetic posting' }));
++  try {
++    claimUserBrowserStorage(13);
++    expireBrowserSession();
++    const interrupted = sessionStorage.getItem('ct:expired-form');
++    assert.ok(interrupted);
++    assert.match(loginHref(pathname + '?pharmacy_id=13#form'), /&sessionEnded=1$/);
++    assert.equal(takeSessionExpiryForm('13'), undefined);
++    claimUserBrowserStorage(13);
++    window.location.search = '?pharmacy_id=14';
++    assert.equal(takeSessionExpiryForm('13'), undefined);
++    window.location.search = '?pharmacy_id=13';
++    assert.deepEqual(takeSessionExpiryForm('13'), { description: 'Synthetic posting' });
++    assert.equal(takeSessionExpiryForm('13'), undefined);
++    sessionStorage.setItem('ct:expired-form', JSON.stringify({ ...JSON.parse(interrupted), expiresAt: Date.now() - 1 }));
++    assert.equal(takeSessionExpiryForm('13'), undefined);
++    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
++    sessionStorage.setItem('ct:expired-form', JSON.stringify({ ...JSON.parse(interrupted), payload: { description: 'x'.repeat(33000) } }));
++    assert.equal(takeSessionExpiryForm('13'), undefined);
++    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
++    sessionStorage.setItem('ct:expired-form', interrupted);
++    claimUserBrowserStorage(99);
++    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
++    assert.equal(takeSessionExpiryForm('13'), undefined);
++    sessionStorage.setItem('ct:expired-form', interrupted);
++    announceSession('logout');
++    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
++  } finally {
++    stop();
++    Object.assign(globalThis, previous);
++  }
++});
++
+ test('the actual exact-offer requirements route waits for authentication before rendering its private detail', async () => {
+   const shared = await import('@chemisttasker/shared-core');
+   const ts = createRequire(import.meta.url)('typescript');
 diff --git a/frontend_web/shared/postShift/PostShiftForm.tsx b/frontend_web/shared/postShift/PostShiftForm.tsx
-index 21097838..1b46013a 100644
+index 21097838..d3d7cd46 100644
 --- a/frontend_web/shared/postShift/PostShiftForm.tsx
 +++ b/frontend_web/shared/postShift/PostShiftForm.tsx
 @@ -1,7 +1,8 @@
@@ -2715,7 +3163,7 @@ index 21097838..1b46013a 100644
 +    || !expiryRecord(plan) || !['off', 'auto', 'custom'].includes(plan.mode)
 +    || !Number.isInteger(plan.everyHours) || ![12, 24, 48].includes(plan.everyHours)) return false;
 +  const knownFields = new Set<string>(PRIVATE_POSTING_FIELDS);
-+  for (const [key, item] of Object.entries(payload)) {
++  for (const [key, item] of Object.entries(payload as Record<string, unknown>)) {
 +    if (!knownFields.has(key)) return false;
 +    if (expiryStringFields.has(key)) { if (typeof item !== 'string') return false; }
 +    else if (expiryStringLists.has(key)) {
@@ -3793,6 +4241,98 @@ index 38652e15..0f7cabd8 100644
  test('Vite offer requirements navigation waits for the persisted current-account receipt', async () => {
    const record = row('/dashboard/offer-requirements/18', { payload: { kind: 'offer_requirements_changed', offer_id: 18 } });
    const h = mount(record); h.open(await h.render())();
+diff --git a/shared-core/src/api.ts b/shared-core/src/api.ts
+index 6c3570ba..21bf0391 100644
+--- a/shared-core/src/api.ts
++++ b/shared-core/src/api.ts
+@@ -382,6 +382,7 @@ export {
+   markAlertsRead,
+   getAlertPreferences,
+   updateAlertPreferences,
++  updateAlertEventPreference,
+   getNotifications,
+   markNotificationsAsRead,
+   fetchNotificationsPage,
+diff --git a/shared-core/src/domains/billing/api.fulfillment.test.ts b/shared-core/src/domains/billing/api.fulfillment.test.ts
+index b6e3c523..e24a5559 100644
+--- a/shared-core/src/domains/billing/api.fulfillment.test.ts
++++ b/shared-core/src/domains/billing/api.fulfillment.test.ts
+@@ -201,7 +201,7 @@ describe('single booking payment and cancellation agreement', () => {
+             { ...accepted, bookingAgreementToken: undefined },
+             { ...accepted, acceptBookingAgreement: undefined },
+             { ...accepted, quotedAmountCents: 0 },
+-            { ...accepted, cancellationPolicyAccepted: true as const, cancellationAgreementToken: 'distinct-agreement' },
++            { ...accepted, cancellationPolicyAccepted: true as const, cancellationAgreementToken: 'booking-review' },
+         ]) expect(() => chargeShiftFulfillment(81, bad)).toThrow('could not be verified');
+         await chargeShiftFulfillment(81, accepted);
+         expect(bodies).toEqual([
+@@ -210,6 +210,31 @@ describe('single booking payment and cancellation agreement', () => {
+                 accept_booking_agreement: true, booking_agreement_token: 'booking-review' },
+         ]);
+     });
++    const cancellation_policy = { policy_version: 'separate-worker-policy-v1',
++        notice_bands: [{ minimum_notice_hours: 72, percent: 0 }, { minimum_notice_hours: 24, percent: 10 }],
++        before_start_percent: 15, at_or_after_start_percent: 20 };
++    it('keeps separate signed review tokens on the exact same original dates without substituting either', async () => {
++        const bodies: unknown[] = [];
++        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
++            fetchImpl: (async (_input, init) => {
++                bodies.push(JSON.parse(String(init?.body)));
++                return new Response(JSON.stringify({ ...paid, booking_agreement,
++                    cancellation_agreement: { status: 'ready', policy: cancellation_policy, token: 'worker-cancellation-review' } }),
++                    { headers: { 'content-type': 'application/json' } });
++            }) as typeof fetch });
++        const selected = { offerIds: [9], occurrenceIds: { 9: ['4:2026-12-01', '5:2026-12-02'] } };
++        const preview = await previewShiftFulfillment(81, selected);
++        expect(preview.bookingAgreement?.token).toBe('booking-review');
++        expect(preview.cancellationAgreement).toMatchObject({ status: 'ready', token: 'worker-cancellation-review' });
++        if (preview.cancellationAgreement?.status !== 'ready' || !preview.bookingAgreement)
++            throw new Error('Both signed reviews are required in this fixture.');
++        await chargeShiftFulfillment(81, { ...selected, quotedAmountCents: preview.amountCents,
++            acceptBookingAgreement: true, bookingAgreementToken: preview.bookingAgreement.token,
++            cancellationPolicyAccepted: true, cancellationAgreementToken: preview.cancellationAgreement.token });
++        expect(bodies[1]).toEqual({ offer_ids: [9], occurrence_ids: selected.occurrenceIds, quoted_amount_cents: 3000,
++            cancellation_policy_accepted: true, cancellation_agreement_token: 'worker-cancellation-review',
++            accept_booking_agreement: true, booking_agreement_token: 'booking-review' });
++    });
+     it('fails closed on partial, malformed, free or conflicting review and preserves checkout when it is absent', async () => {
+         let response: unknown = paid;
+         configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
+@@ -221,6 +246,8 @@ describe('single booking payment and cancellation agreement', () => {
+             { ...paid, booking_agreement: { ...booking_agreement, documents: { booking_payment: booking_agreement.documents.booking_payment } } },
+             { ...paid, booking_agreement: { ...booking_agreement, documents: { ...booking_agreement.documents, cancellation: { version: 'v2', text: ' ' } } } },
+             { ...paid, booking_agreement, cancellation_agreement: null },
++            { ...paid, booking_agreement, cancellation_agreement: { status: 'ready', policy: cancellation_policy, token: 'booking-review' } },
++            { ...paid, booking_agreement, cancellation_agreement: { status: 'worker_review_required', policy: cancellation_policy } },
+             { ...paid, free: true, amount_cents: 0, booking_agreement },
+         ]) {
+             response = bad;
+diff --git a/shared-core/src/domains/billing/api.ts b/shared-core/src/domains/billing/api.ts
+index 287e9c9e..cdf481a7 100644
+--- a/shared-core/src/domains/billing/api.ts
++++ b/shared-core/src/domains/billing/api.ts
+@@ -106,7 +106,7 @@ export function chargeShiftFulfillment(shiftId: number | string, payload?: {
+     const cancellation = cancellationAgreementConsentBody(payload);
+     const hasBookingConsent = payload?.acceptBookingAgreement !== undefined || payload?.bookingAgreementToken !== undefined;
+     if (hasBookingConsent && (payload?.acceptBookingAgreement !== true || !exactValue(payload.bookingAgreementToken)
+-        || 'cancellation_policy_accepted' in cancellation || !Number.isSafeInteger(payload.quotedAmountCents)
++        || cancellation.cancellation_agreement_token === payload.bookingAgreementToken || !Number.isSafeInteger(payload.quotedAmountCents)
+         || (payload.quotedAmountCents ?? 0) <= 0 || payload.confirmationMethod)) throw bookingAgreementError();
+     // The backend requires an explicit offer selection via offer_ids.
+     return fetchApi<{ url?: string; free?: boolean; message?: string; checkoutId?: string }>(`/billing/charge-fulfillment/${shiftId}/`, {
+@@ -178,8 +178,11 @@ export async function previewShiftFulfillment(shiftId: number | string, payload:
+     }
+     const cancellationAgreement = readCancellationAgreementEnvelope(result);
+     const advertisedBookingAgreement = Object.prototype.hasOwnProperty.call(result, 'booking_agreement');
+-    if (advertisedBookingAgreement && (result.free || cancellationAgreement !== undefined)) throw bookingAgreementError();
++    if (advertisedBookingAgreement && (result.free || (cancellationAgreement !== undefined
++        && cancellationAgreement?.status !== 'ready'))) throw bookingAgreementError();
+     const bookingAgreement = advertisedBookingAgreement ? readBookingAgreement(result.booking_agreement) : undefined;
++    if (bookingAgreement && cancellationAgreement?.status === 'ready'
++        && bookingAgreement.token === cancellationAgreement.token) throw bookingAgreementError();
+     if ((cancellationAgreement !== undefined || bookingAgreement) && generation !== getSessionGeneration()) {
+         throw new Error('Booking review is no longer current.');
+     }
 diff --git a/shared-core/src/domains/shifts/api.test.ts b/shared-core/src/domains/shifts/api.test.ts
 index 4577b936..e2a307f4 100644
 --- a/shared-core/src/domains/shifts/api.test.ts
