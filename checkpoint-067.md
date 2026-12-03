@@ -1,0 +1,3 @@
+Product 618356938b29d8ae54fde79e517f9d881ca606df, tree ccbe2c5bb175d53a7081b1875a09372718783927. Apply 067 after 065; 066 is evidence-only.
+
+Ordinary-goods listing photo submission now captures the form synchronously, uses one explicit operation key, fences stale account requests, and distinguishes confirmed receipt from failed listing refresh. A lost response directs to the existing scoped, read-only status check and never automatically repeats a write. Existing authority and moderation are untouched. Initial source checkpoint before focused browser/type/visual proof. Original false 201 error is preserved in [baseline evidence](WAVE10_GOODS_UPLOAD_BASELINE.md). No Phase 3 writes or hosted gates.
