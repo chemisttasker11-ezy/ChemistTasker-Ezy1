@@ -188,3 +188,88 @@ was introduced. Exact follow-up passed 28 shared cancellation/transport
 checks, 31 mounted Vite/lifecycle checks, and 6 Chromium journeys on the
 synthetic production-mode build. Approval scope and stale-result handling
 are retained; the operation has no write or confirmation method.
+
+### Subsequent Vite private-draft restore safeguard
+
+GM-23-15 remains partial. `8b3e0ec2be5fd873f28360534e3288fdbbc35fc1`,
+composed as `e30b9ef7dc596b09d39bf7bee15fa54125bd61d5`, stops a
+legal legacy draft with no widening dates from inheriting the previous
+form's schedule behind an Off display. Opening never submits a request
+to post. The next explicit post sends no widening dates in that case;
+a legacy draft with fixed times instead preserves its exact stored
+offset and clears other prior values. Mounted baseline red, 57/57 each
+in Brisbane, Sydney, Los Angeles and Honolulu, focused strict TypeScript,
+independent source review, and 57/57 independent composed Honolulu.
+Relative automatic widening persistence and hosted acceptance are still
+open; no new schema, inferred automatic choice or policy approval.
+
+### Subsequent native kiosk pairing lifecycle safeguards
+
+Local scope only: reviewed chain `524d0d0441d68da659fa63a0f2c7f080103a9fec`,
+`94e11aeaaf4ead9b8c6f0816d3c10b977ab01ca5`, and
+`0b62459ddb8a11cea4ecff19fde8842a77a45dba`, composed to
+`83d94eea47140ad2ee32e5394a69092f5e57da7c` with the entire Tauri crate
+byte-identical to the reviewed end. Scoped source GO and 20/20 local Linux
+Rust tests: ordinary same-runtime pairing is single-flight through local
+completion; the re-pair lifecycle keeps a coherent credential snapshot and
+retains retryable cleanup. Tests use in-process state and mocked storage.
+Do not infer safety across processes or when timed-out server work is still
+finishing. Installed Windows and general offline, disconnect and
+same-pair response-order acceptance remain separate. No rollout or policy change.
+
+### Expo dependency gate: verification repair, not a new Grill Me decision
+
+On published `d6a1d89f09c374072fd79f1a4fdd4195bf4751d1`, hosted
+Vite job `144032863850` passed. Expo job `144032863851` passed its
+preceding steps but failed the final dependency audit on
+[GHSA-j7r2-xppq-m353](https://github.com/advisories/GHSA-j7r2-xppq-m353).
+Local correction `935daae90d6d94e129c9872e8354189daded7cb0` updates the
+sole `websocket-driver` copy behind `faye-websocket` to upstream 0.8.2,
+changes no framework versions and preserves the exact-copy and live-audit
+checks. Independent review confirmed only the override, one lock entry
+and its expected version changed. Clean Node 22/npm 10 install with a fresh
+shared core, installed integrity verification, live npm audit (zero
+reported dependency entries), Expo TypeScript, and 41 focused mounted
+Expo/Web parity tests passed locally. Hosted
+success on the next exact head and installed-device acceptance are still
+outstanding. This correction does not change the independent baseline or
+close any owner decision, including GM17-Q15.
+
+### GM17-Q15: Platform Support owns the flagged payment review
+
+**Owner approved:** option A on 3 December, in ChemistTasker Admin beside
+Reports, with a dedicated section if none exists. The two-business-day
+deadline is for the decision, not for settlement. This resolves the
+owner-policy question, not operational acceptance.
+
+**Local implementation:** opening-clock source and additive nullable
+migration `f604dc1b4b38d64f8ff721c4e09938b34095fc6f`; OTP Admin
+**Reports and reviews → Flagged payments** and disposition record
+`08df211d989001b554669e70ee5f7289e1227123`; bounded, atomic support
+decision and queue projection `d600314f9746da4b41f8d133c3fc687129117e4a`.
+Current authorized billing staff see the queue, pending decisions first,
+and history. The clock preserves the initial flag during retries and
+reason edits, uses the existing verified Brisbane business calendar, and
+does not guess legacy opening dates or holiday coverage. The decision is
+one audit event per episode; it never issues a refund, replays a provider
+event, or changes a booking. Confirmed and partial refunds are displayed
+separately from decisions. Existing known-loser D9 automation is unchanged.
+An externally reversed posting with a live policy-review flag can still
+receive a manual support decision without another refund or replay.
+
+**Regression evidence:** 105 clean migrated PostgreSQL lifecycle and
+adjacent finance checks; 4 clean migrated SQLite clock checks; 28 clean
+migrated PostgreSQL checks across the admin, service, clock and existing
+OTP routes during composition; 19/19 exact final service/admin checks on
+a fresh migrated PostgreSQL database and 19/19 on the current SQLite schema. Migration drift and architecture
+checks passed (0 direct / 36 existing combined cyclic edges). Synthetic
+only, no provider action. The 28-test composed PostgreSQL run began before
+the final separate posting-policy assertion was added.
+
+**Remaining acceptance:** hosted checks on the actual combined head;
+migration before deployment and OTP verification with the appointed
+Support staff's actual permissions in an authorized environment.
+Do not infer provider settlements, role provisioning, or production/staging
+rollout. Preserve the independent baseline of 307 implemented, 57 partial,
+430 initially assessed; do not reclassify independently verified counts
+from this local change.

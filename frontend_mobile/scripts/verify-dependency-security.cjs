@@ -42,7 +42,7 @@ function verifyInstalled() {
   assert.equal(lock.packages['node_modules/node-forge'].version, '1.4.4');
   // Verify the actual runtime and build-time copies without flattening the two ws majors.
   const compatibleSecurityVersions = {
-    terser: ['5.51.3'], 'websocket-driver': ['0.8.1'], ws: ['7.5.14', '8.23.0'],
+    terser: ['5.51.3'], 'websocket-driver': ['0.8.2'], ws: ['7.5.14', '8.23.0'],
   };
   for (const [name, versions] of Object.entries(compatibleSecurityVersions)) {
     const locked = Object.entries(lock.packages)

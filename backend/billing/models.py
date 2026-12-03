@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 import uuid
 from billing.retention_models import AccountFinancialIdentity  # noqa: F401
 from billing.posting_purchase_models import (  # noqa: F401
@@ -192,6 +193,10 @@ class ShiftPayment(models.Model):
     paid_at = models.DateTimeField(blank=True, null=True)
     reconciliation_required = models.BooleanField(default=False)
     reconciliation_reason = models.CharField(max_length=160, blank=True)
+    reconciliation_opened_at = models.DateTimeField(
+        blank=True, null=True, editable=False,
+        help_text="Start of the latest reconciliation episode; unknown on legacy flags.",
+    )
     stripe_refund_id = models.CharField(max_length=255, blank=True)
 
     class Meta:
@@ -203,6 +208,21 @@ class ShiftPayment(models.Model):
                 name="billing_unique_nonempty_payment_intent",
             ),
         ]
+
+    def flag_for_reconciliation(self, reason, *, update_fields=()):
+        """Record a pending issue under the caller's existing payment lock.
+
+        Retries and reason revisions cannot restart an open episode, even
+        when its start predates timestamp tracking. Closing keeps its original
+        opening time; the next false-to-true transition records a new start.
+        """
+        if not self.reconciliation_required:
+            self.reconciliation_opened_at = timezone.now()
+        self.reconciliation_required = True
+        self.reconciliation_reason = reason
+        self.save(update_fields=[
+            *update_fields, 'reconciliation_required', 'reconciliation_reason', 'reconciliation_opened_at',
+        ])
 
     def __str__(self):
         return f"{self.get_payment_type_display()} - {self.owner.email} - ${self.amount_aud} ({self.status})"

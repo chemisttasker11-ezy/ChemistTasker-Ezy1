@@ -188,7 +188,7 @@ area,id,kind,answer_line,phase3_disposition
 "GM-17","GM17-Q12","question","166","Implemented in source for existing correction and mark-paid workflow; rendered acceptance open"
 "GM-17","GM17-Q13","question","167","Implemented in source for manual and approved four-day reminder; provider acceptance open"
 "GM-17","GM17-Q14","question","168","Implemented in source for approved renewal grace; provider and scheduler acceptance open"
-"GM-17","GM17-Q15","question","169","Owner clarification for unbound or ambiguous payments; D9 paid-losing checkout branch implemented"
+"GM-17","GM17-Q15","question","169","Owner approved A: Platform Support owns flagged payment reviews in ChemistTasker Admin beside Reports; decision within two business days; implementation and acceptance tracked separately; existing D9 unchanged"
 "GM-17","GM17-Q18","question","170","Legacy issuer heading corrected and authenticated PDF tested; full numbering and provider acceptance open"
 "GM-17","GM-17-OD-12","question","171","Implemented in source; scoped Web and Expo organization invoice navigation acceptance open"
 "GM-15","D04","decided","","Implemented, acceptance testing outstanding"

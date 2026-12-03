@@ -1642,6 +1642,42 @@ test('changing pharmacy drops an unresolved edit but preserves already retained 
   assert.equal(visibility.escalationDates.OWNER_CHAIN, secondWidening);
 });
 
+for (const schedule of ['omitted', 'fixed']) {
+  test(`restoring a legacy private draft with widening dates ${schedule} replaces the previous form’s schedule`, async () => {
+    const host = realPostShiftHost('owner', { pharmacies: [manualSite], realPricing: true });
+    let tree = await host.settle();
+    const ordinaryDraft = {
+      roleNeeded: 'ASSISTANT', employmentType: 'FULL_TIME', visibility: 'FULL_PART_TIME',
+      description: 'Saved pharmacy posting', minHourly: '60', maxHourly: '70', slots: [],
+    };
+    const load = (tree, id, payload) => nodeType(tree, 'PrivatePostingDrafts').props.onRestore({
+      id, pharmacy_id: 4, revision: 1, payload,
+    });
+    load(tree, 'old-draft', { ...ordinaryDraft, escalationDates: { LOCUM_CASUAL: firstWidening, OWNER_CHAIN: secondWidening } });
+    tree = await openWizardStep(host, await host.settle(), 'visibility');
+    const old = nodeType(tree, 'PostShiftVisibilityStep').props;
+    assert.equal(old.escalationPlan.mode, 'custom');
+    assert.equal(old.escalationDates.LOCUM_CASUAL, firstWidening);
+    assert.equal(old.escalationDates.OWNER_CHAIN, secondWidening);
+
+    const expected = schedule === 'fixed' ? { LOCUM_CASUAL: firstWidening } : {};
+    load(tree, 'replacement-draft', schedule === 'fixed' ? { ...ordinaryDraft, escalationDates: expected } : ordinaryDraft);
+    tree = await openWizardStep(host, await host.settle(), 'visibility');
+    const replacement = nodeType(tree, 'PostShiftVisibilityStep').props;
+    assert.equal(replacement.escalationPlan.mode, schedule === 'fixed' ? 'custom' : 'off');
+    assert.deepEqual(JSON.parse(JSON.stringify(replacement.escalationDates)), expected);
+    assert.equal(host.submitted.length, 0, 'restoring a saved draft never submits');
+
+    tree = await openWizardStep(host, tree, 'review');
+    await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+    assert.equal(host.submitted.length, 1);
+    assert.equal(host.submitted[0].escalate_to_locum_casual, schedule === 'fixed' ? firstWidening : null);
+    for (const tier of ['owner_chain', 'region', 'org_chain', 'platform']) {
+      assert.equal(host.submitted[0][`escalate_to_${tier}`], null);
+    }
+  });
+}
+
 test('switching a new post from Brisbane to Sydney requires a deliberate choice for a newly authored widening time', async () => {
   const brisbane = { ...manualSite, id: 4, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
   const sydney = { ...manualSite, id: 5 };

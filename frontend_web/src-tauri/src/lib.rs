@@ -1,7 +1,10 @@
 use std::{
     collections::BTreeMap,
     fs,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -25,12 +28,36 @@ use uuid::Uuid;
 const KEYRING_SERVICE: &str = "com.chemisttasker.kiosk";
 const PROTOCOL_VERSION: i64 = 1;
 static SECRET_INIT_LOCK: Mutex<()> = Mutex::new(());
+static PAIRING_STATE_LOCK: Mutex<()> = Mutex::new(());
+const PAIRING_CHANGED: &str = "The kiosk pairing changed while this request was running.";
+const DEVICE_REVOKED: &str = "KIOSK_REVOKED: This kiosk registration has been revoked.";
 
 struct RuntimeState {
     boot_session_id: String,
     boot_started: Instant,
     sync_lock: tokio::sync::Mutex<()>,
     capture_lock: tokio::sync::Mutex<()>,
+    pairing_flight: PairingFlight,
+}
+
+#[derive(Default)]
+struct PairingFlight(AtomicBool);
+
+struct PairingReservation<'a>(&'a AtomicBool);
+
+impl PairingFlight {
+    fn reserve(&self) -> Result<PairingReservation<'_>, String> {
+        self.0
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .map(|_| PairingReservation(&self.0))
+            .map_err(|_| "Pairing is already in progress. Wait for it to finish before retrying.".to_string())
+    }
+}
+
+impl Drop for PairingReservation<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
 }
 
 #[derive(Serialize)]
@@ -226,7 +253,10 @@ fn table_has_rows(connection: &Connection, table: &str) -> Result<bool, String> 
 
 fn signing_key(connection: &Connection) -> Result<SigningKey, String> {
     let may_initialize = !table_has_rows(connection, "device_config")?;
-    let bytes = load_or_initialize_secret("device-signing-key", 32, may_initialize)?;
+    signing_key_from_secret(load_or_initialize_secret("device-signing-key", 32, may_initialize)?)
+}
+
+fn signing_key_from_secret(bytes: Vec<u8>) -> Result<SigningKey, String> {
     let seed: [u8; 32] = bytes
         .try_into()
         .map_err(|_| "Stored signing key has an invalid length".to_string())?;
@@ -648,6 +678,66 @@ fn delete_keyring_credential(account: &str) -> Result<(), String> {
     }
 }
 
+const PAIRING_CLEANUP_PENDING: &str = "pairing_cleanup_pending";
+const PAIRING_CREDENTIALS: [&str; 4] = [
+    "device-token",
+    "device-signing-key",
+    "worker-pin-pepper",
+    "dashboard-pin-pepper",
+];
+
+// The caller holds the pairing lock and SQLite write transaction. A failed
+// or interrupted keyring deletion leaves committed cleanup work for retry.
+fn complete_pairing_cleanup(
+    connection: &Connection,
+    mut delete: impl FnMut(&str) -> Result<(), String>,
+) -> Result<(), String> {
+    if config_value(connection, PAIRING_CLEANUP_PENDING)?.as_deref() != Some("1") {
+        return Ok(());
+    }
+    if table_has_rows(connection, "device_config")? {
+        return Err("RECOVERY_REQUIRED: Kiosk pairing cleanup needs review.".to_string());
+    }
+    for account in PAIRING_CREDENTIALS {
+        delete(account)?;
+    }
+    connection
+        .execute("DELETE FROM local_state WHERE key = ?1", [PAIRING_CLEANUP_PENDING])
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn finish_pairing_cleanup(connection: &mut Connection) -> Result<(), String> {
+    if config_value(connection, PAIRING_CLEANUP_PENDING)?.as_deref() != Some("1") {
+        return Ok(());
+    }
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    complete_pairing_cleanup(&transaction, delete_keyring_credential)?;
+    transaction.commit().map_err(|error| error.to_string())
+}
+
+fn commit_pairing_with_token(
+    read: impl FnOnce() -> Result<Option<String>, String>,
+    mut write: impl FnMut(Option<&str>) -> Result<(), String>,
+    commit: impl FnOnce() -> Result<(), String>,
+    new_token: &str,
+) -> Result<(), String> {
+    // SQLite and the OS keyring cannot share a transaction. Keep the previous
+    // entry until the SQL transaction commits, and compensate on a reported
+    // failure. A process exit in between leaves the original pending attempt
+    // in SQLite so normal same-attempt server recovery can supply the token.
+    let previous = read()?;
+    if let Err(error) = write(Some(new_token)).and_then(|_| commit()) {
+        if write(previous.as_deref()).is_err() {
+            return Err("RECOVERY_REQUIRED: Could not restore the kiosk credential after setup failed. Retry the same pairing attempt.".to_string());
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn sorted_json(value: Value) -> Value {
     match value {
         Value::Object(map) => {
@@ -699,6 +789,129 @@ fn restricted_http_client() -> Result<reqwest::Client, String> {
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|error| error.to_string())
+}
+
+#[derive(PartialEq, Eq)]
+struct KioskPairing {
+    api_base_url: String,
+    app_version: String,
+    installation_id: String,
+    pharmacy_id: i64,
+    generation: Option<String>,
+}
+
+fn current_pairing(connection: &Connection) -> Result<Option<KioskPairing>, String> {
+    connection
+        .query_row(
+            "SELECT api_base_url, app_version, installation_id, pharmacy_id,
+                    (SELECT value FROM local_state WHERE key = 'pairing_generation')
+             FROM device_config WHERE singleton = 1",
+            [],
+            |row| Ok(KioskPairing {
+                api_base_url: row.get(0)?,
+                app_version: row.get(1)?,
+                installation_id: row.get(2)?,
+                pharmacy_id: row.get(3)?,
+                generation: row.get(4)?,
+            }),
+        )
+        .optional()
+        .map_err(|error| error.to_string())
+}
+
+fn require_current_pairing(
+    connection: &Connection,
+    expected: &KioskPairing,
+) -> Result<(), String> {
+    if current_pairing(connection)?.as_ref() != Some(expected) {
+        return Err(PAIRING_CHANGED.to_string());
+    }
+    Ok(())
+}
+
+fn pairing_state_guard() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    PAIRING_STATE_LOCK.lock().map_err(|error| error.to_string())
+}
+
+fn matching_pairing_token(connection: &Connection, expected: &KioskPairing) -> Result<String, String> {
+    require_current_pairing(connection, expected)?;
+    keyring_entry("device-token")?
+        .get_password()
+        .map_err(|error| format!("Device credential is unavailable: {error}"))
+}
+
+fn pairing_request_token(connection: &Connection, expected: &KioskPairing) -> Result<String, String> {
+    // Snapshot and credential must still refer to the same pairing. Never hold
+    // the in-process credential lock while a network request is outstanding.
+    let _guard = pairing_state_guard()?;
+    matching_pairing_token(connection, expected)
+}
+
+fn current_pairing_transaction<'a>(
+    connection: &'a mut Connection,
+    expected: &KioskPairing,
+) -> Result<rusqlite::Transaction<'a>, String> {
+    // Reserve the writer before checking: no re-pair may interleave between
+    // the identity check and the local changes that apply this response.
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    require_current_pairing(&transaction, expected)?;
+    Ok(transaction)
+}
+
+fn revoke_current_pairing(
+    connection: &mut Connection,
+    expected: &KioskPairing,
+) -> Result<(), String> {
+    let transaction = current_pairing_transaction(connection, expected)?;
+    mark_device_revoked(&transaction)?;
+    transaction.commit().map_err(|error| error.to_string())
+}
+
+fn ensure_pending_pairing_attempt(
+    connection: &Connection,
+    code: &str,
+    attempt_id: &str,
+) -> Result<(), String> {
+    if config_value(connection, "pairing_code_pending")?.as_deref() != Some(code)
+        || config_value(connection, "pairing_attempt_id")?.as_deref() != Some(attempt_id)
+        || table_has_rows(connection, "dashboard_guard")?
+    {
+        return Err(PAIRING_CHANGED.to_string());
+    }
+    Ok(())
+}
+
+fn pairing_material_fingerprint(key: &SigningKey, dashboard_pepper: &[u8]) -> [u8; 32] {
+    let mut digest = Sha256::new();
+    digest.update(b"chemisttasker:kiosk-local-pairing-material:v1");
+    digest.update(key.verifying_key().as_bytes());
+    digest.update(dashboard_pepper);
+    digest.finalize().into()
+}
+
+fn pairing_wire_identity(
+    key: &SigningKey,
+    attempt_id: &str,
+    normalized_code: &str,
+) -> (String, String) {
+    let message = format!("chemisttasker:kiosk-pair-recovery:v1|{attempt_id}|{normalized_code}");
+    (
+        BASE64.encode(key.verifying_key().as_bytes()),
+        BASE64.encode(key.sign(message.as_bytes()).to_bytes()),
+    )
+}
+
+fn require_pairing_material(
+    expected: &[u8; 32],
+    key: &SigningKey,
+    pepper: &[u8],
+) -> Result<(), String> {
+    if &pairing_material_fingerprint(key, pepper) != expected {
+        return Err(PAIRING_CHANGED.to_string());
+    }
+    Ok(())
 }
 
 type StoredDeviceIdentity = (String, i64, String, Option<String>);
@@ -794,31 +1007,26 @@ fn device_identity_from(connection: &Connection) -> Result<DeviceIdentity, Strin
 
 #[tauri::command]
 fn kiosk_status(app: AppHandle) -> Result<DeviceIdentity, String> {
-    let connection = open_database(&app)?;
+    let _guard = pairing_state_guard()?;
+    let mut connection = open_database(&app)?;
+    finish_pairing_cleanup(&mut connection)?;
     device_identity_from(&connection)
 }
 
 #[tauri::command]
 async fn fetch_online_qr(app: AppHandle) -> Result<KioskQrResponse, String> {
-    let connection = open_database(&app)?;
-    let (api_base_url, expected_pharmacy_id): (String, i64) = connection
-        .query_row(
-            "SELECT api_base_url, pharmacy_id FROM device_config WHERE singleton = 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(|_| "This kiosk has not been paired".to_string())?;
-    let token = keyring_entry("device-token")?
-        .get_password()
-        .map_err(|error| format!("Device credential is unavailable: {error}"))?;
+    let mut connection = open_database(&app)?;
+    let pairing = current_pairing(&connection)?
+        .ok_or_else(|| "This kiosk has not been paired".to_string())?;
+    let token = pairing_request_token(&connection, &pairing)?;
     let response = restricted_http_client()?
-        .post(kiosk_api_url(&api_base_url, "attendance/kiosk/qr/")?)
+        .post(kiosk_api_url(&pairing.api_base_url, "attendance/kiosk/qr/")?)
         .header("X-Device-Token", token)
         .send()
         .await
         .map_err(|error| format!("QR is temporarily unavailable: {error}"))?;
     if response.status() == StatusCode::UNAUTHORIZED {
-        mark_device_revoked(&connection)?;
+        revoke_current_pairing(&mut connection, &pairing)?;
         return Err("KIOSK_REVOKED: This kiosk is inactive or revoked.".to_string());
     }
     if !response.status().is_success() {
@@ -828,7 +1036,8 @@ async fn fetch_online_qr(app: AppHandle) -> Result<KioskQrResponse, String> {
             .unwrap_or_else(|_| "QR is temporarily unavailable.".to_string()));
     }
     let qr: KioskQrResponse = response.json().await.map_err(|error| error.to_string())?;
-    if qr.pharmacy_id != expected_pharmacy_id {
+    require_current_pairing(&connection, &pairing)?;
+    if qr.pharmacy_id != pairing.pharmacy_id {
         return Err("QR response belongs to a different pharmacy".to_string());
     }
     Ok(qr)
@@ -837,6 +1046,7 @@ async fn fetch_online_qr(app: AppHandle) -> Result<KioskQrResponse, String> {
 #[tauri::command]
 async fn pair_device(
     app: AppHandle,
+    runtime: State<'_, RuntimeState>,
     pairing_code: String,
     device_name: String,
     api_base_url: String,
@@ -851,41 +1061,45 @@ async fn pair_device(
         return Err("Dashboard PIN must contain at least six digits".to_string());
     }
     let api_base_url = validated_api_base_url(&api_base_url)?;
+    // A second Pair command must not reissue a server token while this command
+    // is still using the response. This is only a nonblocking reservation;
+    // credential guards and database transactions still end before the await.
+    let _flight = runtime.pairing_flight.reserve()?;
     let mut connection = open_database(&app)?;
-    let public_signing_key = BASE64.encode(signing_key(&connection)?.verifying_key().as_bytes());
-    if table_has_rows(&connection, "dashboard_guard")? {
-        return Err("Dashboard PIN is already configured for this installation".to_string());
-    }
-    let pepper = BASE64.encode(load_or_initialize_secret("dashboard-pin-pepper", 32, true)?);
+    let normalized_pairing_code = pairing_code.trim().replace(' ', "").replace('-', "");
+    let (client_attempt_id, public_signing_key, proof_signature, pepper, material_fingerprint) = {
+        let _guard = pairing_state_guard()?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|error| error.to_string())?;
+        if table_has_rows(&transaction, "dashboard_guard")? {
+            return Err("Dashboard PIN is already configured for this installation".to_string());
+        }
+        complete_pairing_cleanup(&transaction, delete_keyring_credential)?;
+        let existing_code = config_value(&transaction, "pairing_code_pending")?.unwrap_or_default();
+        let attempt_id = if existing_code == normalized_pairing_code {
+            config_value(&transaction, "pairing_attempt_id")?
+                .filter(|value| Uuid::parse_str(value).is_ok())
+                .unwrap_or_else(|| Uuid::new_v4().to_string())
+        } else {
+            Uuid::new_v4().to_string()
+        };
+        let signing_key = signing_key(&transaction)?;
+        let pepper = load_or_initialize_secret("dashboard-pin-pepper", 32, true)?;
+        let fingerprint = pairing_material_fingerprint(&signing_key, &pepper);
+        let (public_key, proof) = pairing_wire_identity(&signing_key, &attempt_id, &normalized_pairing_code);
+        set_config_value(&transaction, "pairing_code_pending", &normalized_pairing_code)?;
+        set_config_value(&transaction, "pairing_attempt_id", &attempt_id)?;
+        transaction.commit().map_err(|error| error.to_string())?;
+        (attempt_id, public_key, proof, pepper, fingerprint)
+    };
+    // The CPU-intensive hash uses the exact captured pepper, outside the
+    // pairing / database locks. The snapshot is checked again before commit.
     let salt = SaltString::generate(&mut OsRng);
     let dashboard_hash = Argon2::default()
-        .hash_password(format!("{dashboard_pin}{pepper}").as_bytes(), &salt)
+        .hash_password(format!("{dashboard_pin}{}", BASE64.encode(pepper)).as_bytes(), &salt)
         .map_err(|error| error.to_string())?
         .to_string();
-    let normalized_pairing_code = pairing_code.trim().replace(' ', "").replace('-', "");
-    let existing_code = config_value(&connection, "pairing_code_pending")?.unwrap_or_default();
-    let client_attempt_id = if existing_code == normalized_pairing_code {
-        config_value(&connection, "pairing_attempt_id")?
-            .filter(|value| Uuid::parse_str(value).is_ok())
-            .unwrap_or_else(|| Uuid::new_v4().to_string())
-    } else {
-        Uuid::new_v4().to_string()
-    };
-    set_config_value(
-        &connection,
-        "pairing_code_pending",
-        &normalized_pairing_code,
-    )?;
-    set_config_value(&connection, "pairing_attempt_id", &client_attempt_id)?;
-    let recovery_message = format!(
-        "chemisttasker:kiosk-pair-recovery:v1|{}|{}",
-        client_attempt_id, normalized_pairing_code
-    );
-    let proof_signature = BASE64.encode(
-        signing_key(&connection)?
-            .sign(recovery_message.as_bytes())
-            .to_bytes(),
-    );
     let url = kiosk_api_url(&api_base_url, "attendance/kiosk/pairing/pair/")?;
     let response = restricted_http_client()?
         .post(url)
@@ -908,13 +1122,18 @@ async fn pair_device(
             .unwrap_or_else(|_| "Pairing failed".to_string()));
     }
     let paired: PairResponse = response.json().await.map_err(|error| error.to_string())?;
-    keyring_entry("device-token")?
-        .set_password(&paired.device_token)
-        .map_err(|error| error.to_string())?;
+    let _guard = pairing_state_guard()?;
     let transaction = connection
-        .transaction()
+        .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
+    ensure_pending_pairing_attempt(&transaction, &normalized_pairing_code, &client_attempt_id)?;
+    let current_key = signing_key_from_secret(load_or_initialize_secret("device-signing-key", 32, false)?)?;
+    let current_pepper = load_or_initialize_secret("dashboard-pin-pepper", 32, false)?;
+    require_pairing_material(&material_fingerprint, &current_key, &current_pepper)?;
     store_pairing_configuration(&transaction, &paired, &api_base_url, &app_version)?;
+    // This is an opaque local revision, not a credential. Legacy pairings
+    // have no revision until the next successful pairing.
+    set_config_value(&transaction, "pairing_generation", &Uuid::new_v4().to_string())?;
     transaction
         .execute(
             "INSERT INTO dashboard_guard(singleton, pin_hash, failed_attempts, locked_until)
@@ -922,17 +1141,30 @@ async fn pair_device(
             [dashboard_hash],
         )
         .map_err(|error| error.to_string())?;
-    transaction.commit().map_err(|error| error.to_string())?;
-    connection
+    transaction
         .execute(
             "DELETE FROM local_state WHERE key IN ('pairing_code_pending', 'pairing_attempt_id')",
             [],
         )
         .map_err(|error| error.to_string())?;
     refresh_device_authorization(
-        &connection,
+        &transaction,
         &paired.server_time,
         paired.max_offline_hours,
+    )?;
+    let entry = keyring_entry("device-token")?;
+    commit_pairing_with_token(
+        || match entry.get_password() {
+            Ok(token) => Ok(Some(token)),
+            Err(KeyringError::NoEntry) => Ok(None),
+            Err(error) => Err(format!("Device credential is unavailable: {error}")),
+        },
+        |token| match token {
+            Some(value) => entry.set_password(value).map_err(|error| error.to_string()),
+            None => delete_keyring_credential("device-token"),
+        },
+        || transaction.commit().map_err(|error| error.to_string()),
+        &paired.device_token,
     )?;
     device_identity_from(&connection)
 }
@@ -1201,7 +1433,7 @@ fn project_worker_state_with_unresolved_local_events(
 }
 
 fn store_worker_credential(
-    app: &AppHandle,
+    connection: &Connection,
     employee_id: i64,
     identifier: String,
     display_name: String,
@@ -1219,8 +1451,7 @@ fn store_worker_credential(
         .map_err(|_| "Enrollment verified_at is invalid".to_string())?;
     DateTime::parse_from_rfc3339(&offline_valid_until)
         .map_err(|_| "Enrollment offline_valid_until is invalid".to_string())?;
-    let connection = open_database(app)?;
-    let may_initialize = !table_has_rows(&connection, "worker_credential")?;
+    let may_initialize = !table_has_rows(connection, "worker_credential")?;
     let pepper = BASE64.encode(load_or_initialize_secret(
         "worker-pin-pepper",
         32,
@@ -1250,7 +1481,7 @@ fn store_worker_credential(
         )
         .map_err(|error| error.to_string())?;
     let projected = project_worker_state_with_unresolved_local_events(
-        &connection,
+        connection,
         employee_id,
         is_clocked_in,
         is_on_break,
@@ -1274,28 +1505,21 @@ async fn enrol_worker_from_server(
     app: &AppHandle,
     identifier: &str,
     pin: &str,
-) -> Result<EnrollmentResponse, String> {
-    let connection = open_database(app)?;
-    let (api_base_url, expected_pharmacy_id): (String, i64) = connection
-        .query_row(
-            "SELECT api_base_url, pharmacy_id FROM device_config WHERE singleton = 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(|_| "This kiosk has not been paired".to_string())?;
-    let token = keyring_entry("device-token")?
-        .get_password()
-        .map_err(|error| format!("Device credential is unavailable: {error}"))?;
+) -> Result<(KioskPairing, EnrollmentResponse), String> {
+    let mut connection = open_database(app)?;
+    let pairing = current_pairing(&connection)?
+        .ok_or_else(|| "This kiosk has not been paired".to_string())?;
+    let token = pairing_request_token(&connection, &pairing)?;
     let response = restricted_http_client()?
-        .post(kiosk_api_url(&api_base_url, "attendance/kiosk/workers/enrol/")?)
+        .post(kiosk_api_url(&pairing.api_base_url, "attendance/kiosk/workers/enrol/")?)
         .header("X-Device-Token", token)
         .json(&json!({ "identifier": identifier, "pin": pin }))
         .send()
         .await
         .map_err(|error| format!("Online enrollment is unavailable: {error}"))?;
     if response.status() == StatusCode::UNAUTHORIZED {
-        mark_device_revoked(&connection)?;
-        return Err("KIOSK_REVOKED: This kiosk registration has been revoked.".to_string());
+        revoke_current_pairing(&mut connection, &pairing)?;
+        return Err(DEVICE_REVOKED.to_string());
     }
     if !response.status().is_success() {
         return Err(response
@@ -1305,11 +1529,10 @@ async fn enrol_worker_from_server(
     }
     let enrollment: EnrollmentResponse =
         response.json().await.map_err(|error| error.to_string())?;
-    if enrollment.pharmacy_id != expected_pharmacy_id {
+    if enrollment.pharmacy_id != pairing.pharmacy_id {
         return Err("Worker enrollment response belongs to a different pharmacy".to_string());
     }
-    refresh_device_authorization_until(&connection, &enrollment.offline_valid_until)?;
-    Ok(enrollment)
+    Ok((pairing, enrollment))
 }
 
 /// Five wrong PINs lock for five minutes; a wrong PIN after an expired lock starts a new window.
@@ -1567,10 +1790,14 @@ async fn capture_pin_attendance(
                 || error.contains("Kiosk authorization expired")
                 || error.contains("requires online reconciliation") =>
         {
-            let enrollment = enrol_worker_from_server(&app, &identifier, &pin).await?;
+            let (pairing, enrollment) = enrol_worker_from_server(&app, &identifier, &pin).await?;
             let _guard = runtime.capture_lock.lock().await;
+            let _pairing_guard = pairing_state_guard()?;
+            let mut connection = open_database(&app)?;
+            let transaction = current_pairing_transaction(&mut connection, &pairing)?;
+            refresh_device_authorization_until(&transaction, &enrollment.offline_valid_until)?;
             store_worker_credential(
-                &app,
+                &transaction,
                 enrollment.worker_id,
                 identifier.clone(),
                 enrollment.worker_name,
@@ -1581,6 +1808,7 @@ async fn capture_pin_attendance(
                 enrollment.offline_valid_until,
                 enrollment.credential_generation,
             )?;
+            transaction.commit().map_err(|error| error.to_string())?;
             record_offline_pin_attendance(
                 &app,
                 &runtime,
@@ -1642,6 +1870,7 @@ fn verify_dashboard_pin_from(connection: &Connection, pin: &str) -> Result<bool,
 
 #[tauri::command]
 fn verify_dashboard_pin(app: AppHandle, pin: String) -> Result<bool, String> {
+    let _guard = pairing_state_guard()?;
     let connection = open_database(&app)?;
     verify_dashboard_pin_from(&connection, &pin)
 }
@@ -1675,18 +1904,13 @@ fn pending_events(connection: &Connection) -> Result<Vec<Value>, String> {
 async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncResponse, String> {
     let _guard = runtime.sync_lock.lock().await;
     let mut connection = open_database(app)?;
-    let config: (String, String, String, i64) = connection
-        .query_row(
-            "SELECT api_base_url, app_version, installation_id, pharmacy_id FROM device_config WHERE singleton = 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-        )
-        .map_err(|_| "This kiosk has not been paired".to_string())?;
+    let pairing = current_pairing(&connection)?
+        .ok_or_else(|| "This kiosk has not been paired".to_string())?;
     let events = pending_events(&connection)?;
     if events.is_empty() {
         if anchor_is_fresh(&connection, runtime)? {
             return Ok(SyncResponse {
-                device_id: config.2,
+                device_id: pairing.installation_id,
                 acknowledged_through: config_value(&connection, "acknowledged_through")?
                     .unwrap_or_else(|| "0".to_string())
                     .parse()
@@ -1698,18 +1922,16 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
                 device_revoked: false,
             });
         }
-        let token = keyring_entry("device-token")?
-            .get_password()
-            .map_err(|error| error.to_string())?;
+        let token = pairing_request_token(&connection, &pairing)?;
         let response = restricted_http_client()?
-            .get(kiosk_api_url(&config.0, "attendance/kiosk/config/")?)
+            .get(kiosk_api_url(&pairing.api_base_url, "attendance/kiosk/config/")?)
             .header("X-Device-Token", token)
             .send()
             .await
             .map_err(|error| error.to_string())?;
         if response.status() == StatusCode::UNAUTHORIZED {
-            mark_device_revoked(&connection)?;
-            return Err("KIOSK_REVOKED: This kiosk registration has been revoked.".to_string());
+            revoke_current_pairing(&mut connection, &pairing)?;
+            return Err(DEVICE_REVOKED.to_string());
         }
         if !response.status().is_success() {
             return Err(response
@@ -1718,11 +1940,12 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
                 .unwrap_or_else(|_| "Kiosk configuration refresh failed".to_string()));
         }
         let refreshed: ConfigResponse = response.json().await.map_err(|error| error.to_string())?;
-        if refreshed.device_id.to_lowercase() != config.2.to_lowercase() {
+        if !refreshed.device_id.eq_ignore_ascii_case(&pairing.installation_id) {
             return Err("Configuration response belongs to a different kiosk".to_string());
         }
-        refresh_device_authorization(&connection, &refreshed.server_time, refreshed.max_offline_hours)?;
-        connection
+        let transaction = current_pairing_transaction(&mut connection, &pairing)?;
+        refresh_device_authorization(&transaction, &refreshed.server_time, refreshed.max_offline_hours)?;
+        transaction
             .execute(
                 "INSERT OR REPLACE INTO clock_anchor(singleton, server_utc, boot_session_id, monotonic_elapsed_ms)
                  VALUES (1, ?1, ?2, ?3)",
@@ -1734,9 +1957,12 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
             )
             .map_err(|error| error.to_string())?;
         // Display metadata must not block the existing authorization/clock refresh.
-        let _ = remember_config_pharmacy_timezone(&connection, &config.2, config.3, &refreshed);
+        let _ = remember_config_pharmacy_timezone(
+            &transaction, &pairing.installation_id, pairing.pharmacy_id, &refreshed,
+        );
+        transaction.commit().map_err(|error| error.to_string())?;
         return Ok(SyncResponse {
-            device_id: config.2,
+            device_id: pairing.installation_id,
             acknowledged_through: config_value(&connection, "acknowledged_through")?
                 .unwrap_or_else(|| "0".to_string())
                 .parse()
@@ -1747,19 +1973,17 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
             device_revoked: false,
         });
     }
-    let token = keyring_entry("device-token")?
-        .get_password()
-        .map_err(|error| error.to_string())?;
+    let token = pairing_request_token(&connection, &pairing)?;
     let response = restricted_http_client()?
-        .post(kiosk_api_url(&config.0, "attendance/kiosk/sync/batch/")?)
+        .post(kiosk_api_url(&pairing.api_base_url, "attendance/kiosk/sync/batch/")?)
         .header("X-Device-Token", token)
-        .json(&json!({ "events": events, "app_version": config.1 }))
+        .json(&json!({ "events": events, "app_version": pairing.app_version }))
         .send()
         .await
         .map_err(|error| error.to_string())?;
     if response.status() == StatusCode::UNAUTHORIZED {
-        mark_device_revoked(&connection)?;
-        return Err("KIOSK_REVOKED: This kiosk registration has been revoked.".to_string());
+        revoke_current_pairing(&mut connection, &pairing)?;
+        return Err(DEVICE_REVOKED.to_string());
     }
     if !response.status().is_success() {
         return Err(response
@@ -1768,10 +1992,11 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
             .unwrap_or_else(|_| "Sync failed".to_string()));
     }
     let receipt: SyncResponse = response.json().await.map_err(|error| error.to_string())?;
-    if receipt.device_id.to_lowercase() != config.2.to_lowercase() {
+    if !receipt.device_id.eq_ignore_ascii_case(&pairing.installation_id) {
         return Err("Sync receipt belongs to a different kiosk installation".to_string());
     }
-    let highest_local_sequence: i64 = connection
+    let transaction = current_pairing_transaction(&mut connection, &pairing)?;
+    let highest_local_sequence: i64 = transaction
         .query_row(
             "SELECT COALESCE(MAX(device_seq), 0) FROM attendance_event",
             [],
@@ -1781,15 +2006,18 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
     if receipt.acknowledged_through > highest_local_sequence {
         return Err("Sync receipt acknowledges unknown local evidence".to_string());
     }
-    if receipt.device_revoked {
-        mark_device_revoked(&connection)?;
-    } else if let Some(max_offline_hours) = receipt.max_offline_hours {
-        refresh_device_authorization(&connection, &receipt.server_time, max_offline_hours)?;
-    }
-
-    let transaction = connection
-        .transaction()
-        .map_err(|error| error.to_string())?;
+    // A genuine revocation still takes effect even if persisting an unrelated
+    // delivery result fails. Both write stages are bound to the same pairing.
+    let transaction = if receipt.device_revoked {
+        mark_device_revoked(&transaction)?;
+        transaction.commit().map_err(|error| error.to_string())?;
+        current_pairing_transaction(&mut connection, &pairing)?
+    } else {
+        if let Some(max_offline_hours) = receipt.max_offline_hours {
+            refresh_device_authorization(&transaction, &receipt.server_time, max_offline_hours)?;
+        }
+        transaction
+    };
     for result in &receipt.results {
         let sequence = result
             .get("device_seq")
@@ -1900,9 +2128,15 @@ async fn disconnect_device(
     dashboard_pin: String,
 ) -> Result<DeviceIdentity, String> {
     let mut connection = open_database(&app)?;
-    if !verify_dashboard_pin_from(&connection, &dashboard_pin)? {
-        return Err("Dashboard PIN is incorrect".to_string());
-    }
+    let pairing = {
+        let _guard = pairing_state_guard()?;
+        let pairing = current_pairing(&connection)?
+            .ok_or_else(|| "This kiosk has not been paired".to_string())?;
+        if !verify_dashboard_pin_from(&connection, &dashboard_pin)? {
+            return Err("Dashboard PIN is incorrect".to_string());
+        }
+        pairing
+    };
 
     if pending_event_count(&connection)? > 0 {
         drop(connection);
@@ -1918,29 +2152,20 @@ async fn disconnect_device(
         ));
     }
 
-    let (api_base_url, installation_id): (String, String) = connection
-        .query_row(
-            "SELECT api_base_url, installation_id FROM device_config WHERE singleton = 1",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(|_| "This kiosk has not been paired".to_string())?;
-    let token = keyring_entry("device-token")?
-        .get_password()
-        .map_err(|error| format!("Device credential is unavailable: {error}"))?;
-    let issued_at = Utc::now().to_rfc3339();
-    let message = format!(
-        "chemisttasker:kiosk-disconnect:v1|{}|{}",
-        installation_id, issued_at
-    );
-    let proof_signature = BASE64.encode(
-        signing_key(&connection)?
-            .sign(message.as_bytes())
-            .to_bytes(),
-    );
+    let (token, issued_at, proof_signature) = {
+        let _guard = pairing_state_guard()?;
+        let token = matching_pairing_token(&connection, &pairing)?;
+        let issued_at = Utc::now().to_rfc3339();
+        let message = format!(
+            "chemisttasker:kiosk-disconnect:v1|{}|{}",
+            pairing.installation_id, issued_at
+        );
+        let proof = BASE64.encode(signing_key(&connection)?.sign(message.as_bytes()).to_bytes());
+        (token, issued_at, proof)
+    };
 
     let response = restricted_http_client()?
-        .post(kiosk_api_url(&api_base_url, "attendance/kiosk/revoke-self/")?)
+        .post(kiosk_api_url(&pairing.api_base_url, "attendance/kiosk/revoke-self/")?)
         .header("X-Device-Token", token)
         .json(&json!({
             "issued_at": issued_at,
@@ -1959,9 +2184,8 @@ async fn disconnect_device(
             .unwrap_or_else(|_| "Kiosk revocation failed; local data was preserved.".to_string()));
     }
 
-    let transaction = connection
-        .transaction()
-        .map_err(|error| error.to_string())?;
+    let _guard = pairing_state_guard()?;
+    let transaction = current_pairing_transaction(&mut connection, &pairing)?;
     transaction
         .execute_batch(
             "DELETE FROM attendance_event;
@@ -1975,16 +2199,9 @@ async fn disconnect_device(
              DELETE FROM local_state;",
         )
         .map_err(|error| error.to_string())?;
+    set_config_value(&transaction, PAIRING_CLEANUP_PENDING, "1")?;
     transaction.commit().map_err(|error| error.to_string())?;
-
-    for account in [
-        "device-token",
-        "device-signing-key",
-        "worker-pin-pepper",
-        "dashboard-pin-pepper",
-    ] {
-        delete_keyring_credential(account)?;
-    }
+    finish_pairing_cleanup(&mut connection)?;
     device_identity_from(&connection)
 }
 
@@ -1995,6 +2212,7 @@ pub fn run() {
             boot_started: Instant::now(),
             sync_lock: tokio::sync::Mutex::new(()),
             capture_lock: tokio::sync::Mutex::new(()),
+            pairing_flight: PairingFlight::default(),
         })
         .setup(|app| {
             let handle = app.handle().clone();
@@ -2218,6 +2436,255 @@ mod tests {
         store_pairing_configuration(&connection, &other_pharmacy, "https://example.invalid/api/v1", "1").unwrap();
         remember_config_pharmacy_timezone(&connection, "installation-a", 11, &old).unwrap();
         assert_eq!(stored_zone(&connection), None);
+    }
+
+    fn initialize_pairing_lifecycle_fixture(connection: &Connection) {
+        connection.execute_batch(LEGACY_DEVICE_CONFIG).unwrap();
+        connection.execute_batch(
+            "CREATE TABLE local_state(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE dashboard_guard(singleton INTEGER PRIMARY KEY);",
+        ).unwrap();
+        ensure_column(connection, "device_config", "pharmacy_timezone", "TEXT").unwrap();
+        store_pairing_configuration(
+            connection, &pairing_for("synthetic-a", 11), "https://example.invalid/api/v1", "1",
+        ).unwrap();
+    }
+
+    fn pairing_lifecycle_fixture() -> Connection {
+        let connection = Connection::open_in_memory().unwrap();
+        initialize_pairing_lifecycle_fixture(&connection);
+        connection
+    }
+
+    #[test]
+    fn a_current_pairing_still_applies_revocation_and_keeps_its_existing_lease() {
+        let mut connection = pairing_lifecycle_fixture();
+        refresh_device_authorization(&connection, &Utc::now().to_rfc3339(), 1).unwrap();
+        let before = config_value(&connection, "device_authorized_until").unwrap();
+        // Also exercises compatibility for an older paired kiosk with no local revision.
+        let pairing = current_pairing(&connection).unwrap().unwrap();
+        assert_eq!(pairing.generation, None);
+        revoke_current_pairing(&mut connection, &pairing).unwrap();
+        assert_eq!(config_value(&connection, "device_revoked").unwrap().as_deref(), Some("1"));
+        assert_eq!(config_value(&connection, "device_authorized_until").unwrap(), before);
+        assert!(ensure_device_offline_authorized(&connection).unwrap_err().contains("KIOSK_REVOKED"));
+    }
+
+    #[test]
+    fn a_pairing_callback_cannot_change_a_re_paired_or_unpaired_terminal() {
+        let mut connection = pairing_lifecycle_fixture();
+        set_config_value(&connection, "pairing_generation", "previous-pairing").unwrap();
+        let previous = current_pairing(&connection).unwrap().unwrap();
+
+        // Simulate ordinary manager disconnect and re-pair using synthetic rows.
+        connection.execute_batch("DELETE FROM device_config; DELETE FROM local_state;").unwrap();
+        assert_eq!(revoke_current_pairing(&mut connection, &previous).unwrap_err(), PAIRING_CHANGED);
+        assert_eq!(config_value(&connection, "device_revoked").unwrap(), None);
+        store_pairing_configuration(
+            &connection, &pairing_for("synthetic-a", 11), "https://example.invalid/api/v1", "1",
+        ).unwrap();
+        set_config_value(&connection, "pairing_generation", "current-pairing").unwrap();
+        refresh_device_authorization(&connection, &Utc::now().to_rfc3339(), 1).unwrap();
+        let before = config_value(&connection, "device_authorized_until").unwrap();
+        assert_eq!(revoke_current_pairing(&mut connection, &previous).unwrap_err(), PAIRING_CHANGED);
+        assert!(current_pairing_transaction(&mut connection, &previous).is_err());
+        assert_eq!(config_value(&connection, "device_revoked").unwrap().as_deref(), Some("0"));
+        assert_eq!(config_value(&connection, "device_authorized_until").unwrap(), before);
+        ensure_device_offline_authorized(&connection).unwrap();
+        let current = current_pairing(&connection).unwrap().unwrap();
+        revoke_current_pairing(&mut connection, &current).unwrap();
+        assert!(ensure_device_offline_authorized(&connection).unwrap_err().contains("KIOSK_REVOKED"));
+    }
+
+    #[test]
+    fn an_open_database_handle_checks_the_latest_committed_pairing_on_completion() {
+        let path = std::env::temp_dir().join(format!("ct-kiosk-pair-lifecycle-{}.db", Uuid::new_v4()));
+        let connect = || {
+            let connection = Connection::open(&path).unwrap();
+            connection.execute_batch("PRAGMA key = 'synthetic-lifecycle-fixture';").unwrap();
+            connection
+        };
+        let mut earlier_request = connect();
+        initialize_pairing_lifecycle_fixture(&earlier_request);
+        let earlier_pairing = current_pairing(&earlier_request).unwrap().unwrap();
+
+        let mut manager = connect();
+        let update = manager.transaction().unwrap();
+        update.execute_batch("DELETE FROM device_config; DELETE FROM local_state;").unwrap();
+        store_pairing_configuration(
+            &update, &pairing_for("synthetic-b", 15), "https://example.invalid/api/v1", "1",
+        ).unwrap();
+        set_config_value(&update, "pairing_generation", "manager-re-paired").unwrap();
+        refresh_device_authorization(&update, &Utc::now().to_rfc3339(), 1).unwrap();
+        update.commit().unwrap();
+
+        assert_eq!(
+            revoke_current_pairing(&mut earlier_request, &earlier_pairing).unwrap_err(),
+            PAIRING_CHANGED,
+        );
+        ensure_device_offline_authorized(&manager).unwrap();
+        drop(earlier_request);
+        drop(manager);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn an_earlier_pairing_completion_preserves_the_current_recovery_attempt() {
+        let connection = pairing_lifecycle_fixture();
+        set_config_value(&connection, "pairing_code_pending", "synthetic").unwrap();
+        set_config_value(&connection, "pairing_attempt_id", "current").unwrap();
+        assert_eq!(
+            ensure_pending_pairing_attempt(&connection, "synthetic", "previous").unwrap_err(),
+            PAIRING_CHANGED,
+        );
+        assert_eq!(config_value(&connection, "pairing_attempt_id").unwrap().as_deref(), Some("current"));
+        ensure_pending_pairing_attempt(&connection, "synthetic", "current").unwrap();
+        connection.execute("INSERT INTO dashboard_guard(singleton) VALUES(1)", []).unwrap();
+        assert_eq!(
+            ensure_pending_pairing_attempt(&connection, "synthetic", "current").unwrap_err(),
+            PAIRING_CHANGED,
+        );
+    }
+
+    #[test]
+    fn pairing_reservation_covers_the_pending_reply_and_local_completion() {
+        use std::cell::Cell;
+
+        let flight = PairingFlight::default();
+        let dispatched = Cell::new(0);
+        let issue_mock = || {
+            let reservation = flight.reserve()?;
+            dispatched.set(dispatched.get() + 1);
+            Ok::<_, String>(reservation)
+        };
+        let first = issue_mock().unwrap();
+        assert_eq!(
+            issue_mock().err().unwrap(),
+            "Pairing is already in progress. Wait for it to finish before retrying.",
+        );
+
+        let commit_mock = |receipt: &str| {
+            assert_eq!(receipt, "synthetic-result");
+            assert!(issue_mock().is_err(), "a reply must not release before local commit");
+        };
+        commit_mock("synthetic-result");
+        assert_eq!(dispatched.get(), 1);
+        drop(first);
+        assert!(issue_mock().is_ok());
+        assert_eq!(dispatched.get(), 2);
+    }
+
+    #[test]
+    fn pairing_can_retry_sequentially_after_an_early_command_error() {
+        fn failed_preparation(flight: &PairingFlight) -> Result<(), String> {
+            let _reservation = flight.reserve()?;
+            Err("synthetic preparation error".to_string())
+        }
+
+        let flight = PairingFlight::default();
+        assert_eq!(failed_preparation(&flight).unwrap_err(), "synthetic preparation error");
+        let retry = flight.reserve().unwrap();
+        assert!(flight.reserve().is_err());
+        drop(retry);
+        assert!(flight.reserve().is_ok());
+    }
+
+    #[test]
+    fn a_pairing_proof_and_pin_snapshot_use_the_same_prepared_material() {
+        use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+
+        let key = SigningKey::from_bytes(&[17; 32]);
+        let other_key = SigningKey::from_bytes(&[29; 32]);
+        let pepper = [101; 32];
+        let (advertised_key, proof) = pairing_wire_identity(&key, "synthetic-attempt", "synthetic-code");
+        let public_bytes: [u8; 32] = BASE64.decode(advertised_key).unwrap().try_into().unwrap();
+        let advertised = VerifyingKey::from_bytes(&public_bytes).unwrap();
+        let proof = Signature::from_slice(&BASE64.decode(proof).unwrap()).unwrap();
+        advertised.verify(b"chemisttasker:kiosk-pair-recovery:v1|synthetic-attempt|synthetic-code", &proof).unwrap();
+
+        let snapshot = pairing_material_fingerprint(&key, &pepper);
+        require_pairing_material(&snapshot, &key, &pepper).unwrap();
+        assert_eq!(require_pairing_material(&snapshot, &other_key, &pepper).unwrap_err(), PAIRING_CHANGED);
+        assert_eq!(require_pairing_material(&snapshot, &key, &[11; 32]).unwrap_err(), PAIRING_CHANGED);
+    }
+
+    #[test]
+    fn incomplete_disconnection_cleanup_remains_retryable_without_creating_new_material() {
+        let mut connection = pairing_lifecycle_fixture();
+        let stage = connection.transaction().unwrap();
+        stage.execute("DELETE FROM device_config", []).unwrap();
+        set_config_value(&stage, PAIRING_CLEANUP_PENDING, "1").unwrap();
+        stage.commit().unwrap();
+
+        let partial = connection.transaction().unwrap();
+        let mut calls = Vec::new();
+        assert!(complete_pairing_cleanup(&partial, |account| {
+            calls.push(account.to_string());
+            if account == "device-signing-key" {
+                return Err("synthetic secure-store retry".to_string());
+            }
+            Ok(())
+        }).is_err());
+        drop(partial);
+        assert_eq!(calls, ["device-token", "device-signing-key"]);
+        assert_eq!(config_value(&connection, PAIRING_CLEANUP_PENDING).unwrap().as_deref(), Some("1"));
+
+        let retry = connection.transaction().unwrap();
+        calls.clear();
+        complete_pairing_cleanup(&retry, |account| { calls.push(account.to_string()); Ok(()) }).unwrap();
+        retry.commit().unwrap();
+        assert_eq!(calls, PAIRING_CREDENTIALS);
+        assert_eq!(config_value(&connection, PAIRING_CLEANUP_PENDING).unwrap(), None);
+    }
+
+    #[test]
+    fn a_cleanup_marker_never_deletes_a_current_pairings_credentials() {
+        let connection = pairing_lifecycle_fixture();
+        set_config_value(&connection, PAIRING_CLEANUP_PENDING, "1").unwrap();
+        let result = complete_pairing_cleanup(&connection, |_| panic!("paired credentials must not be cleared"));
+        assert!(result.unwrap_err().starts_with("RECOVERY_REQUIRED:"));
+        assert!(current_pairing(&connection).unwrap().is_some());
+    }
+
+    #[test]
+    fn failed_sql_commit_restores_the_mocked_token_and_preserves_the_pending_attempt() {
+        use std::cell::RefCell;
+
+        let mut connection = pairing_lifecycle_fixture();
+        connection.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             CREATE TABLE permitted (id INTEGER PRIMARY KEY);
+             CREATE TABLE required_target (id INTEGER REFERENCES permitted(id) DEFERRABLE INITIALLY DEFERRED);",
+        ).unwrap();
+        set_config_value(&connection, "pairing_attempt_id", "pending-synthetic-attempt").unwrap();
+        let transaction = connection.transaction().unwrap();
+        transaction.execute("INSERT INTO required_target(id) VALUES (11)", []).unwrap();
+        transaction.execute("DELETE FROM local_state WHERE key='pairing_attempt_id'", []).unwrap();
+
+        let token = RefCell::new(Some("prior-mocked-entry".to_string()));
+        let result = commit_pairing_with_token(
+            || Ok(token.borrow().clone()),
+            |value| { token.replace(value.map(str::to_string)); Ok(()) },
+            || transaction.commit().map_err(|error| error.to_string()),
+            "new-mocked-entry",
+        );
+        assert!(result.unwrap_err().contains("FOREIGN KEY"));
+        assert_eq!(token.borrow().as_deref(), Some("prior-mocked-entry"));
+        assert_eq!(config_value(&connection, "pairing_attempt_id").unwrap().as_deref(), Some("pending-synthetic-attempt"));
+    }
+
+    #[test]
+    fn committed_pairing_keeps_the_new_mocked_token() {
+        use std::cell::RefCell;
+
+        let token = RefCell::new(None::<String>);
+        commit_pairing_with_token(
+            || Ok(token.borrow().clone()),
+            |value| { token.replace(value.map(str::to_string)); Ok(()) },
+            || Ok(()),
+            "new-mocked-entry",
+        ).unwrap();
+        assert_eq!(token.borrow().as_deref(), Some("new-mocked-entry"));
     }
 
     #[test]

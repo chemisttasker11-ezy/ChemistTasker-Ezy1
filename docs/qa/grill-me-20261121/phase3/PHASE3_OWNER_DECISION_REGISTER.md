@@ -10,6 +10,11 @@ Approved source behavior remains unchanged unless the owner gives later explicit
 
 **Watch, not an owner blocker:** undated talent confirmations and 30-day listing renewal have separate clocks. Preserve them unless further operational evidence and an explicit decision require different behavior.
 
+## GM17-Q15: payment reconciliation (owner approved, 3 December 2026)
+
+The owner selected **A**. Platform Support owns review of flagged payments and records a refund, retry, or manual resolution decision against the payment within two business days. Put the queue in ChemistTasker Admin beside Reports, with a separate section if there is no platform Reports section. This is a decision deadline, not a settlement promise. Existing automatic handling of known losing payments (D9) is unchanged. Recording a decision neither authorizes nor executes a provider operation.
+
+
 ## Owner-approved rule: shift time belongs to the pharmacy (3 December 2026)
 
 Across Vite, Expo, Next.js, Windows kiosk and shift communications, show dates and times in the relevant pharmacy's registered IANA timezone. This covers scheduled work, rosters/calendars, posting and booking, widening, shift-related payment and cancellation deadlines, attendance/timesheets, drafts/patterns/history and notices. Label the zone where it matters, especially across state boundaries. The person's device zone and UTC are not substitutes for the pharmacy's clock. Keep anonymous communications within existing disclosure policy.

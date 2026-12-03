@@ -104,9 +104,7 @@ def _handle_payment_checkout(session, metadata, *, completed_at=None):
         if binding_error:
             if not created:
                 return PAYROLL_CORRECTION_PENDING
-            payment.reconciliation_required = True
-            payment.reconciliation_reason = binding_error
-            payment.save(update_fields=["reconciliation_required", "reconciliation_reason"])
+            payment.flag_for_reconciliation(binding_error)
             if binding_error == 'duplicate_paid_checkout_intent' and metadata.get('booking_policy') == BOOKING_POLICY:
                 return request_booking_refund(payment)
             from notifications.services import notify_users
@@ -121,9 +119,7 @@ def _handle_payment_checkout(session, metadata, *, completed_at=None):
         record_checkout_invoice(payment, session)
 
         if shift_obj is None:
-            payment.reconciliation_required = True
-            payment.reconciliation_reason = "deleted_shift"
-            payment.save(update_fields=["reconciliation_required", "reconciliation_reason"])
+            payment.flag_for_reconciliation("deleted_shift")
             from notifications.services import notify_users
             logger.error('Paid shift checkout %s refers to deleted shift %s: refund required.', payment.pk, shift_id)
             notify_users(
@@ -145,9 +141,7 @@ def _handle_payment_checkout(session, metadata, *, completed_at=None):
             not attempt.actor or not attempt.actor.is_active
             or not user_can_pay_shift_charge_for_pharmacy(attempt.actor, shift_obj.pharmacy)
         ):
-            payment.reconciliation_required = True
-            payment.reconciliation_reason = 'checkout_actor_no_longer_authorized'
-            payment.save(update_fields=['reconciliation_required', 'reconciliation_reason'])
+            payment.flag_for_reconciliation('checkout_actor_no_longer_authorized')
             attempt.reservations.filter(active=True).update(active=False)
             return request_booking_refund(payment)
 

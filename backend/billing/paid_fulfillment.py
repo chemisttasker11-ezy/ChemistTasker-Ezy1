@@ -62,15 +62,14 @@ def finalize_paid_selection(shift, payment, attempt, metadata, *, created, payme
         payment.reconciliation_required = False
         payment.save(update_fields=['reconciliation_required'])
     elif unbookable or not count:
-        payment.reconciliation_required = True
         refusal_codes = {getattr(offer, '_fulfillment_refusal_code', '') for offer in unbookable}
         if 'payment_deadline_passed' in refusal_codes:
-            payment.reconciliation_reason = 'payment_deadline_passed'
+            reason = 'payment_deadline_passed'
         elif attempt is not None and metadata.get('booking_policy') != BOOKING_POLICY and 'locked_payroll_period' in refusal_codes:
-            payment.reconciliation_reason = 'locked_payroll_period'
+            reason = 'locked_payroll_period'
         else:
-            payment.reconciliation_reason = 'paid_work_unavailable'
-        payment.save(update_fields=['reconciliation_required', 'reconciliation_reason'])
+            reason = 'paid_work_unavailable'
+        payment.flag_for_reconciliation(reason)
         if created or previous_reason != payment.reconciliation_reason:
             if log is not None:
                 log.error('Paid shift checkout %s could not book offers %s: refund or manual action required.',

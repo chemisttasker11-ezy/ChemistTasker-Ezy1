@@ -867,12 +867,16 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       minAnnual: setMinAnnual, maxAnnual: setMaxAnnual, superPercent: setSuperPercent, slots: setSlots,
       notifyPharmacyStaff: setNotifyPharmacyStaff, notifyFavoriteStaff: setNotifyFavoriteStaff, notifyChainMembers: setNotifyChainMembers,
       hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
-      flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, escalationDates: setEscalationDates, postAnonymously: setPostAnonymously,
+      flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, postAnonymously: setPostAnonymously,
     });
     restoreSavedPricing(row.payload.slots || [], row.payload.slotRateRows || []);
     setPendingManualWidening(null);
     setAuthoredManualWidening({});
-    setEscalationPlan({ mode: Object.values(row.payload.escalationDates || {}).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
+    // Older drafts may omit widening entirely. Loading replaces the schedule
+    // rather than retaining dates from a different posting that was open.
+    const savedDates = Object.fromEntries(Object.entries(row.payload.escalationDates ?? {}).map(([tier, stamp]) => [tier, stamp ?? '']));
+    setEscalationDates(savedDates);
+    setEscalationPlan({ mode: Object.values(savedDates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
     setActiveStep(0);
   };
   const buildPayload = () => buildShiftPostingPayload(postingDraft());

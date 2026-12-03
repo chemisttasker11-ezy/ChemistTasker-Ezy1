@@ -1,0 +1,34 @@
+{% extends "admin/base_site.html" %}
+{% load tz %}
+{% block breadcrumbs %}
+<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Reports and reviews &rsaquo; Flagged payments</div>
+{% endblock %}
+{% block content %}
+<p>Platform Support reviews these payments. Record a decision within two business days. This is a review deadline, not a refund settlement deadline. Deadlines are shown in Brisbane time and may be unavailable for older flags.</p>
+<p>{% if include_history %}<a href="{{ queue_url }}">Current flags only</a>{% else %}<a href="{{ queue_url }}?history=1">Include past decisions</a>{% endif %}</p>
+{% if rows %}
+<div style="overflow-x:auto">
+<table>
+  <caption>Flagged payments to check</caption>
+  <thead><tr><th scope="col">Payment</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Review</th><th scope="col">Review deadline</th></tr></thead>
+  <tbody>
+  {% for payment, review, review_status, review_url in rows %}
+    <tr><th scope="row"><a href="{{ review_url }}">Payment #{{ payment.pk }}</a></th>
+      <td>{{ payment.get_payment_type_display }}</td><td>A$ {{ payment.amount_aud }}</td>
+      <td>{{ review_status }}</td><td>{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T"|default:"Unavailable" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if page.has_other_pages %}
+<nav aria-label="Flagged payments pages">
+  {% if page.has_previous %}<a href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+  Page {{ page.number }} of {{ page.paginator.num_pages }}
+  {% if page.has_next %}<a href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<p>There are no flagged payments in this queue.</p>
+{% endif %}
+{% endblock %}
