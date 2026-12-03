@@ -1,0 +1,3 @@
+# Wave 15 direct denied exit and current-session calendar preview — source-only
+
+Restore 101 then apply 102. Parent 8b8e0a8e3ded175191d073dedfecfb1eadbb2d75, product 22dce3a82c0209a28d801153dbeeda2a1b3c6262, tree 3c908b5482470c1eb56a751753b6ed74ea32f8b8. Includes isolated d6c9fd7a2b6acc767db25ae86120588483eeff2a and 76c5f4d2275101f177946ff618b16679f94943e0. A denied saved read can exit the composer without retries as a substitute for access. The recovered preview stays attached to the active read/account identity, never auto-imports or overwrites dates; six scoped browser cases added. No authority or publish changes. Exact final visual and functional results remain separate.
