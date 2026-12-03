@@ -41,7 +41,7 @@
 
 {% if slots_extra_count %}<p>+ {{ slots_extra_count }} more slot{% if slots_extra_count > 1 %}s{% endif %}</p>{% endif %}
 {% if offered_rate and not slots_display_details %}<p><strong>Rate:</strong> ${{ offered_rate }}/hr</p>{% endif %}
-{% if expires_at %}<p><strong>Confirm by:</strong> {{ expires_at }}</p>{% endif %}
+{% if expires_at_display %}<p><strong>Confirm by:</strong> {{ expires_at_display }}</p>{% elif expires_at %}<p>Open the offer to see when you need to confirm.</p>{% endif %}
 
 <a class="btn" href="{{ shift_link }}">Confirm offer</a>
 <p>Please confirm this offer in ChemistTasker so the owner can finalize the shift.</p>

@@ -26,6 +26,7 @@ from shifts.emails import (
     build_offer_shift_details,
     build_roster_email_link,
     build_shift_email_context,
+    format_offer_deadline_for_email,
     send_shift_payment_finalized_notifications,
     worker_offer_url,
 )
@@ -334,6 +335,7 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         ctx = build_shift_email_context(shift, user=offer.user, role=offer.user.role.lower())
         ctx["offered_rate"] = offer.offered_rate
         ctx["expires_at"] = offer.expires_at
+        ctx["expires_at_display"] = format_offer_deadline_for_email(shift, offer.expires_at, recipient=offer.user)
         offer_details = build_offer_shift_details(shift, offer, recipient=offer.user)
         pharmacy_display = offer_details["pharmacy_name"]
         ctx.update(offer_details)

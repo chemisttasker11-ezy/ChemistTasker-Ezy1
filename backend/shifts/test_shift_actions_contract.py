@@ -7,10 +7,11 @@ lives.
 """
 import logging
 from contextlib import contextmanager
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 from decimal import Decimal
 from unittest import mock
 
+from django.template.loader import render_to_string
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.db import close_old_connections, connection, transaction
 from unittest import skipUnless
@@ -249,6 +250,57 @@ class PharmacyAnonymityTests(ShiftActionFixture):
         preview = self.client.get(f"{API}shift-offers/{offer.id}/").data["engagement_terms_preview"]
         self.assertEqual(preview["pharmacy_name"], self.pharmacy.name)
         self.assertEqual(preview["pharmacy_abn"], "51 824 753 556")
+
+    def test_offer_and_buzz_deadline_uses_pharmacy_date_and_zone_not_active_default(self):
+        from shifts.emails import build_shift_offer_context
+
+        expires = datetime(2026, 12, 1, 16, tzinfo=dt_timezone.utc)
+        with timezone.override("America/Los_Angeles"):
+            for zone, anonymous, time_and_label in (
+                ("Australia/Brisbane", False, "2:00 AM (AEST)"),
+                ("Australia/Sydney", False, "3:00 AM (AEDT)"),
+                ("Australia/Broken_Hill", True, "2:30 AM (pharmacy local time)"),
+            ):
+                with self.subTest(zone=zone):
+                    self.pharmacy.timezone = zone
+                    self.pharmacy.save(update_fields=["timezone"])
+                    shift = self.shift(visibility="PLATFORM", post_anonymously=anonymous, fixed_rate=Decimal("70"))
+                    offer = ShiftOffer.objects.create(shift=shift, user=self.candidate, expires_at=expires)
+                    contexts = {"shift_offer": build_shift_offer_context(shift, offer, recipient=self.candidate)}
+                    with mock.patch("shifts.offers.timezone.now", return_value=expires - timedelta(hours=1)):
+                        response, queued = self.post(self.owner, f"shift-offers/{offer.pk}/buzz/")
+                    self.assertEqual(response.status_code, 200, response.data)
+                    contexts["shift_offer_buzz"] = next(row["context"] for row in queued
+                                                       if row["template"] == "emails/shift_offer_buzz.html")
+                    for stem, context in contexts.items():
+                        for ext in ("html", "txt"):
+                            body = render_to_string(f"emails/{stem}.{ext}", context)
+                            self.assertIn(f"2 December, 2026 at {time_and_label}", body)
+                            if anonymous:
+                                self.assertNotIn("Broken_Hill", body)
+                                self.assertNotIn(self.pharmacy.name, body)
+                    offer.refresh_from_db()
+                    self.assertEqual(offer.expires_at, expires)
+
+    def test_unresolved_or_legacy_queued_deadline_prompts_reader_to_open_offer(self):
+        from shifts.emails import build_shift_offer_context
+
+        self.pharmacy.timezone = "invalid"
+        self.pharmacy.state = ""
+        self.pharmacy.postcode = ""
+        self.pharmacy.save(update_fields=["timezone", "state", "postcode"])
+        expires = datetime(2026, 12, 1, 16, tzinfo=dt_timezone.utc)
+        shift = self.shift(visibility="PLATFORM", fixed_rate=Decimal("70"))
+        offer = ShiftOffer.objects.create(shift=shift, user=self.candidate, expires_at=expires)
+        current = build_shift_offer_context(shift, offer, recipient=self.candidate)
+        self.assertIsNone(current["expires_at_display"])
+        for context in (current, {"expires_at": expires}):
+            for stem in ("shift_offer", "shift_offer_buzz"):
+                for ext in ("html", "txt"):
+                    with self.subTest(stem=stem, ext=ext):
+                        body = render_to_string(f"emails/{stem}.{ext}", context)
+                        self.assertIn("Open the offer to see when you need to confirm.", body)
+                        self.assertNotIn("Confirm by:", body)
 
     def test_reveal_offer_and_reminder_mask_the_name_in_notices_and_emails(self):
         shift = self.shift_post

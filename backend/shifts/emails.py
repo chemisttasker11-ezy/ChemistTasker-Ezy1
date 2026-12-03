@@ -2,8 +2,9 @@
 import logging
 
 from organizations.access import is_admin_of
+from organizations.timezone import get_known_pharmacy_timezone
 from users.role_labels import user_work_role_label
-from shifts.pharmacy_visibility import shift_pharmacy_name
+from shifts.pharmacy_visibility import should_mask_shift_pharmacy, shift_pharmacy_name
 from shifts.pricing import expand_shift_slots
 from shifts.travel import (
     extract_suburb_from_travel_origin,
@@ -17,6 +18,7 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.utils.timezone import is_aware
 from notifications.models import Notification
 
 
@@ -634,6 +636,17 @@ def _format_rate(value):
     return str(amount.quantize(Decimal("0.01")))
 
 
+def format_offer_deadline_for_email(shift, expires_at, *, recipient):
+    if not isinstance(expires_at, datetime) or not is_aware(expires_at):
+        return None
+    zone = get_known_pharmacy_timezone(shift.pharmacy)
+    if zone is None:
+        return None
+    local = expires_at.astimezone(zone)
+    label = "pharmacy local time" if should_mask_shift_pharmacy(shift, recipient) else local.tzname() or zone.key
+    return f"{_format_slot_date(local.date())} at {_format_slot_time(local.time())} ({label})"
+
+
 def build_shift_offer_context(shift, offer, recipient=None, *, ignore_slot_filter: bool = False):
     """
     Build context for shift offer notifications sent to workers.
@@ -702,6 +715,9 @@ def build_shift_offer_context(shift, offer, recipient=None, *, ignore_slot_filte
         "slots_display_details": slots_display_details,
         "slots_extra_count": slots_extra_count,
         "expires_at": getattr(offer, "expires_at", None),
+        "expires_at_display": format_offer_deadline_for_email(
+            shift, getattr(offer, "expires_at", None), recipient=recipient,
+        ),
         "offered_rate": getattr(offer, "offered_rate", None),
     })
     return base_ctx
