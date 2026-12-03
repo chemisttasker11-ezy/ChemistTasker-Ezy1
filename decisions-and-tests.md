@@ -80,3 +80,12 @@ Latest conflict-free source tree: 56c753199ad0a0c62f6f541db35d58eb7e58b87e. Reta
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Combined local build evidence
+The conflict-free v011 integrated source tree 56c753199ad0a0c62f6f541db35d58eb7e58b87e built successfully in Vite and Next after clean lockfile installs. Shared Core TypeScript compiled and 60 targeted shared tests passed. Local verification commit 3b8bedba8b5bfd79ae638101dceda8fdc3ee3604 has both frozen parents in order; this verification commit was not pushed to a source/acceptance branch. Only the independently restorable, workflow-free backup is published. Authenticated browser and migrated combined database tests are separate and pending.
+
+## Additional isolated finished lanes
+- Final booking R+overlay on migrated synthetic SQLite: 16 pass, zero skips, including independent dual-review positive and negative, original dates during pending reduction, stale/replay and no provider-token forwarding; no configured provider was invoked. Earlier pre-final-dual scoped booking: 85 pass. Frozen legacy/new agreement templates: 2 pass.
+- Final draft R+overlay production Vite and Next builds succeeded. Five isolated actual Chromium owner/changed-owner/revoked-site/read-only/second-current-site cases pass, plus 57 mounted draft/calendar, 38 auth and eight migrated SQLite private-draft tests. Combined Chromium rerun remains separate.
+- Final mobile relative private-draft overlay: 94 scoped mounted pass, keeping unavailable audience unselected and binding Review to fresh exact cadence.
+- D03 exact isolated migrated SQLite: 79 pass, 6 database-vendor skips, plus separate Web 39 and Expo 94 scoped mounted checks. No production push, provider or remote gates.
