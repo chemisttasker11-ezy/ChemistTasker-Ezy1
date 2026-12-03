@@ -192,3 +192,11 @@ Web ordinary posting now clears the three outreach choices on a deliberate cross
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 029
+
+Expo ordinary create now follows Web policy: deliberate switch between valid pharmacies clears all three old outreach choices and retires old callbacks, without touching eligibility, pending submit/purchase, initial selection or explicit known-same-site pattern/private draft recovery. Final native-focused check pending independent receipt. In D08 test, removed a second duplicate in the value expectation and the duplicate cross-classification of fetchPostingCopySeed (canonical function entry retained); the size invariant is derived from the unique classifications rather than inserting a compensating count. Full canonical runtime object/declaration-owner identity assertions remain. After exposing the duplicate classification in 027 (66 pass, one cardinality failure), exact new Shared Core module cohort and typecheck pass: 67/67, zero skips. The 028 Web user picker/wizard suite passed 56/56, zero skips, including notices cleared, old callbacks rejected, and no actual submit/publication. Next check exact combined client type/build, D04 confirmed-work matching and D10 unknown legacy reminder scope. No remote actions beyond the workflow-free backup.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
