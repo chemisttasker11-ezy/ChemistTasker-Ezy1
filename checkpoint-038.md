@@ -1,0 +1,6 @@
+tree f017f97ffa92d327aa9c8d25eb79339fc56fd9d6
+base 3a20cda85026d9940505b4589e3ba1231c405126
+patch_from b5f60ecd6f40321664bee0034b1d6320019b4546
+commit d0c2fc8a3a8643731b9f6daec4edf116d2f00bb5
+recovery: apply checkpoint-012.patch then checkpoint-019.patch to the exact Phase 3 base to restore b5f60ecd; then apply this premium-pass cumulative delta from b5f60ecd. All listed patches are in this workflow-free backup. Compare the exact product tree below.
+Wave4 source snapshot. Staff-first kiosk paired renders independently inspected, factual queued receipt and same-state controls; kiosk production bundle/tsc, 53 mounted, 5 Chromium using browser or mocked bridge. Web manager local-time authority and next action: 54 lane mounted and 5 focused Chrome scenarios (plus the two baseline captures); exact roster-manager role fixture, not actual production authorization. Web dated offers: four focused synthetic Chromium plus matched two-axis compares, exact accept/decline IDs, pending not booked. Expo preserves explicit offer identity/receipt, initial overlap harness gaps solved in owning test (lane 18/18), combine rerun pending. GitHub package is recovery only, no installed, staging, production, remote gate acceptance or #287 update. Restore with 012, 019, 038.
