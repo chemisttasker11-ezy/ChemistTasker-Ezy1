@@ -1,0 +1,2 @@
+# Wave 10 final scoped photo proof — evidence only
+Product f77d2afd4ea6e1eda284fe7ac0e46e81131b2c53, tree ad717fff799e958db2e6d873154954018c6e6ab2, same content as exact isolated tested ccb9a793fd5037fb645a14501b1e235261a7c9d1. Restore through 070 only; 071 has no patch. Read the [photo feedback scope and results](PHASE4_WAVE_10_GOODS_PHOTO.md). No hosted acceptance, Phase 3 changes, deployment or live operations.
