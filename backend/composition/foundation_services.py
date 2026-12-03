@@ -113,6 +113,7 @@ def configure_foundation_services():
         qualifies_public_reliability=_live(rating_policy, 'qualifies_public_reliability'),
         request_platform_remedy=_live(cancellation_finance, 'request_platform_remedy'),
         pharmacy_bundle_refund_preview=_live(cancellation_finance, 'pharmacy_bundle_refund_preview'),
+        whole_post_checkout_review_scope=_live(cancellation_finance, 'whole_post_checkout_review_scope'),
         prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),
         reliability_summary=_live(reliability, 'reliability_summary'),
         cancellation_payer_ids=_live(reward_cancellation, 'cancellation_payer_ids'),

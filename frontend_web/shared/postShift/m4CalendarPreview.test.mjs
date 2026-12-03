@@ -4,9 +4,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import moment from 'moment';
+import { Calendar, momentLocalizer } from 'react-big-calendar';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 // Set the test zone before importing dayjs or any production date modules.
 process.env.TZ ||= 'Australia/Brisbane';
 const { default: dayjs } = await import('dayjs');
+const { default: utc } = await import('dayjs/plugin/utc.js');
+dayjs.extend(utc);
 
 function execute(file, imports, globals = {}) {
   const source = readFileSync(new URL(file, import.meta.url), 'utf8');
@@ -31,6 +37,8 @@ const publicationPolicy = execute('../../../shared-core/src/domains/organization
   '../../transport/application': {},
 });
 const postingWindow = execute('../../../shared-core/src/domains/shifts/postingWindow.ts', {});
+const remainingWork = execute('../../../shared-core/src/domains/shifts/remainingWork.ts', {});
+const privateDrafts = execute('../../../shared-core/src/domains/shifts/privateDrafts.ts', { '../../transport/operational': {} });
 const commercialRates = execute('../../../shared-core/src/domains/shifts/commercialRates.ts', {});
 const namedPostHelpers = execute('../../../shared-core/src/domains/shifts/namedPatterns.ts', {});
 const shiftContext = execute('../../../shared-core/src/domains/shifts/context.ts', { '../../skills': {} });
@@ -40,15 +48,25 @@ const posting = execute('../../../shared-core/src/domains/shifts/postingDraft.ts
   './mappers': { mapShift: value => value },
   './commercialRates': execute('../../../shared-core/src/domains/shifts/commercialRates.ts', {}),
 });
-const core = { ...postingWindow, expandShiftDraftSlots: slotDomain.expandShiftDraftSlots,
+const core = { ...postingWindow, ...remainingWork, expandShiftDraftSlots: slotDomain.expandShiftDraftSlots,
   isValidShiftPostingTimeRange: posting.isValidShiftPostingTimeRange,
   ORG_ROLES: [], getPharmacyHoursForDate: (_pharmacy, _date, fallback) =>
     ({ ...fallback, closed: false, label: '', isPublicHoliday: false, holidayNeedsReview: false,
       holidayStatus: '', partDayWindows: [] }) };
 const helpers = execute('./helpers.ts', {
-  dayjs, moment: { default: () => ({}) },
-  'react-big-calendar': { momentLocalizer: () => null },
+  dayjs, moment,
+  'react-big-calendar': { momentLocalizer },
   '@chemisttasker/shared-core': core,
+});
+const visibilityStep = execute('./PostShiftVisibilityStep.tsx', {
+  'react/jsx-runtime': { jsx: (type, props, key) => ({ type, props, key }),
+    jsxs: (type, props, key) => ({ type, props, key }), Fragment: 'Fragment' },
+  '@mui/material': Object.fromEntries('Alert Box ButtonBase Chip MenuItem Stack Switch TextField ToggleButton ToggleButtonGroup Typography'
+    .split(' ').map(name => [name, name])),
+  '@chemisttasker/shared-core': core,
+  'lucide-react': { Check: 'Check' },
+  './PostShiftDetailsStep': { StepSection: 'StepSection' },
+  dayjs,
 });
 function harness() {
   const values = [];
@@ -66,7 +84,7 @@ function harness() {
     useEffect() { index++; },
   };
   const hooks = execute('./useShiftTimetable.ts', {
-    react: { __esModule: true, default: react, ...react }, dayjs,
+    react: { __esModule: true, default: react, ...react }, dayjs, 'dayjs/plugin/utc': utc,
     '@chemisttasker/shared-core': core, './helpers': helpers,
   });
   return {
@@ -83,10 +101,10 @@ function slot(date, startTime = '22:00', endTime = '06:00', extra = {}) {
 }
 function local(event) {
   const date = value => [
-    value.getFullYear(), String(value.getMonth()+1).padStart(2,'0'),
-    String(value.getDate()).padStart(2,'0')].join('-');
-  const clock = value => [String(value.getHours()).padStart(2,'0'),
-    String(value.getMinutes()).padStart(2,'0')].join(':');
+    value.getUTCFullYear(), String(value.getUTCMonth()+1).padStart(2,'0'),
+    String(value.getUTCDate()).padStart(2,'0')].join('-');
+  const clock = value => [String(value.getUTCHours()).padStart(2,'0'),
+    String(value.getUTCMinutes()).padStart(2,'0')].join(':');
   return { start: date(event.start) + 'T' + clock(event.start),
     end: date(event.end) + 'T' + clock(event.end) };
 }
@@ -352,7 +370,7 @@ function realPostShiftHost(persona, options = {}) {
   const jsx = (type, props, key) => ({ type, props: props || {}, key });
   const fullReact = { __esModule: true, default: react, ...react };
   const timetable = execute('./useShiftTimetable.ts', {
-    react: fullReact, dayjs, './helpers': helpers,
+    react: fullReact, dayjs, 'dayjs/plugin/utc': utc, './helpers': helpers,
     '@chemisttasker/shared-core': core,
   });
   const pricing = ({ expandedSlots }) => {
@@ -372,9 +390,9 @@ function realPostShiftHost(persona, options = {}) {
     return { ...defaults, handleSlotRateChange() {}, handleSavePharmacyRateDefaults() {} };
   };
   const display = name => ({ __esModule: true, default: name });
-  const uiComponents = Object.fromEntries('Container Alert Button Checkbox FormControlLabel Paper Snackbar Stack Typography'.split(' ').map(n => [n,n]));
+  const uiComponents = Object.fromEntries('Container Alert Box Button Checkbox FormControlLabel Paper Snackbar Stack TextField Typography'.split(' ').map(n => [n,n]));
   const shared = {
-    ...core, ...posting, ...publicationPolicy, ...commercialRates, ...namedPostHelpers,
+    ...core, ...posting, ...publicationPolicy, ...commercialRates, ...namedPostHelpers, ...privateDrafts,
     getApiConfig: () => ({ baseURL: 'https://example.test/api/v1', getSessionGeneration: () => generation }),
     createBrowserPostingPurchaseRecoveryStore: scope => ({ load: () => options.copyRecovery(scope) }),
     fetchPostingCopySeed: (source, site) => options.copySeed(source, site),
@@ -388,7 +406,7 @@ function realPostShiftHost(persona, options = {}) {
     normalizeShiftRequirements: (_registry, items) => items,
     pharmacySoftwareDefaults: () => [], mergeSoftwareDefaults: current => current,
     canNotifyShiftChainMembers: () => false, isPrivateShiftBooking: () => false,
-    automaticShiftEscalationDates: options.pattern ? visibilityDomain.automaticShiftEscalationDates : () => ({}),
+    automaticShiftEscalationDates: (options.pattern || options.ordinaryAuto) ? visibilityDomain.automaticShiftEscalationDates : () => ({}),
     fetchPharmaciesService: async () => options.pharmacies ?? [{ id: 4, name: 'Site A', software: [], hasChain: false, claimed: false }],
     fetchWorkerShiftDetailService: async id => options.shiftDetail?.(id),
     createOwnerShiftService: async payload => { submitted.push(payload); return { id: 900 }; },
@@ -416,11 +434,15 @@ function realPostShiftHost(persona, options = {}) {
     './PostShiftWizardShell': display('PostShiftWizardShell'),
     './PostShiftDetailsStep': display('PostShiftDetailsStep'),
     './PostShiftSkillsStep': display('PostShiftSkillsStep'),
-    './PostShiftVisibilityStep': { ...display('PostShiftVisibilityStep'), postingAudienceLabel: code => code },
+    './PostShiftVisibilityStep': { ...visibilityStep, ...display('PostShiftVisibilityStep'), postingAudienceLabel: code => code },
     './PostShiftPayStep': display('PostShiftPayStep'),
     './PostShiftTimetableStep': display('PostShiftTimetableStep'),
     './PostShiftFeePreview': display('PostShiftFeePreview'),
-    './PostingPurchasePanel': display('PostingPurchasePanel'),
+    './PostingPurchasePanel': options.mountPurchasePanel ? execute('./PostingPurchasePanel.tsx', {
+      react: fullReact, 'react/jsx-runtime': { jsx, jsxs:jsx, Fragment:'Fragment' },
+      '@mui/material': uiComponents,
+      '@chemisttasker/shared-core': { postingPurchaseTerms: () => [], postingPurchaseSnapshot: () => [] },
+    }) : display('PostingPurchasePanel'),
     // Existing calendar/submission contracts explicitly keep purchase capability off.
     './usePostingPurchase': { usePostingPurchase: options.purchaseBoundary ?? (() => ({controller:{allowLegacy:async()=>true,canAct:()=>true},
       view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false})) },
@@ -1216,4 +1238,354 @@ test('a named public audience is never restored when authoritative posting tiers
   assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationPlan.mode, 'off');
   assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
   assert.equal(host.submitted.length, 0);
+});
+test('Brisbane calendar keeps a valid 02:30 even when the device jumps from 02:00 to 03:00', () => {
+  for (const [deviceZone, date] of [['Australia/Sydney', '2027-10-03'], ['America/Los_Angeles', '2027-03-14']]) {
+    inTimezone(deviceZone, () => {
+      const host = harness();
+      host.render().setSlots([slot(date, '02:30', '03:00')]);
+      const state = host.render();
+      assert.equal(state.slots[0].startTime, '02:30');
+      assert.equal(state.calendarEvents.length, 1, deviceZone + ' hid the valid Brisbane slot');
+      const event = state.calendarEvents[0];
+      assert.equal(local(event).start, date + 'T02:30');
+      assert.equal(helpers.localizer.format(event.start, 'HH:mm'), '02:30');
+      assert.equal(helpers.localizer.getMinutesFromMidnight(event.start), 150);
+      assert.equal(helpers.localizer.getDstOffset(event.start, event.end), 0);
+      assert.equal(helpers.localizer.getSlotDate(event.start, 0, 150).toISOString(), event.start.toISOString());
+      const markup = renderToStaticMarkup(createElement(Calendar, {
+        localizer: helpers.localizer, events: [event], date: event.start, getNow: () => event.start,
+        view: 'day', toolbar: false, step: 15, timeslots: 4,
+        onNavigate() {}, onView() {},
+      }));
+      assert.match(markup, /rbc-event-content[^>]*>2:30 AM — 3:00 AM<\/div>/i);
+    });
+  }
+});
+
+
+function renderedWidening(tree, overrides = {}) {
+  const nodes = [];
+  function visit(node) {
+    if (Array.isArray(node)) node.forEach(visit);
+    else if (node && typeof node === 'object') {
+      if (typeof node.type === 'function') visit(node.type(node.props));
+      else { nodes.push(node); visit(node.props?.children); }
+    }
+  }
+  visit(visibilityStep.default({ ...nodeType(tree, 'PostShiftVisibilityStep').props, ...overrides }));
+  return nodes;
+}
+const wideningInputs = tree => renderedWidening(tree).filter(node => node.type === 'TextField' && node.props.type === 'datetime-local');
+const manualSite = { id: 4, name: 'Sydney pharmacy', software: [], hasChain: true, claimed: false,
+  resolvedTimezone: 'Australia/Sydney', timezone: 'Australia/Brisbane' };
+const firstWidening = '2027-01-15T23:10:17+11:00';
+const secondWidening = '2027-01-15T13:30:00+00:00';
+function manualWideningHost(pharmacy, fields = {}) {
+  let hydrated = false;
+  const host = realPostShiftHost('owner', {
+    pharmacies: [pharmacy],
+    shiftDetail: async () => {
+      // The harness rebuilds router wrapper props even when only the child edited.
+      if (hydrated) return new Promise(() => {});
+      hydrated = true;
+      return { id: 81, pharmacy: 4, roleNeeded: 'ASSISTANT', employmentType: 'CASUAL',
+        visibility: 'FULL_PART_TIME', slots: [slot(dayjs().add(3, 'day').format('YYYY-MM-DD'), '09:00', '17:00')],
+        escalateToLocumCasual: firstWidening, escalateToOwnerChain: secondWidening, ...fields };
+    },
+  });
+  host.changeContext('?edit=81');
+  return host;
+}
+
+test('manual widening keeps exact stored offsets and compares instants, while picker and auto rows show pharmacy time', async () => {
+  const host = manualWideningHost(manualSite);
+  let tree = await openWizardStep(host, await host.settle(), 'visibility');
+  assert.equal(wideningInputs(tree)[0].props.value, '2027-01-15T23:10');
+  assert.equal(wideningInputs(tree)[1].props.value, '2027-01-16T00:30');
+  assert.ok(!renderedWidening(tree).some(node => node.props?.children === 'Each group should open after the one before it. Check the times above.'));
+  const auto = renderedWidening(tree, { escalationPlan: { mode: 'auto', everyHours: 12 },
+    escalationDates: { LOCUM_CASUAL: '2027-01-15T12:10:00Z' } });
+  const pharmacyTime = postingWindow.formatPharmacyShiftInstant('2027-01-15T12:10:00Z', 'Australia/Sydney');
+  assert.ok(pharmacyTime && auto.some(node => node.props?.children === pharmacyTime));
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationDates.LOCUM_CASUAL, firstWidening);
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationDates.OWNER_CHAIN, secondWidening);
+  wideningInputs(tree)[0].props.onChange({ target: { value: '2027-01-15T23:10' } });
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationDates.LOCUM_CASUAL, firstWidening);
+  await nodeType(await openWizardStep(host, tree, 'review'), 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted[0]?.escalate_to_locum_casual, firstWidening);
+  assert.equal(host.submitted[0]?.escalate_to_owner_chain, secondWidening);
+  assert.equal(host.submitted[0]?.escalate_to_platform, null);
+});
+
+test('manual widening retains an invalid gap or fold for correction without submitting the previous value', async () => {
+  for (const wall of ['2027-04-04T02:30', '2027-10-03T02:30']) {
+    const host = manualWideningHost(manualSite, { escalateToOwnerChain: null });
+    let tree = await openWizardStep(host, await host.settle(), 'visibility');
+    wideningInputs(tree)[0].props.onChange({ target: { value: wall } });
+    tree = await host.settle();
+    assert.equal(wideningInputs(tree)[0].props.value, wall);
+    assert.equal(wideningInputs(tree)[0].props.error, true);
+    assert.ok(renderedWidening(tree).some(node => node.props?.role === 'alert' && String(node.props.children).includes('occurs twice')));
+    assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+    await nodeType(await openWizardStep(host, tree, 'review'), 'PostShiftWizardShell').props.onSubmit();
+    assert.equal(host.submitted.length, 0);
+    tree = await openWizardStep(host, await host.settle(), 'visibility');
+    wideningInputs(tree)[0].props.onChange({ target: { value: '2027-02-01T13:30' } });
+    tree = await host.settle();
+    assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationDates.LOCUM_CASUAL, '2027-02-01T02:30:00.000Z');
+    assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  }
+});
+
+test('old wall times require a deliberate choosing or clearing action; an unknown zone cannot use device time', async () => {
+  const oldWall = '2027-01-15T09:30';
+  const host = realPostShiftHost('owner', { pharmacies: [manualSite], realPricing: true });
+  let tree = await host.settle();
+  nodeType(tree, 'PrivatePostingDrafts').props.onRestore({
+    id: 'old-draft', pharmacy_id: 4, revision: 1, payload: {
+      roleNeeded: 'ASSISTANT', employmentType: 'CASUAL', visibility: 'FULL_PART_TIME',
+      escalationDates: { LOCUM_CASUAL: oldWall }, slots: [],
+    },
+  });
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationDates.LOCUM_CASUAL, oldWall);
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  assert.equal(wideningInputs(tree)[0].props.value, oldWall);
+  renderedWidening(tree).find(node => node.props?.children === 'Use this time').props.onClick();
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationDates.LOCUM_CASUAL, '2027-01-14T22:30:00.000Z');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+
+  const unknown = manualWideningHost({ ...manualSite, resolvedTimezone: undefined, timezone: undefined }, { escalateToOwnerChain: null });
+  tree = await openWizardStep(unknown, await unknown.settle(), 'visibility');
+  assert.equal(wideningInputs(tree)[0].props.value, '');
+  assert.ok(renderedWidening(tree).some(node => node.props?.children === 'Pharmacy local time unavailable'));
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  const keepStoredSubmit = nodeType(await openWizardStep(unknown, tree, 'review'), 'PostShiftWizardShell').props.onSubmit;
+  tree = await openWizardStep(unknown, await unknown.settle(), 'visibility');
+  wideningInputs(tree)[0].props.onChange({ target: { value: oldWall } });
+  tree = await unknown.settle();
+  assert.ok(renderedWidening(tree).some(node => node.props?.role === 'alert' && String(node.props.children).includes('Check the pharmacy’s time zone')));
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  await keepStoredSubmit();
+  assert.equal(unknown.submitted.length, 0);
+  renderedWidening(tree).find(node => node.props?.children === 'Clear time').props.onClick();
+  tree = await unknown.settle();
+  assert.equal(nodeType(tree, 'PostShiftVisibilityStep').props.escalationDates.LOCUM_CASUAL, '');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+});
+
+test('the owner can edit an unrelated field when an already posted widening instant is known but the pharmacy time zone is not', async () => {
+  const retainedEarlierSecond = '2027-01-15T11:30:00+00:00';
+  const unknown = manualWideningHost({ ...manualSite, resolvedTimezone: undefined, timezone: undefined },
+    { escalateToOwnerChain: retainedEarlierSecond });
+  let tree = await unknown.settle();
+  nodeType(tree, 'PostShiftDetailsStep').props.setDescription('Updated handover information');
+  tree = await openWizardStep(unknown, await unknown.settle(), 'visibility');
+  assert.ok(renderedWidening(tree).some(node => node.props?.children === 'Each group should open after the one before it. Check the times above.'));
+  tree = await openWizardStep(unknown, tree, 'review');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  await nodeType(tree, 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(unknown.submitted.length, 1);
+  assert.equal(unknown.submitted[0].description, 'Updated handover information');
+  assert.equal(unknown.submitted[0].escalate_to_locum_casual, firstWidening);
+  assert.equal(unknown.submitted[0].escalate_to_owner_chain, retainedEarlierSecond);
+  assert.equal(unknown.submitted[0].escalate_to_region, null);
+});
+
+test('an invalid manual widening edit cannot confirm an older FT/PT quote but an issued receipt still resumes exactly', async () => {
+  const attemptedConfirmations = [], retriedBodies = [];
+  let latestFormSignature, issuedBody;
+  let view = { capability: 'enabled', busy: false, hasRecovery: false, purchases: [] };
+  const controller = {
+    review: async (_draft, payload, signature) => {
+      view = { ...view, quote: { quote_token: 'reviewed-quote', policy: {} }, reviewedPayload: payload, formSignature: signature };
+    },
+    confirm: (...args) => attemptedConfirmations.push(args),
+    retryPending: () => retriedBodies.push(issuedBody),
+  };
+  const host = realPostShiftHost('owner', {
+    pharmacies: [manualSite], mountPurchasePanel: true, pricing: { minHourly: '60', maxHourly: '70' },
+    purchaseBoundary: options => {
+      latestFormSignature = options.formSignature;
+      return { controller, view, locator: { kind: 'none' }, visible: options.applicable };
+    },
+  });
+  let tree = await host.settle();
+  const details = nodeType(tree, 'PostShiftDetailsStep').props;
+  details.setRoleNeeded('PHARMACIST'); details.setEmploymentType('FULL_TIME');
+  details.setDescription('Review exact posting');
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  let visibility = nodeType(tree, 'PostShiftVisibilityStep').props;
+  visibility.setEscalationPlan({ mode: 'custom', everyHours: 24 });
+  tree = await host.settle();
+  wideningInputs(tree)[0].props.onChange({ target: { value: '2027-02-01T13:30' } });
+  tree = await host.settle();
+  const purchaseButton = (nodes, label) => nodes.find(node => node.type === 'Button' && node.props.children === label);
+  const acceptPurchase = nodes => nodes.find(node => node.type === 'FormControlLabel'
+    && node.props.label === 'I have reviewed this retained posting, price and all purchase terms.')
+    .props.control.props.onChange({ target: { checked: true } });
+  purchaseButton(tree, 'Review posting price and terms').props.onClick();
+  tree = await host.settle();
+  assert.equal(view.formSignature, latestFormSignature);
+  assert.equal(view.reviewedPayload.escalate_to_locum_casual, '2027-02-01T02:30:00.000Z');
+  acceptPurchase(tree);
+  tree = await host.settle();
+  const previouslyCheckedConfirm = purchaseButton(tree, 'Save purchase and continue').props;
+  assert.equal(previouslyCheckedConfirm.disabled, false);
+
+  wideningInputs(tree)[0].props.onChange({ target: { value: '2027-10-03T02:30' } });
+  tree = await host.settle();
+  assert.equal(latestFormSignature, 'manual-widening-needs-review');
+  assert.notEqual(view.formSignature, latestFormSignature);
+  const currentConfirm = purchaseButton(tree, 'Save purchase and continue').props;
+  assert.equal(currentConfirm.disabled, true);
+  currentConfirm.onClick(); previouslyCheckedConfirm.onClick();
+  assert.equal(attemptedConfirmations.length, 0);
+  assert.equal(host.submitted.length, 0);
+
+  issuedBody = JSON.stringify({ quote_token: 'issued-earlier', request_key: 'retained-request', posting_payload: view.reviewedPayload });
+  view = { capability: 'enabled', busy: false, hasRecovery: true, hasPendingRequest: true, purchases: [],
+    pendingReview: { policy: {}, postingPayload: view.reviewedPayload } };
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  acceptPurchase(tree);
+  tree = await host.settle();
+  const retry = purchaseButton(tree, 'Retry saved request').props;
+  assert.equal(retry.disabled, false);
+  retry.onClick();
+  assert.deepEqual(retriedBodies, [issuedBody]);
+  assert.equal(host.submitted.length, 0);
+});
+
+test('Web refuses a stale submit after ordinary automatic widening cadence changes', async () => {
+  const host = realPostShiftHost('owner', { pharmacies: [manualSite], ordinaryAuto: true, pricing: { minHourly: '60', maxHourly: '70' } });
+  let tree = await host.settle();
+  const details = nodeType(tree, 'PostShiftDetailsStep').props;
+  details.setRoleNeeded('PHARMACIST');
+  details.setEmploymentType('FULL_TIME');
+  details.setDescription('Automatic widening at the pharmacy');
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  nodeType(tree, 'PostShiftVisibilityStep').props.setEscalationPlan({ mode: 'auto', everyHours: 12 });
+  tree = await openWizardStep(host, await host.settle(), 'review');
+  const staleSubmit = nodeType(tree, 'PostShiftWizardShell').props.onSubmit;
+  tree = await openWizardStep(host, tree, 'visibility');
+  nodeType(tree, 'PostShiftVisibilityStep').props.setEscalationPlan({ mode: 'auto', everyHours: 24 });
+  tree = await openWizardStep(host, await host.settle(), 'review');
+  await staleSubmit();
+  assert.equal(host.submitted.length, 0);
+  await nodeType(await host.settle(), 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted.length, 1);
+  assert.match(host.submitted[0].escalate_to_locum_casual, /Z$/);
+});
+
+test('choosing an overnight interval in the actual Web calendar keeps pharmacy date and clock in the posting request', async () => {
+  const jsx = (type, props) => ({ type, props });
+  const glyph = (name) => ({ __esModule: true, default: name });
+  const timetableStep = execute('./PostShiftTimetableStep.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    '@mui/material': Object.fromEntries('Alert Box Button Checkbox Chip FormControlLabel Grid IconButton Paper Stack Switch TextField Tooltip Typography'
+      .split(' ').map(name => [name, name])),
+    '@mui/icons-material/Add': glyph('Add'), '@mui/icons-material/Edit': glyph('Edit'),
+    '@mui/icons-material/Delete': glyph('Delete'), '@mui/icons-material/Block': glyph('Block'),
+    'react-big-calendar': { Calendar: 'Calendar' }, 'react-big-calendar/lib/css/react-big-calendar.css': {},
+    '@mui/x-date-pickers/LocalizationProvider': { LocalizationProvider: 'LocalizationProvider' },
+    '@mui/x-date-pickers/AdapterDayjs': { AdapterDayjs: 'AdapterDayjs' },
+    '@mui/x-date-pickers/DatePicker': { DatePicker: 'DatePicker' },
+    dayjs, './helpers': helpers,
+  });
+  function findCalendar(value) {
+    if (Array.isArray(value)) return value.map(findCalendar).find(Boolean);
+    if (!value || typeof value !== 'object') return undefined;
+    return value.type === 'Calendar' ? value : findCalendar(value.props?.children);
+  }
+  const host = realPostShiftHost('owner', { pharmacies: [manualSite] });
+  let nodes = await host.settle();
+  nodeType(nodes, 'PostShiftDetailsStep').props.setRoleNeeded('PHARMACIST');
+  nodes = await openWizardStep(host, await host.settle(), 'timetable');
+  nodeType(nodes, 'PostShiftTimetableStep').props.setCalendarView('day');
+  nodes = await host.settle();
+  const step = nodeType(nodes, 'PostShiftTimetableStep').props;
+  const calendar = findCalendar(timetableStep.default(step));
+  assert.ok(calendar);
+  const start = step.todayStart.add(3, 'day').hour(22).minute(30).toDate();
+  const end = step.todayStart.add(4, 'day').hour(2).minute(30).toDate();
+  const day = step.todayStart.add(3, 'day').format('YYYY-MM-DD');
+  calendar.props.onSelectSlot({ start, end, slots: [start] });
+  nodes = await host.settle();
+  const picked = nodeType(nodes, 'PostShiftTimetableStep').props;
+  assert.deepEqual(JSON.parse(JSON.stringify(picked.selectedDateTimes[day])), { startTime: '22:30', endTime: '02:30' });
+  assert.equal(picked.handleAddSelectedDate(day), true);
+  nodes = await host.settle();
+  await nodeType(nodes, 'PostShiftWizardShell').props.onSubmit();
+  assert.deepEqual(JSON.parse(JSON.stringify(host.submitted[0].slots.map(s =>
+    [s.date, s.start_time, s.end_time]))), [[day, '22:30', '02:30']]);
+});
+
+test('changing the starting audience drops only provisional widening controls that become hidden', async () => {
+  const host = manualWideningHost(manualSite);
+  let tree = await openWizardStep(host, await host.settle(), 'visibility');
+  const [locum] = wideningInputs(tree);
+  locum.props.onChange({ target: { value: '2027-10-03T02:30' } });
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  nodeType(tree, 'PostShiftVisibilityStep').props.setVisibility('LOCUM_CASUAL');
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  assert.equal(wideningInputs(tree)[0].props.value, '2027-01-16T00:30');
+  await nodeType(await openWizardStep(host, tree, 'review'), 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted[0].escalate_to_owner_chain, secondWidening);
+  assert.equal(host.submitted[0].escalate_to_locum_casual, firstWidening);
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  nodeType(tree, 'PostShiftVisibilityStep').props.setVisibility('FULL_PART_TIME');
+  tree = await host.settle();
+  assert.equal(wideningInputs(tree)[0].props.value, '2027-01-15T23:10');
+  assert.equal(wideningInputs(tree)[0].props.error, false);
+});
+
+test('changing audience retains a provisional edit for a still-editable tier but never sends a hidden unresolved legacy wall value', async () => {
+  const host = manualWideningHost(manualSite, { escalateToLocumCasual: '2027-01-15T09:30' });
+  let tree = await openWizardStep(host, await host.settle(), 'visibility');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  wideningInputs(tree)[1].props.onChange({ target: { value: '2027-10-03T02:30' } });
+  tree = await host.settle();
+  nodeType(tree, 'PostShiftVisibilityStep').props.setVisibility('LOCUM_CASUAL');
+  tree = await host.settle();
+  assert.equal(wideningInputs(tree)[0].props.value, '2027-10-03T02:30');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  wideningInputs(tree)[0].props.onChange({ target: { value: '2027-01-16T00:30' } });
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  await nodeType(await openWizardStep(host, tree, 'review'), 'PostShiftWizardShell').props.onSubmit();
+  assert.equal(host.submitted[0].escalate_to_locum_casual, null);
+  assert.equal(host.submitted[0].escalate_to_owner_chain, secondWidening);
+});
+
+test('changing pharmacy drops an unresolved edit from the previous timezone but preserves an already chosen instant', async () => {
+  const otherSite = { ...manualSite, id: 5, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
+  const host = realPostShiftHost('owner', { pharmacies: [manualSite, otherSite], realPricing: true });
+  let tree = await host.settle();
+  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(4);
+  tree = await host.settle();
+  nodeType(tree, 'PrivatePostingDrafts').props.onRestore({
+    id: 'site-draft', pharmacy_id: 4, revision: 1, payload: {
+      roleNeeded: 'ASSISTANT', employmentType: 'CASUAL', visibility: 'FULL_PART_TIME',
+      escalationDates: { LOCUM_CASUAL: firstWidening, OWNER_CHAIN: secondWidening }, slots: [],
+    },
+  });
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  wideningInputs(tree)[0].props.onChange({ target: { value: '2027-10-03T02:30' } });
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  tree = await openWizardStep(host, tree, 'details');
+  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(5);
+  tree = await openWizardStep(host, await host.settle(), 'visibility');
+  const visibility = nodeType(tree, 'PostShiftVisibilityStep').props;
+  assert.equal(visibility.wideningTimezone, 'Australia/Brisbane');
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  assert.equal(wideningInputs(tree)[0].props.value, '2027-01-15T22:10');
+  assert.equal(visibility.escalationDates.LOCUM_CASUAL, firstWidening);
+  assert.equal(visibility.escalationDates.OWNER_CHAIN, secondWidening);
 });

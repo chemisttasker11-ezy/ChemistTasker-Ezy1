@@ -151,6 +151,11 @@ const purchaseCore = load('shared-core/src/domains/billing/postingPurchaseContro
   './postingPurchases': purchaseApi,
 }, true);
 const namedPolicy = load('shared-core/src/domains/shifts/namedPatterns.ts', {}, true);
+const wallClock = load('shared-core/src/domains/shifts/remainingWork.ts', {}, true);
+const displayClock = load('shared-core/src/domains/shifts/postingWindow.ts', {}, true);
+const displayHelpers = load('frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts', {
+  '@chemisttasker/shared-core': { ...wallClock, ...displayClock },
+}, true);
 const postingPath = 'frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx';
 const postingSource = process.env.M5_BASE === '1'
   ? execFileSync('git', ['show', `5c28634d:${postingPath}`], { cwd: root, encoding: 'utf8' })
@@ -183,6 +188,7 @@ const disabledPurchaseBoundary = () => ({
   locator: { kind: 'none' }, visible: false,
 });
 const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: () => ({ load: async () => null }) }, react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+  '@chemisttasker/shared-core': { ...displayClock, ...wallClock },
   'react-native': native, 'react-native-paper': paper, '@/constants/tokens': tokens,
   'lucide-react-native': {}, './PostShiftScreen.styles': { styles: {} },
   './PrivatePostingDrafts': { __esModule: true, default: 'PrivatePostingDrafts' },
@@ -192,7 +198,7 @@ const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: () 
   '@/features/parity/utils': { idempotencyKey() { throw Error('No named pattern writes in this wizard fixture'); } },
   './usePostingPurchase': { usePostingPurchase: disabledPurchaseBoundary },
   './PostingPurchasePanel': { __esModule: true, default: 'PostingPurchasePanel' },
-  './PostShiftScreen.helpers': { formatAuDate: x => x, formatLongSlotDate: x => x } };
+  './PostShiftScreen.helpers': { ...displayHelpers, formatAuDate: x => x, formatLongSlotDate: x => x } };
 
 test('R window_range: timetable disables boundary arrows and out-of-window cells', () => {
   const screen = load('frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx', common).default;
@@ -391,7 +397,7 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     './commercialRates': load('shared-core/src/domains/shifts/commercialRates.ts', {}, true),
   });
   const window = load('shared-core/src/domains/shifts/postingWindow.ts', {});
-  const core = { ...posting, ...window, ...draftSlots, ...visibility, ...publicationPolicy, ...namedPolicy,
+  const core = { ...posting, ...window, ...wallClock, ...draftSlots, ...visibility, ...publicationPolicy, ...namedPolicy,
     getApiConfig: () => ({ baseURL: 'https://synthetic.invalid/api/v1' }),
     postingPurchaseDraftSignature: purchaseCore.postingPurchaseDraftSignature,
     getPharmacyHoursForDate: (_pharmacy, _date, fallback) => opts.effects ? { ...fallback, closed: false } : null,
@@ -420,8 +426,18 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     normalizeWorkloadTags: (_registry, tags) => tags, mergeSoftwareDefaults: current => current,
     ...opts.api,
   };
-  let intent = null;
-  const store = { load: async () => intent, acquire: async payload => intent ??= { key: 'test-key', exactPayload: payload }, settle: async (_key, id) => { intent.resultId = id; }, clear: async () => { intent = null; } };
+  let intent = opts.initialIntent ?? null;
+  const store = { load: async () => intent, acquire: async payload => intent ??= { key: 'test-key', exactPayload: payload },
+    acquireForDispatch: async (payload, start) => {
+      const existing = !!intent;
+      intent ??= { key: 'test-key', exactPayload: payload };
+      const acquired = intent, started = start(acquired, existing);
+      if (!existing && started === undefined) intent = null;
+      return { intent: acquired, existing, started };
+    },
+    settle: async (_key, id) => { intent.resultId = id; },
+    saveRecovery: async (_key, resultId, pendingEdit) => { intent = { ...intent, resultId, recovery: true, pendingEdit }; },
+    clear: async () => { intent = null; } };
   const imports = { ...common, ...components, react: hooks,
     '../talent-board/pendingPitch': { mobilePendingIntentStore: () => store },
     './usePostingPurchase': { usePostingPurchase: opts.purchaseBoundary ?? disabledPurchaseBoundary },
@@ -473,7 +489,7 @@ function mountPostShift(DateImpl = Date, opts = {}) {
     }
     return tree;
   }
-  return { slots, render, flush, submissions, destinations, updates, backs, alerts, cleans };
+  return { slots, render, flush, submissions, destinations, updates, backs, alerts, cleans, get intent() { return intent; } };
 }
 const { ApiError } = load('shared-core/src/transport/errors.ts', {
   '../domains/onboarding/ahpra': { reportAhpraError: () => null, AHPRA_UNREADABLE_MESSAGE: '' } }, true);
@@ -984,4 +1000,246 @@ test('C keyboard: footer sits outside the scroll content inside the keyboard-awa
   const scroll = inKav.find(n => n.type === 'ScrollView');
   assert.ok(inKav.includes(postButton(tree)), 'Post Shift is inside the keyboard-aware view');
   assert.equal(nodes(scroll.props.children).includes(postButton(tree)), false, 'and not scrolled away with the form');
+});
+
+const wideningFixture = (timezone, values, initialIntent) => {
+  const screen = mountPostShift(Date, { initialIntent });
+  hydrateReview(screen.slots, isoDayFromNow(5));
+  screen.slots[postShiftState.pharmacies] = [{
+    id: 7, name: 'Selected pharmacy', timezone: 'Australia/Brisbane', resolvedTimezone: timezone,
+    allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN'],
+  }];
+  screen.slots[postShiftState.escalationPlan] = { mode: 'custom', everyHours: 24 };
+  screen.slots[postShiftState.escalationDates] = values;
+  screen.slots[postShiftState.initialAudience] = 'FULL_PART_TIME';
+  screen.slots[postShiftState.activeStep] = 'visibility';
+  return screen;
+};
+const wideningStep = screen => stepNode(screen.render(), 'PostShiftVisibilityStep').props;
+const wideningModal = (screen, type) => screen.render().find(node => node.type === type && node.props.visible)?.props;
+const openWideningDate = screen => {
+  wideningStep(screen).setEscalationPicker({ key: 'locum_casual', open: true });
+  return wideningModal(screen, 'DatePickerModal');
+};
+const visibleError = (screen, pattern) => screen.render().some(node => String(node.props.children).match(pattern));
+
+test('mounted custom widening controls prefill pharmacy date/time abroad and write only an intentional edit', () => {
+  const oldTZ = process.env.TZ;
+  const first = '2026-12-03T13:30:47.123Z', other = '2026-12-05T00:30:52+11:00';
+  try {
+    for (const device of ['Pacific/Honolulu', 'Europe/London']) {
+      process.env.TZ = device;
+      for (const [zone, expectedDay, hour, expected] of [
+        ['Australia/Brisbane', 3, 23, '2026-12-03T13:45:00.000Z'],
+        ['Australia/Sydney', 4, 0, '2026-12-03T13:45:00.000Z'],
+      ]) {
+        const screen = wideningFixture(zone, { locum_casual: first, owner_chain: other });
+        const date = openWideningDate(screen);
+        assert.equal(date.date.getFullYear(), 2026); assert.equal(date.date.getMonth(), 11); assert.equal(date.date.getDate(), expectedDay);
+        date.onConfirm({ date: date.date });
+        let clock = wideningModal(screen, 'TimePickerModal');
+        assert.equal(clock.hours, hour); assert.equal(clock.minutes, 30);
+        clock.onDismiss(); assert.equal(wideningStep(screen).escalationDates.locum_casual, first);
+        wideningStep(screen).setEscalationTimePicker({ key: 'locum_casual', open: true });
+        clock = wideningModal(screen, 'TimePickerModal');
+        clock.onConfirm({ hours: hour, minutes: 30 });
+        assert.equal(wideningStep(screen).escalationDates.locum_casual, first, 'accepting unchanged visible minutes preserves exact precision');
+        wideningStep(screen).setEscalationTimePicker({ key: 'locum_casual', open: true });
+        wideningModal(screen, 'TimePickerModal').onConfirm({ hours: hour, minutes: 45 });
+        assert.equal(wideningStep(screen).escalationDates.locum_casual, expected);
+        assert.equal(wideningStep(screen).escalationDates.owner_chain, other);
+      }
+    }
+  } finally { process.env.TZ = oldTZ; }
+});
+
+test('Expo Visibility shows the selected pharmacy zone and marks saved offset-less values for review', () => {
+  const screen = wideningFixture('Australia/Sydney', {
+    locum_casual: '2026-12-03T13:30:00Z', owner_chain: '2026-12-05T13:30',
+  });
+  const colors = new Proxy({}, { get: (_, name) => name === 'status' || name === 'tone'
+    ? new Proxy({}, { get: () => ({ fg: '#000', bg: '#fff' }) }) : '#000' });
+  const Visibility = load('frontend_mobile/roles/shared/shifts/PostShiftVisibilityStep.tsx', {
+    ...common, 'react-native': { ...native, Pressable: 'Pressable' },
+    '@/constants/tokens': { ...tokens, colors }, 'lucide-react-native': new Proxy({}, { get: (_, key) => String(key) }),
+    '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: 'SegmentedButtons' },
+  }, true).default;
+  const labels = nodes(Visibility(wideningStep(screen))).filter(n => n.type === 'Text').map(textOf).join(' ').replace(/\s+/g, ' ');
+  assert.match(labels, /4 Dec 2026.*12:30 am AEDT/);
+  assert.match(labels, /Review this date and time/);
+  assert.doesNotMatch(labels, /2026-12-05T13:30/);
+});
+
+test('mounted Expo widening refuses Sydney gap, fold and missing timezone and drops an earlier scope picker', () => {
+  const original = '2030-01-02T05:00:00Z';
+  const screen = wideningFixture('Australia/Sydney', { locum_casual: original });
+  for (const [month, day] of [[9, 6], [3, 7]]) {
+    openWideningDate(screen).onConfirm({ date: new Date(2030, month, day, 12) });
+    wideningModal(screen, 'TimePickerModal').onConfirm({ hours: 2, minutes: 30 });
+    assert.ok(visibleError(screen, /Choose a different time/));
+    assert.equal(wideningStep(screen).escalationDates.locum_casual, original);
+  }
+  wideningStep(screen).setEscalationTimePicker({ key: 'locum_casual', open: true });
+  const held = wideningModal(screen, 'TimePickerModal');
+  screen.slots[postShiftState.pharmacies] = [{ ...screen.slots[postShiftState.pharmacies][0],
+    timezone: null, resolvedTimezone: 'invalid/zone' }];
+  assert.equal(wideningModal(screen, 'TimePickerModal'), undefined);
+  held.onConfirm({ hours: 9, minutes: 15 });
+  assert.equal(wideningStep(screen).escalationDates.locum_casual, original);
+  assert.equal(openWideningDate(screen), undefined);
+  assert.ok(visibleError(screen, /find the pharmacy’s timezone/));
+});
+
+test('Expo blocks a fresh unzoned draft but preserves prior exact network create recovery', async () => {
+  const legacy = '2026-12-03T23:30';
+  const ordinary = wideningFixture('Australia/Brisbane', { locum_casual: legacy });
+  ordinary.slots[postShiftState.activeStep] = 'review';
+  await postButton(ordinary.render()).props.onPress();
+  assert.equal(ordinary.submissions.length, 0);
+  assert.ok(visibleError(ordinary, /Review the highlighted widening/));
+  assert.equal(ordinary.slots[postShiftState.escalationDates].locum_casual, legacy);
+
+  const issued = { key: 'already-issued', exactPayload: { pharmacy: 7, escalate_to_locum_casual: legacy } };
+  const recovery = wideningFixture('Australia/Brisbane', { locum_casual: legacy }, issued);
+  recovery.slots[postShiftState.activeStep] = 'review';
+  await postButton(recovery.render()).props.onPress();
+  assert.deepEqual(recovery.submissions, [issued.exactPayload]);
+  assert.deepEqual(recovery.updates, []);
+  assert.equal(recovery.intent.resultId, 95);
+  assert.equal(recovery.intent.pendingEdit, null);
+  assert.ok(visibleError(recovery, /Your earlier post is saved/));
+});
+
+test('ordinary Expo edit preserves stored widening unchanged while pharmacy time is unavailable', async () => {
+  const original = '2026-12-03T23:30:47.123+10:00';
+  const pharmacy = { ...pharmacyA, timezone: null };
+  const screen = mountPostShift(Date, { effects: true, params: { edit: '71' }, pharmacies: [pharmacy],
+    shift: id => ({ ...editShift(id, pharmacy, 'Old notes'), escalate_to_locum_casual: original }) });
+  screen.render();
+  let tree = await screen.flush();
+  detailsStep(tree).setDescription('New notes');
+  tree = await screen.flush();
+  screen.slots[postShiftState.activeStep] = 'visibility';
+  assert.equal(wideningStep(screen).escalationDates.locum_casual, original);
+  assert.equal(openWideningDate(screen), undefined);
+  screen.slots[postShiftState.activeStep] = 'review';
+  tree = screen.render();
+  const update = tree.find(node => node.type === 'Button' && node.props.children === 'Update Shift');
+  await update.props.onPress();
+  assert.equal(screen.updates.length, 1);
+  assert.equal(screen.updates[0][1].description, 'New notes');
+  assert.equal(screen.updates[0][1].escalate_to_locum_casual, original);
+});
+
+test('a rejected daylight-saving manual time invalidates a new Expo quote without changing the saved instant', async () => {
+  const reviewed = [];
+  let liveSignature;
+  const controller = {
+    canAct: () => true,
+    getState: () => ({ capability: 'enabled', error: null }),
+    review: async (...args) => reviewed.push(args),
+  };
+  const screen = mountPostShift(Date, {
+    purchaseBoundary: options => {
+      liveSignature = options.formSignature;
+      return { controller, view: { ...purchaseCore.emptyPostingPurchaseView(), capability: 'enabled' },
+        locator: { kind: 'none' }, visible: true };
+    },
+  });
+  screen.render();
+  const state = screen.slots;
+  state[postShiftState.pharmacies] = [{ ...pharmacyA, resolvedTimezone: 'Australia/Sydney' }];
+  state[postShiftState.pharmacyId] = 7;
+  state[postShiftState.pharmaciesLoaded] = true;
+  const details = detailsStep(screen.render());
+  details.setEmploymentType('FULL_TIME'); details.setDescription('Retained purchase terms');
+  state[postShiftState.activeStep] = 'payrate';
+  const pay = stepNode(screen.render(), 'PostShiftPayRateStep').props;
+  pay.setMinHourly('50'); pay.setMaxHourly('60');
+  state[postShiftState.initialAudience] = 'FULL_PART_TIME';
+  state[postShiftState.escalationPlan] = { mode: 'custom', everyHours: 24 };
+  const original = '2030-10-05T14:30:17.234Z';
+  state[postShiftState.escalationDates] = { locum_casual: original };
+  state[postShiftState.activeStep] = 'review';
+  const panel = () => screen.render().find(node => node.type === 'PostingPurchasePanel').props;
+  await panel().onReview();
+  assert.equal(reviewed.length, 1);
+  const [, paidPosting, quoteSignature] = reviewed[0];
+  assert.equal(paidPosting.escalate_to_locum_casual, original);
+  assert.equal(liveSignature, quoteSignature);
+
+  state[postShiftState.activeStep] = 'visibility';
+  openWideningDate(screen).onConfirm({ date: new Date(2030, 9, 6, 12) });
+  wideningModal(screen, 'TimePickerModal').onConfirm({ hours: 2, minutes: 30 });
+  assert.ok(visibleError(screen, /Choose a different time/));
+  assert.equal(wideningStep(screen).escalationDates.locum_casual, original);
+  state[postShiftState.activeStep] = 'review';
+  assert.equal(panel().formSignature, 'widening-times-need-review');
+  assert.notEqual(liveSignature, quoteSignature);
+  await panel().onReview();
+  assert.equal(reviewed.length, 1);
+  assert.equal(screen.submissions.length, 0);
+});
+
+test('Expo requires a known pharmacy clock for new manual and automatic widening, even with absolute timestamps', async () => {
+  const planned = '2030-10-05T14:30:17.234Z';
+  for (const mode of ['custom', 'auto']) {
+    const screen = wideningFixture('missing/zone', { locum_casual: planned });
+    screen.slots[postShiftState.escalationPlan] = { mode, everyHours: 24 };
+    screen.slots[postShiftState.activeStep] = 'review';
+    await postButton(screen.render()).props.onPress();
+    assert.equal(screen.submissions.length, 0);
+    assert.ok(visibleError(screen, /find the pharmacy’s timezone/));
+  }
+});
+
+test('an old Expo picker cannot recreate widening after it was turned off', async () => {
+  const screen = wideningFixture('Australia/Brisbane', { locum_casual: '2030-01-02T05:00:00Z' });
+  wideningStep(screen).setEscalationTimePicker({ key: 'locum_casual', open: true });
+  const oldTimePicker = wideningModal(screen, 'TimePickerModal');
+  assert.ok(oldTimePicker);
+  // Same transitions as the Visibility step's Off control.
+  wideningStep(screen).setEscalationPlan({ mode: 'off', everyHours: 24 });
+  wideningStep(screen).setEscalationDates({});
+  screen.render();
+  oldTimePicker.onConfirm({ hours: 17, minutes: 45 });
+  screen.slots[postShiftState.activeStep] = 'review';
+  await postButton(screen.render()).props.onPress();
+  assert.equal(screen.submissions.length, 1);
+  assert.equal(screen.submissions[0].escalate_to_locum_casual, null);
+});
+
+test('date picker callbacks are consumed when Expo advances to the widening time picker', () => {
+  const screen = wideningFixture('Australia/Brisbane', { locum_casual: '2030-01-02T05:00:00Z' });
+  const datePicker = openWideningDate(screen);
+  datePicker.onConfirm({ date: new Date(2030, 0, 3, 12) });
+  assert.ok(wideningModal(screen, 'TimePickerModal'));
+  datePicker.onConfirm({ date: new Date(2030, 0, 4, 12) });
+  datePicker.onDismiss();
+  const timePicker = wideningModal(screen, 'TimePickerModal');
+  assert.ok(timePicker, 'a retired date picker cannot close the time picker');
+  timePicker.onConfirm({ hours: 17, minutes: 45 });
+  assert.equal(wideningStep(screen).escalationDates.locum_casual, '2030-01-03T07:45:00.000Z');
+});
+
+test('a rejected widening time still blocks on changing the starting audience if its tier remains later', async () => {
+  const oldTime = '2030-10-05T14:30:00Z';
+  const screen = wideningFixture('Australia/Sydney', { owner_chain: oldTime });
+  wideningStep(screen).setEscalationPicker({ key: 'owner_chain', open: true });
+  wideningModal(screen, 'DatePickerModal').onConfirm({ date: new Date(2030, 9, 6, 12) });
+  wideningModal(screen, 'TimePickerModal').onConfirm({ hours: 2, minutes: 30 });
+  assert.ok(visibleError(screen, /Choose a different time/));
+  wideningStep(screen).setInitialAudience('LOCUM_CASUAL');
+  screen.render();
+  screen.slots[postShiftState.activeStep] = 'review';
+  await postButton(screen.render()).props.onPress();
+  assert.equal(screen.submissions.length, 0, 'the retained old OWNER_CHAIN instant was not approved again');
+  assert.ok(visibleError(screen, /Choose a different time/));
+  screen.slots[postShiftState.activeStep] = 'visibility';
+  wideningStep(screen).setEscalationPicker({ key: 'owner_chain', open: true });
+  wideningModal(screen, 'DatePickerModal').onConfirm({ date: new Date(2030, 9, 6, 12) });
+  wideningModal(screen, 'TimePickerModal').onConfirm({ hours: 9, minutes: 30 });
+  screen.slots[postShiftState.activeStep] = 'review';
+  await postButton(screen.render()).props.onPress();
+  assert.equal(screen.submissions[0].escalate_to_owner_chain, '2030-10-05T22:30:00.000Z');
 });

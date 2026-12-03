@@ -143,3 +143,11 @@ The exact prior PostgreSQL concurrency job on `565b89e` completed 9 focused and 
 The consent rehearsal is a separate exact-source descendant of the professional-registration correction. Both people can review the same server policy for the precise dates before a new qualifying booking. Current Web and Expo clients reopen a fresh review when a stale accepted-offer list missed the requirement. That recovery never automatically repeats a booking or payment. Existing issued attempts use their existing recovery route.
 
 The new collection stays off. The [GM15-47 readiness note](GM15_47_CANCELLATION_CONSENT_READINESS.md) separates the source result from rollout, cutover policy, older clients, rendered and installed acceptance. No new booking or provider activity was performed outside synthetic tests. This rehearsal is not a decision to activate the feature.
+
+### 3 December scoped correction evidence
+
+See [the correction evidence ledger](PHASE3_CORRECTION_EVIDENCE_20261203.md)
+for exact source, regression proof and distinct implementation, verification and
+owner-policy gaps in the six workstreams. The independent assessment baseline is
+307 implemented, 57 partial and 430 initially assessed. The correction ledger is
+not a new rollup or final acceptance.

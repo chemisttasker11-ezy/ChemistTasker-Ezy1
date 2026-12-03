@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 
 from django.core import signing
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime, parse_time
@@ -46,6 +47,7 @@ from .models import (
     Timesheet,
     TimesheetCheck,
     TimesheetCheckDecision,
+    TimesheetDetailReadAudit,
     TimesheetPeriod,
     WorkforceLeaveRequest,
 )
@@ -69,6 +71,9 @@ from .timesheets import (
     serialize_timesheet,
     submit_timesheet,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def _validation_response(exc, default_status=status.HTTP_400_BAD_REQUEST):
@@ -826,6 +831,27 @@ class TimesheetDetailView(APIView):
             if own_only:
                 payload["comments"] = [row for row in payload["comments"] if row["worker_visible"]]
                 payload["comments_count"] = len(payload["comments"])
+            elif request.method == "GET" and (
+                # The serializer only returns another worker's sheet to an authorized manager.
+                # A later authority change must not leave an already-authorized response unaudited.
+                timesheet.user_id != request.user.pk
+                or any(not row["worker_visible"] for row in payload["comments"])
+                or can_manage_pharmacy(request.user, timesheet.period.pharmacy)
+            ):
+                try:
+                    with transaction.atomic():
+                        TimesheetDetailReadAudit.objects.create(
+                            actor_id=request.user.pk,
+                            pharmacy_id=timesheet.period.pharmacy_id,
+                            timesheet_id=timesheet.pk,
+                        )
+                except DatabaseError:
+                    logger.error("Could not record a manager timesheet-detail read.")
+                    return Response(
+                        {"error": "We couldn't open this timesheet right now. Please try again."},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        headers={"Cache-Control": "private, no-store"},
+                    )
             return Response(payload, headers={"Cache-Control": "private, no-store"})
         except Timesheet.DoesNotExist:
             return Response({"error": "Timesheet not found."}, status=status.HTTP_404_NOT_FOUND)

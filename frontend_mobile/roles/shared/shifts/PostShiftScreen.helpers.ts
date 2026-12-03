@@ -1,4 +1,4 @@
-import { getPharmacyHoursForDate, isValidShiftPostingTimeRange, pharmacyPostingDate, splitPostableDates } from '@chemisttasker/shared-core';
+import { formatPharmacyWallMinute, getPharmacyHoursForDate, isValidShiftPostingTimeRange, pharmacyPostingDate, splitPostableDates } from '@chemisttasker/shared-core';
 export { pharmacyPostingDate } from '@chemisttasker/shared-core';
 export const ROLE_OPTIONS = ['PHARMACIST', 'TECHNICIAN', 'ASSISTANT', 'INTERN', 'STUDENT'];
 export const EMPLOYMENT_TYPES = ['LOCUM', 'PART_TIME', 'FULL_TIME'];
@@ -141,13 +141,35 @@ export const toIsoDate = (value: string): Date | null => {
 export const toLocalIsoDate = (date: Date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-/** Native date/time picker adapters must preserve the local calendar day, not UTC. */
+const escalationCivilDay = (value: string): string => {
+    const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0] ?? '';
+    const date = new Date(`${day}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : '';
+};
+
+export const explicitEscalationInstant = (value?: string | null): boolean =>
+    Boolean(value && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+        && Number.isFinite(Date.parse(value)) && escalationCivilDay(value));
+
+/** Existing offset-less drafts may prefill the control, but aren't approved instants. */
+export const escalationPickerWall = (value: string | null | undefined, zone: string | null | undefined): string => {
+    if (!value) return '';
+    if (explicitEscalationInstant(value)) return zone ? formatPharmacyWallMinute(value, zone) : '';
+    return /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(value) ? value : '';
+};
+
+/** Date represents the calendar widget's displayed digits, not a pharmacy instant. */
+export const escalationPickerDay = (wall: string): Date | undefined => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(wall);
+    if (!match) return undefined;
+    const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+    return toLocalIsoDate(day) === match[0] ? day : undefined;
+};
+
+/** Read only the wall-clock digits; never round-trip a pharmacy instant through the device. */
 export const getEscalationClock = (value?: string | null): { hours: number; minutes: number } => {
-    if (!value || value.length <= 10) return { hours: 9, minutes: 0 };
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime())
-        ? { hours: 9, minutes: 0 }
-        : { hours: parsed.getHours(), minutes: parsed.getMinutes() };
+    const match = /T([01]\d|2[0-3]):([0-5]\d)$/.exec(value || '');
+    return match ? { hours: Number(match[1]), minutes: Number(match[2]) } : { hours: 9, minutes: 0 };
 };
 
 const hhmm = (hours: number, minutes: number) =>
@@ -161,11 +183,8 @@ export const withEscalationDate = (selected: Date, previous?: string | null): st
 export const withEscalationTime = (previous: string | null | undefined, hours: number, minutes: number): string | null => {
     if (!previous || !Number.isInteger(hours) || !Number.isInteger(minutes)
         || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-    const parsed = previous.length <= 10 ? null : new Date(previous);
-    const date = parsed && !Number.isNaN(parsed.getTime())
-        ? toLocalIsoDate(parsed)
-        : /^\d{4}-\d{2}-\d{2}$/.test(previous.slice(0, 10)) ? previous.slice(0, 10) : null;
-    return date ? `${date}T${hhmm(hours, minutes)}` : null;
+    const day = escalationCivilDay(previous);
+    return day ? `${day}T${hhmm(hours, minutes)}` : null;
 };
 
 export const formatAuDate = (value?: string) => {

@@ -85,7 +85,7 @@ function runtime(w, h) {
     // This legacy replay cohort runs with the optional purchase feature off.
     // Its new enabled/failed-capability path is exercised by the purchase suite.
     postingPurchaseDraftSignature: value => JSON.stringify(value),
-    getApiConfig: () => ({ baseURL: '' }),
+    getApiConfig: () => ({ baseURL: w.env.baseURL ?? '' }),
     createOwnerShiftService: (payload, key) => w.send('shift.create', payload, key),
     updateOwnerShiftService: async (id, payload) => {
       w.edits.push({ id, payload: clone(payload), stored: [...w.data] });
@@ -205,6 +205,7 @@ function runtime(w, h) {
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/talent/pendingPitch.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/organizations/regionalEscalation.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingWindow.ts')));
+  Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/remainingWork.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/commercialRates.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/privateDrafts.ts')));
   Object.assign(shared, load(resolve(here, '../../../../shared-core/src/domains/shifts/postingDraft.ts')));

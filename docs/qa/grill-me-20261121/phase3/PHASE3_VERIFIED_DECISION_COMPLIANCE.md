@@ -768,3 +768,14 @@ Examined published `565b89e2442ae9543ce44e7c12671584127f3821` using four indepen
 All 430 catalogue cards now have a first source-backed disposition in this index, including explicit open/verifiable states. This is not full owner-answer equality, final compliance, test acceptance, readiness or launch authorization.
 
 GM15-48 narrow follow-up: the confirmed current suspension/cancellation gap for new non-direct group/organisation posted pharmacist work has been corrected and independently reviewed. The existing opportunity warning/issuance, direct employment, unrelated statuses, historical completed receipts and controlled payment recovery stay intact. This does not approve a wider warning policy or prove configured credential-provider behavior.
+
+### D05 whole-post preview follow-up
+
+The reviewed backend preview enumerates eligible and blocked occurrences by worker
+and unbooked work for the current authorized pharmacy scope, without releasing an
+assignment, changing the post, issuing a confirmation token, or moving money.
+The exact preview patch passed 94 tests on a fresh synthetic PostgreSQL database,
+including 10 preview tests and existing cancellation, finance, release and
+concurrency controls. The rendered workflow, authorization of bulk execution,
+in-flight and paid-obligation policy, and provider settlement are not certified.
+The existing per-worker cancellation flow is unchanged.

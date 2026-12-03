@@ -1,6 +1,6 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
 import PostingPatterns from './PostingPatterns';
-import { formatPharmacyShiftInstant, regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
 import { createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
@@ -40,7 +40,7 @@ import {
 import PostShiftWizardShell, { type PostShiftWizardStep } from './PostShiftWizardShell';
 import PostShiftDetailsStep from './PostShiftDetailsStep';
 import PostShiftSkillsStep from './PostShiftSkillsStep';
-import PostShiftVisibilityStep, { postingAudienceLabel } from './PostShiftVisibilityStep';
+import PostShiftVisibilityStep, { postingAudienceLabel, wideningInstantMs } from './PostShiftVisibilityStep';
 import PostShiftPayStep from './PostShiftPayStep';
 import PostShiftTimetableStep from './PostShiftTimetableStep';
 import PostShiftFeePreview from './PostShiftFeePreview';
@@ -51,7 +51,6 @@ import {
   getSlotRateValue,
   firstPresent,
   formatPostShiftError,
-  toInputDateTimeLocal,
   normalizePrefillRole,
   ORG_ROLE_VALUES,
   readPostShiftPrefill,
@@ -143,6 +142,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const [patternEligibleTiers, setPatternEligibleTiers] = useState<string[] | null>(null);
   const [patternSettingNotice, setPatternSettingNotice] = useState('');
   const [escalationDates, setEscalationDates] = useState<Record<string, string>>({});
+  const [storedWidening, setStoredWidening] = useState<{ scope: string; pharmacyId: number; dates: Record<string, string> } | null>(null);
+  const [pendingManualWidening, setPendingManualWidening] = useState<{ site: string; edits: Record<string, string> } | null>(null);
   const [escalationPlan, setEscalationPlan] = useState<ShiftEscalationPlan>({ mode: 'off', everyHours: 24 });
   const [singleUserOnly, setSingleUserOnly] = useState(false);
   const [flexibleTiming, setFlexibleTiming] = useState(false);
@@ -169,7 +170,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     [pharmacyId, pharmacies]
   );
   const showSnackbar = (msg: string, severity: 'success' | 'error' = 'success') => setSnackbar({ open: true, message: msg, severity });
-  const { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot } = useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackbar });
+  const { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot } = useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackbar });
 
   const { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults, restoreSavedPricing } = useShiftPricing({ employmentType, pharmacyId, roleNeeded, expandedSlots, selectedPharmacy, editingShiftId, setPharmacies, showSnackbar });
 
@@ -263,13 +264,16 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             setLocumSuperIncluded(Number(detailSuper) > 0);
           }
           setEscalationRegion(detail.escalationRegion || '');
-          setEscalationDates({
-            LOCUM_CASUAL: toInputDateTimeLocal(detail.escalateToLocumCasual),
-            OWNER_CHAIN: toInputDateTimeLocal(detail.escalateToOwnerChain),
-            REGION: toInputDateTimeLocal(detail.escalateToRegion),
-            ORG_CHAIN: toInputDateTimeLocal(detail.escalateToOrgChain),
-            PLATFORM: toInputDateTimeLocal(detail.escalateToPlatform),
-          });
+          setPendingManualWidening(null);
+          const storedDates = {
+            LOCUM_CASUAL: detail.escalateToLocumCasual ?? '',
+            OWNER_CHAIN: detail.escalateToOwnerChain ?? '',
+            REGION: detail.escalateToRegion ?? '',
+            ORG_CHAIN: detail.escalateToOrgChain ?? '',
+            PLATFORM: detail.escalateToPlatform ?? '',
+          };
+          setEscalationDates(storedDates);
+          setStoredWidening({ scope: roleEditScope, pharmacyId: Number(detailPharmacyId), dates: storedDates });
           setEscalationPlan({ mode: [detail.escalateToLocumCasual, detail.escalateToOwnerChain, detail.escalateToRegion, detail.escalateToOrgChain, detail.escalateToPlatform].some(Boolean) ? 'custom' : 'off', everyHours: 24 });
           const parsedSlots = (detail.slots ?? []).map((slot: NonNullable<Shift['slots']>[number]) => ({
             date: slot.date,
@@ -563,7 +567,78 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     if (!patternScheduleKey || !onPatternReview || patternScheduleCurrent) return;
     setPatternSchedule({ key: patternScheduleKey, dates: namedPatternAutomaticDates(allowedVis, visibility, escalationPlan.everyHours) });
   }, [allowedVis, escalationPlan.everyHours, onPatternReview, patternScheduleCurrent, patternScheduleKey, visibility]);
-  const effectiveEscalationDates = patternAuto ? (patternScheduleCurrent && patternSchedule ? patternSchedule.dates : {}) : escalationDates;
+  const wideningTimezone = selectedPharmacy?.resolvedTimezone ?? selectedPharmacy?.timezone;
+  const wideningZoneAvailable = Boolean(wideningTimezone && formatPharmacyWallMinute('2000-01-01T00:00:00Z', wideningTimezone));
+  const firstAudienceIndex = allowedVis.indexOf(visibility);
+  const editableWideningTiers = useMemo(() => escalationPlan.mode === 'custom' && !isPrivateBooking && firstAudienceIndex >= 0
+    ? allowedVis.slice(firstAudienceIndex + 1) : [], [allowedVis, escalationPlan.mode, firstAudienceIndex, isPrivateBooking]);
+  const wideningEditSite = JSON.stringify([roleEditScope, pharmacyId, wideningTimezone, getApiConfig().getSessionGeneration?.()]);
+  const manualWallEdits = pendingManualWidening?.site === wideningEditSite
+    ? Object.fromEntries(Object.entries(pendingManualWidening.edits).filter(([tier]) => editableWideningTiers.includes(tier))) : {};
+  useEffect(() => {
+    setPendingManualWidening(current => {
+      if (!current || current.site !== wideningEditSite) return null;
+      const entries = Object.entries(current.edits).filter(([tier]) => editableWideningTiers.includes(tier));
+      if (entries.length === Object.keys(current.edits).length) return current;
+      return entries.length > 0 ? { site: current.site, edits: Object.fromEntries(entries) } : null;
+    });
+  }, [editableWideningTiers, wideningEditSite]);
+  // A hidden legacy wall time was never resolved to an instant; do not send it
+  // to the server for implicit conversion. Keep already-recorded instants exact.
+  const effectiveEscalationDates = patternAuto ? (patternScheduleCurrent && patternSchedule ? patternSchedule.dates : {})
+    : escalationPlan.mode === 'custom' ? Object.fromEntries(Object.entries(escalationDates).filter(([tier, stamp]) =>
+      !stamp || editableWideningTiers.includes(tier) || wideningInstantMs(stamp) !== null)) : escalationDates;
+  const hasUncommittedManualTime = Object.keys(manualWallEdits).length > 0;
+  const manuallyScheduled = escalationPlan.mode === 'custom' ? Object.entries(effectiveEscalationDates).filter(([, stamp]) => Boolean(stamp)) : [];
+  const retainsStoredInstants = editingShiftId != null && storedWidening?.scope === roleEditScope
+    && storedWidening.pharmacyId === Number(pharmacyId)
+    && manuallyScheduled.every(([tier, stamp]) => wideningInstantMs(stamp) !== null && stamp === storedWidening.dates[tier]);
+  const manualOrder = allowedVis.slice(allowedVis.indexOf(visibility) + 1)
+    .map(tier => wideningInstantMs(escalationDates[tier])).filter((instant): instant is number => instant !== null);
+  const manualEscalationProblem = !wideningZoneAvailable && (hasUncommittedManualTime
+    || (manuallyScheduled.length > 0 && !retainsStoredInstants)
+    || (escalationPlan.mode === 'auto' && !patternAuto && !isPrivateBooking))
+    ? 'Check the pharmacy’s time zone before choosing a widening time.'
+    : hasUncommittedManualTime ? 'Choose another time. This local time is invalid or occurs twice in the pharmacy’s time zone.'
+      : manuallyScheduled.some(([, stamp]) => wideningInstantMs(stamp) === null)
+        ? 'Check each saved widening time. Choose it again or clear it before continuing.' : '';
+  const manualEscalationOutOfOrder = escalationPlan.mode === 'custom'
+    && manualOrder.some((instant, index) => index > 0 && instant <= manualOrder[index - 1]);
+  const manualWideningScope = JSON.stringify([wideningEditSite, visibility, escalationTierKey, escalationPlan.mode, isPrivateBooking]);
+  const currentManualWideningScope = useRef(manualWideningScope);
+  currentManualWideningScope.current = manualWideningScope;
+  const manualScheduleKey = !isPrivateBooking && escalationPlan.mode !== 'off' && !patternAuto
+    ? JSON.stringify([manualWideningScope, escalationRegion, escalationPlan, escalationDates]) : '';
+  const liveManualSchedule = useRef({ key: manualScheduleKey, problem: manualEscalationProblem });
+  liveManualSchedule.current = { key: manualScheduleKey, problem: manualEscalationProblem };
+  function editManualWideningTime(tier: string, wall: string) {
+    if (currentManualWideningScope.current !== manualWideningScope || !editableWideningTiers.includes(tier)) return;
+    const previous = escalationDates[tier];
+    const instant = !wall ? '' : wideningTimezone && wideningInstantMs(previous) !== null
+      && formatPharmacyWallMinute(previous, wideningTimezone) === wall ? previous
+        : remainingWorkStartInstant(wall, wideningTimezone ?? '');
+    if (instant === null) {
+      setPendingManualWidening(current => ({
+        site: wideningEditSite,
+        edits: { ...(current?.site === wideningEditSite ? current.edits : {}), [tier]: wall },
+      }));
+      return;
+    }
+    setPendingManualWidening(current => {
+      if (current?.site !== wideningEditSite) return current;
+      const edits = { ...current.edits };
+      delete edits[tier];
+      return Object.keys(edits).length > 0 ? { site: wideningEditSite, edits } : null;
+    });
+    setEscalationDates(current => ({ ...current, [tier]: instant }));
+  }
+  const ensureManualEscalation = () => {
+    const latest = liveManualSchedule.current;
+    const problem = latest.problem || (latest.key !== manualScheduleKey ? 'The widening times changed. Check them before continuing.' : '');
+    if (!problem) return true;
+    showSnackbar(problem, 'error');
+    return false;
+  };
   const ensurePatternReview = () => {
     if (patternReviewProblem) { showSnackbar(patternReviewProblem, 'error'); return false; }
     if (patternAuto && (!onPatternReview || !patternScheduleCurrent)) {
@@ -588,11 +663,13 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const purchaseDraftScopeRef = useRef(purchaseDraftScope);
   if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
   const purchasePayload = buildPostingPurchasePayload(postingDraft());
-  const formSignature = patternAuto
-    ? (onPatternReview && patternScheduleReviewed
-      ? postingPurchaseDraftSignature({ posting: purchasePayload, pharmacyTimeZoneReview: patternApprovalKey })
-      : 'widening-times-need-review')
-    : postingPurchaseDraftSignature(purchasePayload);
+  // Keep issued recovery untouched, but do not confirm a fresh quote with unreviewed widening times.
+  const formSignature = manualEscalationProblem ? 'manual-widening-needs-review'
+    : patternAuto
+      ? (onPatternReview && patternScheduleReviewed
+        ? postingPurchaseDraftSignature({ posting: purchasePayload, pharmacyTimeZoneReview: patternApprovalKey })
+        : 'widening-times-need-review')
+      : postingPurchaseDraftSignature(purchasePayload);
   const isNewFtpt = !editingShiftId && ['FULL_TIME', 'PART_TIME'].includes(employmentType);
   const [copyState, setCopyState] = useState<'waiting' | 'applied' | 'blocked'>('waiting');
   const [copyError, setCopyError] = useState('');
@@ -765,6 +842,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       flexibleTiming: setFlexibleTiming, visibility: setVisibility, escalationRegion: setEscalationRegion, escalationDates: setEscalationDates, postAnonymously: setPostAnonymously,
     });
     restoreSavedPricing(row.payload.slots || [], row.payload.slotRateRows || []);
+    setPendingManualWidening(null);
     setEscalationPlan({ mode: Object.values(row.payload.escalationDates || {}).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
     setActiveStep(0);
   };
@@ -777,7 +855,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     if (copy && (!copy.isCurrent() || freshWriteBlockedRef.current)) return;
     const validation=validateShiftPostingDraft(postingDraft());
     if(validation){showSnackbar(validation,'error');return;}
-    if(!ensurePatternReview())return;
+    if(!ensureManualEscalation() || !ensurePatternReview())return;
     if(!purchaseRecovery.controller){showSnackbar('Choose an authorized pharmacy workspace before reviewing this posting purchase.','error');return;}
     await purchaseRecovery.controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
   };
@@ -796,7 +874,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     }
     const validation = validateShiftPostingDraft(postingDraft());
     if (validation) return showSnackbar(validation, 'error');
-    if (!ensurePatternReview()) return;
+    if (!ensureManualEscalation() || !ensurePatternReview()) return;
 
     setSubmitting(true);
     const payload = buildPayload();
@@ -806,7 +884,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         const record = await createBrowserPostingPurchaseRecoveryStore({
           environment: getApiConfig().baseURL, userId: user.id, pharmacyId: copy.pharmacyId, surface: postingSurface, platform: 'web',
         }).load();
-        if (!copy.isCurrent()) return;
+        if (!copy.isCurrent() || !ensureManualEscalation()) return;
         if (patternAuto && !ensurePatternReview()) return;
         if (record.pending || record.purchaseId || record.draftWrite) {
           showSnackbar('Review the earlier posting before submitting this new copy.', 'error');
@@ -818,6 +896,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         const controller=purchaseRecovery.controller;
         if(!controller){showSnackbar('Choose an authorized pharmacy workspace before continuing.','error');return;}
         const legacy=await controller.allowLegacy(buildPostingPurchasePayload(postingDraft()));
+        if (!ensureManualEscalation()) return;
         if (patternAuto && !ensurePatternReview()) return;
         if(!legacy) {
           if(controller.getState().capability==='enabled'&&!controller.getState().error)await reviewPurchase();
@@ -940,6 +1019,12 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             notifyChainMembers={notifyChainMembers}
             setNotifyChainMembers={setNotifyChainMembers}
             escalationDates={effectiveEscalationDates}
+            wideningTimezone={wideningTimezone}
+            manualWallEdits={escalationPlan.mode === 'custom' ? manualWallEdits : {}}
+            onEditManualTime={editManualWideningTime}
+            onDiscardManualEdits={() => setPendingManualWidening(null)}
+            manualEscalationProblem={manualEscalationProblem}
+            manualEscalationOutOfOrder={manualEscalationOutOfOrder}
             automaticReviewPending={patternAuto && !patternScheduleCurrent}
             setEscalationDates={setEscalationDates}
           />
@@ -995,6 +1080,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             minCalendarDate={minCalendarDate}
             maxCalendarDate={maxCalendarDate}
             todayStart={todayStart}
+            calendarNow={calendarNow}
             error={timetableError}
             showError={setTimetableError}
           />
@@ -1118,7 +1204,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             onFreshDraftSaved={trackFreshDraft}
             onFreshWriteBlocked={trackFreshWrite}
             canSaveFresh={copy ? () => copy.isCurrent() && !purchaseRecovery.controller?.getState().busy : undefined}
-            disabled={submitting||purchaseRecovery.view.busy||purchaseRecovery.view.hasRecovery
+            disabled={hasUncommittedManualTime||(!wideningZoneAvailable&&manuallyScheduled.length>0)||submitting||purchaseRecovery.view.busy||purchaseRecovery.view.hasRecovery
               ||(copySite!==null&&(purchaseRecovery.view.hasPendingRequest||Boolean(purchaseRecovery.view.error)))} />}
           {patterns && !copyBlocked && !editingShiftId && pharmacyId && selectedPharmacy && patterns.canManage(Number(pharmacyId)) && (
             <PostingPatterns
@@ -1146,7 +1232,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             slotsLength={slots.length}
             onSubmit={handleSubmit}
             submitting={submitting}
-            submitDisabled={freshWriteBlocked||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
+            submitDisabled={freshWriteBlocked||Boolean(manualEscalationProblem)||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
             submitLabel={isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':undefined}
           >
             {patternScheduleCurrent && patternSchedule && onPatternReview && (patternReviewTimesVisible ? <Alert severity="info" sx={{ mb: 2 }}>

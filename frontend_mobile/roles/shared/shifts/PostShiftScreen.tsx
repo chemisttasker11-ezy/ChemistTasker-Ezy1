@@ -5,7 +5,7 @@ import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivate
 import { inspectMobilePostingPurchase, usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
 import { ApiError, buildPostingPurchasePayload, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, shiftPostingDateWindow, splitPostableDates, type ShiftPostingDraft } from '@chemisttasker/shared-core';
-import { formatPharmacyShiftInstant, getApiConfig } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, formatPharmacyWallMinute, getApiConfig, remainingWorkStartInstant } from '@chemisttasker/shared-core';
 import { intersectNamedPatternAudience, locumPharmacistRateError, namedPatternAutomaticDates, namedPatternAutomaticIssue,
     fetchPostingCopySeed, shiftPostingPatterns, type PostingCopySeed, type PostingPatternDetails, type PostingPatternSummary } from '@chemisttasker/shared-core';
 import { idempotencyKey } from '@/features/parity/utils';
@@ -62,6 +62,9 @@ import {
     withEscalationDate,
     withEscalationTime,
     getEscalationClock,
+    escalationPickerDay,
+    escalationPickerWall,
+    explicitEscalationInstant,
     normalizePrefillRole,
     parsePostShiftSearchParams,
     pickScopedPharmacyId,
@@ -93,6 +96,9 @@ const reviewAudienceLabel: Record<string, string> = {
     REGION: 'Your selected region', ORG_CHAIN: 'Your organisation', PLATFORM: 'Everyone on ChemistTasker',
 };
 const patternTimezoneMessage = 'Couldn’t show these times. Go back and check the pharmacy’s timezone, then review again.';
+const manualTimezoneMessage = 'Couldn’t find the pharmacy’s timezone. Check the pharmacy details and try again.';
+const manualTimeMessage = 'That time isn’t available on this date in the pharmacy’s timezone. Choose a different time.';
+const legacyWideningMessage = 'Review the highlighted widening dates and times, or turn widening off before continuing.';
 
 export default function PostShiftScreen() {
     const router = useRouter();
@@ -191,6 +197,8 @@ export default function PostShiftScreen() {
     // A custom schedule is not applied until both the date and clock are confirmed.
     const [pendingEscalationDate, setPendingEscalationDate] = useState<string | null>(null);
     const [escalationDates, setEscalationDates] = useState<VisibilityDates>({});
+    const [rejectedManualWidening, setRejectedManualWidening] = useState<{ scope: string; keys: (keyof VisibilityDates)[] } | null>(null);
+    const loadedWidening = React.useRef<{ shiftId: number; pharmacyId: number; origin: string; session: number; recovery?: boolean; dates: VisibilityDates } | null>(null);
     const [description, setDescription] = useState('');
     const [descriptionTemplate, setDescriptionTemplate] = useState<ShiftDescriptionTemplate | null>(null);
     const [descriptionTemplateLoading, setDescriptionTemplateLoading] = useState(false);
@@ -337,6 +345,8 @@ export default function PostShiftScreen() {
         setSlotRecurringDays([]);
         setSlotRecurringEnd(toLocalIsoDate(new Date(Date.now() + 7 * 86400000)));
         setEscalationDates({});
+        setRejectedManualWidening(null);
+        loadedWidening.current = null;
         setEscalationPlan({ mode: 'off', everyHours: 24 });
         setToast('');
         setError('');
@@ -413,6 +423,71 @@ export default function PostShiftScreen() {
     const regionalChoiceKey = regionalChoices.join('|');
     useEffect(() => { setEscalationRegion(current => regionalChoices.includes(current) ? current : ''); }, [pharmacyId, regionalChoiceKey]);
     const pharmacyToday = () => pharmacyPostingDate(selectedPharmacy?.timezone, new Date(), selectedPharmacy?.state, selectedPharmacy?.postcode);
+    const rawManualTimeZone = selectedPharmacy?.resolvedTimezone ?? selectedPharmacy?.timezone;
+    const manualTimeZone = typeof rawManualTimeZone === 'string' ? rawManualTimeZone.trim() : undefined;
+    const manualSession = getSessionGeneration();
+    const manualOrigin = getApiConfig().baseURL;
+    const manualAuthoringScope = JSON.stringify([user?.id, surface.scopeKey, pharmacyId, manualTimeZone, manualSession, manualOrigin,
+        editingId, namedPattern?.draftId, isPrivateBooking]);
+    const manualScope = JSON.stringify([manualAuthoringScope, initialAudience, escalationRegion, allowedVis, escalationPlan.mode]);
+    const startingTier = allowedVis.indexOf(initialAudience as VisibilityTier);
+    const editableWideningKeys = startingTier < 0 ? [] : allowedVis.slice(startingTier + 1).map(tier => tier.toLowerCase());
+    const editableWideningKey = editableWideningKeys.join(',');
+    const liveManualScope = React.useRef(manualScope);
+    const manualPickerScope = React.useRef<{ scope: string } | null>(null);
+    if (liveManualScope.current !== manualScope) {
+        liveManualScope.current = manualScope;
+        manualPickerScope.current = null;
+    }
+    const postingSessionIsCurrent = () => manualSession === getSessionGeneration() && manualOrigin === getApiConfig().baseURL;
+    const manualScopeIsCurrent = () => liveManualScope.current === manualScope && postingSessionIsCurrent();
+    const renderedManualPicker = manualPickerScope.current;
+    const manualPickerIsCurrent = () => renderedManualPicker?.scope === manualScope
+        && manualPickerScope.current === renderedManualPicker && manualScopeIsCurrent();
+    const manualToday = manualTimeZone ? formatPharmacyWallMinute(new Date().toISOString(), manualTimeZone).slice(0, 10) : '';
+    const openManualPicker = (setPicker: typeof setEscalationPicker, choice: React.SetStateAction<typeof escalationPicker>) => {
+        if (!manualScopeIsCurrent() || escalationPlan.mode !== 'custom' || isPrivateBooking) return;
+        if (!manualToday) { setError(manualTimezoneMessage); return; }
+        manualPickerScope.current = { scope: manualScope };
+        setPendingEscalationDate(null);
+        setPicker(choice);
+    };
+    const legacyWideningNeedsReview = escalationPlan.mode === 'custom' && !isPrivateBooking
+        && Object.values(escalationDates).some(value => value && !explicitEscalationInstant(value));
+    const storedWidening = loadedWidening.current;
+    const hasWideningTimes = Object.values(escalationDates).some(Boolean);
+    const retainingPublishedTimes = storedWidening && (editingId != null
+        ? !storedWidening.recovery && storedWidening.shiftId === editingId : storedWidening.recovery) &&
+        storedWidening.pharmacyId === Number(pharmacyId) && storedWidening.origin === manualOrigin && storedWidening.session === manualSession &&
+        Object.entries(escalationDates).every(([tier, instant]) => !instant ||
+            (explicitEscalationInstant(instant) && instant === storedWidening.dates[tier as keyof VisibilityDates]));
+    const ordinaryWideningNeedsZone = !manualToday && (
+        (escalationPlan.mode === 'auto' && !namedPattern)
+        || (escalationPlan.mode === 'custom' && hasWideningTimes && !retainingPublishedTimes));
+    const manualWideningProblem = isPrivateBooking ? ''
+        : ordinaryWideningNeedsZone ? manualTimezoneMessage
+        : escalationPlan.mode !== 'custom' ? ''
+        : rejectedManualWidening?.scope === manualAuthoringScope
+            && rejectedManualWidening.keys.some(key => editableWideningKeys.includes(key))
+            ? manualTimeMessage : legacyWideningNeedsReview ? legacyWideningMessage : '';
+    const liveManualWideningProblem = React.useRef('');
+    liveManualWideningProblem.current = manualWideningProblem;
+    const ordinaryWideningKey = JSON.stringify([manualScope, initialAudience, escalationRegion, escalationPlan, escalationDates]);
+    const liveOrdinaryWideningKey = React.useRef(ordinaryWideningKey);
+    liveOrdinaryWideningKey.current = ordinaryWideningKey;
+    const ordinaryWideningIsCurrent = () => {
+        if (liveOrdinaryWideningKey.current === ordinaryWideningKey) return true;
+        setError('Widening changed. Review the latest times before continuing.');
+        return false;
+    };
+    useEffect(() => {
+        setRejectedManualWidening(previous => {
+            if (!previous || previous.scope !== manualAuthoringScope || escalationPlan.mode !== 'custom') return null;
+            const keys = previous.keys.filter(key => editableWideningKey.split(',').includes(key));
+            if (keys.length === previous.keys.length) return previous;
+            return keys.length ? { ...previous, keys } : null;
+        });
+    }, [manualAuthoringScope, escalationPlan.mode, editableWideningKey]);
     const postingWindow = shiftPostingDateWindow(pharmacyToday());
     const getDefaultTimesForDate = useCallback(
         (date: string, fallback?: SlotTime) =>
@@ -558,6 +633,7 @@ export default function PostShiftScreen() {
         setRoleNeeded(data.role_needed ?? data.roleNeeded ?? data.role ?? 'PHARMACIST');
         setEmploymentType(data.employment_type ?? data.employmentType ?? 'LOCUM');
         const vis = data.visibility ?? '';
+        recoveryAudience.current = vis;
         setInitialAudience(vis);
         loadedVisibilityRef.current = vis;
         setWorkloadTags(normalizeWorkloadTags(skillsRegistry as any, Array.isArray(data.workload_tags ?? data.workloadTags) ? (data.workload_tags ?? data.workloadTags) : []));
@@ -582,6 +658,8 @@ export default function PostShiftScreen() {
                     platform: data.escalate_to_platform ?? data.escalateToPlatform,
                 };
         setEscalationRegion(data.escalation_region ?? data.escalationRegion ?? '');
+        loadedWidening.current = { shiftId: Number(data.id), pharmacyId: hydratedPharmacyId,
+            origin: getApiConfig().baseURL, session: getSessionGeneration(), dates: escalations };
         setEscalationDates(escalations);
         setEscalationPlan({ mode: Object.values(escalations).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
         setDedicatedUserId(typeof data.dedicatedUser === 'number' ? data.dedicatedUser : typeof data.dedicated_user === 'number' ? data.dedicated_user : null);
@@ -771,6 +849,12 @@ export default function PostShiftScreen() {
                         recoverySoftwarePharmacy.current = hydratedPharmacyId;
                         recoveryAudience.current = String(values.visibility ?? '');
                         hydrateShift(values, pharmacyList, gen, { rateDefaults: false });
+                        const exact = recovery.exactPayload;
+                        loadedWidening.current = { shiftId: recovery.resultId, pharmacyId: Number(exact.pharmacy),
+                            origin: getApiConfig().baseURL, session: getSessionGeneration(), recovery: true,
+                            dates: { locum_casual: String(exact.escalate_to_locum_casual ?? ''),
+                                owner_chain: String(exact.escalate_to_owner_chain ?? ''), region: String(exact.escalate_to_region ?? ''),
+                                org_chain: String(exact.escalate_to_org_chain ?? ''), platform: String(exact.escalate_to_platform ?? '') } };
                         setFtptPayMode(values.min_annual_salary != null || values.max_annual_salary != null ? 'ANNUAL' : 'HOURLY');
                         setMinHourly(toRateInputString(values.min_hourly_rate));
                         setMaxHourly(toRateInputString(values.max_hourly_rate));
@@ -1427,11 +1511,12 @@ export default function PostShiftScreen() {
     const purchaseDraftScopeRef=React.useRef(purchaseDraftScope);
     if(purchaseDraftScopeRef.current!==purchaseDraftScope){purchaseDraftRef.current=null;purchaseDraftScopeRef.current=purchaseDraftScope;}
     const purchasePayload = buildPostingPurchasePayload(postingDraft());
-    const formSignature = namedAuto
-        ? (livePatternApprovalKey.current
-            ? postingPurchaseDraftSignature({ posting: purchasePayload, pharmacyTimeZoneReview: livePatternApprovalKey.current })
-            : 'widening-times-need-review')
-        : postingPurchaseDraftSignature(purchasePayload);
+    const formSignature = manualWideningProblem ? 'widening-times-need-review'
+        : namedAuto
+            ? (livePatternApprovalKey.current
+                ? postingPurchaseDraftSignature({ posting: purchasePayload, pharmacyTimeZoneReview: livePatternApprovalKey.current })
+                : 'widening-times-need-review')
+            : postingPurchaseDraftSignature(purchasePayload);
     const isNewFtpt=!editingId&&['FULL_TIME','PART_TIME'].includes(employmentType);
     const postingSurface=surface.persona&&['owner','organization','admin'].includes(surface.persona)?surface.persona as PostingPurchaseSurface:null;
     const purchaseRecovery=usePostingPurchase({userId:user?.id,pharmacyId,surface:postingSurface,enabled:!editingId&&hasAccess&&!hydrating&&(historyKey===null||historyCurrent),
@@ -1681,19 +1766,21 @@ export default function PostShiftScreen() {
         } finally { patternTransition.current = false; }
     };
     const reviewPurchase=async()=>{
-        if ((historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || namedScopeChanged || patternTransition.current || namedPatternId.current !== (freshDraft?.draftId ?? null) || namedWriteBlocked() || !ensurePatternReview()) return;
+        if (!postingSessionIsCurrent() || (historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || namedScopeChanged || patternTransition.current || namedPatternId.current !== (freshDraft?.draftId ?? null) || namedWriteBlocked() || !ensurePatternReview()) return;
         const validation=validateShiftPostingDraft(postingDraft());if(validation){setError(validation);return;}
         const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before reviewing this posting purchase.');return;}
         const scope=postingScopeRef.current;
         try {
-            const legacy=user?.id!=null?await mobilePendingIntentStore(getApiConfig().baseURL,user.id,'shift.create').load():null;
-            if(postingScopeRef.current!==scope||!controller.canAct()||namedWriteBlocked()||(historyKey!==null&&!historyActionIsCurrent()))return;
+            const legacy=user?.id!=null?await mobilePendingIntentStore(manualOrigin,user.id,'shift.create').load():null;
+            if(!postingSessionIsCurrent()||postingScopeRef.current!==scope||!controller.canAct()||namedWriteBlocked()||(historyKey!==null&&!historyActionIsCurrent()))return;
             if(historyCurrent&&legacy&&legacy.key!==freshDraft?.draftId){setError('Review your earlier shift request before continuing.');return;}
             if(legacy&&!(legacy as typeof legacy & {rejected?:boolean}).rejected){setError('Recover the earlier shift request before reviewing a new posting purchase.');return;}
             if (namedAuto && !ensurePatternReview()) return;
+            if (liveManualWideningProblem.current) { setError(liveManualWideningProblem.current); return; }
+            if (!namedAuto && !ordinaryWideningIsCurrent()) return;
             await controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
         } catch(cause) {
-            if(postingScopeRef.current===scope&&controller.canAct())setError(cause instanceof Error?cause.message:'The saved shift request could not be checked. Keep your form and try again.');
+            if(postingSessionIsCurrent()&&postingScopeRef.current===scope&&controller.canAct())setError(cause instanceof Error?cause.message:'The saved shift request could not be checked. Keep your form and try again.');
         }
     };
     const startNewPurchasePosting=async()=>{
@@ -1740,6 +1827,7 @@ export default function PostShiftScreen() {
             hasTravel: setHasTravel, hasAccommodation: setHasAccommodation, isUrgent: setIsUrgent,
             flexibleTiming: setFlexibleTiming, visibility: setInitialAudience, escalationRegion: setEscalationRegion, postAnonymously: setHideName,
         });
+        setRejectedManualWidening(null);
         const dates = row.payload.escalationDates || {};
         setEscalationDates({ locum_casual: dates.LOCUM_CASUAL || '', owner_chain: dates.OWNER_CHAIN || '', region: dates.REGION || '', org_chain: dates.ORG_CHAIN || '', platform: dates.PLATFORM || '' });
         setEscalationPlan({ mode: Object.values(dates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
@@ -1812,7 +1900,7 @@ export default function PostShiftScreen() {
     const handleSubmit = async () => {
         const callbackScope = `${surface.scopeKey}:${editingId ?? 'new'}`;
         const namedDraftId = freshDraft?.draftId ?? null;
-        if ((historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || postingScopeRef.current !== callbackScope || namedScopeChanged || patternTransition.current || namedPatternId.current !== namedDraftId || namedWriteBlocked()) return;
+        if (!postingSessionIsCurrent() || (historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || postingScopeRef.current !== callbackScope || namedScopeChanged || patternTransition.current || namedPatternId.current !== namedDraftId || namedWriteBlocked()) return;
         // State alone cannot prevent two taps before React renders the loading flag.
         // A second create POST may publish a duplicate shift, so lock synchronously.
         if (postingBusyRef.current || resettingPostRef.current || postSuccessDestinationRef.current || !hasAccess || hydrating || purchaseRecovery.view.busy) return;
@@ -1821,23 +1909,21 @@ export default function PostShiftScreen() {
         setError('');
         const scope = postingScopeRef.current;
         const reviewedScope = patternScope;
-        const reviewedSession = getSessionGeneration();
-        const stillCurrent = () => scope === postingScopeRef.current
-            && historyActionIsCurrent() && (!namedDraftId || (patternScopeRef.current === reviewedScope && namedPatternId.current === namedDraftId
-                && getSessionGeneration() === reviewedSession));
+        const stillCurrent = () => scope === postingScopeRef.current && postingSessionIsCurrent()
+            && historyActionIsCurrent() && (!namedDraftId || (patternScopeRef.current === reviewedScope && namedPatternId.current === namedDraftId));
         postingBusyRef.current = true;
         setLoading(true);
         try {
             const draft = postingDraft();
             const store = !editingId && user?.id != null
-                ? mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', user.id, 'shift.create', namedDraftId ? () => namedDraftId : undefined) : null;
+                ? mobilePendingIntentStore(manualOrigin, user.id, 'shift.create', namedDraftId ? () => namedDraftId : undefined) : null;
             let pending = store ? await store.load() : null;
             if (!stillCurrent()) return;
             if (namedDraftId && pending && pending.key !== namedDraftId) {
                 setError('Review the earlier shift request before posting this draft. No other draft was changed.'); return;
             }
             if (namedDraftId && postingSurface && user?.id != null && pharmacyId) {
-                const retained = await inspectMobilePostingPurchase({environment:getApiConfig().baseURL,userId:user.id,
+                const retained = await inspectMobilePostingPurchase({environment:manualOrigin,userId:user.id,
                     pharmacyId,surface:postingSurface,platform:'mobile'});
                 if (!stillCurrent()) return;
                 if (retained.pending || retained.purchaseId || retained.draftWrite) {
@@ -1850,6 +1936,19 @@ export default function PostShiftScreen() {
                 if (!stillCurrent()) return;
                 pending = null;
             }
+            if (liveManualWideningProblem.current && (!pending || pending.resultId)) {
+                setError(liveManualWideningProblem.current); return;
+            }
+            if ((!pending || pending.resultId) && !namedAuto && !ordinaryWideningIsCurrent()) return;
+            const recoveredWideningProblem = () => liveManualWideningProblem.current
+                || (!namedAuto && liveOrdinaryWideningKey.current !== ordinaryWideningKey
+                    ? 'Widening changed. Review the latest times before continuing.' : '');
+            const maySendRecoveredEdit = () => {
+                const problem = recoveredWideningProblem();
+                if (!problem) return true;
+                setError('Your earlier post is saved. ' + problem);
+                return false;
+            };
             if (recovery?.recovery && recovery.resultId && recovery.pendingEdit && store) {
                 const validation = validateShiftPostingDraft(draft);
                 if (validation) { setError(validation); return; }
@@ -1863,6 +1962,7 @@ export default function PostShiftScreen() {
                 await store.saveRecovery(recovery.key, recovery.resultId, changes);
                 if (!stillCurrent()) return;
                 recoveredShiftRef.current = { id: recovery.resultId, scope, payload: recovery.exactPayload };
+                if (!maySendRecoveredEdit()) return;
                 try { if (Object.keys(changes).length) await updateOwnerShiftService(recovery.resultId, changes); }
                 catch (error) { if (stillCurrent() && isTerminalIntentError?.(error)) await store.clear(recovery.key); throw error; }
                 if (!stillCurrent()) return;
@@ -1890,6 +1990,8 @@ export default function PostShiftScreen() {
                 const legacy=await controller.allowLegacy(buildPostingPurchasePayload(postingDraft()));
                 if(!stillCurrent()||!controller.canAct())return;
                 if (namedAuto && !ensurePatternReview()) return;
+                if (liveManualWideningProblem.current) { setError(liveManualWideningProblem.current); return; }
+                if (!namedAuto && !ordinaryWideningIsCurrent()) return;
                 if(!legacy){
                     if(controller.getState().capability==='enabled'&&!controller.getState().error)await controller.review(draft,buildPostingPurchasePayload(draft),formSignature,purchaseDraftRef.current);
                     return;
@@ -1900,7 +2002,7 @@ export default function PostShiftScreen() {
                 const edit = buildShiftPostingPayload({ ...draft, editingShiftId: recovered.id, slotsModified: true, ratesModified: true });
                 const changes = Object.fromEntries(Object.entries(edit).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(recovered.payload[key])));
                 if (pending && store) await store.saveRecovery(pending.key, recovered.id, changes);
-                if (!stillCurrent()) return;
+                if (!stillCurrent() || !maySendRecoveredEdit()) return;
                 try { if (Object.keys(changes).length) await updateOwnerShiftService(recovered.id, changes); }
                 catch (error) { if (pending && store && stillCurrent() && isTerminalIntentError?.(error)) await store.clear(pending.key); throw error; }
                 if (!stillCurrent()) return;
@@ -1916,20 +2018,41 @@ export default function PostShiftScreen() {
                 if (user?.id == null) throw new Error('Sign in to post a shift.');
                 if (!store) throw new Error('Sign in to post a shift.');
                 if (namedAuto && !ensurePatternReview()) return;
-                const intent = pending ?? await store.acquire(payload as Record<string, unknown>);
-                if (!stillCurrent()) return;
-                if (namedDraftId && intent.key !== namedDraftId) {
-                    setError('Review the earlier shift request before posting this draft. No other draft was changed.'); return;
-                }
+                const pendingMatches = (intent: Awaited<ReturnType<typeof store.acquire>>, existing: boolean) =>
+                    existing ? pending?.key === intent.key : !pending;
+                const startCreate = (intent: Awaited<ReturnType<typeof store.acquire>>, existing: boolean) => {
+                    if (!stillCurrent()) return;
+                    if (!pendingMatches(intent, existing)) {
+                        setError('A posting request changed. Review the earlier request before continuing.'); return;
+                    }
+                    if (namedDraftId && intent.key !== namedDraftId) {
+                        setError('Review the earlier shift request before posting this draft. No other draft was changed.'); return;
+                    }
+                    if ((intent as typeof intent & { rejected?: boolean }).rejected) {
+                        setError('Start another post before submitting again.'); return;
+                    }
+                    if (intent.resultId || (namedAuto && livePatternApprovalKey.current !== patternReviewKey)) return;
+                    if (!existing && liveManualWideningProblem.current) { setError(liveManualWideningProblem.current); return; }
+                    if (!existing && !namedAuto && !ordinaryWideningIsCurrent()) return;
+                    let request: ReturnType<typeof createOwnerShiftService>;
+                    try { request = createOwnerShiftService(intent.exactPayload, intent.key); }
+                    catch (error) { request = Promise.reject(error); }
+                    // Transport may reject before acquisition releases its storage lock.
+                    void request.catch(() => {});
+                    return { request };
+                };
+                const { intent, existing, started } = await store.acquireForDispatch(payload, startCreate);
+                if (!stillCurrent() || !pendingMatches(intent, existing)) return;
+                if (namedDraftId && intent.key !== namedDraftId) return;
                 let resultId = intent.resultId;
                 if (!resultId) {
-                    if (namedAuto && livePatternApprovalKey.current !== patternReviewKey) return;
+                    if (!started) return;
                     let result;
-                    try { result = await createOwnerShiftService(intent.exactPayload, intent.key); }
+                    try { result = await started.request; }
                     catch (error) { if (stillCurrent() && isTerminalIntentError?.(error)) await store.reject(intent.key); throw error; }
                     if (!stillCurrent()) return;
-                    if (pending) {
-                        const validation = validateShiftPostingDraft(draft);
+                    if (existing) {
+                        const validation = recoveredWideningProblem() || validateShiftPostingDraft(draft);
                         const edit = validation ? null : buildShiftPostingPayload({ ...draft, editingShiftId: result.id, slotsModified: true, ratesModified: true });
                         const changes = edit && Object.fromEntries(Object.entries(edit).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(intent.exactPayload[key])));
                         await store.saveRecovery(intent.key, result.id, changes);
@@ -1937,14 +2060,15 @@ export default function PostShiftScreen() {
                     resultId = result.id;
                 }
                 if (!stillCurrent()) return;
-                if (pending) {
+                if (existing) {
                     recoveredShiftRef.current = { id: resultId, scope, payload: intent.exactPayload };
+                    if (!maySendRecoveredEdit()) return;
                     const validation = validateShiftPostingDraft(draft);
                     if (validation) { setError(validation); return; }
                     const edit = buildShiftPostingPayload({ ...draft, editingShiftId: resultId, slotsModified: true, ratesModified: true });
                     const changes = Object.fromEntries(Object.entries(edit).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(intent.exactPayload[key])));
                     await store.saveRecovery(intent.key, resultId, changes);
-                    if (!stillCurrent()) return;
+                    if (!stillCurrent() || !maySendRecoveredEdit()) return;
                     try { if (Object.keys(changes).length) await updateOwnerShiftService(resultId, changes); }
                     catch (error) { if (stillCurrent() && isTerminalIntentError?.(error)) await store.clear(intent.key); throw error; }
                     if (!stillCurrent()) return;
@@ -2053,8 +2177,9 @@ export default function PostShiftScreen() {
                         setNotifyChainMembers={edited(setNotifyChainMembers)}
                         escalationDates={escalationDates}
                         setEscalationDates={edited(setEscalationDates)}
-                        setEscalationPicker={setEscalationPicker}
-                        setEscalationTimePicker={setEscalationTimePicker}
+                        pharmacyTimeZone={manualTimeZone}
+                        setEscalationPicker={choice => openManualPicker(setEscalationPicker, choice)}
+                        setEscalationTimePicker={choice => openManualPicker(setEscalationTimePicker, choice)}
                     />
                 );
             case 'timetable':
@@ -2153,6 +2278,7 @@ export default function PostShiftScreen() {
                         </Text>
                         <NativeShiftBoardPreview shift={buildShiftPostingPreview(postingDraft(), selectedPharmacy) as any} />
                         {!!patternReviewProblem && <HelperText type="error" accessibilityLiveRegion="polite">{patternReviewProblem}</HelperText>}
+                        {!!manualWideningProblem && <HelperText type="error" accessibilityLiveRegion="polite">{manualWideningProblem}</HelperText>}
                         {namedAuto && patternDates && Object.keys(patternDates).length > 0 && <View style={{ gap: space.xs }}>
                             <Text variant="titleMedium">Review automatic widening</Text>
                             <Text>Starts with: {reviewAudienceLabel[initialAudience] || initialAudience}</Text>
@@ -2415,14 +2541,20 @@ export default function PostShiftScreen() {
             <DatePickerModal
                 mode="single"
                 locale="en"
-                visible={escalationPicker.open}
-                onDismiss={() => setEscalationPicker({ key: null, open: false })}
-                date={escalationPicker.key && escalationDates[escalationPicker.key] ? new Date(escalationDates[escalationPicker.key] as string) : new Date()}
+                visible={escalationPicker.open && manualPickerIsCurrent()}
+                onDismiss={() => { if (manualPickerIsCurrent()) {
+                    manualPickerScope.current = null;
+                    setEscalationPicker({ key: null, open: false });
+                } }}
+                date={escalationPickerDay(escalationPicker.key ? escalationPickerWall(escalationDates[escalationPicker.key], manualTimeZone) : '')
+                    ?? escalationPickerDay(manualToday)}
                 onConfirm={({ date }) => {
-                    if (!historyActionIsCurrent()) return;
+                    if (!historyActionIsCurrent() || !manualPickerIsCurrent()) return;
                     const key = escalationPicker.key;
+                    // Retire this modal's callbacks before transferring to the clock.
+                    manualPickerScope.current = date && key ? { scope: manualScope } : null;
                     if (date && key) {
-                        setPendingEscalationDate(withEscalationDate(date, escalationDates[key]));
+                        setPendingEscalationDate(withEscalationDate(date, escalationPickerWall(escalationDates[key], manualTimeZone)));
                         // Date and time are one decision. Cancel must never schedule a default 09:00 silently.
                         setEscalationTimePicker({ key, open: true });
                     }
@@ -2431,24 +2563,38 @@ export default function PostShiftScreen() {
             />
             <TimePickerModal
                 locale="en"
-                visible={escalationTimePicker.open}
+                visible={escalationTimePicker.open && manualPickerIsCurrent()}
                 onDismiss={() => {
+                    if (!manualPickerIsCurrent()) return;
+                    manualPickerScope.current = null;
                     setPendingEscalationDate(null);
                     setEscalationTimePicker({ key: null, open: false });
                 }}
-                hours={getEscalationClock(pendingEscalationDate ?? (escalationTimePicker.key ? escalationDates[escalationTimePicker.key] : null)).hours}
-                minutes={getEscalationClock(pendingEscalationDate ?? (escalationTimePicker.key ? escalationDates[escalationTimePicker.key] : null)).minutes}
+                hours={getEscalationClock(pendingEscalationDate ?? (escalationTimePicker.key ? escalationPickerWall(escalationDates[escalationTimePicker.key], manualTimeZone) : null)).hours}
+                minutes={getEscalationClock(pendingEscalationDate ?? (escalationTimePicker.key ? escalationPickerWall(escalationDates[escalationTimePicker.key], manualTimeZone) : null)).minutes}
                 use24HourClock
                 onConfirm={({ hours, minutes }) => {
-                    if (!historyActionIsCurrent()) return;
+                    if (!historyActionIsCurrent() || !manualPickerIsCurrent()) return;
                     const key = escalationTimePicker.key;
                     if (key) {
-                        const next = withEscalationTime(pendingEscalationDate ?? escalationDates[key], hours, minutes);
-                        if (next && next !== escalationDates[key]) {
-                            markTouched();
-                            setEscalation(key, next);
+                        const saved = escalationDates[key];
+                        const savedWall = escalationPickerWall(saved, manualTimeZone);
+                        const wall = withEscalationTime(pendingEscalationDate ?? savedWall, hours, minutes);
+                        const next = wall && manualTimeZone
+                            ? (wall === savedWall && explicitEscalationInstant(saved) ? saved : remainingWorkStartInstant(wall, manualTimeZone))
+                            : null;
+                        if (!next) {
+                            setRejectedManualWidening(previous => ({ scope: manualAuthoringScope,
+                                keys: Array.from(new Set([...(previous?.scope === manualAuthoringScope ? previous.keys : []), key])) }));
+                            setError(manualTimeMessage);
+                        } else {
+                            setRejectedManualWidening(previous => previous?.scope === manualAuthoringScope
+                                ? { ...previous, keys: previous.keys.filter(name => name !== key) } : previous);
+                            if (next !== saved) { markTouched(); setEscalation(key, next); }
+                            setError('');
                         }
                     }
+                    manualPickerScope.current = null;
                     setPendingEscalationDate(null);
                     setEscalationTimePicker({ key: null, open: false });
                 }}

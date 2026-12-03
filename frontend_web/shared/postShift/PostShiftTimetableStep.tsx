@@ -100,6 +100,7 @@ type Props = {
   minCalendarDate: Date;
   maxCalendarDate: Date;
   todayStart: Dayjs;
+  calendarNow: () => Date;
   /** Current timetable problem, shown inline; empty when none. */
   error: string;
   showError: (message: string) => void;
@@ -150,10 +151,11 @@ export default function PostShiftTimetableStep({
   minCalendarDate,
   maxCalendarDate,
   todayStart,
+  calendarNow,
   error,
   showError,
 }: Props) {
-  const minDateInputValue = dayjs(minCalendarDate).format('YYYY-MM-DD');
+  const minDateInputValue = dayjs.utc(minCalendarDate).format('YYYY-MM-DD');
 
   const fieldSx = {
     '& .MuiOutlinedInput-root': {
@@ -592,6 +594,7 @@ export default function PostShiftTimetableStep({
                     selectable
                     longPressThrottle={50}
                     localizer={localizer}
+                    getNow={calendarNow}
                     events={calendarEvents}
                     dayPropGetter={dayPropGetter}
                     date={safeCalendarDate}
@@ -609,10 +612,10 @@ export default function PostShiftTimetableStep({
                         console.warn('Ignoring calendar navigation to invalid date', newDate);
                         return;
                       }
-                      const next = dayjs(newDate);
+                      const next = dayjs.utc(newDate);
                       if (next.isBefore(todayStart, 'day')) {
                         setCalendarDate(minCalendarDate);
-                      } else if (next.isAfter(dayjs(maxCalendarDate), 'day')) {
+                      } else if (next.isAfter(dayjs.utc(maxCalendarDate), 'day')) {
                         setCalendarDate(maxCalendarDate);
                       } else {
                         setCalendarDate(next.toDate());
@@ -626,9 +629,10 @@ export default function PostShiftTimetableStep({
                     }}
                     min={calendarTimeBounds.min}
                     max={calendarTimeBounds.max}
+                    scrollToTime={calendarTimeBounds.min}
                     onSelectSlot={({ start, end, slots }: CalendarSlotSelection) => {
-                      const startMoment = dayjs(start as Date);
-                      const endMoment = dayjs(end as Date);
+                      const startMoment = dayjs.utc(start as Date);
+                      const endMoment = dayjs.utc(end as Date);
 
                       if (startMoment.isBefore(todayStart, 'minute')) {
                         showError('That time has already passed. Pick a later time.');
@@ -665,10 +669,10 @@ export default function PostShiftTimetableStep({
 
                       const slotValues: Array<Date | string> = slots && slots.length ? (slots as Array<Date | string>) : [start as Date];
                       const slotDates = slotValues.map((slotValue) =>
-                        dayjs(slotValue).format('YYYY-MM-DD')
+                        dayjs.utc(slotValue).format('YYYY-MM-DD')
                       );
                       const uniqueDates = Array.from(new Set<string>(slotDates)).filter(
-                        (date) => !dayjs(date).isBefore(todayStart, 'day')
+                        (date) => !dayjs.utc(date).isBefore(todayStart, 'day')
                       );
 
                       if (!uniqueDates.length) {

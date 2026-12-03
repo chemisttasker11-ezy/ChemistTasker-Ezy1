@@ -587,3 +587,102 @@ test('a successful acknowledged post can start a new form without a destructive 
   assert.equal(w.env.alertButtons, undefined);
   assert.equal(w.rows.length, 1);
 });
+
+test('an unsent widening intent invalidated during durable acquire cannot replay on the next press', async () => {
+  const w = world();
+  w.env.lost = false;
+  w.env.pharmacies = [{ id: 7, name: 'Replay Pharmacy', resolvedTimezone: 'Australia/Brisbane',
+    allowed_escalation_levels: ['LOCUM_CASUAL', 'PLATFORM'] }];
+  const screen = await postScreen(w, { fill: true });
+  const oldTime = '2026-12-01T00:30:00Z';
+  const reviewedTime = '2026-12-01T03:45:00Z';
+  screen.current.setEscalationPlan({ mode: 'custom', everyHours: 24 });
+  screen.current.setEscalationDates({ platform: oldTime }); screen.render();
+  const started = deferred(), finishStorage = deferred();
+  const setItem = w.storage.setItem;
+  let deferFirst = true;
+  w.storage.setItem = async (key, value) => {
+    if (deferFirst && key.startsWith('shift.create:')) {
+      deferFirst = false; started.resolve(); await finishStorage.promise;
+    }
+    return setItem(key, value);
+  };
+  const first = screen.current.handleSubmit();
+  await started.promise;
+  screen.current.setEscalationDates({ platform: reviewedTime }); screen.render();
+  finishStorage.resolve(); await first;
+  assert.equal(w.calls.length, 0, 'the obsolete selection was never attempted');
+  const persistedAfterAbort = savedIntents([...w.data]).length;
+  screen.render();
+  await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].payload.escalate_to_platform, reviewedTime);
+  assert.equal(persistedAfterAbort, 0, 'a provably unsent obsolete request must not become an issued retry');
+  assert.equal(w.edits.length, 0, 'never publish the obsolete schedule then patch it');
+});
+
+test('an issued create can replay exactly without overwriting a widening correction made while replay waits', async () => {
+  const w = world();
+  w.env.pharmacies = [{ id: 7, name: 'Replay Pharmacy', resolvedTimezone: 'Australia/Brisbane',
+    allowed_escalation_levels: ['LOCUM_CASUAL', 'PLATFORM'] }];
+  const screen = await postScreen(w, { fill: true });
+  const issued = '2026-12-01T00:30:00Z', beforeReplay = '2026-12-01T03:45:00Z', duringReplay = '2026-12-01T06:45:00Z';
+  screen.current.setEscalationPlan({ mode: 'custom', everyHours: 24 });
+  screen.current.setEscalationDates({ platform: issued }); screen.render();
+  await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].payload.escalate_to_platform, issued);
+  screen.current.setEscalationDates({ platform: beforeReplay }); screen.render();
+  w.env.gate = deferred();
+  const replay = screen.current.handleSubmit();
+  await flush();
+  assert.equal(w.calls.length, 2);
+  assert.equal(w.calls[1].key, w.calls[0].key);
+  assert.deepEqual(w.calls[1].payload, w.calls[0].payload);
+  screen.current.setEscalationDates({ platform: duringReplay }); screen.render();
+  w.env.gate.resolve(); await replay;
+  assert.equal(w.rows.length, 1);
+  assert.equal(w.edits.length, 0, 'do not apply an obsolete follow-on edit after an exact replay');
+  screen.render(); await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 2, 'the result is known, so retry must not issue another create');
+  assert.equal(w.edits.at(-1).payload.escalate_to_platform, duringReplay);
+});
+
+test('fresh Expo acquisition checks live session and origin even before React sees either change', async () => {
+  for (const switchContext of [w => { w.env.session = 2; }, w => { w.env.baseURL = 'https://other.example.test'; }]) {
+    const w = world();
+    const screen = await postScreen(w, { fill: true });
+    const started = deferred(), finishStorage = deferred();
+    const setItem = w.storage.setItem;
+    w.storage.setItem = async (key, value) => {
+      if (key.startsWith('shift.create:')) {
+        started.resolve(); await finishStorage.promise;
+      }
+      return setItem(key, value);
+    };
+    const first = screen.current.handleSubmit();
+    await started.promise;
+    switchContext(w); // intentionally do not render
+    finishStorage.resolve(); await first;
+    assert.equal(w.calls.length, 0);
+    assert.equal(savedIntents([...w.data]).length, 0, 'discard only the freshly acquired unsent persistence');
+  }
+});
+
+test('a different intent appearing between initial read and locked acquire is not replayed or patched', async () => {
+  const w = world();
+  w.env.lost = false;
+  const screen = await postScreen(w, { fill: true });
+  const storage = screen.intentStore('', 1, 'shift.create');
+  const other = await storage.acquire({ pharmacy: 7, description: 'Another screen’s shift' });
+  const getItem = w.storage.getItem;
+  let unseen = true;
+  w.storage.getItem = async key => {
+    if (unseen && key === storage.scope) { unseen = false; return null; }
+    return getItem(key);
+  };
+  await screen.current.handleSubmit();
+  assert.equal(w.calls.length, 0);
+  assert.equal(w.edits.length, 0);
+  assert.deepEqual(await storage.load(), other);
+});

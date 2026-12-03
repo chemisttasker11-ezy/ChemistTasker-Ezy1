@@ -177,13 +177,13 @@
         },
         {
           "path": "billing/cancellation_finance.py",
-          "line": 21,
+          "line": 22,
           "import": "shifts.cancellation_models",
           "kind": "module"
         },
         {
           "path": "billing/cancellation_finance.py",
-          "line": 22,
+          "line": 23,
           "import": "shifts.models",
           "kind": "module"
         },
@@ -429,31 +429,31 @@
         },
         {
           "path": "billing/cancellation_finance.py",
-          "line": 71,
+          "line": 103,
           "import": "shifts.cancellation_replacements",
           "kind": "delayed"
         },
         {
           "path": "billing/cancellation_finance.py",
-          "line": 157,
+          "line": 189,
           "import": "shifts.booking_cancellation",
           "kind": "delayed"
         },
         {
           "path": "billing/cancellation_finance.py",
-          "line": 158,
+          "line": 190,
           "import": "shifts.cancellation_models",
           "kind": "delayed"
         },
         {
           "path": "billing/cancellation_finance.py",
-          "line": 159,
+          "line": 191,
           "import": "shifts.cancellation_policy",
           "kind": "delayed"
         },
         {
           "path": "billing/cancellation_finance.py",
-          "line": 160,
+          "line": 192,
           "import": "shifts.cancellation_replacements",
           "kind": "delayed"
         },
@@ -2589,7 +2589,7 @@
         },
         {
           "path": "workforce/views.py",
-          "line": 19,
+          "line": 20,
           "import": "attendance.models",
           "kind": "module"
         }

@@ -52,9 +52,12 @@ def _broadcast(user_id: int, event_type: str, payload: dict):
 
 
 
-def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional[dict] = None) -> None:
+def _send_expo_push(
+    tokens: Sequence[str], title: str, body: str, data: Optional[dict] = None, *, timeout=5,
+) -> bool:
+    """Attempt once; return True only when the client failed before connecting."""
     if not tokens:
-        return
+        return False
     payloads = []
     for token in tokens:
         payloads.append({
@@ -65,22 +68,31 @@ def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional
             "sound": "default",
         })
     try:
-        response = requests.post(
-            "https://exp.host/--/api/v2/push/send",
-            json=payloads,
-            timeout=5,
-        )
+        try:
+            response = requests.post(
+                "https://exp.host/--/api/v2/push/send",
+                json=payloads,
+                timeout=timeout,
+                # A redirected connection can fail after the first server
+                # accepted the batch. Never follow a redirect.
+                allow_redirects=False,
+            )
+        except requests.exceptions.ConnectTimeout:
+            # Requests distinguishes this documented pre-connect, retryable
+            # failure from ReadTimeout and generic connection errors.
+            logger.warning("Expo push transport could not connect for %d devices", len(payloads))
+            return True
         # Push is a disposable transport; record failure without exposing tokens or
-        # changing durable in-app notifications, and without automatic duplicate retries.
+        # changing durable in-app notifications. HTTP/ticket outcomes are not replayed.
         if not (200 <= response.status_code < 300):
             logger.warning("Expo push transport returned HTTP %s for %d devices",
                            response.status_code, len(payloads))
-            return
+            return False
         try:
             tickets = response.json()
         except ValueError:
             logger.warning("Expo push transport returned invalid ticket JSON for %d devices", len(payloads))
-            return
+            return False
         rows = tickets.get("data") if isinstance(tickets, dict) else None
         if isinstance(rows, list):
             rejected = sum(isinstance(item, dict) and item.get("status") == "error" for item in rows)
@@ -89,6 +101,7 @@ def _send_expo_push(tokens: Sequence[str], title: str, body: str, data: Optional
     except Exception:
         # An outbound push failure cannot roll back notification state or another recipient.
         logger.warning("Expo push transport unavailable for %d devices", len(payloads))
+    return False
 
 
 @transaction.atomic
@@ -237,7 +250,31 @@ def _deliver_notification(notification: Notification) -> None:
         if push_path:
             # Do not let domain payload data replace the persisted destination.
             push_data['action_url'] = push_path
-        _send_expo_push(tokens, title=title, body=body, data=push_data)
+        connect_failed = _send_expo_push(tokens, title=title, body=body, data=push_data)
+        if connect_failed is True and notification.type == Notification.Type.ALERT:
+            try:
+                with transaction.atomic():
+                    current = _current_notification_for_delivery(notification)
+                    if (current is None or current.type != notification.type
+                            or current.payload != notification.payload or current.title != notification.title
+                            or current.body != notification.body or current.action_url != notification.action_url
+                            or not push_allowed_for_notification(current)
+                            or not notification_is_authorized(current, dispatch=True)):
+                        return
+                    active = set(DeviceToken.objects.filter(
+                        user_id=current.user_id, active=True, token__in=tokens,
+                    ).values_list("token", flat=True))
+            except Exception:
+                # A retry is best-effort and must fail closed if its current
+                # eligibility cannot be rechecked.
+                logger.warning("Expo alert retry eligibility could not be verified")
+                return
+            # Never add a new device to an old batch. There is no loop, delayed
+            # resend, or retry on the second result.
+            _send_expo_push(
+                [token for token in tokens if token in active],
+                title=title, body=body, data=push_data, timeout=(1, 2),
+            )
 
 
 @transaction.atomic

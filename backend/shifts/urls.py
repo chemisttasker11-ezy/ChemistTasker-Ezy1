@@ -37,6 +37,7 @@ from shifts.post_lifecycle_views import ShiftPostingStateView
 from shifts.cancellation_views import (BookingCancellationsView, CancellationPreviewView,
                                        CancellationCreateView, CancellationCaseView, CancellationReferralView)
 from shifts.history_outcomes import BookingHistoryOutcomesView
+from shifts.whole_post_cancellation_preview import WholePostCancellationPreviewView
 
 
 discovery_router = DefaultRouter()
@@ -86,6 +87,7 @@ urlpatterns = [
     path('booking-cancellation-referral/', CancellationReferralView.as_view(), name='booking-cancellation-referral'),
     path('booking-cancellations/<uuid:case_id>/', CancellationCaseView.as_view(), name='booking-cancellation-case'),
     path('shifts/<int:shift_id>/cancellation-preview/', CancellationPreviewView.as_view(), name='booking-cancellation-preview'),
+    path('shifts/<int:shift_id>/whole-post-cancellation-preview/', WholePostCancellationPreviewView.as_view(), name='whole-post-cancellation-preview'),
     path('shifts/<int:shift_id>/cancellations/', CancellationCreateView.as_view(), name='booking-cancellation-create'),
     path('shifts/<int:shift_id>/withdrawable-offers/', WithdrawableOffersView.as_view(), name='withdrawable-offers'),
     path('shifts/<int:shift_id>/agreements/', BookingAgreementListView.as_view(), name='booking-agreements'),

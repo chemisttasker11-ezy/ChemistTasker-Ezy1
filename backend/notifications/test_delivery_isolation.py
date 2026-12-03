@@ -1,11 +1,13 @@
 """Independent transports must not suppress push, another recipient, or durable business state."""
 from unittest import mock
 
+from requests.exceptions import ConnectTimeout, ReadTimeout
+
 from django.db import DatabaseError, transaction
 from django.test import TestCase
 
 from client_profile.characterization_support import make_user
-from notifications.models import Notification
+from notifications.models import Notification, NotificationPushPreference
 from notifications.services import notify_users
 from users.models import DeviceToken
 
@@ -66,6 +68,75 @@ class NotificationDeliveryIsolationTests(TestCase):
             logger.warning.assert_called_once()
             self.assertNotIn(tokens[0], str(logger.warning.call_args))
             post.assert_called_once()
+
+    def test_alert_retries_only_one_definitive_connect_timeout_with_no_redirects(self):
+        with (
+            mock.patch("notifications.services._broadcast") as events,
+            mock.patch("notifications.services.requests.post") as post,
+        ):
+            success = mock.Mock(status_code=200)
+            success.json.return_value = {"data": [{"status": "ok"}]}
+            post.side_effect = [ConnectTimeout("not connected"), success]
+            notify_users([self.users[0].pk], title="Booking update", notification_type=Notification.Type.ALERT)
+        self.assertEqual(post.call_count, 2)
+        self.assertFalse(post.call_args_list[0].kwargs["allow_redirects"])
+        self.assertFalse(post.call_args_list[1].kwargs["allow_redirects"])
+        self.assertEqual(post.call_args_list[0].kwargs["json"], post.call_args_list[1].kwargs["json"])
+        self.assertEqual(Notification.objects.count(), 1)
+        self.assertEqual(events.call_count, 2)
+
+    def test_alert_does_not_retry_an_ambiguous_timeout_or_exhausted_connects(self):
+        for failure, expected in ((ReadTimeout("unknown submission"), 1), (ConnectTimeout("not connected"), 2)):
+            with (
+                self.subTest(failure=type(failure)),
+                mock.patch("notifications.services._broadcast"),
+                mock.patch("notifications.services.requests.post", side_effect=failure) as post,
+            ):
+                notify_users([self.users[0].pk], title="Booking update", notification_type=Notification.Type.ALERT)
+                self.assertEqual(post.call_count, expected)
+        self.assertEqual(Notification.objects.count(), 2)
+
+    def test_alert_does_not_replay_an_http_response_or_mixed_ticket_batch(self):
+        user = self.users[0]
+        DeviceToken.objects.create(user=user, platform="ios", token="ExponentPushToken[other-device]")
+        for status in (429, 503, 307, 200):
+            with (
+                self.subTest(status=status),
+                mock.patch("notifications.services._broadcast"),
+                mock.patch("notifications.services.requests.post") as post,
+            ):
+                post.return_value.status_code = status
+                post.return_value.json.return_value = {"data": [
+                    {"status": "ok"},
+                    {"status": "error", "details": {"error": "DeviceNotRegistered"}},
+                ]}
+                notify_users([user.pk], title="Booking update", notification_type=Notification.Type.ALERT)
+                post.assert_called_once()
+        self.assertEqual(Notification.objects.count(), 4)
+
+    def test_alert_connect_retry_rechecks_current_preferences_and_active_device(self):
+        user = self.users[0]
+        device = DeviceToken.objects.get(user=user)
+
+        def turn_off_push(*args, **kwargs):
+            NotificationPushPreference.objects.create(user=user, push_alerts=False)
+            raise ConnectTimeout("not connected")
+
+        def sign_out_device(*args, **kwargs):
+            DeviceToken.objects.filter(pk=device.pk).update(active=False)
+            DeviceToken.objects.create(user=user, platform="ios", token="ExponentPushToken[new-device]")
+            raise ConnectTimeout("not connected")
+
+        for change in (turn_off_push, sign_out_device):
+            with (
+                self.subTest(change=change.__name__),
+                mock.patch("notifications.services._broadcast"),
+                mock.patch("notifications.services.requests.post", side_effect=change) as post,
+            ):
+                notify_users([user.pk], title="Booking update", notification_type=Notification.Type.ALERT)
+                post.assert_called_once()
+                NotificationPushPreference.objects.filter(user=user).delete()
+        self.assertEqual(Notification.objects.count(), 2)
 
     def test_success_retains_payload_active_tokens_and_active_recipient_filter(self):
         self.users[1].is_active = False
