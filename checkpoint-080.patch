@@ -1,0 +1,106 @@
+diff --git a/frontend_mobile/components/ui/SectionCard.tsx b/frontend_mobile/components/ui/SectionCard.tsx
+index 8fab90c1..bf52b86d 100644
+--- a/frontend_mobile/components/ui/SectionCard.tsx
++++ b/frontend_mobile/components/ui/SectionCard.tsx
+@@ -50,6 +50,8 @@ export type SectionCardProps = {
+   subtitle?: ReactNode;
+   /** Right-hand header slot, usually a ViewAllLink or a CountBadge. */
+   action?: ReactNode;
++  /** Keep room for the title; move its action to a second line only when needed. */
++  wrapHeaderAction?: boolean;
+   children?: ReactNode;
+   dense?: boolean;
+   /** Body runs edge to edge (lists with their own row padding); the header keeps the card padding. */
+@@ -63,14 +65,19 @@ export function SectionCard({
+   icon,
+   subtitle,
+   action,
++  wrapHeaderAction = false,
+   children,
+   dense = false,
+   flush = false,
+   style,
+ }: SectionCardProps) {
+-  const { width } = useWindowDimensions();
++  const { width, fontScale } = useWindowDimensions();
+   const pad = dense ? space.lg : width >= 768 ? space['2xl'] : space.xl;
+   const hasHeader = Boolean(title || subtitle || action);
++  const wrapAction = wrapHeaderAction && Boolean(action && (title || subtitle));
++  // The icon and gap stay fixed while the reserved title space follows the user's text scale.
++  // Flex wrap uses the card's actual width, including split-window and web zoom, not a device breakpoint.
++  const headingBasis = space['3xl'] + type.titleMedium.fontSize * 4 * Math.max(1, fontScale);
+ 
+   return (
+     <View style={[styles.card, flush ? styles.flush : { padding: pad }, style]}>
+@@ -78,11 +85,12 @@ export function SectionCard({
+         <View
+           style={[
+             styles.header,
++            wrapAction ? styles.wrappingHeader : null,
+             { marginBottom: subtitle ? space.lg : action ? space.xs : space.md },
+             flush ? { paddingHorizontal: pad, paddingTop: pad } : null,
+           ]}
+         >
+-          <View style={styles.heading}>
++          <View style={wrapAction ? [styles.wrappingHeading, { flexBasis: headingBasis }] : styles.heading}>
+             {title ? (
+               <View style={styles.titleRow}>
+                 {icon ? (
+@@ -97,7 +105,7 @@ export function SectionCard({
+             ) : null}
+             {subtitle ? <Text style={[styles.subtitle, title ? styles.subtitleUnder : null]}>{subtitle}</Text> : null}
+           </View>
+-          {action ? <View style={styles.action}>{action}</View> : null}
++          {action ? <View style={[styles.action, wrapAction ? styles.wrappingAction : null]}>{action}</View> : null}
+         </View>
+       ) : null}
+       {children}
+@@ -116,7 +124,9 @@ const styles = StyleSheet.create({
+   flush: { overflow: 'hidden' },
+   // Title and subtitle stay together on the left, centred as one block against the action's touch box.
+   header: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
++  wrappingHeader: { flexWrap: 'wrap', rowGap: 0 },
+   heading: { flex: 1, minWidth: 0 },
++  wrappingHeading: { flexGrow: 1, flexShrink: 1, minWidth: 0, maxWidth: '100%' },
+   titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+   title: {
+     flex: 1,
+@@ -137,6 +147,7 @@ const styles = StyleSheet.create({
+   // Reserves the full touch.min box, so the link's target is laid out (never overlaps or clips); the
+   // box already adds air under a centred title, so an action-only header keeps just 4pt below it.
+   action: { flexShrink: 0, minHeight: touch.min, justifyContent: 'center' },
++  wrappingAction: { maxWidth: '100%' },
+   link: {
+     alignSelf: 'flex-start',
+     flexDirection: 'row',
+diff --git a/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx b/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+index e8d3f969..abf638d1 100644
+--- a/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
++++ b/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+@@ -400,7 +400,7 @@ type BlockProps = { data: HomeData | null; loading: boolean; go: (route: string)
+ function ThisWeek({ data, loading, now, persona, go, onRetry }: BlockProps & { now: Date; persona: string }) {
+   const week = data?.week;
+   return (
+-    <SectionCard title="This week" icon={<CalendarDays />} flush action={<ViewAllLink onPress={() => go(`/${persona}/roster`)}>My roster</ViewAllLink>}>
++    <SectionCard title="This week" icon={<CalendarDays />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go(`/${persona}/roster`)}>My roster</ViewAllLink>}>
+       {loading ? (
+         <BlockLoading rows={3} />
+       ) : week == null ? (
+@@ -432,7 +432,7 @@ function ThisWeek({ data, loading, now, persona, go, onRetry }: BlockProps & { n
+ function Requests({ data, loading, now, persona, go, onRetry }: BlockProps & { now: Date; persona: string }) {
+   const requests = data?.requests;
+   return (
+-    <SectionCard title="Requests" icon={<Inbox />} flush action={<ViewAllLink onPress={() => go('/my-leave')}>My leave</ViewAllLink>}>
++    <SectionCard title="Requests" icon={<Inbox />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go('/my-leave')}>My leave</ViewAllLink>}>
+       {loading ? (
+         <BlockLoading />
+       ) : requests == null ? (
+@@ -464,7 +464,7 @@ function Requests({ data, loading, now, persona, go, onRetry }: BlockProps & { n
+ function Hours({ data, loading, go, onRetry }: BlockProps) {
+   const hours = data?.hours;
+   return (
+-    <SectionCard title="Hours this period" icon={<Timer />} flush action={<ViewAllLink onPress={() => go('/my-hours')}>My hours</ViewAllLink>}>
++    <SectionCard title="Hours this period" icon={<Timer />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go('/my-hours')}>My hours</ViewAllLink>}>
+       {loading ? (
+         <BlockLoading rows={1} />
+       ) : hours == null ? (

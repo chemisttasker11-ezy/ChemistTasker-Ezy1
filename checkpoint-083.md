@@ -1,0 +1,3 @@
+# Wave 12 native density regression
+
+Restore 082 then apply 083. Parent ff65d0bedee7a85e3f12e31b7149d428b58ad6a4, integrated 1cc57f344b91ff2f64cfccc6641d29bebb38213c, tree cfe99c738244a03a54690af41981d97bc58abf01. Additional isolated native commit 22eed5b95c775883eae43804959115e479b2307b adds focused tests, preserving normal-width and default consumers without changing navigation. Focused actual RNW renders and 19 mounted/logic checks passed independently; OS Dynamic Type and installed Android/iOS not measured. Review and evidence publication still separate from source protection. Backend, Shared Core, public Next, workflow and Phase 3 unchanged.
