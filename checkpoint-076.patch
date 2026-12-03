@@ -1,0 +1,216 @@
+diff --git a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+index 82abb745..89976162 100644
+--- a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+@@ -80,7 +80,7 @@ test('a failed public shift request has one direct recovery; keyboard retry reta
+   let searchingFails = true;
+   const result = await openBoard(page, (route, params) => searchingFails && params.get('search') === 'Brisbane'
+     ? json(route, { detail: 'Synthetic outage internal detail' }, 503)
+-    : json(route, empty), board + '?organization=fixture-chain');
++    : json(route, empty), board + '?organization=301');
+   await expect(emptyBoard(page)).toBeVisible();
+   await search(page).fill('Brisbane');
+   const failed = page.getByRole('heading', { name: 'We couldn’t load shifts', exact: true });
+@@ -104,15 +104,15 @@ test('a failed public shift request has one direct recovery; keyboard retry reta
+   await expect(page.getByRole('heading', { name: 'No shifts match your search', exact: true })).toBeVisible();
+   await expect(search(page)).toHaveValue('Brisbane');
+   expect(result.reads.at(-1)).toBe(original);
+-  expect(new URLSearchParams(original).get('organization')).toBe('fixture-chain');
++  expect(new URLSearchParams(original).get('organization')).toBe('301');
+   await page.getByRole('button', { name: 'Clear filters', exact: true }).press('Enter');
+   await expect(search(page)).toBeFocused();
+   await expect(search(page)).toHaveValue('');
+   await expect(emptyBoard(page)).toBeVisible();
+-  expect(new URLSearchParams(result.reads.at(-1)).get('organization')).toBe('fixture-chain');
++  expect(new URLSearchParams(result.reads.at(-1)).get('organization')).toBe('301');
+   // The public site header can show its own generic Log in; the contextual action must retain the org.
+   await expect(page.locator('#public-content').getByRole('link', { name: 'Log in', exact: true }))
+-    .toHaveAttribute('href', '/login?next=' + encodeURIComponent(board + '?organization=fixture-chain'));
++    .toHaveAttribute('href', '/login?next=' + encodeURIComponent(board + '?organization=301'));
+   expect(result.mutations).toEqual([]);
+ });
+ 
+@@ -154,3 +154,18 @@ test('pending search never labels or exposes older listings as its own results',
+   await expect(previous).toHaveCount(0);
+   expect(response.mutations).toEqual([]);
+ });
++
++test('invalid organisation board link offers the authorised public board, not a retry loop', async ({ page }) => {
++  const result = await openBoard(page, (route, params) => params.has('organization')
++    ? json(route, { organization: ['Organisation identifier invalid'] }, 400)
++    : json(route, empty), board + '?organization=stale-link');
++  await expect(page.getByRole('heading', { name: 'This organisation link doesn’t work' })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Reload shifts' })).toHaveCount(0);
++  const freshBoard = page.getByRole('link', { name: 'Browse all public shifts', exact: true });
++  await expect(freshBoard).toHaveAttribute('href', board);
++  await freshBoard.press('Enter');
++  await expect(page).toHaveURL(/\/shifts\/public-board$/);
++  await expect(emptyBoard(page)).toBeVisible();
++  expect(result.reads.map(query => new URLSearchParams(query).get('organization'))).toEqual(['stale-link', null]);
++  expect(result.mutations).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+index bf5dee41..369d65ef 100644
+--- a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+@@ -13,7 +13,9 @@ import {
+   Typography,
+ } from '@mui/material';
+ import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
++import type { PublicResultsError } from './dashboard/sidebar/ShiftsBoard/types';
+ import {
++  ApiError,
+   Shift,
+   ShiftCounterOfferPayload,
+   ShiftInterest,
+@@ -69,7 +71,7 @@ export default function PublicJobBoardPage() {
+   const [searchParams] = useSearchParams();
+   const [shifts, setShifts] = useState<Shift[]>([]);
+   const [loading, setLoading] = useState(true);
+-  const [resultsReadFailed, setResultsReadFailed] = useState(false);
++  const [resultsError, setResultsError] = useState<PublicResultsError>();
+   const [error, setError] = useState<string | null>(null);
+   const [errorOpen, setErrorOpen] = useState(false);
+   const [filters, setFilters] = useState<FilterConfig>(DEFAULT_FILTERS);
+@@ -217,7 +219,7 @@ export default function PublicJobBoardPage() {
+             ? publicShifts
+             : [];
+         setShifts((list as any[]).map(mapPublicShift));
+-        setResultsReadFailed(false);
++        setResultsError(undefined);
+         setTotalCount((publicShifts as any)?.count);
+ 
+         const nextShiftIds = new Set<number>();
+@@ -234,7 +236,10 @@ export default function PublicJobBoardPage() {
+       } catch (err) {
+         if (requestId === latestResultsRequest.current) {
+           console.error('Failed to load public shifts', err);
+-          setResultsReadFailed(true);
++          const invalidOrganization = searchParams.has('organization')
++            && err instanceof ApiError && err.status === 400
++            && err.payload != null && typeof err.payload === 'object' && 'organization' in err.payload;
++          setResultsError(invalidOrganization ? 'invalid-organization' : 'unavailable');
+         }
+       } finally {
+         if (requestId === latestResultsRequest.current) setLoading(false);
+@@ -380,7 +385,7 @@ export default function PublicJobBoardPage() {
+             publicPresentation
+             shifts={shifts}
+             loading={loading || filters !== debouncedFilters}
+-            resultsReadFailed={resultsReadFailed}
++            publicResultsError={resultsError}
+             useServerFiltering
+             filters={filters}
+             onFiltersChange={handleFiltersChange}
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx
+index 3ee57726..3143ad53 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/components/PublicBoardResultState.tsx
+@@ -1,5 +1,6 @@
+ import { Button, Paper, Typography } from '@mui/material';
+ import { RotateCw } from 'lucide-react';
++import { Link as RouterLink } from '@/public/navigation';
+ 
+ const copy = {
+   unavailable: {
+@@ -7,6 +8,11 @@ const copy = {
+     detail: 'Your search and filters are still set.',
+     action: 'Reload shifts',
+   },
++  'invalid-organization': {
++    title: 'This organisation link doesn’t work',
++    detail: 'You can still browse public shifts from all pharmacies.',
++    action: 'Browse all public shifts',
++  },
+   filtered: {
+     title: 'No shifts match your search',
+     detail: 'Clear your filters to see the full list.',
+@@ -29,6 +35,11 @@ type Props = {
+ export default function PublicBoardResultState({ kind, loading, onReload, onClearFilters }: Props) {
+   const message = copy[kind];
+   const filtered = kind === 'filtered';
++  const actionSx = {
++    mt: 1.75,
++    minHeight: 44,
++    '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 3 },
++  };
+   return (
+     <Paper
+       variant="outlined"
+@@ -50,20 +61,20 @@ export default function PublicBoardResultState({ kind, loading, onReload, onClea
+           </Typography>
+         )}
+       </div>
+-      {!loading && (
++      {!loading && (kind === 'invalid-organization' ? (
++        <Button component={RouterLink} to="/shifts/public-board" variant="contained" sx={actionSx}>
++          {message.action}
++        </Button>
++      ) : (
+         <Button
+           variant={kind === 'empty' ? 'outlined' : 'contained'}
+           onClick={filtered ? onClearFilters : onReload}
+           startIcon={!filtered ? <RotateCw size={16} aria-hidden="true" /> : undefined}
+-          sx={{
+-            mt: 1.75,
+-            minHeight: 44,
+-            '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 3 },
+-          }}
++          sx={actionSx}
+         >
+           {message.action}
+         </Button>
+-      )}
++      ))}
+     </Paper>
+   );
+ }
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+index 30bed4c5..13d56ffc 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+@@ -53,7 +53,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+   shifts,
+   publicPresentation = false,
+   loading,
+-  resultsReadFailed = false,
++  publicResultsError,
+   onApplyAll,
+   onApplySlot,
+   onApplySlots,
+@@ -570,7 +570,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+     />
+   );
+ 
+-  const isPublicResultsError = publicPresentation && resultsReadFailed;
++  const isPublicResultsError = publicPresentation && Boolean(publicResultsError);
+   const showPublicResultState = publicPresentation && (loading || isPublicResultsError || displayShifts.length === 0);
+   const publicResultCount = totalCount ?? displayShifts.length;
+ 
+@@ -777,7 +777,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+ 
+           {showPublicResultState ? (
+             <PublicBoardResultState
+-              kind={isPublicResultsError ? 'unavailable' : activeFilterCount > 0 ? 'filtered' : 'empty'}
++              kind={publicResultsError ?? (activeFilterCount > 0 ? 'filtered' : 'empty')}
+               loading={Boolean(loading)}
+               onReload={() => {
+                 publicHeadingRef.current?.focus();
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/types.ts b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/types.ts
+index 731d44ab..62e83caf 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/types.ts
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/ShiftsBoard/types.ts
+@@ -36,10 +36,12 @@ export type CounterOfferTrack = {
+ import type { FilterConfig } from '../../../../../shared-ui/shifts/model';
+ export type { FilterConfig } from '../../../../../shared-ui/shifts/model';
+ 
++export type PublicResultsError = 'unavailable' | 'invalid-organization';
++
+ export type ShiftsBoardProps = {
+   title: string;
+   publicPresentation?: boolean;
+-  resultsReadFailed?: boolean;
++  publicResultsError?: PublicResultsError;
+   shifts: Shift[];
+   loading?: boolean;
+   onApplyAll: (shift: Shift) => Promise<void> | void;
