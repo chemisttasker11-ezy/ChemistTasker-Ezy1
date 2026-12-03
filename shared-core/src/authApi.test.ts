@@ -29,7 +29,7 @@ function mobileSession(os = 'ios') {
   const exports: any = {};
   const source = readFileSync(new URL('../../frontend_mobile/utils/authSession.ts', import.meta.url), 'utf8');
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
-    exports, fetch, console, atob,
+    exports, fetch, console, atob, setTimeout, clearTimeout,
     require: (name: string) => {
       if (name === '@react-native-async-storage/async-storage') return { default: storage };
       if (name === 'react-native') return { Platform: { OS: os } };
