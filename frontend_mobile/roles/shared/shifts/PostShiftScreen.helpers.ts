@@ -107,6 +107,7 @@ export type PharmacyOption = {
     id: number;
     name?: string;
     timezone?: string | null;
+    resolvedTimezone?: string | null;
     state?: string | null;
     postcode?: string | null;
     has_chain?: boolean;

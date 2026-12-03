@@ -1,6 +1,6 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
 import PostingPatterns from './PostingPatterns';
-import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
 import { createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
@@ -547,10 +547,17 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     ? JSON.stringify([pharmacyId, roleNeeded, employmentType, visibility, escalationRegion, escalationTierKey, escalationPlan.everyHours, slots]) : '';
   const [patternSchedule, setPatternSchedule] = useState<{ key: string; dates: Record<string, string> } | null>(null);
   const patternScheduleCurrent = Boolean(patternScheduleKey && patternSchedule?.key === patternScheduleKey);
-  const patternApprovalKey = patternScheduleCurrent && patternSchedule
-    ? JSON.stringify([patternSchedule.key, patternSchedule.dates]) : '';
+  const patternReviewZone = selectedPharmacy?.resolvedTimezone ?? selectedPharmacy?.timezone;
+  const patternReviewRows = patternScheduleCurrent && patternSchedule
+    ? Object.entries(patternSchedule.dates).map(([tier, instant]) => ({ tier, time: formatPharmacyShiftInstant(instant, patternReviewZone) }))
+    : [];
+  const patternReviewTimesVisible = patternReviewRows.length > 0 && patternReviewRows.every(row => row.time !== null);
+  const patternApprovalKey = patternSchedule && patternReviewTimesVisible
+    ? JSON.stringify([patternSchedule.key, patternSchedule.dates, patternReviewZone]) : '';
   const [reviewedPatternScheduleKey, setReviewedPatternScheduleKey] = useState('');
   const patternScheduleReviewed = Boolean(patternApprovalKey && reviewedPatternScheduleKey === patternApprovalKey);
+  const currentPatternApproval = useRef('');
+  currentPatternApproval.current = patternScheduleReviewed ? patternApprovalKey : '';
   const onPatternReview = steps[activeStep]?.key === 'review';
   useEffect(() => {
     if (!patternScheduleKey || !onPatternReview || patternScheduleCurrent) return;
@@ -566,7 +573,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       setReviewedPatternScheduleKey(''); setPatternSchedule(null);
       showSnackbar('The automatic times have expired. Check the updated times before continuing.', 'error'); return false;
     }
-    if (patternAuto && !patternScheduleReviewed) {
+    if (patternAuto && !patternReviewTimesVisible) {
+      showSnackbar('Check the pharmacy’s time zone before continuing.', 'error'); return false;
+    }
+    if (patternAuto && (!patternApprovalKey || currentPatternApproval.current !== patternApprovalKey)) {
       showSnackbar('Confirm the widening audiences and times in Review before continuing.', 'error'); return false;
     }
     return true;
@@ -792,6 +802,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           environment: getApiConfig().baseURL, userId: user.id, pharmacyId: copy.pharmacyId, surface: postingSurface, platform: 'web',
         }).load();
         if (!copy.isCurrent()) return;
+        if (patternAuto && !ensurePatternReview()) return;
         if (record.pending || record.purchaseId || record.draftWrite) {
           showSnackbar('Review the earlier posting before submitting this new copy.', 'error');
           await purchaseRecovery.controller?.refresh();
@@ -802,6 +813,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         const controller=purchaseRecovery.controller;
         if(!controller){showSnackbar('Choose an authorized pharmacy workspace before continuing.','error');return;}
         const legacy=await controller.allowLegacy(buildPostingPurchasePayload(postingDraft()));
+        if (patternAuto && !ensurePatternReview()) return;
         if(!legacy) {
           if(controller.getState().capability==='enabled'&&!controller.getState().error)await reviewPurchase();
           document.querySelector('[data-testid="posting-purchase-panel"]')?.scrollIntoView({block:'start'});
@@ -1132,20 +1144,22 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             submitDisabled={freshWriteBlocked||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
             submitLabel={isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':undefined}
           >
-            {patternScheduleCurrent && patternSchedule && onPatternReview && <Alert severity="info" sx={{ mb: 2 }}>
+            {patternScheduleCurrent && patternSchedule && onPatternReview && (patternReviewTimesVisible ? <Alert severity="info" sx={{ mb: 2 }}>
               <Typography component="h3" variant="subtitle2">Automatic widening</Typography>
-              <Typography>Starts with {postingAudienceLabel(visibility)} when you post. The times below use a {escalationPlan.everyHours}-hour interval calculated when you opened this review. Times are shown in your local time:</Typography>
+              <Typography>Starts with {postingAudienceLabel(visibility)} when you post. The times below use a {escalationPlan.everyHours}-hour interval calculated when you opened this review. Times are shown in the pharmacy’s local time:</Typography>
               <ul>
-                {Object.entries(patternSchedule.dates).map(([tier, time]) => (
+                {patternReviewRows.map(({ tier, time }) => (
                   <li key={tier}>{postingAudienceLabel(tier)}{tier === 'REGION' && escalationRegion ? ` (${escalationRegion})` : ''}
-                    {': '}{dayjs(time).format('ddd D MMM, h:mm A')}</li>
+                    {': '}{time}</li>
                 ))}
               </ul>
               <FormControlLabel control={<Checkbox
                 checked={patternScheduleReviewed}
                 onChange={(_, checked) => setReviewedPatternScheduleKey(checked ? patternApprovalKey : '')}
               />} label="I reviewed these automatic widening audiences and times." />
-            </Alert>}
+            </Alert> : <Alert severity="warning" sx={{ mb: 2 }}>
+              We can’t show this pharmacy’s local widening times. Check the pharmacy’s time zone before continuing.
+            </Alert>)}
             {renderStepContent(activeStep)}
             {activeStep === steps.length - 1 && (!isNewFtpt||purchaseRecovery.view.capability==='disabled') && <PostShiftFeePreview pharmacyId={pharmacyId}
               employmentType={employmentType} dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingShiftId}

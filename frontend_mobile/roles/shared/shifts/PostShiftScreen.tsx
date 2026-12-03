@@ -5,7 +5,7 @@ import { postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivate
 import { inspectMobilePostingPurchase, usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
 import { ApiError, buildPostingPurchasePayload, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, shiftPostingDateWindow, splitPostableDates, type ShiftPostingDraft } from '@chemisttasker/shared-core';
-import { getApiConfig } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, getApiConfig } from '@chemisttasker/shared-core';
 import { intersectNamedPatternAudience, locumPharmacistRateError, namedPatternAutomaticDates, namedPatternAutomaticIssue,
     fetchPostingCopySeed, shiftPostingPatterns, type PostingCopySeed, type PostingPatternDetails, type PostingPatternSummary } from '@chemisttasker/shared-core';
 import { idempotencyKey } from '@/features/parity/utils';
@@ -92,6 +92,7 @@ const reviewAudienceLabel: Record<string, string> = {
     FULL_PART_TIME: 'Your pharmacy team', LOCUM_CASUAL: 'Your favourite staff', OWNER_CHAIN: 'Your other pharmacies',
     REGION: 'Your selected region', ORG_CHAIN: 'Your organisation', PLATFORM: 'Everyone on ChemistTasker',
 };
+const patternTimezoneMessage = 'Couldn’t show these times. Go back and check the pharmacy’s timezone, then review again.';
 
 export default function PostShiftScreen() {
     const router = useRouter();
@@ -1385,8 +1386,17 @@ export default function PostShiftScreen() {
     const patternScheduleKey = namedAuto && !patternReviewProblem && (!isLocumLike || slots.length > 0)
         ? JSON.stringify([namedPattern?.draftId, pharmacyId, roleNeeded, employmentType, initialAudience, validRegion, allowedVis, escalationPlan.everyHours, slots]) : '';
     const patternDates = patternScheduleKey && patternSchedule?.key === patternScheduleKey ? patternSchedule.dates : null;
-    const patternReviewKey = patternDates ? JSON.stringify([patternScheduleKey, patternDates]) : '';
+    const patternTimeZone = selectedPharmacy?.resolvedTimezone ?? selectedPharmacy?.timezone;
+    const patternLocalTimes = patternDates ? Object.entries(patternDates).map(([tier, stamp]) =>
+        ({ tier, label: formatPharmacyShiftInstant(stamp, patternTimeZone) })) : [];
+    const patternTimesReadable = patternLocalTimes.length > 0 && patternLocalTimes.every(({ label }) => label !== null);
+    const patternReviewKey = patternTimesReadable ? JSON.stringify([patternScheduleKey, patternDates, patternTimeZone]) : '';
     const patternReviewApproved = Boolean(patternReviewKey && patternApproval === patternReviewKey);
+    const livePatternReviewKey = React.useRef('');
+    livePatternReviewKey.current = activeStep === 'review' ? patternReviewKey : '';
+    const livePatternApprovalKey = React.useRef('');
+    livePatternApprovalKey.current = activeStep === 'review' && patternReviewApproved ? patternReviewKey : '';
+    useEffect(() => { setPatternApproval(''); }, [patternTimeZone]);
     useEffect(() => {
         if (patternSchedule && patternSchedule.key !== patternScheduleKey) {
             setPatternSchedule(null); setPatternApproval('');
@@ -1398,11 +1408,15 @@ export default function PostShiftScreen() {
     const ensurePatternReview = () => {
         if (patternReviewProblem) { setError(patternReviewProblem); return false; }
         if (!namedAuto) return true;
+        if (patternLocalTimes.length > 0 && !patternTimesReadable) {
+            setError(patternTimezoneMessage); return false;
+        }
         if (patternDates && Object.values(patternDates).some(stamp => Date.parse(stamp) <= Date.now())) {
             setPatternApproval(''); setPatternSchedule(null);
             setError('The automatic widening times have expired. Review the updated times.'); return false;
         }
-        if (activeStep !== 'review' || !patternDates || !Object.keys(patternDates).length || !patternReviewApproved) {
+        if (activeStep !== 'review' || !patternDates || !Object.keys(patternDates).length || !patternReviewApproved
+            || livePatternApprovalKey.current !== patternReviewKey) {
             setError('Confirm the new audiences and widening times in Review before continuing.'); return false;
         }
         return true;
@@ -1671,6 +1685,7 @@ export default function PostShiftScreen() {
             if(postingScopeRef.current!==scope||!controller.canAct()||namedWriteBlocked()||(historyKey!==null&&!historyActionIsCurrent()))return;
             if(historyCurrent&&legacy&&legacy.key!==freshDraft?.draftId){setError('Review your earlier shift request before continuing.');return;}
             if(legacy&&!(legacy as typeof legacy & {rejected?:boolean}).rejected){setError('Recover the earlier shift request before reviewing a new posting purchase.');return;}
+            if (namedAuto && !ensurePatternReview()) return;
             await controller.review(postingDraft(),buildPostingPurchasePayload(postingDraft()),formSignature,purchaseDraftRef.current);
         } catch(cause) {
             if(postingScopeRef.current===scope&&controller.canAct())setError(cause instanceof Error?cause.message:'The saved shift request could not be checked. Keep your form and try again.');
@@ -1869,6 +1884,7 @@ export default function PostShiftScreen() {
                 const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before continuing.');return;}
                 const legacy=await controller.allowLegacy(buildPostingPurchasePayload(postingDraft()));
                 if(!stillCurrent()||!controller.canAct())return;
+                if (namedAuto && !ensurePatternReview()) return;
                 if(!legacy){
                     if(controller.getState().capability==='enabled'&&!controller.getState().error)await controller.review(draft,buildPostingPurchasePayload(draft),formSignature,purchaseDraftRef.current);
                     return;
@@ -1894,6 +1910,7 @@ export default function PostShiftScreen() {
             } else {
                 if (user?.id == null) throw new Error('Sign in to post a shift.');
                 if (!store) throw new Error('Sign in to post a shift.');
+                if (namedAuto && !ensurePatternReview()) return;
                 const intent = pending ?? await store.acquire(payload as Record<string, unknown>);
                 if (!stillCurrent()) return;
                 if (namedDraftId && intent.key !== namedDraftId) {
@@ -1901,6 +1918,7 @@ export default function PostShiftScreen() {
                 }
                 let resultId = intent.resultId;
                 if (!resultId) {
+                    if (namedAuto && livePatternApprovalKey.current !== patternReviewKey) return;
                     let result;
                     try { result = await createOwnerShiftService(intent.exactPayload, intent.key); }
                     catch (error) { if (stillCurrent() && isTerminalIntentError?.(error)) await store.reject(intent.key); throw error; }
@@ -2135,14 +2153,17 @@ export default function PostShiftScreen() {
                             <Text>Starts with: {reviewAudienceLabel[initialAudience] || initialAudience}</Text>
                             {!!validRegion && (initialAudience === 'REGION' || Boolean(patternDates.REGION))
                                 && <Text>Organisation region: {validRegion}</Text>}
-                            <Text>These times are for this new draft only. Times are shown in UTC.</Text>
-                            {Object.entries(patternDates).map(([tier, stamp]) => <Text key={tier}>
-                                {reviewAudienceLabel[tier] || tier}: {stamp.replace('T', ' ').slice(0, 16)} UTC
-                            </Text>)}
-                            <Button mode={patternReviewApproved ? 'outlined' : 'contained'} disabled={patternReviewApproved}
-                                onPress={() => { setPatternApproval(patternReviewKey); setError(''); }}>
-                                {patternReviewApproved ? 'Widening times confirmed' : 'Confirm widening times'}
-                            </Button>
+                            {patternTimesReadable ? <>
+                                <Text>Times are shown in this pharmacy’s local time.</Text>
+                                {patternLocalTimes.map(({ tier, label }) => <Text key={tier}>{reviewAudienceLabel[tier] || tier}: {label}</Text>)}
+                                <Button mode={patternReviewApproved ? 'outlined' : 'contained'} disabled={patternReviewApproved}
+                                    onPress={() => {
+                                        if (livePatternReviewKey.current !== patternReviewKey) return;
+                                        setPatternApproval(patternReviewKey); setError('');
+                                    }}>
+                                    {patternReviewApproved ? 'Widening times confirmed' : 'Confirm widening times'}
+                                </Button>
+                            </> : <HelperText type="error" accessibilityLiveRegion="polite">{patternTimezoneMessage}</HelperText>}
                         </View>}
                         {(!isNewFtpt||purchaseRecovery.view.capability==='disabled')&&<PostShiftFeePreview pharmacyId={pharmacyId} employmentType={employmentType}
                             dates={expandedSlots.map(slot => slot.date)} editingShiftId={editingId}

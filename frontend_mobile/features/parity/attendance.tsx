@@ -3,7 +3,7 @@ import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { Button, Chip, Icon, Text } from 'react-native-paper';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { attendance, attendanceWallTime, canManageKioskDevices, correctionTimestamp, isValidAttendanceLocal, workforce } from '@chemisttasker/shared-core';
+import { attendance, attendanceWallTime, canManageKioskDevices, correctionTimestamp, formatPharmacyShiftInstant, isValidAttendanceLocal, workforce } from '@chemisttasker/shared-core';
 import type { AttendanceClockOptions, ShiftOffer, WorkerCoverTerms } from '@chemisttasker/shared-core';
 import ShiftEngagementTermsDialog from '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog';
 import { useWorkspace } from '@/context/WorkspaceContext';
@@ -624,17 +624,28 @@ function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onR
     }catch(e){if(isCurrent())setLocalError(errorMessage(e));}
   };
   const events=asArray<any>(timeline?.timeline);
+  const timeZone=typeof timeline?.pharmacy_timezone==='string'?timeline.pharmacy_timezone:null;
+  const recordedTime=(instant:unknown)=>(
+    timeZone&&typeof instant==='string'?formatPharmacyShiftInstant(instant,timeZone):null
+  )??'Recorded time unavailable';
   return <ParityPage title={titles[screen]} subtitle="Session chronology and audit-safe manager decision." loading={loading}
     error={error||localError} onRetry={onReload} onRefresh={onRefresh} refreshing={refreshing}>
     {!row?<EmptyState title="Attendance record not found" body="This provisional attendance item is no longer pending for the selected pharmacy."/>:<>
       <Section title={row.worker_name||'Worker'} description={row.worker_email}>
-        <MetricGrid items={[{label:'Cover type',value:coverInfo(row.cover_type).label},{label:'Started',value:dateLabel(row.started_at)},{label:'Ended',value:row.ended_at?dateLabel(row.ended_at):'In progress',tone:row.ended_at?'success':'warning'}]}/>
+        <MetricGrid items={[
+          {label:'Cover type',value:coverInfo(row.cover_type).label},
+          {label:'Started',value:row.started_at?recordedTime(row.started_at):'—'},
+          {label:'Ended',value:row.ended_at?recordedTime(row.ended_at):'In progress',tone:row.ended_at?'success':'warning'},
+        ]}/>
         {coverInfo(row.cover_type).hint?<InfoNote title="Unbooked locum cover" tone="warning">{UNBOOKED_HINT}</InfoNote>:null}
         {!hasRecordedClockOut(row)?<InfoNote title="Waiting for clock-out" tone="warning">{CLOCK_OUT_REQUIRED}</InfoNote>:null}
         {row.source_pharmacy_name?<DataRow title="Home pharmacy" subtitle={row.source_pharmacy_name}/>:null}
       </Section>
-      <Section title="Session chronology">
-        {events.length?events.map((ev:any,index:number)=><DataRow key={ev.event_id||index} title={replaceUnderscore(ev.event_type||'Attendance event')+(ev.event_type==='BREAK_START'?' · '+(ev.break_kind==='PAID'?'Paid':ev.break_kind==='UNPAID'?'Unpaid':'Legacy untyped'):'')} subtitle={`${dateLabel(ev.effective_timestamp||ev.original_timestamp)}${ev.is_corrected?' · corrected':''}`} status={ev.is_corrected?'Corrected':'Original'} onPress={()=>router.push(`/attendance/corrections/new?eventId=${ev.event_id}&sessionId=${row.session_id}` as any)}/>):<EmptyState title="No timeline events" body="No event chronology was returned for this session."/>}
+      <Section title="Session chronology" description="Recorded times use this pharmacy’s local time.">
+        {events.length?events.map((ev:any,index:number)=>{
+          const recorded=recordedTime(ev.effective_timestamp||ev.original_timestamp);
+          return <DataRow key={ev.event_id||index} title={replaceUnderscore(ev.event_type||'Attendance event')+(ev.event_type==='BREAK_START'?' · '+(ev.break_kind==='PAID'?'Paid':ev.break_kind==='UNPAID'?'Unpaid':'Legacy untyped'):'')} subtitle={`${recorded}${ev.is_corrected?' · corrected':''}`} status={ev.is_corrected?'Corrected':'Original'} onPress={()=>router.push(`/attendance/corrections/new?eventId=${ev.event_id}&sessionId=${row.session_id}` as any)}/>;
+        }):<EmptyState title="No timeline events" body="No event chronology was returned for this session."/>}
       </Section>
       {screen==='review-decision'?<>
         <Field label="Manager note / rejection reason" value={reason} multiline onChangeText={setReason}/>

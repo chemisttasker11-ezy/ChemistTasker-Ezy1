@@ -1063,10 +1063,12 @@ const openWizardStep = async (host, tree, key) => {
 };
 
 test('named pattern restores current pay and audience, then calculates automatic widening in Review only', async () => {
+  const site = { id: 4, name: 'Soapstone', software: [], hasChain: true, claimed: false,
+    resolvedTimezone: 'Australia/Perth', timezone: 'Australia/Brisbane',
+    publicPharmacistAdvertising: { ready: true }, rate_weekday: '60.00' };
   const host = realPostShiftHost('owner', {
     realPricing: true,
-    pharmacies: [{ id: 4, name: 'Soapstone', software: [], hasChain: true, claimed: false,
-      publicPharmacistAdvertising: { ready: true }, rate_weekday: '60.00' }],
+    pharmacies: [site],
     copyRecovery: async () => cleanCopyRecord(),
     pattern: async () => ({ ...safeCopySeed,
       eligibleAudience: ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'PLATFORM'], settings: {
@@ -1099,6 +1101,16 @@ test('named pattern restores current pay and audience, then calculates automatic
   assert.ok(Math.abs(first - reviewAt - 12 * 3600000) < 61000); assert.equal(second - first, 12 * 3600000);
   const retained = JSON.stringify(plan.escalationDates);
   tree = await host.settle(); assert.equal(JSON.stringify(wizardDraft(tree).escalationDates), retained);
+  const wideningCopy = tree.find(node => node.type === 'Typography'
+    && JSON.stringify(node.props.children).includes('interval calculated'));
+  assert.match(JSON.stringify(wideningCopy.props.children), /pharmacy.s local time/i);
+  for (const [tier, stamp] of Object.entries(plan.escalationDates)) {
+    const line = tree.find(node => node.type === 'li' && node.key === tier);
+    const expected = new Intl.DateTimeFormat('en-AU', {
+      timeZone: 'Australia/Perth', hour: 'numeric', minute: '2-digit', hour12: true,
+    }).format(new Date(stamp)).replace(/\s/g, '').toLowerCase();
+    assert.ok(JSON.stringify(line.props.children).replace(/\s/g, '').toLowerCase().includes(expected));
+  }
   assert.equal(host.submitted.length, 0);
   assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
   const review = nodeType(tree, 'FormControlLabel');
@@ -1106,6 +1118,14 @@ test('named pattern restores current pay and audience, then calculates automatic
   review.props.control.props.onChange(null, true);
   tree = await host.settle();
   assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, false);
+  const previouslyApprovedSubmit = nodeType(tree, 'PostShiftWizardShell').props.onSubmit;
+  site.resolvedTimezone = 'Australia/Adelaide';
+  tree = await host.settle();
+  assert.equal(JSON.stringify(wizardDraft(tree).escalationDates), retained);
+  assert.equal(nodeType(tree, 'FormControlLabel').props.control.props.checked, false);
+  assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  await previouslyApprovedSubmit();
+  assert.equal(host.submitted.length, 0);
   tree = await openWizardStep(host, tree, 'timetable');
   nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(4, 'day').format('YYYY-MM-DD'))]);
   tree = await openWizardStep(host, await host.settle(), 'review');
@@ -1114,6 +1134,33 @@ test('named pattern restores current pay and audience, then calculates automatic
   nodeType(tree, 'PostShiftVisibilityStep').props.setEscalationPlan({ mode: 'off', everyHours: 12 });
   tree = await host.settle();
   assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, false);
+});
+
+test('named widening Review never asks for approval when the pharmacy local times cannot be shown', async () => {
+  for (const siteZone of [{}, { resolvedTimezone: 'Invalid/Zone', timezone: 'Australia/Sydney' }]) {
+    const host = realPostShiftHost('owner', {
+      pharmacies: [{ id: 4, name: 'Current site', software: [], hasChain: true, claimed: false,
+        publicPharmacistAdvertising: { ready: true }, ...siteZone }],
+      copyRecovery: async () => cleanCopyRecord(),
+      pattern: async () => ({ ...safeCopySeed,
+        eligibleAudience: ['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'PLATFORM'], settings: {
+          pay: {}, audience: { visibility: 'LOCUM_CASUAL' }, automaticEscalation: { everyHours: 12 },
+        } }),
+    });
+    host.changeContext(namedPresetUrl);
+    let tree = await host.settle();
+    tree = await openWizardStep(host, tree, 'timetable');
+    nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(3, 'day').format('YYYY-MM-DD'))]);
+    tree = await openWizardStep(host, await host.settle(), 'review');
+    const schedule = Object.values(wizardDraft(tree).escalationDates);
+    assert.ok(schedule.length > 0 && schedule.every(stamp => stamp.endsWith('Z')));
+    assert.ok(tree.some(node => node.type === 'Alert' && JSON.stringify(node.props.children).includes('pharmacy’s local widening times')));
+    assert.equal(nodeType(tree, 'FormControlLabel'), undefined);
+    const shell = nodeType(tree, 'PostShiftWizardShell').props;
+    assert.equal(shell.submitDisabled, true);
+    await shell.onSubmit();
+    assert.equal(host.submitted.length, 0);
+  }
 });
 
 test('a removed named audience and stale region stay unselected, automatic widening is not enabled', async () => {

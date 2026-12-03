@@ -80,6 +80,28 @@ class PharmacyProfileContractTests(SimpleTestCase):
 
 
 class PharmacyBookingChangeContractTests(TestCase):
+    def test_scoped_pharmacy_detail_exposes_canonical_timezone_without_editing_registration(self):
+        owner, pharmacy = make_owner_with_pharmacy("Time zone pharmacy")
+        detail = f"/api/v1/pharmacies/{pharmacy.pk}/"
+        for zone, state, postcode, expected in [
+            ("Australia/Brisbane", "NSW", "2485", "Australia/Brisbane"),
+            ("", "NSW", "2880", "Australia/Broken_Hill"),
+            ("legacy/bad", "WA", "6000", "Australia/Perth"),
+            ("legacy/bad", "", "", None),
+        ]:
+            with self.subTest(zone=zone, postcode=postcode):
+                pharmacy.timezone = zone
+                pharmacy.state = state
+                pharmacy.postcode = postcode
+                pharmacy.save(update_fields=["timezone", "state", "postcode"])
+                with timezone.override("Pacific/Honolulu"):
+                    result = client_for(owner).get(detail)
+                self.assertEqual(result.status_code, 200, result.data)
+                self.assertEqual(result.data["timezone"], zone)
+                self.assertEqual(result.data["resolved_timezone"], expected)
+                pharmacy.refresh_from_db()
+                self.assertEqual(pharmacy.timezone, zone)
+
     def test_only_semantic_reviewed_owner_changes_pause_the_approved_site_once(self):
         owner, site = make_owner_with_pharmacy("Synthetic Pharmacy")
         other, peer = make_owner_with_pharmacy("Synthetic Peer")

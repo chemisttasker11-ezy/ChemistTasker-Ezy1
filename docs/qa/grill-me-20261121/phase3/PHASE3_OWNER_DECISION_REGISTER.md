@@ -10,6 +10,14 @@ Approved source behavior remains unchanged unless the owner gives later explicit
 
 **Watch, not an owner blocker:** undated talent confirmations and 30-day listing renewal have separate clocks. Preserve them unless further operational evidence and an explicit decision require different behavior.
 
+## Owner-approved rule: shift time belongs to the pharmacy (3 December 2026)
+
+Across Vite, Expo, Next.js, Windows kiosk and shift communications, show dates and times in the relevant pharmacy's registered IANA timezone. This covers scheduled work, rosters/calendars, posting and booking, widening, shift-related payment and cancellation deadlines, attendance/timesheets, drafts/patterns/history and notices. Label the zone where it matters, especially across state boundaries. The person's device zone and UTC are not substitutes for the pharmacy's clock. Keep anonymous communications within existing disclosure policy.
+
+The same rule applies to entering or editing a shift. A date-only value is a pharmacy calendar date, a wall clock is interpreted in that pharmacy's zone, and an explicitly offset-bearing timestamp denotes an exact instant. For legacy rows without an explicit zone, use the existing canonical pharmacy location where it can resolve the site; show unavailable rather than presenting an unrelated default as known. Use one shared client formatter and the canonical server resolver, not client-specific offset tables.
+
+Keep original booking times, financial cutoff instants, dispatch and stored UTC unchanged. Fix a proven underlying input/calculation defect in a separate prospective regression-tested change; don't silently re-interpret previously saved values. Acceptance examples: QLD versus NSW in daylight saving, overnight work and local date boundaries, and devices set interstate or overseas. No separate product programme or rollout is authorized.
+
 ## Owner direction on pending decisions (2 December 2026, Brisbane)
 
 Raise material decisions to the owner, with a realistic example and a recommendation. Do not pause unrelated work or wait indefinitely for a reply. Where a reversible engineering assumption is necessary, record the assumption, rationale, scope and any tests before proceeding. This is a provisional engineering choice, not new owner authorization. Keep final merge, deployment, pilot execution, production launch and any other reserved or irreversible action pending explicit owner approval.

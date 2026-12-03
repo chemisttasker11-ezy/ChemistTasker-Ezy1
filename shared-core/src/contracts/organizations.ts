@@ -27,6 +27,7 @@ export type PharmacyProprietorStatus = PharmacyProprietorInput & {
 };
 /** Pharmacy wire contract shared with the established pharmacy editor. */
 export type PharmacyApi = {
+    resolved_timezone?: string | null;
     id: number;
     can_edit?: boolean;
     owner: number;

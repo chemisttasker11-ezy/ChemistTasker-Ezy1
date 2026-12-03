@@ -6,6 +6,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from drf_spectacular.utils import extend_schema_field, OpenApiTypes
 from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin, PharmacyClaim
+from organizations.timezone import get_known_pharmacy_timezone
 from organizations.pharmacy_profile import (
     mark_marketplace_rereview_required, marketplace_review_inputs_changed,
     normalized_business_number, normalized_state, reset_business_number_verification,
@@ -501,6 +502,7 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
 
 
 class PharmacyWithEditSerializer(PharmacySerializer):
+    resolved_timezone = serializers.SerializerMethodField()
     # Only PharmacyViewSet adds can_edit: nested pharmacy_detail would pay one query per row.
     can_edit = serializers.SerializerMethodField()
     proprietor = serializers.SerializerMethodField()
@@ -511,7 +513,11 @@ class PharmacyWithEditSerializer(PharmacySerializer):
 
     class Meta(PharmacySerializer.Meta):
         fields = PharmacySerializer.Meta.fields + ["can_edit", "proprietor", "proprietor_details",
-            "public_pharmacist_advertising", "regional_escalation", "marketplace_rereview_required_at"]
+            "public_pharmacist_advertising", "regional_escalation", "marketplace_rereview_required_at", "resolved_timezone"]
+
+    def get_resolved_timezone(self, obj) -> str | None:
+        zone = get_known_pharmacy_timezone(obj)
+        return zone.key if zone else None
 
     def validate_proprietor_details(self, value):
         import json

@@ -183,6 +183,7 @@ function screenHarness() {
       throw Error('Shared correction helper is absent on the red base');
     }),
     attendanceWallTime: timeUtils.attendanceWallTime,
+    formatPharmacyShiftInstant: load('../shared-core/src/domains/shifts/postingWindow.ts', {}).formatPharmacyShiftInstant,
     isValidAttendanceLocal: timeUtils.isValidAttendanceLocal,
   };
   const widgets = Object.fromEntries(
@@ -365,6 +366,81 @@ const action = (tree, label) => {
   assert.ok(button, 'real review decision action ' + label);
   return button;
 };
+
+test('Expo manager review shows summary and chronology in the same pharmacy timezone, not the device clock', async () => {
+  const effective = '2026-12-03T13:30:00Z';
+  const original = '2026-12-03T11:15:00Z';
+  const zones = ['Australia/Sydney', 'Australia/Brisbane'];
+  const stamp = (value, timeZone) => new Intl.DateTimeFormat('en-AU', {
+    timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+    hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short',
+  }).format(new Date(value));
+  assert.notEqual(stamp(effective, zones[0]), stamp(effective, zones[1]));
+  for (const zone of zones) {
+    const h = screenHarness();
+    approvedReview(h);
+    h.env.params = { id: '7' };
+    h.io.pendingRows[0].started_at = original;
+    h.io.pendingRows[0].ended_at = effective;
+    const reply = deferred();
+    h.io.timelineReplies.push(reply);
+    await reviewTree(h);
+    assert.deepEqual(h.io.timeline, [78]);
+    reply.resolve({ session_id: 78, pharmacy_id: 11,
+      pharmacy_timezone: zone, timeline: [
+        { event_id: 22, event_type: 'CLOCK_IN', original_timestamp: original,
+          effective_timestamp: effective, is_corrected: true },
+        { event_id: 23, event_type: 'BREAK_START', break_kind: 'PAID',
+          original_timestamp: original, is_corrected: false },
+      ] });
+    const tree = await reviewTree(h);
+    assert.deepEqual(h.io.timeline, [78]);
+    const corrected = tree.find(node => node.type === 'DataRow' && node.props.status === 'Corrected');
+    const uncorrected = tree.find(node => node.type === 'DataRow' && node.props.status === 'Original');
+    assert.equal(corrected.props.subtitle, stamp(effective, zone) + ' · corrected');
+    assert.notEqual(corrected.props.subtitle, stamp(effective, 'UTC') + ' · corrected');
+    assert.equal(uncorrected.props.subtitle, stamp(original, zone));
+    const metrics = tree.find(node => node.type === 'MetricGrid').props.items;
+    assert.equal(metrics.find(item => item.label === 'Started').value, stamp(original, zone));
+    assert.equal(metrics.find(item => item.label === 'Ended').value, stamp(effective, zone));
+    assert.match(uncorrected.props.title, /Paid/);
+    corrected.props.onPress();
+    assert.deepEqual(h.io.navigations, ['/attendance/corrections/new?eventId=22&sessionId=78']);
+    assert.equal(h.io.correct.length, 0);
+    h.engine.unmount();
+  }
+});
+
+test('Expo manager review with missing zone or instant never falls back to the device and keeps open status', async () => {
+  const effective = '2026-12-03T13:30:00Z';
+  for (const [zone, value, expected, started, ended] of [
+    [undefined, effective, 'Recorded time unavailable', effective, effective],
+    ['Invalid/Zone', effective, 'Recorded time unavailable', effective, null],
+    ['Australia/Sydney', '2026-12-03T13:30:00', 'Recorded time unavailable', null, null],
+  ]) {
+    const h = screenHarness();
+    approvedReview(h);
+    h.env.params = { id: '7' };
+    h.io.pendingRows[0].started_at = started;
+    h.io.pendingRows[0].ended_at = ended;
+    const reply = deferred();
+    h.io.timelineReplies.push(reply);
+    await reviewTree(h);
+    assert.deepEqual(h.io.timeline, [78]);
+    reply.resolve({ session_id: 78, pharmacy_id: 11,
+      pharmacy_timezone: zone, timeline: [{ event_id: 22, event_type: 'CLOCK_IN',
+        effective_timestamp: value }] });
+    const tree = await reviewTree(h);
+    assert.deepEqual(h.io.timeline, [78]);
+    const event = tree.find(node => node.type === 'DataRow' && node.props.status === 'Original');
+    assert.equal(event.props.subtitle, expected);
+    const metrics = tree.find(node => node.type === 'MetricGrid').props.items;
+    assert.equal(metrics.find(item => item.label === 'Started').value, started ? expected : '—');
+    assert.equal(metrics.find(item => item.label === 'Ended').value, ended ? expected : 'In progress');
+    assert.equal(typeof event.props.onPress, 'function');
+    h.engine.unmount();
+  }
+});
 
 test('R: live pharmacy switch while A timeline is pending cannot load or reveal A data at B', async () => {
   const h = screenHarness();

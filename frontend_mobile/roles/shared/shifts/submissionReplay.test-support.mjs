@@ -76,6 +76,10 @@ export function world() {
 
 function runtime(w, h) {
   const cache = new Map();
+  const Clock = w.env.reviewNow ? class extends Date {
+    constructor(...args) { super(...(args.length ? args : [w.env.reviewNow])); }
+    static now() { return new Date(w.env.reviewNow).getTime(); }
+  } : FixedDate;
   const shared = {
     ApiError: Error,
     // This legacy replay cohort runs with the optional purchase feature off.
@@ -125,15 +129,18 @@ function runtime(w, h) {
       const component = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'PostShiftScreen');
       const actions = component.body.statements.flatMap(node => ts.isVariableStatement(node)
         ? node.declarationList.declarations.map(d => d.name.getText(ast)).filter(name => /another/i.test(name)) : []);
-      // Replace JSX-only tail with a probe. All state, effects and save callbacks run unchanged.
-      source = source.slice(0, source.indexOf('    const chipStyle =')) + `
+      const reviewRenderer = component.body.statements.find(node => ts.isVariableStatement(node)
+        && node.declarationList.declarations.some(item => item.name.getText(ast) === 'renderStep'));
+      // Retain the real step renderer when testing visible Review. State, effects and save callbacks run unchanged.
+      source = source.slice(0, w.env.renderReview ? reviewRenderer.end : source.indexOf('    const chipStyle =')) + `
         return { handleSubmit, dismissToast, setDescription, setSlots, setPharmacyId, markTouched, description, slots, pharmacyId,
           setPharmacies, setPharmaciesLoaded, initialSlotsJsonRef, setInitialAudience, setEscalationDates, setRateWeekday, setNiceToHave, error, toast,
           setEmploymentType, setMinHourly, setMaxHourly, explicitActions: { ${actions.join(',')} },
           canUsePatterns, applyPostingPattern, postingDraft, namedPattern, patternDates, patternReviewKey, patternReviewProblem,
           setPatternApproval, setActiveStep, activeStep, allowedVis, resetNamedPatternToBlank, reviewPurchase, restoreSavedDraft,
           trackNamedWrite, trackNamedDraft, canSaveNamedDraft, namedWriteBlocked,
-          setEscalationPlan, historyDraft, historyCurrent, historyFailure, handleSaveDescriptionTemplate, handleSavePharmacyRateDefaults };
+          setEscalationPlan, historyDraft, historyCurrent, historyFailure, handleSaveDescriptionTemplate, handleSavePharmacyRateDefaults
+          ${w.env.renderReview ? ", review: () => renderStep('review')" : ""} };
       }`;
     }
     const exports = {};
@@ -141,12 +148,13 @@ function runtime(w, h) {
     const js = ts.transpileModule(source, { fileName: file, compilerOptions: {
       module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.React, esModuleInterop: true,
     } }).outputText;
-    vm.runInNewContext(js, { exports, console, Date: FixedDate, JSON, Promise, Error, Set, Map, URL, URLSearchParams,
+    vm.runInNewContext(js, { exports, console, Date: Clock, JSON, Promise, Error, Set, Map, URL, URLSearchParams,
       AbortController, __DEV__: false, setTimeout, clearTimeout, require(name) {
         if (file.endsWith('pendingPitch.ts') && name === './api') return {};
         if (file.endsWith('regionalEscalation.ts') && name === '../../transport/application') return {};
         if (file.endsWith('privateDrafts.ts') && name === '../../transport/operational') return {};
-        if (name === 'react') return { ...h.react, default: h.react };
+        if (name === 'react') return { ...h.react, default: h.react,
+          createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
         if (name === '@chemisttasker/shared-core') return shared;
         if (name === '@react-native-async-storage/async-storage') return { __esModule: true, default: w.storage };
         if (name === '@/features/parity/utils') return { idempotencyKey: randomUUID };
@@ -154,12 +162,17 @@ function runtime(w, h) {
         if (name === '@/context/AuthContext') return { useAuth: () => ({ user: { id: w.env.userId },
           hasCapability: (_capability, pharmacyId) => !w.env.manageSites || w.env.manageSites.includes(pharmacyId) }) };
         if (name === 'expo-router') return { useRouter: () => ({ replace(route) { w.env.route = route; } }), useLocalSearchParams: () => w.env.params ?? {}, useFocusEffect() {} };
-        if (name === 'react-native') return { Platform: { OS: 'ios' }, Alert: { alert(_title, _message, buttons) { w.env.alertButtons = buttons; } } };
+        if (name === 'react-native') return { View: 'View', Platform: { OS: 'ios' }, Alert: { alert(_title, _message, buttons) { w.env.alertButtons = buttons; } } };
+        if (name === 'react-native-paper') return { Text: 'Text', Button: 'Button', HelperText: 'HelperText' };
+        if (name === '@/constants/tokens') return { space: { xs: 4, sm: 8 } };
+        if (name === './NativeShiftBoardPreview' || name === './PostShiftFeePreview') return { __esModule: true, default: name };
         if (name === './useShiftSurface') return { useShiftSurface: () => ({ scopeKey: `owner:${w.env.userId}`, userId: w.env.userId,
           persona: 'owner', scopedPharmacyId: 7, ready: true, canManageShifts: true, ...w.env.surface }) };
         if (name === './PostingPatterns') return {};
         if (name === './usePostingPurchase') return { inspectMobilePostingPurchase: async () => {
           w.env.recoveryReads = (w.env.recoveryReads ?? 0) + 1;
+          w.env.recoveryReadStarted?.resolve();
+          if (w.env.recoveryReadGate) await w.env.recoveryReadGate.promise;
           if (w.env.purchaseReadError) throw Error('Unreadable');
           return w.env.retainedPurchase ?? {};
         }, usePostingPurchase: options => {

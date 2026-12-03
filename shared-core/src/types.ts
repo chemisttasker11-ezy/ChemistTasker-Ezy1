@@ -1427,6 +1427,7 @@ export type ChatParticipant = {
 };
 
 export type PharmacySummary = {
+    resolvedTimezone?: string | null;
     id: number;
     name: string;
     timezone?: string | null;

@@ -26,7 +26,12 @@ _STATE_TIMEZONES: dict[str, str] = {
 
 def get_pharmacy_timezone(pharmacy) -> ZoneInfo:
     """Resolve an explicit zone, then postcode/state, then settings.TIME_ZONE without saving it."""
-    return _resolve_timezone(
+    return get_known_pharmacy_timezone(pharmacy) or timezone.get_default_timezone()
+
+
+def get_known_pharmacy_timezone(pharmacy) -> ZoneInfo | None:
+    """Resolve a site zone without presenting the server default as a known pharmacy zone."""
+    return _known_timezone(
         getattr(pharmacy, "timezone", None), getattr(pharmacy, "postcode", None), getattr(pharmacy, "state", None),
     )
 
@@ -44,6 +49,10 @@ def get_booking_timezone(pharmacy, terms) -> ZoneInfo:
 
 
 def _resolve_timezone(raw_tz, raw_postcode, raw_state) -> ZoneInfo:
+    return _known_timezone(raw_tz, raw_postcode, raw_state) or timezone.get_default_timezone()
+
+
+def _known_timezone(raw_tz, raw_postcode, raw_state) -> ZoneInfo | None:
     tz_name = str(raw_tz).strip() if raw_tz is not None else ""
     if tz_name:
         try:
@@ -61,4 +70,4 @@ def _resolve_timezone(raw_tz, raw_postcode, raw_state) -> ZoneInfo:
         if state_tz:
             return ZoneInfo(state_tz)
 
-    return timezone.get_default_timezone()
+    return None
