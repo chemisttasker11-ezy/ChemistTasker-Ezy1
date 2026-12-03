@@ -1,0 +1,2 @@
+# Wave 6 source and visual proof
+Product source 4352b17e82d054a816b3d821963097b8809adf4d tree 017b4739ca8079d78463ce711250da9a6d8c0ed9. Fetch the exact backup ref, read the immutable Phase 3 base 3a20cda85026d9940505b4589e3ba1231c405126, then apply checkpoint-012.patch, checkpoint-019.patch, and checkpoint-049.patch. Compare the root product tree. No application release or expensive gate is included.
