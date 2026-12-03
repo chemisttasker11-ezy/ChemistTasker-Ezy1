@@ -1,4 +1,6 @@
+backend/attendance/approvals.py
 backend/attendance/offline_extension.py
+backend/attendance/test_approval_locking.py
 backend/attendance/test_offline_extension.py
 backend/billing/checkout_reservations.py
 backend/billing/fulfillment.py

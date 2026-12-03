@@ -1,3 +1,59 @@
+diff --git a/backend/attendance/approvals.py b/backend/attendance/approvals.py
+index cca8f313..b780dc85 100644
+--- a/backend/attendance/approvals.py
++++ b/backend/attendance/approvals.py
+@@ -24,6 +24,7 @@ Provides destination-pharmacy review workflows for unrostered and cross-site att
+ from datetime import datetime
+ from typing import List, Optional
+ 
++from django.contrib.auth import get_user_model
+ from django.core.exceptions import PermissionDenied, ValidationError
+ from django.db import transaction
+ from django.db.models import QuerySet
+@@ -45,6 +46,13 @@ def is_authorized_attendance_manager(user, pharmacy: Pharmacy) -> bool:
+ 
+ 
+ 
++def _current_attendance_manager(actor, pharmacy: Pharmacy):
++    """Refresh the requester after the mutable attendance record is locked."""
++    actor_id = getattr(actor, "pk", None)
++    current = get_user_model().objects.filter(pk=actor_id, is_active=True).first() if actor_id else None
++    return current if current and is_authorized_attendance_manager(current, pharmacy) else None
++
++
+ def get_pending_provisional_attendances(user, pharmacy: Pharmacy) -> QuerySet:
+     """Retrieve all pending provisional attendance reviews for an authorized destination pharmacy."""
+     if not is_authorized_attendance_manager(user, pharmacy):
+@@ -152,7 +160,8 @@ def approve_provisional_attendance(
+         destination_pharmacy = session.pharmacy
+ 
+         # Destination-pharmacy capability check
+-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
++        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
++        if manager_user is None:
+             raise PermissionDenied(
+                 "Wrong-site manager: only an authorized manager of the destination pharmacy can approve attendance."
+             )
+@@ -269,7 +278,8 @@ def reject_provisional_attendance(
+         destination_pharmacy = provisional.session.pharmacy
+ 
+         # Destination-pharmacy capability check
+-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
++        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
++        if manager_user is None:
+             raise PermissionDenied(
+                 "Wrong-site manager: only an authorized manager of the destination pharmacy can reject attendance."
+             )
+@@ -333,7 +343,8 @@ def create_attendance_correction(
+         destination_pharmacy = event.session.pharmacy
+ 
+         # Destination-pharmacy capability check
+-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
++        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
++        if manager_user is None:
+             raise PermissionDenied(
+                 "Wrong-site manager: only an authorized manager of the destination pharmacy can correct attendance events."
+             )
 diff --git a/backend/attendance/offline_extension.py b/backend/attendance/offline_extension.py
 index 074899e4..252e3bc9 100644
 --- a/backend/attendance/offline_extension.py
@@ -15,6 +71,29 @@ index 074899e4..252e3bc9 100644
  
  
  def extended_offline_hours(device, standard_hours):
+diff --git a/backend/attendance/test_approval_locking.py b/backend/attendance/test_approval_locking.py
+index 67a06824..9218d75f 100644
+--- a/backend/attendance/test_approval_locking.py
++++ b/backend/attendance/test_approval_locking.py
+@@ -67,6 +67,18 @@ class ApprovalLockingContracts(ReviewFixture, TestCase):
+         self.assertEqual(self.review.status, ProvisionalAttendance.Status.PENDING)
+         self.assertFalse(ShiftSlotAssignment.objects.filter(user=self.worker).exists())
+ 
++    def test_review_refreshes_stale_actor_and_preserves_original_evidence(self):
++        User.objects.filter(pk=self.owner.pk).update(is_active=False)
++        self.assertTrue(self.owner.is_active, "request fixture still has its prior account snapshot")
++        with self.assertRaises(PermissionDenied):
++            approve_provisional_attendance(self.owner, self.review.pk)
++        with self.assertRaises(PermissionDenied):
++            reject_provisional_attendance(self.owner, self.review.pk, reason="Review notes")
++        self.review.refresh_from_db()
++        self.assertEqual(self.review.status, ProvisionalAttendance.Status.PENDING)
++        self.assertIsNone(self.review.decided_by_id)
++        self.assertFalse(ShiftSlotAssignment.objects.filter(user=self.worker).exists())
++
+     def test_missing_record_keeps_the_domain_not_found_exception(self):
+         with self.assertRaises(ProvisionalAttendance.DoesNotExist):
+             approve_provisional_attendance(self.owner, self.review.pk + 1000)
 diff --git a/backend/attendance/test_offline_extension.py b/backend/attendance/test_offline_extension.py
 index 288b29a6..96f9196b 100644
 --- a/backend/attendance/test_offline_extension.py
@@ -3393,9 +3472,36 @@ index 36101744..6a84a9ab 100644
    {% if terms.facilitator_notice %}<p>{{ terms.facilitator_notice }}</p>{% endif %}
    {% if terms.relationship_notice %}<p>{{ terms.relationship_notice }}</p>{% endif %}
 diff --git a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
-index f776744f..8213e571 100644
+index f776744f..0e4ca9b1 100644
 --- a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
 +++ b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
+@@ -39,7 +39,7 @@
+       "sources": [
+         {
+           "path": "attendance/approvals.py",
+-          "line": 34,
++          "line": 35,
+           "import": "shifts.models",
+           "kind": "module"
+         },
+@@ -93,7 +93,7 @@
+         },
+         {
+           "path": "attendance/approvals.py",
+-          "line": 70,
++          "line": 78,
+           "import": "shifts.engagement",
+           "kind": "delayed"
+         },
+@@ -129,7 +129,7 @@
+       "sources": [
+         {
+           "path": "attendance/approvals.py",
+-          "line": 43,
++          "line": 44,
+           "import": "workforce.roster.permissions",
+           "kind": "delayed"
+         },
 @@ -471,13 +471,13 @@
          },
          {

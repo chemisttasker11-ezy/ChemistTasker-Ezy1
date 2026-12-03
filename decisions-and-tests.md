@@ -282,3 +282,11 @@ Test-only evidence follow-up: real exact scope-busy 409 fixture now asserts both
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 041
+
+D08 current attendance authority on mutating review: reload the manager after the review/session or event lock, then use unchanged canonical destination MANAGE_ROSTER authorization. Existing role scopes, valid repeat-safe approval, historical evidence and direct event correction are preserved without adding or locking an account unnecessarily. Defensive stale-request fixture proves deactivated users cannot decide or allocate backfill; no exploit or live records. Regenerated architecture ledger from source line references with no new cycle pairs. Before this targeted attendance follow-up: final client v040 exact both production web builds, Shared Core compile and Expo typecheck pass; OpenAPI diagnostic comparison versus exact frozen R 1328 warnings/1610 errors versus 1329/1633 (legacy baseline remains, not a clean schema). Migrated local PostgreSQL canonical draft, finance, reminder and History slice 165/165; actual migrated DB makemigrations no changes. Final attendance/typed retry cohort running again, no remote gates, deployment or live operations.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
