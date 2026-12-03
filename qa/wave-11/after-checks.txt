@@ -1,0 +1,7 @@
+after 320 partial passed
+after 390 partial passed
+after 390 all-fail passed
+after 390 clocked passed
+after 390 retry passed
+after 390 double-fail passed
+after 320 internal passed

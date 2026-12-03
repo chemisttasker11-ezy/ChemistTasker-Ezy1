@@ -1,0 +1,6 @@
+before 320 partial passed
+before 390 partial passed
+before 390 all-fail passed
+before 390 clocked passed
+before 390 double-fail passed
+before 320 internal passed

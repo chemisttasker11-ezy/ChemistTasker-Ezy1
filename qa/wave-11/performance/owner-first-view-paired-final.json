@@ -1,0 +1,172 @@
+[
+  {
+    "variant": 0,
+    "trial": 1,
+    "contentReadyMs": 4120,
+    "upcomingHeadingY": 945,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 1,
+    "trial": 1,
+    "contentReadyMs": 3402,
+    "upcomingHeadingY": 457,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 1,
+    "trial": 2,
+    "contentReadyMs": 3712,
+    "upcomingHeadingY": 457,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 0,
+    "trial": 2,
+    "contentReadyMs": 3545,
+    "upcomingHeadingY": 945,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 0,
+    "trial": 3,
+    "contentReadyMs": 3921,
+    "upcomingHeadingY": 945,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 1,
+    "trial": 3,
+    "contentReadyMs": 4382,
+    "upcomingHeadingY": 457,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 1,
+    "trial": 4,
+    "contentReadyMs": 3644,
+    "upcomingHeadingY": 457,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 0,
+    "trial": 4,
+    "contentReadyMs": 4730,
+    "upcomingHeadingY": 945,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 0,
+    "trial": 5,
+    "contentReadyMs": 3993,
+    "upcomingHeadingY": 945,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  },
+  {
+    "variant": 1,
+    "trial": 5,
+    "contentReadyMs": 4043,
+    "upcomingHeadingY": 457,
+    "ownerReads": [
+      {
+        "workspace": "platform",
+        "pharmacy": null
+      },
+      {
+        "workspace": "internal",
+        "pharmacy": "101"
+      }
+    ],
+    "scrollWidth": 390
+  }
+]

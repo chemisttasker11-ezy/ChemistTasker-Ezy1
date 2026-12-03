@@ -1,0 +1,130 @@
+{
+  "route_independent_html_boot": {
+    "index.html": {
+      "assets": {
+        "/dashboard-assets/app.Cgx4YgjD.css": {
+          "bytes": 17765,
+          "gzip9": 4016
+        },
+        "/js/Alert.86tcMw_K.js": {
+          "bytes": 12219,
+          "gzip9": 4206
+        },
+        "/js/Box.pl46TNUo.js": {
+          "bytes": 436313,
+          "gzip9": 130593
+        },
+        "/js/Container.a50vUAbW.js": {
+          "bytes": 2004,
+          "gzip9": 848
+        },
+        "/js/CssBaseline.BpqUIMJD.js": {
+          "bytes": 1769,
+          "gzip9": 843
+        },
+        "/js/Modal.BgftzOZd.js": {
+          "bytes": 21205,
+          "gzip9": 7625
+        },
+        "/js/RtlProvider.ChzaG9B4.js": {
+          "bytes": 220,
+          "gzip9": 185
+        },
+        "/js/Skeleton.DUvAEZUJ.js": {
+          "bytes": 3101,
+          "gzip9": 1353
+        },
+        "/js/Stack.ygtSCV8W.js": {
+          "bytes": 29046,
+          "gzip9": 9283
+        },
+        "/js/ThemeProvider.DWSJFuWg.js": {
+          "bytes": 11432,
+          "gzip9": 4135
+        },
+        "/js/api.BgKbznsd.js": {
+          "bytes": 198,
+          "gzip9": 177
+        },
+        "/js/app.w3Et0II1.js": {
+          "bytes": 713406,
+          "gzip9": 218090
+        },
+        "/js/browser-session.DP3ZJg_l.js": {
+          "bytes": 5785,
+          "gzip9": 2530
+        },
+        "/js/createLucideIcon.CPMyva55.js": {
+          "bytes": 1189,
+          "gzip9": 689
+        },
+        "/js/isMuiElement.Cx8YXS2v.js": {
+          "bytes": 184,
+          "gzip9": 171
+        },
+        "/js/useControlled.5gNbieDC.js": {
+          "bytes": 240,
+          "gzip9": 212
+        },
+        "/js/useFormControl.DSJ5g-TE.js": {
+          "bytes": 1242,
+          "gzip9": 602
+        }
+      },
+      "raw": 1257318,
+      "gzip9": 385558
+    }
+  },
+  "largest_emitted_javascript": [
+    {
+      "file": "app.w3Et0II1.js",
+      "bytes": 713406,
+      "gzip9": 218090
+    },
+    {
+      "file": "LandingPage.BL-swTO6.js",
+      "bytes": 515461,
+      "gzip9": 129182
+    },
+    {
+      "file": "Box.pl46TNUo.js",
+      "bytes": 436313,
+      "gzip9": 130593
+    },
+    {
+      "file": "PostShiftPage.F_GTXnbc.js",
+      "bytes": 274259,
+      "gzip9": 82837
+    },
+    {
+      "file": "react-big-calendar.Bwxn12zw.js",
+      "bytes": 169542,
+      "gzip9": 49148
+    },
+    {
+      "file": "esm.DKJbsUf9.js",
+      "bytes": 151336,
+      "gzip9": 32111
+    },
+    {
+      "file": "RosterOwnerPage.DRN41AGn.js",
+      "bytes": 146579,
+      "gzip9": 38311
+    },
+    {
+      "file": "ActiveShiftsPage.mc6ZDkaJ.js",
+      "bytes": 100584,
+      "gzip9": 30495
+    },
+    {
+      "file": "membershipApi.m_rGrsIN.js",
+      "bytes": 98912,
+      "gzip9": 27089
+    },
+    {
+      "file": "ArrowForwardRounded.BFUMKepG.js",
+      "bytes": 96379,
+      "gzip9": 25495
+    }
+  ]
+}

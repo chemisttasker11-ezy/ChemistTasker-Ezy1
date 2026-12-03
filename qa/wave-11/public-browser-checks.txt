@@ -1,0 +1,64 @@
+
+Running 1 test using 1 worker
+
+(node:728) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-shift-recovery.spec.mjs:49:3 › public shift browse starts with the real search and one fresh-read affordance at 320px (1.5s)
+
+  1 passed (2.1s)
+
+Running 1 test using 1 worker
+
+(node:798) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-shift-recovery.spec.mjs:49:3 › public shift browse starts with the real search and one fresh-read affordance at 390px (1.5s)
+
+  1 passed (1.9s)
+
+Running 1 test using 1 worker
+
+(node:864) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-shift-recovery.spec.mjs:49:3 › public shift browse starts with the real search and one fresh-read affordance at 1440px (1.5s)
+
+  1 passed (2.2s)
+
+Running 1 test using 1 worker
+
+(node:938) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-shift-recovery.spec.mjs:78:1 › a failed public shift request has one direct recovery; keyboard retry retains query and scope (2.9s)
+
+  1 passed (3.4s)
+
+Running 1 test using 1 worker
+
+(node:1009) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-shift-recovery.spec.mjs:119:1 › anonymous recovered results preserve dates and route Apply through sign-in without writing (1.3s)
+
+  1 passed (1.8s)
+
+Running 1 test using 1 worker
+
+(node:1078) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-shift-recovery.spec.mjs:134:1 › pending search never labels or exposes older listings as its own results (2.0s)
+
+  1 passed (2.5s)
+
+Running 1 test using 1 worker
+
+(node:1148) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-shift-recovery.spec.mjs:158:1 › invalid organisation board link offers the authorised public board, not a retry loop (1.2s)
+
+  1 passed (1.7s)
+
+Running 1 test using 1 worker
+
+(node:1216) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-public-polish.spec.mjs:52:1 › public Talent distinguishes a failed read, a filtered empty board and an unavailable reference (3.0s)
+
+  1 passed (3.5s)

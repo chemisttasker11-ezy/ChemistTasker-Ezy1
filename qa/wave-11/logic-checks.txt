@@ -1,0 +1,24 @@
+✔ worker 403 uses web-compatible Explorer dashboard fallback and no automatic pharmacy switch (0.993583ms)
+✔ owner and organization dashboard endpoints remain unchanged (0.156921ms)
+✔ tab 3 follows the workspace: internal Roster, platform Invoices (1.390157ms)
+✔ switching workspace on the tab-3 root lands on the new tab; everywhere else stays put (0.289226ms)
+✔ the worker home uses exact assigned recurring dates and known pharmacy instants, not the template or device (26.570531ms)
+✔ a legitimate booking stays discoverable but unverified timing never becomes a Next or Clock-in row (6.975343ms)
+✔ the worker home keeps a direct Confirmed route independent of the pending or time-sensitive hero (0.541717ms)
+✔ roster rows skip drafts and ended slots and carry no address (0.522429ms)
+✔ personal roster excludes colleagues and unknown owners, matching My roster ID forms (0.532744ms)
+✔ clock in opens two hours before the start and closes at the end; the Now card takes 12 hours (0.28483ms)
+✔ worker next step: each trigger beats every later one, and a swap of any neighbours fails (0.375042ms)
+✔ failed sources require retry before any step whose priority depends on them (0.363356ms)
+✔ explorer next step: profile, then interests, then a first Talent Board post, else browse shifts (0.206014ms)
+✔ explorer retries failed sources before dependent steps and keeps known higher-priority steps (0.18338ms)
+✔ requests list only the worker’s own leave, newest first, in plain words (1.219126ms)
+✔ address and roster dates (0.223389ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 631.861031

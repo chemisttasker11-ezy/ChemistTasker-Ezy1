@@ -1,0 +1,7 @@
+surface,platform,role,state,viewports,before_after,tests,disposition,next
+Owner Overview,Vite Web,owner-selected pharmacy,populated,390 light;1440 light;320 dark,visual/wave-11/owner,3 synthetic Chromium and scoped axe,reviewed scoped only,admin and aggregate variants
+Owner Overview,Vite Web,owner-selected pharmacy,read unavailable and safe reload,390 light,visual/wave-11/owner,1 synthetic Chromium and keyboard,reviewed scoped only,other network and shell states
+Public shift board,Next public,signed-out,loaded and genuine or filtered empty and pending,320;390;1440,visual/wave-11/public,synthetic Chromium; scoped axe; keyboard,reviewed scoped only,broader route parity
+Public shift board,Next public,signed-out,transient and malformed link failure,320;390;1440,visual/wave-11/public,synthetic Chromium; read-only restore or directed public fallback,reviewed scoped only,live data and other exceptional states
+Worker Home,Expo via RNW,pharmacist,partial or full read outage and busy recovery,320;390,visual/wave-11/expo,7 RNW Chromium; 3 scoped axe; 16 Node checks,reviewed RNW only,installed devices and screen readers
+Worker Home,Expo via RNW,staff,requests heading with large text,320 at 130 percent browser zoom,visual/wave-11/expo,actual unchanged rendering,open,fit heading without hurting other consumers and confirm OS scaling
