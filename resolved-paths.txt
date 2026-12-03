@@ -58,6 +58,10 @@ backend/shifts/test_shift_posting_contract.py
 backend/shifts/urls.py
 backend/templates/shifts/booking_agreement.html
 docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
+docs/qa/phase3-unified-20261203/BACKEND_RECONCILIATION.md
+docs/qa/phase3-unified-20261203/DECISION_TRACE.csv
+docs/qa/phase3-unified-20261203/INTEGRATION_HANDOVER.md
+docs/qa/phase3-unified-20261203/SOURCE_RECONCILIATION.csv
 frontend_mobile/app/next-shifts.tsx
 frontend_mobile/features/nextShift/confirmedShiftTimezone.ts
 frontend_mobile/features/nextShift/nextShiftModel.test.mjs

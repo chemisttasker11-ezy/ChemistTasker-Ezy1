@@ -362,6 +362,10 @@ A	docs/qa/phase3-local-handover-20261203/evidence/screenshots.md
 A	docs/qa/phase3-local-handover-20261203/evidence/serial-runner-receipt.txt
 A	docs/qa/phase3-local-handover-20261203/evidence/session-resume-other-site-red-playwright.log
 A	docs/qa/phase3-local-handover-20261203/evidence/source-history.txt
+A	docs/qa/phase3-unified-20261203/BACKEND_RECONCILIATION.md
+A	docs/qa/phase3-unified-20261203/DECISION_TRACE.csv
+A	docs/qa/phase3-unified-20261203/INTEGRATION_HANDOVER.md
+A	docs/qa/phase3-unified-20261203/SOURCE_RECONCILIATION.csv
 M	frontend_mobile/app/next-shifts.tsx
 A	frontend_mobile/features/nextShift/confirmedShiftTimezone.ts
 M	frontend_mobile/features/nextShift/nextShiftModel.test.mjs

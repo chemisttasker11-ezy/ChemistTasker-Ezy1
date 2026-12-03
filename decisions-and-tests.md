@@ -290,3 +290,11 @@ D08 current attendance authority on mutating review: reload the manager after th
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 042
+
+Final source receipts and handover draft published with exact candidate after settled local checks. Candidate product tree d31efc845f8557f48a3b72d092dcb23f7598163b passed latest 137/137 migrated PostgreSQL draft/current attendance authorization tests, no skips; independent prior 165/165 and 288/288 cohorts distinct not summed; no migration changes after actual migrated PostgreSQL no-drift result. Both final Web productions, Expo and Shared Core compile passed; all six independently launched actual Chromium journeys reran against final Web artifact. The only checkout changes past tested product are four sanitized evidence files. Both original ancestry lines remain reachable and 306 handover files preserved byte-for-byte. No hosted acceptance, main merge, deployment or provider calls. Next assemble and verify the separate new integration branch/PR exact tree and notify owner with head. The later polishing request remains a separately backed-up job, without changing reviewed integration source in place.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
