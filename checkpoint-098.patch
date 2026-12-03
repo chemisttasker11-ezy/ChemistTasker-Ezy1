@@ -1,0 +1,303 @@
+diff --git a/backend/billing/test_payment_reconciliation_admin.py b/backend/billing/test_payment_reconciliation_admin.py
+index 8ded34fc..3a9b5c6d 100644
+--- a/backend/billing/test_payment_reconciliation_admin.py
++++ b/backend/billing/test_payment_reconciliation_admin.py
+@@ -58,6 +58,22 @@ class PaymentReconciliationAdminTests(TestCase):
+         self.assertEqual(client.get(self.queue).status_code, 403)
+         self.assertNotContains(client.get(reverse("otpadmin:index")), self.queue)
+ 
++    def test_responsive_review_content_preserves_read_only_scope(self):
++        self.support.user_permissions.set(Permission.objects.filter(
++            content_type__app_label="billing", codename="view_shiftpayment"))
++        client = self.as_user(self.support)
++        queue = client.get(self.queue, {"history": "1"})
++        self.assertContains(queue, 'aria-labelledby="payment-review-caption"')
++        self.assertContains(queue, 'payment-review-row-1 payment-review-deadline')
++        self.assertContains(queue, "8 Dec 2026 16:00 AEST")
++        self.assertContains(queue, self.detail + "?history=1")
++        detail = client.get(self.detail, {"history": "1"})
++        self.assertContains(detail, "You can review these details but do not have permission to record a decision.")
++        self.assertContains(detail, self.queue + "?history=1")
++        self.assertNotContains(detail, '<form method="post">')
++        self.assertEqual(DomainAction.objects.count(), 0)
++        self.assertEqual(AdminAction.objects.count(), 0)
++
+     def test_decision_requires_csrf_and_is_not_a_payment_action(self):
+         client = self.as_user(self.support, csrf=True)
+         response = client.get(self.detail)
+diff --git a/backend/templates/admin/billing/reconciliation_detail.html b/backend/templates/admin/billing/reconciliation_detail.html
+index 74091c84..c62d9bd2 100644
+--- a/backend/templates/admin/billing/reconciliation_detail.html
++++ b/backend/templates/admin/billing/reconciliation_detail.html
+@@ -1,33 +1,41 @@
+ {% extends "admin/base_site.html" %}
+ {% load tz %}
++{% block extrastyle %}{{ block.super }}{% include "admin/billing/reconciliation_styles.html" %}{% endblock %}
+ {% block breadcrumbs %}
+ <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{{ queue_url }}">Flagged payments</a> &rsaquo; Payment #{{ payment.pk }}</div>
+ {% endblock %}
+ {% block content %}
+-<dl>
+-  <dt>Payment status</dt><dd>{{ payment.get_status_display }}</dd>
+-  <dt>Amount</dt><dd>A$ {{ payment.amount_aud }}</dd>
+-  <dt>Payment type</dt><dd>{{ payment.get_payment_type_display }}</dd>
+-  <dt>Flag</dt><dd>{{ review.reason|default:"Reason unavailable" }}</dd>
+-  <dt>Review status</dt><dd>{{ review_status }}</dd>
+-  {% if refund_status %}<dt>Refund status</dt><dd>{{ refund_status }}</dd>{% endif %}
+-  <dt>Review deadline</dt><dd>{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T"|default:"Unavailable" }}</dd>
+-</dl>
+-<p><a href="{{ payment_url }}">Open the payment record</a></p>
+-{% if history %}
+-<h2>Recorded decisions</h2>
+-<ul>{% for record, label in history %}<li>{{ label }} on {{ record.occurred_at|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }} (admin #{{ record.actor_reference }})</li>{% endfor %}</ul>
+-{% endif %}
+-{% if conflict %}
+-<div role="alert">{% for error in conflict %}<p>{{ error }}</p>{% endfor %}<p><a href="{{ detail_url }}">Reload current payment details</a></p></div>
+-{% endif %}
+-{% if form %}
+-<h2>Record a decision</h2>
+-<p>This records what Support decided. It does not issue a refund, rerun a payment or change a booking.</p>
+-<form method="post">
+-  {% csrf_token %}
+-  {{ form.as_p }}
+-  <button type="submit">Record decision</button>
+-</form>
+-{% endif %}
++<div class="ct-payment-review">
++  <dl class="ct-facts">
++    <dt>Review status</dt><dd>{{ review_status }}</dd>
++    <dt>Review deadline</dt><dd>{% if review.deadline %}<time datetime="{{ review.deadline|date:'c' }}">{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }}</time>{% else %}Unavailable{% endif %}</dd>
++    <dt>Payment status</dt><dd>{{ payment.get_status_display }}</dd>
++    <dt>Amount</dt><dd class="ct-amount">A$ {{ payment.amount_aud }}</dd>
++    <dt>Payment type</dt><dd>{{ payment.get_payment_type_display }}</dd>
++    <dt>Flag</dt><dd>{{ review.reason|default:"Reason unavailable" }}</dd>
++    {% if refund_status %}<dt>Refund status</dt><dd>{{ refund_status }}</dd>{% endif %}
++  </dl>
++  {% if conflict %}
++  <div role="alert" class="ct-notice">{% for error in conflict %}<p>{{ error }}</p>{% endfor %}<p><a class="ct-target" href="{{ detail_url }}">Reload current payment details</a></p></div>
++  {% endif %}
++  {% if form %}
++  <h2>Record a decision</h2>
++  <p class="ct-intro">This records what Support decided. It does not issue a refund, rerun a payment or change a booking.</p>
++  <form method="post">
++    {% csrf_token %}
++    {{ form.as_p }}
++    <button type="submit" class="ct-decision">Record decision</button>
++  </form>
++  {% elif review.can_record and not conflict %}
++  <p class="ct-notice"><strong>View only.</strong> You can review these details but do not have permission to record a decision.</p>
++  {% endif %}
++  <nav class="ct-actions" aria-label="Payment review navigation">
++    <a class="ct-target" href="{{ queue_url }}">Back to flagged payments</a>
++    <a class="ct-target" href="{{ payment_url }}">Open the payment record</a>
++  </nav>
++  {% if history %}
++  <h2>Recorded decisions</h2>
++  <ul>{% for record, label in history %}<li>{{ label }} on {{ record.occurred_at|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }} (admin #{{ record.actor_reference }})</li>{% endfor %}</ul>
++  {% endif %}
++</div>
+ {% endblock %}
+diff --git a/backend/templates/admin/billing/reconciliation_queue.html b/backend/templates/admin/billing/reconciliation_queue.html
+index 0e71db2c..67312c84 100644
+--- a/backend/templates/admin/billing/reconciliation_queue.html
++++ b/backend/templates/admin/billing/reconciliation_queue.html
+@@ -1,34 +1,59 @@
+ {% extends "admin/base_site.html" %}
+ {% load tz %}
++{% block extrastyle %}{{ block.super }}{% include "admin/billing/reconciliation_styles.html" %}{% endblock %}
+ {% block breadcrumbs %}
+ <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Reports and reviews &rsaquo; Flagged payments</div>
+ {% endblock %}
+ {% block content %}
+-<p>Platform Support reviews these payments. Record a decision within two business days. This is a review deadline, not a refund settlement deadline. Deadlines are shown in Brisbane time and may be unavailable for older flags.</p>
+-<p>{% if include_history %}<a href="{{ queue_url }}">Current flags only</a>{% else %}<a href="{{ queue_url }}?history=1">Include past decisions</a>{% endif %}</p>
+-{% if rows %}
+-<div style="overflow-x:auto">
+-<table>
+-  <caption>Flagged payments to check</caption>
+-  <thead><tr><th scope="col">Payment</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Review</th><th scope="col">Review deadline</th></tr></thead>
+-  <tbody>
+-  {% for payment, review, review_status, review_url in rows %}
+-    <tr><th scope="row"><a href="{{ review_url }}">Payment #{{ payment.pk }}</a></th>
+-      <td>{{ payment.get_payment_type_display }}</td><td>A$ {{ payment.amount_aud }}</td>
+-      <td>{{ review_status }}</td><td>{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T"|default:"Unavailable" }}</td>
+-    </tr>
+-  {% endfor %}
+-  </tbody>
+-</table>
++<div class="ct-payment-review">
++  <p class="ct-intro">Platform Support reviews these payments. Record a decision within two business days. This is a review deadline, not a refund settlement deadline. Deadlines are shown in Brisbane time and may be unavailable for older flags.</p>
++  <div class="ct-actions">
++    {% if include_history %}<a class="ct-target" href="{{ queue_url }}">Current flags only</a>{% else %}<a class="ct-target" href="{{ queue_url }}?history=1">Include past decisions</a>{% endif %}
++  </div>
++  {% if rows %}
++  <table class="ct-table" role="table" aria-labelledby="payment-review-caption">
++    <caption id="payment-review-caption">Flagged payments to check</caption>
++    <thead role="rowgroup">
++      <tr role="row">
++        <th role="columnheader" scope="col" id="payment-review-payment">Payment</th>
++        <th role="columnheader" scope="col" id="payment-review-status">Review</th>
++        <th role="columnheader" scope="col" id="payment-review-deadline">Review deadline</th>
++        <th role="columnheader" scope="col" id="payment-review-type">Type</th>
++        <th role="columnheader" scope="col" id="payment-review-amount">Amount</th>
++      </tr>
++    </thead>
++    <tbody role="rowgroup">
++    {% for payment, review, review_status, review_url in rows %}
++      <tr role="row">
++        <th role="rowheader" scope="row" id="payment-review-row-{{ forloop.counter }}">
++          <a class="ct-target" href="{{ review_url }}">Payment #{{ payment.pk }}</a>
++        </th>
++        <td role="cell" headers="payment-review-row-{{ forloop.counter }} payment-review-status">
++          <span aria-hidden="true" class="ct-cell-label">Review</span><span>{{ review_status }}</span>
++        </td>
++        <td role="cell" headers="payment-review-row-{{ forloop.counter }} payment-review-deadline">
++          <span aria-hidden="true" class="ct-cell-label">Review deadline</span>
++          {% if review.deadline %}<time datetime="{{ review.deadline|date:'c' }}">{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }}</time>{% else %}<span>Unavailable</span>{% endif %}
++        </td>
++        <td role="cell" headers="payment-review-row-{{ forloop.counter }} payment-review-type">
++          <span aria-hidden="true" class="ct-cell-label">Type</span><span>{{ payment.get_payment_type_display }}</span>
++        </td>
++        <td role="cell" headers="payment-review-row-{{ forloop.counter }} payment-review-amount">
++          <span aria-hidden="true" class="ct-cell-label">Amount</span><span class="ct-amount">A$ {{ payment.amount_aud }}</span>
++        </td>
++      </tr>
++    {% endfor %}
++    </tbody>
++  </table>
++  {% if page.has_other_pages %}
++  <nav class="ct-actions" aria-label="Flagged payments pages">
++    {% if page.has_previous %}<a class="ct-target" href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
++    Page {{ page.number }} of {{ page.paginator.num_pages }}
++    {% if page.has_next %}<a class="ct-target" href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
++  </nav>
++  {% endif %}
++  {% else %}
++  <p>There are no flagged payments in this queue.</p>
++  {% endif %}
+ </div>
+-{% if page.has_other_pages %}
+-<nav aria-label="Flagged payments pages">
+-  {% if page.has_previous %}<a href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+-  Page {{ page.number }} of {{ page.paginator.num_pages }}
+-  {% if page.has_next %}<a href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
+-</nav>
+-{% endif %}
+-{% else %}
+-<p>There are no flagged payments in this queue.</p>
+-{% endif %}
+ {% endblock %}
+diff --git a/backend/templates/admin/billing/reconciliation_styles.html b/backend/templates/admin/billing/reconciliation_styles.html
+new file mode 100644
+index 00000000..180a69f9
+--- /dev/null
++++ b/backend/templates/admin/billing/reconciliation_styles.html
+@@ -0,0 +1,108 @@
++<style>
++  .ct-payment-review { max-width: 72rem; font-size: 1rem; line-height: 1.5; }
++  .ct-payment-review .ct-intro { max-width: 68ch; }
++  .ct-payment-review .ct-actions {
++    display: flex;
++    flex-wrap: wrap;
++    align-items: center;
++    gap: .5rem 1rem;
++    margin: .75rem 0 1rem;
++  }
++  .ct-payment-review .ct-target,
++  .ct-payment-review button[type="submit"],
++  .ct-payment-review select {
++    box-sizing: border-box;
++    min-height: 44px;
++    min-width: 44px;
++    max-width: 100%;
++    font: inherit;
++  }
++  .ct-payment-review a.ct-target {
++    display: inline-flex;
++    align-items: center;
++    padding: .2rem .5rem;
++    font-weight: 600;
++    text-decoration: underline;
++    text-underline-offset: .16em;
++  }
++  .ct-payment-review :is(a, button, select):focus-visible {
++    outline: 2px solid var(--body-fg);
++    outline-offset: 2px;
++  }
++  .ct-payment-review .ct-decision {
++    padding: .4rem 1rem;
++    border: 1px solid var(--button-bg);
++    border-radius: 4px;
++    background: var(--button-bg);
++    color: var(--button-fg);
++    cursor: pointer;
++  }
++  .ct-payment-review .ct-decision:hover,
++  .ct-payment-review .ct-decision:focus-visible { background: var(--button-hover-bg); }
++  .ct-payment-review .ct-table { width: 100%; margin-bottom: 1rem; }
++  .ct-payment-review .ct-table caption { text-align: start; }
++  .ct-payment-review .ct-table :is(td, th) {
++    font-size: .95rem;
++    line-height: 1.45;
++    text-align: start;
++    vertical-align: middle;
++    overflow-wrap: anywhere;
++  }
++  .ct-payment-review .ct-cell-label { display: none; }
++  .ct-payment-review time,
++  .ct-payment-review .ct-amount { font-variant-numeric: tabular-nums; }
++  .ct-payment-review .ct-facts {
++    display: grid;
++    grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
++    align-items: baseline;
++    max-width: 48rem;
++    margin: 1rem 0;
++    border-block-start: 1px solid var(--hairline-color);
++  }
++  .ct-payment-review .ct-facts > * {
++    margin: 0;
++    padding: .65rem .5rem;
++    overflow-wrap: anywhere;
++    border-block-end: 1px solid var(--hairline-color);
++  }
++  .ct-payment-review .ct-facts dt { font-weight: 600; }
++  .ct-payment-review .ct-notice {
++    max-width: 68ch;
++    padding: .65rem .75rem;
++    border: 1px solid var(--hairline-color);
++    border-radius: 4px;
++    background: var(--darkened-bg);
++  }
++  @media (max-width: 767px) {
++    .ct-payment-review .ct-table,
++    .ct-payment-review .ct-table caption,
++    .ct-payment-review .ct-table tbody { display: block; }
++    .ct-payment-review .ct-table thead {
++      position: absolute;
++      overflow: hidden;
++      width: 1px;
++      height: 1px;
++      clip-path: inset(50%);
++    }
++    .ct-payment-review .ct-table tbody tr {
++      display: grid;
++      padding: .5rem .65rem;
++      border: 1px solid var(--hairline-color);
++      border-radius: 4px;
++      margin: .65rem 0;
++    }
++    .ct-payment-review .ct-table tbody :is(td, th) {
++      display: block;
++      padding: .4rem 0;
++      border: 0;
++    }
++    .ct-payment-review .ct-table tbody td {
++      display: grid;
++      grid-template-columns: minmax(5rem, 40%) minmax(0, 1fr);
++      gap: .5rem;
++    }
++    .ct-payment-review .ct-table tbody .ct-target { padding-inline-start: 0; }
++    .ct-payment-review .ct-cell-label { display: inline; font-weight: 600; }
++    .ct-payment-review .ct-facts { grid-template-columns: minmax(5.5rem, 38%) minmax(0, 1fr); }
++  }
++</style>
