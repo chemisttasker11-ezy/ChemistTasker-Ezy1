@@ -1,0 +1,3 @@
+# Wave 17 conditional dual-workspace phone toolbar — source only
+
+Restore through 110, skip 111 evidence-only, apply 112. Parent ab945d4004e3307e2f4ecb2cafb26428b447664c, product 3ead945c2d114e166131f91a9fddfeaafb6e178b, tree be4ddc8c3e7643af297d7315539dd0a46b810372. Isolated runtime e5b4b4b1d7848b011826990b346ab6e7a2d57cce, tested source 072a03701172074f59641bb7ad3583513b90ff46. Actual dual-persona plus pharmacy-picker toolbar lost Admin offscreen at 320/360/390 and the pharmacy selector shrank to 22px. Conditional phone row gives the existing role controls room without selecting by default, duplicating controls, changing DOM order, altering ordinary single-control or desktop layouts or touching authority. Exact adjacent control/visual review pending. No remote gates.

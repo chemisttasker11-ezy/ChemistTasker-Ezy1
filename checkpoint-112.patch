@@ -1,0 +1,238 @@
+diff --git a/frontend_web/e2e/frontend-admin-assignment-labels.spec.mjs b/frontend_web/e2e/frontend-admin-assignment-labels.spec.mjs
+index 1c9314d4..560b070a 100644
+--- a/frontend_web/e2e/frontend-admin-assignment-labels.spec.mjs
++++ b/frontend_web/e2e/frontend-admin-assignment-labels.spec.mjs
+@@ -114,3 +114,88 @@ test('original worker without a delegated assignment keeps their normal profile'
+   await expect(page.getByRole('button', { name: 'Admin', exact: true })).toHaveCount(0);
+   expect(writes).toEqual([]);
+ });
++
++function toolbarControls(page) {
++  const masthead = page.locator('[data-ct-dashboard-masthead]');
++  return {
++    masthead,
++    nav: masthead.getByRole('button', { name: 'Open dashboard navigation', exact: true }),
++    picker: masthead.getByRole('button', { name: /Select pharmacy workspace/ }),
++    worker: masthead.getByRole('button', { name: 'Pharmacist', exact: true }),
++    admin: masthead.getByRole('button', { name: 'Admin', exact: true }),
++  };
++}
++
++async function boxOf(target) {
++  await expect(target).toBeVisible();
++  const bounds = await target.boundingBox();
++  expect(bounds).not.toBeNull();
++  return bounds;
++}
++
++for (const width of [320, 360, 390, 430]) {
++  test(`dual role shell keeps pharmacy and persona controls in full view at ${width}`, async ({ page, baseURL }) => {
++    const { writes } = await setup(page, baseURL, width);
++    await page.goto('/dashboard/pharmacist/overview');
++    const { masthead, nav, picker, worker, admin } = toolbarControls(page);
++    const [headBox, navBox, pickerBox, roleBox, adminBox] = await Promise.all(
++      [masthead, nav, picker, worker, admin].map(boxOf),
++    );
++    for (const b of [navBox, pickerBox, roleBox, adminBox]) {
++      expect(b.x).toBeGreaterThanOrEqual(headBox.x);
++      expect(b.x + b.width).toBeLessThanOrEqual(headBox.x + headBox.width + 1);
++      expect(b.width).toBeGreaterThanOrEqual(44);
++      expect(b.height).toBeGreaterThanOrEqual(44);
++    }
++    expect(Math.abs(navBox.y + navBox.height / 2 - pickerBox.y - pickerBox.height / 2)).toBeLessThanOrEqual(1);
++    expect(roleBox.y).toBeGreaterThan(pickerBox.y + pickerBox.height);
++    expect(Math.abs(roleBox.y - adminBox.y)).toBeLessThanOrEqual(1);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++    await nav.focus();
++    await page.keyboard.press('Tab');
++    await expect(picker).toBeFocused();
++    await page.keyboard.press('Tab');
++    await expect(worker).toBeFocused();
++    await page.keyboard.press('Tab');
++    await expect(admin).toBeFocused();
++    await page.keyboard.press('Enter');
++    const menu = page.getByRole('menu').filter({ visible: true });
++    await expect(menu.getByRole('menuitem', { name: /Rivergum Pharmacy.*Communication Manager/ })).toBeVisible();
++    await page.keyboard.press('Escape');
++    await expect(admin).toBeFocused();
++    expect(writes).toEqual([]);
++  });
++}
++
++for (const width of [768, 1024]) {
++  test(`wide dual role shell keeps the established same-row controls at ${width}`, async ({ page, baseURL }) => {
++    const { writes } = await setup(page, baseURL, width);
++    await page.goto('/dashboard/pharmacist/overview');
++    const { picker, admin } = toolbarControls(page);
++    const [pickerBox, adminBox] = await Promise.all([picker, admin].map(boxOf));
++    expect(Math.abs(pickerBox.y + pickerBox.height / 2 - adminBox.y - adminBox.height / 2)).toBeLessThanOrEqual(1);
++    expect(pickerBox.x + pickerBox.width).toBeLessThan(adminBox.x);
++    expect(writes).toEqual([]);
++  });
++}
++
++test('delegated narrow shell without a picker keeps the existing same-row controls', async ({ page, baseURL }) => {
++  const { writes } = await setup(page, baseURL, 390);
++  await page.goto('/dashboard/admin/155/overview');
++  const { nav, picker, admin } = toolbarControls(page);
++  await expect(picker).toHaveCount(0);
++  const [navBox, adminBox] = await Promise.all([nav, admin].map(boxOf));
++  expect(Math.abs(navBox.y + navBox.height / 2 - adminBox.y - adminBox.height / 2)).toBeLessThanOrEqual(1);
++  expect(writes).toEqual([]);
++});
++
++test('personal narrow shell without a delegated assignment keeps only the pharmacy control', async ({ page, baseURL }) => {
++  const { writes } = await setup(page, baseURL, 390, []);
++  await page.goto('/dashboard/pharmacist/overview');
++  const { nav, picker, worker, admin } = toolbarControls(page);
++  await expect(worker).toHaveCount(0);
++  await expect(admin).toHaveCount(0);
++  const [navBox, pickerBox] = await Promise.all([nav, picker].map(boxOf));
++  expect(Math.abs(navBox.y + navBox.height / 2 - pickerBox.y - pickerBox.height / 2)).toBeLessThanOrEqual(1);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/src/layouts/DashboardTopShell.tsx b/frontend_web/src/layouts/DashboardTopShell.tsx
+index 86707a8b..c3c5640d 100644
+--- a/frontend_web/src/layouts/DashboardTopShell.tsx
++++ b/frontend_web/src/layouts/DashboardTopShell.tsx
+@@ -27,6 +27,9 @@ export default function DashboardTopShell({
+   const scope = useDashboardWorkspaceScope(forceAdminScope);
+   const { user, workspace, selectedPharmacyId, otherStaffRoleType, showPharmacySelector, hasOwnPersona, isAdminUser } = scope;
+   const isDark = useTheme().palette.mode === "dark";
++  const showPersonaSwitcher = hasOwnPersona && isAdminUser;
++  const separateNarrowPersona = showPharmacySelector && showPersonaSwitcher;
++  const narrowCombinedScope = "@media (max-width: 599px)";
+   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+   const activePageLabel = useActiveDashboardPageLabel();
+   const title = titleOverride ?? (activePageLabel && activePageLabel !== "Overview"
+@@ -79,6 +82,34 @@ export default function DashboardTopShell({
+     );
+   }
+ 
++  const scopeControls = (
++    <>
++        <IconButton
++          aria-label="Open dashboard navigation"
++          aria-expanded={Boolean(menuAnchor)}
++          onClick={(event) => setMenuAnchor(event.currentTarget)}
++          sx={{
++            display: { xs: "inline-flex", lg: "none" },
++            width: 44,
++            height: 44,
++            flex: "0 0 auto",
++            color: "var(--ct-text-primary)",
++            border: "1px solid var(--ct-border-color)",
++            bgcolor: "var(--ct-surface-bg)",
++            "&:hover": { bgcolor: "var(--ct-hover-bg)" },
++            "&:focus-visible": {
++              outline: "3px solid rgba(0,141,219,.28)",
++              outlineOffset: 1,
++            },
++          }}
++        >
++          <MenuRoundedIcon />
++        </IconButton>
++        {showPharmacySelector && <DashboardPharmacySelector scope={scope.workerShiftRoute
++          ? { ...scope, pharmacies: scope.communityPharmacies, isOrgUser: false } : scope} />}
++    </>
++  );
++
+   return (
+     <LocalizationProvider dateAdapter={AdapterDayjs}>
+       <Box
+@@ -164,12 +195,23 @@ export default function DashboardTopShell({
+               rowGap: 0.75,
+               py: 0.75,
+             },
++            ...(separateNarrowPersona && {
++              [narrowCombinedScope]: {
++                display: "grid",
++                gridTemplateColumns: "112px minmax(0, 1fr)",
++                gridTemplateAreas: '"brand scope" "persona persona" "actions actions"',
++                columnGap: 0.75,
++                rowGap: 0.75,
++                py: 0.75,
++              },
++            }),
+           }}
+         >
+         <Box
+           sx={{
+             width: { xs: 112, md: 132 },
+             "@media (max-width: 383px)": { gridArea: "brand" },
++            ...(separateNarrowPersona && { [narrowCombinedScope]: { gridArea: "brand" } }),
+             flex: "0 0 auto",
+             display: { xs: "flex", lg: "none" },
+             alignItems: "center",
+@@ -238,6 +280,7 @@ export default function DashboardTopShell({
+             px: { xs: 0.75, md: 1.5, xl: 2.5 },
+             minHeight: { xs: 72, md: 85 },
+             "@media (max-width: 383px)": { display: "contents" },
++            ...(separateNarrowPersona && { [narrowCombinedScope]: { display: "contents" } }),
+           }}
+         >
+           <Stack
+@@ -245,8 +288,10 @@ export default function DashboardTopShell({
+             alignItems="center"
+             justifyContent={{ xs: "flex-start", md: "flex-end", lg: "flex-start" }}
+             spacing={1}
++            useFlexGap={separateNarrowPersona}
+             sx={{
+               gridArea: "scope",
++              ...(separateNarrowPersona && { [narrowCombinedScope]: { display: "contents" } }),
+               alignSelf: "center",
+               minWidth: 0,
+               maxWidth: "100%",
+@@ -256,30 +301,28 @@ export default function DashboardTopShell({
+               "&::-webkit-scrollbar": { display: "none" },
+             }}
+           >
+-          <IconButton
+-            aria-label="Open dashboard navigation"
+-            aria-expanded={Boolean(menuAnchor)}
+-            onClick={(event) => setMenuAnchor(event.currentTarget)}
+-            sx={{
+-              display: { xs: "inline-flex", lg: "none" },
+-              width: 44,
+-              height: 44,
+-              flex: "0 0 auto",
+-              color: "var(--ct-text-primary)",
+-              border: "1px solid var(--ct-border-color)",
+-              bgcolor: "var(--ct-surface-bg)",
+-              "&:hover": { bgcolor: "var(--ct-hover-bg)" },
+-              "&:focus-visible": {
+-                outline: "3px solid rgba(0,141,219,.28)",
+-                outlineOffset: 1,
+-              },
+-            }}
+-          >
+-            <MenuRoundedIcon />
+-          </IconButton>
+-          {showPharmacySelector && <DashboardPharmacySelector scope={scope.workerShiftRoute
+-            ? { ...scope, pharmacies: scope.communityPharmacies, isOrgUser: false } : scope} />}
+-          {hasOwnPersona && isAdminUser && <DashboardPersonaSwitcher scope={scope} />}
++            {separateNarrowPersona ? (
++              <Box sx={{
++                display: "contents",
++                [narrowCombinedScope]: {
++                  gridArea: "scope", display: "flex", alignItems: "center", gap: 1, minWidth: 0,
++                },
++              }}>
++                {scopeControls}
++              </Box>
++            ) : scopeControls}
++            {showPersonaSwitcher && (separateNarrowPersona ? (
++              <Box sx={{
++                display: "contents",
++                [narrowCombinedScope]: {
++                  gridArea: "persona", display: "flex", justifyContent: "flex-start", minWidth: 0,
++                  "& > *": { minHeight: 54 },
++                  "& button": { minHeight: 44 },
++                },
++              }}>
++                <DashboardPersonaSwitcher scope={scope} />
++              </Box>
++            ) : <DashboardPersonaSwitcher scope={scope} />)}
+           </Stack>
+ 
+           <Box
