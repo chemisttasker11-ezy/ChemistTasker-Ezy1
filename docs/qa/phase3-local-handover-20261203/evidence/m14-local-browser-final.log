@@ -1,0 +1,8 @@
+Sanitized original receipt from m14-local-browser-final.log. Retained 6 of 6 original lines.
+
+Browser UI sign-in {"actor":"locum","url":"http://127.0.0.1:5217/dashboard/alerts","id":3}
+Exact booked occurrence rendered {"assignment":4,"start":"2026-12-07T23:00:00+00:00","date":"Starts Tuesday, 8 December 2026 at 9:00 am (Australia/Brisbane)"}
+Exact booked occurrence rendered {"assignment":5,"start":"2026-12-08T23:00:00+00:00","date":"Starts Wednesday, 9 December 2026 at 9:00 am (Australia/Brisbane)"}
+Old reminder URL retains the worker offer destination {}
+Browser UI sign-in {"actor":"manager","url":"http://127.0.0.1:5217/dashboard/booking-reminder?reminder_assignment_id=4&reminder_version=initial","id":2}
+Superseded reminder and different signed-in account resolve to unavailable {}

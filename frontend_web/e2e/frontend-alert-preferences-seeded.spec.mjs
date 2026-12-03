@@ -36,7 +36,7 @@ test('seeded alert preferences persist after a browser reload without changing m
   await page.waitForURL(url => url.origin === process.env.CT_SEEDED_VITE_ORIGIN && url.pathname === destination);
   const initial = await initialPreferences;
   expect(initial.status()).toBe(200);
-  expect(await initial.json()).toEqual(expected);
+  expect(await initial.json()).toMatchObject(expected);
   await expect(page.getByRole('heading', { name: 'Alert settings', exact: true })).toBeVisible();
 
   // Each category's existing card scopes the repeated channel labels.
@@ -57,7 +57,7 @@ test('seeded alert preferences persist after a browser reload without changing m
     expect(saved.status()).toBe(200);
     expect(saved.request().postDataJSON()).toEqual({ category: 'offers', [channel]: false });
     expected.categories.offers[channel] = false;
-    expect(await saved.json()).toEqual(expected);
+    expect(await saved.json()).toMatchObject(expected);
     await expect(checkbox).not.toBeChecked();
   }
 
@@ -65,9 +65,39 @@ test('seeded alert preferences persist after a browser reload without changing m
   await page.reload();
   const reloaded = await reloadedPreferences;
   expect(reloaded.status()).toBe(200);
-  expect(await reloaded.json()).toEqual(expected);
+  expect(await reloaded.json()).toMatchObject(expected);
   await expect(page.getByRole('heading', { name: 'Alert settings', exact: true })).toBeVisible();
   await expect(inApp).not.toBeChecked();
+  await expect(email).not.toBeChecked();
+
+  const notice = page.getByLabel('Alert type', { exact: true });
+  const noticeEmail = page.getByLabel('Email delivery', { exact: true });
+  await expect(notice).toHaveValue('');
+  await expect.poll(() => notice.evaluate(input =>
+    input.labels[0].getBoundingClientRect().bottom <= input.getBoundingClientRect().top
+  )).toBe(true);
+  await notice.selectOption('offer_declined');
+  await expect(noticeEmail).toHaveValue('default');
+  await expect(noticeEmail.locator('option:checked')).toHaveText('Use category setting (off)');
+  const override = preferenceResponse('PATCH');
+  await noticeEmail.selectOption('true');
+  const overrideSaved = await override;
+  expect(overrideSaved.status()).toBe(200);
+  expect(overrideSaved.request().postDataJSON()).toEqual({ kind: 'offer_declined', email_enabled: true });
+  expect(await overrideSaved.json()).toMatchObject({ ...expected, events: {
+    offer_declined: { channels: { app_enabled: null, email_enabled: true } },
+    offer_expired: { channels: { app_enabled: null, email_enabled: null } },
+  } });
+  await expect(noticeEmail).toHaveValue('true');
+  await page.reload();
+  await notice.selectOption('offer_declined');
+  await expect(noticeEmail).toHaveValue('true');
+  const reset = preferenceResponse('PATCH');
+  await noticeEmail.selectOption('default');
+  const resetSaved = await reset;
+  expect(resetSaved.status()).toBe(200);
+  expect(resetSaved.request().postDataJSON()).toEqual({ kind: 'offer_declined', email_enabled: null });
+  await expect(noticeEmail).toHaveValue('default');
   await expect(email).not.toBeChecked();
 
   for (const category of ['roster', 'reminders']) {
@@ -93,14 +123,14 @@ test('seeded alert preferences persist after a browser reload without changing m
     expect(saved.status()).toBe(200);
     expect(saved.request().postDataJSON()).toEqual({ category: 'offers', [channel]: true });
     expected.categories.offers[channel] = true;
-    expect(await saved.json()).toEqual(expected);
+    expect(await saved.json()).toMatchObject(expected);
     await expect(checkbox).toBeChecked();
   }
   const restoredPreferences = preferenceResponse('GET');
   await page.reload();
   const restored = await restoredPreferences;
   expect(restored.status()).toBe(200);
-  expect(await restored.json()).toEqual(expected);
+  expect(await restored.json()).toMatchObject(expected);
   await expect(inApp).toBeChecked();
   await expect(email).toBeChecked();
 });

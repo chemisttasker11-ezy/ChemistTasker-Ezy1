@@ -1,0 +1,101 @@
+Sanitized original receipt from answer-kiosk-standalone.log. Retained 99 of 99 original lines.
+
+Canonical isolated attendance_tests.settings, one unittest invocation per module
+python -m unittest -v attendance_tests.test_kiosk_offline_protocol
+test_batch_endpoint_returns_contiguous_receipt (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_batch_endpoint_returns_contiguous_receipt) ... ok
+test_break_from_kiosk_at_different_pharmacy_is_rejected (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_break_from_kiosk_at_different_pharmacy_is_rejected) ... ok
+test_chief_admin_covers_organization_without_explicit_pharmacy_assignment (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_chief_admin_covers_organization_without_explicit_pharmacy_assignment) ... ok
+test_manager_can_list_and_revoke_kiosk_device (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_manager_can_list_and_revoke_kiosk_device) ... ok
+test_native_self_revoke_requires_device_signature_and_revokes_device (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_native_self_revoke_requires_device_signature_and_revokes_device) ... ok
+test_org_admin_covers_organization_without_explicit_pharmacy_assignment (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_org_admin_covers_organization_without_explicit_pharmacy_assignment) ... ok
+test_qr_and_offline_pin_clock_in_converge_on_one_session (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_qr_and_offline_pin_clock_in_converge_on_one_session) ... ok
+test_revoked_native_device_can_drain_signed_evidence_without_applying_attendance (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_revoked_native_device_can_drain_signed_evidence_without_applying_attendance) ... ok
+test_roster_only_organization_admin_cannot_manage_kiosk_devices (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_roster_only_organization_admin_cannot_manage_kiosk_devices) ... ok
+test_same_event_id_with_different_signed_content_is_rejected (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_same_event_id_with_different_signed_content_is_rejected) ... ok
+test_scoped_organization_manager_can_manage_kiosk_devices (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_scoped_organization_manager_can_manage_kiosk_devices) ... ok
+test_scoped_organization_manager_pairing_options_follow_assignments (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_scoped_organization_manager_pairing_options_follow_assignments) ... ok
+test_sequence_gap_is_retained_for_review_without_advancing_ack (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_sequence_gap_is_retained_for_review_without_advancing_ack) ... ok
+test_signed_batch_applies_existing_business_rules_and_is_idempotent (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_signed_batch_applies_existing_business_rules_and_is_idempotent) ... ok
+test_signed_self_revoke_is_idempotent_after_remote_revocation (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_signed_self_revoke_is_idempotent_after_remote_revocation) ... ok
+test_signed_shift_for_another_worker_is_rejected_even_for_local_staff (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_signed_shift_for_another_worker_is_rejected_even_for_local_staff) ... ok
+test_signed_shift_outside_event_date_is_rejected_even_for_local_staff (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_signed_shift_outside_event_date_is_rejected_even_for_local_staff) ... ok
+test_signed_shift_resolves_unequal_assignment_id_for_event_date (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_signed_shift_resolves_unequal_assignment_id_for_event_date) ... ok
+test_signed_shift_with_ambiguous_assignments_is_rejected (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_signed_shift_with_ambiguous_assignments_is_rejected) ... ok
+test_tampering_is_rejected_without_creating_attendance (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_tampering_is_rejected_without_creating_attendance) ... ok
+test_unrelated_user_cannot_manage_kiosk_devices (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_unrelated_user_cannot_manage_kiosk_devices) ... ok
+test_unscoped_region_admin_cannot_manage_kiosk_devices (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_unscoped_region_admin_cannot_manage_kiosk_devices) ... ok
+test_valid_event_for_inactive_worker_is_preserved_as_rejected_evidence (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_valid_event_for_inactive_worker_is_preserved_as_rejected_evidence) ... ok
+test_web_device_with_signing_key_is_denied_offline_sync (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_web_device_with_signing_key_is_denied_offline_sync) ... ok
+test_worker_enrollment_verifies_pin_without_clocking_attendance (attendance_tests.test_kiosk_offline_protocol.KioskOfflineProtocolTests.test_worker_enrollment_verifies_pin_without_clocking_attendance) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 2.722s
+
+OK
+exit=0
+python -m unittest -v attendance_tests.test_kiosk_qr_pin_security
+test_draft_roster_assignment_does_not_grant_confirmed_eligibility (attendance_tests.test_kiosk_qr_pin_security.KioskQrPinSecurityTests.test_draft_roster_assignment_does_not_grant_confirmed_eligibility)
+Assignments in a DRAFT roster period are excluded from Tier 1 confirmed eligibility. ... ok
+test_generic_pin_failure_responses_prevent_worker_enumeration (attendance_tests.test_kiosk_qr_pin_security.KioskQrPinSecurityTests.test_generic_pin_failure_responses_prevent_worker_enumeration)
+Invalid PIN on real user and attempt on nonexistent user return identical error response. ... ok
+test_kiosk_qr_endpoint_accepts_device_token_without_jwt (attendance_tests.test_kiosk_qr_pin_security.KioskQrPinSecurityTests.test_kiosk_qr_endpoint_accepts_device_token_without_jwt)
+Kiosk QR view accepts X-Device-Token without requiring user JWT authorization. ... ok
+test_kiosk_token_backward_compatibility_unhashed (attendance_tests.test_kiosk_qr_pin_security.KioskQrPinSecurityTests.test_kiosk_token_backward_compatibility_unhashed)
+Legacy unhashed device tokens in the database continue to authenticate seamlessly. ... ok
+test_kiosk_token_stored_hashed_and_authenticates (attendance_tests.test_kiosk_qr_pin_security.KioskQrPinSecurityTests.test_kiosk_token_stored_hashed_and_authenticates)
+Kiosk device tokens are stored only as SHA-256 hashes in DB and resolve correctly. ... ok
+test_pin_lockout_after_five_attempts_and_window_non_extension (attendance_tests.test_kiosk_qr_pin_security.KioskQrPinSecurityTests.test_pin_lockout_after_five_attempts_and_window_non_extension)
+PIN locks out on 5th attempt; attempts during lockout do NOT extend lockout duration. ... ok
+test_throttle_classes_attached_to_views (attendance_tests.test_kiosk_qr_pin_security.KioskQrPinSecurityTests.test_throttle_classes_attached_to_views)
+Attendance views have appropriate dedicated rate throttles configured. ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.403s
+
+OK
+exit=0
+python -m unittest -v attendance_tests.test_attendance_credentials
+test_cross_pharmacy_qr_isolation (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_cross_pharmacy_qr_isolation) ... ok
+test_cross_site_pin_resolution_without_prefixes (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_cross_site_pin_resolution_without_prefixes)
+Worker from Pharmacy Beta can verify PIN at sister store Pharmacy Alpha. ... ok
+test_disabled_pin_is_rejected (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_disabled_pin_is_rejected) ... ok
+test_generate_and_verify_signed_qr (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_generate_and_verify_signed_qr) ... ok
+test_kiosk_revocation_disables_authentication (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_kiosk_revocation_disables_authentication) ... ok
+test_lockout_expires_and_resets_on_next_window (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_lockout_expires_and_resets_on_next_window) ... ok
+test_multiple_workers_can_use_same_active_qr (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_multiple_workers_can_use_same_active_qr) ... ok
+test_owner_and_manager_can_activate_kiosk (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_owner_and_manager_can_activate_kiosk) ... ok
+test_pin_brute_force_lockout_after_five_attempts (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_pin_brute_force_lockout_after_five_attempts) ... ok
+test_pin_length_and_birth_year_validation (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_pin_length_and_birth_year_validation) ... ok
+test_qr_expires_at_exact_deadline (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_qr_expires_at_exact_deadline) ... ok
+test_revoked_kiosk_cannot_generate_qr (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_revoked_kiosk_cannot_generate_qr) ... ok
+test_set_and_verify_local_worker_pin (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_set_and_verify_local_worker_pin) ... ok
+test_tampered_qr_signature_is_rejected (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_tampered_qr_signature_is_rejected) ... ok
+test_unauthorized_revocation_rejected (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_unauthorized_revocation_rejected) ... ok
+test_unauthorized_user_cannot_activate_kiosk (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_unauthorized_user_cannot_activate_kiosk) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.442s
+
+OK
+exit=0
+python -m unittest -v attendance_tests.test_kiosk_staff_breaks
+test_active_staff_empty_when_no_sessions (attendance_tests.test_kiosk_staff_breaks.KioskStaffBreakTests.test_active_staff_empty_when_no_sessions)
+Kiosk returns empty staff list when nobody is clocked in. ... ok
+test_active_staff_lists_clocked_in_workers (attendance_tests.test_kiosk_staff_breaks.KioskStaffBreakTests.test_active_staff_lists_clocked_in_workers)
+Kiosk returns all currently clocked in staff with their status. ... ok
+test_break_action_rejects_invalid_pin (attendance_tests.test_kiosk_staff_breaks.KioskStaffBreakTests.test_break_action_rejects_invalid_pin)
+Action is rejected when incorrect PIN is supplied. ... ok
+test_cannot_start_break_while_already_on_break (attendance_tests.test_kiosk_staff_breaks.KioskStaffBreakTests.test_cannot_start_break_while_already_on_break)
+Attempting to start break while already on break is rejected. ... ok
+test_end_break_resumes_shift (attendance_tests.test_kiosk_staff_breaks.KioskStaffBreakTests.test_end_break_resumes_shift)
+Worker on break ends their break and resumes working. ... ok
+test_start_lunch_break_30_mins (attendance_tests.test_kiosk_staff_breaks.KioskStaffBreakTests.test_start_lunch_break_30_mins)
+Worker starts 30-minute lunch break on kiosk. ... ok
+test_start_tea_break_10_mins (attendance_tests.test_kiosk_staff_breaks.KioskStaffBreakTests.test_start_tea_break_10_mins)
+Worker starts 10-minute tea break on kiosk. ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.916s
+
+OK
+exit=0

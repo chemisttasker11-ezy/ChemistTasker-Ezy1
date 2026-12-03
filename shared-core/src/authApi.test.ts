@@ -193,19 +193,21 @@ describe('mobile session lifecycle', () => {
       await env.session.writeStoredSession({ access: jwt, refresh: 'alice-refresh', user: alice });
       const auth = env.render();
       let complete!: (value: any) => void;
+      let cancelledLogin: Promise<void> | undefined;
       if (kind === 'bootstrap') {
         env.currentUser.mockImplementation(() => new Promise(resolve => { complete = resolve; }));
         env.effects()[0]();
         await vi.waitFor(() => expect(env.currentUser).toHaveBeenCalledOnce());
       } else {
         env.onboarding.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
-        void auth.login(jwt, 'alice-refresh', alice);
+        cancelledLogin = expect(auth.login(jwt, 'alice-refresh', alice)).rejects.toThrow('Sign-in was cancelled.');
         await vi.waitFor(() => expect(env.onboarding).toHaveBeenCalledOnce());
       }
       await auth.logout();
       await auth.login('bob-access', 'bob-refresh', bob);
       complete(kind === 'bootstrap' ? { data: alice } : { profile_photo: 'alice-photo' });
-      await new Promise(resolve => setTimeout(resolve, 0));
+      if (cancelledLogin) await cancelledLogin;
+      else await new Promise(resolve => setTimeout(resolve, 0));
       expect(env.render().user.id).toBe(2);
       expect((await env.session.readStoredSession()).user.id).toBe(2);
       expect(env.stored.get('ACCESS_KEY')).toBe('bob-access');

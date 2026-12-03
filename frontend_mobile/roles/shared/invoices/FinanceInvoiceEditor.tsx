@@ -47,6 +47,10 @@ export default function FinanceInvoiceEditor({ initial, previous, customers, ite
   const [query, setQuery] = useState('');
   const [internalSources, setInternalSources] = useState<FinanceInternalSource[]>([]);
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [sourceLoad, setSourceLoad] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [sourceRetry, setSourceRetry] = useState(0);
+  const [defaultsFailed, setDefaultsFailed] = useState(false);
+  const [defaultsRetry, setDefaultsRetry] = useState(0);
   const [hoursStart, setHoursStart] = useState<Date | undefined>(undefined);
   const [hoursEnd, setHoursEnd] = useState<Date | undefined>(undefined);
   const [timeTarget, setTimeTarget] = useState<'start' | 'end' | null>(null);
@@ -76,15 +80,28 @@ export default function FinanceInvoiceEditor({ initial, previous, customers, ite
   useEffect(() => {
     if (initial) return;
     let active = true;
-    Promise.all([finance.invoiceDefaults(), finance.internalSources()]).then(([defaults, sources]) => {
+    setDefaultsFailed(false);
+    finance.invoiceDefaults().then(defaults => {
       if (!active) return;
-      setInternalSources(sources);
       setValue(current => mergeFinanceInvoiceDefaults(current, defaults, editedDefaults.current, Boolean(previous)));
-    }).catch((e: any) => {
-      if (active) setError(e.message || 'Unable to load invoice defaults.');
+    }).catch(() => {
+      if (active) setDefaultsFailed(true);
     });
     return () => { active = false; };
-  }, [initial, previous]);
+  }, [initial, previous, defaultsRetry]);
+  useEffect(() => {
+    if (initial) return;
+    let active = true;
+    setSourceLoad('loading');
+    finance.internalSources().then(sources => {
+      if (!active) return;
+      setInternalSources(sources);
+      setSourceLoad('ready');
+    }).catch(() => {
+      if (active) setSourceLoad('error');
+    });
+    return () => { active = false; };
+  }, [initial, sourceRetry]);
   useEffect(() => { setCustomerOptions(customers); }, [customers]);
   useEffect(() => { setItemOptions(items); }, [items]);
   const saveNewCustomer = async () => {
@@ -258,7 +275,17 @@ export default function FinanceInvoiceEditor({ initial, previous, customers, ite
         <Button mode="outlined" contentStyle={{ minHeight: touch.min }} disabled={busy || previewBusy}
           onPress={() => setPreviewRetry(value => value + 1)}>Retry calculation</Button>
       </Surface>}
-      {!initial && internalSources.length ? <Surface elevation={0} style={{ padding: 14, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.outlineVariant }}>
+      {!initial && defaultsFailed && <View style={{ gap: space.sm }}>
+        <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>Could not load your saved invoice details. You can retry or enter them manually.</Text>
+        <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => setDefaultsRetry(value => value + 1)}>Retry invoice details</Button>
+      </View>}
+      {!initial && sourceLoad === 'loading' && <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.onSurfaceVariant }}>Loading accepted shifts…</Text>}
+      {!initial && sourceLoad === 'error' && <View style={{ gap: space.sm }}>
+        <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>Could not load accepted shifts. Your draft is unchanged.</Text>
+        <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => setSourceRetry(value => value + 1)}>Retry accepted shifts</Button>
+      </View>}
+      {!initial && sourceLoad === 'ready' && !internalSources.length && <Text style={{ color: theme.colors.onSurfaceVariant }}>No eligible accepted shifts to invoice.</Text>}
+      {!initial && sourceLoad === 'ready' && internalSources.length ? <Surface elevation={0} style={{ padding: 14, borderRadius: 10, borderWidth: 1, borderColor: theme.colors.outlineVariant }}>
         <Text variant="titleMedium">Start from an internal ABN shift</Text>
         <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginVertical: 8 }}>Pharmacy, shift hours/rate and onboarding details are prefilled. Nothing is saved yet.</Text>
         <Button mode="outlined" icon="briefcase-outline" onPress={() => setSourceOpen(!sourceOpen)}>Choose accepted shift</Button>

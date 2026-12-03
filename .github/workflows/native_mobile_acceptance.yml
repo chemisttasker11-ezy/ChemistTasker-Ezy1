@@ -99,6 +99,7 @@ jobs:
           python -m unittest discover -s frontend_mobile/scripts -p test_native_location_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_profile_qr_config.py -v
           python -m unittest discover -s frontend_mobile/scripts -p test_native_invoice_transition.py -v
+          python -m unittest discover -s frontend_mobile/scripts -p test_native_android_invoice_transport.py -v
 
       - name: Prepare hermetic native-smoke backend
         shell: bash
@@ -566,6 +567,7 @@ jobs:
           python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
           maestro --device "$ANDROID_SERIAL" test /tmp/native-engine-acceptance.yaml
           python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
+          python frontend_mobile/scripts/native_android_invoice_transport.py "$ANDROID_SERIAL"
           maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
           maestro --device "$ANDROID_SERIAL" test frontend_mobile/.maestro/native-invoice-return-android.yaml
@@ -952,7 +954,7 @@ jobs:
           # This targets only the selected disposable simulator, before its first app launch.
           # A bare command uses the device PATH. /usr/bin/defaults instead launches
           # the macOS binary, whose Foundation library cannot load inside iOS.
-          # The helper has a shared 60-second deadline, including child cleanup.
+          # The helper has a shared 95-second deadline, including child cleanup and reserved readback.
           # The existing two-minute step also covers observed runner dispatch overhead.
           python frontend_mobile/scripts/configure_ios_simulator_preferences.py "$SIM_UDID" /tmp/ios-simulator-preferences.txt 2>&1 | tee /tmp/ios-simulator-preferences.log
 
@@ -1271,7 +1273,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location()"
+          python backend/manage.py shell -c "from testing.native_location_fixture import seed_native_location; seed_native_location(platform='ios')"
           maestro --device "$SIM_UDID" test /tmp/native-location-attendance.yaml
           python backend/manage.py shell -c "from testing.native_location_fixture import verify_native_location; verify_native_location()"
           python backend/manage.py shell -c "from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()"

@@ -4,6 +4,13 @@ The old task name remains registered for one release so previously queued
 messages cannot emit duplicate 12-hour reminders.
 """
 from celery import shared_task
+from django.utils import timezone
+
+
+@shared_task(name='shifts.tasks.process_due_audience_escalations', queue='notifications')
+def process_due_audience_escalations():
+    from shifts.escalation import auto_escalate_due_shifts
+    return auto_escalate_due_shifts(timezone.now())
 
 
 @shared_task(name="client_profile.tasks.send_shift_reminders", queue="notifications")

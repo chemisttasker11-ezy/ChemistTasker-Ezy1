@@ -1,6 +1,6 @@
 import type { PlannedRosterBreakApi } from '../types';
 import type { JsonValue } from './publicContent';
-import type { MemberRemovalAssignment } from './workforce';
+import type { MemberRemovalAssignment, RosterCoverReview } from './workforce';
 
 export interface AttendanceWorkerStatus {
   assignment_id?: number | null;
@@ -121,6 +121,8 @@ export interface RosterGridAssignment extends RosterGridSlot {
   worker_name: string;
   worker_role: string;
   is_rostered: boolean;
+  cover_released_at?: string | null;
+  cover_review?: RosterCoverReview | null;
 }
 export interface RosterStaffShift {
   assignment_id: number;

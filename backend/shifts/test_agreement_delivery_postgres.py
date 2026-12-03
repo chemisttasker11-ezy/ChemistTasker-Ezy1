@@ -6,23 +6,21 @@ from unittest.mock import patch
 
 from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase
-from django.utils import timezone
 
 from shifts import test_agreements as fixtures
 from shifts.agreement_delivery import deliver_agreement
-from shifts.agreements import record_booking_agreement
-from shifts.models import BookingAgreementDelivery, ShiftOffer
+from shifts.models import BookingAgreementDelivery
+from shifts.test_shift_actions_contract import confirm_free_booking
 
 
 @skipUnless(connection.vendor == 'postgresql', 'PostgreSQL durable email claim race')
 class AgreementDeliveryPostgresTests(fixtures.AgreementFixture, TransactionTestCase):
     def test_parallel_delivery_tasks_have_one_committed_smtp_claim(self):
-        self.offer.status = ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT
-        self.offer.engagement_terms_accepted_at = timezone.now()
-        self.offer.engagement_terms_snapshot = self.terms
-        self.offer.save(update_fields=['status', 'engagement_terms_accepted_at', 'engagement_terms_snapshot'])
-        agreement = record_booking_agreement(self.offer)
+        agreement = self.accept()
         delivery = agreement.deliveries.get(user=self.worker)
+        confirmed = confirm_free_booking(self.owner, self.offer)
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        self.assertTrue(self.offer.slot_assignments.exists())
         barrier = Barrier(2)
         table = f'FROM "{BookingAgreementDelivery._meta.db_table}"'
 

@@ -74,6 +74,28 @@ describe('shift fulfillment payment contract', () => {
         }
     });
 
+    it('preserves authoritative applicable due times and explicit no-clock without reshaping a legacy quote', async () => {
+        const paid = { free: false, currency: 'AUD', amount_cents: 3000, confirmation_method: null };
+        const waived = { free: true, currency: 'AUD', amount_cents: 0, confirmation_method: 'trial' };
+        const due = '2026-12-02T11:45:00+10:00';
+        const bodies: unknown[] = [];
+        let response: unknown;
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: () => 'owner',
+            fetchImpl: vi.fn(async (_input, init) => {
+                bodies.push(JSON.parse(String(init?.body)));
+                return new Response(JSON.stringify(response), { headers: { 'content-type': 'application/json' } });
+            }) as typeof fetch });
+        response = { ...paid, due_at: due };
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).toMatchObject({ free: false, dueAt: due });
+        response = { ...waived, due_at: null };
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).toMatchObject({ free: true, dueAt: null });
+        response = paid;
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).not.toHaveProperty('dueAt');
+        response = { ...paid, due_at: 31 };
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).toMatchObject({ amountCents: 3000, dueAt: null });
+        expect(bodies).toEqual(Array(4).fill({ offer_ids: [9] }));
+    });
+
     it.each(['covered_days', 'posting_purchase', 'internal_recruitment'] as const)('uses the server-selected %s confirmation without payment', async method => {
         const bodies: unknown[] = [];
         configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner-token',
@@ -152,5 +174,84 @@ describe('shift fulfillment payment contract', () => {
             { url: 'https://api.example.test/api/v1/billing/charge-fulfillment/84/', method: 'POST',
               body: JSON.stringify({ offer_ids: [9], platform: 'mobile' }), authorization: 'Bearer shift-owner-token' },
         ]);
+    });
+});
+
+describe('single booking payment and cancellation agreement', () => {
+    const paid = { free: false, currency: 'AUD', amount_cents: 3000, confirmation_method: null };
+    const booking_agreement = { token: 'booking-review', documents: {
+        booking_payment: { version: 'payment-test-v1', text: 'Synthetic payment terms.\nKeep formatting.' },
+        cancellation: { version: 'cancel-test-v2', text: 'Synthetic cancellation terms.' },
+    } };
+    it('keeps both exact documents and serializes one strict assent with the selected fee', async () => {
+        const bodies: unknown[] = [];
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
+            fetchImpl: (async (_input, init) => {
+                bodies.push(JSON.parse(String(init?.body)));
+                return new Response(JSON.stringify({ ...paid, booking_agreement }), { headers: { 'content-type': 'application/json' } });
+            }) as typeof fetch });
+        const selected = { offerIds: [9], occurrenceIds: { 9: ['4:2026-12-01'] } };
+        const preview = await previewShiftFulfillment(81, selected);
+        expect(preview.bookingAgreement).toEqual({ token: 'booking-review', documents: {
+            bookingPayment: booking_agreement.documents.booking_payment, cancellation: booking_agreement.documents.cancellation,
+        } });
+        const accepted = { ...selected, quotedAmountCents: preview.amountCents,
+            acceptBookingAgreement: true as const, bookingAgreementToken: preview.bookingAgreement!.token };
+        for (const bad of [
+            { ...accepted, bookingAgreementToken: undefined },
+            { ...accepted, acceptBookingAgreement: undefined },
+            { ...accepted, quotedAmountCents: 0 },
+            { ...accepted, cancellationPolicyAccepted: true as const, cancellationAgreementToken: 'booking-review' },
+        ]) expect(() => chargeShiftFulfillment(81, bad)).toThrow('could not be verified');
+        await chargeShiftFulfillment(81, accepted);
+        expect(bodies).toEqual([
+            { offer_ids: [9], occurrence_ids: selected.occurrenceIds },
+            { offer_ids: [9], occurrence_ids: selected.occurrenceIds, quoted_amount_cents: 3000,
+                accept_booking_agreement: true, booking_agreement_token: 'booking-review' },
+        ]);
+    });
+    const cancellation_policy = { policy_version: 'separate-worker-policy-v1',
+        notice_bands: [{ minimum_notice_hours: 72, percent: 0 }, { minimum_notice_hours: 24, percent: 10 }],
+        before_start_percent: 15, at_or_after_start_percent: 20 };
+    it('keeps separate signed review tokens on the exact same original dates without substituting either', async () => {
+        const bodies: unknown[] = [];
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
+            fetchImpl: (async (_input, init) => {
+                bodies.push(JSON.parse(String(init?.body)));
+                return new Response(JSON.stringify({ ...paid, booking_agreement,
+                    cancellation_agreement: { status: 'ready', policy: cancellation_policy, token: 'worker-cancellation-review' } }),
+                    { headers: { 'content-type': 'application/json' } });
+            }) as typeof fetch });
+        const selected = { offerIds: [9], occurrenceIds: { 9: ['4:2026-12-01', '5:2026-12-02'] } };
+        const preview = await previewShiftFulfillment(81, selected);
+        expect(preview.bookingAgreement?.token).toBe('booking-review');
+        expect(preview.cancellationAgreement).toMatchObject({ status: 'ready', token: 'worker-cancellation-review' });
+        if (preview.cancellationAgreement?.status !== 'ready' || !preview.bookingAgreement)
+            throw new Error('Both signed reviews are required in this fixture.');
+        await chargeShiftFulfillment(81, { ...selected, quotedAmountCents: preview.amountCents,
+            acceptBookingAgreement: true, bookingAgreementToken: preview.bookingAgreement.token,
+            cancellationPolicyAccepted: true, cancellationAgreementToken: preview.cancellationAgreement.token });
+        expect(bodies[1]).toEqual({ offer_ids: [9], occurrence_ids: selected.occurrenceIds, quoted_amount_cents: 3000,
+            cancellation_policy_accepted: true, cancellation_agreement_token: 'worker-cancellation-review',
+            accept_booking_agreement: true, booking_agreement_token: 'booking-review' });
+    });
+    it('fails closed on partial, malformed, free or conflicting review and preserves checkout when it is absent', async () => {
+        let response: unknown = paid;
+        configureApi({ baseURL: 'https://api.example.test/api/v1', getToken: async () => 'owner',
+            fetchImpl: (async () => new Response(JSON.stringify(response), { headers: { 'content-type': 'application/json' } })) as typeof fetch });
+        expect(await previewShiftFulfillment(81, { offerIds: [9] })).not.toHaveProperty('bookingAgreement');
+        for (const bad of [
+            { ...paid, booking_agreement: null },
+            { ...paid, booking_agreement: { ...booking_agreement, token: '' } },
+            { ...paid, booking_agreement: { ...booking_agreement, documents: { booking_payment: booking_agreement.documents.booking_payment } } },
+            { ...paid, booking_agreement: { ...booking_agreement, documents: { ...booking_agreement.documents, cancellation: { version: 'v2', text: ' ' } } } },
+            { ...paid, booking_agreement, cancellation_agreement: null },
+            { ...paid, booking_agreement, cancellation_agreement: { status: 'ready', policy: cancellation_policy, token: 'booking-review' } },
+            { ...paid, booking_agreement, cancellation_agreement: { status: 'worker_review_required', policy: cancellation_policy } },
+            { ...paid, free: true, amount_cents: 0, booking_agreement },
+        ]) {
+            response = bad;
+            await expect(previewShiftFulfillment(81, { offerIds: [9] })).rejects.toThrow('could not be verified');
+        }
     });
 });

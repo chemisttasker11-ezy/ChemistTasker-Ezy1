@@ -1,0 +1,7 @@
+Sanitized original receipt from 2814f822-next-types.log. Retained 5 of 5 original lines.
+
+
+> chemisttasker-landing@1.0.0 typecheck
+> tsc --noEmit
+
+exit=0

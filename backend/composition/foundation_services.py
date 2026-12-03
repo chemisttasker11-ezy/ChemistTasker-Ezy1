@@ -112,6 +112,8 @@ def configure_foundation_services():
     configure_cancellation_services(CancellationServices(
         qualifies_public_reliability=_live(rating_policy, 'qualifies_public_reliability'),
         request_platform_remedy=_live(cancellation_finance, 'request_platform_remedy'),
+        pharmacy_bundle_refund_preview=_live(cancellation_finance, 'pharmacy_bundle_refund_preview'),
+        whole_post_checkout_review_scope=_live(cancellation_finance, 'whole_post_checkout_review_scope'),
         prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),
         reliability_summary=_live(reliability, 'reliability_summary'),
         cancellation_payer_ids=_live(reward_cancellation, 'cancellation_payer_ids'),
@@ -188,6 +190,12 @@ def configure_foundation_services():
     for template_name in ('emails/shift_posted.html', 'emails/shift_availability_match.html'):
         configure_email_delivery_policy(template_name, _live(opportunity_delivery, 'authorize_opportunity_email'))
     configure_email_delivery_policy('emails/shift_updated.html', _live(opportunity_delivery, 'authorize_shift_update_email'))
+    configure_alert_delivery_policy('public_shift_availability_match',
+                                    _live(opportunity_delivery, 'authorize_public_availability_alert'))
+    configure_alert_content(opportunity_delivery.MEMBER_WIDENING_ALERT,
+                            _live(opportunity_delivery, 'member_widening_alert_content'))
+    configure_alert_delivery_policy(opportunity_delivery.MEMBER_WIDENING_ALERT,
+                                    _live(opportunity_delivery, 'authorize_member_widening_alert'))
     events.booking_alert.connect(
         receive_booking_alert, dispatch_uid='notifications.booking_alert', weak=False,
     )

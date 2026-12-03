@@ -126,6 +126,7 @@ export interface ResolveShiftHandoffOptions {
   targetPharmacyId?: number | null;
   canManageShift?: boolean;
   managementPersona?: SharedShiftManagementPersona | null;
+  allowWorkerHandoff?: boolean;
   selectedPharmacyId?: number | null; // display selection alone grants no authority
   hasCapability?: (capability: string, pharmacyId?: number | null) => boolean;
   isCurrent?: () => boolean;
@@ -138,6 +139,9 @@ export async function resolvePublicShiftHandoffRoute(
   if (!options.isHydrated || !options.user || options.isCurrent?.() === false) return null;
   const destination = resolveSharedShiftDestination(options);
   if (!destination) return null;
+  if (options.allowWorkerHandoff === false && !['owner', 'admin', 'organization'].includes(destination.persona)) {
+    return null;
+  }
   if (destination.persona === 'admin') {
     if (!destination.adminAssignmentId || !destination.pharmacyId ||
         (options.hasCapability && !options.hasCapability('MANAGE_ROSTER', destination.pharmacyId))) return null;

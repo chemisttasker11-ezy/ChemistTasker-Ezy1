@@ -13,13 +13,16 @@ from rest_framework.views import APIView
 
 from organizations.access import user_can_manage_pharmacy
 from organizations.models import Pharmacy
+from organizations.publication_scope import PublicationScopeChanged, current_publication_pharmacy
 from shifts.models import ShiftPostingDraft
+from users.authority_lock import lock_authority_users
+from users.lifecycle_policy import current_account_can_participate
 
 
 STRING_FIELDS = set('roleNeeded employmentType description vacancyCount visibility escalationRegion rateType ownerBonus paymentPreference rateWeekday rateSaturday rateSunday ratePublicHoliday rateEarlyMorning rateLateNight ftptPayMode minHourly maxHourly minAnnual maxAnnual superPercent'.split())
 BOOL_FIELDS = set('singleUserOnly flexibleTiming postAnonymously hasTravel hasAccommodation isUrgent notifyPharmacyStaff notifyFavoriteStaff notifyChainMembers locumSuperIncluded'.split())
 LIST_FIELDS = set('workloadTags supportOnShift mustHave niceToHave slots slotRateRows'.split())
-FIELDS = STRING_FIELDS | BOOL_FIELDS | LIST_FIELDS | {'escalationDates', 'dedicatedUserId'}
+FIELDS = STRING_FIELDS | BOOL_FIELDS | LIST_FIELDS | {'escalationDates', 'dedicatedUserId', 'automaticWidening'}
 
 
 def validate_payload(value):
@@ -32,7 +35,7 @@ def validate_payload(value):
             (key in STRING_FIELDS and isinstance(item, str))
             or (key in BOOL_FIELDS and isinstance(item, bool))
             or (key in LIST_FIELDS and isinstance(item, list) and len(item) <= 1500)
-            or (key == 'escalationDates' and isinstance(item, dict))
+            or (key in ('escalationDates', 'automaticWidening') and isinstance(item, dict))
             or (key == 'dedicatedUserId' and (item is None or type(item) is int and item > 0))
         )
         if not valid:
@@ -57,6 +60,10 @@ def validate_payload(value):
             if not isinstance(row, dict) or not isinstance(row.get('rate'), str) or type(row.get('dirty', False)) is not bool:
                 raise ValueError
         dates = value.get('escalationDates', {})
+        if 'automaticWidening' in value:
+            relative = value['automaticWidening']
+            if set(relative) != {'everyHours'} or type(relative['everyHours']) is not int or relative['everyHours'] not in (12, 24, 48) or dates:
+                raise ValueError
         if set(dates) - {'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'} or not all(item is None or isinstance(item, str) for item in dates.values()):
             raise ValueError
     except (ValueError, TypeError):
@@ -70,7 +77,26 @@ def serialize_draft(row):
 
 
 def require_draft_scope(user, pharmacy):
-    if not user.is_active or not user_can_manage_pharmacy(user, pharmacy):
+    if not user or not user.is_active or not user_can_manage_pharmacy(user, pharmacy):
+        raise PermissionDenied('You cannot manage posting drafts for this pharmacy.')
+
+
+def lock_draft_writer(user, pharmacy):
+    # Same parent -> author -> private record order as named patterns.
+    # Account erasure locks the author before deleting private records.
+    try:
+        pharmacy = current_publication_pharmacy(pharmacy)
+    except PublicationScopeChanged as exc:
+        raise PublicationScopeChanged({
+            'detail': 'The pharmacy is being updated. Try changing this private draft again.',
+            'code': 'DRAFT_SCOPE_BUSY',
+        }) from exc
+    return lock_authority_users([user.pk]).get(user.pk), pharmacy
+
+
+def require_current_draft_writer(user, pharmacy):
+    require_draft_scope(user, pharmacy)
+    if not current_account_can_participate(user.pk):
         raise PermissionDenied('You cannot manage posting drafts for this pharmacy.')
 
 
@@ -111,17 +137,19 @@ class PostingDraftListView(PrivateDraftView):
         require_draft_scope(request.user, pharmacy)
         payload = validate_payload(request.data.get('payload'))
         with transaction.atomic():
+            writer, pharmacy = lock_draft_writer(request.user, pharmacy)
             row = ShiftPostingDraft.objects.select_for_update().filter(pk=draft_id).first()
+            require_current_draft_writer(writer, pharmacy)
             if row is None:
                 if revision != 0:
                     raise NotFound('The saved draft is no longer available.')
                 row, created = ShiftPostingDraft.objects.get_or_create(pk=draft_id, defaults={
-                    'user': request.user, 'pharmacy': pharmacy, 'payload': payload,
+                    'user': writer, 'pharmacy': pharmacy, 'payload': payload,
                 })
                 if created:
                     return Response(serialize_draft(row), status=status.HTTP_201_CREATED)
                 row = ShiftPostingDraft.objects.select_for_update().get(pk=draft_id)
-            if row.user_id != request.user.pk or row.pharmacy_id != pharmacy.pk or row.deleted_at:
+            if row.user_id != writer.pk or row.pharmacy_id != pharmacy.pk or row.deleted_at:
                 raise NotFound('The saved draft is no longer available.')
             if row.revision == revision + 1 and row.payload == payload:
                 return Response(serialize_draft(row))  # the same unknown-outcome write
@@ -145,8 +173,13 @@ class PostingDraftDetailView(PrivateDraftView):
 
     def delete(self, request, pk):
         with transaction.atomic():
-            row = self._draft(request, pk)
-            row = ShiftPostingDraft.objects.select_for_update().get(pk=row.pk)
+            draft = self._draft(request, pk)
+            writer, pharmacy = lock_draft_writer(request.user, draft.pharmacy)
+            row = get_object_or_404(
+                ShiftPostingDraft.objects.select_for_update(),
+                pk=draft.pk, user_id=request.user.pk, pharmacy_id=pharmacy.pk, deleted_at__isnull=True,
+            )
+            require_current_draft_writer(writer, pharmacy)
             if type(request.data.get('expected_revision')) is not int or request.data['expected_revision'] != row.revision:
                 return Response({'detail': 'This draft changed. Reload it before deleting.', 'code': 'DRAFT_CHANGED'}, status=409)
             row.deleted_at = timezone.now()

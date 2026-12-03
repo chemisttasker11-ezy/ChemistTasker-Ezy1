@@ -1,0 +1,26 @@
+Sanitized result excerpt from 09b091de-expo-local.log. Retained 24 of 2203 original lines.
+
+SHA 09b091def80a212ccd3bda21c4d515ec5d200489
+✔ offline failure and account changes fail closed before any external handoff (30.5431ms)
+✔ legacy, malformed, future-dated and other-account cache data fail closed (75.8703ms)
+✔ both public shift boards pass the verified counter-offer guard (90.9684ms)
+✔ C platform callbacks pass the selected shift, offer and slot without crossing dates (26.252ms)
+Error: Cannot find module '../node_modules/date-fns'
+✖ clears timer on ordinary rejection before timeout (31.6903ms)
+Error: Cannot find module 'expo/config-plugins'
+✔ recurrence occurrences stay separate when free time exists and malformed all-day dates fail closed (0.6398ms)
+✔ corrupt data, extra private fields and web storage fail closed without replacing the pending identity (130.8898ms)
+✔ invalid route inputs fail closed before native Linking, including invalid hub with valid post (525.7528ms)
+Error: Cannot find module 'date-fns'
+ℹ pass 1350
+ℹ fail 47
+    expected: 'ct.offline.confirmed-shifts.v2.101',
+  Error: Cannot find module 'date-fns'
+  Error: Cannot find module 'date-fns'
+✖ clears timer on ordinary rejection before timeout (31.6903ms)
+  Error: Cannot find module 'date-fns'
+  Error: Cannot find module 'whatwg-fetch/dist/fetch.umd.js'
+  Error: Cannot find module 'whatwg-fetch/dist/fetch.umd.js'
+  Error: Cannot find module 'axios'
+  Error: Cannot find module 'axios'
+exit=1

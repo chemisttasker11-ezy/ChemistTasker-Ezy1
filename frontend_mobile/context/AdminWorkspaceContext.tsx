@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { useWorkspace } from './WorkspaceContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import {
   getAdminAssignments,
   getAssignmentId,
@@ -35,6 +36,11 @@ export function AdminWorkspaceProvider({ children }: { children: React.ReactNode
     user?.role ?? null,
   ]);
   const scopeKey = JSON.stringify([identityKey, assignments]);
+  const renderedGeneration = getSessionGeneration();
+  const currentScope = useRef(scopeKey);
+  currentScope.current = scopeKey;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   useEffect(() => {
     // A profile refresh must not re-enter Admin while the user is leaving it.
@@ -43,32 +49,35 @@ export function AdminWorkspaceProvider({ children }: { children: React.ReactNode
       return;
     }
     let active = true;
+    const current = () => active && renderedGeneration === getSessionGeneration();
     if (hydratedScope.current) hydratedScope.current.key = "";
     setIsLoading(true);
     void getSelectedAdminAssignment(user)
       .then(async (storedAssignment) => {
-        if (!active) return;
-        if (hydratedScope.current?.identity === identityKey &&
-            (await readPersonaSelection(user))?.startsWith('ROLE:')) return;
-        if (!active) return;
+        if (!current()) return;
+        if (hydratedScope.current?.identity === identityKey) {
+          const stored = await readPersonaSelection(user);
+          if (stored === 'ORGANIZATION' || stored?.startsWith('ROLE:')) return;
+        }
+        if (!current()) return;
         const assignment = await selectAdminPersona(user, getAssignmentId(storedAssignment));
-        if (!active) return;
+        if (!current()) return;
         setActiveAssignmentId(getAssignmentId(assignment));
         await reloadWorkspace();
-        if (!active) return;
+        if (!current()) return;
         const pharmacyId = getAssignmentPharmacyId(assignment);
         const pharmacyName = assignment ? getAssignmentPharmacyName(assignment) : null;
         await setSelectedPharmacyId(pharmacyId);
         await setSelectedPharmacyName(pharmacyName);
-        if (active) hydratedScope.current = { identity: identityKey, key: scopeKey };
+        if (current()) hydratedScope.current = { identity: identityKey, key: scopeKey };
       })
       .finally(() => {
-        if (active) setIsLoading(false);
+        if (current()) setIsLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [identityKey, scopeKey, assignments, reloadWorkspace, setSelectedPharmacyId, setSelectedPharmacyName, user]);
+  }, [identityKey, scopeKey, renderedGeneration, assignments, reloadWorkspace, setSelectedPharmacyId, setSelectedPharmacyName, user]);
 
   const activeAssignment = useMemo(
     () => activeAssignmentId == null
@@ -78,12 +87,17 @@ export function AdminWorkspaceProvider({ children }: { children: React.ReactNode
   );
 
   const selectAssignment = useCallback(async (assignmentId: number) => {
+    const current = () => mounted.current && scopeKey === currentScope.current && renderedGeneration === getSessionGeneration();
+    if (!current()) return;
     const selected = await selectAdminPersona(user, assignmentId);
+    if (!selected || !current()) return;
     setActiveAssignmentId(getAssignmentId(selected));
     await reloadWorkspace();
+    if (!current()) return;
     await setSelectedPharmacyId(getAssignmentPharmacyId(selected));
-    await setSelectedPharmacyName(selected ? getAssignmentPharmacyName(selected) : null);
-  }, [reloadWorkspace, setSelectedPharmacyId, setSelectedPharmacyName, user]);
+    if (!current()) return;
+    await setSelectedPharmacyName(getAssignmentPharmacyName(selected));
+  }, [renderedGeneration, reloadWorkspace, scopeKey, setSelectedPharmacyId, setSelectedPharmacyName, user]);
 
   const value = useMemo<AdminWorkspaceContextValue>(() => ({
     assignments,

@@ -1,0 +1,4 @@
+Sanitized original receipt from bdf83951-answer-applicant-browser.log. Retained 2 of 2 original lines.
+
+Command: node closeout-applicant-browser.mjs
+{"rendered":["Earliest Candidate","Tied Candidate","Latest Candidate"],"pages":[1,2],"role":"owner"}

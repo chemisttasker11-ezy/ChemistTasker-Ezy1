@@ -243,15 +243,27 @@ class FinanceApiTests(TestCase):
         payment.update(request_key=str(uuid4()), amount='441.00')
         self.assertEqual(self.post(f'invoices/{record["id"]}/payments/', payment).status_code, 400)
 
-    @patch('worker_finance.documents.render_pdf', return_value=b'%PDF-test-only')
-    def test_send_saved_revision_and_no_duplicate_email_for_same_version(self, _render):
+    @patch('weasyprint.HTML')
+    def test_send_saved_revision_and_no_duplicate_email_for_same_version(self, render):
+        render.return_value.write_pdf.return_value = b'%PDF-test-only'
         record = self.create()
+        pdf_path = BASE + f'invoices/{record["id"]}/pdf/'
+        self.assertEqual(self.client.get(pdf_path).status_code, 200)
+        self.assertIn('DRAFT - NOT ISSUED', render.call_args.kwargs['string'])
+        render.reset_mock()
         for _ in range(2):
             result = self.post(f'invoices/{record["id"]}/send/', {'version': 1, 'confirmed': True})
             self.assertEqual(result.status_code, 200, result.data)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ['accounts@example.invalid'])
+        self.assertEqual(render.call_count, 1)
+        issued_html = render.call_args.kwargs['string']
+        self.assertIn('<h1>Tax invoice</h1>', issued_html)
+        self.assertIn(f'<title>{record["number"]}</title>', issued_html)
+        self.assertNotIn('DRAFT - NOT ISSUED', issued_html)
         self.assertEqual(InvoiceRevision.objects.get(invoice_id=record['id'], version=1).invoice_status, 'sent')
+        self.assertEqual(self.client.get(pdf_path).status_code, 200)
+        self.assertNotIn('DRAFT - NOT ISSUED', render.call_args.kwargs['string'])
 
     @patch('worker_finance.documents.render_pdf', return_value=b'%PDF-test-only')
     def test_sent_invoice_can_be_revised_and_new_revision_sent_again(self, _render):

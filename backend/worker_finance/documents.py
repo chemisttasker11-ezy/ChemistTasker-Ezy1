@@ -13,5 +13,7 @@ def render_document_pdf(document):
     return HTML(string=html, url_fetcher=deny_external_resources).write_pdf()
 
 
-def render_pdf(record):
-    return render_document_pdf(serialize_record(record))
+def render_pdf(record, *, for_delivery=False):
+    document = serialize_record(record)
+    document['for_delivery'] = for_delivery
+    return render_document_pdf(document)

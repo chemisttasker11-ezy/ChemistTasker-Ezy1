@@ -13,7 +13,7 @@ Dates:
 {% if offered_rate %}Rate: ${{ offered_rate }}/hr
 {% endif %}
 
-{% if expires_at %}Confirm by: {{ expires_at }}{% endif %}
+{% if expires_at_display %}Confirm by: {{ expires_at_display }}{% elif expires_at %}Open the offer to see when you need to confirm.{% endif %}
 
 Review & confirm here: {{ shift_link }}
 

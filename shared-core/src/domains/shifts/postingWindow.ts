@@ -1,3 +1,19 @@
+/** Render an absolute shift instant in the supplied site zone; never infer a device zone. */
+export function formatPharmacyShiftInstant(instant: string, timeZone?: string | null): string | null {
+  const zone = timeZone?.trim();
+  // A wall date/time without an offset already needs the pharmacy's conversion rules.
+  if (!zone || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(instant)
+      || !isoDay(instant.slice(0, 10))) return null;
+  const moment = new Date(instant);
+  if (!Number.isFinite(moment.getTime())) return null;
+  try {
+    return new Intl.DateTimeFormat('en-AU', {
+      timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+      hour: 'numeric', minute: '2-digit', hour12: true, timeZoneName: 'short',
+    }).format(moment);
+  } catch { return null; }
+}
+
 /** Shared posting calendar policy. ISO days are never converted through device UTC offsets. */
 export function pharmacyPostingDate(timezone?: string | null, now = new Date(), state?: string | null, postcode?: string | null): string {
   const zones: Record<string, string> = {

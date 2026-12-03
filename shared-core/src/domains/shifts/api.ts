@@ -10,13 +10,28 @@ import type { ShiftApi, ShiftInterestApi, ShiftCounterOfferApi, ShiftOfferApi, S
 import type { Collection } from '../../contracts/common';
 /** Domain-owned operations extracted from the established shared API. */
 import { API_ENDPOINTS } from '../../constants/endpoints';
-import { fetchApi } from '../../transport/application';
+import { fetchApi, getSessionGeneration } from '../../transport/application';
 import { asList, buildQuery, camelCaseKeysDeep, fetchAllPages, toPaginatedList } from '../../utils/serialization';
 import { mapOwnerShiftSummary, mapShift, mapShiftCounterOffer, mapShiftInterest, mapShiftMemberStatus, mapShiftShareLink } from './mappers';
-import type { ShiftOfferAcceptancePayload } from '../../types';
+import type { ShiftOfferAcceptancePayload, WorkerCancellationAgreementConsent } from '../../types';
+import { reviewedShiftOffer, workerCancellationConsentBody } from '../../contracts/bookingCancellationAgreement';
 export { offerRequirements } from './offerRequirements';
 export { postLifecycle } from './postLifecycle';
 export { bookingNotes } from './bookingNotes';
+export interface BookingReminderOccurrence {
+    assignment_id: number;
+    pharmacy_name: string;
+    start_at: string;
+    timezone: string;
+}
+
+export function getBookingReminderOccurrence(assignmentId: string, version: string, signal?: AbortSignal) {
+    return fetchApi<BookingReminderOccurrence>(
+        `/booking-reminders/${encodeURIComponent(assignmentId)}/${buildQuery({ version })}`,
+        { method: 'GET', signal, cache: 'no-store' },
+    );
+}
+
 export function calculateShiftRates(payload: unknown) {
     return fetchApi<Array<{
         date?: string;
@@ -106,6 +121,7 @@ export function acceptShiftOffer(offerId: number | string, data: ShiftOfferAccep
         engagement_terms_accepted: data?.engagementTermsAccepted ?? data?.engagement_terms_accepted ?? false,
         independent_contractor_status_confirmed: data?.independentContractorStatusConfirmed ?? data?.independent_contractor_status_confirmed ?? false,
         ...(data?.termsVersion ? { terms_version: data.termsVersion } : {}),
+        ...workerCancellationConsentBody(data),
     };
     return fetchApi(`/shift-offers/${offerId}/accept/`, {
         method: 'POST',
@@ -118,10 +134,16 @@ export function proposeReducedShiftDates(offerId: number, occurrenceIds: string[
         body: JSON.stringify({ occurrence_ids: occurrenceIds }),
     });
 }
-export function decideReducedShiftDates(offerId: number, version: string, decision: 'accept' | 'decline') {
+export function decideReducedShiftDates(
+    offerId: number, version: string, decision: 'accept' | 'decline', consent?: WorkerCancellationAgreementConsent,
+) {
+    if (consent !== undefined && (decision !== 'accept' || consent?.cancellationPolicyAccepted !== true
+        || typeof version !== 'string' || !version || version.trim() !== version)) {
+        throw new Error('Review the proposed dates before accepting the cancellation terms.');
+    }
     return fetchApi<ShiftOfferApi>(`/shift-offers/${offerId}/decide-reduced-dates/`, {
         method: 'POST',
-        body: JSON.stringify({ version, decision }),
+        body: JSON.stringify({ version, decision, ...workerCancellationConsentBody(consent) }),
     });
 }
 export async function proposeBookedShiftChange(offerId: number, assignmentId: number, terms: ShiftBookingChangeTerms) {
@@ -255,9 +277,9 @@ export function updateOwnerShift(id: number | string, data: unknown) {
 }
 export function getPublicJobBoard(params?: Record<string, unknown> & {
     organization?: number | string;
-}) {
+}, options: { viewerEligibility?: boolean } = {}) {
     const query = buildQuery(params);
-    return fetchApi<Collection<ShiftApi>>(`/public-job-board/${query}`, { skipAuth: true });
+    return fetchApi<Collection<ShiftApi>>(`/public-job-board/${query}`, { skipAuth: options.viewerEligibility !== true });
 }
 export function getViewSharedShift(params: Record<string, string>) {
     const query = new URLSearchParams(params).toString();
@@ -442,13 +464,44 @@ export async function rejectShiftCounterOfferService(payload: {
 }
 export async function fetchShiftOffersService(filters?: {
     status?: string;
+    offerIds?: readonly number[];
+    signal?: AbortSignal;
+    allPages?: boolean;
 }) {
     const params = new URLSearchParams();
     if (filters?.status)
         params.set('status', filters.status);
     const query = params.toString();
-    const data = await fetchShiftOffers(query ? `?${query}` : '');
-    return asList(data).map(camelCaseKeysDeep);
+    const suffix = query ? `?${query}` : '';
+    if (filters?.offerIds) {
+        const generation = getSessionGeneration();
+        const offers = await Promise.all(filters.offerIds.map(async id => {
+            const offer = await fetchApi<ShiftOfferApi>(`/shift-offers/${id}/${suffix}`, {
+                signal: filters.signal, cache: 'no-store',
+            });
+            if (offer?.id !== id || (filters.status && offer.status !== filters.status)) {
+                throw new Error('The selected offer is no longer available.');
+            }
+            return offer;
+        }));
+        if (filters.signal?.aborted || generation !== getSessionGeneration()) {
+            throw new Error('Offer review is no longer current.');
+        }
+        return offers.map(offer => camelCaseKeysDeep(reviewedShiftOffer(offer, 'detail')));
+    }
+    const generation = getSessionGeneration();
+    const fetchPage = (page?: number) => {
+        if (page !== undefined) params.set('page', String(page));
+        const listQuery = params.size ? `?${params}` : '';
+        return filters?.signal || filters?.allPages
+            ? fetchApi<Collection<ShiftOfferApi>>(`/shift-offers/${listQuery}`, { signal: filters?.signal, cache: 'no-store' })
+            : fetchShiftOffers(listQuery);
+    };
+    const offers = filters?.allPages ? await fetchAllPages(fetchPage) : asList(await fetchPage());
+    if (filters?.signal?.aborted || generation !== getSessionGeneration()) {
+        throw new Error('Offer list is no longer current.');
+    }
+    return offers.map(offer => camelCaseKeysDeep(reviewedShiftOffer(offer, 'list')));
 }
 /** Owner shift centre must exhaust both accepted-offer pages through public SDK ownership. */
 export async function fetchDeferredPayrollOffersService() {
@@ -548,3 +601,166 @@ export async function createOwnerShiftService(payload: unknown, key?: string) {
 export async function updateOwnerShiftService(shiftId: number | string, payload: unknown) {
     await updateOwnerShift(shiftId, payload);
 }
+
+export type PostingCopySeed = {
+    pharmacyId: number;
+    job: {
+        roleNeeded: string;
+        employmentType: string;
+        description: string;
+        workloadTags: string[];
+        supportOnShift: { role: string; count: number }[];
+        mustHave: string[];
+        niceToHave: string[];
+        singleUserOnly: boolean;
+        flexibleTiming: boolean;
+    };
+    clockWindows: { startTime: string; endTime: string }[];
+};
+
+const copyRecord = (input: unknown): Record<string, unknown> =>
+    input != null && typeof input === 'object' && !Array.isArray(input) ? input as Record<string, unknown> : {};
+const copyStrings = (input: unknown): string[] =>
+    Array.isArray(input) ? input.filter((entry): entry is string => typeof entry === 'string') : [];
+const copyClock = (input: unknown): input is string =>
+    typeof input === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input);
+
+function projectPostingSeed(result: Record<string, unknown>, pharmacyId: number, requireClock: boolean): PostingCopySeed {
+    const source = copyRecord(result.draft);
+    if (result.pharmacy_id !== pharmacyId ||
+        !['PHARMACIST', 'INTERN', 'TECHNICIAN', 'ASSISTANT', 'STUDENT', 'EXPLORER'].includes(String(source.roleNeeded)) ||
+        !['LOCUM', 'CASUAL', 'FULL_TIME', 'PART_TIME'].includes(String(source.employmentType)) ||
+        typeof source.description !== 'string') {
+        throw new Error('This shift cannot be copied in the selected pharmacy.');
+    }
+    const clockWindows = (Array.isArray(result.clock_windows) ? result.clock_windows : []).flatMap(entry => {
+        const { start_time, end_time } = copyRecord(entry);
+        return copyClock(start_time) && copyClock(end_time) && start_time !== end_time
+            ? [{ startTime: start_time, endTime: end_time }] : [];
+    });
+    if (requireClock && !clockWindows.length) throw new Error('This shift has no reusable clock windows.');
+    const supportOnShift = (Array.isArray(source.supportOnShift) ? source.supportOnShift : []).flatMap(entry => {
+        const { role, count } = copyRecord(entry);
+        return typeof role === 'string' && typeof count === 'number' && Number.isSafeInteger(count) && count > 0
+            ? [{ role, count }] : [];
+    });
+    return { pharmacyId, job: {
+        roleNeeded: String(source.roleNeeded), employmentType: String(source.employmentType), description: source.description,
+        workloadTags: copyStrings(source.workloadTags), supportOnShift, mustHave: copyStrings(source.mustHave),
+        niceToHave: copyStrings(source.niceToHave), singleUserOnly: source.singleUserOnly === true,
+        flexibleTiming: source.flexibleTiming === true,
+    }, clockWindows };
+}
+
+export async function fetchPostingCopySeed(sourceId: number, pharmacyId: number): Promise<PostingCopySeed> {
+    if (![sourceId, pharmacyId].every(id => Number.isSafeInteger(id) && id > 0)) {
+        throw new Error('Invalid shift copy selection.');
+    }
+    const suffix = `copy-seed/${buildQuery({ pharmacy_id: pharmacyId })}`;
+    const result = copyRecord(await fetchApi<unknown>(`${API_ENDPOINTS.getWorkerShiftDetail(sourceId)}${suffix}`, { cache: 'no-store' }));
+    return projectPostingSeed(result, pharmacyId, true);
+}
+
+export type PostingPatternSummary = { id: string; pharmacyId: number; name: string; revision: number };
+const namedPayText = ['rateType', 'ownerBonus', 'paymentPreference', 'rateWeekday', 'rateSaturday', 'rateSunday',
+    'ratePublicHoliday', 'rateEarlyMorning', 'rateLateNight', 'ftptPayMode', 'minHourly', 'maxHourly', 'minAnnual',
+    'maxAnnual', 'superPercent'] as const;
+const namedPayBool = ['locumSuperIncluded'] as const;
+const namedAudienceText = ['visibility', 'escalationRegion'] as const;
+const namedAudienceBool = ['postAnonymously', 'notifyPharmacyStaff', 'notifyFavoriteStaff', 'notifyChainMembers'] as const;
+export type PostingPatternSettings = {
+    pay: Partial<Record<(typeof namedPayText)[number], string> & Record<(typeof namedPayBool)[number], boolean>>;
+    audience: Partial<Record<(typeof namedAudienceText)[number], string> & Record<(typeof namedAudienceBool)[number], boolean>>;
+    automaticEscalation: { everyHours: number } | null;
+};
+export type PostingPatternDetails = PostingPatternSummary & PostingCopySeed & { settings?: PostingPatternSettings; eligibleAudience?: string[] };
+export type PostingPatternInput = Pick<PostingCopySeed, 'job' | 'clockWindows'> & { name: string; settings?: PostingPatternSettings };
+function patternFields<K extends string, T extends 'string' | 'boolean'>(value: unknown, keys: readonly K[], type: T) {
+    const record = copyRecord(value);
+    return Object.fromEntries(keys.filter(key => typeof record[key] === type)
+        .map(key => [key, record[key]])) as Partial<Record<K, T extends 'string' ? string : boolean>>;
+}
+function projectPatternSettings(value: unknown): PostingPatternSettings {
+    const { pay, audience, automaticEscalation } = copyRecord(value);
+    const everyHours = copyRecord(automaticEscalation).everyHours;
+    return {
+        pay: { ...patternFields(pay, namedPayText, 'string'), ...patternFields(pay, namedPayBool, 'boolean') },
+        audience: { ...patternFields(audience, namedAudienceText, 'string'), ...patternFields(audience, namedAudienceBool, 'boolean') },
+        automaticEscalation: typeof everyHours === 'number' && [12, 24, 48].includes(everyHours) ? { everyHours } : null,
+    };
+}
+const postingPatternRoot = '/shift-posting-templates/';
+const validPatternId = (value: unknown): value is string =>
+    typeof value === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
+const positivePatternInteger = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+
+function patternUrl(pharmacyId: number, id?: string) {
+    if (!positivePatternInteger(pharmacyId) || (id !== undefined && !validPatternId(id))) {
+        throw new Error('Invalid shift pattern scope.');
+    }
+    return `${postingPatternRoot}${id ? `${id}/` : ''}`;
+}
+function patternSummary(value: unknown, pharmacyId: number): PostingPatternSummary {
+    const row = copyRecord(value);
+    if (row.pharmacy_id !== pharmacyId || !validPatternId(row.id) || !positivePatternInteger(row.revision)
+        || typeof row.name !== 'string' || !row.name.trim()) {
+        throw new Error('Invalid shift pattern response.');
+    }
+    return { id: row.id, pharmacyId, name: row.name, revision: row.revision };
+}
+function patternDetails(value: unknown, pharmacyId: number, id?: string): PostingPatternDetails {
+    const info = patternSummary(value, pharmacyId);
+    const result = copyRecord(value);
+    if ((id && info.id.toLowerCase() !== id.toLowerCase()) || !Array.isArray(result.clock_windows)) {
+        throw new Error('Invalid shift pattern response.');
+    }
+    const supportedTiers = new Set(['FULL_PART_TIME', 'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM']);
+    const eligibleAudience = Array.isArray(result.eligible_audience)
+        ? Array.from(new Set(copyStrings(result.eligible_audience).filter(tier => supportedTiers.has(tier)))) : undefined;
+    return { ...projectPostingSeed(result, pharmacyId, false), ...info,
+        ...(result.settings !== undefined ? { settings: projectPatternSettings(result.settings) } : {}),
+        ...(eligibleAudience !== undefined ? { eligibleAudience } : {}) };
+}
+export const shiftPostingPatterns = {
+    async list(pharmacyId: number) {
+        const rows = await fetchApi<unknown>(patternUrl(pharmacyId) + buildQuery({ pharmacy_id: pharmacyId }), { cache: 'no-store' });
+        if (!Array.isArray(rows)) throw new Error('Invalid shift pattern list.');
+        return rows.map(row => patternSummary(row, pharmacyId));
+    },
+    async get(pharmacyId: number, id: string) {
+        const result = await fetchApi<unknown>(patternUrl(pharmacyId, id) + buildQuery({ pharmacy_id: pharmacyId }), { cache: 'no-store' });
+        return patternDetails(result, pharmacyId, id);
+    },
+    async create(pharmacyId: number, input: PostingPatternInput) {
+        const { roleNeeded, employmentType, description, workloadTags, supportOnShift, mustHave, niceToHave, singleUserOnly, flexibleTiming } = input.job;
+        const result = await fetchApi<unknown>(patternUrl(pharmacyId), {
+            method: 'POST',
+            body: JSON.stringify({
+                pharmacy_id: pharmacyId, name: input.name,
+                draft: {
+                    roleNeeded, employmentType, description, workloadTags, supportOnShift: supportOnShift.map(({ role, count }) => ({ role, count })),
+                    mustHave, niceToHave, singleUserOnly, flexibleTiming,
+                },
+                ...(input.settings ? { settings: projectPatternSettings(input.settings) } : {}),
+                clock_windows: input.clockWindows.map(({ startTime, endTime }) => ({ start_time: startTime, end_time: endTime })),
+            }),
+        });
+        return patternDetails(result, pharmacyId);
+    },
+    async rename(pharmacyId: number, id: string, name: string, revision: number) {
+        if (!positivePatternInteger(revision)) throw new Error('Invalid shift pattern revision.');
+        const result = await fetchApi<unknown>(patternUrl(pharmacyId, id), {
+            method: 'PATCH',
+            body: JSON.stringify({ pharmacy_id: pharmacyId, name, expected_revision: revision }),
+        });
+        return patternDetails(result, pharmacyId, id);
+    },
+    async remove(pharmacyId: number, id: string, revision: number) {
+        if (!positivePatternInteger(revision)) throw new Error('Invalid shift pattern revision.');
+        await fetchApi<void>(patternUrl(pharmacyId, id), {
+            method: 'DELETE',
+            body: JSON.stringify({ pharmacy_id: pharmacyId, expected_revision: revision }),
+        });
+    },
+};

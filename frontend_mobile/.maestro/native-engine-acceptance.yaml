@@ -36,7 +36,29 @@ appId: com.chemisttasker.app
     direction: DOWN
     timeout: 30000
     centerElement: true
-- tapOn: "Review posting price and terms"
+# iOS counts exposed accessibility bounds under the fixed header as visible.
+# Bring the heading above this control into view before touching the button.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element:
+            text: "^Posting purchase$"
+          direction: UP
+          timeout: 30000
+          centerElement: true
+      - assertVisible:
+          id: "posting-purchase-review"
+          enabled: true
+      - tapOn:
+          id: "posting-purchase-review"
+          enabled: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Review posting price and terms"
 - extendedWaitUntil:
     visible: "Review this saved posting, its upfront price and every term below[.].*"
     timeout: 30000

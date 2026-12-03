@@ -15,8 +15,10 @@ function respond(value: unknown) {
 
 describe('legal agreement response authority', () => {
   it('accepts a real unaccepted status without inventing receipts or changing the need for consent', async () => {
-    respond(unsigned);
-    await expect(getLegalAgreements()).resolves.toEqual(unsigned);
+    const fetch = respond(unsigned);
+    const { signal } = new AbortController();
+    await expect(getLegalAgreements(signal)).resolves.toEqual(unsigned);
+    expect(fetch.mock.calls[0][1]).toEqual(expect.objectContaining({ cache: 'no-store', signal }));
   });
   it('accepts a current recorded status only with its versioned receipt evidence', async () => {
     const signed = { ...unsigned, requires_acceptance: false, agreements: receipts };

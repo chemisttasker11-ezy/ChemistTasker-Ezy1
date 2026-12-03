@@ -6,6 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ArrowLeft, LogIn, Search, UserPlus, X } from 'lucide-react-native';
 import { getPublicJobBoard, type Shift } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { BottomSheet, Button, ContentState, ScalePressable } from '@/components/ui';
 import { colors, font, radius, space, type } from '@/constants/tokens';
 import { ShiftSummary } from './ShiftSummary';
@@ -43,13 +44,23 @@ const ROLE_OPTIONS = [
   { key: 'EXPLORER', label: 'New to Pharmacy' },
 ] as const;
 
+const EXPLORER_ROLE_HINT = 'You can apply for shifts marked New to Pharmacy.';
+const EXPLORER_ELIGIBILITY_UNKNOWN = 'Refresh the board to check if you can apply.';
+
 export function AnonymousShiftBoardScreen() {
+  const { user } = useAuth();
+  const generation = getSessionGeneration();
+  return <AccountScopedPublicShiftBoard key={`${generation}:${user?.id ?? ''}:${user?.role ?? ''}`} sessionGeneration={generation} />;
+}
+
+function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneration: number }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 400;
   const { user, hasCapability } = useAuth();
   const { isLoading: workspaceLoading, selectedPharmacyId } = useWorkspace();
+  const viewerEligibility = user?.role === 'EXPLORER';
 
   const searchParams = useLocalSearchParams<{ referral_code?: string; referral_event_id?: string; referral_shift_id?: string; organization?: string }>();
   const referralCode = searchParams.referral_code ?? null;
@@ -70,6 +81,13 @@ export function AnonymousShiftBoardScreen() {
   const [selectedRole, setSelectedRole] = useState<string>('ALL');
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const requestGenRef = useRef(0);
+  const searchTerm = search.trim();
+  const queryKey = JSON.stringify([searchTerm, selectedRole, validOrganizationId]);
+  const currentQuery = useRef(queryKey);
+  currentQuery.current = queryKey;
+  const [settledQuery, setSettledQuery] = useState<string | null>(null);
+  const hasCurrentResults = settledQuery === queryKey;
+  const searching = !hasCurrentResults || (loading && !refreshing);
   const accountScope = `${user?.id || ''}:${user?.role || ''}`;
   const accountScopeRef = useRef(accountScope);
   accountScopeRef.current = accountScope;
@@ -77,7 +95,10 @@ export function AnonymousShiftBoardScreen() {
   useEffect(() => { setSelectedShift(null); return () => { handoffGeneration.current++; }; }, [accountScope]);
 
   const loadShifts = useCallback(async (isRefresh = false) => {
+    if (currentQuery.current !== queryKey || getSessionGeneration() !== sessionGeneration) return;
     const gen = ++requestGenRef.current;
+    const isCurrent = () => gen === requestGenRef.current && currentQuery.current === queryKey
+      && getSessionGeneration() === sessionGeneration;
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setLoadingMore(false);
     setLoadMoreError(null);
@@ -86,11 +107,11 @@ export function AnonymousShiftBoardScreen() {
     try {
       const payload: any = { page: 1 };
       if (validOrganizationId) payload.organization = validOrganizationId;
-      if (search.trim()) payload.search = search.trim();
+      if (searchTerm) payload.search = searchTerm;
       if (selectedRole !== 'ALL') payload.roles = [selectedRole];
 
-      const response: any = await getPublicJobBoard(payload);
-      if (gen !== requestGenRef.current) return;
+      const response: any = await getPublicJobBoard(payload, { viewerEligibility });
+      if (!isCurrent()) return;
 
       const list = Array.isArray(response?.results) ? response.results : Array.isArray(response) ? response : [];
       const mapped = list.map(mapPublicShift);
@@ -101,31 +122,38 @@ export function AnonymousShiftBoardScreen() {
       const nextNum = parseNextPage(response?.next) ?? (response?.next ? 2 : null);
       setNextPage(nextNum);
     } catch (err: any) {
-      if (gen !== requestGenRef.current) return;
+      if (!isCurrent()) return;
+      setShifts([]);
+      setNextPage(null);
+      setTotalCount(null);
       setError(err?.message || 'Failed to load public shifts.');
     } finally {
-      if (gen === requestGenRef.current) {
+      if (isCurrent()) {
+        setSettledQuery(queryKey);
         setLoading(false);
         setRefreshing(false);
         setLoadingMore(false);
       }
     }
-  }, [search, selectedRole, validOrganizationId]);
+  }, [queryKey, searchTerm, selectedRole, validOrganizationId, sessionGeneration, viewerEligibility]);
 
   const loadMoreShifts = useCallback(async () => {
-    if (!nextPage || loadingMore || loading || refreshing) return;
+    if (!hasCurrentResults || currentQuery.current !== queryKey || !nextPage || error
+      || loadingMore || loading || refreshing || getSessionGeneration() !== sessionGeneration) return;
     const gen = requestGenRef.current;
+    const isCurrent = () => gen === requestGenRef.current && currentQuery.current === queryKey
+      && getSessionGeneration() === sessionGeneration;
     setLoadingMore(true);
     setLoadMoreError(null);
 
     try {
       const payload: any = { page: nextPage };
       if (validOrganizationId) payload.organization = validOrganizationId;
-      if (search.trim()) payload.search = search.trim();
+      if (searchTerm) payload.search = searchTerm;
       if (selectedRole !== 'ALL') payload.roles = [selectedRole];
 
-      const response: any = await getPublicJobBoard(payload);
-      if (gen !== requestGenRef.current) return;
+      const response: any = await getPublicJobBoard(payload, { viewerEligibility });
+      if (!isCurrent()) return;
 
       const list = Array.isArray(response?.results) ? response.results : Array.isArray(response) ? response : [];
       const mapped = list.map(mapPublicShift);
@@ -136,31 +164,30 @@ export function AnonymousShiftBoardScreen() {
       const nextNum = parseNextPage(response?.next) ?? (response?.next ? nextPage + 1 : null);
       setNextPage(nextNum);
     } catch (err: any) {
-      if (gen === requestGenRef.current) {
+      if (isCurrent()) {
         setLoadMoreError(err?.message || 'Could not load more shifts. Your current results are still available.');
       }
     } finally {
-      if (gen === requestGenRef.current) {
+      if (isCurrent()) {
         setLoadingMore(false);
       }
     }
-  }, [nextPage, loadingMore, loading, refreshing, search, selectedRole, validOrganizationId]);
+  }, [hasCurrentResults, queryKey, nextPage, error, loadingMore, loading, refreshing, searchTerm, selectedRole, validOrganizationId, sessionGeneration, viewerEligibility]);
 
   useEffect(() => {
     const handle = setTimeout(() => { void loadShifts(false); }, 250);
-    return () => clearTimeout(handle);
-  }, [loadShifts]);
-
-  useEffect(() => {
     return () => {
+      clearTimeout(handle);
       requestGenRef.current++;
     };
-  }, []);
+  }, [loadShifts]);
 
   const handleCardPress = async (item: Shift) => {
-    if (!user) { setSelectedShift(item); return; }
+    if (getSessionGeneration() !== sessionGeneration) return;
     const generation = ++handoffGeneration.current;
-    const isCurrent = () => generation === handoffGeneration.current && accountScopeRef.current === accountScope;
+    if (!user || (viewerEligibility && item.canApply !== true)) { setSelectedShift(item); return; }
+    const isCurrent = () => generation === handoffGeneration.current && accountScopeRef.current === accountScope
+      && getSessionGeneration() === sessionGeneration;
     const route = await resolvePublicShiftHandoffRoute({ user, shiftId: item.id,
       isHydrated: !workspaceLoading, selectedPharmacyId, hasCapability, isCurrent });
     if (!isCurrent()) return;
@@ -173,6 +200,9 @@ export function AnonymousShiftBoardScreen() {
     } else setSelectedShift(item);
   };
 
+  const explorerSheetMessage = viewerEligibility && selectedShift && selectedShift.canApply !== true
+    ? selectedShift.canApply === false ? EXPLORER_ROLE_HINT : EXPLORER_ELIGIBILITY_UNKNOWN
+    : null;
   const sheetAuthParams = buildReferralAuthParams({
     referral_code: referralCode,
     referral_event_id: referralEventId,
@@ -184,6 +214,7 @@ export function AnonymousShiftBoardScreen() {
       <ShiftSummary
         footer={
           <View style={styles.cardFooter}>
+            {viewerEligibility && item.canApply === false ? <Text style={styles.sheetMessage}>{EXPLORER_ROLE_HINT}</Text> : null}
             <Button haptic="medium" label={user ? 'View shift' : 'Apply for shift'} onPress={() => handleCardPress(item)} variant="primary" />
           </View>
         }
@@ -232,21 +263,21 @@ export function AnonymousShiftBoardScreen() {
         <FlatList
           ListHeaderComponent={filterControls}
           contentContainerStyle={[styles.listContainer, compact ? styles.listContainerCompact : null, { paddingBottom: insets.bottom + space['2xl'] }]}
-          data={(loading && !refreshing) || error ? [] : shifts}
+          data={searching || error ? [] : shifts}
           keyExtractor={(item) => String(item.id)}
           onRefresh={() => void loadShifts(true)}
           refreshing={refreshing}
           renderItem={renderShiftItem}
           onEndReached={() => { if (!loadMoreError) void loadMoreShifts(); }}
           onEndReachedThreshold={0.5}
-          ListEmptyComponent={loading && !refreshing ? (
+          ListEmptyComponent={searching ? (
             <View style={styles.centerBox}><ActivityIndicator color={colors.primary} size="large" /><Text style={styles.loadingText}>Searching available shifts...</Text></View>
           ) : error ? (
             <View style={styles.contentWrap}><ContentState actionLabel="Try again" description={error} kind="error" onAction={() => void loadShifts(false)} title="Could not load shifts" /></View>
           ) : (
             <View style={styles.contentWrap}><ContentState actionLabel={search || selectedRole !== 'ALL' ? 'Clear filters' : undefined} description="No open shifts match your search criteria. Try removing filters or checking back soon." kind="empty" onAction={() => { setSearch(''); setSelectedRole('ALL'); }} title="No shifts found" /></View>
           )}
-          ListFooterComponent={!error && shifts.length > 0 ? (
+          ListFooterComponent={hasCurrentResults && !error && shifts.length > 0 ? (
             loadingMore ? (
               <View style={styles.footerLoading}>
                 <ActivityIndicator color={colors.primary} size="small" />
@@ -267,10 +298,13 @@ export function AnonymousShiftBoardScreen() {
         onClose={() => setSelectedShift(null)}
         open={selectedShift !== null}
         subtitle={selectedShift ? [selectedShift.roleNeeded || selectedShift.roleLabel, selectedShift.uiLocationCity].filter(Boolean).join(' · ') : undefined}
-        title={user ? 'Shared opportunity' : 'Apply for this shift'}
+        title={explorerSheetMessage ? 'View shift' : user ? 'Shared opportunity' : 'Apply for this shift'}
       >
         <View style={styles.sheetContent}>
-          <Text style={styles.sheetMessage}>{user ? 'This shared opportunity has no current management link for this account. Refresh the board to check the latest availability.' : 'Create an account or sign in to submit your availability, counter-offer on rates, and connect directly with the pharmacy.'}</Text>
+          <Text style={styles.sheetMessage}>{explorerSheetMessage ?? (user ? 'This shared opportunity has no current management link for this account. Refresh the board to check the latest availability.' : 'Create an account or sign in to submit your availability, counter-offer on rates, and connect directly with the pharmacy.')}</Text>
+          {explorerSheetMessage === EXPLORER_ELIGIBILITY_UNKNOWN && (
+            <Button label="Refresh shifts" onPress={() => { setSelectedShift(null); void loadShifts(true); }} variant="outlined" />
+          )}
           {!user && <View style={styles.sheetButtonStack}>
             <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => { setSelectedShift(null); router.push({ pathname: '/register', params: sheetAuthParams }); }} variant="primary" />
             <Button icon={<LogIn />} label="Sign in" onPress={() => { setSelectedShift(null); router.push({ pathname: '/login', params: sheetAuthParams }); }} variant="outlined" />

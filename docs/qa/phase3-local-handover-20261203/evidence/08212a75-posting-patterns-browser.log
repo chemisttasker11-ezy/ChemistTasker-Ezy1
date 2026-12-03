@@ -1,0 +1,12 @@
+Sanitized result excerpt from 08212a75-posting-patterns-browser.log. Retained 10 of 1634 original lines.
+
+SHA 08212a752b00d3f2ff33fdd32631bdfbf7e8702b
+Playwright seeded posting copy and patterns with disposable Django, Next and Vite using the cached dependency-only backend image
+[WebServer]   Applying auth.0004_alter_user_username_opts... OK
+[WebServer]   Applying auth.0006_require_contenttypes_0002... OK
+Running 3 tests using 1 worker
+[1/3] [chromium] › ..\..\..\08212a75-browser-specs\phase3-history-and-talent.spec.mjs:14:1 › manager and worker histories display the same authorized shift outcomes
+[2/3] [chromium] › ..\..\..\08212a75-browser-specs\phase3-history-and-talent.spec.mjs:41:1 › a masked Talent card sends an explicit in-platform shift offer without returning the worker identity
+[3/3] [chromium] › ..\..\..\08212a75-browser-specs\phase3-posting-patterns.spec.mjs:3:1 › owner copies completed work and opens a named pattern as separate private drafts
+  3 passed (10.2m)
+exit=0

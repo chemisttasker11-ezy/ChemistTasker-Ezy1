@@ -195,8 +195,19 @@ function ManagerLeaveScoped({
       await load();
     } catch (e: any) {
       if (isCurrent()) {
-        if ((e?.response?.status ?? e?.status) === 409) { reviewReady.current = false; setBalanceStale(true); }
-        setError(e?.response?.data?.error || e?.payload?.error || errorMessage(e, 'Unable to update the leave request.'));
+        const responseStatus = e?.response?.status ?? e?.status;
+        if (responseStatus === 401 || responseStatus === 403) {
+          // A denied decision supersedes the scope used to open the review.
+          loadSequence.current += 1;
+          reviewReady.current = false;
+          setDecisionRow(null); setRows([]); setBalances([]); setNotice('');
+          setLoading(false); setRefreshing(false);
+          setError(responseStatus === 401 ? 'Your session expired. Sign in again and review the request.' :
+            'You do not have permission to manage leave for this pharmacy.');
+        } else {
+          if (responseStatus === 409) { reviewReady.current = false; setBalanceStale(true); }
+          setError(e?.response?.data?.error || e?.payload?.error || errorMessage(e, 'Unable to update the leave request.'));
+        }
       }
     } finally {
       if (isCurrent()) {

@@ -25,7 +25,7 @@ from uuid import uuid4
 from django.core.cache import cache
 from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from PIL import Image
@@ -34,7 +34,7 @@ from rest_framework.test import APIClient
 from marketplace import services, views
 from marketplace.models import (
     IdentityVerification, ListingEscalationStep, MarketplaceAuditEvent, MarketplaceCategory,
-    MarketplaceImage, MarketplaceListing, MarketplaceRequestReceipt, MarketplaceTermsAcceptance,
+    MarketplaceImage, MarketplaceListing, MarketplaceNotificationOutbox, MarketplaceRequestReceipt, MarketplaceTermsAcceptance,
 )
 from onboarding.models import OwnerOnboarding
 from organizations.models import Pharmacy
@@ -134,6 +134,10 @@ class ReplayFixture:
         image = SimpleUploadedFile(name, jpeg(color), content_type='image/jpeg')
         return self.keyed(user or self.tom, 'post', API + f'listings/{listing_id}/images/', {'image': image}, key, multipart=True)
 
+    def photo_receipt(self, listing_id, key=None, user=None):
+        headers = {'HTTP_IDEMPOTENCY_KEY': str(key)} if key is not None else {}
+        return self.client_for(user or self.tom).get(API + f'listings/{listing_id}/images/', **headers)
+
     def receipts(self, action):
         return MarketplaceRequestReceipt.objects.filter(action=action).count()
 
@@ -193,6 +197,74 @@ class MarketplaceReplayContracts(ReplayFixture, TestCase):
         self.assertEqual(MarketplaceImage.objects.filter(listing_id=listing_id).count(), 1)
         self.assertEqual(len(media_files(self.media)), 2, 'one original and one derivative')
         self.assertEqual(self.receipts('IMAGE_UPLOAD'), 1)
+
+    def test_photo_receipt_only_confirms_committed_live_image_without_side_effects(self):
+        listing_id, key = self.listing_for(), uuid4()
+        missing = self.photo_receipt(listing_id, key)
+        self.assertEqual(missing.status_code, 200)
+        self.assertEqual(missing.json(), {'status': 'not_observed'})
+        self.assertEqual(missing['Cache-Control'], 'private, no-store')
+        committed = self.upload(listing_id, key)
+        self.assertEqual(committed.status_code, 201, committed.content)
+        MarketplaceRequestReceipt.objects.filter(action='IMAGE_UPLOAD', client_request_id=key).update(
+            created_at=timezone.now() - timedelta(days=4000))
+        before = (self.receipts('IMAGE_UPLOAD'), MarketplaceImage.objects.count(),
+                  MarketplaceNotificationOutbox.objects.count(), media_files(self.media))
+        with (
+            patch.object(FileSystemStorage, '_open', side_effect=AssertionError('status must not read image bytes')),
+            patch.object(FileSystemStorage, '_save', side_effect=AssertionError('status must not write files')),
+        ):
+            response = self.photo_receipt(listing_id, key)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'status': 'applied'})
+        self.assertEqual(response['Cache-Control'], 'private, no-store')
+        self.assertEqual(before, (self.receipts('IMAGE_UPLOAD'), MarketplaceImage.objects.count(),
+                                  MarketplaceNotificationOutbox.objects.count(), media_files(self.media)))
+
+        MarketplaceImage.objects.filter(pk=committed.json()['id']).delete()
+        unresolved = self.photo_receipt(listing_id, key)
+        self.assertEqual(unresolved.status_code, 200)
+        self.assertEqual(unresolved.json(), {'status': 'not_observed'})
+        self.assertEqual(self.receipts('IMAGE_UPLOAD'), 1)
+
+    def test_photo_receipt_requires_matching_actor_listing_and_exact_action(self):
+        listing_id, key = self.listing_for(), uuid4()
+        other_listing = self.listing_for()
+        other_seller_listing = self.listing_for(self.nadia)
+        self.assertEqual(self.upload(listing_id, key).status_code, 201)
+        for seller, inspected in ((self.tom, other_listing), (self.nadia, other_seller_listing)):
+            with self.subTest(listing=inspected):
+                response = self.photo_receipt(inspected, key, seller)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json(), {'status': 'not_observed'})
+        foreign = self.photo_receipt(listing_id, key, self.nadia)
+        self.assertEqual(foreign.status_code, 404)
+        self.assertEqual(foreign['Cache-Control'], 'private, no-store')
+
+        action_key = uuid4()
+        self.assertEqual(self.patch_listing(listing_id, action_key).status_code, 200)
+        response = self.photo_receipt(listing_id, action_key)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'status': 'not_observed'})
+
+    def test_photo_receipt_denies_anonymous_invalid_tokens_and_lost_current_edit_authority(self):
+        listing_id, key = self.listing_for(), uuid4()
+        self.assertEqual(self.upload(listing_id, key).status_code, 201)
+        anonymous = APIClient().get(API + f'listings/{listing_id}/images/', HTTP_IDEMPOTENCY_KEY=str(key))
+        self.assertIn(anonymous.status_code, (401, 403))
+        self.assertEqual(anonymous['Cache-Control'], 'private, no-store')
+        for invalid in (None, 'not-a-uuid'):
+            response = self.photo_receipt(listing_id, invalid)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response['Cache-Control'], 'private, no-store')
+
+        MarketplaceListing.objects.filter(pk=listing_id).update(publication_status='WITHDRAWN')
+        self.assertEqual(self.photo_receipt(listing_id, key).status_code, 404)
+        MarketplaceListing.objects.filter(pk=listing_id).update(publication_status='DRAFT')
+        MarketplaceTermsAcceptance.objects.filter(user=self.tom).delete()
+        self.assertEqual(self.photo_receipt(listing_id, key).status_code, 403)
+        User.objects.filter(pk=self.tom.pk).update(is_active=False)
+        self.assertEqual(self.photo_receipt(listing_id, key).status_code, 404)
 
     # 2. same key, different payload or bytes -> 409, nothing written
     def test_same_key_with_different_payload_or_bytes_is_refused(self):
@@ -436,6 +508,45 @@ class MarketplaceReplayConcurrency(ReplayFixture, TransactionTestCase):
         audience_won = results[0][0] == 200
         self.assertEqual(listing.audience.current_circle == 'ORGANISATION', audience_won)
         self.assertEqual(listing.publication_status == 'PUBLISHED', not audience_won)
+
+    def test_photo_receipt_does_not_claim_absence_for_uncommitted_upload(self):
+        listing_id, key = self.listing_for(), uuid4()
+        ready, release = threading.Event(), threading.Event()
+        result = Queue()
+
+        def upload_with_delayed_commit():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    uploaded = self.upload(listing_id, key)
+                    result.put((uploaded.status_code, uploaded.json()))
+                    ready.set()
+                    if not release.wait(15):
+                        raise RuntimeError('Timed out waiting to commit the synthetic photo.')
+            except Exception as failure:
+                result.put(failure)
+                ready.set()
+            finally:
+                close_old_connections()
+
+        thread = Thread(target=upload_with_delayed_commit, daemon=True)
+        thread.start()
+        try:
+            self.assertTrue(ready.wait(10))
+            status = result.get(timeout=2)
+            self.assertIsInstance(status, tuple)
+            self.assertEqual(status[0], 201, status)
+            response = self.photo_receipt(listing_id, key)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {'status': 'not_observed'})
+        finally:
+            release.set()
+            thread.join(15)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(result.empty(), str(list(result.queue)))
+        after_commit = self.photo_receipt(listing_id, key)
+        self.assertEqual(after_commit.status_code, 200)
+        self.assertEqual(after_commit.json(), {'status': 'applied'})
 
     def test_simultaneous_uploads_at_five_photos_never_exceed_six(self):
         listing_id = self.listing_for()

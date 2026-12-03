@@ -1,0 +1,5 @@
+Sanitized original receipt from m14-local-architecture.log. Retained 3 of 3 original lines.
+
+Architecture boundary audit passed.
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+API v1 cutover audit passed: no maintained caller uses a removed application API namespace.

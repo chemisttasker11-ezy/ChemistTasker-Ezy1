@@ -1,9 +1,9 @@
 // A worker's profile as a manager sees it in Review, after Reveal, and for booked workers in Confirmed and History:
 // photo, role, verification, bio, location, experience, rates and skills (the three talent-board groups). Never
 // contact details here; Confirmed adds them below (WorkerProfileDialog).
-import { Avatar, Box, Stack, Typography } from '@mui/material';
+import { Avatar, Box, Chip, Stack, Typography } from '@mui/material';
 import { BriefcaseBusiness, GraduationCap, MapPin, Wallet } from 'lucide-react';
-import { dispensaryQualifications, normalizeVerification, type ShiftWorkProfile } from '@chemisttasker/shared-core';
+import { candidateIndemnityLabel, dispensaryQualifications, normalizeVerification, type ShiftWorkProfile } from '@chemisttasker/shared-core';
 import { BadgeGuideLink, VerificationBadges } from '@chemisttasker/shared-ui/VerificationBadges';
 import { WorkerSkillRows } from '@chemisttasker/shared-ui/WorkerSkills';
 import { InitialsAvatar } from '../../../../../../components/ui/InitialsAvatar';
@@ -32,6 +32,7 @@ export function CandidateProfile({ name, bio, profile }: { name: string; bio?: s
     const p: Partial<ShiftWorkProfile> = profile || {};
     const role = [p.roleLabel, p.classification].filter(Boolean).join(' · ');
     const verification = normalizeVerification(p.verification, p.ahpra);
+    const indemnityLabel = candidateIndemnityLabel(p.indemnityStatus);
     const place = [p.suburb, p.state].filter(Boolean).join(', ');
     const travel = p.openToTravel
         ? `Open to travel${p.coverageRadiusKm ? ` up to ${p.coverageRadiusKm} km` : ''}${p.travelStates?.length ? ` · ${p.travelStates.join(', ')}` : ''}`
@@ -63,6 +64,9 @@ export function CandidateProfile({ name, bio, profile }: { name: string; bio?: s
                     <VerificationBadges summary={verification} role={p.skillRole} />
                 </Box>
             )}
+            {indemnityLabel && <Chip size="small" variant="outlined" label={indemnityLabel}
+                sx={{ alignSelf: 'flex-start', maxWidth: '100%', height: 'auto',
+                    '& .MuiChip-label': { whiteSpace: 'normal', py: 0.25 } }} />}
 
             {bio && <Typography sx={{ fontSize: 14.5, color: 'var(--ct-text-primary)', lineHeight: 1.6, whiteSpace: 'pre-line' }}>{bio}</Typography>}
 

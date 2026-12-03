@@ -65,6 +65,8 @@ interface RegisterData {
   referral_event_id?: number;
 }
 
+type AuthenticatedLogin = { user: User; generation: number };
+
 type AuthContextType = {
   access: string | null;
   token: string | null;
@@ -72,9 +74,9 @@ type AuthContextType = {
   user: User | null;
   hasCapability: (capability: string, pharmacyId?: number | string | null) => boolean;
   login: (access: string, refresh: string | null, user: User) => Promise<void>;
-  loginWithCredentials: (email: string, password: string, options?: { captcha_token?: string; recovery_code?: string }) => Promise<User>;
+  loginWithCredentials: (email: string, password: string, options?: { captcha_token?: string; recovery_code?: string }) => Promise<AuthenticatedLogin>;
   loginWithStoredSession: () => Promise<User>;
-  completeTwoFactor: (payload: CompleteTwoFactorLogin, email: string) => Promise<User>;
+  completeTwoFactor: (payload: CompleteTwoFactorLogin, email: string) => Promise<AuthenticatedLogin>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
   verifyOTP: (code: string, email?: string) => Promise<void>;
@@ -94,8 +96,8 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   hasCapability: () => false,
   login: async () => { },
-  loginWithCredentials: async () => ({ id: 0, username: '', role: '' }),
-  completeTwoFactor: async () => ({ id: 0, username: '', role: '' }),
+  loginWithCredentials: async () => ({ user: { id: 0, username: '', role: '' }, generation: 0 }),
+  completeTwoFactor: async () => ({ user: { id: 0, username: '', role: '' }, generation: 0 }),
   loginWithStoredSession: async () => ({ id: 0, username: '', role: '' }),
   register: async () => { },
   logout: async () => { },
@@ -349,7 +351,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       access: newAccess || null,
       refresh: newRefresh || null,
       user: baseUser,
-    }, generation)) return;
+    }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
     setAccess(newAccess || null);
     setRefresh(newRefresh || null);
     setUser(baseUser);
@@ -357,18 +359,20 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setIsLoading(false);
     setRegisteredPush(false);
 
-    // Hydrate with onboarding profile if available (adds photo, phone, etc.)
-    try {
-      const hydrated = await fetchOnboardingProfile(baseUser.role, baseUser);
+    // A profile request may fail without invalidating a successful sign-in,
+    // but a superseded session may never return its old account to a route.
+    const hydrated = await fetchOnboardingProfile(baseUser.role, baseUser).catch((error) => {
+      console.debug('Onboarding profile fetch skipped:', error?.message || error);
+      return null;
+    });
+    if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    if (hydrated) {
       if (!await writeStoredSession({
         access: newAccess || null,
         refresh: newRefresh || null,
         user: hydrated,
-      }, generation)) return;
+      }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
       setUser(hydrated);
-    } catch (error) {
-      const msg = (error as any)?.message || error;
-      console.debug('Onboarding profile fetch skipped:', msg);
     }
   };
 
@@ -389,7 +393,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         throw new Error('Login did not return API tokens.');
       }
       await login(newAccess, newRefresh, userData);
-      return userData;
+      if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
+      return { user: normalizeUser(userData), generation: generation + 1 };
     } catch (directError: any) {
       if (generation !== getSessionGeneration()) throw directError;
       addNetworkDiagnostic('login-axios-error', describeRequestError('axios', directError));
@@ -417,7 +422,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
           throw new Error(directError?.message || 'Unexpected login response');
         }
         await login(newAccess, newRefresh, userData);
-        return userData;
+        if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
+        return { user: normalizeUser(userData), generation: generation + 1 };
       } catch (error: any) {
         addNetworkDiagnostic('login-shared-core-error', describeRequestError('shared-core', error));
         if (error?.payload) {
@@ -449,8 +455,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
     if (Platform.OS !== 'web' && data.trusted_device_token) {
       await nativeIdentityTransport.rememberTrustedDevice(email, data.trusted_device_token);
+      if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
     }
-    return authenticatedUser;
+    return { user: authenticatedUser, generation: generation + 1 };
   };
 
   const loginWithStoredSession = async () => {
@@ -481,7 +488,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       access: nextAccess,
       refresh: nextRefresh,
       user: userData,
-    }, generation)) throw new Error('Sign-in was cancelled.');
+    }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
     setAccess(nextAccess);
     setRefresh(nextRefresh);
     setUser(userData);

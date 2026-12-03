@@ -25,6 +25,7 @@ import { ConfirmDialog, IconTile, ScalePressable, SectionCard, type Tone } from 
 import { usePlatformTools } from '@/components/ParityToolsCard';
 import { chemistTaskerApi } from '@/config/api';
 import { openWebPage } from '@/features/explore/webLinks';
+import { useLegalAgreementPrompt } from '@/components/LegalAgreementsPanel';
 import { useAuth } from '@/context/AuthContext';
 import { colors, font, radius, space, type } from '@/constants/tokens';
 import { type MoreItem, useShell } from './ShellContext';
@@ -99,6 +100,7 @@ export function MoreScreen({ children }: { children?: ReactNode }) {
   const tools = usePlatformTools();
   const router = useRouter();
   const { logout, user } = useAuth();
+  const legalReview = useLegalAgreementPrompt(user?.id);
   const publisherId = user?.id == null ? null : String(user.id);
   const [publisherAccess, setPublisherAccess] = useState<{ id: string; allowed: boolean } | null>(null);
   const canPublish = publisherId !== null && publisherAccess?.id === publisherId && publisherAccess.allowed;
@@ -166,7 +168,12 @@ export function MoreScreen({ children }: { children?: ReactNode }) {
       </SectionCard>
       <SectionCard title="Account" flush dense>
         <Rows items={account} tone="violet" onItem={open} />
-        {account.length ? <View style={styles.divider} /> : null}
+        {user?.id != null && <>
+          <Row item={{ label: 'Legal agreements', icon: ShieldCheck, route: '/settings/mobile' }} tone="violet"
+            onPress={() => shell.navigate('/settings/mobile')} />
+          {legalReview ? <Text accessibilityLiveRegion="polite" style={styles.legalReview}>Please review your Terms of Service and Privacy Policy.</Text> : null}
+        </>}
+        {account.length || user?.id != null ? <View style={styles.divider} /> : null}
         <Row item={{ label: 'Sign out', icon: LogOut }} tone="violet" danger onPress={() => setConfirmSignOut(true)} />
       </SectionCard>
       <ConfirmDialog
@@ -215,6 +222,7 @@ const styles = StyleSheet.create({
   },
   dangerLabel: { color: colors.status.red.fg },
   publisherError: { padding: space.md, color: colors.status.red.fg },
+  legalReview: { color: colors.textSecondary, paddingHorizontal: space.md, paddingBottom: space.sm },
   // Inset to the label edge so each row's tile stays one column.
   divider: {
     height: StyleSheet.hairlineWidth,

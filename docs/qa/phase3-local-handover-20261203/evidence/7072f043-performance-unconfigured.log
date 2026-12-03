@@ -1,0 +1,21 @@
+Sanitized original receipt from 7072f043-performance-unconfigured.log. Retained 19 of 19 original lines.
+
+SHA 7072f043d94393290c3a8c3d600f442fa5e1933b
+node closeout-performance.mjs against the fresh build, paired with ed856931
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+locator.waitFor: Timeout 12000ms exceeded.
+Call log:
+  - waiting for getByText('Invoices', { exact: true }).visible().first() to be visible
+
+    at <evidence>\closeout-performance.mjs:53:101 {
+  log: [
+    "  - waiting for getByText('Invoices', { exact: true }).visible().first() to be visible"
+  ],
+  name: 'TimeoutError'
+}
+
+Node.js v24.13.0
+exit=1

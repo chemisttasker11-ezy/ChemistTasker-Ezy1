@@ -138,6 +138,10 @@ export async function installApiFixture(page, user, extra) {
     if (method === 'GET' && path.endsWith('/calendar-daily/')) return json(route, emptyCalendarDay(Number(url.searchParams.get('pharmacy_id')), url.searchParams.get('date')));
     if (method === 'GET' && path.endsWith('/calendar-history/')) return json(route, { results: [], next_before: null });
 
+    if (method === 'GET' && path === '/api/v1/hub/context/') return json(route, {
+      pharmacies: [], organizations: [], community_groups: [], organization_groups: [],
+      chemisttasker_hubs: [{ key: 'public', label: 'Everyone Hub', audience_type: 'PUBLIC' }],
+    });
     if (path.includes('/chat/rooms')) return json(route, { results: [], count: 0, next: null, previous: null });
     if (path.endsWith('/rooms/shift-contacts/')) return json(route, []);
     if (path.includes('/notifications')) return json(route, { results: [], unread_count: 0, count: 0 });
@@ -149,7 +153,7 @@ export async function installApiFixture(page, user, extra) {
     if (path.endsWith('/attendance/worker/status/')) {
       return json(route, { has_active_session: false, session_id: null, pharmacy_id: null, pharmacy_name: null });
     }
-    if (path.endsWith('/attendance/roster/worker/')) return json(route, { shifts: [] });
+    if (path.endsWith('/attendance/roster/worker/')) return json(route, { worker_id: user.id, total_shifts: 0, shifts: [] });
     if (path.endsWith('/attendance/manager/pending/')) return json(route, []);
     if (path.endsWith('/workforce/roster/workspace/')) {
       return json(route, {

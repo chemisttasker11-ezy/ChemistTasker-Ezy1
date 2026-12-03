@@ -110,3 +110,40 @@ class AdministrationRouteSecurityTests(TestCase):
         self.assertEqual(self.staff.role, 'EXPLORER')
         self.assertEqual(self.contact.subject, 'Before review')
         self.assertFalse(AdminAction.objects.exists())
+
+    def test_role_scoped_onboarding_list_and_change_never_render_private_tfn(self):
+        from django.contrib.auth.models import Permission
+        from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
+
+        viewer = get_user_model().objects.create_user(
+            email='onboarding-reviewer@example.test', password='synthetic', role='OWNER', is_staff=True,
+        )
+        client = Client()
+        client.force_login(viewer, backend='django.contrib.auth.backends.ModelBackend')
+        device = TOTPDevice.objects.create(user=viewer, name='Administration', confirmed=True)
+        session = client.session
+        session[DEVICE_ID_SESSION_KEY] = device.persistent_id
+        session.save()
+        for model, role, fixture_tfn in (
+            (PharmacistOnboarding, 'PHARMACIST', '731654289'),
+            (OtherStaffOnboarding, 'OTHER_STAFF', '296351748'),
+        ):
+            worker = get_user_model().objects.create_user(email=f'{role.lower()}-privacy@example.test',
+                password='synthetic', role=role)
+            profile = model.objects.create(user=worker, tfn_number=fixture_tfn)
+            name = model._meta.model_name
+            permissions = Permission.objects.filter(content_type__app_label='client_profile',
+                codename__in=(f'view_{name}', f'change_{name}'))
+            prefix = f'otpadmin:client_profile_{name}'
+            detail = reverse(f'{prefix}_change', args=[profile.pk])
+            self.assertEqual(client.get(detail).status_code, 403)
+            self.assertEqual(permissions.count(), 2)
+            viewer.user_permissions.add(*permissions)
+            for route in (reverse(f'{prefix}_changelist'), detail):
+                with self.subTest(model=name, route=route):
+                    response = client.get(route)
+                    self.assertContains(response, worker.email)
+                    self.assertNotContains(response, fixture_tfn)
+                    self.assertNotContains(response, 'name="tfn_number"')
+            profile.refresh_from_db()
+            self.assertEqual(profile.tfn_number, fixture_tfn)

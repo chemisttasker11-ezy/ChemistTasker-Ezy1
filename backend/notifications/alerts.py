@@ -13,7 +13,7 @@ from datetime import datetime, timezone as dt_timezone
 
 from notifications.models import AlertEvent, AlertPreference, Notification
 from notifications.services import deliver_created_notification
-from notifications.delivery_port import authorize_alert_delivery
+from notifications.delivery_port import BOOKING_REMINDER_KINDS, authorize_alert_delivery
 from notifications.content_port import CONTENT_KINDS, resolve_alert_content
 from users.authority_lock import lock_authority_users
 from notifications.recipient_lock import lock_notification_recipients
@@ -41,6 +41,8 @@ CATALOGUE = {
     'booking_cancellation_support_due': ('moderation', True, 'A cancellation case needs a support response'),
     'booking_reliability_warning': ('confirmations', True, 'Your public booking reliability needs attention'),
     'urgent_replacement_match': ('offers', False, 'An urgent replacement shift matches your availability'),
+    'member_shift_widened': ('offers', False, 'New shift available to your group'),
+    'public_shift_availability_match': ('offers', False, 'A shift that matches your availability is now public'),
     'competing_offer_displaced': ('offers', False, 'An offer is no longer available'),
     'application_not_selected': ('offers', False, 'A shift you applied for was filled'),
     'clashing_intent_closed': ('offers', False, 'Overlapping pending work was closed'),
@@ -87,6 +89,26 @@ CATALOGUE = {
 SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
 APP_ONLY_KINDS = frozenset({'referee_request', 'referee_declined', 'pill_balance_changed', 'pill_booking_returned', 'rating_received', 'rating_updated',
                             'repeat_feedback_received'})
+EMAIL_ONLY_KINDS = frozenset({'public_shift_availability_match'})
+
+
+def configurable_alert_channels(kind):
+    category, mandatory, _ = CATALOGUE[kind]
+    if mandatory or kind in APP_ONLY_KINDS:
+        return ()
+    return ('email_enabled',) if category == 'hub_tags' or kind in EMAIL_ONLY_KINDS else ('app_enabled', 'email_enabled')
+
+
+def alert_delivery_channels(kind, preference):
+    configurable = configurable_alert_channels(kind)
+    overrides = preference.event_overrides.get(kind, {}) if preference else {}
+    app_enabled = kind not in EMAIL_ONLY_KINDS and (
+        'app_enabled' not in configurable or overrides.get('app_enabled', preference.app_enabled if preference else True)
+    )
+    email_enabled = kind not in APP_ONLY_KINDS and (
+        'email_enabled' not in configurable or overrides.get('email_enabled', preference.email_enabled if preference else True)
+    )
+    return app_enabled, email_enabled
 
 
 class AlertRecipientUnavailable(ValueError):
@@ -155,8 +177,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
                     raise ValueError('Event key already used for another alert kind')
                 continue
             pref = AlertPreference.objects.filter(user=user, category=category).first()
-            app_enabled = mandatory or kind in APP_ONLY_KINDS or category == 'hub_tags' or pref is None or pref.app_enabled
-            email_enabled = kind not in APP_ONLY_KINDS and (mandatory or pref is None or pref.email_enabled)
+            app_enabled, email_enabled = alert_delivery_channels(kind, pref)
             if app_enabled:
                 event.notification = Notification.objects.create(
                     user=user, type=Notification.Type.ALERT, title=title,
@@ -204,11 +225,8 @@ def _deliver_current_alert_email(event):
     if definition is None:
         return  # Unknown historical kind remains uncertain; no delivery.
     category, mandatory, title = definition
-    if (event.kind in APP_ONLY_KINDS or not event.user.is_active or not event.user.email or (
-        not mandatory and AlertPreference.objects.filter(
-            user_id=event.user_id, category=category, email_enabled=False,
-        ).exists()
-    )):
+    preference = None if mandatory else AlertPreference.objects.filter(user_id=event.user_id, category=category).first()
+    if not event.user.is_active or not event.user.email or not alert_delivery_channels(event.kind, preference)[1]:
         AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
         return
     try:
@@ -240,7 +258,7 @@ def _deliver_current_alert_email(event):
                 return
             body = event.notification.body
         path = event.action_url
-        if event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed'):
+        if event.kind in BOOKING_REMINDER_KINDS or event.kind in ('referee_request', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'credential_problem', 'marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation', 'unfilled_shift_reminder_48h', 'employment_terms_expiring', 'clashing_intent_closed', 'account_intent_closed', 'award_rates_updated', 'timesheet_correction_requested', 'timesheet_correction_responded', 'invoice_payment_recorded', 'invoice_payment_status_changed', 'public_shift_availability_match', 'member_shift_widened'):
             # The domain authorizer has just matched this exact finite path to
             # the persisted receipt and current recipient, including terms.
             body += '\n\nOpen ChemistTasker: ' + settings.FRONTEND_BASE_URL.rstrip('/') + path

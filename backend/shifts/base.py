@@ -91,7 +91,7 @@ from shifts.notifications import notify_shift_managers, notify_shift_users
 from shifts.engagement import staff_assignment_defaults
 from shifts.deletion import protect_shift_deletion
 from users.task_dispatch import async_task
-from datetime import datetime
+from datetime import date, datetime
 from shifts.access import (  # noqa: F401  (role rules re-exported at their historical path)
     ShiftActionRefused,
     ALL_OTHER_STAFF_SHIFT_ROLES,
@@ -370,7 +370,17 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         if isinstance(slot_id, str) and slot_id.isdigit():
             slot_id = int(slot_id)
 
-        body = offer_shift(shift=shift, candidate=candidate, slot_id=slot_id, actor=request.user)
+        slot_date = request.data.get('slot_date')
+        if slot_date is not None:
+            try:
+                raw_slot_date = slot_date
+                slot_date = date.fromisoformat(raw_slot_date)
+                if slot_date.isoformat() != raw_slot_date:
+                    raise ValueError()
+            except (TypeError, ValueError):
+                raise ShiftActionRefused('Invalid slot_date format, use YYYY-MM-DD') from None
+
+        body = offer_shift(shift=shift, candidate=candidate, slot_id=slot_id, slot_date=slot_date, actor=request.user)
         return Response(body, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='counter-offers-batch')

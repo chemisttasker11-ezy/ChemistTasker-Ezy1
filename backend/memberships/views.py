@@ -9,6 +9,7 @@ from organizations.models import (
 )
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.exceptions import ValidationError
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.decorators import action
 from django.shortcuts import get_object_or_404
@@ -198,12 +199,16 @@ class MembershipInviteLinkViewSet(viewsets.ModelViewSet):
         data = request.data.copy()
         pharmacy_id = data.get('pharmacy')
         category = data.get('category')
+        days = data.get('expires_in_days', 14)
+        # Form values arrive as strings, but JSON doubles and booleans are not days.
         try:
-            days = int(data.get('expires_in_days') or 14)
-        except (TypeError, ValueError):
-            days = 0
-        if days < 1:
-            return Response({'detail': 'expires_in_days must be a whole number of at least 1.'}, status=400)
+            if isinstance(days, str) and days.strip().isdecimal():
+                days = int(days)
+        except ValueError:
+            days = None
+        if type(days) is not int or days < 1:
+            message = 'expires_in_days must be a whole number of at least 1.'
+            raise ValidationError({'detail': message, 'expires_in_days': [message]})
 
         if not pharmacy_id or not category:
             return Response({'detail': 'pharmacy and category are required.'}, status=400)
@@ -217,7 +222,14 @@ class MembershipInviteLinkViewSet(viewsets.ModelViewSet):
         if not user_can_invite_members_to_pharmacy(user, target_pharmacy):
             return Response({'detail': 'Not allowed to generate links for this pharmacy.'}, status=403)
 
-        expires_at = timezone.now() + timedelta(days=days)
+        try:
+            expires_at = timezone.now() + timedelta(days=days)
+            # The timestamp must fit not only UTC storage but the API's display zone.
+            if timezone.is_aware(expires_at):
+                timezone.localtime(expires_at)
+        except OverflowError:
+            message = 'The requested invitation expiry is outside the supported calendar range.'
+            raise ValidationError({'detail': message, 'expires_in_days': [message]})
         serializer = self.get_serializer(data={'pharmacy': pharmacy_id, 'category': category, 'expires_at': expires_at})
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)

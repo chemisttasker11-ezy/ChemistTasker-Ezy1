@@ -35,6 +35,7 @@ from attendance.credentials import (
     activate_kiosk_device,
     authenticate_kiosk_device,
     generate_kiosk_pairing_code,
+    issue_kiosk_pairing_code,
     get_pairing_notice_code,
     KIOSK_PAIR_CACHE_PREFIX,
     redeem_kiosk_pairing_code,
@@ -138,7 +139,7 @@ class KioskPairingCodeTests(unittest.TestCase):
     @patch("notifications.services._send_expo_push")
     @patch("notifications.services._broadcast")
     def test_owner_generates_pairing_code(self, broadcast, push):
-        """The owner gets a code; the notification contains only a protected link."""
+        """The owner gets a code; the notification contains no secret or retrieval link."""
         # Exercise real recipient checks and preference/token reads; only the
         # outbound transports are replaced with observers.
         owner_token = "ExponentPushToken[synthetic-pairing-owner]"
@@ -150,12 +151,13 @@ class KioskPairingCodeTests(unittest.TestCase):
         ):
             DeviceToken.objects.create(user=user, platform="android", token=token, active=active)
         NotificationPushPreference.objects.create(user=self.owner_user)
-        code = generate_kiosk_pairing_code(
+        code, delivered = issue_kiosk_pairing_code(
             client_kind="WEB_ONLINE",
             user=self.owner_user,
             pharmacy=self.pharmacy,
             device_name="Front Counter Tablet",
         )
+        self.assertTrue(delivered)
         self.assertEqual(len(code), 6)
         self.assertTrue(code.isdigit())
 
@@ -169,31 +171,25 @@ class KioskPairingCodeTests(unittest.TestCase):
         # Verify the durable notice is delivered to the issuer only and never
         # persists a raw pairing secret in the notification or its push payload.
         authorization = KioskPairingAuthorization.objects.get()
-        route = f"/kiosk-link?source=kiosk&authorization_id={authorization.pk}"
         notif = Notification.objects.get(
             user=self.owner_user,
             title="Kiosk Terminal Pairing Code",
         )
-        self.assertEqual(notif.body, "A kiosk pairing code is ready.")
-        self.assertEqual(notif.action_url, route)
-        self.assertEqual(notif.payload, {
-            "pharmacy_id": self.pharmacy.pk,
-            "pharmacy_name": self.pharmacy.name,
-            "expires_in_seconds": 900,
-            "kiosk_link_route": route,
-        })
+        self.assertEqual(notif.body, "Check your email for your kiosk pairing code.")
+        self.assertEqual(notif.action_url, "")
+        self.assertEqual(notif.payload, {})
         self.assertFalse(Notification.objects.filter(title=notif.title).exclude(
             user=self.owner_user).exists())
         push.assert_called_once_with(
             [owner_token], title=notif.title, body=notif.body,
-            data={**notif.payload, "notification_id": notif.pk, "action_url": route},
+            data={"notification_id": notif.pk},
         )
         self.assertEqual(broadcast.call_count, 2)
         created, counter = broadcast.call_args_list
         self.assertEqual(created.args[:2], (self.owner_user.pk, "notification.created"))
         wire_notice = created.args[2]["notification"]
         self.assertEqual(wire_notice["body"], notif.body)
-        self.assertEqual(wire_notice["action_url"], route)
+        self.assertEqual(wire_notice["action_url"], "")
         self.assertEqual(wire_notice["payload"], notif.payload)
         self.assertEqual(counter.args, (self.owner_user.pk, "notification.counter", {"unread": 1}))
         self.assertEqual(get_pairing_notice_code(self.owner_user, authorization.pk)["code"], code)

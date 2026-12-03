@@ -29,10 +29,12 @@ def community_membership_q(user):
     favourites = memberships.filter(employment_type__in=FAVORITE_STAFF_EMPLOYMENT_TYPES)
     named_public = Q(visibility=PUBLIC_LEVEL, post_anonymously=False)
     organisation_or_public = Q(visibility='ORG_CHAIN') | named_public
-    # A shift can skip the owner-chain tier if its pharmacy has no active owner chain.
-    has_owner_chain = Q(Exists(Chain.objects.filter(
+    # The posting pharmacy and the worker's own staff pharmacy must be
+    # separately linked to the same active owner chain. Keep the owner match
+    # on the peer link even for old links that predate current write scope.
+    owner_chain_member = Q(Exists(Chain.objects.filter(
         owner_id=OuterRef('pharmacy__owner_id'), pharmacies=OuterRef('pharmacy_id'), is_active=True,
-    )))
+    ).filter(pharmacies__owner_id=F('owner_id'), pharmacies__in=staff.values('pharmacy_id'))))
     from organizations.regional_escalation import regional_member_q
     return (
         (Q(pharmacy_id__in=staff.values('pharmacy_id')) & (
@@ -41,9 +43,7 @@ def community_membership_q(user):
         | (Q(pharmacy_id__in=favourites.values('pharmacy_id')) & (
             Q(visibility__in=['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN']) | named_public
         ))
-        | (Q(pharmacy__owner_id__in=staff.values('pharmacy__owner_id')) & (
-            Q(visibility='OWNER_CHAIN') | ((Q(visibility='REGION') | organisation_or_public) & has_owner_chain)
-        ))
+        | (owner_chain_member & (Q(visibility__in=['OWNER_CHAIN', 'REGION']) | organisation_or_public))
         | (Q(visibility='REGION') & regional_member_q(staff.values('pharmacy_id')))
         | (Q(pharmacy__organization_id__in=staff.values('pharmacy__organization_id')) & organisation_or_public)
     )
@@ -86,10 +86,12 @@ def snapshot_assignment_filters(now, assignments):
     return saved, upcoming
 
 
-def _future_or_current_slot_q(now, today, prefix=''):
+def _future_or_current_slot_q(now, today, prefix='', pharmacies=None):
     result = Q(pk__in=[])
     pharmacy_ids_by_zone = {}
-    for pharmacy in Pharmacy.objects.only('pk', 'timezone', 'state', 'postcode'):
+    if pharmacies is None:
+        pharmacies = Pharmacy.objects.all()
+    for pharmacy in pharmacies.only('pk', 'timezone', 'state', 'postcode'):
         zone = get_pharmacy_timezone(pharmacy)
         pharmacy_ids_by_zone.setdefault(zone, []).append(pharmacy.pk)
     for zone, pharmacy_ids in pharmacy_ids_by_zone.items():
@@ -107,6 +109,10 @@ def _future_or_current_slot_q(now, today, prefix=''):
 
 def _past_slot_q(now, today):
     return ~_future_or_current_slot_q(now, today)
+
+
+def current_or_future_slots(*, now, today, pharmacies):
+    return ShiftSlot.objects.filter(_future_or_current_slot_q(now, today, pharmacies=pharmacies))
 
 
 def _matching_shift_slot_exists(*, now, today, assigned_user_id=None, state='active'):

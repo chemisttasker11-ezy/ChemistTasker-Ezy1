@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      comparison_base:
+        description: 'Earlier commit SHA (required when running on main without a branch difference)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -35,6 +40,20 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Resolve and pin staging comparison base
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PREVIOUS_PUSH_SHA: ${{ github.event.before }}
+          MANUAL_BASE_SHA: ${{ inputs.comparison_base }}
+        run: |
+          set -euo pipefail
+          comparison_base="$(bash scripts/resolve-staging-qa-base.sh "$EVENT_NAME" "$PREVIOUS_PUSH_SHA" "$MANUAL_BASE_SHA")"
+          git update-ref refs/qa/shared-core-audit-base "$comparison_base"
+          echo "SHARED_CORE_AUDIT_BASE=$comparison_base" >> "$GITHUB_ENV"
+          echo "Boundary audit will compare $comparison_base..$(git rev-parse HEAD)"
 
       - name: Run isolated regression suite
         shell: bash
@@ -48,6 +67,7 @@ jobs:
             echo "## ChemistTasker staging QA"
             echo ""
             echo "Commit: $GITHUB_SHA"
+            echo "Comparison base: ${SHARED_CORE_AUDIT_BASE:-unavailable}"
             echo ""
             echo "The suite covers shared-core, Vite, Next.js, mobile lint/typecheck, Django checks/tests, PostgreSQL migration/concurrency, architecture boundaries, and Tauri/Rust tests."
           } >> "$GITHUB_STEP_SUMMARY"

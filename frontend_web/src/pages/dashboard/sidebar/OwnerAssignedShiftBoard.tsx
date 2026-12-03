@@ -1,5 +1,7 @@
+import { ShiftNoShowLink } from '../../../features/cancellations/CancellationLink';
 import { BookingChanges } from '../shiftCenter/BookingChanges';
 import { BookingAgreements } from '../shiftCenter/BookingAgreements';
+import { WholePostCancellationPreview } from '../../../features/cancellations/WholePostCancellationPreview';
 import { BookingNotes } from '../../../features/booking-notes/BookingNotes';
 import React, { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -33,6 +35,8 @@ type Props = {
   emptyText: string;
   loading: boolean;
   mode: 'confirmed' | 'history';
+  canCopyShift?: (shift: Shift) => boolean;
+  onCopyShift?: (shift: Shift) => void;
   onRateAssigned?: (userId: number) => void;
   onViewAssigned: (shiftId: number, slotId: number | null, userId: number) => void;
   shifts: Shift[];
@@ -158,6 +162,8 @@ export default function OwnerAssignedShiftBoard({
   emptyText,
   loading,
   mode,
+  canCopyShift,
+  onCopyShift,
   onRateAssigned,
   onViewAssigned,
   shifts,
@@ -291,7 +297,7 @@ export default function OwnerAssignedShiftBoard({
             </Box>
 
             <Stack
-              direction="row"
+              direction={mode === 'history' && onCopyShift ? { xs: 'column', sm: 'row' } : 'row'}
               spacing={1.25}
               alignItems="center"
               justifyContent="space-between"
@@ -300,24 +306,33 @@ export default function OwnerAssignedShiftBoard({
               <Pill
                 tone={mode === 'history' ? 'neutral' : 'green'}
                 icon={mode === 'history' ? <History /> : <CalendarCheck />}
-                label={mode === 'history'
-                  ? `Completed · ${assignedEntries.length} of ${totalSlots} ${totalSlots === 1 ? 'date' : 'dates'} booked`
-                  : `Confirmed · ${assignedEntries.length} ${assignedEntries.length === 1 ? 'date' : 'dates'} booked`}
+                label={mode === 'history' && assignedEntries.length === 0
+                  ? 'Closed · No dates booked'
+                  : mode === 'history'
+                    ? `Completed · ${assignedEntries.length} of ${totalSlots} ${totalSlots === 1 ? 'date' : 'dates'} booked`
+                    : `Confirmed · ${assignedEntries.length} ${assignedEntries.length === 1 ? 'date' : 'dates'} booked`}
               />
-              <Button
-                size="small"
-                color="inherit"
-                aria-expanded={isExpanded}
-                aria-controls={`assigned-shift-details-${shift.id}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleShift(shift.id);
-                }}
-                endIcon={<ChevronDown style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />}
-                sx={{ minHeight: 36, px: 1.5, borderRadius: '10px', color: 'var(--ct-accent-strong)', fontWeight: 600, '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' }, '& .MuiButton-endIcon svg': { width: 16, height: 16 } }}
-              >
-                {isExpanded ? 'Hide dates' : mode === 'history' ? 'View dates' : 'View booked dates'}
-              </Button>
+              <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap justifyContent="center">
+                {mode === 'history' && canCopyShift?.(shift) && onCopyShift && (
+                  <Button size="small" sx={{ minHeight: 44 }} onClick={(event) => { event.stopPropagation(); onCopyShift(shift); }}>
+                    Copy to new draft
+                  </Button>
+                )}
+                <Button
+                  size="small"
+                  color="inherit"
+                  aria-expanded={isExpanded}
+                  aria-controls={`assigned-shift-details-${shift.id}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleShift(shift.id);
+                  }}
+                  endIcon={<ChevronDown style={{ transform: isExpanded ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }} />}
+                  sx={{ minHeight: 36, px: 1.5, borderRadius: '10px', color: 'var(--ct-accent-strong)', fontWeight: 600, '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' }, '& .MuiButton-endIcon svg': { width: 16, height: 16 } }}
+                >
+                  {isExpanded ? 'Hide dates' : mode === 'history' ? 'View dates' : 'View booked dates'}
+                </Button>
+              </Stack>
             </Stack>
 
             <Collapse in={isExpanded} timeout="auto" unmountOnExit onClick={(event) => event.stopPropagation()}>
@@ -410,6 +425,10 @@ export default function OwnerAssignedShiftBoard({
                     );
                   })}
                 </Box>
+                {mode === 'confirmed' && isExpanded && <>
+                  <WholePostCancellationPreview shift={shift} />
+                  <ShiftNoShowLink shift={shift} />
+                </>}
                 <BookingAgreements shiftId={shift.id} />
                 <BookingNotes shiftId={shift.id} />
                 {mode === 'confirmed' && (shift.bookingChanges ?? []).map((change) => (

@@ -34,6 +34,10 @@ export type BookedShiftLike = {
   pharmacyDetail?: PharmacyLike | null;
   roleNeeded?: string | null;
   slots?: Array<{ id?: number | null; date?: string | null; startTime?: string | null; endTime?: string | null }> | null;
+  assignedOccurrences?: Array<{
+    assignmentId?: number | null; slotId: number; date: string; startTime: string; endTime: string;
+    displayTimezone?: string | null;
+  }> | null;
 };
 
 export type RosterRowLike = {
@@ -86,31 +90,74 @@ function endOf(date: string, start: Date, endTime?: string | null): Date {
 export const addressOf = (pharmacy?: PharmacyLike | null) =>
   [pharmacy?.streetAddress, pharmacy?.suburb, pharmacy?.state, pharmacy?.postcode].filter(Boolean).join(', ');
 
-/** Booked slots (fetchMyConfirmedShifts lists only the caller's own slots) that have not ended, soonest first. */
-export function bookedShifts(shifts: BookedShiftLike[], now: Date): WorkerShift[] {
+type WallInstant = (wallMinute: string, zone: string) => string | null;
+
+/** Home can rank only the worker's verified booked occurrences, never the template or the phone's timezone. */
+export function bookedShiftOverview(shifts: BookedShiftLike[], now: Date, resolveWallInstant: WallInstant) {
   const rows: WorkerShift[] = [];
+  let timingUnavailable = false;
+  const seen = new Set<string>();
   for (const shift of shifts) {
-    for (const slot of shift.slots ?? []) {
-      const start = slotStart(slot.date, slot.startTime);
-      if (!start) continue;
-      const end = endOf(String(slot.date), start, slot.endTime);
-      if (end <= now) continue;
+    if (!Array.isArray(shift.assignedOccurrences)) {
+      // An older confirmed endpoint can still establish a booking, not a date-specific start.
+      timingUnavailable ||= Boolean(shift.slots?.length);
+      continue;
+    }
+    for (const occurrence of shift.assignedOccurrences) {
+      if (!occurrence || !Number.isSafeInteger(occurrence.slotId) || occurrence.slotId <= 0) {
+        timingUnavailable = true;
+        continue;
+      }
+      const { date, startTime, endTime, displayTimezone } = occurrence;
+      const civil = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(`${date}T00:00:00Z`) : NaN;
+      const time = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
+      if (!displayTimezone || !Number.isFinite(civil) || new Date(civil).toISOString().slice(0, 10) !== date
+        || !time.test(startTime) || !time.test(endTime)) {
+        timingUnavailable = true;
+        continue;
+      }
+      const startClock = startTime.length === 5 ? startTime + ':00' : startTime;
+      const endClock = endTime.length === 5 ? endTime + ':00' : endTime;
+      if (startClock === endClock) {
+        timingUnavailable = true;
+        continue;
+      }
+      const endDate = endClock < startClock ? new Date(civil + DAY_MS).toISOString().slice(0, 10) : date;
+      const startMinute = resolveWallInstant(`${date}T${startClock.slice(0, 5)}`, displayTimezone);
+      const endMinute = resolveWallInstant(`${endDate}T${endClock.slice(0, 5)}`, displayTimezone);
+      const startAt = startMinute ? Date.parse(startMinute) + Number(startClock.slice(6)) * 1000 : NaN;
+      const endAt = endMinute ? Date.parse(endMinute) + Number(endClock.slice(6)) * 1000 : NaN;
+      if (!Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt <= startAt) {
+        timingUnavailable = true;
+        continue;
+      }
+      if (endAt <= now.getTime()) continue;
+      const key = `booked-${shift.id}-${occurrence.slotId}-${date}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       rows.push({
-        key: `booked-${shift.id}-${slot.id ?? slot.date}`,
+        key,
         shiftId: shift.id,
         source: 'booked',
         pharmacyName: shift.pharmacyDetail?.name || shift.pharmacyName || 'Pharmacy',
         address: addressOf(shift.pharmacyDetail),
         role: shift.roleNeeded ?? '',
-        date: String(slot.date),
-        startTime: slot.startTime ?? '',
-        endTime: slot.endTime ?? '',
-        start,
-        end,
+        date,
+        startTime,
+        endTime,
+        start: new Date(startAt),
+        end: new Date(endAt),
       });
     }
   }
-  return rows.sort((a, b) => a.start.getTime() - b.start.getTime());
+  return { rows: rows.sort((a, b) => a.start.getTime() - b.start.getTime()), timingUnavailable };
+}
+
+/** Format the booked date, not the device-local date of its instant. */
+export function bookedDayLabel(date: string): string {
+  return new Intl.DateTimeFormat('en-AU', {
+    timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short',
+  }).format(new Date(`${date}T12:00:00Z`));
 }
 
 /** Rostered shifts that have not ended, soonest first; unpublished drafts are not the worker's yet. */

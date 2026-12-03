@@ -67,6 +67,18 @@ class ApprovalLockingContracts(ReviewFixture, TestCase):
         self.assertEqual(self.review.status, ProvisionalAttendance.Status.PENDING)
         self.assertFalse(ShiftSlotAssignment.objects.filter(user=self.worker).exists())
 
+    def test_review_refreshes_stale_actor_and_preserves_original_evidence(self):
+        User.objects.filter(pk=self.owner.pk).update(is_active=False)
+        self.assertTrue(self.owner.is_active, "request fixture still has its prior account snapshot")
+        with self.assertRaises(PermissionDenied):
+            approve_provisional_attendance(self.owner, self.review.pk)
+        with self.assertRaises(PermissionDenied):
+            reject_provisional_attendance(self.owner, self.review.pk, reason="Review notes")
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.status, ProvisionalAttendance.Status.PENDING)
+        self.assertIsNone(self.review.decided_by_id)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(user=self.worker).exists())
+
     def test_missing_record_keeps_the_domain_not_found_exception(self):
         with self.assertRaises(ProvisionalAttendance.DoesNotExist):
             approve_provisional_attendance(self.owner, self.review.pk + 1000)

@@ -3,6 +3,7 @@ from decimal import Decimal
 import re
 
 from django.db import transaction
+from django.db.models import Case, F, Value, When
 from django.utils import timezone
 
 from .models import PostingPurchase, PostingPurchaseAttempt, ShiftPayment
@@ -75,9 +76,7 @@ def handle_posting_payment(session):
         if purchase.payment_id and purchase.payment_id != payment.pk:
             # Preserve every confirmed money fact. An unexpected second payment
             # grants no second post and invents neither a refund nor a credit.
-            payment.reconciliation_required = True
-            payment.reconciliation_reason = 'POSTING_MULTIPLE_PAYMENTS'
-            payment.save(update_fields=['reconciliation_required', 'reconciliation_reason'])
+            payment.flag_for_reconciliation('POSTING_MULTIPLE_PAYMENTS')
             purchase.reconciliation_reason = 'POSTING_MULTIPLE_PAYMENTS'
             if purchase.original_published_shift_id is None:
                 purchase.publication_state = purchase.Publication.RECONCILIATION
@@ -86,9 +85,7 @@ def handle_posting_payment(session):
             purchase.payment, purchase.paid_at = payment, payment.paid_at
             purchase_fields.update(['payment', 'paid_at'])
         if was_expired:
-            payment.reconciliation_required = True
-            payment.reconciliation_reason = 'POSTING_PAID_AFTER_CONFIRMED_EXPIRY'
-            payment.save(update_fields=['reconciliation_required', 'reconciliation_reason'])
+            payment.flag_for_reconciliation('POSTING_PAID_AFTER_CONFIRMED_EXPIRY')
             purchase.reconciliation_reason = payment.reconciliation_reason
             if purchase.original_published_shift_id is None:
                 purchase.publication_state = purchase.Publication.RECONCILIATION
@@ -96,9 +93,16 @@ def handle_posting_payment(session):
         if was_expired or (purchase.payment_id and purchase.payment_id != payment.pk):
             # A hard ambiguity concerns the entire entitlement, not only the
             # latest receipt. Recovery cannot choose an unflagged primary payment.
+            # Each payment keeps its own first-opened time, including unknown legacy starts.
             ids = purchase.attempts.exclude(payment_id=None).values_list('payment_id', flat=True)
-            ShiftPayment.objects.filter(pk__in=ids).update(reconciliation_required=True,
-                reconciliation_reason=purchase.reconciliation_reason)
+            ShiftPayment.objects.filter(pk__in=ids).update(
+                reconciliation_required=True,
+                reconciliation_reason=purchase.reconciliation_reason,
+                reconciliation_opened_at=Case(
+                    When(reconciliation_required=False, then=Value(timezone.now())),
+                    default=F('reconciliation_opened_at'),
+                ),
+            )
             payment.reconciliation_required = True
         if purchase_fields:
             # One state write also matters for lock order: a second UPDATE of
@@ -171,9 +175,8 @@ def handle_posting_refund(event):
             return True
         payment.refunded_amount_aud = cumulative
         payment.status = 'refunded' if cents == purchase.amount_cents else 'partially_refunded'
-        payment.reconciliation_required = True
-        payment.reconciliation_reason = 'POSTING_REFUND_POLICY_REVIEW'
-        payment.save(update_fields=['refunded_amount_aud', 'status', 'reconciliation_required', 'reconciliation_reason'])
+        payment.flag_for_reconciliation('POSTING_REFUND_POLICY_REVIEW',
+                                        update_fields=['refunded_amount_aud', 'status'])
         purchase.reconciliation_reason = 'POSTING_REFUND_POLICY_REVIEW'
         if purchase.original_published_shift_id is None:
             purchase.publication_state = purchase.Publication.RECONCILIATION

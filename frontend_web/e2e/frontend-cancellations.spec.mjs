@@ -207,3 +207,50 @@ test('worker cancellation records a manager request and permits reasoned withdra
   await expect(page.getByText('Request withdrawn; booking retained.', { exact: true })).toBeVisible();
   expect(requests[1]).toMatchObject({ action: 'withdraw_worker', message: 'I can perform the booking' });
 });
+
+test('owner opens an exact no-show report from a confirmed shift card and only submits explicitly', async ({ page }) => {
+  const reads = [], previews = [], reports = [];
+  let atStart = false;
+  await installApiFixture(page, roleUsers.owner, async (route, { path, method, url }) => {
+    if (path.endsWith('/shifts/confirmed/')) return json(route, [{
+      id: 501, pharmacy: 101, pharmacy_detail: { id: 101, name: 'Smoke Pharmacy' },
+      visibility: 'PLATFORM', role_needed: 'PHARMACIST', employment_type: 'LOCUM',
+      slots: [{ id: 701, date: '2026-12-10', start_time: '22:00:00', end_time: '06:00:00' }],
+      slot_assignments: [{ slot_id: 701, user_id: 4 }],
+    }]);
+    if (path.endsWith('/booking-cancellations/') && method === 'GET') {
+      reads.push(Object.fromEntries(url.searchParams));
+      return json(route, board({ bookings: atStart ? [occurrence({ can_cancel: false })] : [] }));
+    }
+    if (path.endsWith('/shifts/501/cancellation-preview/')) {
+      previews.push(route.request().postDataJSON());
+      return json(route, preview({ kind: 'no_show', fee_amount: '0.00', fee_recipient: 'none' }));
+    }
+    if (path.endsWith('/shifts/501/cancellations/')) {
+      reports.push(route.request().postDataJSON());
+      return json(route, record({ kind: 'no_show', state: 'response_due', cancelled_at: null }));
+    }
+  });
+  await page.goto('/dashboard/owner/shift-center/confirmed?workspace=internal&pharmacy_id=101');
+  await page.getByRole('button', { name: 'View booked dates' }).click();
+  await page.getByRole('link', { name: 'Report a no-show', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Report a no-show · Posting #501' })).toBeVisible();
+  await expect(page.getByText(/missing clock-in does not establish/)).toBeVisible();
+  await expect(page.getByText(/no confirmed work on this posting is currently eligible/i)).toBeVisible();
+  expect(reads[0]).toEqual({ pharmacy_id: '101', shift_id: '501', intent: 'report_no_show' });
+  expect(previews).toHaveLength(0);
+  expect(reports).toHaveLength(0);
+  atStart = true;
+  await page.getByRole('button', { name: 'Refresh current bookings' }).click();
+  await page.getByRole('checkbox', { name: /Australia\/Sydney/ }).check();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Review no-show report' }).click();
+  await expect(page.getByRole('button', { name: 'Confirm reviewed report' })).toBeDisabled();
+  expect(previews).toEqual([{ assignment_ids: [901], kind: 'no_show', party: 'pharmacy' }]);
+  expect(reports).toHaveLength(0);
+  await page.getByRole('textbox', { name: 'Reason shared with the other party and support' }).fill('Confirmed actual non-attendance.');
+  await page.getByRole('button', { name: 'Confirm reviewed report' }).click();
+  await expect(page.getByText(/worker has 48 hours to respond/)).toBeVisible();
+  expect(reports).toHaveLength(1);
+  expect(reports[0]).toMatchObject({ assignment_ids: [901], kind: 'no_show', party: 'pharmacy' });
+});

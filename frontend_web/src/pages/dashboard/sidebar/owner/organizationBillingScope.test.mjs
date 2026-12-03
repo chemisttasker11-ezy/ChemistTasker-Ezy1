@@ -17,6 +17,12 @@ function harness(platform, role, read) {
         previous?.cleanup?.(); state[id] = { deps, cleanup: effect() };
       } },
     useMemo(fn) { cursor++; return fn(); },
+    useCallback(fn, deps) {
+      const id = cursor++;
+      const previous = state[id];
+      if (!previous || deps.some((value, index) => value !== previous.deps[index])) state[id] = { fn, deps };
+      return state[id].fn;
+    },
   };
   const widgets = Object.fromEntries('Alert Box Button CircularProgress View Text'.split(' ').map(name => [name, name]));
   const modules = { react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': widgets, 'react-native': widgets, 'react-native-paper': widgets,

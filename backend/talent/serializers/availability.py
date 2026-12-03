@@ -5,6 +5,25 @@ from rest_framework import serializers
 from talent.models import UserAvailability
 
 
+def _weekdays(value):
+    return frozenset(day for day in range(7) if isinstance(value, list) and day in value)
+
+
+def _positive_schedule(instance, changes):
+    def value(name, default=None):
+        return changes.get(name, getattr(instance, name, default))
+
+    if value('is_unavailable', False):
+        return None
+    all_day = value('is_all_day', False)
+    recurring = value('is_recurring', False)
+    return (
+        value('date'), all_day, recurring,
+        None if all_day else (value('start_time'), value('end_time')),
+        (value('recurring_end_date'), _weekdays(value('recurring_days'))) if recurring else None,
+    )
+
+
 # Availability
 class UserAvailabilitySerializer(serializers.ModelSerializer):
     class Meta:
@@ -81,10 +100,35 @@ class UserAvailabilitySerializer(serializers.ModelSerializer):
             if duplicates.exists():
                 raise serializers.ValidationError({'date': 'This date is already saved as a day off.'})
 
+    def _validate_new_positive_schedule(self, user, data, instance=None):
+        # Both online writes and offline replay hold the same owner row lock.
+        schedule = _positive_schedule(instance, data)
+        if schedule is None or (instance is not None and schedule == _positive_schedule(instance, {})):
+            return  # Keep historical duplicates editable or removable without changing their schedule.
+        day, all_day, recurring, times, pattern = schedule
+        candidates = UserAvailability.objects.filter(
+            user=user, date=day, is_unavailable=False, is_all_day=all_day, is_recurring=recurring,
+        )
+        if instance is not None:
+            candidates = candidates.exclude(pk=instance.pk)
+        if times is not None:
+            candidates = candidates.filter(start_time=times[0], end_time=times[1])
+        if pattern is None:
+            exists = candidates.exists()
+        else:
+            end_date, days = pattern
+            exists = any(_weekdays(saved) == days for saved in
+                         candidates.filter(recurring_end_date=end_date).values_list('recurring_days', flat=True))
+        if exists:
+            raise serializers.ValidationError({'date': 'This availability schedule is already saved.'})
+
     def create(self, validated_data):
-        self._validate_date_off_owner(validated_data['user'], validated_data)
+        user = validated_data['user']
+        self._validate_date_off_owner(user, validated_data)
+        self._validate_new_positive_schedule(user, validated_data)
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
         self._validate_date_off_owner(instance.user, validated_data)
+        self._validate_new_positive_schedule(instance.user, validated_data, instance)
         return super().update(instance, validated_data)

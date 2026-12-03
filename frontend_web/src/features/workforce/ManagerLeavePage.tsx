@@ -134,7 +134,18 @@ function LeaveRequests({ pharmacyId, status }: { pharmacyId: number; status: str
       await load();
     } catch (e: any) {
       if (mounted.current) {
-        if ((e?.response?.status ?? e?.status) === 409) { reviewReady.current = false; setBalanceStale(true); }
+        const status = e?.response?.status ?? e?.status;
+        if (status === 401 || status === 403) {
+          // A denied decision is newer than the data used to open the review.
+          // Discard the old scope and ignore any read already in flight.
+          sequence.current += 1;
+          reviewReady.current = false;
+          setSelected(null); setRows([]); setBalances([]); setNotice('');
+          setLoading(false); setSlow(false);
+        } else if (status === 409) {
+          reviewReady.current = false;
+          setBalanceStale(true);
+        }
         setError(message(e, 'Unable to save. Refresh to review any changed shifts, then try again.'));
       }
     } finally {

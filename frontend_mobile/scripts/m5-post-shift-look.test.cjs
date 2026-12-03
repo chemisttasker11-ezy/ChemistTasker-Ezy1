@@ -86,6 +86,24 @@ test('M5-05 R details_hints are rendered by the actual native Details component'
  assert.match(copy,/On the day/);
  assert.match(copy,/Optional\. Helps people judge the workload before they apply\./);
 });
+test('native details render a locked role as text and omit the selectable role control',()=>{
+ const Details=load('roles/shared/shifts/PostShiftDetailsStep.tsx');
+ const controls=[];
+ const collect=node=>{
+  if(Array.isArray(node)){node.forEach(collect);return}
+  if(!node||typeof node!=='object')return;
+  if(typeof node.type==='function'){collect(node.type(node.props));return}
+  if(node.props?.accessibilityLabel)controls.push(node.props.accessibilityLabel);
+  collect(node.props?.children);
+ };
+ const rendered=Details({...detailsProps,roleLocked:true,roleNeeded:'ASSISTANT'});
+ assert.match(walk(rendered).join(' '),/Role:\s+Assistant/);
+ assert.match(walk(rendered).join(' '),/To advertise a different role, create a new post\./);
+ collect(rendered);
+ assert.ok(!controls.includes('Who do you need?'));
+ collect(Details(detailsProps));
+ assert.ok(controls.includes('Who do you need?'));
+});
 test('M5-05 R template_saving_label shows Saving and disables the save action',()=>{
  const Details=load('roles/shared/shifts/PostShiftDetailsStep.tsx');
  const rendered=Details({...detailsProps,description:'Test shift',descriptionTemplateSaving:true});

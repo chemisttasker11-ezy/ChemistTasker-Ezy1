@@ -7,6 +7,34 @@ const rows = body => Array.isArray(body) ? body : body.results;
 const responseFor = (page, method, path) => page.waitForResponse(response =>
   response.request().method() === method && new URL(response.url()).pathname.endsWith(path));
 
+
+// Saved-state evidence must come from a request started by the new document,
+// not a mutation-triggered GET from the previous page completing during reload.
+async function reloadAvailability(page) {
+  const afterCommit = new WeakSet();
+  let committed = false;
+  const onNavigation = frame => { if (frame === page.mainFrame()) committed = true; };
+  const onRequest = request => {
+    if (committed && request.method() === 'GET'
+      && new URL(request.url()).pathname.endsWith(listPath)
+      && !request.serviceWorker()
+      && request.frame() === page.mainFrame()) afterCommit.add(request);
+  };
+  page.on('framenavigated', onNavigation);
+  page.on('request', onRequest);
+  try {
+    const read = page.waitForResponse(response => afterCommit.has(response.request())).then(async response => {
+      expect(response.status()).toBe(200);
+      return rows(await response.json());
+    });
+    const [, persisted] = await Promise.all([page.reload(), read]);
+    return persisted;
+  } finally {
+    page.off('framenavigated', onNavigation);
+    page.off('request', onRequest);
+  }
+}
+
 test('seeded availability persists regular hours, dates off and review without replacing saved hours', async ({ page }, testInfo) => {
   test.skip(process.env.CT_RUN_SEEDED_STACK !== '1', 'Requires the disposable seeded Django backend and live Next/Vite servers.');
   test.setTimeout(120_000);
@@ -57,10 +85,7 @@ test('seeded availability persists regular hours, dates off and review without r
     is_unavailable: false, is_recurring: false, notify_new_shifts: false, notes: note });
   expect(creates).toHaveLength(1);
   await expect(page.getByText(note, { exact: true })).toBeVisible();
-  const savedRead = responseFor(page, 'GET', listPath);
-  await page.reload();
-  expect((await savedRead).status()).toBe(200);
-  expect(rows(await (await savedRead).json())).toEqual([created]);
+  expect(await reloadAvailability(page)).toEqual([created]);
   await expect(page.getByText(note, { exact: true })).toBeVisible();
 
   await page.getByLabel('Date off', { exact: true }).fill(date);
@@ -72,10 +97,7 @@ test('seeded availability persists regular hours, dates off and review without r
   expect(offReceipt.operation).toBe('create');
   expect(offReceipt.request_id).toBe(off.request().postDataJSON().request_id);
   await expect(page.getByText('Date off saved.', { exact: true })).toBeVisible();
-  const withOffRead = responseFor(page, 'GET', listPath);
-  await page.reload();
-  expect((await withOffRead).status()).toBe(200);
-  const withOff = rows(await (await withOffRead).json());
+  const withOff = await reloadAvailability(page);
   expect(withOff).toHaveLength(2);
   expect(withOff.find(row => row.id === created.id)).toEqual(created);
   expect(withOff.find(row => row.id === offReceipt.id)).toMatchObject({ date, is_unavailable: true, is_all_day: true });
@@ -89,10 +111,7 @@ test('seeded availability persists regular hours, dates off and review without r
   expect(await removedOff.json()).toMatchObject({ operation: 'delete', id: offReceipt.id,
     request_id: removedOff.request().postDataJSON().request_id });
   await expect(page.getByText('Date off removed.', { exact: true })).toBeVisible();
-  const restoredRead = responseFor(page, 'GET', listPath);
-  await page.reload();
-  expect((await restoredRead).status()).toBe(200);
-  expect(rows(await (await restoredRead).json())).toEqual([created]);
+  expect(await reloadAvailability(page)).toEqual([created]);
   await expect(page.getByText('No dates off saved.', { exact: true })).toBeVisible();
 
   const reviewRead = responseFor(page, 'GET', reviewPath);
@@ -126,10 +145,7 @@ test('seeded availability persists regular hours, dates off and review without r
   const deleteResponse = responseFor(page, 'DELETE', `/user-availability/${created.id}/`);
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
   expect((await deleteResponse).status()).toBe(204);
-  const finalRead = responseFor(page, 'GET', listPath);
-  await page.reload();
-  expect((await finalRead).status()).toBe(200);
-  expect(rows(await (await finalRead).json())).toEqual([]);
+  expect(await reloadAvailability(page)).toEqual([]);
   await expect(page.getByText('No time slots added yet.', { exact: true })).toBeVisible();
   await testInfo.attach('availability-roundtrip.json', { contentType: 'application/json',
     body: Buffer.from(JSON.stringify({ created, withOff, offReceipt, confirmed, finalRows: [] }, null, 2)) });

@@ -20,8 +20,9 @@ function load(path, imports = {}) {
 }
 
 const manager = load('./managerHomeLogic.ts');
+const { remainingWorkStartInstant } = load('../../../../shared-core/src/domains/shifts/remainingWork.ts');
 const {
-  workerTab3, tab3Landing, bookedShifts, rosterShifts, canClockIn, isSoon, isRunning, startsIn, workerStep, explorerStep,
+  workerTab3, tab3Landing, bookedShiftOverview, bookedDayLabel, rosterShifts, canClockIn, isSoon, isRunning, startsIn, workerStep, explorerStep,
   myRequests, requestStatus, addressOf, isoDay, ownRosterAssignments,
 } = load('./workerHomeLogic.ts', { './managerHomeLogic': manager });
 const list = (rows, pick) => Array.from(rows, pick);
@@ -47,25 +48,61 @@ test('switching workspace on the tab-3 root lands on the new tab; everywhere els
   assert.equal(tab3Landing('otherstaff', '/pharmacist/roster', 'internal', 'platform'), null);
 });
 
-const booked = [
-  {
-    id: 7,
-    pharmacyDetail: { name: 'Harbour Pharmacy', streetAddress: '1 Quay St', suburb: 'Sydney', state: 'NSW', postcode: '2000' },
-    roleNeeded: 'PHARMACIST',
-    slots: [
-      { id: 1, date: '2026-11-03', startTime: '09:00', endTime: '17:00' }, // ended yesterday
-      { id: 2, date: '2026-11-04', startTime: '09:00', endTime: '17:00' }, // running now
-      { id: 3, date: '2026-11-06', startTime: '22:00', endTime: '06:00' }, // overnight, later
-    ],
-  },
-];
+const occurrence = (date, startTime, endTime, displayTimezone = 'Australia/Sydney') =>
+  ({ slotId: 2, date, startTime, endTime, displayTimezone, timezone: 'Australia/Brisbane' });
+const booked = {
+  id: 7,
+  pharmacyDetail: { name: 'Harbour Pharmacy', streetAddress: '1 Quay St', suburb: 'Sydney', state: 'NSW', postcode: '2000' },
+  roleNeeded: 'PHARMACIST',
+  slots: [{ id: 2, date: '2026-11-01', startTime: '01:00', endTime: '04:00' }],
+  assignedOccurrences: [
+    occurrence('2026-11-03', '09:00', '17:00'), // ended yesterday in Sydney
+    occurrence('2026-11-04', '09:00:43', '17:00'),
+    occurrence('2026-11-06', '22:00', '06:00'),
+  ],
+};
+const confirmedAt = new Date('2026-11-03T22:30:00Z'); // 9:30am AEDT on 4 Nov
 
-test('booked shifts keep running and future slots, soonest first, with the pharmacy address', () => {
-  const rows = bookedShifts(booked, now);
-  assert.deepEqual(list(rows, (row) => row.key), ['booked-7-2', 'booked-7-3']);
+test('the worker home uses exact assigned recurring dates and known pharmacy instants, not the template or device', () => {
+  const { rows, timingUnavailable } = bookedShiftOverview([booked], confirmedAt, remainingWorkStartInstant);
+  assert.equal(timingUnavailable, false);
+  assert.deepEqual(list(rows, (row) => row.key), ['booked-7-2-2026-11-04', 'booked-7-2-2026-11-06']);
   assert.equal(rows[0].address, '1 Quay St, Sydney, NSW, 2000');
-  assert.equal(rows[1].end.getDate(), 7, 'overnight slot ends the next day');
-  assert.equal(isRunning(rows[0], now), true);
+  assert.equal(rows[0].start.toISOString(), '2026-11-03T22:00:43.000Z');
+  assert.equal(rows[1].end.toISOString(), '2026-11-06T19:00:00.000Z', 'overnight ends the next pharmacy day');
+  assert.equal(isRunning(rows[0], confirmedAt), true);
+  assert.equal(canClockIn(rows[0], confirmedAt), true);
+  assert.match(bookedDayLabel(rows[0].date), /^Wed.*4 Nov/);
+});
+
+test('a legitimate booking stays discoverable but unverified timing never becomes a Next or Clock-in row', () => {
+  const cases = [
+    [occurrence('2026-11-04', '09:00', '17:00', null)],
+    [{ ...occurrence('2026-11-04', '09:00', '17:00'), displayTimezone: undefined }],
+    [occurrence('2026-11-04', '09:00', '17:00', 'Invalid/Site')],
+    [occurrence('2027-04-04', '02:30', '06:00')], // Sydney fall-back fold, no frozen offset
+    [occurrence('2027-10-03', '02:30', '06:00')], // Sydney spring-forward gap
+    undefined, // older response supplies only a template
+  ];
+  for (const assignedOccurrences of cases) {
+    const { rows, timingUnavailable } = bookedShiftOverview([{ ...booked, assignedOccurrences }], confirmedAt, remainingWorkStartInstant);
+    assert.equal(rows.length, 0);
+    assert.equal(timingUnavailable, true);
+  }
+  const authoritativeEmpty = bookedShiftOverview([{ ...booked, assignedOccurrences: [] }], confirmedAt, remainingWorkStartInstant);
+  assert.equal(authoritativeEmpty.rows.length, 0, 'an empty current projection must not resurrect a template');
+  assert.equal(authoritativeEmpty.timingUnavailable, false);
+
+  const mixed = bookedShiftOverview([{ ...booked, assignedOccurrences: [...cases[0], booked.assignedOccurrences[2]] }], confirmedAt, remainingWorkStartInstant);
+  assert.equal(mixed.rows.length, 1, 'an unknown date must not hide another verified date');
+  assert.equal(mixed.timingUnavailable, true);
+});
+
+test('the worker home keeps a direct Confirmed route independent of the pending or time-sensitive hero', () => {
+  const source = readFileSync(new URL('./WorkerHome.tsx', import.meta.url), 'utf8');
+  assert.match(source, /bookedShiftOverview\(booked\.value, at, remainingWorkStartInstant\)/);
+  assert.match(source, /<NextStepCard step=\{step\} loading=\{loading\} \/>[\s\S]*?bookedTimingUnavailable[\s\S]*?action="View confirmed shifts"[^\n]*section=confirmed/);
+  assert.match(source, /payment: offers\.length > 0/);
 });
 
 test('roster rows skip drafts and ended slots and carry no address', () => {

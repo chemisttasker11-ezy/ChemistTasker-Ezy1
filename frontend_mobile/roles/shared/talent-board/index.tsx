@@ -640,7 +640,7 @@ export function TalentBoardInner({
                       notes: entry?.notes || '',
                     };
                   }).filter((slot: any) => slot.date >= todayIso())
-                : (prev.availabilitySlots.length ? prev.availabilitySlots : inheritedAvailabilitySlots),
+                : [],
         }));
       } else if (inheritedAvailabilitySlots.length > 0) {
         setPitchForm((prev) => ({

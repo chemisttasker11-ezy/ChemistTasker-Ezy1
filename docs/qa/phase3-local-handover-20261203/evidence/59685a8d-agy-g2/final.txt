@@ -1,0 +1,37 @@
+**Verdict: `PASS WITH NON-BLOCKING FINDINGS`**
+
+Follow-up visual gate for draft PR #281 at commit `59685a8dc36acbcc31b11e03dbc820966ae92274` (tree `b0c784a36186b50e77cdd672fbda76d15ac518f9`, per source.txt), compared against the prior blockers in final.txt.
+
+### Images Opened
+- [m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png)
+- [m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png)
+- [m1-pending-phone-action.png](../images/ed856931-booking/m1-pending-phone-action.png)
+- [m1-confirm-desktop.png](../images/ed856931-booking/m1-confirm-desktop.png)
+- [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png)
+
+---
+
+### Validation of Prior Blockers
+
+1. **Pending screen loading/scrolling state — `RESOLVED ON PHONE / PARTIAL CAPTURE OFFSET ON DESKTOP`**
+   - **Loading skeletons gone:** Both desktop and phone views now show loaded sections (`ChemistTasker platform` with `1` applicant, `Your network` with `1` candidate) below the booking card.
+   - **Phone ([m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png), [m1-pending-phone-action.png](../images/ed856931-booking/m1-pending-phone-action.png)):** Fully validates `Locum Walkthrough · Offer #6`, `Original accepted dates` (`Thu, 10 Dec 2026 | 09:00 - 17:00`, `Fri, 11 Dec 2026 | 09:00 - 17:00`), `Revise the date proposal` (unchecked `Thu, 10 Dec`, checked `Fri, 11 Dec`), `Proposed dates awaiting worker agreement` (`Fri, 11 Dec 2026 | 09:00 - 17:00` + `Respond by 4 Dec 2026, 5:00 pm (your local time).`), `Send revised dates`, `Agreed terms PDF`, the disclaimer, and `Book original dates` (captured in `m1-pending-phone-action.png`).
+   - **Desktop ([m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png)):** Both original dates (`Thu, 10 Dec 2026 | 09:00 - 17:00`, `Fri, 11 Dec 2026 | 09:00 - 17:00`), `Proposed dates awaiting worker agreement` (`Fri, 11 Dec 2026 | 09:00 - 17:00` + deadline), `Send revised dates`, `Agreed terms PDF`, disclaimer, and `Book original dates` are visible and clean; see Finding #1 below for the top portion clipped above the sticky bar.
+
+2. **Confirmation dialog omits exact original dates — `RESOLVED AT BOTH WIDTHS`**
+   - In both [m1-confirm-desktop.png](../images/ed856931-booking/m1-confirm-desktop.png) and [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png), `"Confirm booking without a platform fee?"` now lists `Dates this will book`, `Locum Walkthrough · Original accepted dates`, both exact original shifts (`Thu, 10 Dec 2026 | 09:00 - 17:00` and `Fri, 11 Dec 2026 | 09:00 - 17:00`), and `"The reduced-date proposal is still awaiting worker agreement."` above the fee/pay disclaimer and `Cancel` / `Confirm booking` actions.
+
+---
+
+### Remaining Non-Blocking M1 Findings
+
+1. **`[MAJOR]` Desktop pending card captured scrolled under sticky top bar** — [m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png), [m1-confirm-desktop.png](../images/ed856931-booking/m1-confirm-desktop.png)
+   - Both desktop views are scrolled down into the booking card so the `Confirm booking / 1 accepted offer` header, `Locum Walkthrough · Offer #6`, the `Original accepted dates` label, the top half of the offer selection checkbox, and the entire `Revise the date proposal` section are clipped behind the sticky header bar. Because of that scroll offset, the top-half two-column alignment and `Original accepted dates` / `Revise the date proposal` headings cannot be independently verified at desktop width from these captures alone (though they render cleanly on phone).
+
+2. **`[MINOR]` Time range wraps mid-string on narrow mobile checkbox row** — [m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png), [m1-pending-phone-action.png](../images/ed856931-booking/m1-pending-phone-action.png)
+   - Under `Revise the date proposal`, `Thu, 10 Dec 2026 | 09:00 -` wraps `17:00` onto a second line while `Fri, 11 Dec 2026 | 09:00 - 17:00` stays on one line (`whitespace-nowrap` on the time range would prevent splitting `09:00 - 17:00` across lines). Also, the `Confirm booking / 1 accepted offer` banner is scrolled slightly off-top in these two captures (visible in full in [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png)).
+
+3. **`[MINOR]` Modal secondary `Cancel` action remains an unbordered text button without a close (`×`) icon** — [m1-confirm-desktop.png](../images/ed856931-booking/m1-confirm-desktop.png), [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png)
+   - Contrast and button separation from `Confirm booking` are clear, and `Escape`/focus return were verified in the Playwright run per the brief; visually, `Cancel` still has no visible hit-area border on phone (`44×44 px` touch target bounds cannot be confirmed from static PNGs).
+
+*(Unrelated shell cosmetics outside M1 scope omitted as requested.)*

@@ -3,6 +3,7 @@ from datetime import date, time, timedelta
 from decimal import Decimal
 from unittest import mock
 
+from django.template.loader import render_to_string
 from django.test import TestCase
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user, make_verified_pharmacist
@@ -79,6 +80,80 @@ class PaymentNotificationIsolationTests(TestCase):
         ])
         self.assertEqual(email.call_args.kwargs["context"]["payment_method"], "Stripe")
         self.assertTrue(all(c.kwargs["suppress_auto_notification"] for c in email.call_args_list))
+
+    def test_not_selected_copy_uses_advertised_slot_and_never_the_winning_offer(self):
+        self.shift.post_anonymously = True
+        self.shift.save(update_fields=["post_anonymously"])
+        winner = self.offers[0]
+        winner.offered_slot_date = winner.slot.date
+        winner.offered_start_time = time(10, 37)
+        winner.offered_end_time = time(16, 43)
+        winner.offered_rate = Decimal("997.13")
+        winner.save(update_fields=["offered_slot_date", "offered_start_time", "offered_end_time", "offered_rate"])
+        with mock.patch("notifications.services._broadcast"), mock.patch("notifications.services._send_expo_push"), mock.patch(
+            "shifts.emails.async_task",
+        ) as email:
+            self.send()
+
+        day = winner.slot.date.strftime("%d %B, %Y").lstrip("0")
+        advertised = {"date": day, "time_range": "9:00 AM - 5:00 PM"}
+        sent = Notification.objects.get(user=self.other, payload__notification_kind="shift_not_selected_after_payment")
+        self.assertEqual(sent.title, "Shift filled: Anonymous Pharmacy")
+        self.assertEqual(sent.action_url, "")
+        self.assertIn(f"{day} {advertised['time_range']}", sent.body)
+        self.assertEqual(sent.payload, {
+            "shift_id": self.shift.pk,
+            "notification_kind": "shift_not_selected_after_payment",
+            "pharmacy_name": "Anonymous Pharmacy",
+            "shift_summary": f"Anonymous Pharmacy | {day} {advertised['time_range']}",
+            "slot_details": [advertised],
+        })
+        loser_email = next(call.kwargs for call in email.call_args_list
+                           if call.kwargs["recipient_list"] == [self.other.email])
+        context = loser_email["context"]
+        self.assertEqual(set(context), {
+            "user_first_name", "role_needed", "pharmacy_name", "shift_summary", "slot_details",
+            "shift_board_link", "availability_link", "interests_link",
+        })
+        self.assertEqual(context["slot_details"], [advertised])
+        self.assertNotIn(self.shift.pharmacy.name, loser_email["subject"])
+        for template_key in ("template_name", "text_template"):
+            body = render_to_string(loser_email[template_key], context)
+            self.assertIn(advertised["time_range"], body)
+            self.assertNotIn(self.shift.pharmacy.name, body)
+            self.assertNotIn("10:37 AM", body)
+            self.assertNotIn("997.13", body)
+            self.assertNotIn(winner.user.email, body)
+            self.assertNotIn("offer_id=", body)
+
+        # The authorized confirmation receipts still include the actual agreed slot,
+        # rate, offer identity and full pharmacy identity.
+        winning_notice = Notification.objects.get(user=winner.user)
+        self.assertEqual(winning_notice.payload["offer_id"], winner.pk)
+        self.assertEqual(winning_notice.payload["pharmacy_name"], self.shift.pharmacy.name)
+        self.assertEqual(winning_notice.payload["slot_details"][0]["rate"], "997.13")
+        winning_email = next(call.kwargs for call in email.call_args_list
+                             if call.kwargs["recipient_list"] == [winner.user.email])
+        self.assertEqual(winning_email["context"]["slot_details"][0]["time_range"], "10:37 AM - 4:43 PM")
+        owner_email = next(call.kwargs for call in email.call_args_list
+                            if call.kwargs["recipient_list"] == [self.owner.email])
+        self.assertEqual(owner_email["context"]["slot_details"][0]["rate"], "997.13")
+
+    def test_single_worker_shift_not_selected_copy_keeps_public_listing_schedule_once(self):
+        self.shift.single_user_only = True
+        self.shift.save(update_fields=["single_user_only"])
+        ShiftInterest.objects.create(shift=self.shift, user=self.other)
+        with mock.patch("notifications.services._broadcast"), mock.patch("notifications.services._send_expo_push"), mock.patch(
+            "shifts.emails.async_task",
+        ) as email:
+            self.send()
+        self.assertEqual(sum(call.kwargs["recipient_list"] == [self.other.email] for call in email.call_args_list), 1)
+        sent = Notification.objects.get(user=self.other)
+        self.assertEqual(sent.payload["pharmacy_name"], self.shift.pharmacy.name)
+        self.assertCountEqual(sent.payload["slot_details"], [
+            {"date": offer.slot.date.strftime("%d %B, %Y").lstrip("0"), "time_range": "9:00 AM - 5:00 PM"}
+            for offer in self.offers
+        ])
 
     def test_free_checkout_keeps_real_assignments_and_all_message_attempts_during_outage(self):
         from shifts.models import ShiftSlotAssignment

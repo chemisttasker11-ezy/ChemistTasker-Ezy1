@@ -476,6 +476,8 @@ class PostedBookingPolicyTests(TestCase):
         self.offer.refresh_from_db()
         attempt = self.checkout_for(self.offer, session_id='cs_original_dates')
         self.paid(attempt, intent='pi_original_dates')
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.reduced_date_proposal, {})
         self.assertSetEqual(set(self.shift.slot_assignments.values_list('slot_id', flat=True)),
                             {self.slot.pk, later.pk})
         stale = client_for(self.worker).post(f'{base}/decide-reduced-dates/',
@@ -687,6 +689,7 @@ class PostedBookingPolicyTests(TestCase):
 
     @override_settings(AHPRA_ENFORCEMENT_ENABLED=False)
     def test_talent_reference_creates_offer_without_revealing_author_to_manager(self):
+        from onboarding.models import PharmacistOnboarding
         from organizations.proprietor_test_support import verified_publication_proprietor
         from talent.models import ExplorerPost
 
@@ -694,6 +697,10 @@ class PostedBookingPolicyTests(TestCase):
         self.shift.visibility = 'PLATFORM'
         self.shift.save(update_fields=['visibility'])
         candidate = make_verified_pharmacist()
+        candidate.is_mobile_verified = True
+        candidate.save(update_fields=['is_mobile_verified'])
+        profile = PharmacistOnboarding.objects.filter(user=candidate)
+        profile.update(ahpra_verified=True)
         post = ExplorerPost.objects.create(
             author_user=candidate, headline='Casual pharmacist', reference_code='M1TEST',
             is_anonymous=True,
@@ -714,6 +721,14 @@ class PostedBookingPolicyTests(TestCase):
         self.assertEqual(replay.status_code, 200, replay.data)
         self.assertEqual(replay.data['offer_id'], offer.pk)
         self.assertEqual(self.shift.offers.filter(user=candidate).count(), 1)
+
+        profile.update(ahpra_verified=False)
+        ineligible = self.client.post(endpoint, body, format='json')
+        self.assertEqual(ineligible.status_code, 404, ineligible.data)
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ShiftOffer.Status.PENDING)
+        self.assertEqual(self.shift.offers.filter(user=candidate).count(), 1)
+        profile.update(ahpra_verified=True)
 
         post.hidden_at = timezone.now()
         post.save(update_fields=['hidden_at'])

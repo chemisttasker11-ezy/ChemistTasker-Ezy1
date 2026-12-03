@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Lock, Sparkles } from 'lucide-react-native';
 import {
     Shift,
+    ShiftCounterOfferPayload,
     ShiftOffer,
     ShiftOfferAcceptancePayload,
     acceptShiftOfferService as acceptWorkerShiftOfferService,
@@ -21,8 +22,11 @@ import {
 import { Button, ConfirmDialog, ContentState } from '@/components/ui';
 import { triggerHaptic } from '@/components/ui/ScalePressable';
 import { colors, font, radius, space, type } from '@/constants/tokens';
+import { currentCancellationTerms } from '@/roles/shared/shifts/cancellation-policy-review';
+import { useOfferReviewScope } from '@/roles/shared/shifts/useOfferReviewScope';
 import { useAuth } from '@/context/AuthContext';
 import { useShiftSurface } from '@/roles/shared/shifts/useShiftSurface';
+import { publicApplicationRoleReason } from '@/roles/shared/shifts/publicApplicationEligibility';
 import ShiftsBoard from '@/roles/shared/shifts/ShiftsBoard';
 import ShiftEngagementTermsDialog from '@/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog';
 import { getShiftPharmacyName } from '@/roles/shared/shifts/ShiftsBoard/utils/shift';
@@ -97,7 +101,8 @@ export default function WorkerShiftDetailPage() {
             </SafeAreaView>
         );
     }
-    return <ScopedWorkerShiftDetail key={`${surface.scopeKey}:${id ?? ''}`} id={id} offerParam={offer_id ?? offerId} surface={surface} />;
+    const targetOffer = offer_id ?? offerId;
+    return <ScopedWorkerShiftDetail key={`${surface.scopeKey}:${id ?? ''}:${targetOffer ?? ''}`} id={id} offerParam={targetOffer} surface={surface} />;
 }
 
 function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; offerParam?: string; surface: ReturnType<typeof useShiftSurface> }) {
@@ -105,17 +110,24 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     const { user } = useAuth();
     const requestGen = useRef(0);
     const [shift, setShift] = useState<Shift | null>(null);
+    const latestShift = useRef<Shift | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [restrictedStatus, setRestrictedStatus] = useState<number | null>(null);
     const [offers, setOffers] = useState<ShiftOffer[]>([]);
     const [termsState, setTermsState] = useState<TermsAcceptanceState>(() => createTermsAcceptanceState());
-    const [confirmAcceptOpen, setConfirmAcceptOpen] = useState(false);
+    const review = useOfferReviewScope([user?.id, surface.scopeKey, id, offerParam].join(':'));
+    const ownerOfTerms = useRef<typeof review.current | null>(null);
+    const latestTerms = useRef(termsState);
+    latestTerms.current = termsState;
+    const policyPosting = useRef(false);
+    const [confirmAcceptOffer, setConfirmAcceptOffer] = useState<ShiftOffer | null>(null);
     const [termsAcceptOpen, setTermsAcceptOpen] = useState(false);
     const [confirmDeclineOpen, setConfirmDeclineOpen] = useState(false);
     const [offerActionBusy, setOfferActionBusy] = useState(false);
     const [offerActionError, setOfferActionError] = useState<string | null>(null);
     const offerMutationTracker = useRef(createOfferMutationTracker());
+    const pendingOfferReview = useRef<AbortController | null>(null);
 
     const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
     const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
@@ -127,10 +139,12 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
 
     useEffect(() => () => {
         requestGen.current += 1;
+        pendingOfferReview.current?.abort();
         releaseOfferMutation(offerMutationTracker.current);
     }, []);
 
-    const loadShift = useCallback(async () => {
+    const loadShift = useCallback(async (reviewedOfferId?: number) => {
+        if (!review.owns()) return;
         const req = ++requestGen.current;
         if (!id || !user) {
             setLoading(false);
@@ -147,15 +161,21 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         setRestrictedStatus(null);
         setTermsState((prev) => transitionReloadStart(prev));
         try {
-            const [detail, interests, rejections, pendingOffers] = await Promise.all([
+            const [detail, interests, rejections, pendingOffers, reviewedOffers] = await Promise.all([
                 fetchWorkerShiftDetailService(shiftId),
                 fetchShiftInterests({ userId: user.id }),
                 fetchShiftRejections({ userId: user.id }),
                 fetchWorkerShiftOffersService({ status: 'PENDING' }),
+                reviewedOfferId == null ? [] : fetchWorkerShiftOffersService({
+                    status: 'PENDING', offerIds: [reviewedOfferId],
+                }),
             ]);
-            if (req !== requestGen.current) return;
+            if (!review.owns() || req !== requestGen.current) return;
 
-            const pendingList = ((pendingOffers as ShiftOffer[]) || []).filter((o) => String(o.status ?? '').toUpperCase() === 'PENDING');
+            const pendingList = (pendingOffers || []).filter((offer) =>
+                String(offer.status ?? '').toUpperCase() === 'PENDING' && offer.id !== reviewedOfferId
+            ).concat(reviewedOffers);
+            latestShift.current = detail as Shift;
             setShift(detail as Shift);
             setOffers(keepEmpty(pendingList));
             setTermsState((prev) => transitionReloadSuccess(prev, pendingList));
@@ -193,7 +213,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             setRejectedSlotIds(keepEmpty(Array.from(nextRejectedSlots)));
             setRejectedShiftIds(keepEmpty(Array.from(nextRejectedShifts)));
         } catch (err) {
-            if (req !== requestGen.current) return;
+            if (!review.owns() || req !== requestGen.current) return;
             const status = getErrorHttpStatus(err);
             if (isExplorerShiftRestricted(null, surface, status)) {
                 setRestrictedStatus(status);
@@ -204,9 +224,9 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 transitionReloadFailure(prev, 'Shift engagement terms have changed. Failed to refresh terms. Please retry.')
             );
         } finally {
-            if (req === requestGen.current) setLoading(false);
+            if (review.owns() && req === requestGen.current) setLoading(false);
         }
-    }, [id, surface, user]);
+    }, [id, review.current, surface, user]);
 
     useEffect(() => {
         void loadShift();
@@ -227,8 +247,22 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         [activeOffer],
     );
 
+    const applicationUnavailableReason = (targetShift: Shift) => {
+        const current = latestShift.current;
+        if (current?.id === targetShift.id && current.visibility === 'PLATFORM' && current.canApply === false) {
+            return publicApplicationRoleReason(current);
+        }
+        return targetShift.visibility === 'PLATFORM' ? publicApplicationRoleReason(targetShift) : undefined;
+    };
+
+    const requireApplicationRole = (targetShift: Shift) => {
+        const reason = applicationUnavailableReason(targetShift);
+        if (reason) throw new Error(reason);
+    };
+
     const handleApplyAll = async (targetShift: Shift) => {
         try {
+            requireApplicationRole(targetShift);
             const shiftSlots = targetShift.slots ?? [];
             if (targetShift.singleUserOnly || shiftSlots.length === 0) {
                 await expressInterestInShiftService({ shiftId: targetShift.id, slotId: null });
@@ -248,6 +282,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
 
     const handleApplySlot = async (targetShift: Shift, slotId: number) => {
         try {
+            requireApplicationRole(targetShift);
             await expressInterestInShiftService({ shiftId: targetShift.id, slotId });
             setAppliedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
         } catch (err) {
@@ -287,6 +322,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
 
     const handleApplySlots = async (targetShift: Shift, slotIds: number[]) => {
         try {
+            requireApplicationRole(targetShift);
             const uniqueSlotIds = Array.from(new Set(slotIds)).filter((slotId) => Number.isFinite(slotId));
             if (uniqueSlotIds.length === 0) return;
             await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: uniqueSlotIds } as any);
@@ -313,8 +349,10 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         }
     };
 
-    const handleSubmitCounterOffer = async (payload: any, key?: string) => {
+    const handleSubmitCounterOffer = async (payload: ShiftCounterOfferPayload, key?: string) => {
         try {
+            const current = latestShift.current;
+            if (current?.id === payload.shiftId) requireApplicationRole(current);
             return await submitShiftCounterOfferService(payload, key);
         } catch (err) {
             setSnackbar({
@@ -325,17 +363,46 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         }
     };
 
-    const handleAcceptOffer = (offer: ShiftOffer) => {
+    const handleAcceptOffer = async (cachedOffer: ShiftOffer) => {
+        if (!review.owns() || pendingOfferReview.current || policyPosting.current) return;
+        if (ownerOfTerms.current !== review.current) {
+            latestTerms.current = createTermsAcceptanceState();
+            setTermsState(latestTerms.current);
+            setConfirmAcceptOffer(null);
+        }
+        ownerOfTerms.current = review.current;
+        const request = new AbortController();
+        pendingOfferReview.current = request;
         setOfferActionError(null);
-        const selection = selectOffersForTerms(termsState, [offer]);
+        setOfferActionBusy(true);
+        let offer: ShiftOffer;
+        try {
+            [offer] = await fetchWorkerShiftOffersService({
+                status: 'PENDING', offerIds: [cachedOffer.id], signal: request.signal,
+            });
+            if (!review.owns() || request.signal.aborted) return;
+            if (!offer || offer.id !== cachedOffer.id) {
+                setOfferActionError('This offer is no longer available.');
+                return;
+            }
+            setOffers((prev) => prev.map((item) => item.id === offer.id ? offer : item));
+        } catch {
+            if (review.owns() && !request.signal.aborted) setOfferActionError('Could not refresh this offer. Please try again.');
+            return;
+        } finally {
+            pendingOfferReview.current = null;
+            if (review.owns() && !request.signal.aborted) setOfferActionBusy(false);
+        }
+        const selection = selectOffersForTerms(latestTerms.current, [offer]);
         if (selection.needsReload) {
             setTermsState(selection.state);
             setTermsAcceptOpen(true);
-            void loadShift();
+            void loadShift(offer.id);
             return;
         }
         const check = canAcceptOffer(offer);
-        if (check.requiresTerms || offer.engagementTermsPreview?.blocked) {
+        if (check.requiresTerms || offer.engagementTermsPreview?.blocked || offer.engagementTermsPreview?.scheduleOverlapWarning === true
+            || offer.engagementTermsPreview?.cancellationPolicyConsentRequired === true) {
             setTermsState(selection.state);
             setTermsAcceptOpen(true);
             return;
@@ -344,35 +411,45 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             setSnackbar({ open: true, message: check.reason ?? 'This offer cannot be accepted yet.' });
             return;
         }
-        setConfirmAcceptOpen(true);
+        setConfirmAcceptOffer(offer);
     };
 
-    const executeAcceptOffer = async (payload?: ShiftOfferAcceptancePayload) => {
-        if (!activeOffer) return;
+    const executeAcceptOffer = async (payload: ShiftOfferAcceptancePayload | undefined, reviewedOffer: ShiftOffer | null | undefined) => {
+        if (!reviewedOffer || !review.owns() || ownerOfTerms.current !== review.current || pendingOfferReview.current || policyPosting.current) return;
+        const required = reviewedOffer.engagementTermsPreview?.cancellationPolicyConsentRequired === true;
+        if (required && (payload?.cancellationPolicyAccepted !== true || !currentCancellationTerms(reviewedOffer.engagementTermsPreview)
+            || latestTerms.current !== termsState || !isTermsDialogVisible(termsState) || termsState.status !== 'fresh')) return;
+        if (required) policyPosting.current = true;
+        const { cancellationPolicyAccepted, ...legacyAcceptance } = payload ?? {};
         const mutation = beginOfferMutation(offerMutationTracker.current);
         setOfferActionBusy(true);
         setOfferActionError(null);
         try {
-            const result = await acceptWorkerShiftOfferService(activeOffer.id, { ...payload, termsVersion: activeOffer.engagementTermsPreview?.termsVersion });
-            if (!mutation.isLatest()) return;
+            const result = await acceptWorkerShiftOfferService(reviewedOffer.id, {
+                ...legacyAcceptance, termsVersion: reviewedOffer.engagementTermsPreview?.termsVersion,
+                ...(required && cancellationPolicyAccepted === true ? { cancellationPolicyAccepted: true } : {}),
+            });
+            if (!review.owns() || !mutation.isLatest()) return;
             triggerHaptic('success');
-            setConfirmAcceptOpen(false);
+            setConfirmAcceptOffer(null);
             setTermsAcceptOpen(false);
-            setTermsState(createTermsAcceptanceState());
+            ownerOfTerms.current = null;
+            latestTerms.current = createTermsAcceptanceState();
+            setTermsState(latestTerms.current);
             const feedback = resolveOfferAcceptanceResult(result);
             setSnackbar({ open: true, message: feedback.message });
             await loadShift();
         } catch (err) {
-            if (!mutation.isLatest()) return;
+            if (!review.owns() || !mutation.isLatest()) return;
             if (isTermsChangedError(err)) {
                 const termsMsg = 'Shift engagement terms have changed. Please review the updated terms and confirm again.';
                 setOfferActionError(termsMsg);
                 setSnackbar({ open: true, message: termsMsg });
-                setConfirmAcceptOpen(false);
-                setOffers((prev) => dropCachedOfferPreviews(prev, [activeOffer.id]));
-                setTermsState((prev) => transitionTermsChanged(prev, [activeOffer], termsMsg));
+                setConfirmAcceptOffer(null);
+                setOffers((prev) => dropCachedOfferPreviews(prev, [reviewedOffer.id]));
+                setTermsState((prev) => transitionTermsChanged(prev, [reviewedOffer], termsMsg));
                 setTermsAcceptOpen(true);
-                await loadShift();
+                await loadShift(reviewedOffer.id);
                 return;
             }
             const msg = getErrorMessage(err, 'Failed to accept shift offer.');
@@ -380,7 +457,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             setSnackbar({ open: true, message: msg });
         } finally {
             const status = endOfferMutation(offerMutationTracker.current, mutation.gen);
-            setOfferActionBusy(status.busy);
+            if (required) policyPosting.current = false;
+            if (review.owns()) setOfferActionBusy(status.busy);
         }
     };
 
@@ -462,6 +540,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 onApplySlot={handleApplySlot}
                 onApplySlots={handleApplySlots}
                 onSubmitCounterOffer={handleSubmitCounterOffer}
+                applicationUnavailableReason={applicationUnavailableReason}
                 onRejectShift={handleRejectShift}
                 onRejectSlot={handleRejectSlot}
                 onRejectSlots={handleRejectSlots}
@@ -477,36 +556,43 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 onRefresh={loadShift}
             />
             <ShiftEngagementTermsDialog
-                visible={isTermsDialogVisible(termsState)}
+                visible={ownerOfTerms.current === review.current && isTermsDialogVisible(termsState)}
                 offers={termsState.offers.length > 0 ? termsState.offers : (activeOffer ? [activeOffer] : EMPTY_OFFERS)}
                 loading={loading || offerActionBusy || termsState.status === 'reloading'}
                 status={termsState.status}
                 error={termsState.error || offerActionError}
                 onDismiss={() => {
-                    if (!offerActionBusy) {
+                    if (!offerActionBusy && !policyPosting.current && review.owns()
+                        && ownerOfTerms.current === review.current && latestTerms.current === termsState) {
+                        ownerOfTerms.current = null;
+                        latestTerms.current = dismissTermsAcceptance(termsState);
                         setTermsAcceptOpen(false);
-                        setTermsState((prev) => dismissTermsAcceptance(prev));
+                        setTermsState(latestTerms.current);
                     }
                 }}
-                onConfirm={(payload) => executeAcceptOffer(payload)}
-                onRetry={() => void loadShift()}
+                onConfirm={(payload) => executeAcceptOffer(payload, termsState.offers[0])}
+                onRetry={() => {
+                    if (ownerOfTerms.current === review.current && latestTerms.current === termsState && !policyPosting.current) void loadShift(termsState.selectedOfferIds[0]);
+                }}
                 onOpenPaymentProfile={() => {
-                    if (offerActionBusy) return;
+                    if (offerActionBusy || policyPosting.current || !review.owns() || latestTerms.current !== termsState) return;
+                    ownerOfTerms.current = null;
+                    latestTerms.current = dismissTermsAcceptance(termsState);
                     setTermsAcceptOpen(false);
-                    setTermsState((prev) => dismissTermsAcceptance(prev));
+                    setTermsState(latestTerms.current);
                     if (workerPaymentPath) router.push(workerPaymentPath as any);
                 }}
             />
             <ConfirmDialog
-                open={confirmAcceptOpen}
+                open={ownerOfTerms.current === review.current && Boolean(confirmAcceptOffer)}
                 title="Accept shift offer?"
-                body={`You will be confirmed and booked for this shift at ${shift ? getShiftPharmacyName(shift) : 'this pharmacy'}.`}
+                body={`Accept this offer at ${shift ? getShiftPharmacyName(shift) : 'this pharmacy'}? If manager confirmation is required, this does not book the shift.`}
                 confirmLabel="Accept offer"
                 busyLabel="Accepting..."
                 busy={offerActionBusy}
                 destructive={false}
-                onConfirm={() => executeAcceptOffer()}
-                onClose={() => setConfirmAcceptOpen(false)}
+                onConfirm={() => executeAcceptOffer(undefined, confirmAcceptOffer)}
+                onClose={() => { if (review.owns()) { ownerOfTerms.current = null; setConfirmAcceptOffer(null); } }}
             />
             <ConfirmDialog
                 open={confirmDeclineOpen}

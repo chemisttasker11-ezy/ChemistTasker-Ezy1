@@ -1,0 +1,73 @@
+Archived command receipt. The disposable password is redacted.
+
+#!/usr/bin/env bash
+set -euo pipefail
+
+checkout=$(cd "$1" && pwd)
+expected=$2
+comparison_base=$3
+[[ $expected =~ ^[0-9a-f]{40}$ && $comparison_base =~ ^[0-9a-f]{40}$ ]]
+[[ $(git -c "safe.directory=$(cygpath -m "$checkout")" -C "$checkout" rev-parse HEAD) == "$expected" ]]
+qa=$(mktemp -d "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/full-isolated.XXXXXXXX")
+git -c "safe.directory=$(cygpath -m "$checkout")" clone --local --no-hardlinks --no-tags --single-branch --branch local/phase3-m14-occurrence-link "$checkout" "$qa/source"
+cd "$qa/source"
+[[ $(git rev-parse HEAD) == "$expected" && -z $(git status --porcelain) ]]
+base=$(git merge-base HEAD "$comparison_base")
+[[ $base == "$comparison_base" && $base != "$expected" ]]
+git update-ref refs/qa/shared-core-audit-base "$base"
+SHARED_CORE_AUDIT_BASE=$base node scripts/audit-shared-core-boundary.mjs --strict
+
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+export GITHUB_RUN_ID="phase3-${expected:0:8}-$(date +%s)" GITHUB_RUN_ATTEMPT=1
+network="chemisttasker-qa-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+database="phase3-postgres-$GITHUB_RUN_ID"
+if ! command docker info --format '{{.ServerVersion}}'; then
+  echo 'Docker Desktop is not running'
+  exit 1
+fi
+command docker network create "$network"
+cleanup_local() {
+  command docker stop "$database" >/dev/null 2>&1 || true
+  command docker network rm "$network" >/dev/null 2>&1 || true
+}
+trap cleanup_local EXIT
+command docker run --rm -d --name "$database" --network "$network" --shm-size 256m \
+  --label "chemisttasker.phase3.full=$GITHUB_RUN_ID" \
+  --tmpfs /var/lib/postgresql/data:size=16m -e PGDATA=/var/lib/postgresql/phase3-data \
+  -e POSTGRES_DB=chemisttasker_ci \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=[redacted] postgres:16
+for attempt in {1..30}; do
+  if command docker exec "$database" pg_isready -U postgres -d chemisttasker_ci -h 127.0.0.1; then break; fi
+  sleep 2
+done
+command docker exec "$database" pg_isready -U postgres -d chemisttasker_ci -h 127.0.0.1
+
+# Share the database container's network namespace so local fixture safeguards
+# see the same real loopback as CI. Keep database files in the disposable layer.
+docker() {
+  local item previous='' mounts=()
+  if [[ $1 == run ]]; then
+    mounts+=(run --label "chemisttasker.phase3.full=$GITHUB_RUN_ID")
+    for item in "$@"; do
+      if [[ $item == node:22-bookworm ]]; then
+        mounts+=(-e VITEST_MAX_WORKERS=1)
+        break
+      fi
+    done
+    shift
+  fi
+  for item in "$@"; do
+    if [[ $previous == -v ]]; then
+      item="$(cygpath -m "${item%%:*}"):${item#*:}"
+    elif [[ $previous == --network && $item == host ]]; then
+      item="container:$database"
+    fi
+    mounts+=("$item")
+    previous=$item
+  done
+  command docker "${mounts[@]}"
+}
+export -f docker
+export network database
+printf 'Exact candidate %s, baseline %s, Vitest max workers 1 (original timeouts)\n' "$expected" "$base"
+bash scripts/run-staging-qa.sh

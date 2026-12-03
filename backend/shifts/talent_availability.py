@@ -74,6 +74,12 @@ def unbooked_shift_occurrences(user, shift, rows):
     offers do not reserve work, and released cover remains historical evidence.
     """
     rows = list(rows)
+    claims, days = _shift_occurrence_claims(user, shift, rows)
+    available = _available_claim_ids(claims, days)
+    return [row for index, row in enumerate(rows) if index in available]
+
+
+def _shift_occurrence_claims(user, shift, rows):
     claims, days = [], []
     zone = get_pharmacy_timezone(shift.pharmacy)
     for index, row in enumerate(rows):
@@ -84,28 +90,34 @@ def unbooked_shift_occurrences(user, shift, rows):
             continue
         claims.append((index, user.pk, [interval]))
         days.append(day)
-    available = _available_claim_ids(claims, days)
-    return [row for index, row in enumerate(rows) if index in available]
+    return claims, days
 
 
-def _available_claim_ids(claims, days):
+def _overlaps_busy(start, end, intervals):
+    return any(start < busy_end and busy_start < end for busy_start, busy_end in intervals)
+
+
+def confirmed_booking_clashes_with_shift_occurrences(user, shift, rows):
+    """Detect confirmed work, not declared availability or imported personal-calendar time."""
+    claims, days = _shift_occurrence_claims(user, shift, rows)
     if not claims:
-        return set()
+        return False
+    busy, _invalid_workers = _confirmed_booking_intervals({user.pk}, days)
+    return any(_overlaps_busy(start, end, busy[user.pk])
+               for _, _, intervals in claims for start, end in intervals)
 
+
+def _confirmed_booking_intervals(worker_ids, days):
     # Match the canonical booking guard's overnight/date-line search window.
     nearby = (date.fromordinal(max(date.min.toordinal(), min(days).toordinal() - 3)),
               date.fromordinal(min(date.max.toordinal(), max(days).toordinal() + 3)))
     assignments = ShiftSlotAssignment.objects.filter(
-        user_id__in={worker for _, worker, _ in claims}, cover_released_at__isnull=True,
+        user_id__in=worker_ids, cover_released_at__isnull=True,
     ).filter(Q(slot_date__range=nearby) | Q(slot_date__isnull=True, slot__date__range=nearby)).select_related(
         'slot', 'shift__pharmacy', 'source_offer',
     )
     busy = defaultdict(list)
     invalid_workers = set()
-    lower = min(first for _, _, intervals in claims for first, _ in intervals)
-    upper = max(last for _, _, intervals in claims for _, last in intervals)
-    for worker_id, first, last in busy_intervals_for_workers({worker for _, worker, _ in claims}, lower, upper):
-        busy[worker_id].append((first, last))
     for assignment in assignments:
         try:
             row = assignment_occurrence(assignment)
@@ -114,10 +126,22 @@ def _available_claim_ids(claims, days):
             ))
         except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
             invalid_workers.add(assignment.user_id)
+    return busy, invalid_workers
+
+
+def _available_claim_ids(claims, days):
+    if not claims:
+        return set()
+    worker_ids = {worker for _, worker, _ in claims}
+    busy, invalid_workers = _confirmed_booking_intervals(worker_ids, days)
+    lower = min(first for _, _, intervals in claims for first, _ in intervals)
+    upper = max(last for _, _, intervals in claims for _, last in intervals)
+    for worker_id, first, last in busy_intervals_for_workers(worker_ids, lower, upper):
+        busy[worker_id].append((first, last))
     return {
         post_id for post_id, worker_id, intervals in claims
         if worker_id not in invalid_workers and any(
-            not any(start < booked_end and booked_start < end for booked_start, booked_end in busy[worker_id])
+            not _overlaps_busy(start, end, busy[worker_id])
             for start, end in intervals
         )
     }

@@ -9,7 +9,9 @@ from django.urls import reverse
 
 from core.admin_site import otp_admin_site
 from shifts.booking_cancellation import submit_case_response
-from shifts.cancellation_admin import BookingCancellationAdmin, CancellationActionInline, SupportDueFilter
+from shifts.cancellation_admin import (
+    AppealAnswerDueFilter, BookingCancellationAdmin, CancellationActionInline, FirstReviewDueFilter, SupportDueFilter,
+)
 from shifts.cancellation_models import BookingCancellation
 from shifts.test_booking_cancellation import CancellationFixture
 from support.models import AdminAction
@@ -103,10 +105,30 @@ class CancellationSupportAdminTests(CancellationFixture, TestCase):
     def test_resolution_template_and_overdue_financial_review_are_reachable(self):
         response = self.model_admin.resolve_view(self.request('get'), self.case.pk)
         response.render()
-        self.assertContains(response, 'Record reviewed decision')
+        self.assertContains(response, 'Record support action')
+        self.assertContains(response, 'Record first support review without deciding the case')
+        self.assertContains(response, 'Uphold after review')
         self.assertContains(response, 'Keep private evidence out of it')
         self.case.state = 'resolved'
         self.case.support_due_at = self.now
         self.case.save(update_fields=['state', 'support_due_at'])
         due = SupportDueFilter(self.request('get'), {'support_due': ['overdue']}, BookingCancellation, self.model_admin)
         self.assertTrue(due.queryset(self.request('get'), BookingCancellation.objects.all()).filter(pk=self.case.pk).exists())
+
+
+    def test_new_queue_filters_distinguish_open_unknown_and_answered_clocks(self):
+        request = self.request('get')
+        def visible(clock_filter, selection):
+            due = clock_filter(request, {clock_filter.parameter_name: [selection]}, BookingCancellation, self.model_admin)
+            return due.queryset(request, BookingCancellation.objects.all()).filter(pk=self.case.pk).exists()
+
+        BookingCancellation.objects.filter(pk=self.case.pk).update(support_first_review_due_at=self.now,
+                                                                  appeal_response_due_at=self.now)
+        self.assertTrue(visible(FirstReviewDueFilter, 'overdue'))
+        self.assertTrue(visible(AppealAnswerDueFilter, 'overdue'))
+        BookingCancellation.objects.filter(pk=self.case.pk).update(support_first_review_due_at=None,
+                                                                  appeal_responded_at=self.now)
+        self.assertTrue(visible(FirstReviewDueFilter, 'unconfigured'))
+        self.assertFalse(visible(AppealAnswerDueFilter, 'overdue'))
+        BookingCancellation.objects.filter(pk=self.case.pk).update(support_first_review_opened_at=None)
+        self.assertFalse(visible(FirstReviewDueFilter, 'unconfigured'))

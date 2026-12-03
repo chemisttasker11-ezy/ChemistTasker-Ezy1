@@ -91,6 +91,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
       './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'worker17' }) },
       './ShiftsBoard': 'ShiftsBoard', './dashboard/sidebar/ShiftsBoard': 'ShiftsBoard',
+      './publicApplicationEligibility': load('roles/shared/shifts/publicApplicationEligibility.ts', {}),
       './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
       './ShiftsBoard/components/BoardTabs': { BoardTabs: 'BoardTabs' },
       './ShiftsBoard/components/ShiftEngagementTermsDialog': 'TermsDialog',
@@ -101,6 +102,14 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       '../utils/seo': { setCanonical() {}, setPageMeta() {}, setSocialMeta() {} },
     };
     if (surface === 'vite') {
+      imports['../../../../landing_next/shared/browser-session'] = {
+        getSessionGeneration: () => 1, watchSession: () => () => {},
+      };
+      imports['./ShiftsBoard/components/DatedWorkerOffers'] = 'DatedWorkerOffers';
+      imports['./ShiftsBoard/utils/recurringWorkerOffers'] = load(
+        '../frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/recurringWorkerOffers.ts',
+        { '@chemisttasker/shared-core': { showPublishedShiftRates: row => row.publishedRatesVisible !== false } },
+      );
       const events = { addEventListener() {}, removeEventListener() {} };
       const prefix = '../frontend_web/src/features/offers';
       const requirementApi = load('../shared-core/src/domains/shifts/offerRequirements.ts', {
@@ -121,6 +130,11 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
           return { markClean() {}, confirmDiscard: async action => { action?.(); return true; } };
         } },
       });
+    }
+    if (native) {
+      const { scope, policy } = require('./cancellation-review-harness.cjs').cancellationReviewDependencies(load, { ...imports, 'lucide-react-native': widgets });
+      imports['./useOfferReviewScope'] = scope;
+      imports['./cancellation-policy-review'] = policy;
     }
     const file = native ? 'roles/shared/shifts/PublicShiftsView.tsx'
       : surface === 'anonymous-next' ? '../frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx'
@@ -176,3 +190,235 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
     scheduler.unmount();
   });
 }
+
+test('Expo board distinguishes open, filtered and stale-page empty states with working recovery', async () => {
+  const scheduler = createHookScheduler(), pageChanges = [], filterChanges = [];
+  const base = 'roles/shared/shifts/ShiftsBoard';
+  const emptyIds = new Set();
+  const shiftUtils = load(base + '/utils/shift.ts', { 'date-fns': {} });
+  const state = load(base + '/hooks/useFilterSort.ts', {
+    react: scheduler.react, 'date-fns': {}, '@chemisttasker/shared-core': {},
+    '../utils/rates': {}, '../utils/shift': shiftUtils,
+  });
+  const Board = load(base + '/index.tsx', {
+    react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { Text: 'Text', View: 'View', ScrollView: 'ScrollView', StyleSheet: { create: x => x } },
+    'lucide-react-native': widgets, '@chemisttasker/shared-core': {}, '@/components/ui': widgets,
+    '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
+    '@/context/AuthContext': { useAuth: () => ({ user: { id: 17, role: 'TECHNICIAN' } }) },
+    '@/roles/shared/dashboard/managerHomeLogic': { plural: (n, word) => `${n} ${word}` },
+    '../useShiftSurface': { useShiftSurface: () => ({ scopeKey: 'worker17' }) },
+    './components/ShiftList': 'ShiftList', './components/FiltersSidebar': 'FiltersSidebar',
+    './components/CounterOfferDialog': 'CounterOfferDialog', './components/ReviewCounterOfferDialog': 'ReviewCounterOfferDialog',
+    './hooks/useCounterOffers': { useCounterOffers: () => ({ counterOffers: {}, reviewOfferShiftId: null }) },
+    './hooks/useFilterSort': state,
+    './hooks/useShiftPersistence': { useShiftPersistence: () => ({
+      savedShiftIds: emptyIds, appliedShiftIds: emptyIds, appliedSlotIds: emptyIds,
+      rejectedShiftIds: emptyIds, rejectedSlotIds: emptyIds,
+    }) },
+    './utils/shift': shiftUtils,
+  }).default;
+  const props = { title: 'Community shifts', shifts: [], useServerFiltering: true, totalCount: 0,
+    page: 1, pageSize: 10, filters: defaults, onPageChange: page => pageChanges.push(page),
+    onFiltersChange: filters => filterChanges.push(filters) };
+  const App = () => jsx(Board, props);
+  const empty = nodes => nodes.find(node => node.type === 'ShiftList').props.emptyState;
+  const button = (nodes, label) => nodes.find(node => node.type === 'Button' && node.props.label === label);
+  let nodes = await scheduler.settle(App);
+  assert.equal(empty(nodes).title, 'No open shifts right now');
+  assert.equal(empty(nodes).description, 'Set your availability and turn on notifications to hear about new shifts.');
+  assert.equal(empty(nodes).onAction, undefined);
+  assert.equal(button(nodes, 'Next'), undefined);
+  assert.equal(button(nodes, 'Previous'), undefined);
+
+  props.filters = { ...defaults, search: 'Unknown suburb' };
+  nodes = await scheduler.settle(App);
+  assert.equal(empty(nodes).title, 'No shifts match your filters');
+  empty(nodes).onAction();
+  assert.equal(filterChanges.at(-1).search, '');
+
+  props.filters = defaults;
+  props.totalCount = 1;
+  props.shifts = [{ id: 71, slots: [] }];
+  nodes = await scheduler.settle(App);
+  assert.equal(nodes.find(node => node.type === 'ShiftList').props.processedShifts.length, 1);
+  assert.equal(button(nodes, 'Next'), undefined);
+  props.totalCount = 21;
+  nodes = await scheduler.settle(App);
+  button(nodes, 'Next').props.onPress();
+  assert.deepEqual(pageChanges, [2]);
+
+  props.page = 2;
+  props.totalCount = 1;
+  props.shifts = [];
+  nodes = await scheduler.settle(App);
+  assert.equal(empty(nodes).title, 'No open shifts on this page');
+  assert.equal(button(nodes, 'Next'), undefined);
+  button(nodes, 'Back to first page').props.onPress();
+  assert.deepEqual(pageChanges, [2, 1]);
+  scheduler.unmount();
+});
+
+function mountExplorerDiscovery(user, request) {
+  const scheduler = createHookScheduler(), requests = [], navigation = [], timers = new Map();
+  let generation = 1, timer = 0, handoff = async ({ shiftId }) => '/explorer/shifts/' + shiftId;
+  const auth = { user, hasCapability: () => false };
+  const router = { push: value => navigation.push(value), back() {} };
+  const route = load('roles/shared/shifts/publicShiftRoute.ts', {
+    '@chemisttasker/shared-core': {}, './shiftSurface': {}, '@/utils/mobilePersona': {},
+  });
+  const { AnonymousShiftBoardScreen: Screen } = load('roles/shared/shifts/AnonymousShiftBoardScreen.tsx', {
+    react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'lucide-react-native': widgets,
+    'react-native': { FlatList: 'FlatList', Text: 'Text', View: 'View', TextInput: 'TextInput',
+      StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 390 }) },
+    '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
+    'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({}) },
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ bottom: 1 }) },
+    '@chemisttasker/shared-core': { getPublicJobBoard: async (params, options) => { requests.push({ params, options }); return request(params, options); } },
+    '@/context/AuthContext': { useAuth: () => auth }, '@/utils/authSession': { getSessionGeneration: () => generation },
+    '@/context/WorkspaceContext': { useWorkspace: () => ({ isLoading: false }) },
+    '@/components/ui': widgets,
+    '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'ios' } } }),
+    './ShiftSummary': { ShiftSummary: 'ShiftSummary' },
+    '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' },
+    './publicShiftRoute': { ...route, resolvePublicShiftHandoffRoute: options => handoff(options) },
+  }, { setTimeout: fn => { timers.set(++timer, fn); return timer; }, clearTimeout: key => timers.delete(key) });
+  const settle = () => scheduler.settle(Screen);
+  const loadCurrent = async () => {
+    await settle();
+    for (const [key, fn] of [...timers]) { timers.delete(key); fn(); }
+    return settle();
+  };
+  const list = nodes => nodes.find(n => n.type === 'FlatList').props;
+  const card = (nodes, id) => list(nodes).renderItem({ item: list(nodes).data.find(row => row.id === id) }).props.children.props;
+  return { auth, requests, navigation, settle, loadCurrent, list, card,
+    newSession(user) { generation++; auth.user = user; },
+    setHandoff(fn) { handoff = fn; }, unmount: scheduler.unmount };
+}
+
+test('Expo Explorer can see other public roles, with read-only detail on explicit denial and normal eligible handoff', async () => {
+  const ui = mountExplorerDiscovery({ id: 42, role: 'EXPLORER' }, async () => ({
+    count: 2, next: null, results: [
+      { id: 801, role_needed: 'PHARMACIST', can_apply: false, slots: [] },
+      { id: 802, role_needed: 'EXPLORER', can_apply: true, slots: [] },
+    ],
+  }));
+  let nodes = await ui.loadCurrent();
+  assert.equal(ui.requests[0].options.viewerEligibility, true);
+  assert.deepEqual(Array.from(ui.list(nodes).data, row => row.id), [801, 802]);
+  const blocked = ui.card(nodes, 801);
+  assert.match(JSON.stringify(blocked.footer), /You can apply for shifts marked New to Pharmacy/);
+  let resolveOld;
+  ui.setHandoff(() => new Promise(resolve => { resolveOld = resolve; }));
+  const oldAllowedTap = ui.card(nodes, 802).onPress();
+  await blocked.onPress();
+  resolveOld('/explorer/shifts/802');
+  await oldAllowedTap;
+  nodes = await ui.settle();
+  const sheet = nodes.find(n => n.type === 'BottomSheet');
+  assert.equal(sheet.props.open, true);
+  assert.match(JSON.stringify(sheet.props.children), /You can apply for shifts marked New to Pharmacy/);
+  assert.deepEqual(ui.navigation, [], 'no route from explicit denial or earlier unresolved tap');
+  sheet.props.onClose();
+  ui.setHandoff(async ({ shiftId }) => '/explorer/shifts/' + shiftId);
+  nodes = await ui.settle();
+  await ui.card(nodes, 802).onPress();
+  assert.deepEqual(ui.navigation, ['/explorer/shifts/802']);
+  ui.unmount();
+});
+
+test('Expo public discovery drops pending Explorer results on account change and other viewers stay anonymous', async () => {
+  const old = deferred();
+  const ui = mountExplorerDiscovery({ id: 42, role: 'EXPLORER' }, (_, options) => options.viewerEligibility
+    ? old.promise : Promise.resolve({ results: [{ id: 802, can_apply: null, slots: [] }], next: null }));
+  await ui.loadCurrent();
+  ui.newSession({ id: 99, role: 'PHARMACIST' });
+  const after = await ui.loadCurrent();
+  assert.equal(ui.requests.at(-1).options.viewerEligibility, false);
+  assert.deepEqual(Array.from(ui.list(after).data, row => row.id), [802]);
+  old.resolve({ results: [{ id: 801, can_apply: false, slots: [] }], next: null });
+  const final = await ui.settle();
+  assert.deepEqual(Array.from(ui.list(final).data, row => row.id), [802]);
+  assert.doesNotMatch(JSON.stringify(ui.card(final, 802).footer), /New to Pharmacy/);
+  ui.unmount();
+});
+
+
+test('Expo Explorer can retry unknown eligibility without using the eligible detail route', async () => {
+  let reads = 0;
+  const ui = mountExplorerDiscovery({ id: 42, role: 'EXPLORER' }, async () => ({
+    results: [{ id: 801, role_needed: 'EXPLORER', can_apply: ++reads === 1 ? null : true, slots: [] }], next: null,
+  }));
+  let nodes = await ui.loadCurrent();
+  await ui.card(nodes, 801).onPress();
+  nodes = await ui.settle();
+  const sheet = nodes.find(n => n.type === 'BottomSheet');
+  assert.equal(sheet.props.open, true);
+  assert.match(JSON.stringify(sheet.props.children), /Refresh the board to check if you can apply/);
+  assert.deepEqual(ui.navigation, []);
+  const refresh = nodes.find(n => n.type === 'Button' && n.props.label === 'Refresh shifts');
+  assert.ok(refresh);
+  refresh.props.onPress();
+  nodes = await ui.settle();
+  await ui.card(nodes, 801).onPress();
+  assert.deepEqual(ui.navigation, ['/explorer/shifts/801']);
+  ui.unmount();
+});
+
+test('Expo public search immediately closes the old result scope and ignores its unfinished pagination', async () => {
+  const oldPage = deferred();
+  let perthError = true;
+  const ui = mountExplorerDiscovery(null, ({ page, search }) => {
+    if (page === 2 && !search) return oldPage.promise;
+    if (search === 'Perth') return perthError ? Promise.reject(Error('Connection interrupted.'))
+      : Promise.resolve({ count: 1, next: null, results: [{ id: 41 }] });
+    if (search === 'Brisbane') return Promise.resolve({
+      count: 2, next: page === 1 ? '?page=2' : null, results: [{ id: page === 1 ? 31 : 32 }],
+    });
+    return Promise.resolve({ count: 2, next: '?page=2', results: [{ id: 11 }] });
+  });
+  const find = (value, type) => {
+    if (Array.isArray(value)) return value.map(child => find(child, type)).find(Boolean);
+    return value && typeof value === 'object'
+      ? value.type === type ? value : find(value.props?.children, type)
+      : undefined;
+  };
+  let nodes = await ui.loadCurrent();
+  const original = ui.list(nodes);
+  assert.deepEqual(Array.from(original.data, row => row.id), [11]);
+  original.onEndReached();
+  const oldRequest = ui.requests.at(-1);
+  assert.equal(oldRequest.params.page, 2);
+  nodes = await ui.settle();
+  find(ui.list(nodes).ListHeaderComponent, 'TextInput').props.onChangeText('Brisbane');
+  nodes = await ui.settle();
+  let list = ui.list(nodes);
+  assert.equal(list.data.length, 0, 'the old results stop being exposed during the new query debounce');
+  assert.match(JSON.stringify(list.ListEmptyComponent), /Searching available shifts/);
+  assert.equal(Boolean(list.ListFooterComponent), false);
+  oldPage.resolve({ count: 2, next: null, results: [{ id: 12 }] });
+  nodes = await ui.settle();
+  list = ui.list(nodes);
+  list.onEndReached();
+  assert.equal(ui.requests.length, 2, 'there is no new-search page 2 before its own page 1');
+  assert.equal(ui.list(await ui.settle()).data.length, 0, 'old page result cannot reappear');
+
+  nodes = await ui.loadCurrent();
+  assert.deepEqual(Array.from(ui.list(nodes).data, row => row.id), [31]);
+  ui.list(nodes).onEndReached();
+  nodes = await ui.settle();
+  assert.deepEqual(Array.from(ui.list(nodes).data, row => row.id), [31, 32]);
+  assert.deepEqual(ui.requests.slice(2).map(row => [row.params.search, row.params.page]), [['Brisbane', 1], ['Brisbane', 2]]);
+  find(ui.list(nodes).ListHeaderComponent, 'TextInput').props.onChangeText('Perth');
+  nodes = await ui.loadCurrent();
+  const failure = ui.list(nodes);
+  assert.equal(failure.data.length, 0);
+  assert.equal(Boolean(failure.ListFooterComponent), false);
+  const retry = find(failure.ListEmptyComponent, 'ContentState');
+  assert.equal(retry.props.title, 'Could not load shifts');
+  perthError = false;
+  retry.props.onAction();
+  assert.deepEqual(Array.from(ui.list(await ui.settle()).data, row => row.id), [41]);
+  assert.deepEqual(ui.requests.slice(-2).map(row => [row.params.search, row.params.page]), [['Perth', 1], ['Perth', 1]]);
+  ui.unmount();
+});

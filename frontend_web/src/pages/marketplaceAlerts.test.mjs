@@ -47,33 +47,156 @@ test('web marketplace alerts allow only exact finite destinations and quarantine
   assert.equal(marketplace.marketplaceAlertPath('/dashboard/ratings', { kind: 'rating_received' }), undefined);
 });
 
-function mount(record = row()) {
+function mount(record = row(), options = {}) {
   const engine = createHookScheduler();
-  const scope = { user: { id: 4, role: 'OWNER' }, session: 0, pathname: '/dashboard/alerts', rows: [record] };
+  const scope = { user: { id: 4, role: 'OWNER' }, session: 0, pathname: options.pathname ?? '/dashboard/alerts', rows: [record] };
   const documents = [], routes = [], requests = [], reads = [];
+  let refresh = () => {};
   const window = { location: { origin: 'https://chemisttasker.test', assign: path => documents.push(path) },
-    addEventListener() {}, removeEventListener() {}, setInterval: () => 1, clearInterval() {}, dispatchEvent() {},
+    addEventListener() {}, removeEventListener() {}, setInterval: callback => { refresh = callback; return 1; },
+    clearInterval() {}, dispatchEvent() {},
   };
   const document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
   const modules = {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Checkbox', 'FormControlLabel', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
+    '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Checkbox', 'FormControl', 'FormControlLabel', 'InputLabel', 'NativeSelect', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
     'react-router-dom': { useLocation: () => ({ pathname: scope.pathname }), useNavigate: () => path => routes.push(path) },
     '../contexts/AuthContext': { useAuth: () => ({ user: scope.user }) },
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
     '../features/notifications/marketplaceNotification': marketplace,
     '@chemisttasker/shared-core': {
-      getAlerts: async () => ({ results: scope.rows, next: null }),
+      getAlerts: options.getAlerts ?? (async () => ({ results: scope.rows, next: null })),
       getAlertById: id => { const request = deferred(); requests.push({ id, ...request }); return request.promise; },
       markAlertsRead: async ids => { reads.push(ids); return { marked: 1 }; },
-      getAlertPreferences: async () => ({ categories: {} }), updateAlertPreferences: async () => ({ categories: {} }),
+      getAlertPreferences: options.getPreferences ?? (async () => ({ categories: {} })),
+      updateAlertPreferences: options.updatePreferences ?? (async () => ({ categories: {} })),
+      updateAlertEventPreference: options.updateEventPreference ?? (async () => ({ categories: {} })),
     },
   };
   const component = compile('./AlertsPage.tsx', modules, { window, document, Event: class {} }).default;
   const render = () => engine.settle(component);
   const open = nodes => nodes.find(node => node.type === 'Button' && node.props.children === 'Open')?.props.onClick;
-  return { scope, requests, reads, documents, routes, render, open, engine, unmount: engine.unmount };
+  return { scope, requests, reads, documents, routes, render, open, engine, refreshInbox: () => refresh(), unmount: engine.unmount };
 }
+
+const settingsPath = '/dashboard/alerts/settings';
+const alertPrefs = email_enabled => ({ categories: { hub_tags: { app_enabled: true, email_enabled } } });
+const retrySettings = nodes => nodes.find(node => node.type === 'Button' && node.props.children === 'Retry');
+const emailSetting = nodes => nodes.find(node => node.type === 'FormControlLabel' && node.props.label === 'Email')?.props.control;
+
+test('Vite Alert settings retain their retry after a successful background inbox refresh', async () => {
+  const gets = [], writes = [];
+  const h = mount(row(), { pathname: settingsPath,
+    getPreferences() { const get = deferred(); gets.push(get); return get.promise; },
+    updatePreferences(...args) { writes.push(args); },
+  });
+  await h.render(); assert.equal(gets.length, 1);
+  gets[0].reject(new Error('Synthetic network failure')); await h.engine.flush();
+  assert.ok(retrySettings(await h.render()));
+  h.refreshInbox(); await h.engine.flush();
+  const retry = retrySettings(await h.render()); assert.ok(retry);
+  retry.props.onClick(); retry.props.onClick(); await h.engine.flush();
+  assert.equal(gets.length, 2); assert.deepEqual(writes, []);
+  gets[1].resolve(alertPrefs(true)); await h.engine.flush();
+  const recovered = await h.render();
+  assert.equal(retrySettings(recovered), undefined);
+  assert.equal(emailSetting(recovered).props.checked, true);
+  h.unmount();
+});
+
+test('Vite Alert settings reconcile an unconfirmed save by reloading, not sending it again', async () => {
+  const writes = []; let reads = 0;
+  const save = deferred();
+  const h = mount(row(), { pathname: settingsPath,
+    async getPreferences() { return alertPrefs(++reads > 1); },
+    updatePreferences(category, fields) { writes.push([category, { ...fields }]); return save.promise; },
+    async getAlerts() { throw Error('Inbox unavailable'); },
+  });
+  const initial = await h.render();
+  assert.equal(retrySettings(initial), undefined);
+  const checkbox = emailSetting(initial); assert.equal(checkbox.props.checked, false);
+  checkbox.props.onChange({ target: { checked: true } });
+  checkbox.props.onChange({ target: { checked: true } });
+  assert.deepEqual(writes, [['hub_tags', { email_enabled: true }]]);
+  save.reject(new Error('Uncertain network result')); await h.engine.flush();
+  const failed = await h.render();
+  assert.equal(emailSetting(failed).props.checked, false);
+  assert.equal(emailSetting(failed).props.disabled, true);
+  assert.ok(failed.some(node => node.type === 'Alert' && JSON.stringify(node.props.children).includes('confirm your change')));
+  checkbox.props.onChange({ target: { checked: true } });
+  retrySettings(failed).props.onClick(); await h.engine.flush();
+  assert.equal(writes.length, 1); assert.equal(reads, 2);
+  const recovered = await h.render();
+  assert.equal(emailSetting(recovered).props.checked, true);
+  assert.equal(emailSetting(recovered).props.disabled, false);
+  assert.equal(retrySettings(recovered), undefined);
+  h.unmount();
+});
+
+test('Vite Alert settings do not use a held retry or show a late preference from an old account or screen', async () => {
+  const gets = [];
+  const h = mount(row(), { pathname: settingsPath,
+    getPreferences() { const get = deferred(); gets.push(get); return get.promise; },
+  });
+  await h.render();
+  gets[0].reject(new Error('Synthetic offline')); await h.engine.flush();
+  const held = retrySettings(await h.render()).props.onClick;
+  held(); await h.engine.flush(); assert.equal(gets.length, 2);
+  h.scope.pathname = '/dashboard/alerts'; await h.render();
+  held(); await h.engine.flush(); assert.equal(gets.length, 2);
+  h.scope.user = { id: 6, role: 'PHARMACIST' }; h.scope.session++;
+  h.scope.pathname = settingsPath; await h.render();
+  assert.equal(gets.length, 3);
+  gets[2].resolve(alertPrefs(false)); gets[1].resolve(alertPrefs(true)); await h.engine.flush();
+  assert.equal(emailSetting(await h.render()).props.checked, false);
+  held(); await h.engine.flush(); assert.equal(gets.length, 3);
+  h.unmount();
+});
+
+test('Vite individual alert selections use current server values, inheritance and the same mutation fence', async () => {
+  const preferences = email_enabled => ({
+    categories: { offers: { app_enabled: true, email_enabled: false } },
+    events: {
+      public_shift_availability_match: { category: 'offers', label: 'Matching shift', channels: { email_enabled } },
+      offer_declined: { category: 'offers', label: 'Offer declined', channels: { app_enabled: null, email_enabled: null } },
+    },
+  });
+  const writes = [], responses = [deferred(), deferred()];
+  const h = mount(row(), { pathname: settingsPath, getPreferences: async () => preferences(null),
+    updateEventPreference(kind, channels) { writes.push([kind, { ...channels }]); return responses[writes.length - 1].promise; },
+  });
+  const select = (nodes, id) => nodes.find(node => node.type === 'NativeSelect' && node.props.inputProps.id === id);
+  let nodes = await h.render();
+  select(nodes, 'alert-type').props.onChange({ target: { value: 'public_shift_availability_match' } });
+  nodes = await h.render();
+  assert.equal(select(nodes, 'alert-email_enabled').props.value, 'default');
+  assert.equal(select(nodes, 'alert-app_enabled'), undefined);
+  const change = select(nodes, 'alert-email_enabled').props.onChange;
+  change({ target: { value: 'true' } });
+  change({ target: { value: 'false' } });
+  nodes = await h.render();
+  assert.equal(select(nodes, 'alert-email_enabled').props.disabled, true);
+  assert.equal(select(nodes, 'alert-email_enabled').props.value, 'default');
+  responses[0].resolve(preferences(true)); await h.engine.flush();
+  nodes = await h.render();
+  assert.equal(select(nodes, 'alert-email_enabled').props.value, 'true');
+  assert.equal(emailSetting(nodes).props.checked, false);
+
+  const reset = select(nodes, 'alert-email_enabled').props.onChange;
+  reset({ target: { value: 'default' } });
+  responses[1].resolve(preferences(null)); await h.engine.flush();
+  nodes = await h.render();
+  assert.equal(select(nodes, 'alert-email_enabled').props.value, 'default');
+  assert.deepEqual(writes, [
+    ['public_shift_availability_match', { email_enabled: true }],
+    ['public_shift_availability_match', { email_enabled: null }],
+  ]);
+  h.scope.session++;
+  reset({ target: { value: 'false' } });
+  assert.equal(writes.length, 2);
+  assert.equal(select(await h.render(), 'alert-email_enabled'), undefined);
+  h.unmount();
+});
 
 test('Vite offer requirements navigation waits for the persisted current-account receipt', async () => {
   const record = row('/dashboard/offer-requirements/18', { payload: { kind: 'offer_requirements_changed', offer_id: 18 } });

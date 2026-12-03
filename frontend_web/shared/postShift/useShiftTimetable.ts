@@ -1,8 +1,11 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, type SetStateAction } from 'react';
 import dayjs from 'dayjs';
-import { expandShiftDraftSlots, isValidShiftPostingTimeRange, pharmacyPostingDate, shiftPostingDateWindow, splitPostableDates } from '@chemisttasker/shared-core';
+import utc from 'dayjs/plugin/utc';
+import { expandShiftDraftSlots, formatPharmacyWallMinute, isValidShiftPostingTimeRange, pharmacyPostingDate, shiftPostingDateWindow, splitPostableDates } from '@chemisttasker/shared-core';
 import { type PharmacyOption, type SlotEntry, type SlotTime, type CalendarEvent, type CalendarViewOption,
-  toIsoDate, isValidDate, applyTimeToDate, formatSlotTime, pharmacyHoursForDate } from './helpers';
+  isValidDate, formatSlotTime, pharmacyHoursForDate } from './helpers';
+
+dayjs.extend(utc);
 
 interface TimetableOptions {
   selectedPharmacy: PharmacyOption | undefined;
@@ -25,19 +28,30 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
 
   const [timetableError, setTimetableError] = useState('');
   // --- Calendar Control State ---
-  const todayIso = pharmacyPostingDate(selectedPharmacy?.timezone, new Date(), selectedPharmacy?.state, selectedPharmacy?.postcode);
-  const todayStart = useMemo(() => dayjs(todayIso).startOf('day'), [todayIso]);
+  const pharmacyZone = selectedPharmacy?.resolvedTimezone ?? selectedPharmacy?.timezone;
+  const todayIso = pharmacyPostingDate(pharmacyZone, new Date(), selectedPharmacy?.state, selectedPharmacy?.postcode);
+  const todayStart = useMemo(() => dayjs.utc(todayIso).startOf('day'), [todayIso]);
+  const calendarNow = useCallback(() => {
+    const now = new Date();
+    const wall = pharmacyZone ? formatPharmacyWallMinute(now.toISOString(), pharmacyZone) : null;
+    return wall ? dayjs.utc(wall).toDate() : todayStart.toDate();
+  }, [pharmacyZone, todayStart]);
   const postingWindow = shiftPostingDateWindow(todayIso);
-  const [calendarDate, setCalendarDate] = useState(todayStart.toDate());
+  // Until someone navigates or a draft slot anchors the grid, use the pharmacy
+  // day from the current render, not the fallback day before the site loaded.
+  const [calendarAnchor, setCalendarAnchor] = useState<Date | null>(null);
   const minCalendarDate = useMemo(() => todayStart.toDate(), [todayStart]);
-  const maxCalendarDate = useMemo(() => dayjs(postingWindow.maxIso).endOf('day').toDate(), [postingWindow.maxIso]);
+  const maxCalendarDate = useMemo(() => dayjs.utc(postingWindow.maxIso).endOf('day').toDate(), [postingWindow.maxIso]);
   const safeCalendarDate = useMemo(
-    () => (isValidDate(calendarDate) ? calendarDate : todayStart.toDate()),
-    [calendarDate, todayStart]
+    () => (calendarAnchor && isValidDate(calendarAnchor) ? calendarAnchor : minCalendarDate),
+    [calendarAnchor, minCalendarDate]
   );
+  const setCalendarDate = useCallback((next: SetStateAction<Date>) => {
+    setCalendarAnchor(current => typeof next === 'function' ? next(current ?? minCalendarDate) : next);
+  }, [minCalendarDate]);
 
   const calendarTimeBounds = useMemo(() => {
-    const base = dayjs(safeCalendarDate);
+    const base = dayjs.utc(safeCalendarDate);
     if (!base.isValid()) {
       const fallback = todayStart;
       return {
@@ -59,19 +73,16 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
   const calendarEvents = useMemo<CalendarEvent[]>(() => {
     const counts = new Map<number, number>();
     return expandedSlots.flatMap(slot => {
-      const date = toIsoDate(slot.date);
-      if (!date) return [];
+      const date = dayjs.utc(slot.date);
+      if (!slot.date || !date.isValid()) return [];
       const occurrenceIndex = counts.get(slot.sourceIndex) ?? 0;
       counts.set(slot.sourceIndex, occurrenceIndex + 1);
       // Match the posting validator: midnight-crossing drafts finish on the next
       // calendar date, not after an assumed 24-hour UTC interval (DST varies).
       if (!isValidShiftPostingTimeRange(slot.startTime, slot.endTime)) return [];
-      const start = applyTimeToDate(date, slot.startTime);
-      const endDate = new Date(date.getTime());
-      if (slot.endTime.slice(0, 5) < slot.startTime.slice(0, 5)) {
-        endDate.setDate(endDate.getDate() + 1);
-      }
-      const end = applyTimeToDate(endDate, slot.endTime);
+      const start = dayjs.utc(`${date.format('YYYY-MM-DD')}T${slot.startTime.slice(0, 5)}`).toDate();
+      const endDate = slot.endTime.slice(0, 5) < slot.startTime.slice(0, 5) ? date.add(1, 'day') : date;
+      const end = dayjs.utc(`${endDate.format('YYYY-MM-DD')}T${slot.endTime.slice(0, 5)}`).toDate();
       if (!isValidDate(start) || !isValidDate(end) || end <= start) return [];
       return [{ id: `${slot.sourceIndex}-${occurrenceIndex}-${start.toISOString()}`,
         title: `${formatSlotTime(slot.startTime)} — ${formatSlotTime(slot.endTime)}`,
@@ -140,7 +151,7 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     if (slots.length === 0) return;
     const firstValidEvent = calendarEvents.find((event) => !Number.isNaN(event.start.getTime()));
     if (firstValidEvent && isValidDate(firstValidEvent.start)) {
-      setCalendarDate(firstValidEvent.start);
+      setCalendarAnchor(firstValidEvent.start);
     }
   }, [calendarEvents, slots.length]);
 
@@ -159,7 +170,7 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
 
   const dayPropGetter = useCallback(
     (date: Date) => {
-      const iso = dayjs(date).format('YYYY-MM-DD');
+      const iso = dayjs.utc(date).format('YYYY-MM-DD');
       const hours = getDefaultTimesForDate(iso);
       if (hours.closed) {
         return {
@@ -344,9 +355,9 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
       ...current,
       [slot.date]: { startTime: slot.startTime, endTime: slot.endTime },
     }));
-    setCalendarDate(dayjs(slot.date).toDate());
+    setCalendarDate(dayjs.utc(slot.date).toDate());
     setSlots((current) => current.filter((_, idx) => idx !== index));
   };
 
-  return { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarDate, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, addSlotEntries, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot };
+  return { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, calendarDate: safeCalendarDate, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, addSlotEntries, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot };
 }

@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from client_profile.characterization_support import make_owner_with_pharmacy, make_user
+from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin, PharmacyClaim
 from users.models import OrganizationMembership
 
@@ -97,6 +97,60 @@ class PharmacyAccessCharacterizationTests(TestCase):
         )
         self.assertEqual(removed.status_code, 200, removed.data)
         self.assertFalse(chain.pharmacies.exists())
+
+    def test_active_owner_chain_limit_covers_create_update_attach_and_explicit_move(self):
+        first = Chain.objects.create(owner=self.owned.owner, name="Existing chain")
+        first.pharmacies.add(self.owned)
+        second = Chain.objects.create(owner=self.owned.owner, name="Empty chain")
+        client = client_for(self.owner)
+        payload = {"name": "New chain", "primary_contact_email": "chain@example.test", "pharmacy_ids": [self.owned.pk]}
+        responses = [
+            client.post("/api/v1/chains/", payload, format="json"),
+            client.put(f"/api/v1/chains/{second.pk}/", payload, format="json"),
+            client.patch(f"/api/v1/chains/{second.pk}/", {"pharmacy_ids": [self.owned.pk]}, format="json"),
+            client.post(f"/api/v1/chains/{second.pk}/add_pharmacy/", {"pharmacy_id": self.owned.pk}, format="json"),
+        ]
+        for response in responses:
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertIn("only one active owner chain", str(response.data))
+        self.assertFalse(second.pharmacies.exists())
+        self.assertEqual(Chain.objects.filter(owner=self.owned.owner).count(), 2)
+
+        self.assertEqual(client.post(f"/api/v1/chains/{first.pk}/remove_pharmacy/",
+                                     {"pharmacy_id": self.owned.pk}, format="json").status_code, 200)
+        added = client.post(f"/api/v1/chains/{second.pk}/add_pharmacy/",
+                            {"pharmacy_id": self.owned.pk}, format="json")
+        self.assertEqual(added.status_code, 200, added.data)
+        self.assertQuerySetEqual(second.pharmacies.all(), [self.owned])
+
+    def test_legacy_links_remain_readable_idempotent_and_removable(self):
+        first = Chain.objects.create(owner=self.owned.owner, name="Legacy first")
+        second = Chain.objects.create(owner=self.owned.owner, name="Legacy second")
+        first.pharmacies.add(self.owned)
+        second.pharmacies.add(self.owned)
+        client = client_for(self.owner)
+        url = f"/api/v1/chains/{second.pk}/"
+        self.assertEqual(client.get(url + "pharmacies/").status_code, 200)
+        self.assertEqual(client.patch(url, {"pharmacy_ids": [self.owned.pk]}, format="json").status_code, 200)
+        self.assertEqual(client.post(url + "add_pharmacy/", {"pharmacy_id": self.owned.pk}, format="json").status_code, 200)
+        self.assertQuerySetEqual(first.pharmacies.all(), [self.owned])
+        self.assertQuerySetEqual(second.pharmacies.all(), [self.owned])
+        self.assertEqual(client.patch(url, {"pharmacy_ids": []}, format="json").status_code, 200)
+        self.assertFalse(second.pharmacies.exists())
+        self.assertQuerySetEqual(first.pharmacies.all(), [self.owned])
+
+    def test_inactive_and_organization_links_do_not_claim_owner_chain_authority(self):
+        inactive = Chain.objects.create(owner=self.owned.owner, name="Archive", is_active=False)
+        org_chain = Chain.objects.create(organization=self.organization, name="Organization chain")
+        for chain in (inactive, org_chain):
+            chain.pharmacies.add(self.owned)
+        response = client_for(self.owner).post("/api/v1/chains/", {
+            "name": "Active owner chain", "primary_contact_email": "synthetic@example.test",
+            "pharmacy_ids": [self.owned.pk],
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(set(self.owned.chains.values_list("pk", flat=True)),
+                         {inactive.pk, org_chain.pk, response.data["id"]})
 
     def test_owner_can_read_and_edit_owned_pharmacy(self):
         response = self.request(self.owner, "PATCH", self.owned, {"about": "Owner updated"})

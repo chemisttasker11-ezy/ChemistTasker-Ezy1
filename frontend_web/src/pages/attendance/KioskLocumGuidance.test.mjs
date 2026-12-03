@@ -5,6 +5,12 @@ import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 
+const helperExports = {};
+const helper = readFileSync(new URL('../../../../shared-core/src/domains/shifts/postingWindow.ts', import.meta.url), 'utf8');
+vm.runInNewContext(ts.transpileModule(helper, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText, { exports: helperExports });
+
 function nodes(node, type) {
   if (node == null || typeof node === 'boolean') return [];
   if (Array.isArray(node)) return node.flatMap(child => nodes(child, type));
@@ -49,6 +55,7 @@ async function kiosk({ desktop = false } = {}) {
   const names = new Proxy({}, { get: (_, name) => String(name) });
   const imports = {
     react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+    '@chemisttasker/shared-core': helperExports,
     '@mui/material': names, 'qrcode.react': names,
     '../../kiosk/desktopBridge': {
       isDesktopKiosk: () => desktop,

@@ -6,11 +6,21 @@ from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from drf_spectacular.utils import extend_schema_field, OpenApiTypes
 from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin, PharmacyClaim
+from organizations.timezone import get_known_pharmacy_timezone
+from organizations.pharmacy_profile import (
+    mark_marketplace_rereview_required, marketplace_review_inputs_changed,
+    normalized_business_number, normalized_state, reset_business_number_verification,
+)
 from access_control.admin_roles import validate_admin_user_for_api
 from users.serializers import UserProfileSerializer
 from django.db import transaction
 from organizations.access import org_wide_admin_organization_ids, user_can_edit_pharmacy_record, user_can_manage_pharmacy
-from organizations.chains import active_owner_chains_for_pharmacy
+from organizations.chains import (
+    OWNER_CHAIN_LIMIT,
+    active_owner_chains_for_pharmacy,
+    has_other_active_owner_chain,
+    lock_chain_pharmacies,
+)
 from users.task_dispatch import async_task
 from infrastructure.serializer_lifecycle import RemoveOldFilesMixin
 from infrastructure.serializer_mixins import UploadValidationMixin
@@ -313,17 +323,8 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
-        if self.instance and "abn" in attrs:
-            incoming_abn = attrs.get("abn")
-            current_abn = getattr(self.instance, "abn", None)
-            is_locked = bool(
-                getattr(self.instance, "abn_verified", False)
-                and getattr(self.instance, "abn_entity_confirmed", False)
-            )
-            if is_locked and incoming_abn != current_abn:
-                raise serializers.ValidationError(
-                    {"abn": ["This ABN is locked after verification and confirmation."]}
-                )
+        if self.instance:
+            self._validate_abn_edit(self.instance, attrs)
         region_details = pharmacy_features().region_details
         PricingDataError = pharmacy_features().pricing_data_error()
 
@@ -389,29 +390,22 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
         return claim.id if claim else None
 
     def validate_abn(self, value: str) -> str:
-        digits = ''.join(ch for ch in value if ch.isdigit())
+        digits = normalized_business_number(value)
         if len(digits) != 11:
             raise serializers.ValidationError("ABN must be 11 digits.")
         # store normalized (digits only)
         return digits
 
+    @staticmethod
+    def _validate_abn_edit(pharmacy, attrs):
+        if ("abn" in attrs and pharmacy.abn_verified and pharmacy.abn_entity_confirmed
+                and normalized_business_number(attrs["abn"]) != normalized_business_number(pharmacy.abn)):
+            raise serializers.ValidationError({"abn": ["This ABN is locked after verification and confirmation."]})
+
     def validate_state(self, value):
         if not value:
             return value
-        v = value.strip()
-        long_to_short = {
-            "NEW SOUTH WALES": "NSW",
-            "QUEENSLAND": "QLD",
-            "VICTORIA": "VIC",
-            "SOUTH AUSTRALIA": "SA",
-            "WESTERN AUSTRALIA": "WA",
-            "TASMANIA": "TAS",
-            "AUSTRALIAN CAPITAL TERRITORY": "ACT",
-            "NORTHERN TERRITORY": "NT",
-        }
-        upper = v.upper()
-        if upper in long_to_short:
-            return long_to_short[upper]
+        upper = normalized_state(value)
         allowed = {"QLD","NSW","VIC","SA","WA","TAS","ACT","NT"}
         if upper not in allowed:
             raise serializers.ValidationError("Invalid Australian state/territory.")
@@ -436,31 +430,10 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
     ) -> None:
         update_fields: list[str] = []
         current_abn = getattr(instance, "abn", None)
-        abn_changed = previous_abn != current_abn
+        abn_changed = normalized_business_number(previous_abn) != normalized_business_number(current_abn)
 
         if abn_changed:
-            instance.abn_verified = False
-            instance.abn_entity_confirmed = False
-            instance.abn_entity_name = None
-            instance.abn_entity_type = None
-            instance.abn_status = None
-            instance.abn_gst_registered = None
-            instance.abn_gst_from = None
-            instance.abn_gst_to = None
-            instance.abn_last_checked = None
-            instance.abn_verification_note = ""
-            update_fields.extend([
-                "abn_verified",
-                "abn_entity_confirmed",
-                "abn_entity_name",
-                "abn_entity_type",
-                "abn_status",
-                "abn_gst_registered",
-                "abn_gst_from",
-                "abn_gst_to",
-                "abn_last_checked",
-                "abn_verification_note",
-            ])
+            update_fields.extend(reset_business_number_verification(instance))
 
         if confirmation_provided:
             instance.abn_entity_confirmed = confirmation_value
@@ -509,10 +482,14 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
         return instance
 
     def update(self, instance, validated_data):
+        # The view refreshes this instance under its Pharmacy lock.
+        self._validate_abn_edit(instance, validated_data)
         submitted_for_verification = bool(validated_data.pop("submitted_for_verification", False))
         confirmation_provided = "abn_entity_confirmed" in validated_data
         confirmation_value = bool(validated_data.pop("abn_entity_confirmed", False))
         previous_abn = instance.abn
+        if marketplace_review_inputs_changed(instance, validated_data):
+            mark_marketplace_rereview_required(instance)
         instance = super().update(instance, validated_data)
         self._apply_abn_side_effects(
             instance,
@@ -525,16 +502,22 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
 
 
 class PharmacyWithEditSerializer(PharmacySerializer):
+    resolved_timezone = serializers.SerializerMethodField()
     # Only PharmacyViewSet adds can_edit: nested pharmacy_detail would pay one query per row.
     can_edit = serializers.SerializerMethodField()
     proprietor = serializers.SerializerMethodField()
     proprietor_details = serializers.JSONField(write_only=True, required=False)
     public_pharmacist_advertising = serializers.SerializerMethodField()
     regional_escalation = serializers.SerializerMethodField()
+    marketplace_rereview_required_at = serializers.SerializerMethodField()
 
     class Meta(PharmacySerializer.Meta):
         fields = PharmacySerializer.Meta.fields + ["can_edit", "proprietor", "proprietor_details",
-                                                  "public_pharmacist_advertising", "regional_escalation"]
+            "public_pharmacist_advertising", "regional_escalation", "marketplace_rereview_required_at", "resolved_timezone"]
+
+    def get_resolved_timezone(self, obj) -> str | None:
+        zone = get_known_pharmacy_timezone(obj)
+        return zone.key if zone else None
 
     def validate_proprietor_details(self, value):
         import json
@@ -565,6 +548,12 @@ class PharmacyWithEditSerializer(PharmacySerializer):
         if not self.get_can_edit(obj):
             return None
         return status_payload(PharmacyProprietor.objects.filter(pharmacy=obj).first())
+
+    @extend_schema_field(serializers.DateTimeField(allow_null=True))
+    def get_marketplace_rereview_required_at(self, obj):
+        if not self.get_can_edit(obj) or not obj.marketplace_rereview_required_at:
+            return None
+        return serializers.DateTimeField().to_representation(obj.marketplace_rereview_required_at)
 
     def get_public_pharmacist_advertising(self, obj):
         from organizations.models import PharmacyProprietor
@@ -733,6 +722,11 @@ class ChainSerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers.Mo
                 ).first()
             chain = Chain(owner=owner, organization=org_mem.organization if org_mem else None)
 
+        self._validate_pharmacy_scope(chain, pharmacies)
+        return pharmacies
+
+    @staticmethod
+    def _validate_pharmacy_scope(chain, pharmacies):
         for pharmacy in pharmacies:
             if chain.owner_id:
                 if pharmacy.owner_id != chain.owner_id:
@@ -742,13 +736,65 @@ class ChainSerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers.Mo
                     raise PermissionDenied("That pharmacy isn't in your organization.")
             else:
                 raise PermissionDenied("Chain has no owner or organization.")
-        return pharmacies
 
+    def _lock_current_chain(self, chain_id):
+        chain = Chain.objects.select_for_update().filter(pk=chain_id).first()
+        view = self.context.get("view")
+        if chain is None or (view is not None and not view.get_queryset().filter(pk=chain_id).exists()):
+            raise PermissionDenied("This chain is no longer available.")
+        return chain
+
+    @staticmethod
+    def _validate_new_owner_chain_links(chain, pharmacy_ids):
+        if has_other_active_owner_chain(chain, pharmacy_ids):
+            raise serializers.ValidationError({"pharmacy_ids": OWNER_CHAIN_LIMIT})
+
+    @transaction.atomic
+    def create(self, validated_data):
+        if "pharmacies" in validated_data:
+            selected = lock_chain_pharmacies(row.pk for row in validated_data["pharmacies"])
+            chain = Chain(owner=validated_data.get("owner"), organization=validated_data.get("organization"))
+            self._validate_pharmacy_scope(chain, selected.values())
+            self._validate_new_owner_chain_links(chain, selected)
+            validated_data["pharmacies"] = list(selected.values())
+        return super().create(validated_data)
+
+    @transaction.atomic
     def update(self, instance, validated_data):
         # Multipart PUT represents an omitted many-valued field as an empty list.
         if 'pharmacy_ids' not in self.initial_data:
             validated_data.pop('pharmacies', None)
+        if "pharmacies" in validated_data:
+            desired = {row.pk for row in validated_data["pharmacies"]}
+            original = set(instance.pharmacies.values_list("pk", flat=True))
+            locked = lock_chain_pharmacies(desired | original)
+            instance = self._lock_current_chain(instance.pk)
+            current = set(instance.pharmacies.values_list("pk", flat=True))
+            if not current <= locked.keys():
+                raise serializers.ValidationError("The chain's pharmacy links changed. Reload and try again.")
+            selected = [locked[pk] for pk in sorted(desired)]
+            self._validate_pharmacy_scope(instance, selected)
+            self._validate_new_owner_chain_links(instance, desired - current)
+            validated_data["pharmacies"] = selected
+        else:
+            instance = self._lock_current_chain(instance.pk)
         return super().update(instance, validated_data)
+
+    @transaction.atomic
+    def attach_pharmacy(self, pharmacy):
+        locked = lock_chain_pharmacies([pharmacy.pk])[pharmacy.pk]
+        chain = self._lock_current_chain(self.instance.pk)
+        self._validate_pharmacy_scope(chain, [locked])
+        if not chain.pharmacies.filter(pk=locked.pk).exists():
+            self._validate_new_owner_chain_links(chain, [locked.pk])
+            chain.pharmacies.add(locked)
+
+    @transaction.atomic
+    def detach_pharmacy(self, pharmacy):
+        locked = lock_chain_pharmacies([pharmacy.pk])[pharmacy.pk]
+        chain = self._lock_current_chain(self.instance.pk)
+        # Detachment is a valid repair even if the owner link is no longer current.
+        chain.pharmacies.remove(locked)
 
     class Meta:
         model = Chain

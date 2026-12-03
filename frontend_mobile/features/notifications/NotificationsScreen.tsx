@@ -3,7 +3,7 @@ import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitt
 import { Text, Surface, Icon, IconButton, Badge, Button, Switch } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
+import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertEventPreference, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useFocusEffect, usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
@@ -55,15 +55,20 @@ export default function NotificationsScreen() {
   const adminCan = useAdminCan();
   const accountId = String(user?.id ?? 'signed-out');
   const visibleAccount = useRef(accountId);
-  const [savingPreferences, setSavingPreferences] = useState(false);
-  const [preferences, setPreferences] = useState<Awaited<ReturnType<typeof getAlertPreferences>> | null>(null);
+  const preferenceScope = settingsView && user?.id != null ? `${accountId}:${notificationSession}` : null;
+  const renderedPreferenceScope = useRef(preferenceScope);
+  renderedPreferenceScope.current = preferenceScope;
+  const currentPreferenceScope = useCallback(
+    () => preferenceScope !== null && renderedPreferenceScope.current === preferenceScope
+      && notificationSession === getSessionGeneration(),
+    [preferenceScope, notificationSession],
+  );
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [readError, setReadError] = useState('');
   const [navigationError, setNavigationError] = useState('');
-  const [preferenceError, setPreferenceError] = useState('');
   const [olderError, setOlderError] = useState('');
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -210,23 +215,10 @@ export default function NotificationsScreen() {
         socket.onclose = () => { if (active) retry = setTimeout(connect, 5000); };
       } catch { if (active) retry = setTimeout(connect, 15000); }
     };
-    setPreferences(null);
-    if (user?.id != null) {
-      void getAlertPreferences().then(value => { if (active) setPreferences(value); }).catch(() => { if (active) setPreferenceError('Could not load alert preferences.'); });
-      void connect();
-    }
+    if (user?.id != null) void connect();
     return () => { active = false; if (retry) clearTimeout(retry); socket?.close(); };
   }, [accountId]);
 
-  const changePreference = async (category: string, channel: 'app_enabled' | 'email_enabled', value: boolean) => {
-    if (savingPreferences) return;
-    setSavingPreferences(true);
-    try {
-      const result = await updateAlertPreferences(category, { [channel]: value });
-      if (currentAccount()) { setPreferences(result); setPreferenceError(''); }
-    } catch { if (currentAccount()) setPreferenceError('Could not save alert preferences.'); }
-    finally { if (currentAccount()) setSavingPreferences(false); }
-  };
   // Refresh while visible, and immediately on resume. Push or socket delivery is
   // advisory; durable server state remains authoritative.
   useEffect(() => {
@@ -464,7 +456,7 @@ export default function NotificationsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {!currentAccount() || (loading && shownNotifications.length === 0 && !loadError) ? (
+      {!currentAccount() || (!settingsView && loading && shownNotifications.length === 0 && !loadError) ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
@@ -477,23 +469,30 @@ export default function NotificationsScreen() {
           onEndReachedThreshold={0.5}
           onEndReached={settingsView ? undefined : loadOlder}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-          ListHeaderComponent={<><Button onPress={() => settingsView ? router.back() : router.push("/alert-settings" as any)}>{settingsView ? "Back to alerts" : "Alert settings"}</Button>{!settingsView && <Button onPress={() => void markAll()}>Mark all as read</Button>}{settingsView && <><Text variant="titleMedium">Alert preferences</Text>{preferenceError ? <><Text accessibilityRole="alert">{preferenceError}</Text><Button onPress={() => void getAlertPreferences().then(value => { if (currentAccount()) { setPreferences(value); setPreferenceError(''); } }).catch(() => { if (currentAccount()) setPreferenceError('Could not load alert preferences.'); })}>Retry preferences</Button></> : null}<Text>Confirmations, money and security alerts are mandatory.</Text>{preferences && Object.entries(preferences.categories).map(([category, value]) => <View key={category}><Text variant="titleSmall">{category === "hub_tags" ? "Hub tag emails" : category}</Text>{category === "hub_tags" ? <Text>In-app mentions stay on.</Text> : <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text>In app</Text><Switch disabled={savingPreferences} accessibilityLabel={`${category} in app`} value={value.app_enabled} onValueChange={v => void changePreference(category, "app_enabled", v)} /></View>}<View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}><Text>Email</Text><Switch disabled={savingPreferences} accessibilityLabel={`${category} email`} value={value.email_enabled} onValueChange={v => void changePreference(category, "email_enabled", v)} /></View></View>)}</>}{loadError || readError || navigationError ? <Surface elevation={0} style={styles.errorCard}>
-            {loadError ? <>
-              <Text accessibilityRole="alert" style={styles.errorTitle}>Could not load notifications</Text>
-              <Text style={styles.errorBody}>{loadError}</Text>
-              <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Try again</Button>
-            </> : null}
-            {navigationError ? <>
-              <Text accessibilityRole="alert" style={styles.errorTitle}>Alert unavailable</Text>
-              <Text style={styles.errorBody}>{navigationError}</Text>
-              <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(false, 1); }}>Refresh alerts</Button>
-            </> : null}
-            {readError ? <>
-              <Text accessibilityRole="alert" style={styles.errorTitle}>Read status could not be saved</Text>
-              <Text style={styles.errorBody}>{readError}</Text>
-              <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Retry read status</Button>
-            </> : null}
-          </Surface> : null}</>}
+          ListHeaderComponent={<>
+            <Button onPress={() => settingsView ? router.back() : router.push("/alert-settings" as any)}>
+              {settingsView ? "Back to alerts" : "Alert settings"}
+            </Button>
+            {!settingsView && <Button onPress={() => void markAll()}>Mark all as read</Button>}
+            {preferenceScope !== null && <AlertPreferencesSection key={preferenceScope} isCurrentScope={currentPreferenceScope} />}
+            {loadError || readError || navigationError ? <Surface elevation={0} style={styles.errorCard}>
+              {loadError ? <>
+                <Text accessibilityRole="alert" style={styles.errorTitle}>Could not load notifications</Text>
+                <Text style={styles.errorBody}>{loadError}</Text>
+                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Try again</Button>
+              </> : null}
+              {navigationError ? <>
+                <Text accessibilityRole="alert" style={styles.errorTitle}>Alert unavailable</Text>
+                <Text style={styles.errorBody}>{navigationError}</Text>
+                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(false, 1); }}>Refresh alerts</Button>
+              </> : null}
+              {readError ? <>
+                <Text accessibilityRole="alert" style={styles.errorTitle}>Read status could not be saved</Text>
+                <Text style={styles.errorBody}>{readError}</Text>
+                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Retry read status</Button>
+              </> : null}
+            </Surface> : null}
+          </>}
           ListFooterComponent={!settingsView && (nextPage != null || olderError || loadingMore) ? <View style={styles.footer}>
             {olderError ? <Text accessibilityRole="alert" style={styles.errorBody}>{olderError}</Text> : null}
             <Button mode="outlined" contentStyle={styles.retryTouch} loading={loadingMore}
@@ -517,7 +516,160 @@ export default function NotificationsScreen() {
   );
 }
 
+type AlertPreferences = Awaited<ReturnType<typeof getAlertPreferences>>;
+type AlertChannel = keyof Parameters<typeof updateAlertEventPreference>[1];
+
+function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boolean }) {
+  const active = useRef(false);
+  const request = useRef(0);
+  const pending = useRef(false);
+  const needsReload = useRef(true);
+  const [busy, setBusy] = useState(true);
+  const [preferences, setPreferences] = useState<AlertPreferences | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [selectedKind, setSelectedKind] = useState('');
+  const [error, setError] = useState('');
+
+  const run = useCallback(async (operation: () => Promise<AlertPreferences>, failure: string) => {
+    if (!active.current || !isCurrentScope() || pending.current) return;
+    const attempt = ++request.current;
+    const current = () => active.current && isCurrentScope() && attempt === request.current;
+    pending.current = true;
+    setBusy(true);
+    try {
+      const result = await operation();
+      if (!current()) return;
+      setPreferences(result);
+      needsReload.current = false;
+      setError('');
+    } catch {
+      if (current()) {
+        needsReload.current = true;
+        setError(failure);
+      }
+    } finally {
+      if (current()) {
+        pending.current = false;
+        setBusy(false);
+      }
+    }
+  }, [isCurrentScope]);
+  const reload = useCallback(
+    () => run(getAlertPreferences, 'Couldn’t load your alert settings. Try again.'),
+    [run],
+  );
+  React.useLayoutEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      request.current += 1;
+      pending.current = false;
+      needsReload.current = true;
+    };
+  }, [isCurrentScope]);
+  useEffect(() => { void reload(); }, [reload]);
+
+  const change = (category: string, channel: 'app_enabled' | 'email_enabled', value: boolean) => {
+    if (!needsReload.current) {
+      void run(() => updateAlertPreferences(category, { [channel]: value }),
+        'Couldn’t confirm your change. Reload your settings before trying again.');
+    }
+  };
+  const changeEvent = (kind: string, channel: AlertChannel, value: boolean | null) => {
+    if (!needsReload.current) {
+      void run(() => updateAlertEventPreference(kind, { [channel]: value }),
+        'Couldn’t confirm your change. Reload your settings before trying again.');
+    }
+  };
+  const entries = Object.entries(preferences?.events ?? {});
+  const categories = [...new Set(entries.map(([, event]) => event.category))];
+  const selectedEvent = preferences?.events?.[selectedKind];
+  const disabled = busy || Boolean(error);
+  return <>
+    <Text variant="titleMedium">Alert preferences</Text>
+    <Text>Confirmations, money and security alerts are mandatory.</Text>
+    {error ? <>
+      <Text accessibilityRole="alert">{error}</Text>
+      <Button disabled={busy} onPress={() => void reload()}>Retry preferences</Button>
+    </> : null}
+    {busy && !preferences && !error ? <Text accessibilityLiveRegion="polite">Loading alert settings…</Text> : null}
+    {preferences && Object.entries(preferences.categories).map(([category, value]) => (
+      <View key={category}>
+        <Text variant="titleSmall">{category === 'hub_tags' ? 'Hub tag emails' : category}</Text>
+        {category === 'hub_tags' ? <Text>In-app mentions stay on.</Text> : (
+          <View style={styles.preferenceRow}>
+            <Text>In app</Text>
+            <Switch disabled={disabled} accessibilityLabel={`${category} in app`} value={value.app_enabled}
+              onValueChange={next => change(category, 'app_enabled', next)} />
+          </View>
+        )}
+        <View style={styles.preferenceRow}>
+          <Text>Email</Text>
+          <Switch disabled={disabled} accessibilityLabel={`${category} email`} value={value.email_enabled}
+            onValueChange={next => change(category, 'email_enabled', next)} />
+        </View>
+      </View>
+    ))}
+    {categories.length > 0 ? <View style={styles.individualPreferences}>
+      <Text variant="titleMedium">Individual alerts</Text>
+      <Text>Change an alert without changing its category setting.</Text>
+      {categories.map(category => {
+        const open = selectedCategory === category;
+        const label = category === 'hub_tags' ? 'Hub tags' : category.charAt(0).toUpperCase() + category.slice(1);
+        return <View key={category}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Individual alerts: ${label}`}
+            accessibilityState={{ expanded: open, disabled }} disabled={disabled} style={styles.preferenceChoice}
+            onPress={() => { setSelectedCategory(open ? '' : category); setSelectedKind(''); }}>
+            <Text variant="titleSmall">{label}</Text>
+            <Text>{open ? 'Hide' : 'Choose an alert'}</Text>
+          </Pressable>
+          {open ? entries.filter(([, event]) => event.category === category).map(([kind, event]) => {
+            const expanded = kind === selectedKind;
+            return <View key={kind} style={styles.eventPreference}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Settings for: ${event.label}`}
+                accessibilityState={{ expanded, disabled }} disabled={disabled} style={styles.preferenceChoice}
+                onPress={() => setSelectedKind(expanded ? '' : kind)}>
+                <Text variant="bodyMedium">{event.label}</Text>
+              </Pressable>
+              {expanded && selectedEvent ? (['app_enabled', 'email_enabled'] as const).map(channel => {
+                const value = selectedEvent.channels[channel];
+                if (value === undefined) return null;
+                const channelLabel = channel === 'app_enabled' ? 'In-app delivery' : 'Email delivery';
+                const categoryDefault = preferences?.categories[category]?.[channel] ?? true;
+                const options = [
+                  { value: null, label: `Use category setting (${categoryDefault ? 'on' : 'off'})` },
+                  { value: true, label: 'On' },
+                  { value: false, label: 'Off' },
+                ];
+                return <View key={channel} accessibilityRole="radiogroup" accessibilityLabel={channelLabel}>
+                  <Text variant="titleSmall">{channelLabel}</Text>
+                  {options.map(option => <Pressable key={option.label} accessibilityRole="radio"
+                    accessibilityLabel={`${channelLabel}: ${option.label}`}
+                    accessibilityState={{ checked: value === option.value, disabled }} disabled={disabled}
+                    style={styles.preferenceChoice} onPress={() => {
+                      if (value !== option.value) changeEvent(kind, channel, option.value);
+                    }}>
+                    <Text>{value === option.value ? '✓ ' : ''}{option.label}</Text>
+                  </Pressable>)}
+                </View>;
+              }) : null}
+            </View>;
+          }) : null}
+        </View>;
+      })}
+    </View> : null}
+  </>;
+}
+
 const styles = StyleSheet.create({
+  individualPreferences: { marginTop: space.lg, gap: space.sm },
+  preferenceChoice: { minHeight: touch.min, paddingVertical: space.sm, justifyContent: 'center' },
+  eventPreference: { paddingLeft: space.md, paddingBottom: space.sm },
+  preferenceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   container: { flex: 1, backgroundColor: colors.pageBg },
   centerContainer: {
     flex: 1,

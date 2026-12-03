@@ -114,7 +114,7 @@ class OnboardingRoleInvariantTests(TestCase):
 
         form = OtherStaffOnboardingAdmin(OtherStaffOnboarding, admin_site).get_form(request)
 
-        self.assertIn("tfn_number", form.base_fields)
+        self.assertNotIn("tfn_number", form.base_fields)
         self.assertNotIn("tfn_declaration", form.base_fields)
         self.assertNotIn("gst_file", form.base_fields)
 

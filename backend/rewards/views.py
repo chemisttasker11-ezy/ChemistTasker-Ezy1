@@ -9,7 +9,10 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.decorators import action
 from django.shortcuts import get_object_or_404
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from shifts.finalize import expire_competing_offers, offer_occurrence_key
 from shifts.emails import send_shift_payment_finalized_notifications
 from rewards.services import (
@@ -47,7 +50,7 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
             self.throttle_scope = "pill_referral_create"
         elif self.action == "claim":
             self.throttle_scope = "pill_referral_claim"
-        elif self.action == "pay_shift":
+        elif self.action in {"pay_shift", "review_shift_cancellation"}:
             self.throttle_scope = "pill_payment"
         return super().get_throttles()
 
@@ -148,14 +151,9 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
             raise DRFValidationError({"detail": str(exc)})
         return Response(PillReferralEventSerializer(event).data)
 
-    @action(detail=False, methods=["post"], url_path="pay-shift")
-    def pay_shift(self, request):
-        """Settle one pill charge per selected pending offer, atomically.
-
-        Shift is the serialization key and the payer row prevents concurrent
-        deductions from the same balance across different shifts.
-        """
-        shift_id = request.data.get("shift_id") or request.data.get("shiftId")
+    @staticmethod
+    def _shift_payment_selection(data):
+        shift_id = data.get("shift_id") or data.get("shiftId")
         if not shift_id:
             raise DRFValidationError({"shift_id": "This field is required."})
 
@@ -172,18 +170,83 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
             return sorted(set(result))
 
         slot_ids = parse_ids(
-            request.data.get("slot_ids") or request.data.get("slotIds")
-            or request.data.get("slot_id") or request.data.get("slotId"),
+            data.get("slot_ids") or data.get("slotIds")
+            or data.get("slot_id") or data.get("slotId"),
             "slot_ids",
         )
         offer_ids = parse_ids(
-            request.data.get("offer_ids") or request.data.get("offerIds")
-            or request.data.get("offer_id") or request.data.get("offerId"),
+            data.get("offer_ids") or data.get("offerIds")
+            or data.get("offer_id") or data.get("offerId"),
             "offer_ids",
         )
+        return shift_id, slot_ids, offer_ids
+
+    @staticmethod
+    def _selected_pill_offers(shift, pending, actor, slot_ids, offer_ids, occurrence_ids, *, locked=False):
         from billing.checkout_reservations import validate_full_booking_selection
         from billing.confirmation_options import fulfillment_confirmation_option
 
+        if shift.payment_status != "PENDING":
+            raise DRFValidationError({"detail": "This shift does not require payment."})
+        if offer_ids:
+            selected = [offer for offer in pending if offer.id in offer_ids]
+            if len(selected) != len(offer_ids):
+                raise DRFValidationError({"detail": "One or more selected offers do not require payment."})
+        elif slot_ids:
+            selected = [offer for offer in pending if offer.slot_id in slot_ids]
+            if len(selected) != len(slot_ids):
+                raise DRFValidationError({"detail": "Select exactly one pending offer per slot."})
+        elif len(pending) == 1:
+            # Legacy single-offer clients may send only a shift ID.
+            selected = pending
+        else:
+            raise DRFValidationError({"detail": "Select the pending offer(s) to pay for this shift."})
+        if slot_ids and any(offer.slot_id not in slot_ids for offer in selected):
+            raise DRFValidationError({"detail": "Selected offers do not match the selected slots."})
+        selected_occurrences = [offer_occurrence_key(offer) for offer in selected if offer.slot_id]
+        if len(selected_occurrences) != len(set(selected_occurrences)):
+            raise DRFValidationError({"detail": "Select only one candidate per slot."})
+        validate_full_booking_selection(selected, occurrence_ids)
+        method = fulfillment_confirmation_option(shift, selected, actor=actor, locked=locked)['method']
+        if method == 'covered_days':
+            from shifts.occurrences import uses_posted_booking_policy
+            # Retain historical Pill repair/replay. New posted dates already
+            # covered by the day schedule require no tender.
+            method = method if any(uses_posted_booking_policy(offer) for offer in selected) else None
+        if method:
+            raise DRFValidationError({'detail': 'Confirm fee-waived bookings without spending Pills.'})
+        return selected
+
+    @action(detail=False, methods=["post"], url_path="pay-shift/cancellation-review")
+    @method_decorator(never_cache)
+    def review_shift_cancellation(self, request):
+        from shifts.cancellation_agreement import (
+            cancellation_consent_enabled, dated_selection_offer_ids, manager_cancellation_review,
+        )
+        from shifts.payment_deadlines import applicable_booking_deadline
+
+        if not cancellation_consent_enabled():
+            raise Http404
+        shift_id, slot_ids, offer_ids = self._shift_payment_selection(request.data)
+        shift = get_object_or_404(Shift.objects.select_related("pharmacy", "pharmacy__owner"), pk=shift_id)
+        if not user_can_manage_pharmacy(request.user, shift.pharmacy):
+            raise PermissionDenied("You do not have permission to pay for this shift.")
+        pending = list(shift.offers.filter(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT))
+        selected = self._selected_pill_offers(shift, pending, request.user, slot_ids,
+                                             offer_ids, request.data.get('occurrence_ids'))
+        now = timezone.now()
+        if any((deadline := applicable_booking_deadline(offer, paid=True)) and deadline <= now
+               for offer in selected):
+            raise DRFValidationError({'code': 'payment_deadline_passed', 'detail': 'The payment deadline has passed.'})
+        return Response({'cancellation_agreement': manager_cancellation_review(
+            shift=shift, actor=request.user, offers=selected, dated_offer_ids=dated_selection_offer_ids(shift, selected),
+            tender='pills',
+        )})
+
+    @action(detail=False, methods=["post"], url_path="pay-shift")
+    def pay_shift(self, request):
+        """Settle one pill charge per selected pending offer, atomically."""
+        shift_id, slot_ids, offer_ids = self._shift_payment_selection(request.data)
         try:
             with transaction.atomic():
                 shift = get_object_or_404(
@@ -200,39 +263,13 @@ class PillRewardsViewSet(viewsets.GenericViewSet):
                     })
                 if shift.payment_status != "PENDING":
                     raise DRFValidationError({"detail": "This shift does not require payment."})
-                pending = lock_pending_pill_offers(shift)
-                if offer_ids:
-                    selected = [offer for offer in pending if offer.id in offer_ids]
-                    if len(selected) != len(offer_ids):
-                        raise DRFValidationError({"detail": "One or more selected offers do not require payment."})
-                elif slot_ids:
-                    selected = [offer for offer in pending if offer.slot_id in slot_ids]
-                    if len(selected) != len(slot_ids):
-                        raise DRFValidationError({"detail": "Select exactly one pending offer per slot."})
-                elif len(pending) == 1:
-                    # Legacy single-offer clients may send only a shift ID.
-                    selected = pending
-                else:
-                    raise DRFValidationError({
-                        "detail": "Select the pending offer(s) to pay for this shift."
-                    })
-
-                if slot_ids and any(offer.slot_id not in slot_ids for offer in selected):
-                    raise DRFValidationError({"detail": "Selected offers do not match the selected slots."})
-                selected_occurrences = [offer_occurrence_key(offer) for offer in selected if offer.slot_id]
-                if len(selected_occurrences) != len(set(selected_occurrences)):
-                    raise DRFValidationError({"detail": "Select only one candidate per slot."})
-                validate_full_booking_selection(selected, request.data.get('occurrence_ids'))
-                method = fulfillment_confirmation_option(shift, selected, actor=request.user, locked=True)['method']
-                if method == 'covered_days':
-                    from shifts.occurrences import uses_posted_booking_policy
-                    # Historical Pill selections retain their established
-                    # per-offer ledger repair/replay contract. New posted dates
-                    # already covered by the day schedule require no tender.
-                    method = method if any(uses_posted_booking_policy(offer) for offer in selected) else None
-                if method:
-                    raise DRFValidationError({'detail': 'Confirm fee-waived bookings without spending Pills.'})
-                ledger_entries = finalize_offers_with_pills(user=request.user, shift=shift, offers=selected)
+                selected = self._selected_pill_offers(
+                    shift, lock_pending_pill_offers(shift), request.user, slot_ids,
+                    offer_ids, request.data.get('occurrence_ids'), locked=True,
+                )
+                ledger_entries = finalize_offers_with_pills(
+                    user=request.user, shift=shift, offers=selected, consent_data=request.data,
+                )
                 expire_competing_offers(shift, selected)
                 outstanding = ShiftOffer.objects.filter(
                     shift=shift, status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,

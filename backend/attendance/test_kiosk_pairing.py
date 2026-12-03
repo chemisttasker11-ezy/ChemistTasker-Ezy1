@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.core.cache.backends.locmem import LocMemCache
+from django.core import signing
 from django.db import close_old_connections, connection, connections
 from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIClient
@@ -116,6 +117,70 @@ class WebPairingAuthorityTests(PairingFixture, TestCase):
                 terminal.credentials(HTTP_X_DEVICE_TOKEN=paired.data["device_token"])
                 denied = terminal.post(REQUEST, {"pharmacy_id": self.pharmacy.pk}, format="json", **WEB)
                 self.assertIn(denied.status_code, (401, 403), denied.data)
+
+    def test_paired_terminal_receives_current_site_zone_outside_signed_qr(self):
+        issued = self.issue(self.owner)
+        self.assertEqual(issued.status_code, 200, issued.data)
+        paired = APIClient().post(PAIR, {"pairing_code": issued.data["pairing_code"]}, format="json")
+        self.assertEqual(paired.status_code, 201, paired.data)
+        self.assertEqual(paired.data.get("pharmacy_timezone"), "Australia/Brisbane")
+        terminal = APIClient()
+        terminal.credentials(HTTP_X_DEVICE_TOKEN=paired.data["device_token"])
+
+        configured = terminal.get("/api/v1/attendance/kiosk/config/")
+        self.assertEqual(configured.status_code, 200, configured.data)
+        self.assertEqual(configured.data["device_id"], paired.data["installation_id"])
+        self.assertEqual(configured.data["pharmacy_id"], self.pharmacy.pk)
+        self.assertEqual(configured.data.get("pharmacy_timezone"), "Australia/Brisbane")
+        self.assertIn("server_time", configured.data)
+        self.assertEqual(configured.data["max_offline_hours"], paired.data["max_offline_hours"])
+
+        qr = terminal.post("/api/v1/attendance/kiosk/qr/", {}, format="json")
+        self.assertEqual(qr.status_code, 200, qr.data)
+        self.assertEqual(qr.data.get("pharmacy_timezone"), "Australia/Brisbane")
+        self.assertEqual(qr.data["refresh_interval_seconds"], 30)
+        signed = signing.loads(qr.data["qr_token"], salt=credentials.QR_SALT)
+        self.assertEqual(set(signed), {"pharmacy_id", "code", "expires_at"})
+        self.assertEqual(signed["pharmacy_id"], self.pharmacy.pk)
+        self.assertEqual(signed["expires_at"], qr.data["expires_at"])
+
+        # An already-paired, authorized device receives changes without re-pairing.
+        Pharmacy.objects.filter(pk=self.pharmacy.pk).update(timezone="Australia/Sydney")
+        refreshed = terminal.get("/api/v1/attendance/kiosk/config/")
+        self.assertEqual(refreshed.status_code, 200, refreshed.data)
+        self.assertEqual(refreshed.data.get("pharmacy_timezone"), "Australia/Sydney")
+        refreshed_qr = terminal.post("/api/v1/attendance/kiosk/qr/", {}, format="json")
+        self.assertEqual(refreshed_qr.status_code, 200, refreshed_qr.data)
+        self.assertEqual(refreshed_qr.data.get("pharmacy_timezone"), "Australia/Sydney")
+
+    def test_authorized_direct_activation_reports_unavailable_legacy_zone_as_null(self):
+        Pharmacy.objects.filter(pk=self.pharmacy.pk).update(timezone="", postcode="", state="")
+        activated = client_for(self.owner).post("/api/v1/attendance/kiosk/activate/", {
+            "pharmacy_id": self.pharmacy.pk, "device_name": "Synthetic browser terminal",
+        }, format="json")
+        self.assertEqual(activated.status_code, 201, activated.data)
+        self.assertIn("pharmacy_timezone", activated.data)
+        self.assertIsNone(activated.data["pharmacy_timezone"])
+        self.assertEqual(activated.data["pharmacy_id"], self.pharmacy.pk)
+
+        terminal = APIClient()
+        terminal.credentials(HTTP_X_DEVICE_TOKEN=activated.data["device_token"])
+        for eligible_read in (
+            terminal.get("/api/v1/attendance/kiosk/config/"),
+            terminal.post("/api/v1/attendance/kiosk/qr/", {}, format="json"),
+        ):
+            self.assertEqual(eligible_read.status_code, 200, eligible_read.data)
+            self.assertIn("pharmacy_timezone", eligible_read.data)
+            self.assertIsNone(eligible_read.data["pharmacy_timezone"])
+
+    def test_terminal_config_and_qr_do_not_reveal_zone_without_a_device_token(self):
+        no_credential = APIClient()
+        for response in (
+            no_credential.get("/api/v1/attendance/kiosk/config/"),
+            no_credential.post("/api/v1/attendance/kiosk/qr/", {}, format="json"),
+        ):
+            self.assertEqual(response.status_code, 401, response.data)
+            self.assertNotIn("pharmacy_timezone", response.data)
 
     def test_org_and_chief_admins_retain_org_wide_pairing_access(self):
         for role in ("ORG_ADMIN", "CHIEF_ADMIN"):

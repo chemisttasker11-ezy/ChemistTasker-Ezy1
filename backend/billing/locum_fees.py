@@ -12,7 +12,7 @@ from rest_framework.exceptions import APIException
 from shifts.models import ShiftOffer, ShiftSlotAssignment
 from shifts.occurrences import accepted_occurrences, accepted_occurrence_pairs
 from shifts.pricing import expand_shift_slots
-from .models import FulfillmentCheckout, LocumFeeConfirmation
+from .models import BookingCancellationRefund, FulfillmentCheckout, LocumFeeConfirmation
 
 LOCUM_FEE_POLICY = 'locum-booked-days-half-subscriber-2026-12-01'
 
@@ -58,7 +58,7 @@ def prior_worker_dates(shift, worker_ids):
     grant an implicit free reconfirmation of the refunded dates.
     """
     from shifts.cancellation_models import BookingCancellation
-    from .cancellation_eligibility import complete_cancelled_payment
+    from .cancellation_payment_binding import complete_cancelled_payment
 
     historical = {worker_id: set() for worker_id in worker_ids}
     refunded = {worker_id: set() for worker_id in worker_ids}
@@ -90,7 +90,7 @@ def prior_worker_dates(shift, worker_ids):
                  'cancellation', case.pk)
 
     for attempt in FulfillmentCheckout.objects.filter(original_shift_id=shift.pk,
-            state=FulfillmentCheckout.State.COMPLETE).select_related('payment'):
+            state=FulfillmentCheckout.State.COMPLETE).select_related('payment', 'bundle_refund'):
         snapshot = attempt.parameters.get('locum_fee_snapshot') or {}
         known = _snapshot_dates(snapshot, worker_ids)
         offers = list(ShiftOffer.objects.filter(pk__in=attempt.offer_ids).values_list('pk', 'user_id'))
@@ -99,6 +99,9 @@ def prior_worker_dates(shift, worker_ids):
             if len(offers) != len(attempt.offer_ids) and not snapshot:
                 raise LocumFeeHistoryReview()  # Cannot attribute an old charged selection.
             continue
+        command = getattr(attempt, 'bundle_refund', None)
+        if command is not None and command.state != BookingCancellationRefund.State.NOT_REFUNDED:
+            raise LocumFeeHistoryReview()  # Never grant a new covered day while its old fee may be reversed.
         payment = attempt.payment
         if payment is None or payment.reconciliation_required or payment.status not in ('paid', 'refunded'):
             raise LocumFeeHistoryReview()

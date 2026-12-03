@@ -71,7 +71,11 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
     )
     assignments_list = list(assignments_qs)
     from workforce.member_removal import removed_member_roster_work
-    removed_member_work = removed_member_roster_work(pharmacy, assignments_list)
+    from workforce.roster.cover_review import roster_cover_review_rows
+    cover_rows = roster_cover_review_rows(pharmacy, assignments_list)
+    removed_member_work = removed_member_roster_work(pharmacy, assignments_list, review_rows=cover_rows)
+    removed_ids = {row['assignment_id'] for row in removed_member_work}
+    cover_by_id = {row['assignment_id']: row for row in cover_rows if row['assignment_id'] not in removed_ids}
     occurrence_by_id = {row.pk: assignment_occurrence(row, pharmacy) for row in assignments_list}
     breaks_by_id = {row.pk: planned_break_summary(row.slot, work_date=row.slot_date or row.slot.date,
                                                 terms=row.engagement_terms_snapshot) for row in assignments_list}
@@ -115,6 +119,7 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
             "is_rostered": a.is_rostered,
             "editable": a.is_rostered and not a.cover_released_at and not a.source_offer_id,
             "cover_released_at": a.cover_released_at.isoformat() if a.cover_released_at else None,
+            "cover_review": cover_by_id.get(a.pk),
             **breaks_by_id[a.pk],
             "is_unpublished": a.slot.unpublished_at is not None,
         }
@@ -241,8 +246,9 @@ def get_roster_period_grid(pharmacy, week_start, week_end):
     }
 
 
-def validate_roster_period(roster_period, *, allow_invited=False):
-    from workforce.roster.validation import worker_issues
+def validate_roster_period(roster_period, *, allow_invited=False, coverage_rows=None):
+    from workforce.roster.coverage import coverage_for_week, coverage_warnings
+    from workforce.roster.validation import publication_worker_issues
     from workforce.roster.hours_comparison import roster_hours_warnings
     assignments = list(get_roster_period_assignments(roster_period))
     errors, warnings = [], []
@@ -251,13 +257,14 @@ def validate_roster_period(roster_period, *, allow_invited=False):
         # replacements. Neither is a proposed internal staff assignment.
         if assignment.cover_released_at or assignment.source_offer_id:
             continue
-        found_errors, found_warnings = worker_issues(
-            assignment.shift.pharmacy, assignment.user, assignment.slot_date or assignment.slot.date,
-            assignment.slot.start_time, assignment.slot.end_time, assignment.shift.role_needed,
-            exclude_assignment_id=assignment.pk, allow_invited=allow_invited,
-        )
+        found_errors, found_warnings = publication_worker_issues(assignment, allow_invited=allow_invited)
         errors.extend(dict(item, assignment_id=assignment.pk) for item in found_errors)
         warnings.extend(dict(item, assignment_id=assignment.pk) for item in found_warnings)
     warnings.extend(roster_hours_warnings(roster_period, assignments))
+    if coverage_rows is None:
+        coverage_rows = coverage_for_week(
+            roster_period.pharmacy, roster_period.week_start, assignments, include_adjacent=True,
+        )
+    warnings.extend(coverage_warnings(coverage_rows))
     return {"is_valid": not errors, "errors": errors, "warnings": warnings,
             "total_assignments": len(assignments), "total_workers": len({a.user_id for a in assignments})}

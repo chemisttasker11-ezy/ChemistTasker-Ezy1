@@ -1,0 +1,32 @@
+Sanitized original receipt from a1e42c3f-gm11-q12-web.log. Retained 30 of 30 original lines.
+
+SHA a1e42c3f06d520bb2e8dd1e46d077fb403cf2935
+✔ R: real hook projects overnight 22:00–06:00 into next calendar day, keeps 09:00–17:00 (86.0697ms)
+✔ R: recurrence projects each overnight occurrence; calendar selection edits and saves its source without losing daytime (49.142ms)
+✔ C: posting validator rejects equal times and accepts overnight times (0.2881ms)
+✔ R: invalid clock/date entries do not crash the calendar (38.2726ms)
+✔ R: calendar day rollover across December and leap dates (71.7418ms)
+✔ R: DST spring-forward and fall-back preserve next calendar day 06:00, not a fixed duration (70.8778ms)
+✔ C: actual Vite owner/admin entry wrappers preserve the same shared PostShiftForm contract (37.9213ms)
+✔ real web PostShiftForm preserves an explicitly selected current region in its publication payload (206.2981ms)
+✔ web posting keeps a favourite and chain notice choice while starting with pharmacy staff (200.5141ms)
+✔ copying from history produces a fresh same-site form with clock hints and no old dates, pay, audience, or recipient (342.6686ms)
+✔ copy does not apply when a foreign unresolved draft appears during the read and recovery is not activated automatically (150.6255ms)
+✔ existing payment return takes precedence and a stale account copy cannot apply on a later route (155.1632ms)
+✔ named pattern panel preserves the planned work, confirms management and links to a new draft (32.3236ms)
+✔ pattern panel fences another account and reloads before repeating an unconfirmed write (38.2624ms)
+✔ named FT/PT pattern opens a fresh same-pharmacy review with optional clocks empty (112.5507ms)
+✔ named pattern reads are rejected for mismatched scope, conflicting sources, or a prior recovery (121.4487ms)
+✔ named pattern restores current pay and audience, then calculates automatic widening in Review only (155.1135ms)
+✔ a removed named audience and stale region stay unselected, automatic widening is not enabled (116.9262ms)
+✔ a named public audience is never restored when authoritative posting tiers exclude it (145.7963ms)
+✔ posting skills step explains why pharmacy details help (145.4009ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3485.5495
+exit=0

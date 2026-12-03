@@ -4,7 +4,7 @@ from shifts.access import _user_can_perform_shift_role
 from shifts.models import Shift
 from organizations.serializers import PharmacySerializer
 from organizations.access import CAPABILITY_MANAGE_ROSTER, has_admin_capability, user_can_manage_pharmacy
-from organizations.timezone import get_booking_timezone
+from organizations.timezone import get_booking_timezone, get_known_booking_timezone
 from shifts.occurrences import assignment_occurrence
 from .shifts import ShiftSerializer
 from .slots import ShiftSlotSerializer
@@ -93,9 +93,16 @@ class MyShiftSerializer(serializers.ModelSerializer):
         ).select_related('slot', 'source_offer').order_by('slot_date', 'pk')
         from shifts.engagement import assignment_allows_arrival_stamp, direct_pharmacy_staff_membership
         is_staff = direct_pharmacy_staff_membership(user=user, pharmacy=obj.pharmacy) is not None
-        return [{**assignment_occurrence(assignment, obj.pharmacy),
-                 'arrival_stamp_available': assignment_allows_arrival_stamp(assignment, is_direct_staff=is_staff)}
-                for assignment in assignments]
+        occurrences = []
+        pharmacy = obj.pharmacy
+        for assignment in assignments:
+            zone = get_known_booking_timezone(pharmacy, assignment.engagement_terms_snapshot)
+            occurrences.append({
+                **assignment_occurrence(assignment, pharmacy),
+                'display_timezone': zone.key if zone is not None else None,
+                'arrival_stamp_available': assignment_allows_arrival_stamp(assignment, is_direct_staff=is_staff),
+            })
+        return occurrences
 
     def get_line_items(self, obj):
         user = self.context['request'].user

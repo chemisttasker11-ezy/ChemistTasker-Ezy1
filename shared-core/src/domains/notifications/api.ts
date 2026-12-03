@@ -83,13 +83,19 @@ export function markAlertsRead(ids?: number[]) {
     method: 'POST', body: JSON.stringify(ids ? { ids } : {}),
   });
 }
+export type AlertChannel = 'app_enabled' | 'email_enabled';
+
 export interface AlertPreferences {
   categories: Record<string, { app_enabled: boolean; email_enabled: boolean }>;
   mandatory: string[];
+  events?: Record<string, { category: string; label: string; channels: Partial<Record<AlertChannel, boolean | null>> }>;
 }
 export function getAlertPreferences() { return fetchApi<AlertPreferences>('/alert-preferences/'); }
 export function updateAlertPreferences(category: string, values: { app_enabled?: boolean; email_enabled?: boolean }) {
   return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) });
+}
+export function updateAlertEventPreference(kind: string, values: Partial<Record<AlertChannel, boolean | null>>) {
+  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) });
 }
 
 export async function fetchAlertsPage(page = 1) {

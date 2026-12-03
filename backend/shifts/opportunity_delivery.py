@@ -3,8 +3,10 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from shifts.announcements import (
+    MEMBER_WIDENING_ALERT, PUBLIC_AVAILABILITY_EVENT_PREFIX, availability_match_path, public_availability_shift,
     _get_location_line_for_email, _get_pharmacy_display_name, _posted_shift_recipients,
-    find_availability_matched_shifts,
+    find_availability_matched_shifts, member_widening_available_dates, member_widening_receipt_shift,
+    member_widening_recipients,
 )
 from shifts.models import Shift
 from shifts.escalation import _has_open_posted_work
@@ -13,6 +15,60 @@ from shifts.rate_visibility import published_rates_visible
 
 
 AUDIENCES = frozenset({'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'})
+
+
+def authorize_public_availability_alert(event):
+    if not event.event_key.startswith(PUBLIC_AVAILABILITY_EVENT_PREFIX):
+        return False
+    raw_id = event.event_key[len(PUBLIC_AVAILABILITY_EVENT_PREFIX):]
+    if not raw_id.isascii() or not raw_id.isdecimal() or len(raw_id) > 19 or raw_id.startswith('0'):
+        return False
+    shift = public_availability_shift(int(raw_id))
+    user = event.user
+    return (shift is not None and user.is_active and user.deleted_at is None
+            and user.pk != shift.created_by_id and event.action_url == availability_match_path(shift, user)
+            and bool(find_availability_matched_shifts(user, Shift.objects.filter(pk=shift.pk),
+                                                     limit=1, notification_only=True)))
+
+
+def _current_member_widening(event_key, worker):
+    fields = event_key.split(':')
+    if (len(fields) != 5 or fields[0] != MEMBER_WIDENING_ALERT or not worker.is_active
+            or worker.deleted_at is not None):
+        return None
+    if any(not raw.isascii() or not raw.isdecimal() or len(raw) > 19 or raw.startswith('0') for raw in fields[1:3]):
+        return None
+    shift_id, pharmacy_id = map(int, fields[1:3])
+    if max(shift_id, pharmacy_id) > 2**63 - 1:
+        return None
+    target, previous = fields[3:]
+    shift = member_widening_receipt_shift(shift_id, pharmacy_id, previous, target)
+    if shift is None or not filter_shift_opportunities(Shift.objects.filter(pk=shift.pk), worker).exists():
+        return None
+    if not any(user.pk == worker.pk for user in member_widening_recipients(shift, previous, target)):
+        return None
+    dates = member_widening_available_dates(shift, worker)
+    return (shift, dates) if dates is not None else None
+
+
+def authorize_member_widening_alert(event):
+    scope = _current_member_widening(event.event_key, event.user)
+    return scope is not None and event.action_url == availability_match_path(scope[0], event.user)
+
+
+def member_widening_alert_content(*, kind, event_key, user_id):
+    if kind != MEMBER_WIDENING_ALERT:
+        return None
+    worker = get_user_model().objects.filter(pk=user_id).first()
+    scope = _current_member_widening(event_key, worker) if worker else None
+    if scope is None:
+        return None
+    shift, _dates = scope
+    # No names, location, rates or dates are frozen into an inbox preview.
+    # Open work can change independently of the receipt; the authorised
+    # destination shows the current eligible dates and role details.
+    return (f'New work for {shift.get_role_needed_display()} is open to your group. '
+            'Open ChemistTasker to view the current details.')
 
 
 def authorize_shift_update_email(*, template_name, recipient_list, context, cc=None):
@@ -62,5 +118,10 @@ def authorize_opportunity_email(*, template_name, recipient_list, context, cc=No
     audiences = scope.get('audiences')
     if not isinstance(audiences, list) or any(not isinstance(value, str) or value not in AUDIENCES for value in audiences):
         return False
-    recipients, _allowed = _posted_shift_recipients(shift, **{name: name in audiences for name in AUDIENCES})
+    choices = {name: name in audiences for name in AUDIENCES}
+    if 'widening_tier' in scope:
+        # Old queued widening payloads contain no durable claim. Never
+        # retry them beside the canonical member AlertEvent transport.
+        return False
+    recipients, _allowed = _posted_shift_recipients(shift, **choices)
     return any(recipient.pk == worker.pk for recipient in recipients)

@@ -1,0 +1,57 @@
+**Verdict: `BLOCK`**
+
+Static visual review for ChemistTasker draft PR #281 at commit `c9e70d6342827603ff91c16a7b35e851883e2e1d` (tree `29cb7c2e0008c453c2f17bdf28092d1266855b69`, per source.txt).
+
+---
+
+### Images Opened
+- [m1-pending-desktop.png](../images/ed856931-booking/m1-pending-desktop.png)
+- [m1-pending-phone.png](../images/ed856931-booking/m1-pending-phone.png)
+- [m1-confirm-desktop.png](../images/ed856931-booking/m1-confirm-desktop.png)
+- [m1-confirm-phone.png](../images/ed856931-booking/m1-confirm-phone.png)
+- privacy-vite-desktop.png
+- privacy-vite-phone.png
+- privacy-next-desktop.png
+- privacy-next-phone.png
+
+---
+
+### Findings
+
+1. **`[BLOCKER]` Pending-reduction card cut off above fold & page stuck in skeleton state** — `m1-pending-desktop.png`, `m1-pending-phone.png`
+   - In `m1-pending-desktop.png`, only the bottom edge of the booking card and the `Book original dates` button appear beneath the top bar, while 8 large grey skeleton placeholders fill the main area. The offer title, original vs. proposed dates, waiting message, `Send revised dates`, and `Agreed terms PDF` are completely out of view.
+   - In `m1-pending-phone.png`, the top of the card is clipped off above the fold so only `17:00` shows above `"Waiting for the worker to agree to the revised dates..."`, with 2 skeleton cards below.
+
+2. **`[BLOCKER]` Confirmation dialog does not specify which date set is being booked** — `m1-confirm-desktop.png`, `m1-confirm-phone.png`
+   - Triggered from `Book original dates` while a date reduction (`Tue, 08 Dec` & `Wed, 09 Dec` → `Wed, 09 Dec`) is pending worker agreement, the modal asks `"Confirm booking without a platform fee?"` and states `"This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming."`
+   - It omits both the offer/dates being booked and any clarification that it is booking the **original** dates rather than the proposed reduced date—ambiguous when a checked checkbox also sits beside `Wed, 09 Dec` in the card behind the modal.
+
+3. **`[MAJOR]` Original vs. proposed dates lack distinguishing headers and clip at top bar** — `m1-confirm-desktop.png`
+   - In the backdrop of `m1-confirm-desktop.png`, `Locum Walkthrough · Offer #4` is sliced horizontally at the sticky top bar edge.
+   - Original dates (`Tue, 08 Dec 2026 | 09:00 - 17:00`, `Wed, 09 Dec 2026 | 09:00 - 17:00`) on the left and proposed date (`Wed, 09 Dec 2026 | 09:00 - 17:00`) on the right both display identical solid-purple checked checkboxes with no visible column headings distinguishing original accepted dates from proposed revised dates.
+
+4. **`[MAJOR]` Low-contrast profile avatar and weak control/reading-order hierarchy** — `m1-pending-desktop.png`, `m1-pending-phone.png`, `m1-confirm-desktop.png`
+   - The top-right profile circle renders a dark `M` glyph on a dark purple background, leaving the initial nearly illegible.
+   - `Send revised dates` (`m1-pending-phone.png`, `m1-confirm-desktop.png`) renders as low-contrast grey plain text without button chrome, and `Agreed terms PDF` floats centered between the offer box and the booking disclaimer rather than grouped clearly with document details or action controls.
+
+5. **`[MINOR]` Dialog dismissal affordance and secondary button tap bounds on phone** — `m1-confirm-desktop.png`, `m1-confirm-phone.png`
+   - The modal has no top-right close (`×`) button (relying on `Cancel`). On `m1-confirm-phone.png`, `Confirm booking` provides a wide, clear primary tap target, whereas `Cancel` is an unbordered text button whose 44×44 px touch bounds cannot be visually verified.
+
+6. **`[MINOR]` Shell inconsistency in heading weight, body ink contrast, and navigation** — `privacy-vite-desktop.png`, `privacy-vite-phone.png`, `privacy-next-desktop.png`, `privacy-next-phone.png`
+   - Vite wraps content in a bordered card with **regular-weight (non-bold) section headings** (`Invoices, cancellations and support`, `Verification and retained records`, `Your choices and questions`) that barely separate from dark body prose, and omits the top nav and `"ON THIS PAGE"` anchor list.
+   - Next uses **bold headings** (stronger scannable hierarchy), a borderless layout, top navigation, and the `"ON THIS PAGE"` desktop TOC, but renders body copy in noticeably lighter slate-grey ink than Vite.
+
+7. **`[MINOR]` Dense `"Verification and retained records"` block and unlinked policy reference** — `privacy-vite-desktop.png`, `privacy-vite-phone.png`, `privacy-next-desktop.png`, `privacy-next-phone.png`
+   - The referee visibility, referee erasure, invoice/support decision history, and 7-year financial retention disclosures read clearly and transparently in plain language, and line measure is comfortable on both desktop and phone.
+   - However, `"Verification and retained records"` stacks five consecutive 3–5 line paragraphs across distinct topics (ID verification, referee visibility, referee erasure, 30-day deletion, 7-year financial retention, and encrypted name/email retention) without subheadings or bullet points, hurting mobile scanning. Additionally, `"contact support through the contact details in the privacy policy"` (`privacy-vite-desktop.png`, `privacy-next-desktop.png`) is unlinked plain text.
+
+8. **`[INFO]` Next.js dev indicator overlaps mobile privacy text** — `privacy-next-phone.png`
+   - The floating bottom-left `N` dev badge overlaps `"deletion"` and `"details"` in `privacy-next-phone.png` (development-mode overlay artifact; not expected in production builds).
+
+---
+
+### Acceptance Limitations (Not Verifiable from Static Captures)
+- **Keyboard & focus management:** Focus trapping inside the confirmation dialog, initial focus target, `Escape`-key dismissal, backdrop-click dismissal, and visible focus rings cannot be verified from static PNGs.
+- **Interactive state & control behavior:** Whether the `Wed, 09 Dec` checkbox is disabled or interactive while awaiting worker agreement, what `Agreed terms PDF` opens, and live button states/feedback cannot be tested.
+- **Unseen scroll regions:** Top-of-page headers/intros and footers of the privacy guide (plus earlier sections listed in Next's TOC) and the mobile hamburger drawer in `privacy-next-phone.png` are not shown in these captures.
+- **Exact CSS metrics:** Exact WCAG contrast ratios, font sizes, and 44×44 px hit-target areas for text buttons (`Cancel`, `Agreed terms PDF`) and header icon buttons (including the bell badge overlap on `13`) cannot be measured without live DOM inspection.

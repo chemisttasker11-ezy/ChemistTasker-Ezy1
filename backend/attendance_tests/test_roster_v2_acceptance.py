@@ -387,7 +387,7 @@ class RosterV2AcceptanceTests(unittest.TestCase):
         self.client.force_authenticate(user=self.pharmacist)
         ack_res = self.client.post(
             "/attendance/roster/acknowledge/",
-            {"period_id": period.id, "notes": "Confirmed and ready."},
+            {"period_id": period.id, "notes": "Confirmed and ready.", "published_at": self.client.get("/attendance/roster/worker/").json()["shifts"][0]["published_at"]},
             format="json",
         )
         self.assertEqual(ack_res.status_code, 200)

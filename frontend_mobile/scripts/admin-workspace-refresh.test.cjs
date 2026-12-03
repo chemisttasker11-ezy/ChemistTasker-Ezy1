@@ -30,6 +30,7 @@ function mount(initialUser = originalUser) {
   const writes = [];
   let workspaceUser, workspaceValue, pausedRead, releaseRead, pausedReload, releaseReload;
   let selectedPharmacyId = null;
+  let generation = 0;
   function getWorkspace() {
     if (workspaceUser !== user) {
       workspaceUser = user;
@@ -96,11 +97,13 @@ function mount(initialUser = originalUser) {
   const { AdminWorkspaceProvider } = load('../context/AdminWorkspaceContext.tsx', {
     react, './AuthContext': { useAuth: () => ({ user }) },
     './WorkspaceContext': { useWorkspace: getWorkspace },
+    '@/utils/authSession': { getSessionGeneration: () => generation },
     '@/utils/mobilePersona': persona,
   });
   return {
     storage, writes, persona,
     pauseNextRead() { pausedRead = true; },
+    advanceSession() { generation++; },
     releaseRead() { releaseRead?.(); },
     pauseNextReload() { pausedReload = true; },
     releaseReload() { releaseReload?.(); },
@@ -193,4 +196,37 @@ test('returning scope rehydrates after a cancelled refresh already changed its s
   assert.equal(current.activePharmacyId, 501);
   assert.equal(app.selectedPharmacyId, current.activePharmacyId);
   assert.equal(current.isLoading, false);
+});
+
+test('an authority refresh while selecting Organization does not overwrite the saved persona', async () => {
+  const app = mount();
+  app.render();
+  await app.settle();
+  app.storage.set('ct-active-persona:7', 'ORGANIZATION');
+  const writesBeforeRefresh = app.writes.length;
+  app.render({ ...originalUser, admin_assignments: [assignments[1]] });
+  const context = await app.settle();
+  assert.equal(app.storage.get('ct-active-persona:7'), 'ORGANIZATION');
+  assert.equal(app.writes.length, writesBeforeRefresh);
+  assert.equal(context.isLoading, false);
+});
+
+test('a delayed manual assignment for account A cannot attach its pharmacy or reload account B', async () => {
+  const app = mount();
+  app.render();
+  const accountA = await app.settle();
+  app.pauseNextReload();
+  const switching = accountA.selectAssignment(11);
+  await new Promise(setImmediate);
+  app.storage.set('ct-active-persona:8', 'ADMIN:22');
+  app.advanceSession();
+  app.render({ ...originalUser, id: 8 });
+  const accountB = await app.settle();
+  assert.equal(accountB.activePharmacyId, 502);
+  app.releaseReload();
+  await switching;
+  assert.equal(app.selectedPharmacyId, 502);
+  await accountA.selectAssignment(11); // a retained button from the old screen
+  assert.equal(app.selectedPharmacyId, 502);
+  assert.equal(app.storage.get('ct-active-persona:8'), 'ADMIN:22');
 });

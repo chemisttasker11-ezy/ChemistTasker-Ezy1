@@ -81,7 +81,13 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
       StyleSheet: { create: styles => styles, absoluteFill: {}, absoluteFillObject: {} } },
     'react-native-paper': names,
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, async () => ({ granted: true })] },
-    'expo-router': { useRouter: () => ({ push: route => routes.push(route) }), useLocalSearchParams: () => detail ? { id: String(locum.provisional_id) } : {} },
+    'expo-router': {
+      useRouter: () => ({ push: route => routes.push(route) }),
+      useLocalSearchParams: () => detail ? { id: String(locum.provisional_id) } : {},
+      // Each case visits one focused route; run the actual review focus effect.
+      useFocusEffect: effect => hooks.useEffect(effect, [effect]),
+    },
+    '@/utils/authSession': { getSessionGeneration: () => 1 },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 9 }) },
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 90, role: manager ? 'OWNER' : 'PHARMACIST' }, hasCapability: () => manager }) },
     '@chemisttasker/shared-core': {

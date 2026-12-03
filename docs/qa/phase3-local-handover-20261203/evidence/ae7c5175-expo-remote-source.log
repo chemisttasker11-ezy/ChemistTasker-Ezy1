@@ -1,0 +1,27 @@
+Sanitized original receipt from ae7c5175-expo-remote-source.log. Retained 25 of 25 original lines.
+
+ae7c51753e19c6a54a7ac633fa17ea669a24bc44
+ae7c517 Keep attendance approvals tied to the selected pharmacy
+3ee61d8 Refresh mobile dependency fixes without weakening advisory checks
+f09e052 Scope queued sign-out push cleanup and verify post-reload availability
+3e49b37 Protect mobile verification codes and improve confirmed shifts recovery
+4d5fb7a Restore scoped client fixture imports and reconcile fee decisions
+83abfa1 Adopt reviewed Shift Centre screenshots and repair iOS quote test entry
+7ce461f Write the empty Shift Centre message for the person using it
+3eb11f4 Repair traced Phase 3 browser, migration and billing dependency gates
+61a32aa Tighten invoice diagnostics, recurring offer consent and worker pay review
+8c8836a Reject already started dedicated work before creating offers
+ frontend_mobile/package-lock.json                  | 66 +++++++++++-----------
+ frontend_mobile/package.json                       | 14 +++--
+ frontend_mobile/patches/node-forge+1.4.3.patch     | 15 -----
+ .../shared/shifts/WorkerConfirmedShiftsView.tsx    | 14 ++---
+ .../scripts/dependency-security-integrity.json     |  2 +-
+ .../scripts/dependency-security.test.cjs           |  4 +-
+ .../scripts/m5-assigned-boards.test.cjs            | 35 ++++++++++++
+ .../scripts/verify-dependency-security.cjs         | 26 +++++++--
+ 8 files changed, 108 insertions(+), 68 deletions(-)
+ae7c51753e19c6a54a7ac633fa17ea669a24bc44:frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx:224:            const res = await payShiftWithPills(shift.id, offerIds, postedBookingSelection(shift, offerIds).occurrenceIds);
+ae7c51753e19c6a54a7ac633fa17ea669a24bc44:frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx:259:            const res = await chargeShiftFulfillment(shift.id, { offerIds, ...postedBookingSelection(shift, offerIds),
+ae7c51753e19c6a54a7ac633fa17ea669a24bc44:shared-core/src/domains/billing/api.ts:77:export function chargeShiftFulfillment(shiftId: number | string, payload?: {
+ae7c51753e19c6a54a7ac633fa17ea669a24bc44:shared-core/src/domains/rewards/api.ts:46:export async function payShiftWithPills(shiftId: number | string, offerIds: number[] = [], occurrenceIds?: BookingOccurrenceSelection) {
+"GM-15","GM15-47","question","202","Not yet verified"

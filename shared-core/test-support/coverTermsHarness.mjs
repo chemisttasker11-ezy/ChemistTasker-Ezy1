@@ -146,7 +146,13 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
         routes.push(route.startsWith('/') ? route : new URL(route.replace(/^\.\.\//, ''), `https://example.test${parent}`).pathname + (route.includes('?') ? `?${route.split('?')[1]}` : ''));
       },
     },
-    'expo-router': { useRouter: () => ({ push: route => routes.push(route) }), useLocalSearchParams: () => ({}) },
+    'expo-router': {
+      useRouter: () => ({ push: route => routes.push(route) }), useLocalSearchParams: () => ({}),
+      // This fixture mounts a focused attendance route throughout each scenario.
+      useFocusEffect: effect => hooks.useEffect(effect, [effect]),
+    },
+    '@/utils/authSession': { getSessionGeneration: () => 1 },
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 1 },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, async () => ({ granted: true })] },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: null }) },
     [mobile ? '@/context/AuthContext' : '../../contexts/AuthContext']: { useAuth: () => ({ user: { id: 17, role } }) },
@@ -181,6 +187,9 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
   imports[mobile ? '@/features/offers/requirementPresentation' : '../../../../../features/offers/requirementPresentation'] = load(
     mobile ? 'frontend_mobile/features/offers/requirementPresentation.ts' : 'frontend_web/src/features/offers/requirementPresentation.ts',
   );
+  if (mobile) {
+    imports['../../cancellation-policy-review'] = load('frontend_mobile/roles/shared/shifts/cancellation-policy-review.tsx');
+  }
   const dialogPath = mobile
     ? 'frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx'
     : 'frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';
@@ -272,6 +281,20 @@ export function coverTermsTests(platform) {
     await ui.consent(0); assert.ok(ui.confirm().props.disabled);
     await ui.consent(1); await ui.click(ui.confirm());
     assert.equal(ui.calls.filter(call => call[0] === 'accept')[1][2].termsVersion, 'v-updated-82.50');
+  });
+  test(`${platform} worker offer review separates scheduled base from unconfirmed GST and super`, async () => {
+    const ui = await mount(platform, { dialogOnly: true, dialogTerms: {
+      ...camelTerms,
+      incomeEstimate: { currency: 'AUD', scheduledBaseCents: 14700, gstStatus: 'UNCONFIRMED',
+        superStatus: 'UNCONFIRMED', status: 'ESTIMATED' },
+    } });
+    const copy = text(ui.dialog()).replace(/\s+/g, ' ');
+    assert.match(copy, /73\.50\/hr/);
+    assert.match(copy, /Estimated scheduled base pay \(AUD\): \$147\.00/);
+    assert.match(copy, /GST: Not confirmed/);
+    assert.match(copy, /Super: Amount not confirmed/);
+    assert.doesNotMatch(copy, /Total for the shift|\$0\.00/);
+    assert.ok(ui.confirm().props.disabled);
   });
   test(`${platform} failed changed-terms refresh removes stale acceptance and offers retry`, async () => {
     const ui = await mount(platform, { termsChanged: true, refreshError: true }); await ui.open();

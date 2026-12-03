@@ -7,7 +7,8 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from client_profile.characterization_support import client_for, make_user
+from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+from memberships.models import Membership
 from notifications.models import Notification
 from onboarding.models import PharmacistOnboarding
 from shifts.access import ShiftActionRefused
@@ -137,6 +138,25 @@ class PostLifecycleProducerTests(PostFixture, TestCase):
         queue.assert_not_called()
         self.assertEqual(set(Notification.objects.values_list('pk', flat=True)), before)
         self.assertEqual(find_availability_matched_shifts(self.worker, Shift.objects.filter(pk=self.shift.pk)), [])
+
+    def test_captured_opportunity_callbacks_do_not_retarget_after_pharmacy_move(self):
+        from organizations.proprietor_test_support import verified_publication_proprietor
+
+        slots_data = self.prepare_availability()
+        stale = Shift.objects.select_related('pharmacy').get(pk=self.shift.pk)
+        owner, destination = make_owner_with_pharmacy('Synthetic destination')
+        verified_publication_proprietor(destination, owner)
+        destination.state = 'NSW'
+        destination.abn_verified = True
+        destination.save(update_fields=['state', 'abn_verified'])
+        Membership.objects.filter(user=self.worker, pharmacy=self.pharmacy).update(pharmacy=destination)
+        Shift.objects.filter(pk=self.shift.pk).update(pharmacy=destination)
+        before = set(Notification.objects.values_list('pk', flat=True))
+        with mock.patch('celery.app.base.Celery.send_task') as queue, self.captureOnCommitCallbacks(execute=True):
+            announce_posted_shift(stale, slots_data, notify_favorite_staff=True)
+            announce_availability_matches(stale)
+        queue.assert_not_called()
+        self.assertEqual(set(Notification.objects.values_list('pk', flat=True)), before)
 
     def test_reopened_post_can_use_the_existing_opportunity_producers(self):
         slots_data = self.prepare_availability()

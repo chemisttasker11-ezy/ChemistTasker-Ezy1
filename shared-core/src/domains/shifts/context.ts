@@ -93,9 +93,8 @@ export function popularShiftChoices(registry: SkillsRegistry, role: WorkerSkillR
 
 /** Automatic escalation: each wider audience opens `everyHours` after the previous one, starting from `from`. */
 export function autoEscalationDates(tiers: readonly string[], everyHours: number, from: Date = new Date()): Record<string, string> {
-  const pad = (value: number) => String(value).padStart(2, '0');
-  // datetime-local format in the poster's own time zone, as the manual date fields use.
-  const local = (date: Date) =>
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  return Object.fromEntries(tiers.map((tier, index) => [tier, local(new Date(from.getTime() + (index + 1) * everyHours * 3_600_000))]));
+  // Keep the existing minute precision, but preserve elapsed cadence across DST and device zones.
+  const fromMinute = Math.floor(from.getTime() / 60_000) * 60_000;
+  return Object.fromEntries(tiers.map((tier, index) =>
+    [tier, new Date(fromMinute + (index + 1) * everyHours * 3_600_000).toISOString()]));
 }

@@ -1,6 +1,5 @@
 """Actual HTTP contracts for one revision-aware roster publication authority."""
 from datetime import date, time, timedelta
-from types import SimpleNamespace
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from queue import Queue
@@ -49,34 +48,100 @@ class PublicationHttpContracts(PublicationFixture, TestCase):
         worker = get_user_model().objects.create(
             username="publication_ack_worker", email="publication-ack@example.invalid", role="PHARMACIST",
         )
+        from shifts.models import ShiftSlotAssignment
+        shift = Shift.objects.create(pharmacy=self.pharmacy, role_needed="PHARMACIST", is_roster_container=True)
+        slot = ShiftSlot.objects.create(shift=shift, date=self.period.week_start,
+                                        start_time=time(9), end_time=time(17))
+        ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date,
+                                           user=worker, is_rostered=True)
         self.period.status = RosterPeriod.Status.PUBLISHED
         self.period.published_at = timezone.now()
         self.period.save(update_fields=["status", "published_at"])
-        assignment = SimpleNamespace(
-            cover_released_at=None,
-            pk=907, source_offer=None, engagement_terms_snapshot={},
-            id=907,
-            slot_date=self.period.week_start,
-            shift=SimpleNamespace(pharmacy_id=self.pharmacy.pk, pharmacy=self.pharmacy, role_needed="PHARMACIST"),
-            slot=SimpleNamespace(id=1, pk=1, start_time=time(9, 0), end_time=time(17, 0),
-                                 planned_breaks=[], planned_break_minutes=0,
-                                 shift=SimpleNamespace(pharmacy=self.pharmacy)),
-        )
         acknowledgement = RosterAcknowledgement.objects.create(roster_period=self.period, user=worker)
         before = self.period.published_at - timedelta(hours=1)
         RosterAcknowledgement.objects.filter(pk=acknowledgement.pk).update(acknowledged_at=before)
         self.client.force_authenticate(worker)
-        with mock.patch("workforce.roster.v2_views.get_worker_published_roster", return_value=[assignment]):
-            response = self.client.get(BASES[1] + "worker/")
-            self.assertEqual(response.status_code, 200, response.data)
-            self.assertFalse(response.data["shifts"][0]["is_acknowledged"])
-            self.assertTrue(response.data["shifts"][0]["can_acknowledge"])
-            RosterAcknowledgement.objects.filter(pk=acknowledgement.pk).update(
-                acknowledged_at=self.period.published_at + timedelta(seconds=1),
-            )
-            refreshed = self.client.get(BASES[1] + "worker/")
-            self.assertTrue(refreshed.data["shifts"][0]["is_acknowledged"])
+        response = self.client.get(BASES[1] + "worker/")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertFalse(response.data["shifts"][0]["is_acknowledged"])
+        self.assertTrue(response.data["shifts"][0]["can_acknowledge"])
+        self.assertEqual(response.data["shifts"][0]["published_at"], self.period.published_at.isoformat())
+        RosterAcknowledgement.objects.filter(pk=acknowledgement.pk).update(
+            acknowledged_at=self.period.published_at + timedelta(seconds=1),
+        )
+        refreshed = self.client.get(BASES[1] + "worker/")
+        self.assertTrue(refreshed.data["shifts"][0]["is_acknowledged"])
 
+        from workforce.roster.publication import get_worker_published_roster
+        with self.assertNumQueries(1):
+            row = get_worker_published_roster(worker)[0]
+            self.assertTrue(row.roster_week_acknowledged)
+            self.assertEqual(row.roster_week_published_at, self.period.published_at)
+            self.assertIsNone(row.source_offer)
+            self.assertEqual(row.slot.shift.pharmacy.pk, self.pharmacy.pk)
+
+    def test_worker_acknowledgement_requires_current_whole_week_publication(self):
+        from client_profile.characterization_support import make_user
+        from shifts.models import ShiftSlotAssignment
+
+        worker = make_user("PHARMACIST")
+        shift = Shift.objects.create(
+            pharmacy=self.pharmacy, role_needed="PHARMACIST", created_by=self.owner, is_roster_container=True,
+        )
+        slot = ShiftSlot.objects.create(shift=shift, date=self.period.week_start,
+                                        start_time=time(9), end_time=time(17))
+        ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date,
+                                           user=worker, is_rostered=True)
+        self.period.status = RosterPeriod.Status.PUBLISHED
+        self.period.published_at = timezone.now() - timedelta(days=1)
+        self.period.save(update_fields=["status", "published_at"])
+        worker_client = APIClient()
+        worker_client.force_authenticate(worker)
+        url = BASES[1] + "acknowledge/"
+
+        def displayed():
+            response = worker_client.get(BASES[1] + "worker/")
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertIn("private", response["Cache-Control"])
+            self.assertIn("no-store", response["Cache-Control"])
+            self.assertEqual(response.data["total_shifts"], 1)
+            row = response.data["shifts"][0]
+            self.assertEqual(row["period_id"], self.period.pk)
+            self.assertTrue(row["can_acknowledge"])
+            return row
+
+        partial = worker_client.get(BASES[1] + "worker/", {"start_date": self.period.week_start,
+                                                         "end_date": self.period.week_start})
+        self.assertEqual(partial.status_code, 200, partial.data)
+        self.assertFalse(partial.data["shifts"][0]["can_acknowledge"])
+        self.assertIsNone(partial.data["shifts"][0]["published_at"])
+        self.assertEqual(worker_client.get(BASES[1] + "worker/", {"start_date": "invalid"}).status_code, 400)
+
+        old_version = displayed()["published_at"]
+        missing = worker_client.post(url, {"period_id": self.period.pk}, format="json")
+        self.assertEqual(missing.status_code, 409, missing.data)
+        self.assertFalse(RosterAcknowledgement.objects.exists())
+
+        # Persist a newer publication before the worker submits the older screen.
+        self.period.published_at += timedelta(hours=1)
+        self.period.save(update_fields=["published_at"])
+        stale = worker_client.post(url, {"period_id": self.period.pk, "published_at": old_version}, format="json")
+        self.assertEqual(stale.status_code, 409, stale.data)
+        self.assertEqual(stale.data["code"], "ROSTER_ACK_PUBLICATION_CHANGED")
+        self.assertFalse(RosterAcknowledgement.objects.exists())
+
+        current = displayed()
+        self.assertNotEqual(current["published_at"], old_version)
+        payload = {"period_id": self.period.pk, "published_at": current["published_at"], "notes": "Seen"}
+        accepted = worker_client.post(url, payload, format="json")
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertEqual(accepted.data["status"], "ACKNOWLEDGED")
+        self.assertIn("no-store", accepted["Cache-Control"])
+        replay = worker_client.post(url, {**payload, "notes": "Retry"}, format="json")
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data, accepted.data)
+        self.assertEqual(RosterAcknowledgement.objects.count(), 1)
+        self.assertTrue(displayed()["is_acknowledged"])
 
     def test_both_http_adapters_require_the_reviewed_revision_and_operation_id(self):
         for base in BASES:
@@ -102,6 +167,55 @@ class PublicationHttpContracts(PublicationFixture, TestCase):
             self.assertEqual(notify.call_count, 1)
         self.assertEqual(RosterOperation.objects.count(), 1)
         self.assertEqual(RosterPublicationAudit.objects.count(), 1)
+
+    def test_live_week_reconciliation_uses_the_same_staff_audience_as_initial_publication(self):
+        from client_profile.characterization_support import make_user
+        from memberships.models import Membership
+        from shifts.models import ShiftOffer, ShiftSlotAssignment
+
+        staff = make_user('PHARMACIST')
+        offered_staff = make_user('PHARMACIST')
+        contractor = make_user('PHARMACIST')
+        external_employee = make_user('PHARMACIST')
+        for worker in (staff, offered_staff):
+            Membership.objects.create(user=worker, pharmacy=self.pharmacy, role='PHARMACIST',
+                                      employment_type='FULL_TIME', status=Membership.Status.ACCEPTED,
+                                      is_active=True)
+        for index, (worker, kind) in enumerate((
+            (staff, ''), (offered_staff, 'STAFF_EMPLOYMENT'),
+            (contractor, 'INDEPENDENT_CONTRACTOR'), (external_employee, 'SHIFT_EMPLOYMENT'),
+        )):
+            shift = Shift.objects.create(pharmacy=self.pharmacy, role_needed='PHARMACIST',
+                                         created_by=self.owner, is_roster_container=not kind)
+            slot = ShiftSlot.objects.create(shift=shift, date=self.period.week_start + timedelta(days=index),
+                                           start_time=time(9), end_time=time(17))
+            offer = ShiftOffer.objects.create(shift=shift, slot=slot, user=worker,
+                                              status=ShiftOffer.Status.ACCEPTED, engagement_kind=kind) if kind else None
+            ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date,
+                                               user=worker, is_rostered=True, source_offer=offer,
+                                               engagement_kind=kind)
+
+        with mock.patch('notifications.alerts.emit_alert') as emit:
+            first = self.client.post(BASES[0] + 'publish/', self.payload(), format='json')
+            self.assertEqual(first.status_code, 200, first.data)
+            bump_roster_revision(self.period.pk)
+            command = self.payload()
+            reconciled = self.client.post(BASES[1] + 'publish/', command, format='json')
+            self.assertEqual(reconciled.status_code, 200, reconciled.data)
+            self.assertGreater(reconciled.data['published_revision'], first.data['published_revision'])
+            self.assertGreater(reconciled.data['published_at'], first.data['published_at'])
+            retry = self.client.post(BASES[0] + 'publish/', command, format='json')
+            self.assertEqual(retry.status_code, 200, retry.data)
+            self.assertEqual(retry.data, reconciled.data)
+
+        self.assertCountEqual(
+            [(notice.kwargs['kind'], notice.kwargs['recipient_ids'], notice.kwargs['event_key'])
+             for notice in emit.call_args_list],
+            [(kind, [worker.pk], f'roster:{self.period.pk}:publication:{revision}')
+             for kind, revision in (('roster_published', 1), ('roster_republished', 2))
+             for worker in (staff, offered_staff)],
+        )
+        self.assertEqual(RosterPublicationAudit.objects.count(), 2)
 
     def test_stale_revision_rejected_without_publication_or_reserved_operation(self):
         body = self.payload()

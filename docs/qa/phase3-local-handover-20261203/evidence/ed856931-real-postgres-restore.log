@@ -1,0 +1,7 @@
+Sanitized result excerpt from ed856931-real-postgres-restore.log. Retained 5 of 717 original lines.
+
+RECOVERY_INVENTORY=277 tables
+RECOVERY_INVENTORY=277 tables
+verify restored application records exit=0
+Equivalent PostgreSQL text-array deparse verified: provisional_decision_timestamp_matches_status
+Equivalent PostgreSQL text-array deparse verified: wf_lb_credit_nonnegative

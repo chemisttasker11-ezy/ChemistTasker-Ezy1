@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
 
 test.describe.configure({ retries: 0 });
+test.use({ locale: 'en-US', timezoneId: 'Australia/Sydney' });
 
 const at = '2030-01-07T01:00:00Z';
 const account = { account_id: 13, membership_id: 702, pharmacy_id: 101, pharmacy_name: 'Smoke Pharmacy',
@@ -43,9 +44,11 @@ test('worker sees recorded zero and uninitialized balance before the first reque
   await expect(page.getByText('Available: 0 hours', { exact: true })).toHaveCount(1);
   await expect(page.getByText('Certified opening balance not yet recorded.', { exact: true })).toBeVisible();
   await expect(page.getByText('As of: Not recorded', { exact: true })).toBeVisible();
+  await expect(page.getByText('As of: 7 Jan 2030, 12:00:00 pm AEDT', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Show balance history', exact: true }).click();
   await expect(page.getByText('#21 · OPENING · 0 hours', { exact: true })).toBeVisible();
   await expect(page.getByText('Source: CERTIFIED_OPENING · synthetic-opening', { exact: true })).toBeVisible();
+  await expect(page.getByText('Effective: 7 Jan 2030, 12:00:00 pm AEDT · Recorded: 7 Jan 2030, 12:00:00 pm AEDT', { exact: true })).toBeVisible();
   await capture(page, testInfo, 'worker-balances-desktop.png');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('heading', { name: 'Leave balances', exact: true })).toBeVisible();
@@ -68,6 +71,9 @@ test('manager sees the requested amount and cannot approve an insufficient balan
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Requested amount: 2.125 hours', { exact: true })).toBeVisible();
   await expect(dialog.getByText(/Available entitlement is insufficient/)).toBeVisible();
+  await expect(dialog.getByText('Posted: 1 hour', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('Available: 1 hour', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('As of: 7 Jan 2030, 12:00:00 pm AEDT', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Approve leave', exact: true })).toBeDisabled();
   expect(decisions).toHaveLength(0);
   await capture(page, testInfo, 'manager-insufficient-desktop.png');
@@ -125,6 +131,35 @@ test('current balance permission loss clears the previous pharmacy content and a
   await expect(page.getByText('Available: 8 hours', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Synthetic worker', { exact: true })).toHaveCount(0);
 });
+
+for (const action of ['Approve', 'Reject']) {
+  test(`current scope denial during leave ${action.toLowerCase()} clears stale rows and actions`, async ({ page }) => {
+    let denied = false;
+    const decisions = [];
+    await install(page, roleUsers.owner, async (route, { path, method }) => {
+      if (path.endsWith('/workforce/leave/')) return denied ? json(route, { error: 'Scope revoked' }, 403) : json(route, [leave]);
+      if (path.endsWith('/workforce/leave-balances/')) return denied ? json(route, { error: 'Scope revoked' }, 403) : json(route, [account]);
+      if (path.endsWith('/workforce/leave/31/decision/') && method === 'POST') {
+        decisions.push(route.request().postDataJSON());
+        return json(route, { error: 'Scope revoked' }, 403);
+      }
+    });
+    await page.goto('/dashboard/workforce/leave?pharmacy_id=101');
+    await expect(page.getByText('Synthetic worker', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: action === 'Approve' ? 'Review approval' : 'Reject', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    if (action === 'Reject') await dialog.getByRole('textbox', { name: 'Rejection reason' }).fill('Synthetic fixture reason');
+    denied = true;
+    await dialog.getByRole('button', { name: `${action} leave`, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('You do not have permission to manage leave for this pharmacy.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Synthetic worker', { exact: true })).toHaveCount(0);
+    await expect(page.getByText('Available: 8 hours', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Review approval', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reject', exact: true })).toHaveCount(0);
+    expect(decisions.map(row => row.decision)).toEqual([action === 'Approve' ? 'APPROVED' : 'REJECTED']);
+  });
+}
 
 test('explicit invalid pharmacy links make no balance or leave reads until the manager selects a pharmacy', async ({ page }) => {
   const reads = [];

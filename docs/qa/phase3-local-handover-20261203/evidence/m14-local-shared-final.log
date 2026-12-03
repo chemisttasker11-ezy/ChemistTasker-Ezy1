@@ -1,0 +1,25 @@
+Sanitized original receipt from m14-local-shared-final.log. Retained 23 of 23 original lines.
+
+
+> @chemisttasker/shared-core@1.1.1 test:ci
+> vitest run --maxWorkers=1
+
+
+ RUN  v4.1.11 <tested-checkout>/shared-core
+
+9:29:34 am [vite] (ssr) Failed to load source map for <tested-checkout>/shared-core/node_modules/typescript/lib/typescript.js.
+Error: An error occurred while trying to read the map file at typescript.js.map
+Error: ENOENT: no such file or directory, open '<tested-checkout>\shared-core\node_modules\typescript\lib\typescript.js.map'
+    at Object.readFileSync (node:fs:439:20)
+    at file:///<tested-checkout>/shared-core/node_modules/vite/dist/node/chunks/node.js:18736:13
+    at readFromFileMap (file:///<tested-checkout>/shared-core/node_modules/vite/dist/node/chunks/node.js:18436:13)
+    at Object.exports.fromMapFileComment (file:///<tested-checkout>/shared-core/node_modules/vite/dist/node/chunks/node.js:18530:12)
+    at Object.exports.fromMapFileSource (file:///<tested-checkout>/shared-core/node_modules/vite/dist/node/chunks/node.js:18541:22)
+    at extractSourcemapFromFile (file:///<tested-checkout>/shared-core/node_modules/vite/dist/node/chunks/node.js:18722:87)
+    at loadAndTransform (file:///<tested-checkout>/shared-core/node_modules/vite/dist/node/chunks/node.js:19691:22)
+
+ Test Files  127 passed (127)
+      Tests  1118 passed (1118)
+   Start at  09:29:29
+   Duration  116.03s (transform 9.19s, setup 0ms, import 46.15s, tests 21.70s, environment 24ms)
+

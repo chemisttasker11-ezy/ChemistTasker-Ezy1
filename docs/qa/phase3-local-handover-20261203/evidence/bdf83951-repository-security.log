@@ -1,0 +1,16 @@
+Sanitized original receipt from bdf83951-repository-security.log. Retained 14 of 14 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+Run all shell steps from .github/workflows/public_repository_security.yml with Git Bash
+Reject secret-bearing tracked filenames
+exit=0
+Reject high-confidence credential patterns in tracked files
+No high-confidence credential patterns found in tracked text files.
+exit=0
+Reject secret-bearing filenames anywhere in Git history
+exit=0
+Reject high-confidence credential patterns anywhere in Git history
+No high-confidence credential patterns found across 5238 historical text blobs.
+exit=0
+Check for accidental runtime data
+exit=0

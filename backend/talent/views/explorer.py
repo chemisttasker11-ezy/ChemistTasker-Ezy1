@@ -21,8 +21,9 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.db import transaction
 from django.shortcuts import get_object_or_404
-from talent.post_visibility import visible_profile_posts
+from talent.post_visibility import discoverable_talent_posts, visible_profile_posts
 from talent.post_views import record_post_view
+from talent.ranking import inherited_professional_rank, preserve_deleted_professional_rank, ranked_posts
 from talent.serializers.explorer import (
     ExplorerPostReadSerializer,
     ExplorerPostWriteSerializer,
@@ -74,6 +75,8 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
 
         qs = super().get_queryset()
         own_list = self.action == 'list' and self.request.user.is_authenticated and self.request.query_params.get('mine') == 'true'
+        if self.action in ('list', 'feed', 'public_feed') and not own_list:
+            qs = ranked_posts(qs)
         if self.action not in ('update', 'partial_update', 'destroy') and not own_list:
             # Pausing preserves the author's post for a later resume, but removes
             # it from current discovery. Both modern and legacy ownership apply.
@@ -91,7 +94,7 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         if self.action == "list" and self.request.query_params.get("mine") == "true":
             qs = qs.filter(Q(author_user=self.request.user) | Q(explorer_profile__user=self.request.user))
         elif self.action not in ("update", "partial_update", "destroy", "renew", "confirm_availability"):
-            qs = qs.filter(pk__in=[post.pk for post in self._visible_posts(qs)])
+            qs = qs.filter(pk__in=[post.pk for post in discoverable_talent_posts(qs)])
         return qs.annotate(
             rating_average=Avg(
                 "author_user__ratings_received_as_worker__stars",
@@ -191,7 +194,8 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
             self._create_newcomer_post(serializer)
             return
         now = timezone.now()
-        serializer.save(author_user=self.request.user, renewed_at=now, availability_confirmed_at=now)
+        serializer.save(author_user=self.request.user, renewed_at=now, availability_confirmed_at=now,
+                        feed_rank_at=inherited_professional_rank(self.request.user, now))
 
     @transaction.atomic
     def _create_newcomer_post(self, serializer):
@@ -311,18 +315,19 @@ class ExplorerPostViewSet(viewsets.ModelViewSet):
         ):
             raise PermissionDenied("A current verified pharmacist registration is required to publish availability.")
 
+    @transaction.atomic
     def perform_destroy(self, instance):
-        # Only owner can delete (object-level)
+        # Use the publication lock before reading the final rank or deleting.
         self.check_object_permissions_for_write(instance)
+        author = type(self.request.user).objects.select_for_update().get(pk=self.request.user.pk)
+        instance = get_object_or_404(ExplorerPost.objects.select_for_update(of=('self',)), pk=instance.pk)
+        self.check_object_permissions_for_write(instance)
+        preserve_deleted_professional_rank(author, instance, timezone.now())
         instance.delete()
 
     def check_object_permissions_for_write(self, obj):
         if not IsPostOwner().has_object_permission(self.request, self, obj):
             raise PermissionDenied("Only the owner can modify this post.")
-
-    def _visible_posts(self, queryset):
-        today = timezone.localdate()
-        return [post for post in queryset if post.is_talent_board_visible(today=today)]
 
     # --------- Feeds ---------
     def _discovery_feed(self, request, serializer_class):

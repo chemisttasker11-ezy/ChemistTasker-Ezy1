@@ -9,7 +9,8 @@ import { fetchMyConfirmedShifts } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { isWorkerPersona, resolveShiftSurface } from '@/roles/shared/shifts/shiftSurface';
 import { colors, radius, space } from '@/constants/tokens';
-import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type OfflineShift } from '@/features/nextShift/nextShiftModel';
+import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type ConfirmedShiftDisplayRow } from '@/features/nextShift/nextShiftModel';
+import { unavailablePharmacyTimezone } from '@/features/nextShift/confirmedShiftTimezone';
 import { readConfirmedShiftSnapshot, saveConfirmedShiftSnapshot } from '@/features/nextShift/offlineConfirmedShifts';
 import { getSessionGeneration } from '@/utils/authSession';
 import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
@@ -27,11 +28,11 @@ export async function loadNextShiftsSequence({
 }: {
  userId: number;
  isCurrent: () => boolean;
- onCached: (snapshot: { rows: OfflineShift[]; savedAt: string }) => void;
- onLive: (rows: OfflineShift[]) => void;
+ onCached: (snapshot: { rows: ConfirmedShiftDisplayRow[]; savedAt: string }) => void;
+ onLive: (rows: ConfirmedShiftDisplayRow[]) => void;
  onError: (msg: string) => void;
  fetchLive?: () => Promise<any[]>;
- readSnapshot?: (id: number) => Promise<{ rows: OfflineShift[]; savedAt: string } | null>;
+ readSnapshot?: (id: number) => Promise<{ rows: ConfirmedShiftDisplayRow[]; savedAt: string } | null>;
  saveSnapshot?: (id: number, shifts: any[]) => Promise<unknown>;
 }): Promise<void> {
  try {
@@ -59,7 +60,7 @@ export async function loadNextShiftsSequence({
 export async function openVerifiedShiftLink({
  row, kind, userId, isCurrent, openLink, fetchLive = fetchMyConfirmedShifts,
 }: {
- row: OfflineShift;
+ row: ConfirmedShiftDisplayRow;
  kind: 'calendar' | 'directions';
  userId: number;
  isCurrent: () => boolean;
@@ -67,14 +68,19 @@ export async function openVerifiedShiftLink({
  fetchLive?: () => Promise<any[]>;
 }): Promise<'opened' | 'unavailable' | 'stale-session' | 'failed'> {
  if (!isCurrent()) return 'stale-session';
+ if (kind === 'calendar' && row.timeZone === null) return 'unavailable';
  try {
   const current = await fetchLive();
   if (!isCurrent()) return 'stale-session';
   if (!Array.isArray(current) || current.some(shift => !Array.isArray(shift.assignedOccurrences))) {
    return 'unavailable';
   }
-  const latest = upcomingShifts(sanitizeConfirmedShifts(current, userId)).find(
+  const displayRows = sanitizeConfirmedShifts(current, userId);
+  const upcoming = upcomingShifts(displayRows);
+  const candidates = kind === 'directions' ? [...upcoming, ...displayRows.filter(item => item.timeZone === null)] : upcoming;
+  const latest = candidates.find(
    candidate => offlineShiftKey(candidate) === offlineShiftKey(row)
+    && (row.assignmentId == null || candidate.assignmentId === row.assignmentId)
   );
   if (!latest) return 'unavailable';
   const url = kind === 'calendar' ? calendarEditorUrl(latest) : directionsUrl(latest);
@@ -102,7 +108,7 @@ export default function NextShiftScreen() {
 
 function ScopedNextShifts({userId}:{userId?:number}) {
  const generation=useRef(0);
- const [rows,setRows]=useState<OfflineShift[]>([]);
+ const [rows,setRows]=useState<ConfirmedShiftDisplayRow[]>([]);
  const [cachedAt,setCachedAt]=useState('');
  const [offline,setOffline]=useState(true);
  const [loading,setLoading]=useState(true);
@@ -133,7 +139,7 @@ function ScopedNextShifts({userId}:{userId?:number}) {
   return ()=>{generation.current++;};
  },[load]);
 
- const open=async(row:OfflineShift, kind:'calendar'|'directions')=>{
+ const open=async(row:ConfirmedShiftDisplayRow, kind:'calendar'|'directions')=>{
   if(userId==null || openingRef.current)return;
   openingRef.current=true;
   const session=getSessionGeneration();
@@ -155,7 +161,8 @@ function ScopedNextShifts({userId}:{userId?:number}) {
   }
  };
  const upcoming=upcomingShifts(rows);
- const dates=(row:OfflineShift)=>{
+ const withoutZone=rows.filter(row=>row.timeZone===null);
+ const dates=(row:ConfirmedShiftDisplayRow)=>{
   // The booked wall clock belongs to the pharmacy. Never re-interpret it using device time zone.
   const formatDate=(wall:string)=>new Date(wall.slice(0,10)+'T12:00:00Z').toLocaleDateString('en-AU',{
    weekday:'short',day:'numeric',month:'short',timeZone:'UTC'
@@ -175,27 +182,32 @@ function ScopedNextShifts({userId}:{userId?:number}) {
    </Text>:null}
    {message?<Text accessibilityRole="alert" style={styles.warning}>{message}</Text>:null}
    {loading&&!rows.length?<ActivityIndicator accessibilityLabel="Loading confirmed shifts"/>:null}
-   {upcoming.length===0&&!loading&&!message?<Card mode="outlined"><Card.Content>
+   {upcoming.length===0&&withoutZone.length===0&&!loading&&!message?<Card mode="outlined"><Card.Content>
      <Text variant="titleMedium">No upcoming confirmed shifts</Text>
      <Text style={styles.muted}>Shifts will appear here once confirmed.</Text>
    </Card.Content></Card>:null}
-   {upcoming.map((row,index)=><Card key={offlineShiftKey(row)} mode="outlined" style={styles.card}>
+   {[...upcoming,...withoutZone].map((row,index)=><Card key={offlineShiftKey(row)} mode="outlined" style={styles.card}>
      <Card.Content style={styles.group}>
-      {index===0?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
+      {index===0&&row.timeZone!==null?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
       <Text variant="titleMedium" style={styles.title}>{row.pharmacy} · {row.role}</Text>
       <Text>{dates(row)}</Text>
-      <Text style={styles.muted}>Pharmacy time zone: {row.timeZone}</Text>
+      <Text style={row.timeZone===null?styles.warning:styles.muted}>
+       {row.timeZone===null
+        ? row.unverifiedTimeZone ? `Booked time could not be verified in ${row.unverifiedTimeZone}` : unavailablePharmacyTimezone
+        : `Pharmacy time zone: ${row.timeZone}`}
+      </Text>
+      {row.timeZone===null?<Text style={styles.muted}>This is the booked local date and time. Calendar and attendance actions need a verified booking time.</Text>:null}
       <Text style={styles.muted}>{row.address||'Pharmacy address not supplied'}</Text>
       <View style={styles.actions}>
-       {row.assignmentId && row.arrivalStampAvailable ? <Link asChild href={{ pathname: '/attendance/location', params: { assignment_id: String(row.assignmentId) } } as any}>
+       {row.timeZone!==null && row.assignmentId && row.arrivalStampAvailable ? <Link asChild href={{ pathname: '/attendance/location', params: { assignment_id: String(row.assignmentId) } } as any}>
          <Button mode="outlined" icon="map-marker-check-outline" disabled={opening || loading || offline}>Location clock-in / out</Button>
        </Link> : null}
-       <Button mode="outlined" icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>
+       {row.timeZone!==null?<Button mode="outlined" icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>:null}
        {directionsUrl(row)?<Button mode="outlined" icon="map-marker" disabled={opening || loading} onPress={()=>void open(row,'directions')}>Directions</Button>:null}
        {opening?<Text accessibilityRole="alert" style={styles.muted}>Checking your current booking…</Text>:null}
       </View>
       {offline?<Text style={styles.warning}>Saved information may be outdated. Do not assume this shift is still booked until you reconnect.</Text>:null}
-      <ShiftEvidenceActions row={row} />
+      {row.timeZone!==null?<ShiftEvidenceActions row={row} />:null}
      </Card.Content>
    </Card>)}
    <Button mode="contained" onPress={()=>void load()} disabled={loading || opening} loading={loading}>Refresh confirmed shifts</Button>

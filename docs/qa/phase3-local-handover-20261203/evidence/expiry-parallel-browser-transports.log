@@ -1,0 +1,67 @@
+Sanitized original receipt from expiry-parallel-browser-transports.log. Retained 65 of 65 original lines.
+
+(node:4864) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ biometric settings migrate to secure storage, use passcode-only devices, and clear both stores (11.3201ms)
+✔ native login sends no remember_me (the server keeps the long phone session) (27.8863ms)
+✔ Next shared transport forces cookie refresh after a 401 (8.2209ms)
+✔ web return destinations reject external and logout URLs (5.0489ms)
+✔ parallel 401s across both browser transports announce expiry once and keep the route and query (73.7889ms)
+✔ browser password and email-code sign-in wait for queued sign-out (15.0342ms)
+✔ browser login without a lock clears queued sign-out after success (2.4186ms)
+✔ browser login revokes a queued cookie when a sign-in outcome is pending (1.8929ms)
+✔ browser login drops an expired queued sign-out without sending it (1.6387ms)
+✔ a browser login waits for the old cookie to be revoked before sending a request with an unknown outcome (2.5177ms)
+✔ sign-out after a login with an unknown outcome still revokes, but never a later login (2.2279ms)
+✔ a rejected browser login leaves the browser signed out after revocation (1.8725ms)
+✔ failed login preparation after revocation leaves the browser signed out (3.1208ms)
+✔ browser retries with an IndexedDB lock when Web Locks are unavailable (11.6512ms)
+✔ Expo saves the current path with its query and rejects unsafe return destinations (16.7971ms)
+✔ Expo clears the offline shift snapshot on logout and expiry, and retries only the old refresh token (54.8563ms)
+✔ Next API fences a session change during CSRF lookup (171.7894ms)
+✔ organization Invoices menu resolves the existing received workspace through the actual route guard (300.0673ms)
+✔ web transports track session generation before logout awaits and on login (12.1224ms)
+✔ expiry forms are short-lived, route-bound and cleared by signing out (2.1079ms)
+✔ the actual exact-offer requirements route waits for authentication before rendering its private detail (89.9678ms)
+✔ Next session changes invalidate same-tab state and ignore superseded identity requests (39.3702ms)
+✔ Next session provider discards private workspace state across remote account changes and failures (23.0965ms)
+✔ verification and membership return links use the routed dashboard for the current account (22.3062ms)
+✔ account connection errors reuse the styled recovery state and keep legitimate sessions mounted (8.5206ms)
+✔ role-ineligible public shifts disable both whole-shift and slot application controls (../landing_next/migrated/pages/) (15.723ms)
+✔ role-ineligible public shifts disable both whole-shift and slot application controls (../src/pages/) (15.7038ms)
+✔ reported phone targets retain at least 44px and desktop shell targets stay 46px (23.5097ms)
+✔ return links preserve permitted destinations and reject external or login loops (0.4132ms)
+✔ sign-in preserves Vite kiosk notice destinations (0.4334ms)
+✔ logout route cannot force generic dashboard return after a different user logs in (0.1878ms)
+✔ cookie authority only reconciles a known cross-user bearer identity (0.1322ms)
+✔ concurrent consumers share one cookie refresh and failures release the pending request (38.6095ms)
+✔ logout announces locally, waits for refresh and sends once (2.9518ms)
+✔ failed logout queues revocation and retries without restoring the session (4.275ms)
+✔ refresh cannot signal signed-out state before the pending logout response is consumed (2.4072ms)
+✔ pharmacy admins inherit the owner-side workspace while capabilities remain separately enforceable (0.3454ms)
+✔ public hub attachment URLs stay on the protected same-site endpoint (0.3529ms)
+✔ capability-gated manager routes reject authenticated users without the capability (0.1395ms)
+✔ web invoice save: accepted shift without a saved customer (12.9508ms)
+✔ web invoice save: external invoice without a customer (4.7801ms)
+✔ web invoice save: legitimate external customer (5.2592ms)
+✔ mobile invoice save: accepted shift without a saved customer (8.7669ms)
+✔ mobile invoice save: external invoice without a customer (4.1307ms)
+✔ mobile invoice save: legitimate external customer (3.9712ms)
+✔ legacy invoice recipients follow the active dashboard, including worker admin accounts (16.3291ms)
+✔ cached chat activation refreshes missed messages before marking them read (19.0765ms)
+✔ publishing workspace remounts private state on logout and account switch (94.2874ms)
+✔ tokenService restoreTokensFromStorage cleans legacy tokens and retains local access in memory (17.4559ms)
+✔ tokenService restoreTokensFromStorage uses sessionStorage when configured and purges storage refresh (10.9718ms)
+✔ tokenService performs cookie-only refresh and clears in-memory tokens on logout (11.1522ms)
+✔ resolveDashboardPath maps roles to valid dashboard routes with optional subpath (0.1904ms)
+✔ explicit logout routes are terminal routes outside protected dashboard shells (13.2671ms)
+✔ logout page waits for revocation and does not navigate from a disposed effect (13.6152ms)
+ℹ tests 54
+ℹ suites 0
+ℹ pass 54
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6770.1678
+exit=0

@@ -1,5 +1,6 @@
 import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -17,6 +18,7 @@ import {
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import {
   createRatingService,
   getRepeatWorkPrompt,
@@ -31,6 +33,7 @@ import OwnerAssignedShiftBoard from './OwnerAssignedShiftBoard';
 import { WorkerProfileDialog } from './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog';
 import PharmacyWorkerBlockControl from '../../../features/ratings/PharmacyWorkerBlockControl';
 import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
+import BookingOutcomes, { historySiteMatches } from '../shiftCenter/BookingOutcomes';
 
 const gradientButtonSx = {
   borderRadius: 999,
@@ -50,12 +53,19 @@ function bookingPharmacyId(shift: Shift): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export default function HistoryShiftsPage() {
-  const { user, activePersona, activeAdminPharmacyId } = useAuth();
+export default function HistoryShiftsPage({ outcomesAdminPharmacyId }: { outcomesAdminPharmacyId?: number } = {}) {
+  const { user, activePersona, activeAdminPharmacyId, hasCapability } = useAuth();
+  const { selectedPharmacyId, workspace } = useWorkspace();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const scopedPharmacyId =
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
       : null;
+  const outcomesSite = outcomesAdminPharmacyId ?? (workspace === 'internal' ? selectedPharmacyId : null);
+  const outcomesReady = outcomesSite != null && Number.isSafeInteger(outcomesSite) && outcomesSite > 0
+    && (outcomesAdminPharmacyId === undefined ? activePersona !== 'admin' : scopedPharmacyId === outcomesSite)
+    && historySiteMatches(search, outcomesSite) && hasCapability('MANAGE_ROSTER', outcomesSite);
   const session = getSessionGeneration();
   const scope = `${user?.id}:${activePersona}:${scopedPharmacyId}:${session}`;
   const liveScope = useRef(scope);
@@ -87,6 +97,20 @@ export default function HistoryShiftsPage() {
   const ratingGeneration = useRef(0);
   const savingRef = useRef(false);
   const scopeCurrent = () => mounted.current && liveScope.current === scope && session === getSessionGeneration();
+  const postingBase = /^\/dashboard\/(?:owner|organization|admin\/[1-9]\d*)(?=\/|$)/.exec(pathname)?.[0];
+  const canCopyShift = (shift: Shift) => {
+    const pharmacyId = bookingPharmacyId(shift);
+    return Boolean(postingBase && pharmacyId && Number.isSafeInteger(shift.id) && shift.id > 0
+      && hasCapability('MANAGE_ROSTER', pharmacyId) && (activePersona !== 'admin' || scopedPharmacyId === pharmacyId)
+      && shift.canCopyForNewPost === true);
+  };
+  const copyShift = (shift: Shift) => {
+    const pharmacyId = bookingPharmacyId(shift);
+    if (!postingBase || !pharmacyId || !scopeCurrent() || !canCopyShift(shift)) return;
+    navigate({ pathname: `${postingBase}/post-shift`, search: new URLSearchParams({
+      copy_from: String(shift.id), copy_pharmacy_id: String(pharmacyId),
+    }).toString() });
+  };
   const closeRateWorker = () => { ratingGeneration.current++; setRateModalOpen(false); setRatingScope(null); setRepeatPrompt(null); };
   useEffect(() => { closeRateWorker(); savingRef.current = false; setSavingWorkerRating(false);
     return () => { ratingGeneration.current++; }; }, [scope]);
@@ -191,9 +215,13 @@ export default function HistoryShiftsPage() {
         loading={loading || shiftsScope !== scope}
         emptyText="Finished shifts show here, so you can check them and rate the team."
         mode="history"
+        canCopyShift={canCopyShift}
+        onCopyShift={copyShift}
         onViewAssigned={openProfile}
         onRateAssigned={openRateWorker}
       />
+      <BookingOutcomes accountId={user?.id} scope={outcomesReady && outcomesSite != null ? { side: 'pharmacy', pharmacyId: outcomesSite } : null}
+        unavailable={outcomesSite == null ? 'Choose a pharmacy to see its booking outcomes.' : 'Booking outcomes are unavailable in this pharmacy workspace.'} />
 
       <Snackbar
         open={snackbar.open}

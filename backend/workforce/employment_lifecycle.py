@@ -1,5 +1,5 @@
 """Dated roster eligibility and expiring-term notices owned by workforce."""
-from datetime import timedelta
+from datetime import date, timedelta
 import logging
 import re
 
@@ -19,6 +19,7 @@ from workforce.permissions import can_manage_workforce_pharmacy
 logger = logging.getLogger(__name__)
 KIND = 'employment_terms_expiring'
 REMINDER_DAYS = 7
+JUNIOR_RATE_REVIEW_REMINDER_DAYS = 14
 
 
 def uncovered_employment_date(memberships, start, end):
@@ -55,6 +56,21 @@ def _event_key(row):
     return f'employment-expiry:{row.pk}:{row.effective_to}'
 
 
+def _junior_rate_review_date(row):
+    """Use frozen Award terms, never the worker's birth date or intern classification."""
+    if row.role != 'ASSISTANT' or not isinstance(row.award_rate_snapshot, dict):
+        return None
+    resolved = row.award_rate_snapshot.get('award_floor') or row.award_rate_snapshot
+    if not isinstance(resolved, dict) or resolved.get('rate_scope') != 'junior':
+        return None
+    try:
+        review = date.fromisoformat(resolved.get('next_rate_review_date'))
+    except (TypeError, ValueError):
+        return None
+    # A shorter agreement still expires in its own right, not at the rate review.
+    return review if row.effective_to and review - row.effective_to == timedelta(days=1) else None
+
+
 def _is_due(row, now):
     member = row.membership
     if (row.effective_to is None or not member.pharmacy_id or not member.is_active
@@ -63,7 +79,12 @@ def _is_due(row, now):
             or not member.user.is_active or member.user.deleted_at is not None):
         return False
     today = now.astimezone(get_pharmacy_timezone(member.pharmacy)).date()
-    if not row.effective_from <= today <= row.effective_to <= today + timedelta(days=REMINDER_DAYS):
+    if not row.effective_from <= today <= row.effective_to:
+        return False
+    review = _junior_rate_review_date(row)
+    reminder_start = (review - timedelta(days=JUNIOR_RATE_REVIEW_REMINDER_DAYS) if review else
+                      row.effective_to - timedelta(days=REMINDER_DAYS))
+    if today < reminder_start:
         return False
     # A recorded successor already covers the day after this period. A later
     # successor with a gap still needs review; no pay/rate snapshot is changed.
@@ -98,8 +119,10 @@ def expiry_alert_content(*, kind, event_key, user_id):
     if row is None:
         return None
     member = row.membership
+    review = _junior_rate_review_date(row)
+    review_note = f'The junior Award rate is due for review on {review}. ' if review else ''
     return (f'{user_display_name(member.user)}\'s employment terms at {member.pharmacy.name} '
-            f'end on {row.effective_to}. Review or renew the dated terms before rostering work '
+            f'end on {row.effective_to}. {review_note}Review or renew the dated terms before rostering work '
             'beyond that date. Existing assignments and their agreed pay are retained.')
 
 
@@ -121,7 +144,9 @@ def send_due_employment_expiry_reminders():
 
     today = timezone.now().date()
     candidates = EmploymentEngagement.objects.filter(
-        effective_to__range=(today - timedelta(days=1), today + timedelta(days=REMINDER_DAYS + 1)))
+        # The review is one day after inclusive expiry. Include the longest
+        # horizon and allow for the pharmacy date differing from UTC by a day.
+        effective_to__range=(today - timedelta(days=1), today + timedelta(days=JUNIOR_RATE_REVIEW_REMINDER_DAYS)))
     processed = 0
     for row_id, membership_id, worker_id in candidates.values_list('pk', 'membership_id', 'membership__user_id').iterator(chunk_size=250):
         try:

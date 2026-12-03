@@ -3,8 +3,12 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied as TradeDenied
+
+from organizations.publication_scope import PublicationScopeChanged
 
 from marketplace.listing_policy import can_list_category
+from marketplace.policy import require_current_pharmacy_trade
 from marketplace.models import MarketplaceAuditEvent, MarketplaceImage, MarketplaceListing, MarketplaceReport
 from marketplace.notification_port import record_marketplace_update
 
@@ -25,6 +29,10 @@ def moderate_listing(*, actor, listing_id, publication_status):
     if listing.publication_status == publication_status:
         return False
     if publication_status == 'PUBLISHED':
+        try:
+            require_current_pharmacy_trade(listing.pharmacy_id)
+        except (TradeDenied, PublicationScopeChanged):
+            return False
         if listing.publication_status not in ('PENDING_REVIEW', 'REJECTED'):
             return False
         if not can_list_category(listing.creator, listing.category, listing.seller_context, listing.pharmacy).allowed:

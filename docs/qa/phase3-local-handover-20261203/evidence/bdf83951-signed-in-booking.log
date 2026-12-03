@@ -1,0 +1,15 @@
+Sanitized original receipt from bdf83951-signed-in-booking.log. Retained 13 of 13 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+node closeout-booking-browser.mjs
+trial {"shift":4,"offer":4,"actor":2,"occurrences":["7:2026-12-21","8:2026-12-22"],"version":"grill-cancellation-20261130-nopen-r04d","syntheticCard":false,"httpStatus":200,"dimensions":{"width":366,"top":60.3125,"bottom":783.6875,"labelTop":665.09375,"labelBottom":714.6875,"buttons":[44,44],"dateTop":119.3125,"dateBottom":144.109375,"horizontalOverflow":false}}
+[INFO 2026-12-02 15:59:07 3704] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+267 objects imported automatically (use -v 2 for details).
+
+pills {"shift":5,"offer":5,"actor":2,"occurrences":["9:2026-12-23"],"version":"grill-cancellation-20261130-nopen-r04d","syntheticCard":false,"httpStatus":200,"dimensions":{"width":366,"top":118.1875,"bottom":725.8125,"labelTop":607.21875,"labelBottom":656.8125,"buttons":[44,44],"dateTop":177.1875,"dateBottom":201.984375,"horizontalOverflow":false}}
+[INFO 2026-12-02 16:00:09 1868] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+267 objects imported automatically (use -v 2 for details).
+
+Durable card acknowledgement verified
+card {"shift":6,"offer":6,"actor":2,"occurrences":["10:2026-12-24"],"version":"grill-cancellation-20261130-nopen-r04d","syntheticCard":true,"httpStatus":200,"dimensions":{"width":366,"top":107.6875,"bottom":736.3125,"labelTop":617.71875,"labelBottom":667.3125,"buttons":[44,44],"dateTop":166.6875,"dateBottom":191.484375,"horizontalOverflow":false}}
+exit=0

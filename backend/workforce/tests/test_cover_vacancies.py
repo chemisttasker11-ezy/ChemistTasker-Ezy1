@@ -320,3 +320,49 @@ class RosterCoverVacancyTests(TestCase):
         self.assertEqual(response.data['shift_id'], self.shift.pk)
         self.assertTrue(response.data['requires_republish'])
         self.assertEqual(response.data['status'], 'OPEN')
+
+    def test_roster_grid_exposes_exact_cover_review_and_scoped_mutation(self):
+        client = client_for(self.owner)
+        url = '/api/v1/attendance/roster/manager/open-cover/'
+        grid_url = '/api/v1/attendance/roster/period/'
+        query = {'pharmacy_id': self.pharmacy.pk, 'week_start': str(self.period.week_start)}
+        grid = client.get(grid_url, query)
+        self.assertEqual(grid.status_code, 200, grid.data)
+        row = next(item for item in grid.data['assignments'] if item['id'] == self.original.pk)
+        review = row['cover_review']
+        self.assertEqual(review['assignment_id'], self.original.pk)
+        self.assertEqual(review['worker_id'], self.worker.pk)
+        self.assertEqual(review['role'], 'PHARMACIST')
+        self.assertEqual(review['start_at'], self.options['expected_start_at'])
+        self.assertEqual(review['end_at'], self.options['expected_end_at'])
+        self.assertTrue(review['can_request_cover'])
+        self.assertFalse(review['needs_unpublish'])
+        self.assertIn('PLATFORM', review['cover_audiences'])
+        payload = {'assignment_id': self.original.pk, **self.options,
+                   'expected_worker_id': self.worker.pk, 'expected_pharmacy_id': self.pharmacy.pk,
+                   'expected_role': 'PHARMACIST'}
+        foreign, other_pharmacy = make_owner_with_pharmacy('Foreign roster review')
+        self.assertEqual(client_for(foreign).get(grid_url, query).status_code, 403)
+        self.assertEqual(client_for(foreign).post(url, payload, format='json').status_code, 403)
+        for changed in ({'expected_worker_id': foreign.pk}, {'expected_pharmacy_id': other_pharmacy.pk},
+                        {'expected_role': 'ASSISTANT'}, {'expected_start_at': 'stale'},
+                        {'fixed_rate': '0'}, {'visibility': 'REGION', 'escalation_region': 'foreign'}):
+            refused = client.post(url, {**payload, **changed}, format='json')
+            self.assertEqual(refused.status_code, 400, refused.data)
+        self.original.refresh_from_db()
+        self.assertIsNone(self.original.cover_released_at)
+        self.assertFalse(RosterCoverVacancy.objects.exists())
+        response = client.post(url, payload, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['assignment_id'], self.original.pk)
+        self.assertEqual(response.data['slot_id'], self.slot.pk)
+        self.assertTrue(response.data['requires_republish'])
+        replay = client.post(url, payload, format='json')
+        self.assertEqual(replay.status_code, 200, replay.data)
+        self.assertEqual(replay.data['id'], response.data['id'])
+        self.assertEqual(client.post(url, {**payload, 'fixed_rate': '71.00'}, format='json').status_code, 400)
+        self.assertEqual(RosterCoverVacancy.objects.count(), 1)
+        self.original.refresh_from_db()
+        self.assertEqual(self.original.user_id, self.worker.pk)
+        self.assertEqual(self.original.unit_rate, Decimal('47.00'))
+        self.assertIsNotNone(self.original.cover_released_at)

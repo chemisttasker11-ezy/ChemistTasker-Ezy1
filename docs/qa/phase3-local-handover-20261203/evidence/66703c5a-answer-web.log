@@ -1,0 +1,31 @@
+Sanitized original receipt from 66703c5a-answer-web.log. Retained 29 of 29 original lines.
+
+SHA 66703c5a34b74ddccdfc8f6db30b35af568dd4f0
+✔ R: real hook projects overnight 22:00–06:00 into next calendar day, keeps 09:00–17:00 (98.019ms)
+✔ R: recurrence projects each overnight occurrence; calendar selection edits and saves its source without losing daytime (78.548ms)
+✔ C: posting validator rejects equal times and accepts overnight times (0.399ms)
+✔ R: invalid clock/date entries do not crash the calendar (48.3064ms)
+✔ R: calendar day rollover across December and leap dates (71.785ms)
+✔ R: DST spring-forward and fall-back preserve next calendar day 06:00, not a fixed duration (57.8317ms)
+✔ C: actual Vite owner/admin entry wrappers preserve the same shared PostShiftForm contract (38.0611ms)
+✔ real web PostShiftForm preserves an explicitly selected current region in its publication payload (224.3558ms)
+✔ copying from history produces a fresh same-site form with clock hints and no old dates, pay, audience, or recipient (422.0257ms)
+✔ copy does not apply when a foreign unresolved draft appears during the read and recovery is not activated automatically (171.0259ms)
+✔ existing payment return takes precedence and a stale account copy cannot apply on a later route (178.769ms)
+✔ named pattern panel preserves the planned work, confirms management and links to a new draft (40.4925ms)
+✔ pattern panel fences another account and reloads before repeating an unconfirmed write (21.9265ms)
+✔ named FT/PT pattern opens a fresh same-pharmacy review with optional clocks empty (175.163ms)
+✔ named pattern reads are rejected for mismatched scope, conflicting sources, or a prior recovery (204.1689ms)
+✔ named pattern restores current pay and audience, then calculates automatic widening in Review only (303.4638ms)
+✔ a removed named audience and stale region stay unselected, automatic widening is not enabled (277.8887ms)
+✔ a named public audience is never restored when authoritative posting tiers exclude it (183.4016ms)
+✔ posting skills step explains why pharmacy details help (251.8163ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4198.3615
+exit=0

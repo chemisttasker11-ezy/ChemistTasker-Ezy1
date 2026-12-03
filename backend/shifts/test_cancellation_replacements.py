@@ -84,7 +84,8 @@ class RemainingFixture(CancellationFixture):
 
     def confirm(self, offer):
         return client_for(self.owner).post(f'/api/v1/billing/charge-fulfillment/{self.shift.pk}/',
-            {'offer_ids': [offer.pk], 'confirmation_method': 'suspension_repost'}, format='json')
+            {'offer_ids': [offer.pk], 'confirmation_method': 'suspension_repost'},
+            format='json')
 
     def refund_event(self, cents=4500):
         return SimpleNamespace(data=SimpleNamespace(object={
@@ -93,6 +94,20 @@ class RemainingFixture(CancellationFixture):
 
 @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
 class RemainingWorkTests(RemainingFixture, TestCase):
+    def test_repost_opt_out_does_not_send_generic_member_widening(self):
+        case = self.prepare()
+        Shift.objects.filter(pk=self.shift.pk).update(
+            visibility='FULL_PART_TIME', escalation_level=0,
+            widening_notice_choices={'notify_favorite_staff': True},
+        )
+        with patch('shifts.escalation.queue_widening_notices') as generic_member, \
+                patch('shifts.cancellation_notifications.emit_replacement_matches') as replacement:
+            case = choose_platform_remedy(self.owner, case_id=case.pk, remedy='repost', request_key=uuid4(),
+                                        target_visibility='LOCUM_CASUAL', notify_matches=False)
+        self.assertEqual(case.shift.visibility, 'LOCUM_CASUAL')
+        generic_member.assert_not_called()
+        replacement.assert_not_called()
+
     def test_prepare_preserves_original_history_and_defers_publication_until_repost(self):
         self.assertIsNone(remaining_work_context(self.case, now=self.now)['reason'])
         case = self.prepare(remaining_unpaid_break_minutes=15)
@@ -485,9 +500,13 @@ class RemainingWindowConcurrencyTests(RemainingFixture, TransactionTestCase):
         executor = MigrationExecutor(connection)
         leaves = executor.loader.graph.leaf_nodes()
         try:
-            executor.migrate([('shifts', '0005_join_account_intents_worker_approval')])
-            self.assertEqual(ShiftSlotAssignment.objects.get(pk=assignment_id).engagement_terms_snapshot, original)
-            self.assertEqual(list(BookingCancellation.objects.get(pk=case_id).actions.values('id', 'before', 'after')), actions)
+            state = executor.migrate([('shifts', '0005_join_account_intents_worker_approval')])
+            # Read the rolled-back schema with its own models, not current fields
+            # such as the support clocks introduced by a later migration.
+            historical_assignment = state.apps.get_model('client_profile', 'ShiftSlotAssignment')
+            historical_case = state.apps.get_model('shifts', 'BookingCancellation')
+            self.assertEqual(historical_assignment.objects.get(pk=assignment_id).engagement_terms_snapshot, original)
+            self.assertEqual(list(historical_case.objects.get(pk=case_id).actions.values('id', 'before', 'after')), actions)
         finally:
             executor = MigrationExecutor(connection)
             executor.migrate(leaves)

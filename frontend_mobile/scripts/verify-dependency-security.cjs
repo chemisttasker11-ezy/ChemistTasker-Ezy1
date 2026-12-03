@@ -38,17 +38,32 @@ function verifyInstalled() {
     assert.equal(consumerRequire.resolve('cross-spawn'), mobileRequire.resolve('cross-spawn'), entry);
   }
   // Security-only transitive upgrades, scoped to Expo's build-time tooling.
-  assert.equal(mobileRequire('node-forge/package.json').version, '1.4.3');
-  assert.equal(lock.packages['node_modules/node-forge'].version, '1.4.3');
+  assert.equal(mobileRequire('node-forge/package.json').version, '1.4.4');
+  assert.equal(lock.packages['node_modules/node-forge'].version, '1.4.4');
+  // Verify the actual runtime and build-time copies without flattening the two ws majors.
+  const compatibleSecurityVersions = {
+    terser: ['5.51.3'], 'websocket-driver': ['0.8.2'], ws: ['7.5.14', '8.23.0'],
+  };
+  for (const [name, versions] of Object.entries(compatibleSecurityVersions)) {
+    const locked = Object.entries(lock.packages)
+      .filter(([entry]) => entry.endsWith(`node_modules/${name}`))
+      .map(([entry, meta]) => [entry, meta.version]);
+    assert.deepEqual([...new Set(locked.map(([, version]) => version))].sort(), [...versions].sort(), name);
+    const installed = findInstalledCopies([name], root).map(entry => [
+      path.relative(root, entry).split(path.sep).join('/'),
+      JSON.parse(readFileSync(path.join(entry, 'package.json'), 'utf8')).version,
+    ]);
+    assert.deepEqual(installed.sort(), locked.sort(), `Stale or missing ${name} copy`);
+  }
   // GHSA-qxr8-q827-836c: the actual Expo consumers resolve patched glob and
   // its required minimatch helper. npm keeps these scoped overrides nested.
   for (const consumer of ['@expo/cli', '@expo/fingerprint']) {
     const consumerRequire = createRequire(mobileRequire.resolve(`${consumer}/package.json`));
     const globRequire = createRequire(consumerRequire.resolve('glob/package.json'));
     assert.equal(consumerRequire('glob/package.json').version, '14.0.6');
-    assert.equal(globRequire('minimatch/package.json').version, '11.0.5');
+    assert.equal(globRequire('minimatch/package.json').version, '11.0.8');
     assert.equal(lock.packages[`node_modules/${consumer}/node_modules/glob`].version, '14.0.6');
-    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/minimatch`].version, '11.0.5');
+    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/minimatch`].version, '11.0.8');
   }
   const globCopies = Object.entries(lock.packages).filter(([entry]) => entry.endsWith('node_modules/glob'));
   assert.deepEqual(globCopies.map(([entry, meta]) => [entry, meta.version]), [
@@ -158,7 +173,7 @@ function assertNoStaleCopies(dir = root) {
     ...staleCopies.filter(relative => {
       const location = path.join(dir, relative);
       if (!existsSync(location)) return false;
-      try { return JSON.parse(readFileSync(path.join(location, 'package.json'), 'utf8')).version !== '11.0.5'; }
+      try { return JSON.parse(readFileSync(path.join(location, 'package.json'), 'utf8')).version !== '11.0.8'; }
       catch { return true; }
     }),
     ...findInstalledCopies(['deepmerge'], dir).filter(entry => entry !== path.join(dir, 'node_modules/deepmerge')),
@@ -171,7 +186,6 @@ function verifyAudit(report) {
   assert.ok(report.vulnerabilities && report.metadata, 'Incomplete npm audit report');
   const patched = {
     'https://github.com/advisories/GHSA-vfj7-8cjw-p6xm': 'braces',
-    'https://github.com/advisories/GHSA-86w9-cpqp-85rv': 'node-forge',
     // No upstream fixed release: both shipped builds are fingerprinted above.
     'https://github.com/advisories/GHSA-gcqx-w48m-w2h4': 'deepmerge',
     // Flagged as <11.0.1, but the flaw is firstPhasePreProcess (optimizationLevel >= 2), which 3.1.5 lacks.

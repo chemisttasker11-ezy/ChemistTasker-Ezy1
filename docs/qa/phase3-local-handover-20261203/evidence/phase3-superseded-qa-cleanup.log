@@ -1,0 +1,9 @@
+Sanitized original receipt from phase3-superseded-qa-cleanup.log. Retained 7 of 7 original lines.
+
+Docker 29.9.3
+Superseded by 08212a75. phase3-88839311-1796272480
+Flag --time has been deprecated, use --timeout instead
+347e16036b6d
+Superseded by 08212a75. phase3-bee5c529-1796274150
+Flag --time has been deprecated, use --timeout instead
+9efd7c6eba44

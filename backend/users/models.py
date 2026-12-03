@@ -150,6 +150,8 @@ class DeviceToken(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="device_tokens")
     platform = models.CharField(max_length=20, choices=PLATFORM_CHOICES)
     token = models.CharField(max_length=255, unique=True)
+    # Unbound legacy rows have no stable signed session claim.
+    session_id = models.CharField(max_length=255, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     active = models.BooleanField(default=True)

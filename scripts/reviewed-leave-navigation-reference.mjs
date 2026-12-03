@@ -29,6 +29,8 @@ const navigationPath = 'frontend_web/src/navigation.tsx';
 const navigationBefore = '836162fc798498f7e3c07fe019a49a3e9b8f8c3e';
 const navigationAfter = 'cc01a16d58da32adab98926861b6126f6c7a31df';
 const originalSpecHash = 'aeadc4fd9afcab0169282e40b74f4d5831479f1bd94e28d5b0b7a900121716a5';
+// The live comparison explicitly opens the reviewed Internal specimens; the fixed reference still uses the original spec.
+const candidateSpecHash = '48c44385f9ce454cbb1c77d174970367bbfef0109b57d2ef83673b6c3ebb4857';
 export const views = ['chat', 'invoice-review', 'invoices', 'pharmacy-overview', 'pharmacy-settings', 'shift-filters'];
 const selected = views.flatMap(view => ['dark', 'light'].map(mode => `${view}-${mode}-1440-chromium-win32.png`)).sort();
 const all = views.flatMap(view => ['dark', 'light'].flatMap(mode => [390, 1440]
@@ -117,8 +119,8 @@ function run([phase, referenceArg, reportArg, ...extra]) {
     assert.ok(captureNames.some(name => file === `frontend_web/e2e/${name}` || file.startsWith(`frontend_web/e2e/${name}-snapshots/`)),
       `Unexpected untracked reference input: ${file}`);
   }
-  assert.equal(normalizedSourceDigest(readFileSync(path.join(root, 'frontend_web/e2e/frontend-appearance.spec.mjs'))), originalSpecHash,
-    'The original 24-case candidate comparator must remain unchanged.');
+  assert.equal(normalizedSourceDigest(readFileSync(path.join(root, 'frontend_web/e2e/frontend-appearance.spec.mjs'))), candidateSpecHash,
+    'The reviewed 24-case candidate comparator and readiness checks must remain unchanged.');
   assert.equal(normalizedSourceDigest(readFileSync(path.join(root, 'frontend_web/e2e/support/appearanceComparison.mjs'))),
     'b22914fc35ffff12af7db61dee935b0a8e89bf0771cff43f56699aa7bda01a9f', 'Existing date geometry and comparison rules must remain unchanged.');
   assert.equal(git(root, 'rev-parse', `${navigationSource}^{tree}`), navigationSourceTree);

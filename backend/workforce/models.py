@@ -584,6 +584,42 @@ class ManagerAttendanceEventAudit(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
+
+class TimesheetDetailReadEvents(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValueError("Timesheet detail read events cannot be changed.")
+
+    def delete(self):
+        raise ValueError("Timesheet detail read events cannot be deleted.")
+
+    def bulk_create(self, *args, **kwargs):
+        raise ValueError("Record each timesheet detail read separately.")
+
+
+class TimesheetDetailReadAudit(models.Model):
+    """Minimal manager-read evidence; no content or cascading relationships."""
+
+    actor_id = models.PositiveBigIntegerField()
+    pharmacy_id = models.PositiveBigIntegerField()
+    timesheet_id = models.PositiveBigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = TimesheetDetailReadEvents.as_manager()
+
+    class Meta:
+        default_permissions = ()
+        indexes = [models.Index(fields=["pharmacy_id", "created_at"], name="wf_ts_detail_read_site_time")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding or kwargs.get("force_update"):
+            raise ValueError("Timesheet detail read events cannot be changed.")
+        kwargs["force_insert"] = True
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("Timesheet detail read events cannot be deleted.")
+
+
 class TimesheetManifest(models.Model):
     """Future payroll/integration boundary. No payroll execution lives here."""
 

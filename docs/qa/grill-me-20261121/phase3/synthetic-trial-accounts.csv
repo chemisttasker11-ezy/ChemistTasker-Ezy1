@@ -1,0 +1,36 @@
+account,persona,scope,variant
+A01,OWNER,P01|P02,direct multi-site owner
+A02,OWNER,P03,current independent proprietor
+A03,ORG_STAFF,P04|P05,organisation admin
+A04,ORG_STAFF,P04|P05,chief admin
+A05,ORG_STAFF,P04,regional roster manager
+A06,ORG_STAFF,P05,regional communications manager
+A07,MANAGER,P01,manager
+A08,MANAGER,P02,roster manager
+A09,MANAGER,P03,communications manager
+A10,OWNER,P03,future proprietor no active authority
+A11,PHARMACIST,P01,full-time employee
+A12,PHARMACIST,P02,part-time employee
+A13,PHARMACIST,P04|P05,group worker
+A14,PHARMACIST,P03,casual employee
+A15,PHARMACIST,P01,favourite ABN locum
+A16,PHARMACIST,P04,favourite locum additional configured eligibility
+A17,PHARMACIST,PUBLIC,ABN contractor overlapping offers
+A18,PHARMACIST,PUBLIC,TFN per-shift if eligible
+A19,PHARMACIST,PUBLIC,credential eligibility changes
+A20,PHARMACIST,P05,pending then withdrawn invitation
+A21,OTHER_STAFF,P01,intern first half
+A22,OTHER_STAFF,P04,intern second half
+A23,OTHER_STAFF,P02,technician full-time
+A24,OTHER_STAFF,P05,technician part-time
+A25,OTHER_STAFF,P01,part-time assistant certified hours
+A26,OTHER_STAFF,P03,junior assistant below service boundary
+A27,OTHER_STAFF,P05,junior assistant beyond service boundary
+A28,OTHER_STAFF,P04,student employee
+A29,OTHER_STAFF,P02|P04,assistant one membership removed mid-session
+A30,EXPLORER,NONE,adult
+A31,EXPLORER,NONE,junior
+A32,EXPLORER,NONE,overseas verification simulated
+A33,SUPPORT,CASE01,existing limited support grant
+A34,ADMIN,ISOLATED_ONLY,synthetic control
+A35,OTHER_STAFF,P03,fresh assistant unseeded registration

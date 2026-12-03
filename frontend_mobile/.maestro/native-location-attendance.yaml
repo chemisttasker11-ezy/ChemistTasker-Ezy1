@@ -4,7 +4,7 @@ appId: com.chemisttasker.app
 # coordinates. A mocked fix must stay rejected by the unchanged installed app.
 - setPermissions:
     permissions:
-      location: allow
+      location: __NATIVE_LOCATION_PERMISSION__
 - setLocation:
     latitude: -27.4698
     longitude: 153.0251

@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Shift } from '@chemisttasker/shared-core';
-import { sanitizeConfirmedShifts, type OfflineShift } from './nextShiftModel';
+import { sanitizeConfirmedShifts, verifyCachedConfirmedShift, type ConfirmedShiftDisplayRow } from './nextShiftModel';
 
-type Snapshot = { savedAt: string; rows: OfflineShift[] };
+type Snapshot = { savedAt: string; rows: ConfirmedShiftDisplayRow[] };
 const key = (userId: number | string) => 'ct.offline.confirmed-shifts.v2.' + String(userId).replace(/[^a-zA-Z0-9_-]/g, '_');
 export const CONFIRMED_SHIFT_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 let pendingWrite: Promise<void> = Promise.resolve();
@@ -27,12 +27,14 @@ export async function readConfirmedShiftSnapshot(userId: number | string): Promi
    await AsyncStorage.removeItem(key(userId));
    return null;
   }
-  const rows: OfflineShift[] = parsed.rows.filter((r: OfflineShift) =>
+  const rows: ConfirmedShiftDisplayRow[] = parsed.rows.filter((r: ConfirmedShiftDisplayRow) =>
    Number.isSafeInteger(r?.shiftId) && Number.isSafeInteger(r?.slotId) &&
-   typeof r.start==='string' && typeof r.end==='string' && typeof r.pharmacy==='string' &&
+   typeof r.pharmacy==='string' &&
    typeof r.address==='string' && typeof r.role==='string' &&
-   typeof r.wallStart==='string' && typeof r.wallEnd==='string' && typeof r.timeZone==='string'
-  ).slice(0,100);
+   typeof r.wallStart==='string' && typeof r.wallEnd==='string' &&
+   ((typeof r.start==='string' && typeof r.end==='string' && typeof r.timeZone==='string') ||
+    (r.start===null && r.end===null && r.timeZone===null))
+  ).slice(0,100).map(verifyCachedConfirmedShift);
   return {savedAt:parsed.savedAt,rows};
  } catch {return null;}
  });

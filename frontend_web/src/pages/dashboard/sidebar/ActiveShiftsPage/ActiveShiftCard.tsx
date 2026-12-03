@@ -1,6 +1,9 @@
 import { bookingOptionsOverlap, postedBookingSelection } from '@chemisttasker/shared-core';
 import { ReducedDatesReview } from './ReducedDatesReview';
+import { BookingPaymentCountdown } from '../BookingPaymentCountdown';
 import { BookingAgreements } from '../../shiftCenter/BookingAgreements';
+import { ShiftNoShowLink } from '../../../../features/cancellations/CancellationLink';
+import { WholePostCancellationPreview } from '../../../../features/cancellations/WholePostCancellationPreview';
 import { BookingNotes } from '../../../../features/booking-notes/BookingNotes';
 import { OfferWithdrawals } from '../../shiftCenter/OfferWithdrawals';
 import { ManagerOfferRequirements } from '../../../../features/offers/OfferRequirements';
@@ -562,10 +565,12 @@ export default function ActiveShiftCard({
                         onKeyDown={(event) => event.stopPropagation()}
                         sx={{ px: { xs: 2, md: 3 }, py: { xs: 2.5, md: 3 }, borderTop: '1px solid var(--ct-border-color)' }}
                     >
+                        <WholePostCancellationPreview shift={shift} />
                         <OfferWithdrawals shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                         <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                         {Boolean(shift.slotAssignments?.length || shift.bookingChanges?.length) && (
                             <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                                <ShiftNoShowLink shift={shift} />
                                 <BookingAgreements shiftId={shift.id} />
                                 <BookingNotes shiftId={shift.id} />
                             </Stack>
@@ -636,6 +641,7 @@ export default function ActiveShiftCard({
                                                     label={
                                                         <Box sx={{ minWidth: 0 }}>
                                                             <Typography variant="body2">{item.name} · Offer #{item.offerId}</Typography>
+                                                            <BookingPaymentCountdown option={booking} />
                                                             {booking?.reducedDateProposal && <Typography variant="body2" fontWeight={600}>Original accepted dates</Typography>}
                                                             {bundleSlots.map((slot) => (
                                                                 <Typography key={slot.occurrenceId} variant="body2" color="text.secondary">

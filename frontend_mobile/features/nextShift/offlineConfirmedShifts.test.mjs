@@ -4,6 +4,23 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
+function loadTimeModule(path, imports = {}) {
+  const source = readFileSync(new URL(path, import.meta.url), 'utf8');
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports = {};
+  runInNewContext(js, { exports, Date, Intl, require: id => {
+    if (!(id in imports)) throw Error('Unexpected time-model import: ' + id);
+    return imports[id];
+  } });
+  return exports;
+}
+const model = loadTimeModule('./nextShiftModel.ts', {
+  './confirmedShiftTimezone': loadTimeModule('./confirmedShiftTimezone.ts'),
+  '@chemisttasker/shared-core': loadTimeModule('../../../shared-core/src/domains/shifts/remainingWork.ts'),
+});
+
 function loadOfflineShifts(asyncStorageMock) {
   const source = readFileSync(new URL('./offlineConfirmedShifts.ts', import.meta.url), 'utf8');
   const js = ts.transpileModule(source, {
@@ -15,9 +32,10 @@ function loadOfflineShifts(asyncStorageMock) {
       if (id === '@react-native-async-storage/async-storage') return asyncStorageMock;
       if (id === './nextShiftModel') {
         return {
+          verifyCachedConfirmedShift: model.verifyCachedConfirmedShift,
           sanitizeConfirmedShifts: (shifts) => shifts.map((s) => ({
             shiftId: s.id, slotId: 10, pharmacy: 'Test', address: '123 St',
-            role: 'Pharmacist', start: '2027-01-01T00:00:00.000Z', end: '2027-01-01T08:00:00.000Z',
+            role: 'Pharmacist', start: '2026-12-31T23:00:00.000Z', end: '2027-01-01T07:00:00.000Z',
             wallStart: '2027-01-01T09:00:00', wallEnd: '2027-01-01T17:00:00', timeZone: 'Australia/Brisbane',
           })),
         };
@@ -58,6 +76,7 @@ function loadSequenceModule() {
           upcomingShifts: (r) => r,
         };
       }
+      if (id === '@/features/nextShift/confirmedShiftTimezone') return {};
       if (id === '@/roles/shared/shifts/shiftSurface') return shiftSurfacePolicy;
       if (id === '@/features/nextShift/OfflineActionsPanel' || id === '@/features/nextShift/ShiftEvidenceActions') return {};
       if (id === '@/features/nextShift/offlineConfirmedShifts') {
@@ -212,4 +231,37 @@ test('failed cache deletion overwrites old data and cannot resurrect it', async 
   assert.equal(await api.readConfirmedShiftSnapshot(42),null);
   const restarted = loadOfflineShifts({getItem:async k=>storage.get(k)??null,removeItem:async k=>{storage.delete(k);}});
   assert.equal(await restarted.readConfirmedShiftSnapshot(42),null);
+});
+
+test('the scoped cache keeps unavailable-zone display rows, but rejects partial missing instants', async () => {
+  const row = { shiftId: 77, slotId: 10, start: null, end: null, timeZone: null, pharmacy: 'Test',
+    address: '10 Example St', role: 'Pharmacist', wallStart: '2027-01-01T09:00:00', wallEnd: '2027-01-01T17:00:00' };
+  const snapshot = { savedAt: new Date().toISOString(), rows: [row, {...row, start: 'not a complete instant'}] };
+  const cache = loadOfflineShifts({ getItem: async () => JSON.stringify(snapshot) });
+  const result = await cache.readConfirmedShiftSnapshot(42);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].start, null);
+  assert.equal(result.rows[0].end, null);
+  assert.equal(result.rows[0].timeZone, null);
+  assert.equal(result.rows[0].wallStart, row.wallStart);
+});
+
+test('older v2 snapshot guessed DST fold instants retain the booked walls but lose all temporal authority', async () => {
+  const guessed = { shiftId: 77, slotId: 10, assignmentId: 99, start: '2030-04-06T15:30:15.000Z', end: '2030-04-06T18:00:00.000Z',
+    timeZone: 'Australia/Sydney', pharmacy: 'Test', address: '10 Example St', role: 'Pharmacist', arrivalStampAvailable: true,
+    wallStart: '2030-04-07T02:30:00', wallEnd: '2030-04-07T04:00:00' };
+  const verified = { ...guessed, slotId: 11, timeZone: 'Australia/Brisbane', start: '2030-04-06T16:30:15.000Z' };
+  const snapshot = { savedAt: new Date().toISOString(), rows: [guessed, verified] };
+  const cache = loadOfflineShifts({ getItem: async () => JSON.stringify(snapshot) });
+  const result = await cache.readConfirmedShiftSnapshot(42);
+  assert.equal(result.rows.length, 2);
+  assert.equal(result.rows[0].start, null);
+  assert.equal(result.rows[0].end, null);
+  assert.equal(result.rows[0].timeZone, null);
+  assert.equal(result.rows[0].arrivalStampAvailable, undefined);
+  assert.equal(result.rows[0].unverifiedTimeZone, 'Australia/Sydney');
+  assert.equal(result.rows[0].wallStart, guessed.wallStart);
+  assert.equal(result.rows[0].assignmentId, guessed.assignmentId);
+  assert.equal(result.rows[1].start, verified.start);
+  assert.equal(result.rows[1].arrivalStampAvailable, true);
 });

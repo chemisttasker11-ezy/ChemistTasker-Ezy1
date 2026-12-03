@@ -6,10 +6,13 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 from django.utils.crypto import get_random_string
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from organizations.access import user_can_manage_pharmacy
 from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 from shifts.finalize import finalize_shift_offer
 from shifts.models import Shift, ShiftOffer
+from shifts.payment_deadlines import applicable_booking_deadline
 from rewards.models import PillLedgerEntry, PillReferralCode, PillReferralEvent, PillRewardRule
 
 User = get_user_model()
@@ -333,14 +336,37 @@ def lock_pending_pill_offers(shift):
             if offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT]
 
 
-def finalize_offers_with_pills(*, user, shift, offers):
+def finalize_offers_with_pills(*, user, shift, offers, consent_data=None):
     """Debit and fulfill under the caller's shift, profile and offer locks."""
     lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in offers)})
     require_booking_accounts_active(shift, user)
+    now = timezone.now()
+    if any((deadline := applicable_booking_deadline(offer, paid=True)) and deadline <= now
+           for offer in offers):
+        raise ValidationError({'code': 'payment_deadline_passed', 'detail': 'The payment deadline has passed.'})
+    from shifts.cancellation_agreement import (
+        cancellation_consent_enabled, dated_selection_offer_ids, manager_cancellation_consent,
+        persist_manager_cancellation_consent,
+    )
+
+    evidence = None
+    if cancellation_consent_enabled():
+        user = User.objects.get(pk=user.pk)
+        if not user_can_manage_pharmacy(user, shift.pharmacy):
+            raise PermissionDenied('You do not have permission to pay for this shift.')
+        evidence = manager_cancellation_consent(
+            shift=shift, actor=user, offers=offers, dated_offer_ids=dated_selection_offer_ids(shift, offers),
+            tender='pills', data=consent_data or {},
+        )
     entries = []
     for offer in offers:
         entries.append(spend_pills_for_shift_post(user=user, shift=shift, offer=offer))
-        finalize_shift_offer(offer)
+        finalize_shift_offer(offer, paid_with_pills=True)
+    if evidence is not None:
+        from shifts.engagement import shift_engagement_terms_version
+
+        key = shift_engagement_terms_version({'ledger_ids': sorted(str(entry.pk) for entry in entries)})
+        persist_manager_cancellation_consent(evidence, operation_key=f'pills:{key}')
     return entries
 
 

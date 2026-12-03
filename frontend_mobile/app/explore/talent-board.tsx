@@ -116,7 +116,7 @@ export default function PublicTalentBoard() {
           {item.workTypes.length ? <Text style={styles.muted}>{item.workTypes.join(' · ')}</Text> : null}
           <Button mode="outlined" contentStyle={styles.button} onPress={() =>
             router.push(user ? workspace as any : { pathname: '/login', params: { returnTo: landing } } as any)}>
-            {user ? 'Open talent workspace' : 'Sign in to contact talent'}
+            {user ? 'Open talent workspace' : 'Sign in to continue.'}
           </Button>
         </Card.Content>
       </Card>)}

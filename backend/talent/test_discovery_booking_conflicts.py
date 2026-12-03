@@ -16,8 +16,8 @@ class TalentBookingConflictTests(TestCase):
         self.owner, self.pharmacy = make_owner_with_pharmacy('Private booked pharmacy')
         self.pharmacy.timezone = 'Australia/Sydney'
         self.pharmacy.save(update_fields=['timezone'])
-        self.worker = make_user('PHARMACIST')
-        PharmacistOnboarding.objects.create(user=self.worker)
+        self.worker = make_user('PHARMACIST', is_mobile_verified=True)
+        PharmacistOnboarding.objects.create(user=self.worker, verified=True, ahpra_verified=True)
         self.day = timezone.localdate() + timedelta(days=8)
         self.post = ExplorerPost.objects.create(author_user=self.worker, headline='Unique target',
             role_category='PHARMACIST', role_title='PHARMACIST', location_state='NSW',
@@ -89,6 +89,7 @@ class TalentBookingConflictTests(TestCase):
         self.post.author_user = None
         self.post.explorer_profile = ExplorerOnboarding.objects.create(user=self.worker)
         self.post.save(update_fields=['author_user', 'explorer_profile'])
+        self.assertEqual(self.count(), 1)
         self.book()
         self.assertEqual(self.count(), 0)
 

@@ -25,7 +25,8 @@ function routes() {
   let registry;
   const runtime = { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
   const react = { StrictMode: 'StrictMode', Suspense: 'Suspense', lazy: loader => ({ type: 'Lazy', loader }) };
-  const router = { createBrowserRouter: rows => { registry = rows; return rows; }, RouterProvider: 'RouterProvider', Navigate: 'Navigate', Outlet: 'Outlet' };
+  const router = { createBrowserRouter: rows => { registry = rows; return rows; }, RouterProvider: 'RouterProvider', Navigate: 'Navigate', Outlet: 'Outlet',
+    useLocation: () => ({ pathname: '/dashboard/booking-cancellations', search: '', hash: '' }) };
   const imports = {
     react, 'react/jsx-runtime': runtime, 'react-dom/client': { createRoot: () => ({ render() {} }) },
     'react-router-dom': router, './config/api': { initSharedCoreApi() {} },

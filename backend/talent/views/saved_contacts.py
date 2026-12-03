@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 
 from organizations.models import Organization
 from talent.models import ExplorerPost, SavedProfessionalContact
+from talent.post_visibility import discoverable_talent_posts
 
 MAX_CONTACTS = 100
 SAFE_REFERENCE = re.compile(r"^[A-Za-z0-9_-]{4,100}$")
@@ -35,9 +36,9 @@ class SavedProfessionalContactsView(APIView):
         worker_refs = {row.reference for row in rows if row.kind == SavedProfessionalContact.Kind.WORKER_LISTING}
         org_refs = {row.reference for row in rows if row.kind == SavedProfessionalContact.Kind.ORGANIZATION}
         public_workers = {
-            post.reference_code for post in ExplorerPost.objects.filter(
-                reference_code__in=worker_refs, hidden_at__isnull=True,
-            ) if post.is_talent_board_visible()
+            post.reference_code for post in discoverable_talent_posts(
+                ExplorerPost.objects.filter(reference_code__in=worker_refs),
+            )
         }
         public_orgs = set(Organization.objects.filter(slug__in=org_refs).values_list('slug', flat=True))
         visible = [
@@ -55,9 +56,7 @@ class SavedProfessionalContactsView(APIView):
         if not isinstance(reference, str) or not SAFE_REFERENCE.fullmatch(reference):
             raise ValidationError({"reference": "Invalid public identity reference."})
         if kind == SavedProfessionalContact.Kind.WORKER_LISTING:
-            # Hidden or expired talent posts are never eligible for server bookmarks.
-            post = ExplorerPost.objects.filter(reference_code=reference, hidden_at__isnull=True).first()
-            if post is None or not post.is_talent_board_visible():
+            if not discoverable_talent_posts(ExplorerPost.objects.filter(reference_code=reference)):
                 raise ValidationError({"reference": "This worker listing is not public or has expired."})
         elif not Organization.objects.filter(slug=reference).exists():
             raise ValidationError({"reference": "This organisation is unavailable."})

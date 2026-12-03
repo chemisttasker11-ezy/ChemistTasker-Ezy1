@@ -11,11 +11,18 @@ const proposal = () => ({schema_version: 1, mode: 'SELL', amount: '20.00', desir
   delivery: {method: 'POSTAGE', postage_payer: 'BUYER', postage_organiser: 'SELLER', known_cost: '8.25', quote_required: false, notes: 'Loading bay'}});
 
 function enquiryApp() {
-  const scheduler = createScheduler(), calls = [], writes = [];
+  const scheduler = createScheduler(), calls = [], writes = [], reports = [], reportResponses = [];
   const env = {generation: 1, session: {status: 'authenticated', user: {id: 1}}};
   let keys = 0;
+  class ApiError extends Error {constructor(message, status) {super(message); this.status = status;}}
   const api = {
-    getListing: async () => ({id: 'listing', title: 'Cabinet', mode: 'SELL', item_amount: '125.00'}),
+    reportListing: async (...args) => {
+      reports.push(args);
+      const response = reportResponses.shift();
+      if (response instanceof Error) throw response;
+      return response?.promise ?? {reference: 'fixture-report-reference'};
+    },
+    getListing: async () => {if (env.missing) throw new ApiError('synthetic private error', 404); return {id: 'listing', title: 'Cabinet', mode: 'SELL', item_amount: '125.00'};},
     getAccess: async () => ({eligible_pharmacies: [{id: 17, label: 'Buying pharmacy'}]}),
     createEnquiry: async (...args) => {
       calls.push(JSON.parse(JSON.stringify(args)));
@@ -25,13 +32,13 @@ function enquiryApp() {
     },
   };
   const module = load('frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx', {
-    react: scheduler.react, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'next/link': {default: 'a', __esModule: true},
+    react: {...scheduler.react, useId: () => 'fixture-report-panel'}, 'react/jsx-runtime': {jsx, jsxs: jsx}, 'next/link': {default: 'a', __esModule: true},
     'lucide-react': {ArrowLeft: 'Icon', ArrowRight: 'Icon', MapPin: 'Icon', PackageOpen: 'Icon', RefreshCw: 'Icon', ShieldCheck: 'Icon', Truck: 'Icon'},
     '@/shared/session-provider': {useSession: () => env.session},
     '@/shared/browser-session': {loginHref: path => path, getSessionGeneration: () => env.generation},
     '@/lib/chemisttasker-api': {chemistTaskerApi: {marketplace: api}},
     '@/lib/marketplace-image-url': {marketplaceImageUrl: value => value},
-    '@chemisttasker/shared-core': {ApiError: class extends Error {}},
+    '@chemisttasker/shared-core': {ApiError},
   }, {crypto: {randomUUID: () => `10000000-0000-4000-8000-${String(++keys).padStart(12, '0')}`},
     FormData: class {constructor(values) {this.values = values;} get(name) {return this.values[name];}}});
   const props = {id: 'listing'}, render = () => scheduler.settled(module.default, props);
@@ -44,7 +51,7 @@ function enquiryApp() {
   const form = () => nodes().find(node => node.type === 'form');
   const event = (message = 'Please arrange pickup.', buying_pharmacy = '17') => ({preventDefault() {}, currentTarget: {message, buying_pharmacy}});
   const submit = (...args) => form().props.onSubmit(event(...args));
-  return {scheduler, calls, writes, env, props, render, nodes, open, form, event, submit};
+  return {scheduler, calls, writes, env, props, render, nodes, open, form, event, submit, reports, reportResponses, ApiError};
 }
 
 test('Next item enquiry leaves initial agreement terms to the canonical server snapshot', async () => {
@@ -219,4 +226,139 @@ test('Next quote-required proposal stays explicit and the server acceptance bloc
   assert.equal(h.calls[0][2].terms.delivery.quote_required, true);
   assert.match(h.nodes().map(text).join(' '), /Agree a known postage cost/);
   assert.equal(h.nodes().some(node => node.type === 'button' && text(node) === 'Accept terms'), false);
+});
+
+const reportEvent = () => ({preventDefault() {}});
+const button = (h, label) => h.nodes().find(node => node.type === 'button' && text(node) === label);
+const reportForm = h => h.nodes().find(node => node.type === 'form' && text(node).includes('Why are you reporting this listing?'));
+async function readyReport(h, reason) {
+  await h.render();
+  button(h, 'Report listing').props.onClick();
+  await h.render();
+  h.nodes().find(node => node.type === 'textarea' && node.props.name === 'reason').props.onChange({target: {value: reason}});
+  await h.render();
+}
+
+test('a public goods listing can be reported with a trimmed reason and an opaque receipt, signed in or out', async () => {
+  for (const session of [{status: 'anonymous', user: null}, {status: 'authenticated', user: {id: 1}}]) {
+    const h = enquiryApp(); h.env.session = session;
+    await readyReport(h, '  Misleading goods description.  ');
+    assert.match(h.nodes().map(text).join(' '), /No photo available/);
+    const handle = reportForm(h).props.onSubmit, pending = deferred();
+    h.reportResponses.push(pending);
+    const first = handle(reportEvent()), second = handle(reportEvent());
+    await h.scheduler.flush();
+    assert.deepEqual(h.reports, [['listing', 'Misleading goods description.']]);
+    pending.resolve({reference: 'fixture-report-reference'});
+    await Promise.all([first, second]); await h.render(); await handle(reportEvent());
+    assert.equal(h.reports.length, 1);
+    assert.equal(h.nodes().find(node => node.props.role === 'status' && text(node).startsWith('Report submitted')).props.children.join(''), 'Report submitted. Reference: fixture-report-reference');
+  }
+});
+
+test('report validates locally, gives rate limit guidance, and is not offered when a listing is no longer public', async () => {
+  const h = enquiryApp();
+  await readyReport(h, '   ');
+  assert.equal(button(h, 'Submit report').props.disabled, true);
+  await reportForm(h).props.onSubmit(reportEvent());
+  assert.equal(h.reports.length, 0);
+  const reason = () => h.nodes().find(node => node.type === 'textarea' && node.props.name === 'reason');
+  reason().props.onChange({target: {value: 'Reportable concern'}}); await h.render();
+  h.reportResponses.push(new h.ApiError('raw throttling response', 429));
+  await reportForm(h).props.onSubmit(reportEvent()); await h.render();
+  assert.match(h.nodes().map(text).join(' '), /Too many reports/);
+  assert.doesNotMatch(h.nodes().map(text).join(' '), /raw throttling response/);
+  assert.equal(button(h, 'Submit report').props.disabled, false);
+  const missing = enquiryApp(); missing.env.missing = true; await missing.render();
+  assert.equal(button(missing, 'Report listing'), undefined);
+  assert.match(missing.nodes().map(text).join(' '), /This listing is no longer public/);
+});
+
+test('an unconfirmed report is not resubmitted; a late receipt is not shown to the next account', async () => {
+  const h = enquiryApp();
+  await readyReport(h, 'First report.');
+  h.reportResponses.push(Error('simulated response loss'));
+  const handle = reportForm(h).props.onSubmit;
+  await handle(reportEvent()); await h.render(); await handle(reportEvent());
+  assert.equal(h.reports.length, 1);
+  assert.match(h.nodes().map(text).join(' '), /could not confirm this report/);
+  assert.equal(button(h, 'Submit report'), undefined);
+
+  const changed = enquiryApp(), pending = deferred();
+  changed.reportResponses.push(pending); await readyReport(changed, 'Account one report.');
+  const request = reportForm(changed).props.onSubmit(reportEvent());
+  changed.env.generation++; changed.env.session = {status: 'authenticated', user: {id: 9}};
+  await changed.render(); pending.resolve({reference: 'old-account-reference'});
+  await request; await changed.render();
+  assert.doesNotMatch(changed.nodes().map(text).join(' '), /old-account-reference/);
+  assert.ok(button(changed, 'Report listing'));
+});
+
+test('a definite consent or origin rejection is distinct from a withdrawn listing or an uncertain response', async () => {
+  for (const status of [401, 403, 404]) {
+    const h = enquiryApp(); await readyReport(h, 'A synthetic report.');
+    h.reportResponses.push(new h.ApiError('Do not show internal rejection details.', status));
+    await reportForm(h).props.onSubmit(reportEvent()); await h.render();
+    const alert = text(h.nodes().find(node => node.props.role === 'alert'));
+    assert.match(alert, status === 404 ? /listing can no longer be reported/ : /request could not be verified/);
+    assert.doesNotMatch(alert, /could not confirm|internal rejection/);
+    assert.equal(button(h, 'Submit report'), undefined);
+    assert.equal(h.reports.length, 1);
+  }
+});
+
+const reportPanel = h => h.nodes().find(node => node.props.id !== undefined && node.props.id === button(h, 'Report listing').props['aria-controls']);
+const reasonField = h => h.nodes().find(node => node.type === 'textarea' && node.props.name === 'reason');
+
+test('report disclosure moves focus to the reason and back after Escape or Cancel', async () => {
+  const h = enquiryApp(), focus = [];
+  await h.render();
+  const before = button(h, 'Report listing');
+  assert.equal(before.props['aria-expanded'], false);
+  before.props.ref.current = {focus: () => focus.push('trigger')};
+  assert.equal(reportPanel(h).props.hidden, true);
+  before.props.onClick(); await h.render();
+  const after = button(h, 'Report listing');
+  assert.equal(after.props.ref, before.props.ref);
+  assert.equal(after.props['aria-controls'], before.props['aria-controls']);
+  assert.equal(after.props['aria-expanded'], true);
+  assert.equal(reportPanel(h).props.hidden, false);
+  reasonField(h).props.ref({focus: () => focus.push('reason')});
+  reasonField(h).props.onChange({target: {value: 'Unsent revision.'}}); await h.render();
+  const retainedSubmit = reportForm(h).props.onSubmit;
+  let prevented = false, stopped = false;
+  reportPanel(h).props.onKeyDown({key: 'Escape', preventDefault() {prevented = true;}, stopPropagation() {stopped = true;}});
+  await retainedSubmit(reportEvent()); await h.render();
+  assert.deepEqual(focus, ['reason', 'trigger']);
+  assert.ok(prevented && stopped);
+  assert.equal(button(h, 'Report listing').props['aria-expanded'], false);
+  assert.equal(h.reports.length, 0);
+  button(h, 'Report listing').props.onClick(); await h.render();
+  assert.equal(reasonField(h).props.value, '');
+  button(h, 'Cancel report').props.onClick(); await h.render();
+  assert.equal(reportPanel(h).props.hidden, true);
+  assert.deepEqual(focus, ['reason', 'trigger', 'trigger']);
+});
+
+test('an in-flight report cannot be canceled and focus moves to its receipt', async () => {
+  const h = enquiryApp(), pending = deferred(), focus = [];
+  await readyReport(h, 'Synthetic safety issue');
+  const retainedCancel = button(h, 'Cancel report').props.onClick;
+  h.reportResponses.push(pending);
+  const sending = reportForm(h).props.onSubmit(reportEvent()); await h.render();
+  assert.equal(button(h, 'Report listing').props.disabled, true);
+  assert.equal(button(h, 'Cancel report').props.disabled, true);
+  retainedCancel();
+  reportPanel(h).props.onKeyDown({key: 'Escape', preventDefault() {assert.fail('Sending Escape should not act');}, stopPropagation() {assert.fail('Sending Escape should not act');}});
+  await h.render();
+  assert.equal(reportPanel(h).props.hidden, false);
+  pending.resolve({reference: 'fixture-report-reference'});
+  await sending; await h.render();
+  assert.equal(h.reports.length, 1);
+  assert.equal(button(h, 'Cancel report'), undefined);
+  assert.equal(button(h, 'Report listing').props.disabled, true);
+  const receipt = h.nodes().find(node => node.props.role === 'status' && text(node).startsWith('Report submitted'));
+  assert.equal(receipt.props.tabIndex, -1);
+  receipt.props.ref({focus: () => focus.push('receipt')});
+  assert.deepEqual(focus, ['receipt']);
 });

@@ -24,6 +24,7 @@ Provides destination-pharmacy review workflows for unrostered and cross-site att
 from datetime import datetime
 from typing import List, Optional
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
@@ -43,6 +44,13 @@ def is_authorized_attendance_manager(user, pharmacy: Pharmacy) -> bool:
     from workforce.roster.permissions import is_authorized_attendance_manager as check
     return check(user, pharmacy)
 
+
+
+def _current_attendance_manager(actor, pharmacy: Pharmacy):
+    """Refresh the requester after the mutable attendance record is locked."""
+    actor_id = getattr(actor, "pk", None)
+    current = get_user_model().objects.filter(pk=actor_id, is_active=True).first() if actor_id else None
+    return current if current and is_authorized_attendance_manager(current, pharmacy) else None
 
 
 def get_pending_provisional_attendances(user, pharmacy: Pharmacy) -> QuerySet:
@@ -152,7 +160,8 @@ def approve_provisional_attendance(
         destination_pharmacy = session.pharmacy
 
         # Destination-pharmacy capability check
-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
+        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
+        if manager_user is None:
             raise PermissionDenied(
                 "Wrong-site manager: only an authorized manager of the destination pharmacy can approve attendance."
             )
@@ -269,7 +278,8 @@ def reject_provisional_attendance(
         destination_pharmacy = provisional.session.pharmacy
 
         # Destination-pharmacy capability check
-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
+        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
+        if manager_user is None:
             raise PermissionDenied(
                 "Wrong-site manager: only an authorized manager of the destination pharmacy can reject attendance."
             )
@@ -333,7 +343,8 @@ def create_attendance_correction(
         destination_pharmacy = event.session.pharmacy
 
         # Destination-pharmacy capability check
-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
+        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
+        if manager_user is None:
             raise PermissionDenied(
                 "Wrong-site manager: only an authorized manager of the destination pharmacy can correct attendance events."
             )

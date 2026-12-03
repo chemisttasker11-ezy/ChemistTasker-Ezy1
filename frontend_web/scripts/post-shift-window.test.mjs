@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc.js';
 
 function load(file, modules, DateImpl = Date) {
   const module = { exports: {} };
@@ -22,6 +23,7 @@ function harness() {
   }
   const state = [];
   const core = load('../../shared-core/src/domains/shifts/postingWindow.ts', {}, Clock);
+  const remainingWork = load('../../shared-core/src/domains/shifts/remainingWork.ts', {}, Clock);
   const posting = load('../../shared-core/src/domains/shifts/postingDraft.ts', {
     './draftSlots': {}, './visibility': {}, './mappers': {},
     './commercialRates': load('../../shared-core/src/domains/shifts/commercialRates.ts', {}),
@@ -32,7 +34,7 @@ function harness() {
     useMemo: fn => fn(), useCallback: fn => fn, useEffect() {},
   };
   const { useShiftTimetable } = load('../shared/postShift/useShiftTimetable.ts', {
-    react, dayjs, '@chemisttasker/shared-core': { ...core,
+    react, dayjs, 'dayjs/plugin/utc': utc, '@chemisttasker/shared-core': { ...core, ...remainingWork,
       isValidShiftPostingTimeRange: posting.isValidShiftPostingTimeRange,
       expandShiftDraftSlots: () => [],
     },
@@ -47,14 +49,16 @@ function harness() {
   };
 }
 
+const calendarDay = date => date.toISOString().slice(0, 10);
+
 test('web posting calendar uses the pharmacy day and approved six-month limit', () => {
   const app = harness();
   const perth = app.render();
-  assert.equal(dayjs(perth.minCalendarDate).format('YYYY-MM-DD'), '2026-01-31');
-  assert.equal(dayjs(perth.maxCalendarDate).format('YYYY-MM-DD'), '2026-07-31');
+  assert.equal(calendarDay(perth.minCalendarDate), '2026-01-31');
+  assert.equal(calendarDay(perth.maxCalendarDate), '2026-07-31');
   const sydney = app.render('Australia/Sydney');
-  assert.equal(dayjs(sydney.minCalendarDate).format('YYYY-MM-DD'), '2026-02-01');
-  assert.equal(dayjs(sydney.maxCalendarDate).format('YYYY-MM-DD'), '2026-08-31');
+  assert.equal(calendarDay(sydney.minCalendarDate), '2026-02-01');
+  assert.equal(calendarDay(sydney.maxCalendarDate), '2026-08-31');
 });
 
 test('recurrence extending into month six is accepted and a later month is refused without losing the draft', () => {
@@ -77,7 +81,8 @@ test('a rerender after pharmacy midnight advances both posting boundaries', () =
   app.clock('2026-01-31T13:01:00Z');
   const next = app.render('Australia/Sydney');
   assert.equal(next.todayStart.format('YYYY-MM-DD'), '2026-02-01');
-  assert.equal(dayjs(next.maxCalendarDate).format('YYYY-MM-DD'), '2026-08-31');
+  assert.equal(calendarDay(next.maxCalendarDate), '2026-08-31');
+  assert.equal(calendarDay(next.safeCalendarDate), '2026-02-01');
 });
 
 test('selected-date controls retain negative past and beyond-window checks', () => {

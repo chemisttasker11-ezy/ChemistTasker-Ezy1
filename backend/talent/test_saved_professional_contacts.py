@@ -4,6 +4,7 @@ from django.utils import timezone
 from client_profile.characterization_support import BASE, client_for, make_user
 from talent.models import ExplorerPost, SavedProfessionalContact
 from organizations.models import Organization
+from onboarding.models import OtherStaffOnboarding
 
 URL = BASE + "saved-professional-contacts/"
 
@@ -11,7 +12,8 @@ class SavedProfessionalContactsTests(TestCase):
     def setUp(self):
         self.user = make_user("PHARMACIST")
         self.other = make_user("PHARMACIST")
-        self.worker = make_user("OTHER_STAFF")
+        self.worker = make_user("OTHER_STAFF", is_mobile_verified=True)
+        OtherStaffOnboarding.objects.create(user=self.worker, verified=True, role_type="ASSISTANT")
         self.public = ExplorerPost.objects.create(author_user=self.worker, headline="Available", reference_code="PUBWORKER12")
         self.hidden = ExplorerPost.objects.create(author_user=self.worker, headline="Hidden", reference_code="PUBHIDDEN12", hidden_at=timezone.now())
         self.organisation = Organization.objects.create(name="Test organisation", slug="test-organisation")

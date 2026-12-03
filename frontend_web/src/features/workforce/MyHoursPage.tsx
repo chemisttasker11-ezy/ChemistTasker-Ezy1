@@ -12,7 +12,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { fetchMyHours, submitMyTimesheet } from './api';
+import { fetchMyHoursHistory, submitMyTimesheet } from './api';
 import TimesheetDetailDrawer from './TimesheetDetailDrawer';
 import { formatHours } from './timesheetDisplay';
 import type { TimesheetRow } from './types';
@@ -28,39 +28,62 @@ export default function MyHoursPage() {
 function MyHoursContent({ signedIn }: { signedIn: boolean }) {
   const [params] = useSearchParams();
   const deepLink = params.get('timesheet');
+  const linkCount = params.getAll('timesheet').length;
   const consumedLink = useRef<string | null>(null);
   const scope = useRef(createAsyncScope()).current;
   const session = getApiConfig().getSessionGeneration?.() ?? 0;
   const current = () => signedIn && (getApiConfig().getSessionGeneration?.() ?? 0) === session;
   const [rows, setRows] = useState<MyHoursRow[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const pagePending = useRef(false);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
+  const [failedFirstPage, setFailedFirstPage] = useState(false);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
-    if (!current()) return;
+  const load = useCallback(async (cursor?: string) => {
+    if (!current() || (cursor && pagePending.current)) return;
+    pagePending.current = true;
     const ticket = scope.begin('read');
     setLoading(true);
-    setLoaded(false); setRows([]);
+    if (!cursor) { setLoaded(false); setRows([]); setNextCursor(null); setFailedFirstPage(false); }
     setError('');
     try {
-      const next = await ticket.run(() => fetchMyHours());
-      if (current()) { setRows(next); setLoaded(true); }
-    } catch (err: any) {
-      if (ticket.isCurrent() && current()) { setSelectedId(null); setError(err?.response?.data?.error || err?.message || 'Unable to load your hours.'); }
+      const next = await ticket.run(() => fetchMyHoursHistory(cursor ? { cursor } : undefined));
+      if (ticket.isCurrent() && current()) {
+        setRows(previous => cursor ? [...previous, ...next.items.filter(item => !previous.some(row => row.id === item.id))] : next.items);
+        setNextCursor(next.next_cursor);
+        setLoaded(true);
+      }
+    } catch {
+      if (ticket.isCurrent() && current()) {
+        if (!cursor) { setSelectedId(null); setFailedFirstPage(true); }
+        setError(cursor ? 'Could not load earlier timesheets. Try again.' : 'Could not load your timesheets.');
+      }
     } finally {
-      if (ticket.isCurrent() && current()) setLoading(false);
+      if (ticket.isCurrent() && current()) { pagePending.current = false; setLoading(false); }
     }
   }, [scope, session, signedIn]);
-  useEffect(() => { scope.activate(); void load(); return () => scope.dispose(); }, [load, scope]);
+  useEffect(() => { scope.activate(); void load(); return () => { pagePending.current = false; scope.dispose(); }; }, [load, scope]);
   useEffect(() => {
-    if (!loaded || !deepLink || consumedLink.current === deepLink) return;
-    consumedLink.current = deepLink;
+    const valid = Boolean(deepLink && linkCount === 1 && /^[1-9]\d*$/.test(deepLink));
+    if (!loaded || !deepLink || consumedLink.current === deepLink || !current()) return;
     const id = Number(deepLink);
-    if (params.getAll('timesheet').length === 1 && Number.isSafeInteger(id) && id > 0 && String(id) === deepLink && rows.some(row => row.id === id)) setSelectedId(id);
-    else { setSelectedId(null); setError('That timesheet is not available in your own history.'); }
-  }, [deepLink, loaded, rows]);
+    const unavailable = () => { setSelectedId(null); setError('That timesheet is not available in your own history.'); };
+    if (!valid || !Number.isSafeInteger(id) || String(id) !== deepLink) { consumedLink.current = deepLink; unavailable(); return; }
+    if (rows.some(row => row.id === id)) { consumedLink.current = deepLink; setSelectedId(id); return; }
+    setSelectedId(null);
+    const ticket = scope.begin('history-link');
+    let active = true;
+    void ticket.run(() => fetchMyHoursHistory({ timesheet_id: id })).then(page => {
+      if (!active || !ticket.isCurrent() || !current()) return;
+      consumedLink.current = deepLink;
+      if (page.items.some(row => row.id === id)) setSelectedId(id);
+      else unavailable();
+    }).catch(() => { if (active && ticket.isCurrent() && current()) setError('Unable to check this timesheet link. Try again later.'); });
+    return () => { active = false; };
+  }, [deepLink, linkCount, loaded, rows, scope, session, signedIn]);
 
   const submit = async (row: MyHoursRow) => {
     if (!row.revision_number || !current() || loading) return;
@@ -84,9 +107,11 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
           <Typography variant="h4" fontWeight={900} color="#06214A">My Hours</Typography>
           <Typography color="text.secondary">Compare your roster with captured attendance, review checks, and ask your manager to correct source attendance if something is wrong.</Typography>
         </Box>
-        {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+        {error && <Alert severity="error"
+          action={failedFirstPage ? <Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} disabled={loading} onClick={() => void load()}>Try again</Button> : undefined}
+          onClose={failedFirstPage ? undefined : () => setError('')}>{error}</Alert>}
         {loading && <CircularProgress size={28} />}
-        {!loading && rows.length === 0 && <Alert severity="info">No timesheet periods are available yet. If an invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</Alert>}
+        {loaded && !loading && rows.length === 0 && <Alert severity="info">No timesheet periods are available yet. If an invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</Alert>}
         {rows.map((row) => (
           <Paper key={row.id} variant="outlined" sx={{ p: 2.25, borderRadius: 3 }}>
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} alignItems={{ md: 'center' }}>
@@ -96,7 +121,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
                 <Stack direction="row" spacing={1} mt={1} flexWrap="wrap">
                   <Chip size="small" label={row.status.replaceAll('_', ' ')} />
                   {row.blocking_checks > 0 && <Chip size="small" color="error" label={`${row.blocking_checks} blocking check${row.blocking_checks === 1 ? '' : 's'}`} />}
-                  {row.warning_checks > 0 && <Chip size="small" color="warning" variant="outlined" label={`${row.warning_checks} warning${row.warning_checks === 1 ? '' : 's'}`} />}
+                  {row.warning_checks > 0 && <Chip size="small" color="warning" variant="outlined" sx={theme => theme.palette.mode === 'dark' ? { color: '#FCD27C', borderColor: 'currentColor' } : {}} label={`${row.warning_checks} warning${row.warning_checks === 1 ? '' : 's'}`} />}
                 </Stack>
               </Box>
               <Stack direction="row" spacing={2}>
@@ -111,6 +136,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
             </Stack>
           </Paper>
         ))}
+        {nextCursor && <Button variant="outlined" disabled={loading} onClick={() => void load(nextCursor)}>Load earlier timesheets</Button>}
       </Stack>
       <TimesheetDetailDrawer open={selectedId != null} timesheetId={selectedId} managerMode={false} onClose={() => setSelectedId(null)} onChanged={() => { void load(); }} />
     </Container>

@@ -1,0 +1,15 @@
+Sanitized result excerpt from cb85435e-full-isolated.log. Retained 13 of 362 original lines.
+
+Command: ./a1e42c3f-full-isolated-serial-runner.sh ../phase3-web-33d32617 cb85435e11bc1d8f24c2fe94f0df0a1f984d220c 33d32617158f32a70077b20515c13c83b8244cea
+Runner SHA-256: 53F9CF46A89231EAEE86E2F609CE0583CCA279BE27BCFCF990B30C44D16DC926
+warning: source repository is shallow, ignoring --local
+warning: --local is ignored
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+Exact candidate cb85435e11bc1d8f24c2fe94f0df0a1f984d220c, baseline 33d32617158f32a70077b20515c13c83b8244cea, Vitest max workers 1 (original timeouts)
+== JavaScript / TypeScript QA ==
+added 100 packages, and audited 101 packages in 14s
+  npm audit fix
+Error: An error occurred while trying to read the map file at typescript.js.map
+Error: ENOENT: no such file or directory, open '/work/shared-core/node_modules/typescript/lib/typescript.js.map'
+ FAIL  src/domains/domainContracts.test.ts > source-backed wire/domain contracts after extraction > retains existing runtime exports and explicitly owns the two checkout recovery operations
+QA_WRAPPER_EXIT=1

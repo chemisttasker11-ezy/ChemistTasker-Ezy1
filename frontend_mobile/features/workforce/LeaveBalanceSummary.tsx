@@ -15,7 +15,10 @@ import {
 import { InfoNote, Section } from '@/features/parity/ParityUI';
 
 const recordedTime = (value: string | null) => value
-  ? new Date(value).toLocaleString(undefined, { timeZoneName: 'short' })
+  ? new Date(value).toLocaleString('en-AU', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
+  })
   : 'Not recorded';
 
 function BalanceAccount({ account, manager }: { account: WorkforceLeaveBalanceAccount; manager: boolean }) {

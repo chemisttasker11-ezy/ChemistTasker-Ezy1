@@ -17,12 +17,11 @@ import {
 } from '@mui/material';
 import { BellRing, CircleAlert, CreditCard, MapPin } from 'lucide-react';
 import { Pill } from '../../../../../../components/ui/Pill';
+import { formatShiftDate } from '../../../../../../utils/shiftDisplay';
 import { CandidateProfile } from './CandidateProfile';
 
 const formatSlotDate = (value?: string | null) =>
-    value
-        ? new Date(value).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
-        : 'Whole shift';
+    formatShiftDate(value, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) ?? 'Whole shift';
 
 const sectionTitleSx = { fontSize: 14.5, fontWeight: 600, color: 'var(--ct-text-primary)' } as const;
 

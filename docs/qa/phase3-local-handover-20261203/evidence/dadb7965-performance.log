@@ -1,0 +1,11 @@
+Sanitized original receipt from dadb7965-performance.log. Retained 9 of 9 original lines.
+
+SHA dadb79653b430d560b79f156633d6fc993216b67
+node closeout-performance.mjs
+invoices 390 {"ready":{"preceding":1245.0999999642372,"candidate":1240.300000011921},"lcp":{"preceding":1124,"candidate":1160},"cls":{"preceding":0.003686917296841613,"candidate":0.003686917296841613},"api":{"preceding":18,"candidate":18},"pass":true}
+shift-filters 390 {"ready":{"preceding":1856.300000011921,"candidate":1779.5999999642372},"lcp":{"preceding":1356,"candidate":1288},"cls":{"preceding":0.024253205128205134,"candidate":0.024253205128205134},"api":{"preceding":26,"candidate":26},"pass":true}
+pharmacy 390 {"ready":{"preceding":1510.699999988079,"candidate":1503.800000011921},"lcp":{"preceding":1520,"candidate":1532},"cls":{"preceding":0.004337022569444445,"candidate":0.004337022569444445},"api":{"preceding":24,"candidate":24},"pass":true}
+invoices 1440 {"ready":{"preceding":1543.699999988079,"candidate":1585.800000011921},"lcp":{"preceding":1488,"candidate":1540},"cls":{"preceding":0.0006693203459060731,"candidate":0.0006693203459060731},"api":{"preceding":18,"candidate":18},"pass":true}
+shift-filters 1440 {"ready":{"preceding":2491.7000000476837,"candidate":2441.800000011921},"lcp":{"preceding":1988,"candidate":1944},"cls":{"preceding":0.01817833522121602,"candidate":0.018400626531844277},"api":{"preceding":26,"candidate":26},"pass":true}
+pharmacy 1440 {"ready":{"preceding":1491.800000011921,"candidate":2051.600000023842},"lcp":{"preceding":1456,"candidate":2232},"cls":{"preceding":0.0007890968165770479,"candidate":0.0007890968165770479},"api":{"preceding":24,"candidate":24},"pass":false}
+exit=1

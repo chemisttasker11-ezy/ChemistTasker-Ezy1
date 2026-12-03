@@ -97,7 +97,7 @@ function browserEnvironment({ webLocks = true, indexedDB } = {}) {
   const urls = [];
   const window = Object.assign(new EventTarget(), {
     location: {
-      origin: 'https://example.test', pathname: '/dashboard/owner/shifts', search: '?day=1&view=week',
+      origin: 'https://example.test', pathname: '/dashboard/owner/shifts', search: '?day=1&view=week', hash: '',
       replace: path => urls.push(path), assign: path => urls.push(path),
     },
   });

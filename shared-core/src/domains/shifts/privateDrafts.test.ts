@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { capturePrivatePostingDraft, restorePrivatePostingDraft } from './privateDrafts';
+import { capturePrivatePostingDraft, privatePostingAutomaticWidening, restorePrivatePostingDraft } from './privateDrafts';
+import { postingPurchaseDraftSignature } from '../billing/postingPurchaseController';
 
 function hooks() {
   const state: any[] = [], cleanup: Array<undefined | (() => void)> = [], effects: Array<() => void> = [];
@@ -11,7 +12,9 @@ function hooks() {
     useRef(initial: any) { return state[index++] ??= { current: initial }; },
     useEffect(fn: () => any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((v, i) => v !== old[i])) effects.push(() => { cleanup[id]?.(); cleanup[id] = fn(); }); state[id] = deps; },
   };
-  return { react, render(component: any, props: any) { index = 0; const tree = component(props); while (effects.length) effects.shift()!(); return tree; }, unmount() { cleanup.forEach(fn => fn?.()); } };
+  // The component now establishes its session guard in a layout effect.
+  const lifecycleReact = { ...react, useLayoutEffect: react.useEffect };
+  return { react: lifecycleReact, render(component: any, props: any) { index = 0; const tree = component(props); while (effects.length) effects.shift()!(); return tree; }, unmount() { cleanup.forEach(fn => fn?.()); } };
 }
 const nodes = (tree: any, name: string): any[] => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(item => nodes(item, name)) : [...(tree.type === name ? [tree.props] : []), ...nodes(tree.props?.children, name)];
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -28,7 +31,7 @@ function client(platform: string, api: any, confirmImmediately = true) {
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
     if (name === '@mui/material' || name === 'react-native-paper') return ui;
     if (name === 'react-native') return { View: 'View', ScrollView: 'ScrollView', Alert: { alert: (_title: string, _body: string, choices: any[]) => { confirm = choices.at(-1).onPress; if (confirmImmediately) confirm?.(); } } };
-    if (name === '@chemisttasker/shared-core') return { capturePrivatePostingDraft, privatePostingDrafts: api, getApiConfig: () => ({ getSessionGeneration: () => session }) };
+    if (name === '@chemisttasker/shared-core') return { capturePrivatePostingDraft, privatePostingAutomaticWidening, postingPurchaseDraftSignature, privatePostingDrafts: api, getApiConfig: () => ({ getSessionGeneration: () => session }) };
     if (name === '@/features/parity/utils') return { idempotencyKey: () => '11111111-1111-4111-8111-111111111111' };
     if (name === '@/utils/authSession') return { getSessionGeneration: () => session };
     throw new Error(name);

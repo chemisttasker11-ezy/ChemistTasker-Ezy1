@@ -5,6 +5,7 @@ import { decideBookedShiftChange, proposeBookedShiftChange, type ShiftBookingCha
 type Props = {
     change: ShiftBookingChange;
     side: 'manager' | 'worker';
+    timeZoneLabel?: string;
 };
 
 const fields = [
@@ -14,7 +15,7 @@ const fields = [
     { key: 'notes', label: 'Booking notes' },
 ] as const;
 
-export function BookingChanges({ change, side }: Props) {
+export function BookingChanges({ change, side, timeZoneLabel }: Props) {
     const [version, setVersion] = useState(change);
     const [editing, setEditing] = useState(false);
     const [draft, setDraft] = useState({
@@ -62,6 +63,7 @@ export function BookingChanges({ change, side }: Props) {
         <Stack spacing={1} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2 }}>
             <Typography>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Typography>
             <Typography>{timed(version)}</Typography>
+            {timeZoneLabel && <Typography variant="body2" color="text.secondary">{timeZoneLabel}</Typography>}
             {version.estimatedBasePay != null && <Typography>Estimated base pay (AUD): ${version.estimatedBasePay}</Typography>}
             {version.notes && <Typography>{version.notes}</Typography>}
             {proposal ? (

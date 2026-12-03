@@ -7,7 +7,8 @@ from django.conf import settings
 from organizations.models import PharmacyAdmin
 
 from .models import MarketplaceCategory, MarketplaceListing
-from .policy import evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker, resolved_role
+from .policy import (evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker,
+                     resolved_role, verified_marketplace_pharmacies)
 
 
 PERSONAL_SELLER_ROLES = {
@@ -104,7 +105,7 @@ def listing_options_for(user) -> dict:
 
     ethical_candidate = False
     if settings.ETHICAL_ACCESS_APPLICATIONS_ENABLED and getattr(user, "is_authenticated", False):
-        if user.role == "OWNER" and access.eligible_pharmacies:
+        if verified_marketplace_pharmacies(user).exists():
             ethical_candidate = True
         elif PharmacyAdmin.objects.filter(user=user, is_active=True, pharmacy__verified=True).exists():
             ethical_candidate = True

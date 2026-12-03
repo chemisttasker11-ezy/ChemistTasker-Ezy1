@@ -1,0 +1,77 @@
+Sanitized original receipt from 925a0d3c-answer-attendance-legacy-fixture.log. Retained 75 of 75 original lines.
+
+SHA 925a0d3c82e739f0aef03907b7294c3278a32e0d
+python manage.py test --settings=attendance_tests.settings attendance_tests.test_attendance_credentials attendance_tests.test_kiosk_pairing_code attendance_tests.test_model_foundation attendance_tests.test_worker_pin_setup --noinput --verbosity=2
+test_cross_pharmacy_qr_isolation (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_cross_pharmacy_qr_isolation) ... ok
+test_cross_site_pin_resolution_without_prefixes (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_cross_site_pin_resolution_without_prefixes)
+Worker from Pharmacy Beta can verify PIN at sister store Pharmacy Alpha. ... ok
+test_disabled_pin_is_rejected (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_disabled_pin_is_rejected) ... ok
+test_generate_and_verify_signed_qr (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_generate_and_verify_signed_qr) ... ok
+test_kiosk_revocation_disables_authentication (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_kiosk_revocation_disables_authentication) ... ok
+test_lockout_expires_and_resets_on_next_window (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_lockout_expires_and_resets_on_next_window) ... ok
+test_multiple_workers_can_use_same_active_qr (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_multiple_workers_can_use_same_active_qr) ... ok
+test_owner_and_manager_can_activate_kiosk (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_owner_and_manager_can_activate_kiosk) ... ok
+test_pin_brute_force_lockout_after_five_attempts (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_pin_brute_force_lockout_after_five_attempts) ... ok
+test_pin_length_and_birth_year_validation (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_pin_length_and_birth_year_validation) ... ok
+test_qr_expires_at_exact_deadline (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_qr_expires_at_exact_deadline) ... ok
+test_revoked_kiosk_cannot_generate_qr (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_revoked_kiosk_cannot_generate_qr) ... ok
+test_set_and_verify_local_worker_pin (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_set_and_verify_local_worker_pin) ... ok
+test_tampered_qr_signature_is_rejected (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_tampered_qr_signature_is_rejected) ... ok
+test_unauthorized_revocation_rejected (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_unauthorized_revocation_rejected) ... ok
+test_unauthorized_user_cannot_activate_kiosk (attendance_tests.test_attendance_credentials.AttendanceCredentialsTests.test_unauthorized_user_cannot_activate_kiosk) ... ok
+test_api_pairing_endpoints_flow (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_api_pairing_endpoints_flow)
+End-to-end API verification of request and pair endpoints. ... ok
+test_manager_generates_pairing_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_manager_generates_pairing_code)
+Pharmacy manager can also request pairing code. ... ok
+test_owner_generates_pairing_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_owner_generates_pairing_code)
+The owner gets a code; the notification contains only a protected link. ... ok
+test_real_code_expires_after_fifteen_minutes_even_with_cached_payload (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_real_code_expires_after_fifteen_minutes_even_with_cached_payload) ... ok
+test_real_code_remains_usable_just_before_expiry (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_real_code_remains_usable_just_before_expiry) ... ok
+test_redeem_malformed_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_redeem_malformed_code)
+Code that is not 6 digits raises ValidationError. ... ok
+test_redeem_pairing_code_success (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_redeem_pairing_code_success)
+Physical kiosk can redeem a 6-digit code and receive valid device token. ... ok
+test_redeem_unknown_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_redeem_unknown_code)
+Non-existent code raises ValidationError. ... ok
+test_redeem_with_spaces_or_dashes (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_redeem_with_spaces_or_dashes)
+Code entry formats like '849-201' or '849 201' are normalized. ... ok
+test_unauthorized_user_cannot_generate_code (attendance_tests.test_kiosk_pairing_code.KioskPairingCodeTests.test_unauthorized_user_cannot_generate_code)
+Unrelated user is rejected with PermissionDenied. ... ok
+test_personal_code_keeps_leading_zeroes_and_is_hashed (attendance_tests.test_model_foundation.CredentialBoundaryTests.test_personal_code_keeps_leading_zeroes_and_is_hashed) ... ok
+test_qr_expires_at_exact_deadline (attendance_tests.test_model_foundation.CredentialBoundaryTests.test_qr_expires_at_exact_deadline) ... ok
+test_active_migration_contains_required_models (attendance_tests.test_model_foundation.MigrationTests.test_active_migration_contains_required_models) ... ok
+test_corrections_are_append_only_and_preserve_the_original_event (attendance_tests.test_model_foundation.TemporaryAttendanceSchemaTests.test_corrections_are_append_only_and_preserve_the_original_event) ... ok
+test_events_are_append_only_through_instance_and_queryset (attendance_tests.test_model_foundation.TemporaryAttendanceSchemaTests.test_events_are_append_only_through_instance_and_queryset) ... ok
+test_only_one_open_session_per_worker_across_pharmacies (attendance_tests.test_model_foundation.TemporaryAttendanceSchemaTests.test_only_one_open_session_per_worker_across_pharmacies) ... ok
+test_provisional_review_is_unique_to_session_and_has_valid_decision_state (attendance_tests.test_model_foundation.TemporaryAttendanceSchemaTests.test_provisional_review_is_unique_to_session_and_has_valid_decision_state) ... ok
+test_session_end_cannot_precede_start (attendance_tests.test_model_foundation.TemporaryAttendanceSchemaTests.test_session_end_cannot_precede_start) ... ok
+test_mask_email_helper (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_mask_email_helper)
+Test email masking for shared kiosk privacy. ... ok
+test_setup_notification_delivers_and_honours_saved_push_preference (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_setup_notification_delivers_and_honours_saved_push_preference)
+A missing preference table must not silently bypass this transport proof. ... ok
+test_worker_self_service_update_pin (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_self_service_update_pin)
+Worker updates their PIN from the web dashboard. ... ok
+test_worker_setup_code_locks_after_five_wrong_guesses (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_setup_code_locks_after_five_wrong_guesses) ... ok
+test_worker_setup_pin_and_clocks_in (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_setup_pin_and_clocks_in)
+First-time worker submits valid OTP + new PIN, gets clocked in, and OTP consumed. ... ok
+test_worker_setup_pin_invalid_format (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_setup_pin_invalid_format)
+Non-numeric or too short PIN is rejected. ... ok
+test_worker_setup_pin_invalid_otp (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_setup_pin_invalid_otp)
+Incorrect OTP is rejected. ... ok
+test_worker_status_detects_first_time_email (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_status_detects_first_time_email)
+Kiosk detects worker without PIN and sends email OTP. ... ok
+test_worker_status_detects_first_time_staff_id (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_status_detects_first_time_staff_id)
+Kiosk resolves staff by numeric ID and sends code to their registered email. ... ok
+test_worker_status_unknown_identifier (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_status_unknown_identifier)
+Unknown email/ID returns 404. ... ok
+test_worker_status_with_existing_pin (attendance_tests.test_worker_pin_setup.WorkerPinSetupTests.test_worker_status_with_existing_pin)
+Worker who already has a PIN returns READY_FOR_PIN without sending OTP. ... ok
+
+----------------------------------------------------------------------
+Ran 45 tests in 0.683s
+
+OK
+Found 45 test(s).
+Skipping setup of unused database(s): default.
+System check identified no issues (0 silenced).
+exit=0

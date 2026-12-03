@@ -295,7 +295,6 @@ class PharmacistOnboardingAdmin(VerificationHistoryAdminMixin, AhpraOwnershipAdm
             # 'gst_file_verified',
             # 'tfn_declaration_verified',
             'abn_verified',
-            'tfn_number',
             'ahpra_verified',
             'ahpra_registration_status',
             'ahpra_registration_type',
@@ -367,7 +366,7 @@ class OtherStaffOnboardingAdmin(VerificationHistoryAdminMixin, AhpraOwnershipAdm
         'ahpra_proof', 'hours_proof', 'certificate', 'university_id',
         'dispensary_qualification', 'dispensary_qualification_verified', 'dispensary_qualification_verification_note',
         'cpr_certificate', 's8_certificate',
-        'abn', 'gst_registered', 'tfn_number',
+        'abn', 'gst_registered',
         'super_fund_name', 'super_usi', 'super_member_number',
         # Referee 1
         'referee1_name', 'referee1_relation', 'referee1_email', 'referee1_confirmed',

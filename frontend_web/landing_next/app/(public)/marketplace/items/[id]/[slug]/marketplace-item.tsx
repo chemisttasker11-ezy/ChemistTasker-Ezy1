@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {ArrowLeft, ArrowRight, MapPin, PackageOpen, RefreshCw, ShieldCheck, Truck} from 'lucide-react';
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {useSession} from '@/shared/session-provider';
 import {getSessionGeneration,loginHref} from '@/shared/browser-session';
 import {type GoodsAccess} from '@/features/marketplace/api';
@@ -70,6 +70,70 @@ function MarketplaceEnquiry({id}:{id:string}){
  </>;
 }
 
+function MarketplaceReport({id}:{id:string}){
+ const panelId=useId();
+ const trigger=useRef<HTMLButtonElement>(null),draftOpen=useRef(false);
+ const focusField=useCallback((element:HTMLTextAreaElement|null)=>{element?.focus();},[]);
+ const focusFeedback=useCallback((element:HTMLParagraphElement|null)=>{element?.focus();},[]);
+ const [open,setOpen]=useState(false),[reason,setReason]=useState(''),[error,setError]=useState('');
+ const [sending,setSending]=useState(false),[reference,setReference]=useState(''),[closed,setClosed]=useState(false);
+ const active=useRef(false),busy=useRef(false),terminal=useRef(false),generation=useRef(getSessionGeneration()).current;
+ const current=()=>active.current&&generation===getSessionGeneration();
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ const canChangeDisclosure=()=>current()&&!busy.current&&!terminal.current;
+ const cancel=()=>{
+  if(!canChangeDisclosure())return;
+  draftOpen.current=false;
+  setOpen(false);setReason('');setError('');
+  trigger.current?.focus();
+ };
+ const toggle=()=>{
+  if(!canChangeDisclosure())return;
+  if(draftOpen.current){cancel();return;}
+  draftOpen.current=true;setOpen(true);
+ };
+ async function submit(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(!draftOpen.current||!current()||busy.current||terminal.current)return;
+  const message=reason.trim();
+  if(!message||message.length>2000){setError('Enter a reason of up to 2,000 characters.');return;}
+  busy.current=true;setSending(true);setError('');
+  const finish=(message:string)=>{terminal.current=true;setClosed(true);setError(message);};
+  const uncertain=()=>finish('We could not confirm this report. Please avoid submitting it again.');
+  try{
+   const result=await chemistTaskerApi.marketplace.reportListing(id,message);
+   if(!current())return;
+   if(typeof result?.reference!=='string'||!result.reference.trim()){uncertain();return;}
+   terminal.current=true;setReference(result.reference);setReason('');
+  }catch(failure){
+   if(!current())return;
+   const status=(failure as {status?:number})?.status;
+   if(status===400)setError('Check your reason and try again.');
+   else if(status===429)setError('Too many reports. Try again later.');
+   else if(status===401||status===403)finish('This request could not be verified. Refresh the page before trying again.');
+   else if(status===404)finish('This listing can no longer be reported here.');
+   else uncertain();
+  }finally{busy.current=false;if(current())setSending(false);}
+ }
+ const disclosureLocked=sending||closed||Boolean(reference);
+ return <>
+  <button ref={trigger} className="button secondary marketplace-item-action" type="button" aria-expanded={open} aria-controls={panelId} disabled={disclosureLocked} onClick={toggle}>Report listing</button>
+  <div id={panelId} hidden={!open} onKeyDown={event=>{
+   if(event.key!=='Escape'||!canChangeDisclosure())return;
+   event.preventDefault();event.stopPropagation();cancel();
+  }}>
+   {reference?<p ref={focusFeedback} tabIndex={-1} className="marketplace-contact-success" role="status">Report submitted. Reference: {reference}</p>:open?<form className="marketplace-contact-form" onSubmit={submit}>
+    {!closed&&<label><span>Why are you reporting this listing?</span><textarea ref={focusField} name="reason" value={reason} onChange={event=>setReason(event.target.value)} required maxLength={2000} disabled={sending}/></label>}
+    {error&&<p ref={closed?focusFeedback:undefined} tabIndex={closed?-1:undefined} role="alert">{error}</p>}
+    {!closed&&<>
+     <button className="button secondary" type="submit" disabled={sending||!reason.trim()}>{sending?'Sending report…':'Submit report'}</button>
+     <button className="button secondary" type="button" disabled={sending} onClick={cancel}>Cancel report</button>
+    </>}
+   </form>:null}
+  </div>
+ </>;
+}
+
 export default function MarketplaceItem({id}:{id:string}){
  const session=useSession();
  const [listing,setListing]=useState<Listing>();
@@ -83,7 +147,7 @@ export default function MarketplaceItem({id}:{id:string}){
  return <main className="container marketplace-item-page">
   <Link className="marketplace-back-link" href="/marketplace"><ArrowLeft size={17}/> Back to marketplace</Link>
   <div className="marketplace-item-grid">
-   <div className="marketplace-item-gallery">{images.length?<>{images.slice(0,4).map((image,index)=><figure className={index===0?'marketplace-item-primary':''} key={(image.derivative_url||image.url)+String(index)}><img src={marketplaceImageUrl(image.derivative_url||image.url)} alt={image.alt||listing.title}/></figure>)}</>:<div className="marketplace-item-placeholder"><PackageOpen size={38}/> Image awaiting approval</div>}</div>
+   <div className="marketplace-item-gallery">{images.length?<>{images.slice(0,4).map((image,index)=><figure className={index===0?'marketplace-item-primary':''} key={(image.derivative_url||image.url)+String(index)}><img src={marketplaceImageUrl(image.derivative_url||image.url)} alt={image.alt||listing.title}/></figure>)}</>:<div className="marketplace-item-placeholder"><PackageOpen size={38}/> No photo available</div>}</div>
    <aside className="marketplace-item-summary">
     <span className="marketplace-item-category">{textCategory(listing)}</span>
     <h1>{listing.title}</h1>
@@ -91,6 +155,7 @@ export default function MarketplaceItem({id}:{id:string}){
     <p>{listing.description||listing.summary||'Full listing details are available to browse here. Contact remains permission-gated.'}</p>
     <dl><div><dt>Condition</dt><dd>{listing.condition||'See description'}</dd></div><div><dt>Listed by</dt><dd>{listing.seller_role_label||'Verified member'}</dd></div>{listing.coarse_location&&<div><dt>Area</dt><dd><MapPin size={15}/>{listing.coarse_location}</dd></div>}</dl>
     <MarketplaceEnquiry key={`${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
+    <MarketplaceReport key={`report:${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
     <p className="marketplace-item-assurance"><ShieldCheck size={17}/> Trading actions require current identity, mobile and role checks.</p>
    </aside>
   </div>

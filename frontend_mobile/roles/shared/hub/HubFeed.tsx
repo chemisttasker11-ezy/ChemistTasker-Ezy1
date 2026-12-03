@@ -1,6 +1,8 @@
-﻿import React, { useEffect, useState, useCallback } from 'react';
+﻿import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { Animated, FlatList, Image, RefreshControl, View, StyleSheet, TouchableOpacity, Alert, ScrollView } from 'react-native';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { Button, Text, IconButton, Menu, Modal, Portal, TextInput, HelperText, Divider, Chip, Avatar } from 'react-native-paper';
 import { fetchHubPosts, fetchHubPolls, createHubComment, createHubPollComment, deleteHubComment, fetchHubComments, fetchHubPollComments, reactToHubComment, reactToHubPoll, removeHubCommentReaction, removeHubPollReaction, voteHubPoll, updateHubComment, updateHubPoll, deleteHubPoll } from './api';
 import type { HubPost, HubPoll, HubReactionType } from './types';
@@ -48,7 +50,9 @@ function PollCardMobile({
   onUpdate,
   onEdit,
   onDelete,
-}: {
+  isCurrent,
+  handleAuthorityError,
+}: AuthorityBoundary & {
   poll: HubPoll;
   onVote: (pollId: number, optionId: number) => Promise<void> | void;
   onUpdate: (poll: HubPoll) => void;
@@ -74,16 +78,16 @@ function PollCardMobile({
   const totalReactions = Object.values(reactionSummary).reduce((sum: number, value: any) => sum + Number(value ?? 0), 0);
 
   const loadComments = async () => {
-    if (commentsLoading) return;
+    if (!isCurrent() || commentsLoading) return;
     setCommentsLoading(true);
     setCommentError(null);
     try {
       const data = await fetchHubPollComments(poll.id);
-      setComments(data);
-    } catch {
-      setCommentError('Failed to load comments');
+      if (isCurrent()) setComments(data);
+    } catch (error) {
+      if (isCurrent() && !handleAuthorityError(error)) setCommentError('Could not load comments.');
     } finally {
-      setCommentsLoading(false);
+      if (isCurrent()) setCommentsLoading(false);
     }
   };
 
@@ -142,12 +146,13 @@ function PollCardMobile({
                 <TouchableOpacity
                   key={key}
                   onPress={async () => {
+                    if (!isCurrent()) return;
                     setReactionMenuVisible(false);
                     try {
                       const updated = await reactToHubPoll(poll.id, key as HubReactionType);
-                      onUpdate(updated);
+                      if (isCurrent()) onUpdate(updated);
                     } catch {
-                      setCommentError('Failed to react');
+                      if (isCurrent()) setCommentError('Failed to react');
                     }
                   }}
                   style={{ padding: 6 }}
@@ -157,16 +162,17 @@ function PollCardMobile({
               ))}
             </View>
             {viewerReaction ? <Menu.Item onPress={async () => {
+              if (!isCurrent()) return;
               setReactionMenuVisible(false);
               try {
                 const updated = await removeHubPollReaction(poll.id);
-                onUpdate(updated);
+                if (isCurrent()) onUpdate(updated);
               } catch {
-                setCommentError('Failed to remove reaction');
+                if (isCurrent()) setCommentError('Failed to remove reaction');
               }
             }} title="Remove reaction" /> : null}
           </Menu>
-          <Button compact onPress={async () => { const next = !commentsOpen; setCommentsOpen(next); if (next) await loadComments(); }}>
+          <Button compact onPress={async () => { if (!isCurrent()) return; const next = !commentsOpen; setCommentsOpen(next); if (next) await loadComments(); }}>
             Comment{(poll as any).commentCount ? ` (${(poll as any).commentCount})` : ''}
           </Button>
           <Text style={{ color: '#6B7280', fontSize: 12 }}>{poll.totalVotes} votes</Text>
@@ -203,14 +209,15 @@ function PollCardMobile({
           <TextInput mode="outlined" label="Add a comment" value={commentDraft} onChangeText={setCommentDraft} multiline />
           {commentError ? <HelperText type="error">{commentError}</HelperText> : null}
           <Button mode="contained" onPress={async () => {
-            if (!commentDraft.trim()) return;
+            if (!isCurrent() || !commentDraft.trim()) return;
             try {
               const created = await createHubPollComment(poll.id, { body: commentDraft.trim() } as any);
+              if (!isCurrent()) return;
               setComments((prev) => [...prev, created]);
               setCommentDraft('');
               onUpdate({ ...(poll as any), commentCount: ((poll as any).commentCount || 0) + 1, recentComments: [...(((poll as any).recentComments ?? [])), created].slice(-2) } as any);
             } catch {
-              setCommentError('Failed to add comment');
+              if (isCurrent()) setCommentError('Failed to add comment');
             }
           }}>
             Post comment
@@ -221,17 +228,66 @@ function PollCardMobile({
   );
 }
 
-export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, header }: Props) {
-  const stableScope = React.useMemo(() => {
-    if (!scope || scope.id == null) return null;
-    if (scope.type === 'platform') {
-      return { type: 'platform' as const, id: String(scope.id) };
+export function HubFeed(props: Props) {
+  const { user } = useAuth();
+  const session = getSessionGeneration();
+  if (!user?.id) return null;
+  return <BoundHubFeed key={JSON.stringify([user.id, session, props.scope?.type, props.scope?.id])}
+    {...props} session={session} />;
+}
+
+// Replace the whole private subtree on authority loss, not just the failed list:
+// private cards and their overlays no longer belong to this read attempt.
+function BoundHubFeed({ session, ...props }: Props & { session: number }) {
+  const [denied, setDenied] = useState<string | null>(null);
+  const epochRef = useRef(0);
+  const mounted = useRef(false);
+  const epoch = epochRef.current;
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const ownsEpoch = useCallback(() => mounted.current && session === getSessionGeneration() &&
+    epoch === epochRef.current, [epoch, session]);
+  const isCurrent = useCallback(() => !denied && ownsEpoch(), [denied, ownsEpoch]);
+  const handleAuthorityError = useCallback((error: unknown, scopeRead = false) => {
+    const status = (error as { status?: unknown } | null)?.status;
+    if (status !== 401 && status !== 403 && !(scopeRead && status === 404)) return false;
+    if (isCurrent()) {
+      ++epochRef.current;
+      setDenied(status === 401 ? 'Your session has ended. Sign in again to view this feed.' :
+        'You no longer have access to this Hub feed.');
     }
-    const idNum = typeof scope.id === 'string' ? Number(scope.id) : scope.id;
-    if (!Number.isFinite(idNum)) return null;
-    const normalizedType = scope.type === 'orgGroup' ? 'group' : scope.type;
-    return { type: normalizedType, id: idNum };
-  }, [scope]);
+    return true;
+  }, [isCurrent]);
+
+  if (!denied) return <HubFeedContent {...props} isCurrent={isCurrent} handleAuthorityError={handleAuthorityError} />;
+  return <View style={{ flex: 1, padding: 16, gap: 12 }}>
+    <Text accessibilityRole="alert">{denied}</Text>
+    <Button mode="contained" onPress={() => {
+      if (!ownsEpoch()) return;
+      ++epochRef.current;
+      setDenied(null);
+    }}>Retry loading feed</Button>
+    {props.onBack ? <Button mode="text" onPress={props.onBack}>Back to Hub</Button> : null}
+  </View>;
+}
+
+type AuthorityBoundary = {
+  isCurrent: () => boolean;
+  handleAuthorityError: (error: unknown, scopeRead?: boolean) => boolean;
+};
+
+function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, header, isCurrent, handleAuthorityError }: Props & AuthorityBoundary) {
+  const scopeId = scope?.id;
+  const scopeType = scope?.type;
+  const stableScope = React.useMemo(() => {
+    if (scopeId == null || !scopeType) return null;
+    if (scopeType === 'platform') return { type: 'platform' as const, id: String(scopeId) };
+    const id = Number(scopeId);
+    if (!Number.isFinite(id)) return null;
+    return { type: scopeType === 'orgGroup' ? 'group' as const : scopeType, id };
+  }, [scopeId, scopeType]);
 
   const scopeValid = Boolean(stableScope);
 
@@ -255,14 +311,20 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
   });
 
   const [posts, setPosts] = useState<HubPost[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [postsError, setPostsError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState(false);
+  const postRequest = useRef(0);
+  const postPending = useRef(false);
+  const pollRequest = useRef(0);
   const [next, setNext] = useState<string | null>(null);
   const [composerVisible, setComposerVisible] = useState(false);
   const [pollVisible, setPollVisible] = useState(false);
   const [editing, setEditing] = useState<HubPost | null>(null);
   const [profileMenuVisible, setProfileMenuVisible] = useState(false);
   const [commentPost, setCommentPost] = useState<HubPost | null>(null);
+  const commentRequest = useRef(0);
   const [comments, setComments] = useState<any[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentDraft, setCommentDraft] = useState('');
@@ -271,7 +333,7 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
   const [replyToId, setReplyToId] = useState<number | null>(null);
   const [commentReactionMenu, setCommentReactionMenu] = useState<number | null>(null);
   const [polls, setPolls] = useState<HubPoll[]>([]);
-  const [pollsLoading, setPollsLoading] = useState(false);
+  const [pollsLoading, setPollsLoading] = useState(true);
   const [pollsError, setPollsError] = useState<string | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
   const [editingPoll, setEditingPoll] = useState<HubPoll | null>(null);
@@ -289,6 +351,8 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
     }));
     return [...postItems, ...pollItems].sort((a, b) => b.sortAt - a.sortAt);
   }, [polls, posts]);
+  const openCommentRequest = commentRequest.current;
+  const ownsComment = () => Boolean(commentPost && isCurrent() && openCommentRequest === commentRequest.current);
   const buildCommentTree = (list: any[]) => {
     if (!list?.length) return [];
     const nodes = list.map((c) => ({ ...c, replies: [] as any[] }));
@@ -378,12 +442,13 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
                 <TouchableOpacity
                   key={key}
                   onPress={async () => {
+                    if (!ownsComment()) return;
                     setCommentReactionMenu(null);
                     try {
                       await reactToHubComment(commentPostId, c.id, key as HubReactionType);
-                      onRefresh();
+                      if (ownsComment()) void onRefresh();
                     } catch {
-                      setCommentError('Failed to react');
+                      if (ownsComment()) setCommentError('Failed to react');
                     }
                   }}
                   style={{ padding: 6 }}
@@ -394,11 +459,15 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
             </View>
             {viewerReaction ? (
               <Menu.Item
-                onPress={() =>
-                  removeHubCommentReaction(commentPostId, c.id)
-                    .then(onRefresh)
-                    .catch(() => setCommentError('Failed to remove reaction'))
-                }
+                onPress={async () => {
+                  if (!ownsComment()) return;
+                  try {
+                    await removeHubCommentReaction(commentPostId, c.id);
+                    if (ownsComment()) void onRefresh();
+                  } catch {
+                    if (ownsComment()) setCommentError('Failed to remove reaction');
+                  }
+                }}
                 title="Remove reaction"
               />
             ) : null}
@@ -422,12 +491,14 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
               compact
               textColor="#DC2626"
               onPress={async () => {
+                if (!ownsComment()) return;
                 try {
                   await deleteHubComment(c.post, c.id);
+                  if (!ownsComment()) return;
                   setComments((prev) => prev.filter((item) => item.id !== c.id));
                   onRefresh();
                 } catch {
-                  setCommentError('Failed to delete comment');
+                  if (ownsComment()) setCommentError('Failed to delete comment');
                 }
               }}
             >
@@ -456,19 +527,20 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
               <Button
                 mode="contained"
                 onPress={async () => {
-                  if (!commentPost || !commentDraft.trim()) return;
+                  if (!commentPost || !ownsComment() || !commentDraft.trim()) return;
                   setCommentsLoading(true);
                   try {
                     const payload = { body: commentDraft.trim(), parentComment: c.id } as any;
                     const created = await createHubComment(commentPost.id, payload);
+                    if (!ownsComment()) return;
                     setComments((prev) => [...prev, created]);
                     setCommentDraft('');
                     setReplyToId(null);
                     onRefresh();
                   } catch {
-                    setCommentError('Failed to add reply');
+                    if (ownsComment()) setCommentError('Failed to add reply');
                   } finally {
-                    setCommentsLoading(false);
+                    if (ownsComment()) setCommentsLoading(false);
                   }
                 }}
               >
@@ -493,76 +565,117 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
 
   const load = useCallback(
     async (url?: string, append = false) => {
-      if (!stableScope) return;
+      if (!stableScope || !isCurrent() || (append && postPending.current)) return;
+      const request = ++postRequest.current;
+      postPending.current = true;
       setLoading(true);
       try {
         const data = await fetchHubPosts(stableScope, { cursor: url });
+        if (!isCurrent() || request !== postRequest.current) return;
         setPosts((prev) => (append ? [...prev, ...data.posts] : data.posts));
         setNext(data.next);
-      } catch (err) {
-        // swallow for now
+        setPostsError(null);
+        setPageError(false);
+      } catch (error) {
+        if (!isCurrent() || request !== postRequest.current) return;
+        if (handleAuthorityError(error, !append)) return;
+        if (append) {
+          setPageError(true);
+        } else {
+          setPostsError('Could not load posts.');
+        }
       } finally {
-        setLoading(false);
+        if (isCurrent() && request === postRequest.current) {
+          postPending.current = false;
+          setLoading(false);
+        }
       }
     },
-    [stableScope],
+    [handleAuthorityError, isCurrent, stableScope],
   );
+
+  const loadPolls = useCallback(async () => {
+    if (!stableScope || !isCurrent()) return;
+    const request = ++pollRequest.current;
+    setPollsLoading(true);
+    try {
+      const data = await fetchHubPolls(stableScope);
+      if (!isCurrent() || request !== pollRequest.current) return;
+      setPolls(data);
+      setPollsError(null);
+    } catch (error) {
+      if (!isCurrent() || request !== pollRequest.current) return;
+      if (handleAuthorityError(error, true)) return;
+      setPollsError('Could not load polls.');
+    } finally {
+      if (isCurrent() && request === pollRequest.current) setPollsLoading(false);
+    }
+  }, [handleAuthorityError, isCurrent, stableScope]);
 
   useEffect(() => {
     setPosts([]);
     setNext(null);
+    setPostsError(null);
+    setPageError(false);
     setCommentPost(null);
     setComments([]);
     setCommentDraft('');
     setCommentError(null);
     setEditingCommentId(null);
     setReplyToId(null);
-    void load();
     setPolls([]);
     setPollsError(null);
-    setPollsLoading(true);
-    fetchHubPolls(stableScope as any)
-      .then((data: any) => {
-        const list = Array.isArray(data) ? data : Array.isArray((data as any)?.results) ? (data as any).results : [];
-        setPolls(list);
-      })
-      .catch(() => setPollsError('Failed to load polls'))
-      .finally(() => setPollsLoading(false));
-  }, [scope, load]);
+    void load();
+    void loadPolls();
+    return () => {
+      ++postRequest.current;
+      ++pollRequest.current;
+    };
+  }, [load, loadPolls]);
 
   useEffect(() => {
     if (!targetPostId || !feedItems.length) return;
     const index = feedItems.findIndex((entry) => entry.kind === 'post' && entry.item.id === targetPostId);
     if (index < 0) return;
     const timer = setTimeout(() => {
+      if (!isCurrent()) return;
       listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.1 });
       onTargetPostHandled?.();
     }, 150);
     return () => clearTimeout(timer);
-  }, [feedItems, onTargetPostHandled, targetPostId]);
+  }, [feedItems, isCurrent, onTargetPostHandled, targetPostId]);
 
   const onRefresh = useCallback(async () => {
+    if (!isCurrent()) return;
     setRefreshing(true);
     try {
-      await load(undefined, false);
-      setPollsLoading(true);
-      const data: any = await fetchHubPolls(stableScope as any);
-      const list = Array.isArray(data) ? data : Array.isArray((data as any)?.results) ? (data as any).results : [];
-      setPolls(list);
-    } catch {
-      setPollsError('Failed to load polls');
+      await Promise.all([load(), loadPolls()]);
     } finally {
-      setPollsLoading(false);
-      setRefreshing(false);
+      if (isCurrent()) setRefreshing(false);
     }
-  }, [load, stableScope]);
+  }, [isCurrent, load, loadPolls]);
+
+  const closeComments = () => {
+    ++commentRequest.current;
+    setCommentPost(null);
+    setComments([]);
+    setCommentDraft('');
+    setCommentError(null);
+    setEditingCommentId(null);
+    setReplyToId(null);
+    setCommentReactionMenu(null);
+    setCommentsLoading(false);
+  };
 
   const renderFooter = () => {
     if (!next) return null;
     return (
-      <Button onPress={() => load(next, true)} mode="text" style={{ marginVertical: 8 }}>
-        Load more
-      </Button>
+      <View>
+        {pageError ? <HelperText type="error" accessibilityLiveRegion="polite">Could not load more posts.</HelperText> : null}
+        <Button onPress={() => load(next, true)} disabled={loading || refreshing} mode="text" style={{ marginVertical: 8 }}>
+          Load more
+        </Button>
+      </View>
     );
   };
 
@@ -576,13 +689,14 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
 
   const listHeader = () => (
     <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: header ? 0 : 12, paddingBottom: 8, alignItems: 'center' }}>
-      <Button icon="pencil" mode="contained" onPress={() => { setEditing(null); setComposerVisible(true); }}>
+      <Button icon="pencil" mode="contained" onPress={() => { if (isCurrent()) { setEditing(null); setComposerVisible(true); } }}>
         New post
       </Button>
       <Button
         icon="poll"
         mode="contained-tonal"
         onPress={() => {
+          if (!isCurrent()) return;
           setEditingPoll(null);
           setPollVisible(true);
         }}
@@ -667,21 +781,24 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
           entry.kind === 'post' ? (
             <PostCard
               post={entry.item}
-              onEdit={(p) => { setEditing(p); setComposerVisible(true); }}
+              onEdit={(p) => { if (isCurrent()) { setEditing(p); setComposerVisible(true); } }}
               onComment={() => {
+                if (!isCurrent()) return;
+                closeComments();
+                const request = commentRequest.current;
+                const owns = () => isCurrent() && request === commentRequest.current;
                 setCommentPost(entry.item);
-                setComments([]);
-                setCommentDraft('');
-                setCommentError(null);
                 setCommentsLoading(true);
                 fetchHubComments(entry.item.id)
                   .then((data: any) => {
+                    if (!owns()) return;
                     const list = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
-                    const withPost = list.map((c: any) => ({ ...c, post: c.post || c.postId || entry.item.id }));
-                    setComments(withPost);
+                    setComments(list.map((c: any) => ({ ...c, post: c.post || c.postId || entry.item.id })));
                   })
-                  .catch(() => setCommentError('Failed to load comments'))
-                  .finally(() => setCommentsLoading(false));
+                  .catch((error) => {
+                    if (owns() && !handleAuthorityError(error)) setCommentError('Could not load comments.');
+                  })
+                  .finally(() => { if (owns()) setCommentsLoading(false); });
               }}
               onRefresh={onRefresh}
               highlighted={targetPostId === entry.item.id}
@@ -690,9 +807,11 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
             <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
               <PollCardMobile
                 poll={entry.item}
-                onUpdate={(updated) => setPolls((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))}
+                isCurrent={isCurrent}
+                handleAuthorityError={handleAuthorityError}
+                onUpdate={(updated) => { if (isCurrent()) setPolls((prev) => prev.map((p) => (p.id === updated.id ? updated : p))); }}
                 onVote={async (pollId, optionId) => {
-                  if (!entry.item.canVote) return;
+                  if (!isCurrent() || !entry.item.canVote) return;
                   try {
                     setPolls((prev) =>
                       prev.map((p) =>
@@ -700,27 +819,30 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
                       ),
                     );
                     const updated = await voteHubPoll(pollId, optionId);
-                    setPolls((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+                    if (isCurrent()) setPolls((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
                   } catch {
-                    setPollsError('Failed to vote');
+                    if (isCurrent()) setPollError('Failed to vote');
                   }
                 }}
                 onEdit={entry.item.canManage ? () => {
+                  if (!isCurrent()) return;
                   setEditingPoll(entry.item);
                   setPollVisible(true);
                 } : undefined}
                 onDelete={entry.item.canManage ? () => {
+                  if (!isCurrent()) return;
                   Alert.alert('Delete poll', 'Are you sure you want to delete this poll?', [
                     { text: 'Cancel', style: 'cancel' },
                     {
                       text: 'Delete',
                       style: 'destructive',
                       onPress: async () => {
+                        if (!isCurrent()) return;
                         try {
                           await deleteHubPoll(entry.item.id);
-                          setPolls((prev) => prev.filter((p) => p.id !== entry.item.id));
+                          if (isCurrent()) setPolls((prev) => prev.filter((p) => p.id !== entry.item.id));
                         } catch {
-                          setPollError('Failed to delete poll');
+                          if (isCurrent()) setPollError('Failed to delete poll');
                         }
                       },
                     },
@@ -733,18 +855,24 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
         ListHeaderComponent={
           <>
             {listHeader()}
-            {pollsError ? <HelperText type="error">{pollsError}</HelperText> : null}
+            {postsError ? <HelperText type="error" accessibilityLiveRegion="polite">{postsError}</HelperText> : null}
+            {pollsError && pollsError !== postsError ? <HelperText type="error" accessibilityLiveRegion="polite">{pollsError}</HelperText> : null}
+            {postsError || pollsError ? (
+              <Button mode="text" disabled={loading || pollsLoading || refreshing} onPress={onRefresh}>
+                Retry loading feed
+              </Button>
+            ) : null}
             {pollError ? <HelperText type="error">{pollError}</HelperText> : null}
           </>
         }
         ListFooterComponent={renderFooter}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         ListEmptyComponent={
-          (loading || pollsLoading) && feedItems.length === 0 ? (
+          (loading || pollsLoading) ? (
             <View style={{ padding: 16, alignItems: 'center' }}>
               <ActivityIndicator />
             </View>
-          ) : (
+          ) : postsError || pollsError ? undefined : (
             <View style={{ padding: 16 }}>
               <Text style={{ color: '#6B7280' }}>No posts yet.</Text>
             </View>
@@ -763,6 +891,7 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
         onDismiss={() => { setComposerVisible(false); setEditing(null); }}
         scope={scope}
         onSaved={async (post, mode) => {
+          if (!isCurrent()) return;
           setPosts((prev) => {
             if (mode === 'edit') {
               return prev.map((item) => (item.id === post.id ? post : item));
@@ -788,19 +917,12 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
       <Portal>
         <Modal
           visible={!!commentPost}
-          onDismiss={() => {
-            setCommentPost(null);
-            setComments([]);
-            setCommentDraft('');
-            setCommentError(null);
-            setEditingCommentId(null);
-            setReplyToId(null);
-          }}
+          onDismiss={closeComments}
           contentContainerStyle={commentModalStyles.container}
         >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <Text variant="titleMedium">Comments</Text>
-            <IconButton icon="close" onPress={() => { setCommentPost(null); setComments([]); setCommentDraft(''); setCommentError(null); }} />
+            <IconButton icon="close" onPress={closeComments} />
           </View>
           <ScrollView style={commentModalStyles.list} contentContainerStyle={{ paddingBottom: 12 }}>
             {commentsLoading ? (
@@ -811,7 +933,7 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
               <View style={{ gap: 8 }}>
                 {buildCommentTree(comments).map((node) => renderCommentNode(node, 0))}
               </View>
-            ) : (
+            ) : commentError ? null : (
               <Text style={{ color: '#6B7280', marginVertical: 8 }}>No comments yet.</Text>
             )}
           </ScrollView>
@@ -831,26 +953,25 @@ export function HubFeed({ scope, onBack, targetPostId, onTargetPostHandled, head
             <Button
               mode="contained"
               onPress={async () => {
-                if (!commentPost || !commentDraft.trim()) return;
+                if (!commentPost || !ownsComment() || !commentDraft.trim()) return;
                 setCommentsLoading(true);
                 try {
                   const payload = { body: commentDraft.trim(), parentComment: replyToId || null } as any;
-                  let created: any;
-                  if (editingCommentId) {
-                    created = await updateHubComment(commentPost.id, editingCommentId, payload);
-                    setComments((prev) => prev.map((c) => (c.id === editingCommentId ? created : c)));
-                  } else {
-                created = await createHubComment(commentPost.id, payload);
-                setComments((prev) => [...prev, { ...created, post: commentPost.id }]);
-                  }
+                  const created = editingCommentId
+                    ? await updateHubComment(commentPost.id, editingCommentId, payload)
+                    : await createHubComment(commentPost.id, payload);
+                  if (!ownsComment()) return;
+                  setComments((prev) => editingCommentId
+                    ? prev.map((c) => (c.id === editingCommentId ? created : c))
+                    : [...prev, { ...created, post: commentPost.id }]);
                   setCommentDraft('');
                   setEditingCommentId(null);
                   setReplyToId(null);
                   onRefresh();
                 } catch {
-                  setCommentError('Failed to add comment');
+                  if (ownsComment()) setCommentError('Failed to add comment');
                 } finally {
-                  setCommentsLoading(false);
+                  if (ownsComment()) setCommentsLoading(false);
                 }
               }}
             >

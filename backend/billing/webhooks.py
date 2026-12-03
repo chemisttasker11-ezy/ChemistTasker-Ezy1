@@ -51,7 +51,10 @@ def _process_stripe_event(event):
         handle_subscription_deleted(event)
     elif event.type in ('refund.created', 'refund.updated', 'refund.failed'):
         from .recruitment_refunds import reconcile_publication_refund
-        reconcile_publication_refund(event.data.object)
+        if not reconcile_publication_refund(event.data.object):
+            from .cancellation_bundle_refunds import reconcile_bundle_refund
+
+            reconcile_bundle_refund(event.data.object, webhook_livemode=event.get('livemode'))
 
 
 

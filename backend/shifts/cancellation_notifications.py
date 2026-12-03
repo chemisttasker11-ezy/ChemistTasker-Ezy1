@@ -21,9 +21,26 @@ def support_url(case):
     return '/' + settings.ADMIN_URL.strip('/') + f'/shifts/bookingcancellation/{case.pk}/change/'
 
 
-def due_key(case):
-    digest = hashlib.sha256(case.support_due_at.isoformat().encode()).hexdigest()[:16]
-    return f'cancellation-support:{case.pk}:{digest}'
+_SUPPORT_CLOCKS = {
+    'operational': ('support_due_at', None),
+    'first-review': ('support_first_review_due_at', 'support_first_reviewed_at'),
+    'appeal-answer': ('appeal_response_due_at', 'appeal_responded_at'),
+}
+
+
+def _overdue(case, clock, now):
+    deadline, completed = _SUPPORT_CLOCKS[clock]
+    due = getattr(case, deadline)
+    return (due is not None and due <= now and not (completed and getattr(case, completed) is not None)
+            and case.state not in ('declined', 'withdrawn')
+            and not (clock == 'first-review' and case.state == 'resolved'))
+
+
+def due_key(case, clock='operational'):
+    deadline, _ = _SUPPORT_CLOCKS[clock]
+    digest = hashlib.sha256(getattr(case, deadline).isoformat().encode()).hexdigest()[:16]
+    scope = '' if clock == 'operational' else f'{clock}:'
+    return f'cancellation-support:{case.pk}:{scope}{digest}'
 
 
 def authorize_support_alert(event):
@@ -31,13 +48,16 @@ def authorize_support_alert(event):
     if not actor.is_active or not actor.is_staff or not actor.has_perm('shifts.change_bookingcancellation'):
         return False
     try:
-        prefix, case_id, _ = event.event_key.split(':')
-        if prefix != 'cancellation-support':
+        prefix, case_id, *parts = event.event_key.split(':')
+        if prefix != 'cancellation-support' or len(parts) not in (1, 2):
             return False
-        case = BookingCancellation.objects.filter(pk=case_id, support_due_at__lte=timezone.now()).first()
+        clock = 'operational' if len(parts) == 1 else parts[0]
+        if clock not in _SUPPORT_CLOCKS:
+            return False
+        case = BookingCancellation.objects.filter(pk=case_id).first()
     except (ValueError, TypeError, ModelValidationError):
         return False
-    return bool(case and case.state not in ('declined', 'withdrawn') and due_key(case) == event.event_key
+    return bool(case and _overdue(case, clock, timezone.now()) and due_key(case, clock) == event.event_key
                 and event.action_url == support_url(case) and _independent_reviewer(actor, case))
 
 
@@ -58,15 +78,21 @@ def emit_due_support_reminders(*, now=None):
         | Q(groups__permissions__content_type__app_label='shifts', groups__permissions__codename='change_bookingcancellation')
     ).distinct())
     count = 0
-    ids = BookingCancellation.objects.filter(support_due_at__lte=now).exclude(state__in=('declined', 'withdrawn')).values_list('pk', flat=True)
+    due = (Q(support_due_at__lte=now)
+           | (Q(support_first_review_due_at__lte=now, support_first_reviewed_at__isnull=True) & ~Q(state='resolved'))
+           | Q(appeal_response_due_at__lte=now, appeal_responded_at__isnull=True))
+    ids = BookingCancellation.objects.filter(due).exclude(state__in=('declined', 'withdrawn')).values_list('pk', flat=True)
     for case_id in ids.iterator():
         with transaction.atomic():
-            case = BookingCancellation.objects.select_for_update().filter(pk=case_id, support_due_at__lte=now).exclude(state__in=('declined', 'withdrawn')).first()
-            if case:
-                emit_alert(event_key=due_key(case), kind='booking_cancellation_support_due',
-                           recipient_ids=[reviewer.pk for reviewer in reviewers if _independent_reviewer(reviewer, case)],
-                           action_url=support_url(case))
-                count += 1
+            case = BookingCancellation.objects.select_for_update().filter(pk=case_id).first()
+            if not case:
+                continue
+            recipients = [reviewer.pk for reviewer in reviewers if _independent_reviewer(reviewer, case)]
+            for clock in _SUPPORT_CLOCKS:
+                if _overdue(case, clock, now):
+                    emit_alert(event_key=due_key(case, clock), kind='booking_cancellation_support_due',
+                               recipient_ids=recipients, action_url=support_url(case))
+                    count += 1
     return count
 
 

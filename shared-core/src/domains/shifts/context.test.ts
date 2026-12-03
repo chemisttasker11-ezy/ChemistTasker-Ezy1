@@ -62,10 +62,10 @@ describe('pharmacy and shift context', () => {
 
 describe('autoEscalationDates', () => {
   it('spaces each wider audience by the chosen interval', () => {
-    const from = new Date(2026, 9, 12, 9, 30);
-    expect(autoEscalationDates(['OWNER_CHAIN', 'PLATFORM'], 24, from)).toEqual({
-      OWNER_CHAIN: '2026-10-13T09:30',
-      PLATFORM: '2026-10-14T09:30',
+    const from = new Date('2026-10-03T03:30:45.123Z');
+    expect(autoEscalationDates(['OWNER_CHAIN', 'PLATFORM'], 12, from)).toEqual({
+      OWNER_CHAIN: '2026-10-03T15:30:00.000Z',
+      PLATFORM: '2026-10-04T03:30:00.000Z',
     });
     expect(autoEscalationDates([], 12, from)).toEqual({});
   });

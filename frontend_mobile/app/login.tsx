@@ -3,7 +3,7 @@ import { Alert, Modal, StyleSheet, Text, type TextInputInstance, View } from 're
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { Fingerprint } from 'lucide-react-native';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, type User } from '../context/AuthContext';
 import AuthLayout, { AuthLink, AuthNotice, AuthPrompt } from '../components/AuthLayout';
 import { Button, TextField } from '@/components/ui';
 import { colors, font, space, type } from '@/constants/tokens';
@@ -12,7 +12,8 @@ import { sanitizeReturnTo } from '@/utils/authReturnRoute';
 import { SESSION_ENDED_MESSAGE, rememberRegistrationCorrection, type TwoFactorMethod } from '@chemisttasker/shared-core';
 import { nativeIdentityTransport } from '../utils/nativeIdentityTransport';
 import { getOwnerSetupStatus } from '../utils/ownerSetup';
-import { hasOrganizationAccess, resolveInitialWorkspace, selectRolePersona } from '../utils/mobilePersona';
+import { resolveInitialWorkspace } from '../utils/mobilePersona';
+import { getSessionGeneration } from '../utils/authSession';
 import {
   authenticateWithBiometrics,
   disableBiometricLogin,
@@ -84,34 +85,29 @@ export default function LoginScreen() {
     };
   }, []);
 
-  const routeAfterLogin = async (userData: any) => {
+  const routeAfterLogin = async (userData: any, generation: number) => {
+    const current = () => generation === getSessionGeneration();
+    if (!current()) return;
     if (!userData.is_mobile_verified && !userData.mobile_check_skipped) {
       router.replace({ pathname: '/mobile-verify', params: returnTo ? { returnTo } : {} });
       return;
     }
 
-    // A fresh sign-in always starts in the account's original persona.
-    await selectRolePersona(userData);
-
     if (String(userData.role).toUpperCase() === 'OWNER') {
       const setup = await getOwnerSetupStatus(userData);
+      if (!current()) return;
       if (setup.nextPath) { router.replace(setup.nextPath as never); return; }
     }
     if (returnTo) { router.replace(returnTo as never); return; }
-    if (hasOrganizationAccess(userData) && !['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER'].includes(userData.role)) {
-      router.replace('/organization/dashboard' as never);
-    } else if (userData.role === 'OWNER') {
-      const setupStatus = await getOwnerSetupStatus(userData);
-      router.replace((setupStatus.nextPath || '/owner/dashboard') as never);
-    } else {
-      const workspaceRoute = await resolveInitialWorkspace(userData);
-      router.replace(workspaceRoute as never);
-    }
+    const workspaceRoute = await resolveInitialWorkspace(userData);
+    if (current()) router.replace(workspaceRoute as never);
   };
 
-  const promptForBiometricEnable = async (userData: any) => {
+  const promptForBiometricEnable = async (userData: User, generation: number) => {
+    const isCurrent = () => generation === getSessionGeneration();
+    if (!isCurrent()) return;
     const availability = await getBiometricAvailability();
-    if (!availability.available) return;
+    if (!isCurrent() || !availability.available) return;
 
     const userLabel = userData.email || userData.username || 'this account';
     await new Promise<void>((resolve) => {
@@ -124,18 +120,19 @@ export default function LoginScreen() {
             text: 'Enable',
             onPress: () => {
               void (async () => {
+                if (!isCurrent()) return;
                 const passed = await authenticateWithBiometrics(availability.label);
-                if (passed) {
-                  const nextBiometricUser = {
-                    id: userData.id ?? null,
-                    email: userData.email ?? null,
-                    name: userData.username || userData.email || null,
-                  };
-                  await enableBiometricLogin(nextBiometricUser);
-                  setBiometricLabel(availability.label);
-                  setBiometricUser(nextBiometricUser);
-                }
-              })().finally(() => resolve());
+                if (!passed || !isCurrent()) return;
+                const nextBiometricUser = {
+                  id: userData.id ?? null,
+                  email: userData.email ?? null,
+                  name: userData.username || userData.email || null,
+                };
+                await enableBiometricLogin(nextBiometricUser);
+                if (!isCurrent()) return;
+                setBiometricLabel(availability.label);
+                setBiometricUser(nextBiometricUser);
+              })().catch(() => undefined).finally(() => resolve());
             },
           },
         ],
@@ -157,15 +154,16 @@ export default function LoginScreen() {
     if (!challenge && captchaRequired && !captchaToken) { setError('Complete the verification check first.'); return; }
     setLoading(true);
     try {
-      const userData = challenge
+      const { user: userData, generation } = challenge
         ? await completeTwoFactor({ challenge_token: challenge.token, method, code: securityCode, remember_device: trustDevice }, challenge.email)
         : await loginWithCredentials(email, password, { ...(captchaToken ? { captcha_token: captchaToken } : {}), ...(recoveryCode ? { recovery_code: recoveryCode } : {}) });
+      if (generation !== getSessionGeneration()) return;
       if (!userData.is_mobile_verified && !userData.mobile_check_skipped) {
-        await routeAfterLogin(userData);
+        await routeAfterLogin(userData, generation);
         return;
       }
-      await promptForBiometricEnable(userData);
-      await routeAfterLogin(userData);
+      await promptForBiometricEnable(userData, generation);
+      await routeAfterLogin(userData, generation);
     } catch (err: any) {
       const problem = err?.payload ?? err?.response?.data;
       if (problem?.captcha_required) setCaptchaRequired(true);
@@ -207,7 +205,7 @@ export default function LoginScreen() {
       const passed = await authenticateWithBiometrics(biometricLabel);
       if (!passed) return;
       const userData = await loginWithStoredSession();
-      await routeAfterLogin(userData);
+      await routeAfterLogin(userData, getSessionGeneration());
     } catch (err: any) {
       if (String(err?.message || '').toLowerCase().includes('saved session')) {
         await disableBiometricLogin();

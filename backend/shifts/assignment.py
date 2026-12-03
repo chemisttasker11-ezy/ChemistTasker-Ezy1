@@ -5,6 +5,7 @@ Refusals raise `ShiftActionRefused`, whose response body and status are those th
 from datetime import date
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Q
@@ -13,12 +14,14 @@ from django.utils import timezone
 
 from users.task_dispatch import async_task
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
-from organizations.chains import active_owner_chains_for_pharmacy
+from organizations.chains import active_owner_chain_peer_pharmacy_ids
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role, staff_membership_can_claim_role
 from shifts.emails import build_offer_shift_details, build_shift_offer_context
-from shifts.engagement import keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults
+from shifts.engagement import (
+    direct_pharmacy_staff_membership, keep_accepted_terms, open_posted_occurrences, staff_assignment_defaults,
+)
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
-from shifts.payment_deadlines import posted_offer_deadline
+from shifts.payment_deadlines import dated_offer_start_has_passed, posted_offer_deadline
 from shifts.notifications import notify_shift_users, notify_worker_credentials
 from shifts.booking import lock_booking_participants, require_current_booking_manager
 from shifts.private_blocks import require_new_work_allowed
@@ -35,7 +38,7 @@ def _worker_in_shift_group(worker, shift):
         employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
     )
     if shift.visibility == 'OWNER_CHAIN':
-        return staff.filter(pharmacy__chains__in=active_owner_chains_for_pharmacy(pharmacy)).exists()
+        return staff.filter(pharmacy_id__in=active_owner_chain_peer_pharmacy_ids(pharmacy)).exists()
     if shift.visibility == 'REGION':
         from organizations.regional_escalation import regional_member_q
         return Shift.objects.filter(regional_member_q(staff.values('pharmacy_id')), pk=shift.pk).exists()
@@ -58,6 +61,36 @@ def check_shift_offer_credentials(worker, shift, *, manager=False, schedule_rech
         worker, shift, manager=manager, schedule_recheck=schedule_recheck,
         allow_group_booking=_worker_in_shift_group(worker, shift),
     )
+
+
+def has_group_pharmacist_registration_gate(shift):
+    from onboarding.verification.state import GROUP_BOOKING_TIERS
+
+    return (settings.AHPRA_ENFORCEMENT_ENABLED and not shift.is_roster_container
+            and shift.visibility in GROUP_BOOKING_TIERS and shift.role_needed == 'PHARMACIST')
+
+
+def require_new_group_booking_registration(worker, shift, *, manager=False):
+    """Keep the group offer warning, but stop a new non-direct pharmacist booking."""
+    from onboarding.verification.state import ahpra_profile, ahpra_state
+
+    if worker.role != 'PHARMACIST' or not has_group_pharmacist_registration_gate(shift):
+        return
+    if direct_pharmacy_staff_membership(user=worker, pharmacy=shift.pharmacy) or not _worker_in_shift_group(worker, shift):
+        return
+    state = ahpra_state(ahpra_profile(worker))
+    # The broader warning state also includes surrender; only the two expressly
+    # confirmed register statuses stop a new group booking.
+    if state['state'] != 'suspended' or (state['registration_status'] or '').casefold() not in {'suspended', 'cancelled'}:
+        return
+    if manager:
+        raise ShiftActionRefused({
+            'code': 'candidate_ahpra_ineligible', 'detail': "This worker can't be booked right now.",
+        }, 403)
+    raise ShiftActionRefused({
+        'code': 'ahpra_suspended',
+        'detail': 'Your AHPRA registration prevents accepting posted work at another pharmacy.',
+    }, 403)
 
 
 def lock_public_shift_for_manager(*, actor, shift_id):
@@ -137,10 +170,22 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
                 raise ShiftActionRefused('This shift is already locked or awaiting payment.')
 
     now = timezone.now()
+    offered_slot_date = (slot_date or slot_obj.date) if slot_obj else None
+    offered_start_time = slot_obj.start_time if slot_obj else None
+    if slot_obj is not None and dated_offer_start_has_passed(
+        shift, now, work_date=offered_slot_date, start_time=offered_start_time,
+    ):
+        raise ShiftActionRefused('The selected shift date has already started.')
     existing_offers = ShiftOffer.objects.filter(
         shift=shift, user=candidate, slot=slot_obj, status=ShiftOffer.Status.PENDING,
     )
-    if slot_date is not None and slot_obj is not None:
+    if slot_obj is not None and not shift.is_roster_container:
+        occurrence = Q(offered_slot_date=offered_slot_date)
+        if offered_slot_date == slot_obj.date:
+            # Legacy unscoped rows only belong to the base slot occurrence.
+            occurrence |= Q(offered_slot_date__isnull=True)
+        existing_offers = existing_offers.filter(occurrence)
+    elif slot_date is not None and slot_obj is not None:
         existing_offers = existing_offers.filter(offered_slot_date=slot_date)
     existing_offer = existing_offers.first()
     if existing_offer and existing_offer.expires_at and existing_offer.expires_at <= now:
@@ -150,8 +195,6 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
         publish_offer_expired(existing_offer)
         existing_offer = None
 
-    offered_slot_date = (slot_date or slot_obj.date) if slot_obj else None
-    offered_start_time = slot_obj.start_time if slot_obj else None
     offered_end_time = slot_obj.end_time if slot_obj else None
     offered_rate = slot_obj.rate if slot_obj else (shift.fixed_rate or shift.max_hourly_rate or shift.min_hourly_rate)
     from shifts.commercial_rates import validate_commercial_rate
@@ -167,13 +210,13 @@ def offer_shift(*, shift, candidate, slot_id, slot_date=None, actor=None):
         existing_offer.offered_start_time = offered_start_time
         existing_offer.offered_end_time = offered_end_time
         existing_offer.offered_rate = offered_rate
-        existing_offer.save(update_fields=[
-            "offered_slot_date",
-            "offered_start_time",
-            "offered_end_time",
-            "offered_rate",
-            "updated_at",
-        ])
+        update_fields = ["offered_slot_date", "offered_start_time", "offered_end_time", "offered_rate", "updated_at"]
+        if slot_obj is not None and not shift.is_roster_container:
+            deadline = posted_offer_deadline(shift, now, slot_id=slot_obj.pk,
+                                              work_date=offered_slot_date, start_time=offered_start_time)
+            existing_offer.expires_at = min(existing_offer.expires_at or deadline, deadline)
+            update_fields.append("expires_at")
+        existing_offer.save(update_fields=update_fields)
         return {
             'status': 'Offer is already pending candidate confirmation.',
             'offer_id': existing_offer.id,
@@ -374,16 +417,30 @@ def slot_locked_for_shift_offer(*, shift, slot, slot_date=None, ignore_user=None
 def offer_dedicated_shift(shift, dedicated_user):
     """A shift posted for one worker: offer them the whole shift (single-user or slotless) or each slot, and after
     commit send one offer e-mail with its notification."""
+    from rest_framework.exceptions import ValidationError
+    from shifts.pricing import expand_shift_slots
+
     shift = Shift.objects.select_for_update().get(pk=shift.pk)
     lock_booking_participants(shift, [dedicated_user.pk])
     require_new_work_allowed(shift, dedicated_user)
     from shifts.commercial_rates import validate_commercial_rate
     validate_commercial_rate(shift.fixed_rate, shift=shift, field='offered_rate')
-    for posted_slot in shift.slots.all():
+    slots = list(shift.slots.all())
+    for posted_slot in slots:
         validate_commercial_rate(posted_slot.rate, shift=shift, field='offered_rate')
     offers = []
     now = timezone.now()
-    if shift.single_user_only or not shift.slots.exists():
+    if slots and not shift.is_roster_container:
+        # A whole-shift offer covers its actual dates; a per-slot offer still
+        # targets exactly the base occurrence. A recurrence anchor is not a date
+        # to check when that weekday was not selected.
+        if any(
+            dated_offer_start_has_passed(shift, now, work_date=row['date'], start_time=row['start_time'])
+            for row in expand_shift_slots(shift)
+            if shift.single_user_only or row['date'] == row['slot'].date
+        ):
+            raise ValidationError({'slots': ['A selected shift date has already started. Review the dates and times.']})
+    if shift.single_user_only or not slots:
         offers.append(ShiftOffer.objects.create(
             shift=shift,
             slot=None,
@@ -395,7 +452,7 @@ def offer_dedicated_shift(shift, dedicated_user):
             expires_at=posted_offer_deadline(shift, now),
         ))
     else:
-        for slot in shift.slots.all():
+        for slot in slots:
             offers.append(ShiftOffer.objects.create(
                 shift=shift,
                 slot=slot,

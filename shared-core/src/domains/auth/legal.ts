@@ -62,8 +62,8 @@ function validateAgreementStatus(value: unknown): LegalAgreementStatus {
   return status;
 }
 
-export async function getLegalAgreements() {
-  return validateAgreementStatus(await fetchApi<unknown>('/users/legal/agreements/'));
+export async function getLegalAgreements(signal?: AbortSignal) {
+  return validateAgreementStatus(await fetchApi<unknown>('/users/legal/agreements/', { cache: 'no-store', signal }));
 }
 
 export async function acceptLegalAgreements(versions: LegalVersions) {

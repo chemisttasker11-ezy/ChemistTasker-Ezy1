@@ -36,6 +36,7 @@ from organizations.access import managed_pharmacies as managed_pharmacies_for
 from organizations.access import user_can_manage_pharmacy
 from organizations.timezone import get_pharmacy_timezone
 from shifts.base import BaseShiftViewSet
+from shifts.posting_copy import include_closed_advertisements
 from shifts.selectors import (
     _matching_shift_slot_exists,
     community_membership_q,
@@ -178,6 +179,15 @@ class HistoryShiftViewSet(AssignedProfileActions, BaseShiftViewSet):
     """History shifts for managed pharmacies."""
     assigned_profile_contact = False
 
+    def _is_copy_projection(self):
+        return self.request.method == 'GET' and self.action in {'list', 'retrieve'}
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self._is_copy_projection():
+            context['history_copy_as_of'] = timezone.now()
+        return context
+
     def get_queryset(self):
         user = self.request.user
         now  = timezone.now()
@@ -193,9 +203,10 @@ class HistoryShiftViewSet(AssignedProfileActions, BaseShiftViewSet):
                 today=today,
                 state='history',
             )
-        ).filter(has_history_slot=True)
-
-        return qs
+        )
+        if self._is_copy_projection():
+            return include_closed_advertisements(qs, user, now=now, today=today).select_related('pharmacy').prefetch_related('slots')
+        return qs.filter(has_history_slot=True)
 
 
 class ShiftDetailViewSet(BaseShiftViewSet):

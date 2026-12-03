@@ -32,6 +32,7 @@ type Props = {
 
 const termsFor = (offer: ShiftOffer): ShiftEngagementTerms | null =>
   (offer.engagementTermsPreview as ShiftEngagementTerms | null | undefined) ?? null;
+const aud = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
 
 export default function ShiftEngagementTermsDialog({
   open,
@@ -44,11 +45,13 @@ export default function ShiftEngagementTermsDialog({
 }: Props) {
   const [accepted, setAccepted] = useState(false);
   const [contractorConfirmed, setContractorConfirmed] = useState(false);
+  const [cancellationAcceptedFor, setCancellationAcceptedFor] = useState<ShiftOffer[] | null>(null);
 
   useEffect(() => {
     if (open) {
       setAccepted(false);
       setContractorConfirmed(false);
+      setCancellationAcceptedFor(null);
     }
   }, [open, offers]);
 
@@ -58,7 +61,13 @@ export default function ShiftEngagementTermsDialog({
   );
   const primary = terms[0] ?? null;
   const blocked = terms.some((item) => item.blocked);
+  const hasScheduleOverlap = terms.some((item) => item.scheduleOverlapWarning === true);
   const requiresAcceptance = terms.some((item) => item.acceptanceRequired);
+  const cancellationTerms = terms.filter(item => item.cancellationPolicyConsentRequired === true);
+  const requiresCancellationConsent = cancellationTerms.length > 0;
+  const cancellationReviewAvailable = cancellationTerms.every(item =>
+    Boolean(item.termsVersion && item.cancellationCompensation?.noticeBands.length));
+  const cancellationAccepted = cancellationAcceptedFor === offers;
   const contractor = terms.some((item) => item.engagementKind === 'INDEPENDENT_CONTRACTOR');
   const recruitment = terms.some((item) => Boolean(item.recruitmentTerms));
   const occurrences = terms.flatMap((item) => item.occurrences ?? []);
@@ -67,6 +76,7 @@ export default function ShiftEngagementTermsDialog({
     !blocked
     && (!requiresAcceptance || accepted)
     && (!contractor || contractorConfirmed)
+    && (!requiresCancellationConsent || (cancellationReviewAvailable && cancellationAccepted))
     && !loading;
 
   return (
@@ -75,6 +85,7 @@ export default function ShiftEngagementTermsDialog({
       <DialogContent dividers>
         <Stack spacing={2}>
           {error && <Alert severity="error">{error}</Alert>}
+          {hasScheduleOverlap && <Alert severity="warning">This offer overlaps work already in your schedule. You can accept the offer without reserving the shift. Resolve the clash before the booking can be confirmed.</Alert>}
           {blocked && (
             <Alert
               severity="error"
@@ -151,6 +162,43 @@ export default function ShiftEngagementTermsDialog({
                 </Stack>
               </Box>
 
+              {offers.map((offer) => {
+                const item = termsFor(offer);
+                const review = item?.incomeEstimate;
+                if (!review) return null;
+                return <Box key={`pay-review-${offer.id}`}>
+                  <Typography component="h3" fontWeight={800}>{offers.length > 1 ? `Offer #${offer.id} · Pay summary` : 'Pay summary'}</Typography>
+                  <Typography variant="body2">
+                    {review.status === 'NOT_SCHEDULED' ? 'No shift total: this vacancy has no scheduled shift.' :
+                      review.status === 'ESTIMATED' && review.scheduledBaseCents != null
+                        ? `Estimated scheduled base pay (AUD): ${aud.format(review.scheduledBaseCents / 100)}`
+                        : 'Estimated scheduled base pay is unavailable.'}
+                  </Typography>
+                  <Typography variant="body2">GST: {review.gstStatus === 'NOT_APPLICABLE' ? 'Not applicable' : 'Not confirmed'}</Typography>
+                  <Typography variant="body2">Super: {review.superStatus === 'ADVERTISED_RATE' && item?.recruitmentTerms?.superPercent != null ? `${item.recruitmentTerms.superPercent}% advertised` : 'Amount not confirmed'}</Typography>
+                  {review.status === 'ESTIMATED' && <Typography variant="caption" color="text.secondary">
+                    Uses the quoted rates and scheduled time less unpaid breaks. It does not calculate GST, super or final pay.
+                  </Typography>}
+                </Box>;
+              })}
+
+              {offers.map((offer) => {
+                const review = termsFor(offer)?.cancellationCompensation;
+                if (!review?.noticeBands.length) return null;
+                const bands = review.noticeBands;
+                return <Box key={`cancellation-review-${offer.id}`}>
+                  <Typography component="h3" fontWeight={800}>{offers.length > 1 ? `Offer #${offer.id} · Cancellation pay` : 'Cancellation pay'}</Typography>
+                  <Typography variant="body2">If the pharmacy cancels a confirmed shift and cancellation pay applies, it is based on your agreed pay for the cancelled work. This is separate from platform booking fees.</Typography>
+                  {bands.map(({ minimumNoticeHours: hours, percent }, index) => (
+                    <Typography key={hours} variant="body2">{index === 0
+                      ? `${hours} hours or more before start: ${percent}%`
+                      : `${hours} to under ${bands[index - 1].minimumNoticeHours} hours before start: ${percent}%`}</Typography>
+                  ))}
+                  <Typography variant="body2">{`Under ${bands[bands.length - 1].minimumNoticeHours} hours before start: ${review.beforeStartPercent}%`}</Typography>
+                  <Typography variant="body2">{`At or after start: ${review.atOrAfterStartPercent}%`}</Typography>
+                </Box>;
+              })}
+
               {offers.map(offer => { const item = termsFor(offer); return item?.requirements?.length ? <Alert severity="info" key={`requirements-${offer.id}`}>
                 <Typography fontWeight={700}>Offer #{offer.id} · Booking requirements version {item.requirementsVersion}</Typography>
                 {item.requirements.map(requirement => <Typography key={requirement.code} variant="body2">
@@ -173,6 +221,15 @@ export default function ShiftEngagementTermsDialog({
                     : 'I have reviewed and accept the shift engagement terms, dates and agreed rates above.'}
                 />
               )}
+
+              {requiresCancellationConsent && <Typography variant="body2">The pharmacy still needs to confirm your booking.</Typography>}
+              {requiresCancellationConsent && (cancellationReviewAvailable
+                ? <FormControlLabel
+                    control={<Checkbox checked={cancellationAccepted} disabled={loading}
+                      onChange={(_, checked) => setCancellationAcceptedFor(checked ? offers : null)} />}
+                    label="I have reviewed and agree to the cancellation policy above."
+                  />
+                : <Alert severity="error">We couldn’t verify the cancellation policy. Close this review and reopen the offer to try again.</Alert>)}
 
               {contractor && (
                 <FormControlLabel
@@ -197,9 +254,12 @@ export default function ShiftEngagementTermsDialog({
           onClick={() => onConfirm({
             engagementTermsAccepted: requiresAcceptance ? accepted : undefined,
             independentContractorStatusConfirmed: contractor ? contractorConfirmed : undefined,
+            ...(requiresCancellationConsent && cancellationAccepted ? { cancellationPolicyAccepted: true } : {}),
           })}
         >
-          {loading ? 'Confirming…' : recruitment ? 'Accept & confirm vacancy' : 'Accept & confirm shift'}
+          {loading ? (requiresCancellationConsent ? 'Accepting…' : 'Confirming…')
+            : (requiresCancellationConsent || hasScheduleOverlap) ? 'Accept offer'
+              : recruitment ? 'Accept & confirm vacancy' : 'Accept & confirm shift'}
         </Button>
       </DialogActions>
     </Dialog>

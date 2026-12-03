@@ -58,6 +58,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// The delegated route already authorizes one exact pharmacy. Its shared
+// consumers need that site, but must not overwrite the surrounding personal
+// workspace preference when opening or leaving delegated management.
+export function DelegatedWorkspaceScope({ pharmacyId, children }: { pharmacyId: number; children: ReactNode }) {
+  const scope = useMemo<WorkspaceContextType>(() => ({
+    workspace: 'internal',
+    canUseInternal: true,
+    selectedPharmacyId: pharmacyId,
+    setWorkspace: () => {},
+    setSelectedPharmacyId: () => {},
+  }), [pharmacyId]);
+  return <WorkspaceContext.Provider value={scope}>{children}</WorkspaceContext.Provider>;
+}
+
 export function useWorkspace() {
   const context = useContext(WorkspaceContext);
   if (context === undefined) {

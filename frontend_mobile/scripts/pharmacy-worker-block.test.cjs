@@ -45,7 +45,8 @@ function fixture(platform) {
     'DialogContent', 'DialogTitle', 'IconButton', 'Rating', 'Skeleton', 'Snackbar', 'TextField', 'CircularProgress'].map(name => [name, name]));
   mui.Dialog = function Dialog(props) { return props.open === false ? null : jsx('Dialog', props); };
   const router = { push() {} };
-  const navigation = { useRouter: () => router, usePathname: () => '/owner/shifts/history' };
+  const navigation = { useRouter: () => router, usePathname: () => '/owner/shifts/history',
+    useFocusEffect: callback => engine.react.useEffect(callback, [callback]) };
   const icons = new Proxy({}, { get: (_, name) => String(name) });
   const tokens = load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } });
   const shared = { ...react, '@chemisttasker/shared-core': { ...api, ...controller },
@@ -98,6 +99,8 @@ function fixture(platform) {
       });
       Parent = load('roles/shared/shifts/HistoryShiftsView.tsx', {
         ...shared, '@chemisttasker/shared-core': core, 'lucide-react-native': icons, '@/constants/tokens': tokens,
+        'expo-router': navigation, './historyShiftCopyRoute': load('roles/shared/shifts/historyShiftCopyRoute.ts', {}),
+        './BookingHistoryOutcomes': { BookingHistorySections: ({ children }) => children },
         '@/components/ui': { ContentState: 'ContentState' }, './useShiftSurface': surface,
         '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
         './ConfirmedShiftsView': confirmed, './OwnerAssignedShiftBoard': { __esModule: true, default: 'HistoryBoard' },
@@ -114,7 +117,14 @@ function fixture(platform) {
       });
       Parent = load('../frontend_web/src/pages/dashboard/sidebar/HistoryShiftsPage.tsx', {
         ...shared, '@chemisttasker/shared-core': core, '@mui/utils': { visuallyHidden: {} },
+        'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ pathname: '/dashboard/owner/shifts/history' }) },
         '@mui/icons-material/Close': { default: 'CloseIcon' }, '../../../contexts/AuthContext': auth,
+        '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform', selectedPharmacyId: null }) },
+        // This fixture checks private worker profile and rating controls, not the independently mounted outcomes widget.
+        '../shiftCenter/BookingOutcomes': {
+          __esModule: true, default: 'BookingOutcomes',
+          historySiteMatches() { throw Error('No booking-outcomes site selected in the worker profile fixture'); },
+        },
         '../../../../landing_next/shared/browser-session': session,
         './OwnerAssignedShiftBoard': { __esModule: true, default: 'HistoryBoard' },
         './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog': profile,

@@ -90,9 +90,10 @@ class ShiftInterestSerializer(serializers.ModelSerializer):
             return None
         if is_public:
             # Revealed platform candidates: the same work profile as reveal_profile, without contact details.
-            from shifts.candidates import revealed_profile
+            from shifts.candidates import can_view_revealed_indemnity, revealed_profile
             request = self.context.get('request')
-            return revealed_profile(user, build_absolute_uri=request.build_absolute_uri if request else (lambda url: url))
+            return revealed_profile(user, build_absolute_uri=request.build_absolute_uri if request else (lambda url: url),
+                                    include_indemnity=can_view_revealed_indemnity(request, obj))
         # Pharmacy members and favourites: the same work profile (skills, software, role, experience) plus the email
         # they already share with the pharmacy.
         from shifts.candidates import work_profile

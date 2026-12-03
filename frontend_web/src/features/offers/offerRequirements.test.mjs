@@ -95,7 +95,11 @@ function app(platform, { manager = true, detail = false, terms = false } = {}) {
         if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: state.user }) };
         if (name.endsWith('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => { state.guardCalls++; return guard; } };
         if (name === '@/features/offers/requirementPresentation') return load('frontend_mobile/features/offers/requirementPresentation.ts');
-        if (name.startsWith('.')) return load(path.relative(root, path.resolve(path.dirname(filename), `${name}.ts`)));
+        if (name === '../../cancellation-policy-review') return load('frontend_mobile/roles/shared/shifts/cancellation-policy-review.tsx');
+        if (name.startsWith('.')) {
+          const target = path.resolve(path.dirname(filename), name);
+          return load(path.relative(root, fs.existsSync(`${target}.ts`) ? `${target}.ts` : `${target}.tsx`));
+        }
         throw new Error(`Unmocked ${name} in ${filename}`);
       },
     }, { filename });
@@ -266,6 +270,47 @@ for (const platform of ['web', 'mobile']) {
 }
 
 // useBlocker is owned by the open form; inactive cards must not compete for it.
+test('GM15-47 Vite worker separately agrees to a required current cancellation policy, but legacy advice is not consent', async () => {
+  const h = app('web', { terms: true });
+  const policy = { policyVersion:'reviewed-a', noticeBands:[{minimumNoticeHours:24, percent:10}],
+    beforeStartPercent:15, atOrAfterStartPercent:20 };
+  function setReview(required, version) {
+    h.state.offers = h.state.offers.map(offer => offer.id !== 82 ? offer : ({ ...offer,
+      engagementTermsPreview: { ...offer.engagementTermsPreview, termsVersion: version,
+        cancellationPolicyConsentRequired: required, cancellationCompensation: policy } }));
+  }
+  setReview(true, 'v1');
+  await h.mount();
+  const approve = 'I have reviewed and agree to the cancellation policy above.';
+  const existing = 'I have reviewed and accept the shift engagement terms, dates and agreed rates above.';
+  const checkTerms = async () => {
+    const node = h.render().find(value => value.type === 'FormControlLabel' && value.props.label === existing);
+    assert.ok(node);
+    node.props.control.props.onChange({}, true);
+    await h.settle();
+  };
+  await checkTerms();
+  assert.match(h.display(), /The pharmacy still needs to confirm your booking\./);
+  assert.doesNotMatch(h.display(), /Accept & confirm shift/);
+  assert.equal(h.button('Accept offer').disabled, true);
+  assert.match(h.display(), /separate from platform booking fees/);
+  h.toggle(approve); await h.settle();
+  assert.equal(h.button('Accept offer').disabled, false);
+  setReview(true, 'v2'); await h.settle();
+  await checkTerms();
+  assert.equal(h.button('Accept offer').disabled, true, 'new terms never inherit the checkbox');
+  h.toggle(approve); await h.settle();
+  await h.press('Accept offer');
+  assert.equal(h.state.accepted[0].cancellationPolicyAccepted, true);
+  setReview(undefined, 'legacy'); await h.settle();
+  assert.doesNotMatch(h.display(), /I have reviewed and agree to the cancellation policy/);
+  assert.doesNotMatch(h.display(), /The pharmacy still needs to confirm your booking/);
+  assert.match(h.display(), /Accept & confirm shift/);
+  await checkTerms(); await h.press('Accept & confirm');
+  assert.ok(!Object.hasOwn(h.state.accepted[1], 'cancellationPolicyAccepted'));
+  h.unmount();
+});
+
 test('closed Vite requirement controls do not register an unsaved form blocker', async () => {
   const h = app('web'); await h.mount();
   assert.equal(h.state.guardCalls, 0);
@@ -275,11 +320,57 @@ test('closed Vite requirement controls do not register an unsaved form blocker',
 });
 
 for (const platform of ['web', 'mobile']) {
+  test(`${platform}: an exact dated external offer shows existing cancellation pay without a new acceptance gate`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview.cancellationCompensation = {
+      policyVersion: 'grill-cancellation-20261130-nopen-r04d',
+      noticeBands: [
+        { minimumNoticeHours: 72, percent: 0 }, { minimumNoticeHours: 48, percent: 5 },
+        { minimumNoticeHours: 24, percent: 10 },
+      ],
+      beforeStartPercent: 15, atOrAfterStartPercent: 20,
+    };
+    await h.mount();
+    const shown = h.display().replace(/\s+/g, ' ');
+    assert.match(shown, /Offer #82 · Cancellation pay/);
+    assert.match(shown, /confirmed shift.*agreed pay for the cancelled work.*separate from platform booking fees/i);
+    for (const expected of [/72 hours or more before start: 0%/, /48 to under 72 hours before start: 5%/,
+      /24 to under 48 hours before start: 10%/, /Under 24 hours before start: 15%/, /At or after start: 20%/]) {
+      assert.match(shown, expected);
+    }
+    assert.doesNotMatch(shown, /Offer #17 · Cancellation pay|grill-cancellation/);
+    assert.equal(h.button('Accept & confirm').disabled, true);
+    const control = h.render().find(node => platform === 'web' ? node.type === 'Checkbox' : node.type === 'ScalePressable' && node.props.accessibilityRole === 'checkbox');
+    if (platform === 'web') control.props.onChange({}, true); else control.props.onPress();
+    await h.settle(); await h.press('Accept & confirm');
+    assert.equal(h.state.accepted.length, 1);
+    assert.equal(h.state.accepted[0].engagementTermsAccepted, true);
+    h.unmount();
+  });
+  test(`${platform}: pre-acceptance pay summaries distinguish estimated base from unconfirmed GST and super`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview.incomeEstimate = {
+      currency: 'AUD', scheduledBaseCents: 68508, gstStatus: 'UNCONFIRMED', superStatus: 'UNCONFIRMED', status: 'ESTIMATED',
+    };
+    h.state.offers[0].engagementTermsPreview = { incomeEstimate: {
+      currency: 'AUD', scheduledBaseCents: null, gstStatus: 'NOT_APPLICABLE', superStatus: 'UNCONFIRMED', status: 'UNAVAILABLE',
+    } };
+    await h.mount();
+    const shown = h.display().replace(/\s+/g, ' ');
+    assert.match(shown, /Offer #17 · Pay summary.*Estimated scheduled base pay is unavailable.*GST: Not applicable/);
+    assert.match(shown, /Offer #82 · Pay summary.*Estimated scheduled base pay \(AUD\): \$685\.08.*GST: Not confirmed.*Super: Amount not confirmed/);
+    assert.doesNotMatch(shown, /\$0\.00|12%/);
+    assert.equal(h.button('Accept & confirm').disabled, true);
+    h.unmount();
+  });
   test(`${platform}: permanent vacancy terms show employment and advertised pay before explicit consent`, async () => {
     const h = app(platform, { terms: true });
     h.state.offers[1].engagementTermsPreview = {
       acceptanceRequired: true, engagementKind: 'SHIFT_EMPLOYMENT', employmentType: 'PART_TIME',
-      payBasis: 'ANNUAL', recruitmentTerms: { version: 1, currency: 'AUD', laterHireFeeCents: 0 },
+      payBasis: 'ANNUAL', recruitmentTerms: { version: 1, currency: 'AUD', laterHireFeeCents: 0, superPercent: '11.50' },
+      incomeEstimate: {
+        currency: 'AUD', scheduledBaseCents: null, gstStatus: 'NOT_APPLICABLE', superStatus: 'ADVERTISED_RATE', status: 'NOT_SCHEDULED',
+      },
       relationshipNotice: 'Part-time employment vacancy. Advertised annual salary: AUD90000.00–AUD110000.00/year. No additional successful-hire platform fee applies to this purchased vacancy. Employment and payroll setup are separate.',
       occurrences: [],
     };
@@ -288,6 +379,8 @@ for (const platform of ['web', 'mobile']) {
     assert.match(h.display(), /Part-time employment vacancy/);
     assert.match(h.display(), /AUD90000.00–AUD110000.00\/year/);
     assert.match(h.display(), /No additional successful-hire platform fee/);
+    assert.match(h.display(), /No shift total: this vacancy has no scheduled shift/);
+    assert.match(h.display().replace(/\s+/g, ' '), /Super: 11\.50% advertised/);
     assert.match(h.display(), /reviewed and accept.*vacancy.*advertised pay/);
     assert.doesNotMatch(h.display(), /casual employee|independent-services arrangement/);
     assert.equal(h.button('Accept & confirm').disabled, true);

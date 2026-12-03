@@ -22,12 +22,13 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
     controller.current = control;
     void control.load();
     return () => { active.current = false; control.dispose(); controller.current = null; };
-  }, [generation, filters.pharmacy_id, filters.worker_id, connected]);
+  }, [generation, filters.pharmacy_id, filters.worker_id, filters.shift_id, filters.intent, connected]);
   const busy = state.busy || !online;
+  const reporting = filters.intent === 'report_no_show';
   const query = search.trim().toLocaleLowerCase();
   const matches = (row: { shift_id: number | null; worker_id: number | null; pharmacy_id: number | null; pharmacy_name?: string; worker_name?: string; reason?: string }) =>
     !query || [row.pharmacy_name, row.worker_name, row.reason, row.shift_id, row.worker_id, row.pharmacy_id].some(value => String(value ?? '').toLocaleLowerCase().includes(query));
-  const bookings = (state.data?.bookings ?? []).filter(matches);
+  const bookings = (state.data?.bookings ?? []).filter(row => matches(row) && (!reporting || (row.shift_id === filters.shift_id && row.can_report_no_show)));
   const groups = new Map<string, CancellableBooking[]>();
   for (const row of bookings) { const key = `${row.shift_id}:${row.worker_id}`; groups.set(key, [...(groups.get(key) ?? []), row]); }
   const cases = (state.data?.cases ?? []).filter(row => (!caseId || row.id === caseId) && matches(row));
@@ -35,11 +36,13 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
   const parties: CancellationParty[] = selected.length ? ['worker', 'pharmacy'].filter(party => selected.every(row => row.parties.includes(party as CancellationParty))) as CancellationParty[] : [];
   return <Container maxWidth="lg" sx={{ py: { xs: 2, md: 4 } }}><Stack spacing={3}>
     <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} gap={2}>
-      <Typography component="h1" variant="h4">Cancellations and incidents</Typography>
+      <Typography component="h1" variant="h4">{reporting ? `Report a no-show · Posting #${filters.shift_id}` : 'Cancellations and incidents'}</Typography>
       <Button variant="outlined" disabled={busy} onClick={() => void controller.current?.load()}>Refresh current bookings</Button>
     </Stack>
-    <Typography>Review confirmed posted work, the fee preview and each party's choices. Ordinary internal roster assignments stay in the roster.</Typography>
-    <Typography variant="body2">Workers are not charged monetary cancellation penalties. Pharmacy-initiated cancellations may require cancellation pay to the worker; the current preview shows the approved amount.</Typography>
+    {reporting ? <Typography>You can report a no-show from the booked start time. A missing clock-in does not establish that the worker was absent. Report only after checking what happened.</Typography> : <>
+      <Typography>Review confirmed posted work, the fee preview and each party's choices. Ordinary internal roster assignments stay in the roster.</Typography>
+      <Typography variant="body2">Workers are not charged monetary cancellation penalties. Pharmacy-initiated cancellations may require cancellation pay to the worker; the current preview shows the approved amount.</Typography>
+    </>}
     {caseId && <Button component={Link} to="/dashboard/booking-cancellations" sx={{ alignSelf: 'flex-start' }}>Review all my cases and bookings</Button>}
     {!online && <Alert severity="warning">You are offline. Existing information may be out of date. Reconnect before refreshing or confirming an action.</Alert>}
     {state.loading && <Stack direction="row" spacing={1} alignItems="center"><CircularProgress size={24} /><Typography role="status">Loading current bookings and cases…</Typography></Stack>}
@@ -59,7 +62,7 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
       {query && !bookings.length && !cases.length && <Alert severity="info" role="status">No results match this search. Clear it to review your current work.</Alert>}
       {!caseId && <>
         <Typography component="h2" variant="h5">Confirmed work</Typography>
-        {!state.data.bookings.length && <Typography>No posted occurrences are currently available for cancellation or a no-show report.</Typography>}
+        {!bookings.length && <Typography>{reporting ? 'No confirmed work on this posting is currently eligible for a no-show report. Refresh when the booked shift starts.' : 'No posted occurrences are currently available for cancellation or a no-show report.'}</Typography>}
         {[...groups.entries()].map(([key, rows]) => {
           const first = rows[0];
           return <Paper key={key} variant="outlined" sx={{ p: 2 }}><Stack spacing={1}>
@@ -72,16 +75,16 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
         })}
         {!!state.selected.length && <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}><Stack spacing={2}>
           <Typography component="h3" variant="h6">Review the selected work</Typography>
-          <FormControl component="fieldset" disabled={busy}><FormLabel component="legend">Acting as</FormLabel><RadioGroup row value={state.party} onChange={(_, value) => controller.current?.setParty(value as CancellationParty)}>
+          {!reporting && <><FormControl component="fieldset" disabled={busy}><FormLabel component="legend">Acting as</FormLabel><RadioGroup row value={state.party} onChange={(_, value) => controller.current?.setParty(value as CancellationParty)}>
             {parties.map(party => <FormControlLabel key={party} value={party} control={<Radio />} label={party === 'worker' ? 'Booked worker' : 'Pharmacy'} />)}
           </RadioGroup></FormControl>
           <FormControl component="fieldset" disabled={busy}><FormLabel component="legend">Action</FormLabel><RadioGroup value={state.kind} onChange={(_, value) => controller.current?.setKind(value as CancellationKind)}>
             <FormControlLabel value="cancel" control={<Radio />} label={state.party === 'worker' ? 'Request cancellation of these occurrences' : 'Cancel these occurrences'} />
             <FormControlLabel value="mutual" control={<Radio />} label="Propose mutual cancellation — the other party must agree" />
             {state.party === 'pharmacy' && <FormControlLabel value="no_show" control={<Radio />} label="Report a no-show — the worker has 48 hours to respond" />}
-          </RadioGroup></FormControl>
+          </RadioGroup></FormControl></>}
           <TextField label="Reason shared with the other party and support" required multiline minRows={3} value={state.reason} disabled={busy} onChange={event => controller.current?.setReason(event.target.value)} slotProps={{ htmlInput: { maxLength: 2000 } }} />
-          <Button variant="outlined" disabled={busy} onClick={() => void controller.current?.previewSelection()}>Review current fee preview</Button>
+          <Button variant="outlined" disabled={busy} onClick={() => void controller.current?.previewSelection()}>{reporting ? 'Review no-show report' : 'Review current fee preview'}</Button>
           {state.preview && <Stack spacing={1}>
             <Typography component="h4" variant="h6">Cancellation pay: {money(state.preview.fee_amount)}</Typography>
             {state.preview.occurrences.map(row => <Typography key={row.assignment_id}>{occurrenceLabel(row)} · {row.fee_percent}% · {money(row.fee_amount)}</Typography>)}
@@ -109,5 +112,5 @@ export default function BookingCancellationsPage() {
   if (!user) return <Container sx={{ py: 3 }}><Alert severity="info">Sign in to review your bookings and cases.</Alert></Container>;
   if (!filters || (caseId !== undefined && !caseIdPattern.test(caseId))) return <Container sx={{ py: 3 }}><Alert severity="error">This booking selection is invalid.</Alert><Button component={Link} to="/dashboard/booking-cancellations">Review my own bookings</Button></Container>;
   const authority = JSON.stringify([user.role, user.memberships, adminAssignments, activeAdminAssignmentId]);
-  return <CancellationBoard key={`${user.id}:${generation}:${filters.pharmacy_id ?? ''}:${filters.worker_id ?? ''}:${caseId ?? ''}:${authority}`} filters={filters} caseId={caseId} generation={generation} />;
+  return <CancellationBoard key={`${user.id}:${generation}:${filters.pharmacy_id ?? ''}:${filters.worker_id ?? ''}:${filters.shift_id ?? ''}:${filters.intent ?? ''}:${caseId ?? ''}:${authority}`} filters={filters} caseId={caseId} generation={generation} />;
 }

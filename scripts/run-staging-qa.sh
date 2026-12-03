@@ -17,10 +17,11 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== JavaScript / TypeScript QA =="
-docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc '
+docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   -e SHARED_CORE_AUDIT_BASE   node:22-bookworm   bash -lc '
     set -euo pipefail
     cp -a /src /work
     cd /work
+    node --test scripts/audit-shared-core-boundary.test.mjs scripts/resolve-staging-qa-base.test.mjs
 
     cd shared-core
     npm ci
@@ -64,6 +65,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       src/pages/attendance/WorkerCoverTerms.test.mjs \
       src/features/ratings/ShiftCompletionReviewsPage.test.mjs \
       src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs \
+      src/pages/dashboard/sidebar/ActiveShiftsPage/utils/candidateCivilDates.test.mjs \
       src/features/shifts/postLifecycle.test.mjs \
       src/features/booking-notes/bookingNotes.test.mjs \
       src/pages/marketplaceAlerts.test.mjs \
@@ -71,10 +73,14 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/post-shift-time-validation.test.mjs \
       scripts/talent-storage.test.mjs \
       shared/postShift/m4CalendarPreview.test.mjs \
+      shared/postShift/PrivatePostingDrafts.test.mjs \
       shared/postShift/m4CalendarTimezoneIsolation.test.mjs \
+      shared/postShift/useShiftDescriptionTemplate.test.mjs \
+      src/pages/dashboard/sidebar/WorkerShiftDetailPage.test.mjs \
       src/layouts/m4TopBarAccountRace.test.mjs \
       src/pages/attendance/m4Correction.test.mjs \
       src/pages/dashboard/shiftCenter/m4Explorer.test.mjs \
+      src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs \
       src/pages/m4PublicDiscovery.test.mjs \
       src/pages/finance/m4Finance.test.mjs \
       src/pages/finance/m4WorksheetDownload.test.mjs \
@@ -129,6 +135,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/leave-balance-presentation.test.cjs \
       scripts/posting-purchase-clients.test.cjs \
       scripts/workforce-request-isolation.test.cjs \
+      scripts/roster-outside-cover.test.cjs \
       scripts/roster-hours-warning.test.cjs \
       scripts/m4-attendance.test.cjs \
       scripts/my-roster-global-scope.test.cjs \
@@ -182,6 +189,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       scripts/employment-lifecycle.test.cjs \
       scripts/applicant-pagination.test.cjs \
       scripts/shift-board-next24.test.cjs \
+      scripts/offer-overlap-warning.test.cjs \
       scripts/marketplace-relist.test.cjs \
       scripts/marketplace-agreement.test.cjs \
       scripts/marketplace-notifications.test.cjs \
@@ -194,11 +202,15 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   node:22-bookworm   bash -lc
       features/parity/marketplaceReviewAccountRace.test.mjs \
       features/parity/marketplaceReviewSubmission.test.mjs \
       scripts/m4-marketplace-step-races.test.cjs \
+      roles/shared/shifts/PostShiftScreen.patterns.test.mjs \
+      roles/shared/shifts/PrivatePostingDrafts.fresh.test.mjs \
+      roles/shared/shifts/PostingPatterns.component.test.mjs \
       roles/shared/shifts/PostShiftScreen.replay.test.mjs \
       roles/shared/shifts/ShiftsBoard/hooks/useCounterOffers.replay.test.mjs \
       features/parity/marketplaceReplay.test.mjs \
       scripts/public-hub-browser-handoff.test.cjs \
       scripts/m4-public-hubs.test.cjs \
+      scripts/hub-context-recovery.test.cjs \
       features/explore/webLinks.test.mjs \
       utils/notificationHubRouting.test.mjs \
       scripts/received-ratings.test.cjs \
@@ -283,7 +295,8 @@ backend_run python manage.py test marketplace.tests ethical_marketplace.tests --
 backend_run python manage.py test public_hub.tests --settings=public_hub.test_settings
 backend_run python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture testing.test_referee_acceptance_fixture testing.test_native_engine_fixture --settings=core.contract_test_settings
 backend_run python manage.py test shifts.test_locum_commercial_rates shifts.test_recruitment_terms shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes shifts.test_booking_reminders shifts.test_booking_reminder_dispatch --settings=core.contract_test_settings
-backend_run python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings
+backend_run python manage.py test shifts.test_posting_copy shifts.test_posting_templates --settings=core.contract_test_settings
+backend_run python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_alert_foundation notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings
 # workforce.tests discovers leave administration, standalone authority, accrual
 # jobs and receipt identity; real PostgreSQL companions remain mandatory below.
 backend_run python manage.py test workforce.tests worker_finance.tests --settings=core.contract_test_settings
@@ -359,6 +372,7 @@ docker run --rm \
     organizations.test_claim_creation_postgres \
     shifts.test_cancellation_accepted_breaks \
     shifts.test_cancellation_replacements \
+    billing.test_booking_cancellation_consent \
     memberships.test_account_lifecycle_fences \
     memberships.test_profile_qr \
     memberships.test_profile_qr_postgres \
@@ -430,6 +444,7 @@ docker run --rm \
     workforce.tests.test_award_updates \
     ratings.test_completion_reviews \
     workforce.tests.test_member_removal \
+    workforce.tests.test_cover_vacancies \
     shifts.test_clashing_intents \
     shifts.test_unfilled_reminders \
     shifts.test_booking_reminders \
@@ -465,6 +480,8 @@ docker run --rm \
     users.test_legal_agreements \
     users.test_access_requests \
     shifts.test_posting_drafts \
+    shifts.test_posting_copy \
+    shifts.test_posting_templates \
     ratings.test_notifications \
     client_profile.test_postgres_concurrency \
     ratings.test_private_blocks \
@@ -478,6 +495,7 @@ docker run --rm \
     billing.test_subscription_grace_postgres \
     billing.test_subscription_cancellation_postgres \
     attendance.test_offline_evidence_postgres \
+    attendance.test_offline_extension \
     rewards.test_rewards \
     billing.test_pr201_finance_pg \
     billing.test_checkout_reservations_postgres \

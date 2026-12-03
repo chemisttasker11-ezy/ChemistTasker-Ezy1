@@ -154,7 +154,7 @@ class EmailQueueFailureBoundaryTests(TestCase):
 
 @override_settings(
     DEBUG=False,
-    MOBILE_OTP_DISPLAY_IN_APP=False,
+    MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset(),
     MOBILEMESSAGE_SENDER="CT",
     MOBILEMESSAGE_USERNAME="u",
     MOBILEMESSAGE_PASSWORD="p",

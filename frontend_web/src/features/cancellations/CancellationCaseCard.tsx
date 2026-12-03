@@ -49,12 +49,18 @@ export default function CancellationCaseCard({ item, controller, busy }: {
   }, [item, controller, pending?.request_key, remainingZone]);
   const current = () => session === getSessionGeneration() && authoritativeCase.current === item;
   const editable = () => current() && !busy && !controller.getPendingAction(item.id);
+  const isPharmacyCancellation = item.initiator === 'pharmacy' && item.kind === 'cancel';
+  const cents = item.platform_booking_fee_refund_amount_cents;
+  const refundAmount = isPharmacyCancellation && item.can_request_remedy && item.available_remedies.includes('refund')
+    && typeof cents === 'number' && Number.isSafeInteger(cents) && cents > 0 ? money((cents / 100).toFixed(2)) : null;
+  const remedies = item.available_remedies.filter(remedy => remedy !== 'refund' || !isPharmacyCancellation || refundAmount !== null);
   const needsEvidence = action === 'dispute' || action === 'appeal';
   const needsMessage = needsEvidence || action === 'response' || action === 'approve_worker' || action === 'decline_worker' || action === 'withdraw_worker';
   const needsAttestation = action === 'prepare_remaining' || action === 'release_no_show' || (action === 'approve_worker' && item.approval_requires_attestation);
   const remaining = remainingWorkPreview(item.remaining_work, remainingStart, remainingBreak);
   const ready = !!action && !busy && (pending ? pending.action === action : (!needsMessage || !!message.trim())
     && (!needsAttestation || attested) && (action !== 'repost' || item.repost_audiences.includes(audience))
+    && (action !== 'refund' || !isPharmacyCancellation || refundAmount !== null)
     && (action !== 'prepare_remaining' || (item.can_prepare_remaining && !remaining.error)));
   const choose = (next: CancellationActionInput['action']) => {
     if (!editable()) return;
@@ -83,7 +89,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
   return <Paper component="article" variant="outlined" sx={{ p: { xs: 2, md: 3 }, overflowWrap: 'anywhere' }}><Stack spacing={2}>
     <Typography variant="h6" component="h3">{item.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Typography>
     {item.worker_name && <Typography>{item.worker_name}</Typography>}
-    <Typography>Status: {humanize(item.state)} · Cancellation pay: {money(item.fee_amount)} ({humanize(item.fee_state)})</Typography>
+    <Typography>Status: {humanize(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Typography>
     {item.state === 'awaiting_approval' && <Alert severity={item.snapshot.approval_mode === 'urgent' ? 'warning' : 'info'}>
       The cancellation request is awaiting the pharmacy manager's decision. The booking remains confirmed; submitting or waiting does not release the work.
       {item.snapshot.approval_mode === 'urgent' ? ' This is an urgent request. Contact the pharmacy promptly.' : ''}
@@ -111,7 +117,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
       {item.can_release_no_show && <Button disabled={blocked} onClick={() => choose('release_no_show')}>{labels.release_no_show}</Button>}
       {item.can_invoice && <Button disabled={blocked} onClick={() => choose('invoice')}>{labels.invoice}</Button>}
       {invoice && <Button component={Link} disabled={blocked} to={invoice}>Review cancellation invoice</Button>}
-      {item.can_request_remedy && item.available_remedies.map(remedy => <Button key={remedy} disabled={blocked} onClick={() => choose(remedy)}>{labels[remedy]}</Button>)}
+      {item.can_request_remedy && remedies.map(remedy => <Button key={remedy} disabled={blocked} onClick={() => choose(remedy)}>{labels[remedy]}</Button>)}
       {review && <Button component={Link} disabled={blocked} to={review}>Review suggested replacement</Button>}
       {item.can_waive_replacement && <Button disabled={blocked} onClick={() => choose('waive_replacement')}>{labels.waive_replacement}</Button>}
       {item.can_decline_replacement && <Button disabled={blocked} onClick={() => choose('decline_replacement')}>{labels.decline_replacement}</Button>}
@@ -144,7 +150,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
       {action === 'withdraw_worker' && <Typography>Withdrawing an undecided request keeps your booking confirmed. Record why you are withdrawing it.</Typography>}
       {action === 'agree' && <Typography>Both parties must explicitly agree. Confirming records your agreement to cancel these occurrences without a cancellation fee.</Typography>}
       {action === 'invoice' && <Typography>This prepares a draft in your invoice workspace. Review its details and delivery there.</Typography>}
-      {action === 'refund' && <Typography>Request the approved platform remedy. The case will show whether the provider confirmed it or support must review it.</Typography>}
+      {action === 'refund' && <Typography>{refundAmount !== null ? <>{refundAmount} AUD is a partial refund of the platform booking fee to the original payment method. It does not change any worker cancellation pay or invoice.</> : 'Request the approved platform remedy.'} The case will show whether the provider confirmed it or support must review it.</Typography>}
       {action === 'waive_replacement' && <Typography>The suggested colleague must already be confirmed for every cancelled occurrence. An existing invoice still requires financial reconciliation.</Typography>}
       {action === 'release_no_show' && <><Typography>Release for cover is separate from deciding the incident. The 48-hour response window remains open; reliability requires adjudication. Workers are not charged monetary penalties. Work that has started may need a revised future offer before replacement booking.</Typography>
         <FormControlLabel control={<Checkbox checked={attested} disabled={blocked} onChange={(_, checked) => { if (editable()) setAttested(checked); }} />} label="I confirm the booked worker has not arrived and this work needs cover" /></>}

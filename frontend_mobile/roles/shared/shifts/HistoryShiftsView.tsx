@@ -1,5 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useAuth } from '@/context/AuthContext';
+import { historyShiftCopyHref } from './historyShiftCopyRoute';
+import { BookingHistorySections } from './BookingHistoryOutcomes';
 import {
   Button,
   Dialog,
@@ -63,9 +67,11 @@ function bookingPharmacyId(shift: Shift): number | null {
 
 export default function HistoryShiftsView() {
     const surface = useShiftSurface();
+    const { user, hasCapability } = useAuth();
+    const router = useRouter();
     const scopedPharmacyId = surface.scopedPharmacyId;
     const session = getSessionGeneration();
-    const scope = `${surface.scopeKey}:${session}`;
+    const scope = `${surface.scopeKey}:${user?.id ?? 'signed-out'}:${session}`;
     const liveScope = useRef(scope);
     liveScope.current = scope;
     const mounted = useRef(true);
@@ -97,6 +103,31 @@ export default function HistoryShiftsView() {
     const saveGenRef = useRef(0);
     const savingRef = useRef(false);
     const scopeCurrent = () => mounted.current && liveScope.current === scope && session === getSessionGeneration();
+
+    const copyFocused = useRef(false);
+    const copyNavigating = useRef(false);
+    const copyLive = useRef({ surface, hasCapability, userId: user?.id, visibleShifts });
+    copyLive.current = { surface, hasCapability, userId: user?.id, visibleShifts };
+    useFocusEffect(useCallback(() => {
+        copyFocused.current = true;
+        copyNavigating.current = false;
+        return () => { copyFocused.current = false; };
+    }, [scope]));
+
+    const copyHrefFor = (shift: Shift) => {
+        const current = copyLive.current;
+        const pharmacyId = bookingPharmacyId(shift);
+        if (current.userId == null || !pharmacyId || shift.canCopyForNewPost !== true ||
+            !current.visibleShifts.includes(shift) || !current.hasCapability?.('MANAGE_ROSTER', pharmacyId)) return null;
+        return historyShiftCopyHref(current.surface, shift.id, pharmacyId);
+    };
+    const copyShift = (shift: Shift) => {
+        if (!scopeCurrent() || !copyFocused.current || copyNavigating.current) return;
+        const href = copyHrefFor(shift);
+        if (!href) return;
+        copyNavigating.current = true;
+        router.push(href);
+    };
 
     const closeSnackbar = () => setSnackbar('');
 
@@ -263,16 +294,7 @@ export default function HistoryShiftsView() {
         }
     };
 
-    if (shiftsScope === scope && !loading && error && shifts.length === 0) {
-        return (
-            <ContentState
-                kind="error"
-                title="Could not load shift history"
-                description={error}
-                onAction={() => void loadShifts()}
-            />
-        );
-    }
+    const historyError = shiftsScope === scope && !loading && error && shifts.length === 0;
 
     return (
         <>
@@ -281,15 +303,25 @@ export default function HistoryShiftsView() {
                 <Text style={styles.pageSubtitle}>Review completed shifts and rate assigned team members</Text>
             </View>
 
-            <OwnerAssignedShiftBoard
-                title="Shift History"
-                shifts={visibleShifts}
-                loading={loading || shiftsScope !== scope}
-                emptyText="No past shifts found."
-                mode="history"
-                onViewAssigned={openProfile}
-                onRateAssigned={openRateWorker}
-            />
+            <BookingHistorySections side="pharmacy" scopeKey={surface.scopeKey} pharmacyId={scopedPharmacyId}
+                enabled={surface.ready && surface.canManageShifts}>
+                {historyError ? (
+                    <ContentState kind="error" title="Could not load shift history" description={error}
+                        onAction={() => void loadShifts()} />
+                ) : (
+                    <OwnerAssignedShiftBoard
+                        title="Shift History"
+                        shifts={visibleShifts}
+                        loading={loading || shiftsScope !== scope}
+                        emptyText="No past shifts found."
+                        mode="history"
+                        canCopyShift={shift => Boolean(copyHrefFor(shift))}
+                        onCopyShift={copyShift}
+                        onViewAssigned={openProfile}
+                        onRateAssigned={openRateWorker}
+                    />
+                )}
+            </BookingHistorySections>
 
             <WorkerProfileDialog
                 visible={showProfile}

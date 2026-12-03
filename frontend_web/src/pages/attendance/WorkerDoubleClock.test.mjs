@@ -83,6 +83,7 @@ async function worker({ active = true, reject = true, stale = false } = {}) {
     '../../components/dashboard/DashboardContentState': 'DashboardContentState',
     '../../components/ui/Hint': { Hint: 'Hint' }, '../../components/ui/Pill': { Pill: 'Pill' },
     '../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0 },
     '../../contexts/AuthContext': { useAuth: () => ({ user: { role: 'PHARMACIST' } }) },
     '../../utils/labels': { humanizeEnum: (value) => value },
   });

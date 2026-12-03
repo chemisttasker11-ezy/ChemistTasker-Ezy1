@@ -4,6 +4,7 @@ from django.utils import timezone
 from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
 from shifts.finalize import BookingRosterBusy, expire_competing_offers
 from shifts.occurrences import uses_posted_booking_policy
+from shifts.payment_deadlines import applicable_booking_deadline
 
 
 def _normalize_slot_ids(raw_slot_ids=None, raw_slot_id=None):
@@ -90,7 +91,8 @@ def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None
                         'code': 'booking_selection_unavailable',
                         'detail': 'One or more selected offers are unavailable.',
                     })
-                if offer.pay_by_at and offer.pay_by_at <= (payment_completed_at or timezone.now()):
+                deadline = applicable_booking_deadline(offer, paid=payment_completed_at is not None)
+                if deadline and deadline <= (payment_completed_at or timezone.now()):
                     raise ValidationError({
                         'code': 'payment_deadline_passed',
                         'detail': 'The payment deadline has passed.',

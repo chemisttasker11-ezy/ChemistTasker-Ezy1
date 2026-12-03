@@ -6,7 +6,8 @@ from unittest.mock import patch
 import fitz
 from django.core import mail
 from django.db import transaction
-from django.test import TestCase, override_settings
+from django.template.loader import render_to_string
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
@@ -18,6 +19,41 @@ from shifts.agreement_documents import render_agreement_pdf
 from shifts.agreements import record_booking_agreement
 from shifts.engagement import shift_engagement_terms_version
 from shifts.models import BookingAgreement, BookingAgreementDelivery, Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
+
+
+class AgreementCancellationTableTests(SimpleTestCase):
+    @staticmethod
+    def render(terms, **snapshot):
+        return render_to_string('shifts/booking_agreement.html', {
+            'agreement': {'version': 'synthetic-agreement-version'},
+            'terms': terms, 'snapshot': snapshot,
+        })
+
+    def test_render_uses_frozen_percentages_and_does_not_claim_manager_acceptance(self):
+        html = self.render({'cancellation_compensation': {
+            'policy_version': 'synthetic-frozen-policy',
+            'notice_bands': [{'minimum_notice_hours': 36, 'percent': 4}],
+            'before_start_percent': 17, 'at_or_after_start_percent': 21,
+        }}, cancellation_agreement_token='not-for-disclosure')
+        self.assertIn('synthetic-frozen-policy', html)
+        self.assertIn('At least 36 hours', html)
+        self.assertIn('Less than 36 hours before start', html)
+        self.assertIn('>17%<', html)
+        self.assertIn('>21%<', html)
+        self.assertNotIn('Pharmacy manager accepted', html)
+        self.assertNotIn('not-for-disclosure', html)
+
+    def test_legacy_record_displays_its_own_recorded_policy_and_timestamp(self):
+        html = self.render({'cancellation_policy': {
+            'version': 'synthetic-historical-policy',
+            'bands': [{'notice': 'Historical terms', 'percent': 18}],
+        }}, manager_cancellation_acknowledgement={
+            'accepted_at': '2026-01-11T01:02:03Z', 'accepted_by_user_id': 'not-for-disclosure',
+        })
+        self.assertIn('synthetic-historical-policy', html)
+        self.assertIn('2026-01-11T01:02:03Z', html)
+        self.assertNotIn('not-for-disclosure', html)
+        self.assertNotIn('Pharmacy cancellation pay', self.render({}))
 
 
 class AgreementFixture:
@@ -180,7 +216,10 @@ class AgreementTests(AgreementFixture, TestCase):
         self.assertFalse(agreement.deliveries.filter(user=communications).exists())
         self.assertEqual(client_for(communications).get(self.list_url).status_code, 404)
 
-    def test_reduced_dates_make_new_copy_and_keep_original_downloadable(self):
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_reduced_dates_make_new_copy_and_only_confirmed_version_is_emailed(self):
+        from shifts.test_shift_actions_contract import confirm_free_booking
+
         later = ShiftSlot.objects.create(shift=self.shift, date=self.slot.date + timedelta(days=1),
                                          start_time=time(9), end_time=time(17), rate='75.00')
         self.terms['occurrences'].append({**self.terms['occurrences'][0], 'slot_id': later.pk, 'date': str(later.date)})
@@ -199,6 +238,16 @@ class AgreementTests(AgreementFixture, TestCase):
         self.assertEqual(len(latest.snapshot['occurrences']), 1)
         original.refresh_from_db()
         self.assertEqual(len(original.snapshot['occurrences']), 2)
+        self.assertEqual(deliver_pending_agreements(), [])
+        confirmed = confirm_free_booking(self.owner, self.offer)
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        self.assertEqual(deliver_pending_agreements(), ['cancelled', 'cancelled', 'sent', 'sent'])
+        self.assertEqual(len(mail.outbox), 2)
+        for message in mail.outbox:
+            attachment = self.pdf_text(message.attachments[0][1])
+            self.assertIn(latest.version, attachment)
+            self.assertNotIn(original.version, attachment)
+        self.assertEqual(client_for(self.worker).get(self.pdf_url(original)).status_code, 200)
 
     def test_only_mutually_accepted_amendment_creates_new_version(self):
         original = self.accept()
@@ -252,7 +301,22 @@ class AgreementDeliveryTests(AgreementFixture, TestCase):
         self.agreement = self.accept()
         self.delivery = self.agreement.deliveries.get(user=self.worker)
 
+    def confirm(self):
+        from shifts.test_shift_actions_contract import confirm_free_booking
+        confirmed = confirm_free_booking(self.owner, self.offer)
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED)
+        self.assertTrue(self.offer.slot_assignments.exists())
+
     def test_both_parties_receive_attached_version_once(self):
+        self.assertEqual(self.offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        with patch('shifts.agreement_delivery.render_agreement_pdf', wraps=render_agreement_pdf) as render:
+            self.assertEqual(deliver_pending_agreements(), [])
+        render.assert_not_called()
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(self.agreement.deliveries.exclude(status='pending', attempts=0).exists())
+        self.confirm()
         self.assertEqual(deliver_pending_agreements(), ['sent', 'sent'])
         self.assertEqual(deliver_pending_agreements(), [])
         self.assertEqual(deliver_agreement(self.delivery.pk), 'sent')
@@ -264,7 +328,54 @@ class AgreementDeliveryTests(AgreementFixture, TestCase):
             self.assertIn(self.agreement.version, self.pdf_text(attachment[1]))
             self.assertNotIn('PRIVATE-', self.pdf_text(attachment[1]))
 
+    def test_direct_retry_before_confirmation_does_not_prepare_or_send(self):
+        with patch('shifts.agreement_delivery.render_agreement_pdf') as render, \
+             patch('shifts.agreement_delivery.EmailMessage.send') as smtp:
+            self.assertEqual(deliver_agreement(self.delivery.pk), 'pending')
+            self.delivery.refresh_from_db()
+            self.assertEqual(self.delivery.attempts, 0)
+        render.assert_not_called()
+        smtp.assert_not_called()
+
+    def test_a_status_marked_accepted_without_a_real_assignment_is_not_confirmation(self):
+        self.offer.status = ShiftOffer.Status.ACCEPTED
+        self.offer.save(update_fields=['status'])
+        self.assertFalse(self.offer.slot_assignments.exists())
+        with patch('shifts.agreement_delivery.render_agreement_pdf') as render, \
+             patch('shifts.agreement_delivery.EmailMessage.send') as smtp:
+            self.assertEqual(deliver_pending_agreements(), ['cancelled', 'cancelled'])
+        render.assert_not_called()
+        smtp.assert_not_called()
+
+    def test_mutually_accepted_amendment_emails_its_own_confirmed_copy_once(self):
+        self.confirm()
+        self.assertEqual(deliver_pending_agreements(), ['sent', 'sent'])
+        mail.outbox.clear()
+        assignment = self.offer.slot_assignments.get()
+        base = f'/api/v1/shift-offers/{self.offer.pk}/booked-occurrences/{assignment.pk}'
+        proposed = client_for(self.owner).post(f'{base}/propose-amendment/', {
+            'notes': 'Bring the agreed badge.',
+        }, format='json')
+        self.assertEqual(proposed.status_code, 200, proposed.data)
+        self.assertEqual(deliver_pending_agreements(), [])
+        self.assertEqual(len(mail.outbox), 0)
+        accepted = client_for(self.worker).post(f'{base}/decide-amendment/', {
+            'version': proposed.data['proposal']['version'], 'decision': 'accept',
+        }, format='json')
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        amended = self.offer.agreements.exclude(pk=self.agreement.pk).get()
+        self.assertEqual(deliver_pending_agreements(), ['sent', 'sent'])
+        self.assertEqual(deliver_pending_agreements(), [])
+        self.assertEqual({message.to[0] for message in mail.outbox}, {self.owner.email, self.worker.email})
+        self.assertEqual(len(mail.outbox), 2)
+        for message in mail.outbox:
+            text = self.pdf_text(message.attachments[0][1])
+            self.assertIn(amended.version, text)
+            self.assertIn('Bring the agreed badge.', text)
+        self.assertEqual(self.agreement.deliveries.filter(status='sent').count(), 2)
+
     def test_scope_and_mailbox_change_during_preparation_cancel_without_smtp(self):
+        self.confirm()
         for case in ('inactive', 'mailbox'):
             BookingAgreementDelivery.objects.filter(pk=self.delivery.pk).update(status='pending', attempts=0)
             self.worker.is_active = True
@@ -310,6 +421,7 @@ class AgreementDeliveryTests(AgreementFixture, TestCase):
         smtp.assert_not_called()
 
     def test_preparation_failure_retries_but_uncertain_smtp_never_retries(self):
+        self.confirm()
         with patch('shifts.agreement_delivery.render_agreement_pdf', side_effect=ValueError('render unavailable')), \
                 patch('shifts.agreement_delivery.EmailMessage.send') as smtp:
             self.assertEqual(deliver_agreement(self.delivery.pk), 'failed')
@@ -322,6 +434,7 @@ class AgreementDeliveryTests(AgreementFixture, TestCase):
         smtp.assert_called_once()
 
     def test_abandoned_preparation_recovers_but_sending_claim_is_fenced(self):
+        self.confirm()
         stale = timezone.now() - timedelta(minutes=15)
         self.agreement.deliveries.filter(user=self.owner).update(status='sending', claimed_at=stale)
         self.agreement.deliveries.filter(user=self.worker).update(status='preparing', claimed_at=stale)

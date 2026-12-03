@@ -38,7 +38,7 @@ class NativeInvoiceTransitionTests(unittest.TestCase):
                 bodies.append(textwrap.dedent(step.split("        run: |\n", 1)[1]))
         else:
             android = workflow.split("\n  ios-native:\n", 1)[0]
-            start = android.index('          maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml\n')
+            start = android.index('          python frontend_mobile/scripts/native_android_invoice_transport.py "$ANDROID_SERIAL"\n')
             end = android.index('          # A disconnected collector', start)
             bodies = ["set -euo pipefail\n" + textwrap.dedent(android[start:end])]
         with tempfile.TemporaryDirectory() as directory:
@@ -60,6 +60,8 @@ class NativeInvoiceTransitionTests(unittest.TestCase):
                         ('native-location-attendance.yaml', 'gps_ui'),
                         ('native-profile-qr-acceptance.yaml', 'qr_ui'),
                     ) if args[-1].endswith(filename))
+                elif command == 'python' and args[0].endswith('native_android_invoice_transport.py'):
+                    stage = 'transport'
                 else:
                     stage = next(name for needle, name in (
                         ('verify_invoice_work', 'invoice'),
@@ -119,19 +121,20 @@ class NativeInvoiceTransitionTests(unittest.TestCase):
         result, events = self.run_phases(platform="android")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual([event["stage"] for event in events], [
-            "proof", "invoice", "dismiss", "gps_seed", "gps_ui", "gps_verify",
+            "transport", "proof", "invoice", "dismiss", "gps_seed", "gps_ui", "gps_verify",
             "qr_seed", "qr_ui", "qr_verify",
         ])
-        self.assertEqual(events[0]["args"], ["--device", "emulator-5554", "test", "/tmp/invoice-acceptance.yaml"])
-        self.assertEqual(events[2]["args"], [
+        self.assertEqual(events[1]["args"], ["--device", "emulator-5554", "test", "/tmp/invoice-acceptance.yaml"])
+        self.assertEqual(events[3]["args"], [
             "--device", "emulator-5554", "test", "frontend_mobile/.maestro/native-invoice-return-android.yaml",
         ])
 
     def test_android_failed_proof_db_or_return_blocks_following_journeys(self):
         for stage, expected in (
-            ("proof", ["proof"]),
-            ("invoice", ["proof", "invoice"]),
-            ("dismiss", ["proof", "invoice", "dismiss"]),
+            ("transport", ["transport"]),
+            ("proof", ["transport", "proof"]),
+            ("invoice", ["transport", "proof", "invoice"]),
+            ("dismiss", ["transport", "proof", "invoice", "dismiss"]),
         ):
             with self.subTest(stage=stage):
                 result, events = self.run_phases(stage, platform="android")

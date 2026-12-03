@@ -1,0 +1,6 @@
+Sanitized original receipt from bdf83951-recovery-comparison.log. Retained 4 of 4 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+Equivalent PostgreSQL text-array deparse verified: provisional_decision_timestamp_matches_status
+Equivalent PostgreSQL text-array deparse verified: wf_lb_credit_nonnegative
+exit=0

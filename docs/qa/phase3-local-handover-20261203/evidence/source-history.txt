@@ -1,0 +1,175 @@
+Tested head: 09b091def80a212ccd3bda21c4d515ec5d200489
+Tested tree: 73a10f83ae80cd57667a269805db6cd63e7f549e
+Baseline: 33d32617158f32a70077b20515c13c83b8244cea
+
+e7f476a3f0c1b95213e2386d6198c1a7f38c3393 Correct observed seeded browser behavior and iOS input readiness
+a4c911e8c99b5b4c0131d9a6316a781763cde766 test: preserve referee route contract after token decoding
+268320cc80b379275e2c9531164bef81891e3b22 Recheck queued booking reminders against the current confirmed occurrence
+3b33d6a6154ca0e4a10f70ac6431d2f306fec53c Bring the required iOS camera instruction into view
+c9e70d6342827603ff91c16a7b35e851883e2e1d Keep original booking dates available and clarify referee privacy
+59685a8dc36acbcc31b11e03dbc820966ae92274 Show original booking dates in the web confirmation
+fbd223881f390f7f761e4d35c2daa4898d65671f Open the exact confirmed occurrence from booking reminders
+26f057ec8a871f904cb1f9cfcd1af28802ec2955 Describe organization invitation identifiers in OpenAPI
+ed8569318a13a6cfb4b3eea82cadc06c6bb40ea1 Schedule account erasure and disclose booking cancellation terms
+bdf839519b74ccca2a1592b7e3171de258139022 Record manager consent to frozen booking cancellation terms
+a052e6a53e5fd334dd6c54ca0ba12e95067ba6f7 Resume interrupted posting drafts after browser session expiry
+2814f8225b3416f2b7791220bbe7acea45d73944 Restore posting rates after reselecting the draft pharmacy
+025853b179a1cf787eae55822c6770c37ff61866 Limit unsuccessful applicant notices to advertised listing details
+7b207fdfc54e91204e46ec0e735abbaf0ef99ea1 Supply the session boundary in mounted posting calendar tests
+7072f043d94393290c3a8c3d600f442fa5e1933b Model the browser hash in parallel session expiry tests
+4641e058f29170cbac69237730a87f61a8d80238 Retry definitively rejected Expo push requests
+2a15a8c730368f4c1c0f1e89210848853c759095 Support individual alert delivery preferences
+925a0d3c82e739f0aef03907b7294c3278a32e0d Fix signed-in alert preferences acceptance
+018203da8f097f8b7ad946e09dc653db8ae425d7 Add private shift posting copy and named patterns
+a1e42c3f06d520bb2e8dd1e46d077fb403cf2935 Preserve notice choices when posted shifts widen
+888393116462c23c7818ac98de25a1edf29a3512 Present issued invoice PDFs and all-dates shift requirements
+cb85435e11bc1d8f24c2fe94f0df0a1f984d220c Show scheduled worker pay and past shift outcomes
+bee5c5290a83a8a5da8f3008db3f9bc263f43697 Reuse the public shift offers service for History paging
+08212a752b00d3f2ff33fdd32631bdfbf7e8702b Stabilize pages of expired shift offers
+09b091def80a212ccd3bda21c4d515ec5d200489 Support the History outcomes import in the Expo-side QA fixture
+
+.github/workflows/native_mobile_acceptance.yml     |   9 +
+ .github/workflows/shared_core_consolidation_ci.yml |   2 +-
+ backend/billing/checkout_reservations.py           |  13 +-
+ backend/billing/fulfillment.py                     |  16 +-
+ backend/billing/paid_fulfillment.py                |   2 +
+ backend/billing/shift_payments.py                  |   2 +
+ backend/billing/test_posted_booking_policy.py      | 151 +++++-
+ .../0116_shift_widening_notice_choices.py          |  13 +
+ backend/composition/account_erasure.py             |   2 +
+ backend/composition/foundation_services.py         |   6 +-
+ backend/core/e2e_acceptance_settings.py            |   6 +-
+ backend/core/settings.py                           |   9 +
+ backend/core/test_task_contracts.py                |   6 +
+ backend/notifications/alerts.py                    |  35 +-
+ backend/notifications/consumers.py                 |   8 +-
+ backend/notifications/delivery_port.py             |  25 +-
+ .../0009_alertpreference_event_overrides.py        |  12 +
+ backend/notifications/models.py                    |   1 +
+ backend/notifications/services.py                  | 121 ++++-
+ backend/notifications/tasks.py                     |   6 +
+ backend/notifications/test_alert_foundation.py     |  68 +++
+ backend/notifications/test_delivery_isolation.py   |  66 ++-
+ backend/notifications/views.py                     |   8 +-
+ backend/rewards/services.py                        |   8 +-
+ backend/rewards/views.py                           |   5 +-
+ backend/shifts/agreements.py                       |  30 +-
+ backend/shifts/announcements.py                    |  60 ++-
+ backend/shifts/cancellation_policy.py              |  24 +-
+ backend/shifts/emails.py                           | 100 ++--
+ backend/shifts/engagement.py                       |  37 ++
+ backend/shifts/escalation.py                       |  27 +-
+ backend/shifts/finalize.py                         |  12 +-
+ backend/shifts/lifecycle.py                        |  17 +-
+ .../migrations/0008_shift_posting_template.py      |  29 ++
+ .../0009_shift_posting_template_settings.py        |  13 +
+ backend/shifts/models.py                           |  19 +
+ backend/shifts/offers.py                           |   5 +
+ backend/shifts/opportunity_delivery.py             |  10 +-
+ backend/shifts/posting.py                          |  20 +-
+ backend/shifts/posting_copy.py                     | 126 +++++
+ backend/shifts/posting_templates.py                | 375 ++++++++++++++
+ backend/shifts/reminder_views.py                   |  30 ++
+ backend/shifts/reminders.py                        |  87 +++-
+ backend/shifts/selectors.py                        |  10 +-
+ backend/shifts/serialization/offers.py             |   6 +-
+ backend/shifts/serialization/shifts.py             |  20 +-
+ backend/shifts/test_account_intents.py             |   3 +-
+ backend/shifts/test_booking_reminder_dispatch.py   | 230 +++++++++
+ backend/shifts/test_booking_reminders.py           | 169 +++++-
+ .../shifts/test_cancellation_accepted_breaks.py    |   9 +-
+ backend/shifts/test_cancellation_replacements.py   |   4 +-
+ backend/shifts/test_offer_requirements.py          |  24 +
+ backend/shifts/test_opportunity_delivery.py        |  37 ++
+ .../shifts/test_payment_notification_isolation.py  |  75 +++
+ backend/shifts/test_posting_copy.py                | 260 ++++++++++
+ backend/shifts/test_posting_templates.py           | 330 ++++++++++++
+ backend/shifts/test_shift_actions_contract.py      |  71 ++-
+ backend/shifts/test_shift_posting_contract.py      |  59 ++-
+ backend/shifts/urls.py                             |   7 +
+ .../emails/shift_not_selected_after_payment.html   |   7 +-
+ .../emails/shift_not_selected_after_payment.txt    |   7 +-
+ backend/templates/shifts/booking_agreement.html    |  10 +
+ backend/users/organization_fields.py               |   4 +
+ backend/users/test_organization_boundary.py        |  13 +
+ backend/worker_finance/documents.py                |   6 +-
+ .../templates/worker_finance/invoice.html          |   2 +-
+ backend/worker_finance/test_cancellation_access.py |   3 +-
+ backend/worker_finance/tests/test_api.py           |  16 +-
+ backend/worker_finance/views.py                    |   2 +-
+ .../qa/IOS_CAMERA_INSTRUCTION_VIEWPORT_20261201.md |  55 ++
+ docs/qa/IOS_PERSONA_PICKER_STABILITY_20261201.md   |  58 +++
+ ...D_33D_BROWSER_EXECUTION_AND_REPAIRS_20261201.md |  76 +++
+ .../QUEUED_BOOKING_REMINDER_DISPATCH_20261201.md   |  79 +++
+ .../shifts/ActiveShiftsPage/ActiveShiftCards.tsx   |  19 +-
+ frontend_mobile/scripts/gm01-auth-clients.test.cjs |   2 +-
+ frontend_mobile/scripts/m5-active-shifts.test.cjs  |  12 +-
+ .../scripts/m5-post-shift-components.test.cjs      |   3 +
+ .../scripts/pharmacy-worker-block.test.cjs         |   5 +-
+ .../scripts/posting-purchase-clients.test.cjs      |   4 +-
+ .../scripts/run_ios_native_acceptance.py           |  46 +-
+ .../scripts/test_ios_native_acceptance.py          | 101 +++-
+ .../e2e/frontend-alert-preferences-seeded.spec.mjs |  47 +-
+ frontend_web/e2e/frontend-breadth.spec.mjs         |   8 +-
+ .../e2e/frontend-marketplace-seeded.spec.mjs       |   4 +-
+ .../e2e/frontend-posting-purchases.spec.mjs        |  96 ++++
+ .../lib/public-route-contract.test.mjs             |   9 +-
+ .../sidebar/ShiftsBoard/components/ShiftList.tsx   |   6 +-
+ .../pages/onboarding/RefereeQuestionnairePage.tsx  |   3 +-
+ .../pages/onboarding/RefereeRejectPage.tsx         |   3 +-
+ frontend_web/landing_next/next.config.ts           |   1 +
+ .../landing_next/shared/browser-session.ts         |  87 +++-
+ .../shared/referees/RefereeRequest.tsx             |   2 +-
+ .../landing_next/shared/referees/referees.test.mjs |  45 ++
+ .../landing_next/shared/referees/routeToken.ts     |   6 +
+ frontend_web/scripts/auth-flow.test.mjs            |  41 ++
+ frontend_web/shared/InformationVisibility.tsx      |   1 +
+ .../shared/postShift/PostShiftDetailsStep.tsx      |   8 +-
+ frontend_web/shared/postShift/PostShiftForm.tsx    | 441 ++++++++++++++--
+ .../shared/postShift/PostShiftVisibilityStep.tsx   |  12 +-
+ frontend_web/shared/postShift/PostingPatterns.tsx  | 163 ++++++
+ .../shared/postShift/PostingPurchasePanel.tsx      |  14 +-
+ .../shared/postShift/PrivatePostingDrafts.tsx      |  48 +-
+ .../shared/postShift/m4CalendarPreview.test.mjs    | 569 ++++++++++++++++-----
+ .../shared/postShift/usePostingPurchase.ts         |   6 +-
+ frontend_web/src/components/ui/ConfirmDialog.tsx   |  27 +-
+ .../src/features/cancellations/routes.test.mjs     |   3 +-
+ .../src/features/offers/offerRequirements.test.mjs |   5 +-
+ .../src/features/shifts/CancellationPayTerms.tsx   |  23 +
+ .../src/features/shifts/postLifecycle.test.mjs     |   5 +-
+ frontend_web/src/main.tsx                          |  16 +-
+ frontend_web/src/pages/AlertsPage.tsx              |  47 +-
+ .../shiftCenter/ShiftHistoryOutcomes.test.mjs      |  90 ++++
+ .../dashboard/shiftCenter/ShiftHistoryOutcomes.tsx |  66 +++
+ .../sidebar/ActiveShiftsPage/ActiveShiftCard.tsx   |  26 +-
+ .../ActiveShiftsPage/ReducedDatesReview.tsx        |  16 +-
+ .../hooks/useShiftPaymentActions.ts                |  65 ++-
+ .../dashboard/sidebar/ActiveShiftsPage/index.tsx   |  69 ++-
+ .../ActiveShiftsPage/utils/m5Audience.test.mjs     |  35 ++
+ .../dashboard/sidebar/BookingReminderPage.tsx      |  50 ++
+ .../pages/dashboard/sidebar/HistoryShiftsPage.tsx  |  24 +-
+ .../dashboard/sidebar/MyHistoryShiftsPage.tsx      |   3 +
+ .../dashboard/sidebar/OwnerAssignedShiftBoard.tsx  |  49 +-
+ .../src/pages/dashboard/sidebar/PostShiftPage.tsx  |  67 ++-
+ .../components/ShiftEngagementTermsDialog.tsx      |  15 +
+ .../sidebar/ShiftsBoard/components/ShiftList.tsx   |   6 +-
+ .../pages/dashboard/sidebar/ShiftsBoard/index.tsx  |  12 +-
+ frontend_web/src/pages/m4PublicDiscovery.test.mjs  |  86 ++++
+ scripts/run-staging-qa.sh                          |   9 +-
+ shared-core/src/api.ts                             |   9 +
+ shared-core/src/contracts/applicationExports.json  |   4 +
+ shared-core/src/domains/billing/api.ts             |   4 +-
+ .../domains/billing/postingPurchaseController.ts   | 143 +++++-
+ .../src/domains/billing/postingPurchases.test.ts   | 230 ++++++++-
+ shared-core/src/domains/domainContracts.test.ts    |   5 +
+ shared-core/src/domains/notifications/api.ts       |   6 +
+ shared-core/src/domains/rewards/api.ts             |   6 +-
+ shared-core/src/domains/shifts/api.test.ts         | 127 ++++-
+ shared-core/src/domains/shifts/api.ts              | 178 ++++++-
+ shared-core/src/domains/shifts/index.ts            |   1 +
+ .../src/domains/shifts/namedPatterns.test.ts       |  24 +
+ shared-core/src/domains/shifts/namedPatterns.ts    |  61 +++
+ shared-core/src/index.ts                           |   1 +
+ shared-core/src/types.ts                           |  14 +-
+ shared-core/test-support/coverTermsHarness.mjs     |  17 +
+ 144 files changed, 6194 insertions(+), 535 deletions(-)
