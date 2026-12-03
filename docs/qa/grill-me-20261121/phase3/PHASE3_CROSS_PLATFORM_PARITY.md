@@ -17,6 +17,23 @@ Match business authority, data and outcomes rather than layouts. A test in one s
 
 These are reviewed subsets. The full screen inventory, ten-state role acceptance and seven-day staged run remain incomplete.
 
+### Expo Senior Remediation carry-forward
+
+The [historical 229-route index](../../expo-senior-review-20261203/ORIGINAL_229_ROUTE_RECONCILIATION.csv) preserves all original rows. Its 12 newly found Expo route files are source evidence only. All 229 remain `NOT_VERIFIED` in that historical register; a route file is not evidence that a person can complete the journey, see the result, or recover. Carry forward the 17 historical major findings and missing-destination/role decisions, including the Manager Public/Community destination, intentional Explorer history/confirmed redirects, public pricing and the distinct kiosk entry. Do not widen authority just to match navigation.
+
+| Expo review slice | Included correction and outstanding acceptance |
+|---|---|
+| EX-01 / EX-06 | Posting discard/reset and explicit unmatched-route recovery. Check return, back, stale callbacks and guard precedence through installed journeys. |
+| EX-02 | One atomic multiple-date application in Vite and recoverable failures. Check selected dates and persisted result, not just the request. |
+| EX-03 | Canonical assigned-roster cover review/preparation. Check explicit republish, retained pay/history, booking, payment isolation and intended recipients through real journeys. |
+| EX-04/05 | Scoped saved-description lifecycle and retry on web. Check native lifecycle and mounted/rendered parity. |
+| EX-07 | Existing private draft save gains an exact fresh draft write and revision handling. The legacy private draft shape cannot preserve automatic widening in a copy of a named pattern. A safe interim control keeps the form unchanged and refuses a new private save that would lose an automatic schedule, before or after Review. Full fidelity across clients remains open: store the relative cadence, not a stale generated time, and review the new schedule after restore. |
+| EX-08 | Retain strict validated comparison ancestry through isolated QA. Rehearse upgrade, populated restore and rollback on combined source. |
+
+The original Expo head `c61fca62` had 10 successful hosted workflows of 11, including actual Android emulator and iOS simulator journeys; the strict recovery workflow failed before database upgrade and lacked its artifact. These are incoming-source, not integrated-source results.
+
+For each applicable journey, record persona and authority, selected operation, required and optional fields, step/state transitions and validation, persisted state, payment/notification side effects and recovery. Keep all 12 multi-step rules: current and remaining steps; completed/current/future states; what information is needed and why; retained Back input; safe resume; validation before advance; required versus optional; clear unblock guidance; review before consequential submit/payment; explicit success; useful next action; authoritative status. Check all ten states: loading, empty, populated, zero results, slow, offline, request error, permission denied, session expiry, and validation/success (exercise both separately where applicable). Preserve accessibility, responsive and installed native obligations. Speak directly to the person: where they are, what they can do, what happens next and anything requiring attention. Keep one primary action where possible and preserve accurate required disclosures.
+
 ### Named shift pattern parity input
 
 The reviewed Vite pattern flow now uses framework-independent shared-core projection, current-audience intersection and absolute UTC cadence helpers. Browser acceptance of the Web flow is recorded separately; it does not grant permission to auto-publish or deem the native screen complete. The shared extraction had no intended Web behavior change: 29 mounted Web cases passed, the targeted core cohort passed 51 in Brisbane and the two dedicated helper controls also passed in Sydney. Independent scope review confirmed existing authorization and billing are unchanged. Expo's actual screen and installed journey remain in the Phase 3 parity lane, while physical-device operation belongs to Phase 4.

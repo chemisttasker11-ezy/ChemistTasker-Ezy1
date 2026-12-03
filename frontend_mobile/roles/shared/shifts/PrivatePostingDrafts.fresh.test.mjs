@@ -100,3 +100,72 @@ test('manual draft adopts only the latest verified revision already owned by the
   const other=setup();other.props.latestFreshDraft={id:'foreign',pharmacy_id:7,revision:9,payload:{description:'Foreign'}};
   other.button().onPress();await flush();assert.equal(other.writes[0].expected_revision,0);other.succeed();await flush();
 });
+
+test('named automatic widening never saves an incomplete private draft before or after Review',async()=>{
+  for(const escalationDates of [{},{LOCUM_CASUAL:'2026-12-09T12:00:00Z'}]){
+    const h=setup();
+    h.props.draft=()=>({description:'Keep my edits',escalationDates});
+    h.props.freshAutomaticWidening=true;
+    const b=h.button();
+    assert.equal(b.disabled,true);
+    assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('can’t keep automatic widening')));
+    b.onPress();await flush();
+    assert.equal(h.writes.length,0);assert.equal(h.saved.length,0);assert.equal(h.phases.at(-1)??'idle','idle');
+    // Deliberately switching to a supported mode makes the current form saveable.
+    h.props.freshAutomaticWidening=false;
+    assert.equal(h.button().disabled,false);
+    h.button().onPress();await flush();
+    assert.deepEqual(h.writes[0].payload,{description:'Keep my edits',escalationDates});
+    h.succeed();await flush();assert.equal(h.saved.length,1);
+  }
+});
+
+test('switching to automatic widening while the save checks authority will not capture a draft',async()=>{
+  const h=setup();let approve;
+  h.hold(new Promise(resolve=>{approve=resolve;}));
+  h.button().onPress();await flush();
+  assert.equal(h.phases.at(-1),'pending');
+  h.props.freshAutomaticWidening=true;
+  h.render();
+  approve(true);await flush();
+  assert.equal(h.writes.length,0);assert.equal(h.saved.length,0);assert.equal(h.phases.at(-1),'idle');
+  assert.equal(h.button().disabled,true);
+});
+
+test('switching to automatic widening still allows only the exact unresolved earlier save to settle',async()=>{
+  const h=setup();
+  h.button().onPress();await flush();h.fail(new Error('Connection lost'));await flush();
+  assert.equal(h.phases.at(-1),'pending');
+  h.props.freshAutomaticWidening=true;
+  assert.equal(h.button().disabled,false);
+  h.button().onPress();await flush();assert.deepEqual(h.writes[1],h.writes[0]);
+  h.succeed();await flush();
+  assert.equal(h.saved.length,1);assert.equal(h.phases.at(-1),'idle');assert.equal(h.button().disabled,true);
+  assert.ok(h.nodes(h.render(),'Text').some(t=>String(t.children).includes('your current automatic widening wasn’t saved')));
+  h.button().onPress();await flush();assert.equal(h.writes.length,2);
+});
+
+test('older private draft presses and unfinished preflight respect current disabled state',async()=>{
+  const old=setup(), oldPress=old.button().onPress;
+  old.props.disabled=true;old.render();oldPress();await flush();
+  assert.equal(old.writes.length,0);assert.equal(old.phases.length,0);
+  const pending=setup();let allow;
+  pending.hold(new Promise(resolve=>{allow=resolve;}));
+  pending.button().onPress();await flush();
+  assert.equal(pending.phases.at(-1),'pending');
+  pending.props.disabled=true;pending.render();allow(true);await flush();
+  assert.equal(pending.writes.length,0);assert.equal(pending.phases.at(-1),'idle');
+});
+
+test('changing disabled after an exact request was sent still allows its same-scope receipt',async()=>{
+  const h=setup();
+  h.button().onPress();await flush();assert.equal(h.writes.length,1);
+  h.props.disabled=true;h.render();h.succeed();await flush();
+  assert.equal(h.saved.length,1);assert.equal(h.phases.at(-1),'idle');
+});
+
+test('an older save press uses the latest preflight rather than an older allow decision',async()=>{
+  const h=setup(), oldPress=h.button().onPress;
+  h.props.canSaveFresh=async()=>false;h.render();oldPress();await flush();
+  assert.equal(h.writes.length,0);assert.equal(h.phases.at(-1),'idle');
+});

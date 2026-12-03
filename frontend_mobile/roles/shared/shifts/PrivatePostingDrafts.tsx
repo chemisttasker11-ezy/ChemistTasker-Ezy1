@@ -6,15 +6,17 @@ import { idempotencyKey } from '@/features/parity/utils';
 import { getSessionGeneration } from '@/utils/authSession';
 
 export type FreshDraftWriteState = 'idle' | 'pending' | 'conflict';
+const automaticWideningNotice = 'A private draft can’t keep automatic widening yet. Your edits are still here. You can continue to review without saving.';
 
 export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft,
-  onFreshDraftSaved, onFreshWriteState, canSaveFresh }: {
+  onFreshDraftSaved, onFreshWriteState, canSaveFresh, freshAutomaticWidening }: {
   pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => void | Promise<void>; disabled: boolean;
   freshDraftId?: string;
   latestFreshDraft?: PrivatePostingDraft | null;
   onFreshDraftSaved?: (row: PrivatePostingDraft) => void;
   onFreshWriteState?: (state: FreshDraftWriteState) => void;
   canSaveFresh?: () => Promise<boolean>;
+  freshAutomaticWidening?: boolean;
 }) {
   const [rows, setRows] = useState<PrivatePostingDraft[]>([]);
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
@@ -22,12 +24,17 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const selected = useRef<PrivatePostingDraft | null>(null), pending = useRef<PrivatePostingDraftWrite | null>(null);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
+  const liveAutomaticWidening = useRef(false);
+  liveAutomaticWidening.current = Boolean(freshDraftId && freshAutomaticWidening);
+  const cannotSaveNewDraft = () => liveAutomaticWidening.current && !pending.current;
   const running = useRef(false), alive = useRef(false);
   const operation = useRef(0);
   const conflictRef = useRef(false), [freshConflict, setFreshConflict] = useState(false);
   const renderedSession = getSessionGeneration(), renderedOrigin = getApiConfig().baseURL;
   const liveDisabled = useRef(disabled);
+  const liveCanSaveFresh = useRef(canSaveFresh);
   liveDisabled.current = disabled;
+  liveCanSaveFresh.current = canSaveFresh;
   const scopeCurrent = () => alive.current && getSessionGeneration() === renderedSession
     && getApiConfig().baseURL === renderedOrigin;
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -38,11 +45,12 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     const current = () => scopeCurrent() && operation.current === intent;
     if (freshDraftId) onFreshWriteState?.('pending');
     try {
-      if (freshDraftId && canSaveFresh && (!await canSaveFresh() || !current())) {
-        if (current()) setError('Review the existing posting request before saving this draft. Your current form was kept.');
+      const verifyFreshSave = liveCanSaveFresh.current;
+      if (freshDraftId && verifyFreshSave && (!await verifyFreshSave() || !current())) {
+        if (current() && !liveDisabled.current) setError('Review the existing posting request before saving this draft. Your current form was kept.');
         return;
       }
-      if (current()) await action(current);
+      if (current() && !liveDisabled.current) await action(current);
     }
     catch (cause: any) { if (current()) {
       if ([401, 403].includes(cause?.status)) { setRows([]); setOpen(false); }
@@ -65,25 +73,31 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     const next = await privatePostingDrafts.list(pharmacyId);
     if (current()) { setRows(next); setOpen(true); }
   });
-  const save = (asNew = false) => run(async current => {
-    if (asNew && !freshDraftId) { selected.current = null; pending.current = null; }
-    if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
-      && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
-    pending.current ??= { id: selected.current?.id ?? freshDraftId ?? idempotencyKey(), pharmacy_id: pharmacyId,
-      expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current()) };
-    const submitted = pending.current;
-    const row = await privatePostingDrafts.save(submitted);
-    if (!current()) return;
-    if (freshDraftId && (row.id !== freshDraftId || row.pharmacy_id !== pharmacyId || row.revision !== submitted.expected_revision + 1
-      || postingPurchaseDraftSignature(row.payload) !== postingPurchaseDraftSignature(submitted.payload))) {
-      throw new Error('The new private draft could not be verified. Retry the exact saved request.');
-    }
-    selected.current = row; pending.current = null;
-    if (freshDraftId) onFreshDraftSaved?.(row);
-    setMessage(JSON.stringify(capturePrivatePostingDraft(currentDraft.current())) !== JSON.stringify(submitted.payload)
-      ? 'The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.'
-      : 'Draft saved privately until you delete it.');
-  });
+  const save = (asNew = false) => {
+    if (cannotSaveNewDraft()) return;
+    return run(async current => {
+      // A previous ambiguous write can be reconciled, never replaced with an incomplete automatic plan.
+      if (cannotSaveNewDraft()) return;
+      if (asNew && !freshDraftId) { selected.current = null; pending.current = null; }
+      if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
+        && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
+      pending.current ??= { id: selected.current?.id ?? freshDraftId ?? idempotencyKey(), pharmacy_id: pharmacyId,
+        expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current()) };
+      const submitted = pending.current;
+      const row = await privatePostingDrafts.save(submitted);
+      if (!current()) return;
+      if (freshDraftId && (row.id !== freshDraftId || row.pharmacy_id !== pharmacyId || row.revision !== submitted.expected_revision + 1
+        || postingPurchaseDraftSignature(row.payload) !== postingPurchaseDraftSignature(submitted.payload))) {
+        throw new Error('The new private draft could not be verified. Retry the exact saved request.');
+      }
+      selected.current = row; pending.current = null;
+      if (freshDraftId) onFreshDraftSaved?.(row);
+      setMessage(liveAutomaticWidening.current ? 'The earlier draft was saved, but your current automatic widening wasn’t saved.'
+        : JSON.stringify(capturePrivatePostingDraft(currentDraft.current())) !== JSON.stringify(submitted.payload)
+        ? 'The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.'
+        : 'Draft saved privately until you delete it.');
+    });
+  };
   const load = (id: string) => run(async current => {
     const row = await privatePostingDrafts.get(id);
     if (!current() || row.pharmacy_id !== pharmacyId) return;
@@ -115,12 +129,13 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   };
   return <View style={{ gap: 8 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-      <Button disabled={disabled || busy || freshConflict} loading={busy} onPress={() => void save()}>Save private draft</Button>
+      <Button disabled={disabled || busy || freshConflict || cannotSaveNewDraft()} loading={busy} onPress={() => void save()}>Save private draft</Button>
       {!freshDraftId ? <>
         <Button disabled={disabled || busy} onPress={() => void browse()}>My saved drafts</Button>
         <Button disabled={disabled || busy} onPress={() => void save(true)}>Save as new draft</Button>
       </> : null}
     </View>
+    {cannotSaveNewDraft() && <Text accessibilityLiveRegion="polite">{automaticWideningNotice}</Text>}
     {!!message && <Text accessibilityRole="alert">{message}</Text>}
     {!!error && <Text accessibilityRole="alert">{error}</Text>}
     <Portal><Dialog visible={open} onDismiss={() => { if (!busy) setOpen(false); }}>

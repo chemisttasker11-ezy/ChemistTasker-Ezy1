@@ -30,7 +30,7 @@ GM15-24 approves 2 business days for the first support review plus the separate 
 
 ### Prolonged kiosk outage and evidence, owner approval pending
 
-GM-08-Q05 asks to keep recording while offline; currently a valid cached worker/device lease expires and capture stops. Preserve all automatic-trust and explicit-revocation safeguards. The narrow proposed alternative is a clearly labelled review-only signed record for a known worker on a still-paired, non-revoked kiosk after valid cached identity verifies, never a confirmed clock-in/out or bypass of scoped manual verification. Do not capture unknown or incorrectly authenticated identity, reopen a revoked device, or activate a new retention policy without approval. Keep actual Windows and prolonged outage acceptance separate.
+GM-08-Q05 asks to keep recording while offline; currently a valid cached worker/device lease expires and capture stops. Preserve all automatic-trust and explicit-revocation safeguards. The narrow proposed alternative is a clearly labelled review-only signed record for a known worker on a still-paired, non-revoked kiosk with cached information at most an attribution hint, never current authentication or a confirmed clock-in/out or bypass of scoped manual verification. Do not capture unknown or incorrectly authenticated identity, reopen a revoked device, or activate a new retention policy without approval. Keep actual Windows and prolonged outage acceptance separate.
 
 ### Provisional safe recovery for Expo post-creation listing photos
 
@@ -69,3 +69,16 @@ Asked whether an authorized manager can also see the kiosk pairing code on the s
 ### GM-03-Q12 owner clarification: changed reviewed pharmacy details (2 December 2026)
 
 After discussing a pharmacy move or replacement of verified business contact details, the owner directed that changed details go through verification again to keep Marketplace access. Apply fresh named review to changes in verified business identity, including ABN, trading name, premises address and business phone/email. Formatting that leaves the verified value unchanged and unrelated profile edits are not a change to the reviewed details. While review is pending the site cannot start new Marketplace trades. Existing parties must keep currently authorized access to agreed trades, messages, historical custody and agreed pickup; do not redirect pickup or silently extend obligations. A successful automated ABN read alone does not establish the other reviewed facts. Do not broaden medicines or restricted ethical trade, change prior adverse restrictions, or promise provider acceptance. The selected two-business-day review commitment still needs operational evidence distinct from these controls.
+
+### 3 December 2026: revised Phase 3 priorities
+
+The owner reauthorized the revised Phase 3 checklist, including versioned **pharmacy-owner** acceptance of platform fees. This does not approve delegated fee-terms assent, new fees or fees text, a production checkout gate, or retroactive assent. Keep existing payer permissions and issued-payment recovery intact; default-off synthetic verification only until the exact release terms and policy are approved. The owner then specified one checkbox for that booking’s payment and cancellation terms in the existing confirmation step, with no extra screen or approval step. This does not turn on the separate default-off worker/pharmacy cancellation-consent path.
+
+Keep the action backlog distinct from unresolved policy:
+
+- **Whole-post cancellation:** continue the scoped preview; confirm treatment of open dates, in-flight or already-paid work, and replacement/repost before irreversible bulk actions. Preserve the existing one-worker flow and approved marginal fee-refund rules.
+- **Expired offline attendance:** evidence is review-only, never a punch, approval, or payroll action. Current revocation and identity requirements remain in force. Define evidence retention and independent correction policy before enabling additional capture.
+- **Talent refresh:** the optional action does not authorize automatic sync, replacing hand-entered dates, resurrecting expired listings, or publishing private calendar notes. Resolve replacement/empty-calendar and renewal handling separately.
+- **Private posting drafts:** verify relative automatic escalation survives a save and reopen; do not replace it silently with fixed dates or turn it off.
+
+The provisional stale source classifications for the three GM-11 widening/matching cards are corrected in the index. Scheduled/manual widening and its eligible email-only matching exist in the candidate. Configured execution and delivery proof are separate. Do not treat the 430 initial dispositions as a count of open defects.

@@ -1077,6 +1077,7 @@ test('named pattern restores current pay and audience, then calculates automatic
   });
   host.changeContext(namedPresetUrl);
   let tree = await host.settle(), plan = wizardDraft(tree);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, true);
   assert.equal(plan.rateWeekday, '71.25'); assert.equal(plan.rateType, 'FIXED'); assert.equal(plan.paymentPreference, 'TFN');
   assert.equal(plan.locumSuperIncluded, false);
   assert.equal(plan.visibility, 'LOCUM_CASUAL'); assert.equal(plan.notifyFavoriteStaff, true); assert.equal(plan.dedicatedUserId, null);
@@ -1089,6 +1090,7 @@ test('named pattern restores current pay and audience, then calculates automatic
   nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(selected)]);
   tree = await host.settle(); assert.equal(Object.keys(wizardDraft(tree).escalationDates).length, 0);
   const reviewAt = Date.now(); tree = await openWizardStep(host, tree, 'review'); plan = wizardDraft(tree);
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, true);
   assert.equal(plan.slots[0].date, selected);
   assert.deepEqual(Object.keys(plan.escalationDates), ['OWNER_CHAIN', 'PLATFORM']);
   assert.match(plan.escalationDates.OWNER_CHAIN, /Z$/);
@@ -1108,6 +1110,10 @@ test('named pattern restores current pay and audience, then calculates automatic
   nodeType(tree, 'PostShiftTimetableStep').props.setSlots([slot(dayjs().add(4, 'day').format('YYYY-MM-DD'))]);
   tree = await openWizardStep(host, await host.settle(), 'review');
   assert.equal(nodeType(tree, 'PostShiftWizardShell').props.submitDisabled, true);
+  tree = await openWizardStep(host, tree, 'visibility');
+  nodeType(tree, 'PostShiftVisibilityStep').props.setEscalationPlan({ mode: 'off', everyHours: 12 });
+  tree = await host.settle();
+  assert.equal(nodeType(tree, 'PrivatePostingDrafts').props.freshAutomaticWidening, false);
 });
 
 test('a removed named audience and stale region stay unselected, automatic widening is not enabled', async () => {

@@ -1092,9 +1092,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           </Alert>}
           {patternSeed && copyState === 'applied' && patternSettingNotice && <Alert severity="warning" sx={{ mb: 2 }}>{patternSettingNotice}</Alert>}
           {patternSeed && copyState === 'applied' && patternReviewProblem && <Alert severity="warning" sx={{ mb: 2 }}>{patternReviewProblem}</Alert>}
-          {!copyBlocked && !editingShiftId && pharmacyId && <PrivatePostingDrafts key={`${user.id}:${activePersona}:${pharmacyId}`}
+          {!copyBlocked && !editingShiftId && pharmacyId && <PrivatePostingDrafts
+            key={JSON.stringify([user.id, activePersona, pharmacyId, freshCopyDraftId, getApiConfig().baseURL, getApiConfig().getSessionGeneration?.()])}
             pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
             freshDraftId={freshCopyDraftId}
+            freshAutomaticWidening={Boolean(patternAuto)}
             latestFreshDraft={freshSavedDraft}
             onFreshDraftSaved={trackFreshDraft}
             onFreshWriteBlocked={trackFreshWrite}

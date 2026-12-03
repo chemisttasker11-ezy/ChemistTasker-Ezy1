@@ -2244,7 +2244,7 @@ export default function PostShiftScreen() {
 
                 {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
                     pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
-                    freshDraftId={namedPattern?.draftId} latestFreshDraft={purchaseDraftRef.current}
+                    freshDraftId={namedPattern?.draftId} latestFreshDraft={purchaseDraftRef.current} freshAutomaticWidening={namedAuto}
                     onFreshDraftSaved={trackNamedDraft} onFreshWriteState={trackNamedWrite} canSaveFresh={canSaveNamedDraft}
                     disabled={loading || hydrating || showingPostSuccess || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none'} />}
                 {canUsePatterns && selectedPharmacy && <PostingPatterns key={patternScope}
@@ -2262,7 +2262,7 @@ export default function PostShiftScreen() {
                 </View>}
                 {namedPattern && <View style={{ gap: space.xs }}>
                     <Text accessibilityRole="header">New draft from {namedPattern.seed.name}</Text>
-                    <Text>Add new dates and review pay, audience and fees. Save private draft keeps this new copy without changing the original pattern.</Text>
+                    <Text>Add new dates and review pay, audience and fees. Your original pattern stays unchanged.</Text>
                     {namedPattern.seed.clockWindows.length > 0 && <Text>Saved time hints only: {namedPattern.seed.clockWindows
                         .map(window => `${window.startTime}–${window.endTime}`).join(', ')}</Text>}
                     {!!namedPattern.notice && <Text accessibilityLiveRegion="polite">{namedPattern.notice}</Text>}

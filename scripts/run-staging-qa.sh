@@ -72,6 +72,7 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   -e SHARED_CORE_AUDIT_BASE  
       scripts/post-shift-time-validation.test.mjs \
       scripts/talent-storage.test.mjs \
       shared/postShift/m4CalendarPreview.test.mjs \
+      shared/postShift/PrivatePostingDrafts.test.mjs \
       shared/postShift/m4CalendarTimezoneIsolation.test.mjs \
       shared/postShift/useShiftDescriptionTemplate.test.mjs \
       src/pages/dashboard/sidebar/WorkerShiftDetailPage.test.mjs \
