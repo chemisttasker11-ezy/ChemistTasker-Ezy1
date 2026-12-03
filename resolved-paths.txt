@@ -98,8 +98,10 @@ frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementT
 frontend_web/src/pages/marketplaceAlerts.test.mjs
 scripts/run-staging-qa.sh
 shared-core/src/api.ts
+shared-core/src/contracts/applicationExports.json
 shared-core/src/domains/billing/api.fulfillment.test.ts
 shared-core/src/domains/billing/api.ts
+shared-core/src/domains/domainContracts.test.ts
 shared-core/src/domains/rewards/api.ts
 shared-core/src/domains/shifts/api.test.ts
 shared-core/src/domains/shifts/api.ts

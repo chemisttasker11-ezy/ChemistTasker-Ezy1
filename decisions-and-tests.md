@@ -175,3 +175,11 @@ Preserved both parents’ existing isolated-QA cohorts and added three already-e
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 027
+
+Three independent parallel reviews active against a2c16af/tree 01f1303. This checkpoint repairs a concrete Phase 3 Expo D02 parity gap: final authorized booking review lists selected original accepted dates and known hourly pay, distinguishes unaccepted proposed dates, and explicitly separates worker pay from Pills platform fee. Existing action, proof inputs, consent count, backend/payment authority and deadlines are retained. Focused mounted assertions and final typecheck pending on this backup. D08 deduplicates the three identical raw application-export owner keys which a normal JSON parser silently hid, removes a duplicated expected key from the contract test, and asserts uniqueness without altering runtime exports. Next: exact source regression and independent check of selection scoping, D04 Expo site-change warning, and remaining decision dispositions. The separate user-requested polishing job starts only after Phase 3 testing and verified new PR; same backup policy for both. No remote gates opened.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
