@@ -910,6 +910,40 @@ def shift_engagement_terms_version(terms):
     return hashlib.sha256(json.dumps(terms, sort_keys=True, default=str).encode()).hexdigest()
 
 
+def preview_worker_shift_pay(shift, terms):
+    """Project the scheduled pay from the same dated rates reviewed for acceptance."""
+    from organizations.timezone import get_booking_timezone
+    from worker_finance.calculations import CalculationError, calculate_invoice, shift_hours
+
+    occurrences = terms.get('occurrences') or []
+    preference = terms.get('payment_preference')
+    if (shift.employment_type != 'LOCUM' or terms.get('engagement_kind') == KIND_STAFF_EMPLOYMENT
+            or preference not in (PAYMENT_ABN, PAYMENT_TFN) or not occurrences):
+        return None
+
+    gst_registered = preference == PAYMENT_ABN and terms.get('gst_registered') is True
+    zone = get_booking_timezone(shift.pharmacy, terms)
+    gst = total = Decimal('0.00')
+    try:
+        for row in occurrences:
+            day = date.fromisoformat(row.get('date'))
+            start = time.fromisoformat(row.get('start_time'))
+            end = time.fromisoformat(row.get('end_time'))
+            last_day = day + timedelta(days=1) if end <= start else day
+            hours = shift_hours(datetime.combine(day, start, zone), datetime.combine(last_day, end, zone),
+                                row.get('unpaid_break_minutes', 0))
+            calculated = calculate_invoice([{
+                'description': 'Scheduled work', 'quantity': str(hours), 'unit_price': row.get('agreed_rate'),
+                'tax_code': 'GST' if gst_registered else 'OUT_OF_SCOPE',
+            }], gst_registered=gst_registered)
+            total += Decimal(calculated['payable'])
+            gst += Decimal(calculated['gst'])
+    except (CalculationError, ValueError, TypeError):
+        return None
+    return {'gst': str(gst), 'total': str(total), 'super_review_required': preference == PAYMENT_ABN,
+            'super_percent': _money(getattr(shift, 'super_percent', None)) if preference == PAYMENT_TFN else None}
+
+
 def require_acceptance_payload(*, terms, data):
     if not terms.get("acceptance_required"):
         return

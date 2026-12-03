@@ -17,6 +17,7 @@ import PageHeader from "../../../components/ui/PageHeader";
 import { STAFF_SECTION_COPY, StaffShiftCentreTabs } from "../shiftCenter/StaffShiftCentreTabs";
 import { ACTION_ICONS, PharmacyDetailsDialog, WorkerBookedShiftBoard } from "../shiftCenter/WorkerBookedShifts";
 import { RowAction } from "../shiftCenter/ShiftCentreParts";
+import ShiftHistoryOutcomes from "../shiftCenter/ShiftHistoryOutcomes";
 
 const STAR_WORDS = ["", "Poor", "Below expectations", "Good", "Very good", "Excellent"];
 
@@ -123,6 +124,8 @@ export default function MyHistoryShiftsPage() {
             </>
           );
         }} />
+
+      <ShiftHistoryOutcomes side="worker" />
 
       <PharmacyDetailsDialog pharmacy={pharmacy ?? null} onClose={() => setPharmacy(null)} />
 

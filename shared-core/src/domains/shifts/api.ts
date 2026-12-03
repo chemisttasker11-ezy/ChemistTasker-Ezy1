@@ -629,6 +629,11 @@ export async function fetchDeferredPayrollOffersService() {
     return groups.flat().map((offer) => camelCaseKeysDeep(offer));
 }
 
+export async function fetchExpiredShiftOffersService() {
+    const offers = await fetchAllPages<ShiftOfferApi>((page) => fetchShiftOffers(`?status=EXPIRED&page=${page}`));
+    return offers.map((offer) => camelCaseKeysDeep(offer));
+}
+
 export async function acceptShiftOfferService(offerId: number | string, payload: ShiftOfferAcceptancePayload = {}) {
     return camelCaseKeysDeep(await acceptShiftOffer(offerId, payload));
 }

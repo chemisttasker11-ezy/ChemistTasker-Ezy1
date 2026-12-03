@@ -181,7 +181,10 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
   imports[mobile ? '@/features/offers/requirementPresentation' : '../../../../../features/offers/requirementPresentation'] = load(
     mobile ? 'frontend_mobile/features/offers/requirementPresentation.ts' : 'frontend_web/src/features/offers/requirementPresentation.ts',
   );
-  if (!mobile) imports['../../../../../features/shifts/CancellationPayTerms'] = load('frontend_web/src/features/shifts/CancellationPayTerms.tsx');
+  if (!mobile) {
+    imports['../../../../../features/shifts/CancellationPayTerms'] = load('frontend_web/src/features/shifts/CancellationPayTerms.tsx');
+    imports['../../../../finance/helpers'] = load('frontend_web/src/pages/finance/helpers.ts');
+  }
   const dialogPath = mobile
     ? 'frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx'
     : 'frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog.tsx';
@@ -274,6 +277,19 @@ export function coverTermsTests(platform) {
     await ui.consent(1); await ui.click(ui.confirm());
     assert.equal(ui.calls.filter(call => call[0] === 'accept')[1][2].termsVersion, 'v-updated-82.50');
   });
+  if (platform === 'web') {
+    test('web worker offer review shows GST and scheduled total separately from super', async () => {
+      const ui = await mount(platform, { dialogOnly: true, dialogTerms: {
+        ...camelTerms,
+        payPreview: { gst: '84.50', total: '929.50', superReviewRequired: true, superPercent: null },
+      } });
+      const copy = text(ui.dialog());
+      assert.match(copy, /Final 73\.50\/hr/);
+      assert.match(copy, /GST:\s*\$84\.50/);
+      assert.match(copy, /Total for the shift before separate super:\s*\$929\.50/);
+      assert.match(copy, /Super:\s*Pharmacy to review separately/);
+    });
+  }
   test(`${platform} failed changed-terms refresh removes stale acceptance and offers retry`, async () => {
     const ui = await mount(platform, { termsChanged: true, refreshError: true }); await ui.open();
     await ui.consent(0); await ui.consent(1); await ui.click(ui.confirm());

@@ -176,6 +176,7 @@ export {
   rejectShiftCounterOfferService,
   fetchShiftOffersService,
   fetchDeferredPayrollOffersService,
+  fetchExpiredShiftOffersService,
   acceptShiftOfferService,
   activateShiftOfferPayrollService,
   declineShiftOfferService,

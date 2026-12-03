@@ -1635,6 +1635,45 @@ class BookingSafetyTests(ShiftActionFixture):
             self.assertIsNotNone(offer.engagement_terms_accepted_at)
             self.assertEqual(offer.engagement_terms_snapshot["occurrences"][0]["agreed_rate"], "75.00")
 
+    def test_worker_offer_preview_shows_separate_gst_and_total_for_scheduled_occurrences(self):
+        from shifts.engagement import shift_engagement_terms_version
+
+        shift = self.shift(super_percent=Decimal('12.00'))
+        worker = self.worker(employment_type=None, verified=True)
+        offer = self.offer(shift, worker)
+        terms = {
+            'acceptance_required': True, 'engagement_kind': 'INDEPENDENT_CONTRACTOR',
+            'payment_preference': 'ABN', 'gst_registered': True,
+            'booking_site': {'timezone': 'Australia/Brisbane'},
+            'occurrences': [
+                {'date': '2027-01-10', 'start_time': '09:00:00', 'end_time': '17:00:00',
+                 'unpaid_break_minutes': 30, 'agreed_rate': '70.00'},
+                {'date': '2027-01-11', 'start_time': '22:00:00', 'end_time': '02:00:00',
+                 'unpaid_break_minutes': 0, 'agreed_rate': '80.00'},
+            ],
+        }
+        client = client_for(worker)
+        with mock.patch('shifts.engagement.build_shift_engagement_terms', return_value=terms):
+            result = client.get(f'{API}shift-offers/{offer.pk}/')
+            self.assertEqual(result.status_code, 200, result.data)
+            preview = result.data['engagement_terms_preview']
+            self.assertEqual(preview['terms_version'], shift_engagement_terms_version(terms))
+            self.assertEqual(preview['pay_preview'], {
+                'gst': '84.50', 'total': '929.50', 'super_review_required': True, 'super_percent': None,
+            })
+            terms['gst_registered'] = False
+            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']['pay_preview']
+            self.assertEqual((preview['gst'], preview['total']), ('0.00', '845.00'))
+            terms.update(payment_preference='TFN', engagement_kind='SHIFT_EMPLOYMENT')
+            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']['pay_preview']
+            self.assertEqual(preview, {
+                'gst': '0.00', 'total': '845.00', 'super_review_required': False, 'super_percent': '12.00',
+            })
+            terms['occurrences'][0]['agreed_rate'] = None
+            preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
+            self.assertNotIn('pay_preview', preview)
+            self.assertNotIn('blocked', preview)
+
     def test_public_accept_preserves_onboarding_outcomes_with_enforcement_on_or_off(self):
         for enforcement in (True, False):
             with self.subTest(enforcement=enforcement), override_settings(AHPRA_ENFORCEMENT_ENABLED=enforcement):

@@ -20,6 +20,7 @@ import type {
 } from '@chemisttasker/shared-core';
 import { requirementModeLabel } from '../../../../../features/offers/requirementPresentation';
 import { CancellationPayTerms } from '../../../../../features/shifts/CancellationPayTerms';
+import { dollars } from '../../../../finance/helpers';
 
 type Props = {
   open: boolean;
@@ -151,6 +152,18 @@ export default function ShiftEngagementTermsDialog({
                   ))}
                 </Stack>
               </Box>
+
+              {offers.map(offer => {
+                const pay = termsFor(offer)?.payPreview;
+                if (!pay) return null;
+                return <Stack spacing={0.25} key={`pay-${offer.id}`}>
+                  <Typography fontWeight={800}>{offers.length > 1 ? `Offer #${offer.id} · Scheduled pay` : 'Scheduled pay'}</Typography>
+                  <Typography variant="body2">GST: {dollars(pay.gst)}</Typography>
+                  <Typography variant="body2">Total for the shift before separate super: {dollars(pay.total)}</Typography>
+                  <Typography variant="body2">Super: {pay.superReviewRequired ? 'Pharmacy to review separately'
+                    : pay.superPercent && Number(pay.superPercent) > 0 ? `${Number(pay.superPercent)}% shown on the post` : 'Handled separately through payroll'}</Typography>
+                </Stack>;
+              })}
 
               {offers.map(offer => { const item = termsFor(offer); return item?.requirements?.length ? <Alert severity="info" key={`requirements-${offer.id}`}>
                 <Typography fontWeight={700}>Offer #{offer.id} · Booking requirements version {item.requirementsVersion}</Typography>

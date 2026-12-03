@@ -31,6 +31,7 @@ import {
 import OwnerAssignedShiftBoard from './OwnerAssignedShiftBoard';
 import { WorkerProfileDialog } from './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog';
 import PharmacyWorkerBlockControl from '../../../features/ratings/PharmacyWorkerBlockControl';
+import ShiftHistoryOutcomes from '../shiftCenter/ShiftHistoryOutcomes';
 import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
 
 const gradientButtonSx = {
@@ -213,6 +214,8 @@ export default function HistoryShiftsPage() {
         onViewAssigned={openProfile}
         onRateAssigned={openRateWorker}
       />
+
+      <ShiftHistoryOutcomes side="manager" pharmacyId={scopedPharmacyId} />
 
       <Snackbar
         open={snackbar.open}

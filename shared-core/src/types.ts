@@ -1045,6 +1045,8 @@ export interface ShiftEngagementTermsApi {
     engagement_kind?: 'STAFF_EMPLOYMENT' | 'SHIFT_EMPLOYMENT' | 'INDEPENDENT_CONTRACTOR' | string;
     settlement_channel?: 'PAYROLL' | 'INVOICE' | 'TIMESHEET_ONLY' | string;
     payment_preference?: 'TFN' | 'ABN' | string;
+    /** Scheduled Australian-dollar pay derived from the offered occurrences, before any separate super. */
+    pay_preview?: { gst: string; total: string; super_review_required: boolean; super_percent: string | null };
     payroll_enabled?: boolean;
     payroll_requested?: boolean;
     payroll_setup_status?: 'READY' | 'DEFERRED' | 'NOT_USED' | string;
@@ -1170,6 +1172,7 @@ export interface ShiftOfferApi {
     shift_detail?: ShiftApi;
     slot?: number | null;
     slot_detail?: ShiftSlotApi | null;
+    offered_slot_date?: string | null;
     user: number;
     status?: "PENDING" | "ACCEPTED_AWAITING_PAYMENT" | "ACCEPTED" | "DECLINED" | "EXPIRED";
     engagement_terms_preview?: ShiftEngagementTermsApi | null;
