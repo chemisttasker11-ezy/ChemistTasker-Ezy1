@@ -119,6 +119,7 @@ function fixture(platform) {
         'react-router-dom': browserNavigation,
         '../../../../landing_next/shared/browser-session': session,
         './OwnerAssignedShiftBoard': { __esModule: true, default: 'HistoryBoard' },
+        '../shiftCenter/ShiftHistoryOutcomes': { __esModule: true, default: 'ShiftHistoryOutcomes' },
         './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog': profile,
         '../../../features/ratings/PharmacyWorkerBlockControl': { __esModule: true, default: Component },
       }).default;
