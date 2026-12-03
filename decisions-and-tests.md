@@ -208,3 +208,11 @@ D04 and GM-19-Q05: a whole-post mandatory bundle no longer sends a public match 
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 031
+
+Static Expo typecheck caught the proposed-reduction row type has no occurrenceId (only the reviewed original occurrence provides it). Use a render-only composite from slot, civil date, start/end; proof and action scope still use original agreed occurrences, never proposed values. Web project typecheck passed; exact adjusted Expo typecheck and mounted test rerun pending. Confirmed worker timezone display follow-up is scoped to Phase 3 D10 and being handled separately in three explicit lanes; no date/payment authority changes. Customer asked for verified integration PR and exact head to request Codex review, then separately start attached polishing with same checkpoint policy. No remote gates started.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

@@ -3285,7 +3285,7 @@ index c381fcf1..92e1f7bc 100644
      flexDirection: 'row',
      alignItems: 'center',
 diff --git a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
-index f59fe360..2235a8d3 100644
+index f59fe360..c50ab6cd 100644
 --- a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
 +++ b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
 @@ -82,8 +82,13 @@ import {
@@ -3473,7 +3473,7 @@ index f59fe360..2235a8d3 100644
 +                                            <>
 +                                                <Text accessibilityRole="header" variant="titleSmall">Pending proposed dates (reduction not applied)</Text>
 +                                                {option.reducedDateProposal.occurrences?.map((row) => (
-+                                                    <Text key={row.occurrenceId}>{formatAuSlotDateTime(row)}</Text>
++                                                    <Text key={`${row.slotId ?? "legacy"}:${row.date}:${row.startTime}:${row.endTime}`}>{formatAuSlotDateTime(row)}</Text>
 +                                                ))}
 +                                                <Text>The worker still needs to agree to the reduced schedule. This confirmation books the original accepted dates.</Text>
 +                                            </>
