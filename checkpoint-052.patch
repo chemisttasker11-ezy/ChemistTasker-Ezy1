@@ -1,0 +1,623 @@
+diff --git a/frontend_mobile/features/notifications/NotificationsScreen.tsx b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+index 8a7614d8..56437d2f 100644
+--- a/frontend_mobile/features/notifications/NotificationsScreen.tsx
++++ b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+@@ -38,6 +38,8 @@ type Notification = {
+   payload?: Record<string, any>;
+ };
+ 
++type ReadTarget = number | 'all';
++
+ export default function NotificationsScreen() {
+   const router = useRouter();
+   const { user, hasCapability } = useAuth();
+@@ -54,7 +56,8 @@ export default function NotificationsScreen() {
+   const persona = shiftPersonaFromPath(pathname);
+   const adminCan = useAdminCan();
+   const accountId = String(user?.id ?? 'signed-out');
+-  const visibleAccount = useRef(accountId);
++  const inboxScope = `${accountId}:${notificationSession}`;
++  const visibleInboxScope = useRef(inboxScope);
+   const preferenceScope = settingsView && user?.id != null ? `${accountId}:${notificationSession}` : null;
+   const renderedPreferenceScope = useRef(preferenceScope);
+   renderedPreferenceScope.current = preferenceScope;
+@@ -67,7 +70,9 @@ export default function NotificationsScreen() {
+   const [loading, setLoading] = useState(true);
+   const [refreshing, setRefreshing] = useState(false);
+   const [loadError, setLoadError] = useState('');
+-  const [readError, setReadError] = useState('');
++  const [failedRead, setFailedRead] = useState<ReadTarget | null>(null);
++  const [pendingReads, setPendingReads] = useState<ReadonlySet<ReadTarget>>(() => new Set());
++  const readRequests = useRef(new Set<ReadTarget>());
+   const [navigationError, setNavigationError] = useState('');
+   const [olderError, setOlderError] = useState('');
+   const [nextPage, setNextPage] = useState<number | null>(null);
+@@ -78,28 +83,31 @@ export default function NotificationsScreen() {
+   // Only the newest list response may set rows: an older one would restore rows from before a mark-read.
+   const generation = useRef(0);
+   const refreshGeneration = useRef(0);
+-  const renderedAccount = useRef(accountId);
+-  if (renderedAccount.current !== accountId) {
+-    renderedAccount.current = accountId;
++  const renderedInboxScope = useRef(inboxScope);
++  if (renderedInboxScope.current !== inboxScope) {
++    renderedInboxScope.current = inboxScope;
+     generation.current += 1;
+     refreshGeneration.current += 1;
+   }
+-  const currentAccount = () => visibleAccount.current === accountId && renderedAccount.current === accountId;
++  const currentAccount = () => notificationMounted.current && visibleInboxScope.current === inboxScope
++    && renderedInboxScope.current === inboxScope && notificationSession === getSessionGeneration();
+ 
+-  // Load on every focus (the first one included) and mark any unread as read.
++  // Load on every focus (including initial entry) without marking alerts read.
+   useFocusEffect(
+     useCallback(() => {
+       // A focus change is not an identity change. Keep previously loaded rows
+       // and confirmed local receipts if only this same account returns.
+-      const changedAccount = visibleAccount.current !== accountId;
++      const changedAccount = visibleInboxScope.current !== inboxScope;
+       generation.current += 1;
+       refreshGeneration.current += 1;
+       if (changedAccount) {
+-        visibleAccount.current = accountId;
++        visibleInboxScope.current = inboxScope;
+         locallyReadIds.current.clear();
+         setNotifications([]);
+         setNextPage(null);
+-        setReadError('');
++        readRequests.current = new Set();
++        setFailedRead(null);
++        setPendingReads(new Set());
+         setNavigationError('');
+         setLoadError('');
+         setOlderError('');
+@@ -107,7 +115,7 @@ export default function NotificationsScreen() {
+       moreLoadingRef.current = false;
+       setLoadingMore(false);
+       setRefreshing(false);
+-      if (user?.id != null) void fetchNotifications(false, 1);
++      if (user?.id != null) void fetchNotifications();
+       else { setNotifications([]); setLoading(false); }
+       return () => {
+         generation.current += 1;
+@@ -116,7 +124,7 @@ export default function NotificationsScreen() {
+         setLoadingMore(false);
+         setRefreshing(false);
+       };
+-    }, [accountId])
++    }, [inboxScope])
+   );
+ 
+   const normalizeNotification = (raw: any): Notification => ({
+@@ -130,7 +138,7 @@ export default function NotificationsScreen() {
+     payload: raw.payload ?? {},
+   });
+ 
+-  const fetchNotifications = async (markVisibleRead = false, page = 1) => {
++  const fetchNotifications = async (page = 1) => {
+     const first = page === 1;
+     if (!first && moreLoadingRef.current) return;
+     const request = first ? ++generation.current : generation.current;
+@@ -162,25 +170,6 @@ export default function NotificationsScreen() {
+         ...normalized.filter((n: Notification) => !previous.some(row => row.id === n.id)),
+       ]);
+       setNextPage(!Array.isArray(response) && response.next ? page + 1 : null);
+-      if (markVisibleRead) {
+-        const unreadIds = normalized.filter((n: Notification) => !n.readAt).map((n: Notification) => n.id);
+-        if (unreadIds.length) {
+-          // Do not tell the shell or the user that a read was recorded until
+-          // the server actually confirms the mutation.
+-          try {
+-            await markAlertsRead(unreadIds);
+-            if (request !== generation.current || !currentAccount()) return;
+-            unreadIds.forEach(id => locallyReadIds.current.add(id));
+-            setNotifications(previous => previous.map(row =>
+-              locallyReadIds.current.has(row.id) ? { ...row, readAt: row.readAt || new Date().toISOString() } : row
+-            ));
+-            setReadError('');
+-            DeviceEventEmitter.emit(NOTIFICATIONS_READ_EVENT);
+-          } catch (failure: any) {
+-            if (request === generation.current && currentAccount()) setReadError(failure?.message || 'Notifications could not be marked as read.');
+-          }
+-        }
+-      }
+     } catch (failure: any) {
+       if (request !== generation.current || !currentAccount()) return;
+       if (first) setLoadError(failure?.message || 'Unable to load notifications.');
+@@ -205,11 +194,11 @@ export default function NotificationsScreen() {
+       const wsBase = (base.endsWith('/api') ? base.slice(0, -4) : base).replace(/^http/, 'ws').replace(/\/$/, '');
+       try {
+         socket = new WebSocket(`${wsBase}/ws/notifications/?ticket=${encodeURIComponent(ticket)}`);
+-        socket.onopen = () => { if (active) void fetchNotifications(false, 1); };
++        socket.onopen = () => { if (active) void fetchNotifications(); };
+         socket.onmessage = event => {
+           try {
+             const data = JSON.parse(event.data);
+-            if (active && ['notification.created', 'notification.updated', 'notification.counter'].includes(data.type)) void fetchNotifications(false, 1);
++            if (active && ['notification.created', 'notification.updated', 'notification.counter'].includes(data.type)) void fetchNotifications();
+           } catch { /* Ignore malformed transport events. */ }
+         };
+         socket.onclose = () => { if (active) retry = setTimeout(connect, 5000); };
+@@ -217,64 +206,61 @@ export default function NotificationsScreen() {
+     };
+     if (user?.id != null) void connect();
+     return () => { active = false; if (retry) clearTimeout(retry); socket?.close(); };
+-  }, [accountId]);
++  }, [inboxScope]);
+ 
+   // Refresh while visible, and immediately on resume. Push or socket delivery is
+   // advisory; durable server state remains authoritative.
+   useEffect(() => {
+     const sub = AppState.addEventListener('change', state => {
+-      if (state === 'active' && currentAccount()) void fetchNotifications(false, 1);
++      if (state === 'active' && currentAccount()) void fetchNotifications();
+     });
+     const timer = setInterval(() => {
+-      if (AppState.currentState === 'active' && currentAccount()) void fetchNotifications(false, 1);
++      if (AppState.currentState === 'active' && currentAccount()) void fetchNotifications();
+     }, 15000);
+     return () => { sub.remove(); clearInterval(timer); };
+-  }, [accountId]);
++  }, [inboxScope]);
+ 
+-  const markAll = async () => {
++  const submitRead = async (target: ReadTarget) => {
++    const requests = readRequests.current;
++    if (!currentAccount() || requests.has(target)) return;
++    requests.add(target);
++    setPendingReads(new Set(requests));
++    const isCurrentRead = () => currentAccount() && readRequests.current === requests;
+     try {
+-      await markAlertsRead();
+-      if (!currentAccount()) return;
+-      locallyReadIds.current.clear();
+-      await fetchNotifications(false, 1);
++      await markAlertsRead(target === 'all' ? undefined : [target]);
++      if (!isCurrentRead()) return;
++      if (target !== 'all') {
++        locallyReadIds.current.add(target);
++        setNotifications(previous => previous.map(row =>
++          row.id === target ? { ...row, readAt: row.readAt || new Date().toISOString() } : row
++        ));
++      } else {
++        void fetchNotifications();
++      }
++      setFailedRead(previous => target === 'all' || previous === target ? null : previous);
+       DeviceEventEmitter.emit(NOTIFICATIONS_READ_EVENT);
+-    } catch (failure: any) {
+-      if (currentAccount()) setReadError(failure?.message || 'Unable to mark alerts as read.');
++    } catch {
++      if (isCurrentRead()) setFailedRead(target);
++    } finally {
++      if (isCurrentRead()) {
++        requests.delete(target);
++        setPendingReads(new Set(requests));
++      }
+     }
+   };
+   const onRefresh = async () => {
+     const token = ++refreshGeneration.current;
+     const owner = accountId;
+     setRefreshing(true);
+-    await fetchNotifications(false, 1);
++    await fetchNotifications();
+     if (currentAccount() && owner === accountId && token === refreshGeneration.current) {
+       setRefreshing(false);
+     }
+   };
+ 
+-  const markAsRead = async (id: number) => {
+-    const request = generation.current;
+-    const owner = accountId;
+-    if (!currentAccount()) return;
+-    try {
+-      await markAlertsRead([id]);
+-      if (request !== generation.current || owner !== accountId || !currentAccount()) return;
+-      locallyReadIds.current.add(id);
+-      setNotifications(previous =>
+-        previous.map(row => row.id === id ? { ...row, readAt: row.readAt || new Date().toISOString() } : row)
+-      );
+-      setReadError('');
+-      DeviceEventEmitter.emit(NOTIFICATIONS_READ_EVENT);
+-    } catch (failure: any) {
+-      if (request === generation.current && owner === accountId && currentAccount()) {
+-        setReadError(failure?.message || 'Unable to mark the notification as read.');
+-      }
+-    }
+-  };
+-
+   const loadOlder = () => {
+     if (nextPage == null || moreLoadingRef.current || loading || refreshing) return;
+-    void fetchNotifications(false, nextPage);
++    void fetchNotifications(nextPage);
+   };
+ 
+   const getIconForType = (type: string) => {
+@@ -311,7 +297,7 @@ export default function NotificationsScreen() {
+           if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
+           const navigate = () => {
+             if (!current()) return;
+-            if (!item.readAt) void markAsRead(item.id);
++            if (!item.readAt) void submitRead(item.id);
+             router.push(destination as any);
+           };
+           if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
+@@ -322,7 +308,7 @@ export default function NotificationsScreen() {
+       return;
+     }
+     if (!item.readAt) {
+-      void markAsRead(item.id);
++      void submitRead(item.id);
+     }
+     const ratingRoute = resolveRatingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+     if (ratingRoute !== undefined) {
+@@ -440,7 +426,8 @@ export default function NotificationsScreen() {
+             icon="check"
+             size={20}
+             style={styles.markRead}
+-            onPress={() => markAsRead(item.id)}
++            disabled={pendingReads.has(item.id)}
++            onPress={() => void submitRead(item.id)}
+             iconColor={colors.textSecondary}
+             accessibilityLabel="Mark notification as read"
+             accessibilityHint={item.title}
+@@ -485,26 +472,31 @@ export default function NotificationsScreen() {
+                   contentStyle={styles.retryTouch} onPress={() => router.push("/alert-settings" as any)}>Alert settings</Button>
+                 {shownNotifications.some((item) => !item.readAt) || nextPage != null ? (
+                   <Button style={styles.headerAction} contentStyle={styles.retryTouch}
+-                    onPress={() => void markAll()}>Mark all as read</Button>
++                    disabled={pendingReads.has('all')} onPress={() => void submitRead('all')}>Mark all as read</Button>
+                 ) : null}
+               </View>}
+             </View>
+             {preferenceScope !== null && <AlertPreferencesSection key={preferenceScope} isCurrentScope={currentPreferenceScope} />}
+-            {!settingsView && (loadError || readError || navigationError) ? <Surface elevation={0} style={styles.errorCard}>
++            {!settingsView && (loadError || failedRead !== null || navigationError) ? <Surface elevation={0} style={styles.errorCard}>
+               {loadError ? <>
+                 <Text accessibilityRole="alert" style={styles.errorTitle}>Could not load notifications</Text>
+                 <Text style={styles.errorBody}>{loadError}</Text>
+-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Try again</Button>
++                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications()}>Try again</Button>
+               </> : null}
+               {navigationError ? <>
+                 <Text accessibilityRole="alert" style={styles.errorTitle}>Alert unavailable</Text>
+                 <Text style={styles.errorBody}>{navigationError}</Text>
+-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(false, 1); }}>Refresh alerts</Button>
++                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(); }}>Refresh alerts</Button>
+               </> : null}
+-              {readError ? <>
+-                <Text accessibilityRole="alert" style={styles.errorTitle}>Read status could not be saved</Text>
+-                <Text style={styles.errorBody}>{readError}</Text>
+-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Retry read status</Button>
++              {failedRead !== null ? <>
++                <Text accessibilityRole="alert" style={styles.errorTitle}>Read status not saved</Text>
++                <Text style={styles.errorBody}>{failedRead === 'all'
++                  ? 'We couldn’t mark all alerts as read.'
++                  : 'We couldn’t mark this alert as read.'}</Text>
++                <Button mode="outlined" contentStyle={styles.retryTouch} disabled={pendingReads.has(failedRead)}
++                  loading={pendingReads.has(failedRead)} onPress={() => void submitRead(failedRead)}>
++                  {failedRead === 'all' ? 'Retry mark all as read' : 'Retry marking as read'}
++                </Button>
+               </> : null}
+             </Surface> : null}
+           </>}
+diff --git a/frontend_mobile/features/notifications/notificationsInboxPaging.test.mjs b/frontend_mobile/features/notifications/notificationsInboxPaging.test.mjs
+index 22197788..c0ebb60b 100644
+--- a/frontend_mobile/features/notifications/notificationsInboxPaging.test.mjs
++++ b/frontend_mobile/features/notifications/notificationsInboxPaging.test.mjs
+@@ -9,6 +9,11 @@ const note = (id, unread = false) => ({
+   read_at: unread ? null : '2026-11-07T01:10:00Z',
+   created_at: '2026-11-07T01:00:00Z', payload: {},
+ });
++const button = (h, nodes, label) => {
++  const result = nodes.find(node => node.type === 'Button' && h.text(node) === label);
++  assert.ok(result, `Expected rendered button: ${label}`);
++  return result;
++};
+ const page = (results, next = null) => ({
+   count: results.length, next: next ? '/api/v1/notifications/?page=2' : null,
+   results, previous: null,
+@@ -63,19 +68,108 @@ test('current manual read failure preserves unread row until a successful server
+   nodes = await h.press(1, true);
+   assert.equal(h.rows(nodes)[0].readAt, null);
+   assert.deepEqual(posted(), [[[1], 1001]], 'only the selected row is submitted for the current account');
+-  assert.match(h.readError(nodes), /Manual mark offline/);
++  assert.match(h.readError(nodes), /We couldn’t mark this alert as read/);
++  assert.doesNotMatch(h.readError(nodes), /Manual mark offline/);
+   assert.deepEqual(h.events, [], 'failed mutation emits no receipt event');
+ 
+   const receipt = deferred();
+   h.waitForMark(receipt);
+-  nodes = await h.press(1, true);
++  const retry = button(h, nodes, 'Retry marking as read');
++  retry.props.onPress();
++  retry.props.onPress(); // double tap before the next render
++  nodes = await h.settle();
++  assert.equal(button(h, nodes, 'Retry marking as read').props.disabled, true);
++  assert.equal(h.calls.filter(([method]) => method === 'GET').length, 1, 'retry repeats the read, not the inbox fetch');
+   assert.equal(h.rows(nodes)[0].readAt, null, 'an in-flight retry is not a successful read');
+   assert.deepEqual(posted(), [[[1], 1001], [[1], 1001]]);
+   assert.deepEqual(h.events, []);
+   receipt.resolve({ marked: 1, unread: 0 });
+   nodes = await h.settle();
+   assert.ok(h.rows(nodes)[0].readAt);
+-  assert.doesNotMatch(h.readError(nodes), /Manual mark offline/);
++  assert.doesNotMatch(h.readError(nodes), /Read status not saved/);
+   assert.deepEqual(h.events, [['ct-notifications-read']]);
+   h.unmount();
+ });
++
++test('bulk retry stays explicit and separate from refresh; eventual confirmation clears the banner', async () => {
++  const h = createInbox();
++  h.waitFor(1, page([note(1, true), note(2, true)]));
++  let nodes = await h.focus();
++  h.waitForMark(Error('Offline'));
++  button(h, nodes, 'Mark all as read').props.onPress();
++  nodes = await h.settle();
++  assert.match(h.readError(nodes), /We couldn’t mark all alerts as read/);
++  assert.deepEqual(h.events, []);
++  h.waitFor(1, page([note(1, true), note(2, true)]));
++  nodes = await h.refresh();
++  assert.match(h.readError(nodes), /Read status not saved/);
++  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), [['POST', null, 1001]]);
++  h.waitForMark({ marked: 2, unread: 0 });
++  h.waitFor(1, page([note(1), note(2)]));
++  button(h, nodes, 'Retry mark all as read').props.onPress();
++  nodes = await h.settle();
++  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), [['POST', null, 1001], ['POST', null, 1001]]);
++  assert.ok(h.rows(nodes).every(row => row.readAt));
++  assert.doesNotMatch(h.readError(nodes), /Read status not saved/);
++  assert.deepEqual(h.events, [['ct-notifications-read']]);
++  h.unmount();
++});
++
++test('new session for the same account invalidates a pending read and old retry control', async () => {
++  const h = createInbox();
++  h.waitFor(1, page([note(1, true)]));
++  await h.focus();
++  h.waitForMark(Error('Offline'));
++  let nodes = await h.press(1, true);
++  const staleRetry = button(h, nodes, 'Retry marking as read').props.onPress;
++  const receipt = deferred();
++  h.waitForMark(receipt);
++  staleRetry();
++  await h.settle();
++
++  h.scope.sessionGeneration = 1;
++  h.waitFor(1, page([note(1, true)]));
++  nodes = await h.settle();
++  assert.doesNotMatch(h.readError(nodes), /Read status not saved/);
++  staleRetry();
++  receipt.resolve({ marked: 1, unread: 0 });
++  nodes = await h.settle();
++  assert.equal(h.rows(nodes)[0].readAt, null);
++  assert.deepEqual(h.events, []);
++  assert.equal(h.calls.filter(([method]) => method === 'POST').length, 2);
++  h.unmount();
++});
++
++test('a refresh racing a pending read cannot restore unread after its receipt', async () => {
++  const h = createInbox();
++  h.waitFor(1, page([note(1, true)]));
++  await h.focus();
++  const receipt = deferred();
++  h.waitForMark(receipt);
++  await h.press(1, true);
++  const refresh = deferred();
++  h.waitFor(1, refresh);
++  await h.refresh();
++  receipt.resolve({ marked: 1, unread: 0 });
++  refresh.resolve(page([note(1, true)]));
++  const nodes = await h.settle();
++  assert.ok(h.rows(nodes)[0].readAt);
++  assert.deepEqual(h.events, [['ct-notifications-read']]);
++  h.unmount();
++});
++
++test('one slow read does not block a different alert opening and recording its receipt', async () => {
++  const h = createInbox();
++  h.waitFor(1, page([note(1, true), note(2, true)]));
++  await h.focus();
++  const receipt = deferred();
++  h.waitForMark(receipt);
++  await h.press(1, true);
++  const nodes = await h.press(2);
++  assert.ok(h.rows(nodes)[1].readAt);
++  assert.equal(h.rows(nodes)[0].readAt, null);
++  assert.deepEqual(h.calls.filter(([method]) => method === 'POST').map(([, ids]) => Array.from(ids)), [[1], [2]]);
++  receipt.resolve({ marked: 1, unread: 0 });
++  await h.settle();
++  h.unmount();
++});
+diff --git a/frontend_mobile/scripts/m4-notifications.test.cjs b/frontend_mobile/scripts/m4-notifications.test.cjs
+index 87c3fe07..3c72d26a 100644
+--- a/frontend_mobile/scripts/m4-notifications.test.cjs
++++ b/frontend_mobile/scripts/m4-notifications.test.cjs
+@@ -303,7 +303,7 @@ for (const [name, url, route] of [
+     await h.focus();
+     h.waitForMark(Error('Still offline')); const nodes = await h.press(1);
+     assert.equal(h.rows(nodes)[0].readAt, null);
+-    assert.match(h.readError(nodes), /Still offline/);
++    assert.match(h.readError(nodes), /We couldn’t mark this alert as read/);
+     assert.ok(h.routes.at(-1).startsWith(route));
+     assert.equal(h.events.length, 0);
+     h.unmount();
+diff --git a/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs b/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs
+new file mode 100644
+index 00000000..9037fe90
+--- /dev/null
++++ b/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs
+@@ -0,0 +1,76 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const destination = '/dashboard/pharmacy-hub?scope=platform&platform_hub=pharmacist';
++const context = {
++  pharmacies: [], organizations: [], community_groups: [], organization_groups: [],
++  chemisttasker_hubs: [
++    { key: 'public', label: 'Everyone Hub', audience_type: 'PUBLIC' },
++    { key: 'pharmacist', label: 'Pharmacist Hub', audience_type: 'PHARMACIST' },
++  ],
++};
++
++for (const [width, theme] of [[390, 'light'], [320, 'dark'], [1440, 'light']]) {
++  test(`hub context recovery preserves the requested hub at ${width}px in ${theme} mode`, async ({ page }) => {
++    let contextReads = 0;
++    let releaseRetry;
++    const pendingRetry = new Promise(resolve => { releaseRetry = resolve; });
++    const hubCalls = [];
++    await page.setViewportSize({ width, height: 900 });
++    await page.addInitScript(value => localStorage.setItem('ct-theme-mode', value), theme);
++    await installApiFixture(page, { ...roleUsers.pharmacist, public_community_enabled: true }, async (route, { path, method, url }) => {
++      if (!path.startsWith('/api/v1/hub/')) return;
++      hubCalls.push({ path, method, params: Object.fromEntries(url.searchParams) });
++      if (path === '/api/v1/hub/context/' && method === 'GET') {
++        if (++contextReads === 1) return json(route, { detail: 'Synthetic provider error' }, 503);
++        await pendingRetry;
++        return json(route, context);
++      }
++    });
++
++    await page.goto(destination);
++    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', theme);
++    const error = page.getByRole('alert').filter({ hasText: 'Hubs couldn’t load' });
++    await expect(error.getByRole('heading', { name: 'Hubs couldn’t load' })).toBeVisible();
++    await expect(page.getByText(/Synthetic provider error|No posts yet/)).toHaveCount(0);
++    await expect(page.getByRole('heading', { name: /^(Everyone|Pharmacist) Hub$/ })).toHaveCount(0);
++    expect(hubCalls.map(call => [call.path, call.method])).toEqual([['/api/v1/hub/context/', 'GET']]);
++
++    const retry = error.getByRole('button', { name: 'Retry loading hubs', exact: true });
++    await expect(retry).toBeInViewport();
++    await retry.focus();
++    await expect(retry).toBeFocused();
++    await page.keyboard.press('Enter');
++    try {
++      await expect(error.getByRole('button', { name: 'Loading hubs…', exact: true })).toBeDisabled();
++      await expect.poll(() => contextReads).toBe(2);
++      await expect(page).toHaveURL(new RegExp(destination.replace('?', '\\?') + '$'));
++    } finally {
++      releaseRetry();
++    }
++
++    await expect(page.getByRole('heading', { name: 'Pharmacist Hub', exact: true })).toBeVisible();
++    await expect(error).toHaveCount(0);
++    await expect(page.getByRole('heading', { name: 'Everyone Hub', exact: true })).toHaveCount(0);
++    const readFeed = () => hubCalls.filter(call => /\/(posts|polls)\/$/.test(call.path));
++    await expect.poll(() => readFeed().length).toBeGreaterThanOrEqual(2);
++    for (const call of readFeed()) expect(call.params).toMatchObject({ scope: 'platform', platform_hub: 'pharmacist' });
++    expect(hubCalls.every(call => call.method === 'GET')).toBe(true);
++    expect(contextReads).toBe(2);
++  });
++}
++
++test('hub access denial does not present a network retry, disclose server details, or open another hub', async ({ page }) => {
++  const calls = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
++    if (!path.startsWith('/api/v1/hub/')) return;
++    calls.push([path, method]);
++    if (path === '/api/v1/hub/context/') return json(route, { detail: 'Synthetic protected detail' }, 403);
++  });
++  await page.goto(destination);
++  const denial = page.getByRole('alert').filter({ hasText: 'Hub access unavailable' });
++  await expect(denial).toContainText('Your current account does not have access to this page.');
++  await expect(denial.getByRole('button')).toHaveCount(0);
++  await expect(page.getByText('Synthetic protected detail')).toHaveCount(0);
++  expect(calls).toEqual([['/api/v1/hub/context/', 'GET']]);
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
+index 8cc54995..b6141111 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubPage.tsx
+@@ -1,9 +1,11 @@
+ import { useCallback, useEffect, useMemo, useState } from 'react';
+-import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
++import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
+ import TuneIcon from '@mui/icons-material/Tune';
+ import useMediaQuery from '@mui/material/useMediaQuery';
+ import { useTheme } from '@mui/material/styles';
+ import { useSearchParams } from 'react-router-dom';
++import { ApiError } from '@chemisttasker/shared-core';
++import RouteLoadingState from '../../../../components/ui/RouteLoadingState';
+ import { useAuth } from '../../../../contexts/AuthContext';
+ 
+ import {
+@@ -59,6 +61,8 @@ export default function HubPage() {
+   const [searchParams, setSearchParams] = useSearchParams();
+   const [hubContext, setHubContext] = useState<HubContext | null>(null);
+   const [loading, setLoading] = useState(true);
++  const [contextReadFailure, setContextReadFailure] = useState<'unavailable' | 'denied' | null>(null);
++  const [contextReadAttempt, setContextReadAttempt] = useState(0);
+   const [error, setError] = useState<string | null>(null);
+   const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(null);
+   const [selectedView, setSelectedView] = useState<SelectedView>({ type: 'home', id: 'home' });
+@@ -147,6 +151,7 @@ export default function HubPage() {
+         setError(null);
+         const data = await fetchHubContext();
+         if (!active) return;
++        setContextReadFailure(null);
+         setHubContext(data);
+         const scopedView = getScopedViewFromSearch(data);
+         if (scopedView) {
+@@ -166,15 +171,14 @@ export default function HubPage() {
+         }
+       } catch (err) {
+         if (!active) return;
+-        console.error('Failed to fetch hub context:', err);
+-        setError('Failed to load hub data. Please try again.');
++        setContextReadFailure(err instanceof ApiError && err.status === 403 ? 'denied' : 'unavailable');
+       } finally {
+         if (active) setLoading(false);
+       }
+     };
+     void getHubContext();
+     return () => { active = false; };
+-  }, [searchParams]);
++  }, [contextReadAttempt, searchParams]);
+ 
+   const pharmacies = useMemo(() => hubContext?.pharmacies || [], [hubContext]);
+   const communityGroups = useMemo(() => hubContext?.communityGroups || [], [hubContext]);
+@@ -466,17 +470,37 @@ export default function HubPage() {
+     );
+   }, []);
+ 
+-  if (loading) {
++  if (contextReadFailure) {
++    const denied = contextReadFailure === 'denied';
+     return (
+-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+-        <CircularProgress />
+-        <Typography variant="h6" sx={{ ml: 2 }}>
+-          Loading Hub...
+-        </Typography>
++      <Box sx={{ width: '100%', maxWidth: 640, mx: 'auto', px: { xs: 1, sm: 2 }, pt: { xs: 2, md: 4 } }}>
++        <Alert severity={denied ? 'warning' : 'error'} variant="outlined" sx={{ alignItems: 'flex-start' }}>
++          <AlertTitle component="h1">{denied ? 'Hub access unavailable' : 'Hubs couldn’t load'}</AlertTitle>
++          <Typography variant="body2">
++            {denied ? 'Your current account does not have access to this page.' : 'Retry to open the same hub without losing your place.'}
++          </Typography>
++          {!denied && (
++            <Button
++              variant="contained"
++              color="primary"
++              size="small"
++              disabled={loading}
++              onClick={() => {
++                setLoading(true);
++                setContextReadAttempt((attempt) => attempt + 1);
++              }}
++              sx={{ mt: 1.5, minHeight: 44 }}
++            >
++              {loading ? 'Loading hubs…' : 'Retry loading hubs'}
++            </Button>
++          )}
++        </Alert>
+       </Box>
+     );
+   }
+ 
++  if (loading) return <RouteLoadingState label="Loading hubs…" />;
++
+   if (error) {
+     return (
+       <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
