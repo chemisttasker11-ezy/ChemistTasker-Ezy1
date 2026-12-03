@@ -273,3 +273,25 @@ Do not infer provider settlements, role provisioning, or production/staging
 rollout. Preserve the independent baseline of 307 implemented, 57 partial,
 430 initially assessed; do not reclassify independently verified counts
 from this local change.
+
+### First two independently reconciled PC handoff changes
+
+The receiving draft is `39825ed174d21381535e11ae26eb8de9512ba7d0`.
+Handoff source `09b091def80a212ccd3bda21c4d515ec5d200489` was not merged
+wholesale. Only these two independently reviewed corrections are in this
+follow-up:
+
+- Organization invitation identifier schema: incoming `26f057ec8`,
+  locally integrated as `ddf024565`. The invitation OpenAPI operation
+  and component match the handoff; invitation identifiers are documented
+  without changing authority, validation, or runtime behavior.
+- Deterministic pagination of expired offers: incoming `08212a752`,
+  locally integrated as `911ce70ad`. For EXPIRED only, sort by most
+  recently updated and use the existing ID as a tie-break. The mounted
+  domain test proves two ordered pages within the current worker's scope;
+  it failed on the previous source. Other statuses and access are unchanged.
+
+The combined exact source passed 11/11 on fresh migrated PostgreSQL,
+including the organization boundary and adjacent booking-safety case.
+No new migration or owner policy. Hosted verification and the rest of
+the PC handoff reconciliation are outstanding.

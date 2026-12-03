@@ -197,6 +197,8 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         status_param = self.request.query_params.get('status')
         if status_param:
             qs = qs.filter(status=status_param)
+        if status_param == ShiftOffer.Status.EXPIRED:
+            qs = qs.order_by('-updated_at', '-pk')
 
         if self.action == 'propose_reduced_dates':
             return qs.filter(shift__pharmacy__in=managed_pharmacies_for(user))

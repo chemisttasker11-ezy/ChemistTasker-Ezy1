@@ -1538,6 +1538,33 @@ class BookingSafetyTests(ShiftActionFixture):
                 self.captureOnCommitCallbacks(execute=True):
             return client_for(offer.user).post(f'{API}shift-offers/{offer.id}/accept/', {}, format='json')
 
+    def test_expired_offer_pages_order_by_update_and_id_within_the_current_worker(self):
+        from shifts.offers import ShiftOfferViewSet
+
+        worker = self.worker(employment_type=None, verified=True)
+        other_worker = self.worker(employment_type=None, verified=True)
+        shift = self.shift(single_user_only=False, slots=4)
+        slots = list(shift.slots.order_by('pk'))
+        owned = ShiftOffer.objects.bulk_create([
+            ShiftOffer(user=worker, shift=shift, slot=slot, status=ShiftOffer.Status.EXPIRED) for slot in slots
+        ])
+        now = timezone.now()
+        ShiftOffer.objects.filter(pk__in=[offer.pk for offer in owned[:3]]).update(updated_at=now)
+        # The highest ID is the oldest edit, so reversing IDs alone is wrong.
+        ShiftOffer.objects.filter(pk=owned[-1].pk).update(updated_at=now - timedelta(hours=1))
+        ShiftOffer.objects.create(user=other_worker, shift=shift, slot=slots[0], status=ShiftOffer.Status.EXPIRED)
+
+        client = client_for(worker)
+        with mock.patch.object(ShiftOfferViewSet.pagination_class, 'page_size', 2), \
+                mock.patch('shifts.engagement.build_shift_engagement_terms', return_value={}):
+            first = client.get(f'{API}shift-offers/', {'status': 'EXPIRED', 'page': 1})
+            second = client.get(f'{API}shift-offers/', {'status': 'EXPIRED', 'page': 2})
+        self.assertEqual((first.status_code, second.status_code), (200, 200))
+        self.assertEqual(first.data['count'], 4)
+        self.assertEqual([item['id'] for item in first.data['results']], [owned[2].pk, owned[1].pk])
+        self.assertEqual([item['id'] for item in second.data['results']], [owned[0].pk, owned[3].pk])
+        self.assertIsNone(second.data['next'])
+
     def test_accept_freezes_payment_window_without_reserving_posted_work(self):
         shift = self.shift(single_user_only=False)
         worker = self.worker(employment_type=None, verified=True)

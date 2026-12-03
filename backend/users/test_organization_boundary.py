@@ -21,6 +21,19 @@ from users.serializers import InviteOrgUserSerializer
 
 
 class OrganizationIdentityFactsTests(SimpleTestCase):
+    def test_invitation_schema_documents_organization_and_pharmacy_ids(self):
+        from django.urls import path
+        from drf_spectacular.generators import SchemaGenerator
+        from users.api_organizations import InviteOrgUserView
+
+        schema = SchemaGenerator(patterns=[
+            path('invite-org-user/', InviteOrgUserView.as_view()),
+        ]).get_schema(public=True)
+        properties = schema['components']['schemas']['InviteOrgUser']['properties']
+        identifier = {'type': 'integer', 'format': 'int64'}
+        self.assertEqual(properties['organization'], identifier)
+        self.assertEqual(properties['pharmacies'], {'type': 'array', 'items': identifier})
+
     def test_model_registry_table_and_relationship_identity_stays_historical(self):
         self.assertIs(apps.get_model('users', 'User'), User)
         self.assertIs(apps.get_model('users', 'OrganizationMembership'), OrganizationMembership)
