@@ -1,0 +1,1909 @@
+diff --git a/frontend_mobile/components/shell/ShellTabBar.tsx b/frontend_mobile/components/shell/ShellTabBar.tsx
+index e6e8f303..a92c9c90 100644
+--- a/frontend_mobile/components/shell/ShellTabBar.tsx
++++ b/frontend_mobile/components/shell/ShellTabBar.tsx
+@@ -1,8 +1,8 @@
+ import React from 'react';
+-import { StyleSheet, Text, View } from 'react-native';
++import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+ import { useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { ScalePressable } from '@/components/ui';
+-import { colors, font, radius, space } from '@/constants/tokens';
++import { colors, font, radius, space, touch } from '@/constants/tokens';
+ import { isTabRoute, type ShellTab } from './ShellContext';
+ 
+ const BAR = 60;
+@@ -11,6 +11,9 @@ const HERO_BAR = 68;
+ const HERO = 56;
+ const LABEL_LINE = 14;
+ const HERO_PAD = space.sm;
++const TAB_ROW_MAX_WIDTH = 640;
++/** Leave a comfortable column for the wider "Pharmacies" label and the raised 56pt control. */
++const HERO_MIN_COLUMN = 72;
+ /** The hero column (circle, gap, label, bottom pad) minus the bar: how far the circle rises above the bar's top edge. */
+ const HERO_LIFT = HERO + space.xxs + LABEL_LINE + HERO_PAD - HERO_BAR;
+ 
+@@ -28,12 +31,14 @@ export type ShellTabBarProps = {
+  */
+ export function ShellTabBar({ tabs, currentName, onNavigate }: ShellTabBarProps) {
+   const insets = useSafeAreaInsets();
++  const { width, fontScale } = useWindowDimensions();
+   // Routes outside every tab were opened from More, so More stays lit.
+   const activeName = tabs.find((tab) => isTabRoute(tab, currentName))?.name ?? 'more';
+-  // The raised circle only reads as centred with five tabs; when guards drop tabs, the hero renders as a plain tab.
+-  const hasHero = tabs.length === 5 && Boolean(tabs[2]?.hero);
++  // Keep the raised circle only where every label has room. A flat bar can grow with system text size.
++  const rowWidth = Math.min(width - insets.left - insets.right, TAB_ROW_MAX_WIDTH);
++  const hasHero = tabs.length === 5 && Boolean(tabs[2]?.hero) && rowWidth / tabs.length >= HERO_MIN_COLUMN && fontScale <= 1.05;
+   const lift = hasHero ? HERO_LIFT : 0;
+-  const itemPad = { paddingBottom: hasHero ? HERO_PAD : space.xs };
++  const itemStyle = hasHero ? styles.raisedItem : styles.flatItem;
+ 
+   return (
+     // The lift strip is transparent and overlaps the scene, so only the circle rises over the content.
+@@ -41,72 +46,70 @@ export function ShellTabBar({ tabs, currentName, onNavigate }: ShellTabBarProps)
+       <View style={[styles.surface, { top: lift }]} />
+       <View
+         pointerEvents="box-none"
+-        style={[styles.row, { height: (hasHero ? HERO_BAR : BAR) + lift + insets.bottom, paddingBottom: insets.bottom }]}
++        style={{
++          paddingLeft: insets.left,
++          paddingRight: insets.right,
++          paddingBottom: insets.bottom,
++        }}
+       >
+-        {tabs.map((tab) => {
+-          const active = tab.name === activeName;
+-          const onPress = () => {
+-            // Re-pressing the screen you are on does nothing (no duplicate Post shift pushes).
+-            if ([tab.name, ...(tab.match ?? [])].includes(currentName)) return;
+-            if (tab.onPress) tab.onPress();
+-            else onNavigate(tab);
+-          };
+-          const Icon = tab.icon;
++        <View pointerEvents="box-none" style={[styles.row, { minHeight: hasHero ? HERO_BAR + lift : BAR }]}>
++          {tabs.map((tab) => {
++            const active = tab.name === activeName;
++            const onPress = () => {
++              // Re-pressing the screen you are on does nothing (no duplicate Post shift pushes).
++              if ([tab.name, ...(tab.match ?? [])].includes(currentName)) return;
++              if (tab.onPress) tab.onPress();
++              else onNavigate(tab);
++            };
++            const Icon = tab.icon;
++
++            if (tab.hero && hasHero) {
++              return (
++                <ScalePressable
++                  key={tab.name}
++                  haptic="medium"
++                  onPress={onPress}
++                  accessibilityRole="tab"
++                  accessibilityLabel={tab.accessibilityLabel}
++                  accessibilityState={{ selected: active }}
++                  style={[styles.item, itemStyle]}
++                >
++                  <View style={[styles.heroCircle, active ? styles.heroCircleActive : null]}>
++                    <Icon size={26} color={colors.surfaceBg} strokeWidth={2} />
++                  </View>
++                  <Text style={[styles.label, styles.heroLabel, active ? styles.labelActive : null]}>
++                    {tab.label}
++                  </Text>
++                </ScalePressable>
++              );
++            }
+ 
+-          if (tab.hero && hasHero) {
+             return (
+               <ScalePressable
+                 key={tab.name}
+-                haptic="medium"
++                static
++                haptic="selection"
+                 onPress={onPress}
+                 accessibilityRole="tab"
+                 accessibilityLabel={tab.accessibilityLabel}
+                 accessibilityState={{ selected: active }}
+-                style={[styles.item, itemPad]}
++                // Regular tabs start at the bar's edge; the strip above them passes touches to the scene.
++                style={[styles.item, itemStyle, { marginTop: lift }]}
+               >
+-                <View style={[styles.heroCircle, active ? styles.heroCircleActive : null]}>
+-                  <Icon size={26} color={colors.surfaceBg} strokeWidth={2} />
++                <View style={[styles.iconPill, active ? styles.iconPillActive : null]}>
++                  <Icon
++                    size={22}
++                    color={active ? colors.accentStrong : colors.textSecondary}
++                    strokeWidth={active ? 2 : 1.75}
++                  />
+                 </View>
+-                <Text
+-                  numberOfLines={1}
+-                  maxFontSizeMultiplier={1.2}
+-                  style={[styles.label, styles.heroLabel, active ? styles.labelActive : null]}
+-                >
++                <Text style={[styles.label, active ? styles.labelActive : null]}>
+                   {tab.label}
+                 </Text>
+               </ScalePressable>
+             );
+-          }
+-
+-          return (
+-            <ScalePressable
+-              key={tab.name}
+-              static
+-              haptic="selection"
+-              onPress={onPress}
+-              accessibilityRole="tab"
+-              accessibilityLabel={tab.accessibilityLabel}
+-              accessibilityState={{ selected: active }}
+-              // Regular tabs start at the bar's edge; the strip above them passes touches to the scene.
+-              style={[styles.item, itemPad, { marginTop: lift }]}
+-            >
+-              <View style={[styles.iconPill, active ? styles.iconPillActive : null]}>
+-                <Icon
+-                  size={22}
+-                  color={active ? colors.accentStrong : colors.textSecondary}
+-                  strokeWidth={active ? 2 : 1.75}
+-                />
+-              </View>
+-              <Text
+-                numberOfLines={1}
+-                maxFontSizeMultiplier={1.2}
+-                style={[styles.label, active ? styles.labelActive : null]}
+-              >
+-                {tab.label}
+-              </Text>
+-            </ScalePressable>
+-          );
+-        })}
++          })}
++        </View>
+       </View>
+     </View>
+   );
+@@ -122,11 +125,15 @@ const styles = StyleSheet.create({
+     borderTopWidth: StyleSheet.hairlineWidth,
+     borderTopColor: colors.border,
+   },
+-  row: { flexDirection: 'row', alignItems: 'stretch' },
++  row: { width: '100%', maxWidth: TAB_ROW_MAX_WIDTH, alignSelf: 'center', flexDirection: 'row', alignItems: 'stretch' },
+   // Labels share one baseline; icons sit above them, so the taller hero column rises instead of shifting labels.
+-  item: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
++  item: { flex: 1, minWidth: 0, minHeight: touch.min, alignItems: 'center', paddingHorizontal: space.xxs },
++  raisedItem: { justifyContent: 'flex-end', paddingBottom: HERO_PAD },
++  // Flat labels grow naturally with system text size. Keep icons aligned even when a label wraps.
++  flatItem: { paddingTop: space.xs, paddingBottom: space.xs },
+   iconPill: {
+     width: 56,
++    maxWidth: '100%',
+     height: 30,
+     marginBottom: space.xs,
+     borderRadius: radius.pill,
+@@ -157,6 +164,8 @@ const styles = StyleSheet.create({
+     fontFamily: font.inter.medium,
+     fontSize: 11.5,
+     lineHeight: LABEL_LINE,
++    textAlign: 'center',
++    maxWidth: '100%',
+   },
+   heroLabel: { color: colors.textPrimary, fontFamily: font.inter.semiBold },
+   labelActive: { color: colors.accentStrong, fontFamily: font.inter.semiBold },
+diff --git a/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx b/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
+index d6d1b084..f4a7a16f 100644
+--- a/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
++++ b/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
+@@ -1,5 +1,5 @@
+ import React, { Fragment, type ReactNode } from 'react';
+-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
++import { RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+ import { ChevronRight } from 'lucide-react-native';
+ import { attendance, getOrganizationMembership, workforce } from '@chemisttasker/shared-core';
+ import {
+@@ -150,7 +150,7 @@ export function PersonRow({
+   );
+ }
+ 
+-/** A tinted icon row for a place or a queue: label, one detail line, a count or a status pill. */
++/** A tinted icon row for a place or queue. Let dates, places and statuses remain readable at large text sizes. */
+ export function ItemRow({
+   icon,
+   tone,
+@@ -170,16 +170,24 @@ export function ItemRow({
+   pill?: { label: string; tone: StatusTone };
+   onPress: () => void;
+ }) {
+-  const spoken = [label, detail, countLabel, pill?.label].filter(Boolean).join(', ');
++  const { width, fontScale } = useWindowDimensions();
++  const stacked = width < 390 || fontScale >= 1.2;
++  const spoken = [label, detail, countLabel ?? (count != null ? String(count) : null), pill?.label].filter(Boolean).join(', ');
++  const badges = (count != null || pill) ? (
++    <View style={[styles.badges, stacked ? styles.stackedBadges : styles.trailingBadges]}>
++      {count != null ? <CountBadge value={count} tone="magenta" label={countLabel} /> : null}
++      {pill ? <Pill label={pill.label} tone={pill.tone} /> : null}
++    </View>
++  ) : null;
+   return (
+     <ScalePressable static pressBg onPress={onPress} accessibilityLabel={spoken} style={styles.row}>
+       <IconTile icon={icon} tone={tone} size={40} />
+       <View style={styles.copy}>
+-        <Text numberOfLines={1} style={styles.name}>{label}</Text>
+-        {detail ? <Text numberOfLines={1} style={styles.detail}>{detail}</Text> : null}
++        <Text style={styles.name}>{label}</Text>
++        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
++        {stacked ? badges : null}
+       </View>
+-      {count != null ? <CountBadge value={count} tone="magenta" label={countLabel} /> : null}
+-      {pill ? <Pill label={pill.label} tone={pill.tone} /> : null}
++      {stacked ? null : badges}
+       <Chevron />
+     </ScalePressable>
+   );
+@@ -342,6 +350,9 @@ const styles = StyleSheet.create({
+   },
+   denseRow: { paddingHorizontal: space.lg },
+   copy: { flex: 1, minWidth: 0 },
++  badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs },
++  stackedBadges: { marginTop: space.xs },
++  trailingBadges: { maxWidth: '34%' },
+   name: {
+     color: colors.textPrimary,
+     fontFamily: font.inter.semiBold,
+diff --git a/frontend_mobile/scripts/premium-native-shell-home.test.cjs b/frontend_mobile/scripts/premium-native-shell-home.test.cjs
+new file mode 100644
+index 00000000..b8b5d179
+--- /dev/null
++++ b/frontend_mobile/scripts/premium-native-shell-home.test.cjs
+@@ -0,0 +1,130 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const { createHookScheduler, load, jsx } = require('./m4-notification-harness.cjs');
++
++const flatten = (...styles) => Object.assign({}, ...styles.flat(Infinity).filter(Boolean));
++
++function fixture({ width = 390, fontScale = 1, os = 'ios', ...safeArea } = {}) {
++  const engine = createHookScheduler();
++  const insets = { top: 0, bottom: 34, left: 0, right: 0, ...safeArea };
++  const dimensions = { width, fontScale };
++  const common = {
++    react: { ...engine.react, createContext: value => ({ value }) },
++    'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
++    'react-native': {
++      Platform: { OS: os },
++      StyleSheet: { create: style => style, hairlineWidth: 1 },
++      useWindowDimensions: () => dimensions,
++      Text: 'Text', View: 'View', ScrollView: 'ScrollView', RefreshControl: 'RefreshControl',
++    },
++  };
++  const design = load('constants/tokens.ts', common);
++  const ui = { ScalePressable: 'Pressable', CountBadge: 'CountBadge', Pill: 'Pill', IconTile: 'IconTile' };
++  const ShellTabBar = load('components/shell/ShellTabBar.tsx', {
++    ...common,
++    'react-native-safe-area-context': { useSafeAreaInsets: () => insets },
++    '@/components/ui': ui,
++    '@/constants/tokens': design,
++    './ShellContext': load('components/shell/ShellContext.tsx', common),
++  }).ShellTabBar;
++  const ItemRow = load('roles/shared/dashboard/ManagerHome.tsx', {
++    ...common,
++    'lucide-react-native': { ChevronRight: 'ChevronRight' },
++    '@chemisttasker/shared-core': {},
++    '@/components/ui': ui,
++    '@/constants/tokens': design,
++    './managerHomeLogic': {},
++  }).ItemRow;
++  const render = (Component, props) => engine.settle(() => jsx(Component, props));
++  return { design, dimensions, insets, render, ShellTabBar, ItemRow };
++}
++
++const tabs = [
++  ['dashboard', 'Home'], ['shifts/index', 'Shifts'], ['pharmacies/index', 'Pharmacies'],
++  ['chat', 'Chat'], ['more', 'More'],
++].map(([name, label], i) => ({
++  name, label, accessibilityLabel: `${label} tab`, hero: i === 2, icon: 'Icon',
++}));
++
++for (const scenario of [
++  { name: 'compact phone', width: 320, fontScale: 1, raised: false },
++  { name: 'wide phone with large type', width: 430, fontScale: 1.8, raised: false, os: 'android' },
++  { name: 'phone with standard type', width: 390, fontScale: 1, raised: true },
++  { name: 'tablet with side safe areas', width: 834, fontScale: 1, left: 12, right: 20, raised: true },
++]) {
++  test(`shell: ${scenario.name} keeps five labels and safe touch geometry`, async () => {
++    const h = fixture(scenario);
++    const nodes = await h.render(h.ShellTabBar, { tabs, currentName: 'shifts/41', onNavigate() {} });
++    const bar = nodes.find(n => n.props.accessibilityRole === 'tablist');
++    assert.equal(bar.props.style.marginTop < 0, scenario.raised);
++    const surface = flatten(bar.props.children[0].props.style);
++    assert.equal(surface.backgroundColor, h.design.tokens.light.surfaceBg);
++    const safe = bar.props.children[1];
++    assert.equal(safe.props.style.paddingBottom, 34);
++    assert.equal(safe.props.style.paddingLeft, scenario.left ?? 0);
++    assert.equal(safe.props.style.paddingRight, scenario.right ?? 0);
++    const row = safe.props.children;
++    assert.equal(flatten(row.props.style).maxWidth, 640);
++    assert.equal(flatten(row.props.style).height, undefined, 'row can grow without clipping a wrapped label');
++    const items = nodes.filter(n => n.props.accessibilityRole === 'tab');
++    assert.deepEqual(items.map(t => t.props.accessibilityLabel), tabs.map(t => t.accessibilityLabel));
++    assert.equal(items.filter(t => t.props.accessibilityState.selected).length, 1);
++    assert.equal(items[1].props.accessibilityState.selected, true);
++    assert.equal(items[2].props.haptic, scenario.raised ? 'medium' : 'selection');
++    for (const tab of items) {
++      assert.equal(flatten(tab.props.style).minHeight, scenario.os === 'android' ? 48 : 44);
++      const label = tab.props.children[1];
++      assert.equal(label.props.numberOfLines, undefined);
++      assert.equal(label.props.maxFontSizeMultiplier, undefined);
++      assert.equal(flatten(label.props.style).textAlign, 'center');
++    }
++  });
++}
++
++test('shell: capability-reduced tabs do not fabricate a hero, and navigations retain selected and guarded handling', async () => {
++  const h = fixture({ width: 834 });
++  const actionLog = [];
++  const guarded = { ...tabs[2], onPress: () => actionLog.push('guarded: pharmacies') };
++  const visible = [tabs[0], guarded, tabs[3], tabs[4]];
++  const props = { tabs: visible, currentName: 'profile/edit', onNavigate: tab => actionLog.push(tab.name) };
++  const nodes = await h.render(h.ShellTabBar, props);
++  const items = nodes.filter(n => n.props.accessibilityRole === 'tab');
++  assert.equal(items.length, 4);
++  assert.equal(items[1].props.haptic, 'selection');
++  assert.equal(items[3].props.accessibilityState.selected, true);
++  items[1].props.onPress();
++  items[2].props.onPress();
++  assert.deepEqual(actionLog, ['guarded: pharmacies', 'chat']);
++  const focused = await h.render(h.ShellTabBar, { ...props, currentName: 'chat' });
++  focused.find(n => n.props.accessibilityLabel === 'Chat tab').props.onPress();
++  assert.equal(actionLog.length, 2, 'tapping the focused root does not push a duplicate');
++});
++
++for (const s of [
++  { width: 320, fontScale: 1, stacked: true },
++  { width: 430, fontScale: 1.8, stacked: true },
++  { width: 834, fontScale: 1, stacked: false },
++]) {
++  test(`Home: ${s.width}dp at ${s.fontScale}x preserves date and status without affecting navigation`, async () => {
++    const h = fixture(s);
++    const calls = [];
++    const label = 'North Broadwater Community Pharmacy';
++    const detail = 'Mon 14 December, 11:00 am – 5:30 pm, Pharmacist in charge';
++    const nodes = await h.render(h.ItemRow, {
++      label, detail, tone: 'blue', count: 2, pill: { label: 'Booked', tone: 'green' }, onPress: () => calls.push('shift'),
++    });
++    const button = nodes.find(n => n.type === 'Pressable');
++    assert.equal(button.props.accessibilityLabel, `${label}, ${detail}, 2, Booked`);
++    const [, copy, trailing] = button.props.children;
++    const [titleNode, detailNode, below] = copy.props.children;
++    assert.equal(titleNode.props.children, label);
++    assert.equal(detailNode.props.children, detail);
++    assert.equal(titleNode.props.numberOfLines, undefined);
++    assert.equal(detailNode.props.numberOfLines, undefined);
++    assert.equal(Boolean(below), s.stacked);
++    assert.equal(Boolean(trailing), !s.stacked);
++    assert.equal((below || trailing).props.children[1].props.label, 'Booked');
++    button.props.onPress();
++    assert.deepEqual(calls, ['shift']);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-alerts-visual-polish.spec.mjs b/frontend_web/e2e/frontend-alerts-visual-polish.spec.mjs
+new file mode 100644
+index 00000000..7994fd23
+--- /dev/null
++++ b/frontend_web/e2e/frontend-alerts-visual-polish.spec.mjs
+@@ -0,0 +1,58 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
++  test(`alerts and preferences stay readable at ${width}px in ${mode}`, async ({ page }, info) => {
++    await page.setViewportSize({ width, height: 940 });
++    await page.addInitScript(theme => localStorage.setItem('ct-theme-mode', theme), mode);
++    const title = 'A change to your confirmed Friday evening booking';
++    const writes = [];
++    const preferences = {
++      categories: { offers: { app_enabled: true, email_enabled: false }, hub_tags: { app_enabled: true, email_enabled: true } },
++      mandatory: ['money', 'security'],
++      events: { offer_changed: { category: 'offers', label: 'Offer changed', channels: { app_enabled: null, email_enabled: false } } },
++    };
++    await installApiFixture(page, roleUsers.pharmacist, (route, { method, path }) => {
++      if (path.endsWith('/alert-preferences/')) {
++        if (method !== 'GET') writes.push([method, path]);
++        return json(route, preferences);
++      }
++      if (path.endsWith('/alerts/') && method === 'GET') return json(route, { next: null, results: [
++        { id: 91, title, body: 'Review the revised dates in your workspace.\nPlease check before confirming.',
++          read_at: null, created_at: '2026-12-03T01:00:00Z', action_url: '/dashboard/pharmacist/shifts', payload: { important: true } },
++        { id: 92, title: 'Your availability was updated', body: 'Your current availability is saved.',
++          read_at: '2026-12-03T00:00:00Z', created_at: '2026-12-02T23:00:00Z', action_url: null, payload: {} },
++      ] });
++      if (path.endsWith('/alerts/mark-read/')) writes.push([method, path]);
++    });
++    await page.goto('/dashboard/alerts');
++    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
++    const inbox = page.getByRole('region', { name: 'Recent alerts', exact: true });
++    const firstRow = inbox.getByRole('listitem').filter({ hasText: title });
++    await expect(firstRow.getByRole('heading', { name: title, exact: true })).toBeVisible();
++    await expect(firstRow.getByText('Unread', { exact: true })).toBeVisible();
++    await expect(firstRow.getByText('Important', { exact: true })).toBeVisible();
++    const geometry = await firstRow.evaluate(node => {
++      const action = Array.from(node.querySelectorAll('button')).find(button => button.textContent.trim() === 'Open');
++      const item = node.getBoundingClientRect(), control = action.getBoundingClientRect();
++      return { contained: item.left <= control.left && control.right <= item.right, height: control.height, overflow: document.documentElement.scrollWidth > innerWidth };
++    });
++    expect(geometry).toEqual({ contained: true, height: 44, overflow: false });
++    await page.screenshot({ path: info.outputPath(`alerts-inbox-${width}-${mode}.png`) });
++    await page.getByRole('button', { name: 'Settings', exact: true }).press('Enter');
++    await expect(page.getByRole('heading', { name: 'Alert settings', exact: true })).toBeVisible();
++    const defaults = page.getByRole('region', { name: 'Alert preferences', exact: true });
++    await expect(defaults.getByRole('group', { name: 'offers', exact: true }).getByRole('checkbox', { name: 'In app', exact: true })).toBeChecked();
++    const controls = page.getByRole('region', { name: 'Individual alerts', exact: true });
++    await controls.getByLabel('Alert type').selectOption('offer_changed');
++    await expect(controls.getByLabel('In-app delivery')).toHaveValue('default');
++    if (process.env.CT_P4_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_P4_AXE_JS });
++      const findings = await defaults.evaluate(async node => (await window.axe.run(node,
++        { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } })).violations.map(row => row.id));
++      expect(findings).toEqual([]);
++    }
++    expect(writes).toEqual([]);
++    await page.screenshot({ path: info.outputPath(`alerts-settings-${width}-${mode}.png`) });
++  });
++}
+diff --git a/frontend_web/e2e/frontend-roster-planning-presentation.spec.mjs b/frontend_web/e2e/frontend-roster-planning-presentation.spec.mjs
+new file mode 100644
+index 00000000..bab25172
+--- /dev/null
++++ b/frontend_web/e2e/frontend-roster-planning-presentation.spec.mjs
+@@ -0,0 +1,111 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++function luminance(rgb) {
++  const linear = rgb.slice(0, 3).map(byte => {
++    const value = byte / 255;
++    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
++  });
++  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
++}
++
++async function textContrast(locator) {
++  const { foreground, background } = await locator.evaluate(node => {
++    const rgba = value => {
++      const channels = value.match(/[\d.]+/g).map(Number);
++      return [...channels.slice(0, 3), channels[3] ?? 1];
++    };
++    const layers = [];
++    for (let element = node; element; element = element.parentElement) {
++      const colour = rgba(getComputedStyle(element).backgroundColor);
++      layers.push(colour);
++      if (colour[3] === 1) break;
++    }
++    return {
++      foreground: rgba(getComputedStyle(node).color),
++      background: layers.reduceRight((base, [r, g, b, alpha]) =>
++        [r, g, b].map((channel, i) => alpha * channel + (1 - alpha) * base[i]), [255, 255, 255]),
++    };
++  });
++  const light = Math.max(luminance(foreground), luminance(background));
++  const dark = Math.min(luminance(foreground), luminance(background));
++  return (light + 0.05) / (dark + 0.05);
++}
++
++for (const mode of ['light', 'dark']) test(`owner can read and operate roster planning in ${mode} on narrow and desktop layouts`, async ({ page }, testInfo) => {
++  const periodReads = [];
++  const commands = [];
++  await page.clock.setFixedTime(new Date('2026-12-03T02:00:00Z'));
++  await page.addInitScript(value => localStorage.setItem('ct-theme-mode', value), mode);
++  await installApiFixture(page, roleUsers.owner, (route, { path, method, url }) => {
++    if (method !== 'GET' && /\/(attendance\/roster|workforce\/roster)\//.test(path)) commands.push(path);
++    if (method === 'GET' && path.endsWith('/pharmacies/')) return json(route, roleUsers.owner.pharmacies);
++    if (method === 'GET' && path.endsWith('/attendance/roster/period/')) {
++      const week = url.searchParams.get('week_start');
++      periodReads.push({ week, pharmacy: url.searchParams.get('pharmacy_id') });
++      const isPublished = week === '2026-12-07';
++      return json(route, {
++        period_id: isPublished ? 502 : 501, draft_revision: 3, published_revision: isPublished ? 3 : 0,
++        status: isPublished ? 'PUBLISHED' : 'DRAFT', total_assignments: isPublished ? 1 : 0,
++        published_at: isPublished ? '2026-12-01T08:00:00+10:00' : null, published_by: isPublished ? 'Roster manager' : null,
++        staff_view: [], stacked_view: [], vacant_slots: [],
++      });
++    }
++  });
++
++  await page.setViewportSize({ width: 390, height: 960 });
++  await page.goto('/dashboard/owner/manage-pharmacies/roster?workspace=internal&pharmacy=101&pharmacy_id=101');
++  await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
++  const title = page.getByRole('heading', { name: 'Workforce roster', level: 1 });
++  const summary = page.getByRole('region', { name: 'Weekly roster snapshot' });
++  const toolbar = page.getByRole('region', { name: 'Weekly roster planning' });
++  const titleDate = toolbar.getByRole('heading', { name: /Nov 30.*Dec 6/ });
++  const tabs = toolbar.getByRole('group', { name: 'Roster view' });
++  const selectedLocation = page.getByRole('tab', { name: 'Smoke Pharmacy' });
++  const draft = toolbar.getByText('DRAFT (HIDDEN)', { exact: true });
++  await expect(toolbar.getByText('0 shifts scheduled')).toBeVisible();
++  await expect(summary.getByText(/Nothing scheduled in this week/)).toBeVisible();
++  await expect(selectedLocation).toHaveAttribute('aria-selected', 'true');
++
++  for (const width of [320, 390, 1440]) {
++    await page.setViewportSize({ width, height: 960 });
++    for (const control of [toolbar.getByRole('button', { name: 'Next roster week' }), ...await tabs.getByRole('button').all()]) {
++      const box = await control.boundingBox();
++      expect(box.height).toBeGreaterThanOrEqual(44);
++      expect(box.x).toBeGreaterThanOrEqual(0);
++      expect(box.x + box.width).toBeLessThanOrEqual(width);
++    }
++    for (const label of [title, selectedLocation, titleDate, draft, tabs.getByRole('button', { pressed: true })]) {
++      expect(await textContrast(label)).toBeGreaterThanOrEqual(4.5);
++    }
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++    if (width !== 320) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: testInfo.outputPath(`roster-${mode}-${width}.png`), animations: 'disabled' });
++    }
++  }
++
++  const dayByDay = tabs.getByRole('button', { name: 'Day by day' });
++  await dayByDay.press('Enter');
++  await expect(dayByDay).toHaveAttribute('aria-pressed', 'true');
++  await expect(tabs.getByRole('button', { pressed: true })).toHaveCount(1);
++  await expect(dayByDay).toHaveCSS('outline-width', '2px');
++  await tabs.getByRole('button', { name: 'Calendar', exact: true }).press('Enter');
++  const layout = page.getByRole('group', { name: 'Calendar layout' });
++  await expect(layout.getByRole('button', { name: 'Horizontal grid' })).toHaveAttribute('aria-pressed', 'true');
++  await layout.getByRole('button', { name: 'Classic view' }).press('Enter');
++  await expect(layout.getByRole('button', { name: 'Classic view' })).toHaveAttribute('aria-pressed', 'true');
++  await expect(page.getByRole('combobox', { name: 'Filter by Role' })).toBeVisible();
++  await toolbar.getByRole('button', { name: 'Next roster week' }).press('Enter');
++  const published = toolbar.getByText('PUBLISHED', { exact: true });
++  await expect(published).toBeVisible();
++  expect(await textContrast(published)).toBeGreaterThanOrEqual(4.5);
++  await expect(toolbar.getByText('1 shift scheduled')).toBeVisible();
++  await expect(toolbar.getByRole('button', { name: 'Unpublish whole week' })).toBeEnabled();
++  await toolbar.getByRole('button', { name: 'This week' }).press('Enter');
++  await expect(draft).toBeVisible();
++  expect(periodReads).toEqual(expect.arrayContaining([
++    { week: '2026-11-30', pharmacy: '101' }, { week: '2026-12-07', pharmacy: '101' },
++  ]));
++  expect(commands).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/app/globals.css b/frontend_web/landing_next/app/globals.css
+index 9e38213c..321492d8 100644
+--- a/frontend_web/landing_next/app/globals.css
++++ b/frontend_web/landing_next/app/globals.css
+@@ -291,12 +291,12 @@
+   align-items:center;
+   padding-bottom:42px;
+ }
+-.hero-copy{padding-bottom:12px}
++.hero-copy{container-type:inline-size;padding-bottom:12px}
+ .hero h1{
+   max-width:680px;
+-  font-size:clamp(58px,5.25vw,76px);
++  font-size:clamp(2.15rem,13.15cqi,4.6rem);
+   font-weight:600;
+-  line-height:.99;
++  line-height:1.04;
+   letter-spacing:-.045em;
+ }
+ .hero h1 span{
+@@ -312,22 +312,26 @@
+ }
+ .hero .button-row{gap:14px}
+ .hero .button{min-height:54px;padding:14px 25px;font-size:14px}
+-.hero-personas{gap:18px;margin-top:25px}
++.hero-personas{gap:8px;margin-top:20px}
+ .hero-personas>a{
+-  display:inline-flex;
+-  align-items:center;
+   gap:7px;
+   min-height:44px;
+-  padding:0 2px;
+-  border:0;
++  padding:6px 10px;
++  border:1px solid #dfe6ef;
+   border-radius:var(--ct-radius-pill);
+-  background:transparent;
+-  color:#5f6d82;
+-  font-size:12px;
++  background:var(--white);
++  color:#344563;
++  font-size:.8125rem;
++  line-height:1.25;
+   font-weight:600;
+ }
+-.hero-personas i{width:6px;height:6px}
+-.hero-visual{height:510px}
++.hero-personas>a:hover{background:#f4efff;border-color:#a997d8;color:var(--purple)}
++.hero-personas>a:focus-visible{outline:2px solid var(--purple);outline-offset:2px}
++.hero-personas i{width:6px;height:6px;flex:none}
++@container (max-width:28rem){
++  .hero-personas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
++}
++.hero-visual{height:540px;margin:0}
+ .photo-main{
+   width:88%;
+   height:500px;
+@@ -337,13 +341,14 @@
+ }
+ .photo-main>img{object-position:50% 28%}
+ .photo-caption{
+-  bottom:20px;
+-  left:22px;
+-  padding:10px 14px;
+-  border:1px solid #e5e9ef;
+-  background:#fffffff2;
+-  font-size:10px;
++  position:absolute;
++  inset:auto 0 0;
++  justify-content:flex-end;
++  background:none;
++  padding:0;
++  font-size:.8125rem;
+   font-weight:600;
++  color:#344563;
+   letter-spacing:.01em;
+ }
+ .photo-small{
+@@ -407,9 +412,8 @@
+ 
+ @media(max-width:1050px){
+   .hero-grid{grid-template-columns:minmax(0,.9fr) minmax(440px,1.1fr);gap:42px}
+-  .hero h1{font-size:56px}
+   .hero-description{font-size:16px}
+-  .hero-visual{height:450px}
++  .hero-visual{height:480px}
+   .photo-main{height:440px}
+   .photo-small{top:200px;height:190px}
+   .mobile-app-promo{gap:24px;padding:24px}
+@@ -422,9 +426,8 @@
+   .hero{padding-top:42px}
+   .hero-grid{grid-template-columns:1fr;gap:38px;padding-bottom:32px}
+   .hero-copy{padding-bottom:0}
+-  .hero h1{max-width:720px;font-size:clamp(54px,9vw,70px)}
+   .hero-description{max-width:620px}
+-  .hero-visual{width:100%;max-width:650px;height:460px;margin:0 auto}
++  .hero-visual{width:100%;max-width:650px;height:490px;margin:0 auto}
+   .photo-main{width:86%;height:450px}
+   .photo-small{top:210px;width:35%;height:195px}
+   .mobile-app-promo{grid-template-columns:1fr;gap:20px;border-radius:18px 18px 0 0}
+@@ -433,16 +436,12 @@
+ @media(max-width:780px){
+   .hero{padding-top:34px}
+   .hero-grid{gap:30px;padding-bottom:26px}
+-  .hero h1{font-size:clamp(45px,12.5vw,62px);line-height:1.01}
+   .hero-description{margin:22px 0 24px;font-size:16px;line-height:1.65}
+   .hero .button-row{gap:10px}
+   .hero .button{min-height:50px;padding:13px 20px;font-size:14px}
+-  .hero-personas{gap:13px 16px;margin-top:21px}
+-  .hero-personas>a{min-height:44px;font-size:12px;padding:0 2px}
+-  .hero-visual{height:390px}
++  .hero-visual{height:420px}
+   .photo-main{width:88%;height:380px;border-radius:24px 70px 24px 24px}
+   .photo-small{top:180px;width:37%;height:165px;border-width:5px}
+-  .photo-caption{top:15px;right:15px;bottom:auto;left:auto;padding:8px 11px;font-size:9px}
+   .mobile-app-promo{padding:22px}
+   .mobile-app-promo-intro{align-items:flex-start;gap:14px}
+   .mobile-app-promo-icon{width:46px;height:46px;border-radius:12px}
+@@ -453,11 +452,10 @@
+ }
+ 
+ @media(max-width:480px){
+-  .hero h1{font-size:44px;letter-spacing:-.04em}
+   .hero-description{font-size:16px}
+   .hero .button-row{display:grid;grid-template-columns:1fr 1fr}
+   .hero .button{width:100%;padding:12px 14px;gap:10px}
+-  .hero-visual{height:335px}
++  .hero-visual{height:364px}
+   .photo-main{width:91%;height:326px;border-radius:20px 54px 20px 20px}
+   .photo-small{top:158px;width:39%;height:145px}
+   .mobile-app-promo{padding:20px}
+@@ -467,7 +465,6 @@
+ }
+ 
+ @media(max-width:380px){
+-  .hero h1{font-size:40px}
+   .mobile-app-promo-links img{width:112px;height:35px}
+ }
+ 
+@@ -510,8 +507,6 @@
+ /* UI01 readability: legible text on floating and demonstration surfaces. */
+ .floating-card strong{font-size:14px;line-height:1.35;color:#06123A}
+ .floating-card span:not(.icon-box){font-size:13px;line-height:1.5;color:#445474}
+-.photo-caption{font-size:12px;color:#06123A}
+-.hero-personas>a{font-size:12px;color:#344563;min-height:44px}
+ .workspace-step-copy strong{font-size:13px;color:#06123A}
+ .workspace-step-copy small{font-size:12px;color:#445474}
+ .workspace-status,.demo-label,.demo-tag{font-size:12px;color:#344563}
+@@ -519,6 +514,6 @@
+ .workspace-welcome h4{color:#FFFFFF}
+ .hero-calculator-copy>span:last-child{font-size:12px;color:#445474}
+ .hero-calculator-kicker{font-size:11px;color:#5222B8}
+-@media(max-width:780px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}.hero-personas>a{font-size:12px}}
++@media(max-width:780px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}}
+ @media(max-width:380px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}}
+ 
+diff --git a/frontend_web/landing_next/app/landing-page.tsx b/frontend_web/landing_next/app/landing-page.tsx
+index 3f144b60..7a890fd6 100644
+--- a/frontend_web/landing_next/app/landing-page.tsx
++++ b/frontend_web/landing_next/app/landing-page.tsx
+@@ -76,12 +76,18 @@ export default function LandingPage() {
+               <h1>Locum shifts.<br/>Pharmacy teams.<br/><span>Better together.</span></h1>
+               <p className="hero-description">Find pharmacy work, discover talent and keep availability, teams and everyday workforce admin connected in one pharmacy-focused platform.</p>
+               <div className="button-row"><LinkButton path={publicRoutes.publicShifts}>Find a Shift</LinkButton><LinkButton path={publicRoutes.publicTalent} secondary>Find Talent</LinkButton></div>
+-              <div className="hero-personas" aria-label="Explore ChemistTasker workspaces"><a href="#workspaces" data-persona="owner" onClick={()=>setStaffRole(0)}><i/>Owner</a><a href="#workspaces" data-persona="pharmacist" onClick={()=>setStaffRole(2)}><i/>Pharmacist</a><a href="#workspaces" data-persona="other-staff" onClick={()=>setStaffRole(4)}><i/>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`} data-persona="explorer"><i/>New to pharmacy</Link></div>
+-            </div>
+-            <div className="hero-visual">
+-              <div className="photo-main"><Image src="/assets/pharmacist-priya.jpg" alt="Pharmacy professional in a bright community pharmacy" fill priority sizes="(max-width: 880px) 86vw, 44vw"/><span className="photo-caption"><span className="tiny-dot"/> People at the heart of pharmacy.</span></div>
+-              <div className="photo-small"><Image src="/assets/pharmacist-david.jpg" alt="Pharmacist in a community pharmacy" fill sizes="(max-width: 880px) 35vw, 19vw"/></div>
++              <nav className="hero-personas" aria-label="Explore ChemistTasker workspaces">
++                <a href="#workspaces" data-persona="owner" onClick={()=>setStaffRole(0)}><i aria-hidden="true"/>Owner</a>
++                <a href="#workspaces" data-persona="pharmacist" onClick={()=>setStaffRole(2)}><i aria-hidden="true"/>Pharmacist</a>
++                <a href="#workspaces" data-persona="other-staff" onClick={()=>setStaffRole(4)}><i aria-hidden="true"/>Pharmacy team</a>
++                <Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`} data-persona="explorer"><i aria-hidden="true"/>New to pharmacy</Link>
++              </nav>
+             </div>
++            <figure className="hero-visual">
++              <div className="photo-main"><Image src="/assets/pharmacist-priya.jpg" alt="Pharmacy professional in a bright community pharmacy" fill priority sizes="(max-width: 480px) 91vw, (max-width: 880px) 86vw, 44vw"/></div>
++              <div className="photo-small"><Image src="/assets/pharmacist-david.jpg" alt="Pharmacist in a community pharmacy" fill sizes="(max-width: 480px) 39vw, (max-width: 880px) 35vw, 19vw"/></div>
++              <figcaption className="photo-caption"><span className="tiny-dot" aria-hidden="true"/>People at the heart of pharmacy.</figcaption>
++            </figure>
+           </div>
+         </div>
+       <div className="container value-strip"><div><Building2/><span>Pharmacy-first<br/><strong>Built around pharmacy work</strong></span></div><div><Users/><span>One connected workforce<br/><strong>From your team to wider talent</strong></span></div><div><Smartphone/><span>Web &amp; mobile<br/><strong>Wherever work takes you</strong></span></div><div><ShieldCheck/><span>Role-aware access<br/><strong>The right tools for each person</strong></span></div></div></section>
+diff --git a/frontend_web/src/components/roster/RosterManagerOverview.tsx b/frontend_web/src/components/roster/RosterManagerOverview.tsx
+index ab4222a0..e2b01aa1 100644
+--- a/frontend_web/src/components/roster/RosterManagerOverview.tsx
++++ b/frontend_web/src/components/roster/RosterManagerOverview.tsx
+@@ -1,5 +1,5 @@
+ import { useMemo } from 'react';
+-import { Box, Button, Paper, Stack, Typography, useTheme } from '@mui/material';
++import { Box, Button, Paper, Stack, Typography } from '@mui/material';
+ import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
+ import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
+ import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
+@@ -30,7 +30,6 @@ export default function RosterManagerOverview({
+   calendarDate, assignments, openShifts, workerRequests, loading,
+   onReviewLeave, onReviewCover,
+ }: Props) {
+-  const isDark = useTheme().palette.mode === 'dark';
+   const start = moment(calendarDate).startOf('isoWeek').format('YYYY-MM-DD');
+   const end = moment(calendarDate).endOf('isoWeek').format('YYYY-MM-DD');
+   const inWeek = (day?: string | null) => Boolean(day && day >= start && day <= end);
+@@ -60,15 +59,15 @@ export default function RosterManagerOverview({
+   }, [assignments, openShifts, workerRequests, start, end, onReviewLeave, onReviewCover]);
+ 
+   const metrics = [
+-    { label: 'Assigned shifts', value: summary.assigned, icon: <EventAvailableOutlinedIcon />, color: isDark ? '#C8B5FF' : '#5222B8' },
+-    { label: 'Open shift slots', value: summary.open, icon: <EventBusyOutlinedIcon />, color: isDark ? '#F3B45C' : '#9A5A08' },
+-    { label: 'Requests to review', value: summary.requests.length, icon: <PendingActionsOutlinedIcon />, color: isDark ? '#76D7E5' : '#075B71' },
++    { label: 'Assigned shifts', value: summary.assigned, icon: <EventAvailableOutlinedIcon />, fg: 'var(--ct-tone-violet-fg)', bg: 'var(--ct-tone-violet-bg)' },
++    { label: 'Open shift slots', value: summary.open, icon: <EventBusyOutlinedIcon />, fg: 'var(--ct-status-amber-fg)', bg: 'var(--ct-status-amber-bg)' },
++    { label: 'Requests to review', value: summary.requests.length, icon: <PendingActionsOutlinedIcon />, fg: 'var(--ct-tone-cyan-fg)', bg: 'var(--ct-tone-cyan-bg)' },
+   ];
+ 
+   return (
+     <Paper component="section" aria-label="Weekly roster snapshot" variant="outlined" sx={{
+       mb: 2, p: { xs: 2, md: 2.5 }, border: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)',
+-      borderRadius: '14px', boxShadow: 'none',
++      borderRadius: 'var(--ct-card-radius)', boxShadow: 'none',
+     }}>
+       <Box sx={{ mb: 1.75 }}>
+         <Typography component="h2" sx={{ color: 'var(--ct-text-primary)', fontFamily: 'var(--ct-font-display)', fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em' }}>
+@@ -82,15 +81,16 @@ export default function RosterManagerOverview({
+ 
+       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, minmax(0,1fr))' }, gap: { xs: 1, md: 1.5 } }}>
+         {metrics.map((metric) => (
+-          <Box key={metric.label} sx={{ border: '1px solid var(--ct-border-color)', borderRadius: 2, bgcolor: 'var(--ct-elevated-bg)', p: { xs: 1.25, md: 2 }, minWidth: 0 }}>
+-            <Stack direction="row" spacing={0.75} alignItems="center">
+-              <Box sx={{ color: metric.color, display: 'flex', '& svg': { fontSize: { xs: 17, md: 20 } } }}>{metric.icon}</Box>
+-              <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: { xs: 12.5, md: 13 }, fontWeight: 700, lineHeight: 1.35 }}>
++          <Box key={metric.label} sx={{ display: 'flex', flexDirection: 'column', border: '1px solid var(--ct-border-color)', borderRadius: '13px', bgcolor: 'var(--ct-subtle-bg)', p: { xs: 1.25, md: 2 }, minWidth: 0 }}>
++            <Stack direction={{ xs: 'column', sm: 'row' }} gap={0.75} alignItems={{ xs: 'flex-start', sm: 'center' }} sx={{ flex: 1 }}>
++              <Box aria-hidden="true" sx={{ color: metric.fg, bgcolor: metric.bg, borderRadius: '8px', display: 'grid', placeItems: 'center', width: 28, height: 28, flexShrink: 0, '& svg': { fontSize: 17 } }}>{metric.icon}</Box>
++              <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: { xs: 12, md: 13 }, fontWeight: 650, lineHeight: 1.35 }}>
+                 {metric.label}
+               </Typography>
+             </Stack>
+             <Typography aria-label={metric.label + ': ' + (loading ? 'loading' : metric.value)} sx={{
+-              color: 'var(--ct-text-primary)', fontSize: { xs: 26, md: 34 }, fontWeight: 700,
++              color: 'var(--ct-text-primary)', fontSize: { xs: 25, md: 31 }, fontWeight: 600,
++              fontFamily: 'var(--ct-font-display)',
+               fontVariantNumeric: 'tabular-nums', mt: 0.6, lineHeight: 1.2,
+             }}>
+               {loading ? '—' : metric.value}
+@@ -117,7 +117,7 @@ export default function RosterManagerOverview({
+                 </Typography>
+               </Box>
+               <Button onClick={item.onReview} size="small" endIcon={<ArrowForwardRoundedIcon />}
+-                sx={{ minHeight: 44, flexShrink: 0, fontWeight: 700, textTransform: 'none', color: isDark ? '#C8B5FF' : '#5222B8' }}>
++                sx={{ minHeight: 44, flexShrink: 0, fontWeight: 700, textTransform: 'none', color: 'var(--ct-accent-strong)' }}>
+                 Review
+               </Button>
+             </Stack>
+diff --git a/frontend_web/src/components/roster/RosterPlanningToolbar.tsx b/frontend_web/src/components/roster/RosterPlanningToolbar.tsx
+index aef4c0e2..690612fa 100644
+--- a/frontend_web/src/components/roster/RosterPlanningToolbar.tsx
++++ b/frontend_web/src/components/roster/RosterPlanningToolbar.tsx
+@@ -287,57 +287,82 @@ export default function RosterPlanningToolbar({
+   if (!pharmacyId) return null;
+ 
+   const isPublished = period?.status === 'PUBLISHED';
++  const leadingControls = {
++    color: 'var(--ct-accent-strong)',
++    '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' },
++  };
++  const planningAction = {
++    borderColor: 'var(--ct-border-color)',
++    color: 'var(--ct-text-primary)',
++    fontWeight: 600,
++    borderRadius: '10px',
++    '&:hover': { borderColor: 'var(--ct-accent-strong)', bgcolor: 'var(--ct-hover-bg)' },
++  };
++  const viewButton = (selected: boolean) => ({
++    flex: { xs: '1 1 auto', sm: '0 1 auto' },
++    fontSize: 12,
++    fontWeight: 650,
++    borderRadius: '9px',
++    color: selected ? 'var(--ct-tone-violet-fg)' : 'var(--ct-text-primary)',
++    bgcolor: selected ? 'var(--ct-tone-violet-bg)' : 'transparent',
++    boxShadow: selected ? 'inset 0 0 0 1px var(--ct-border-color)' : 'none',
++    '&:hover': { bgcolor: selected ? 'var(--ct-tone-violet-bg)' : 'var(--ct-hover-bg)' },
++  });
+ 
+   return (
+     <Box sx={{ mb: 3 }}>
+       <Card
++        component="section"
++        aria-label="Weekly roster planning"
+         elevation={0}
+         sx={{
+-          borderRadius: '14px',
+-          border: `1px solid ${BRAND_COLORS.border}`,
+-          bgcolor: BRAND_COLORS.white,
++          borderRadius: 'var(--ct-card-radius)',
++          border: '1px solid var(--ct-border-color)',
++          bgcolor: 'var(--ct-surface-bg)',
+           boxShadow: 'none',
+           '& .MuiButton-root': { minHeight: 44 },
+           '& .MuiButton-root:focus-visible, & .MuiIconButton-root:focus-visible': {
+-            outline: '3px solid #008DDB', outlineOffset: 2,
++            outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2,
+           },
+         }}
+       >
+-        <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
++        <CardContent sx={{ p: { xs: 2, md: 2.5 }, '&:last-child': { pb: { xs: 2, md: 2.5 } } }}>
+           <Stack
+-            direction={{ xs: 'column', lg: 'row' }}
+-            spacing={2}
+-            alignItems={{ xs: 'flex-start', lg: 'center' }}
+-            justifyContent="space-between"
++            spacing={1.75}
+           >
+-            {/* Left: Week Info, Status & Shift Count */}
++            {/* Date navigation and the currently loaded week's publication state. */}
+             <Box>
+-              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+-                <Stack direction="row" spacing={0.3} sx={{ mr: 0.5, bgcolor: '#F5F7FC', p: 0.3, borderRadius: '9px', border: '1px solid #DFE6F1' }}>
++              <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
++                <Stack direction="row" spacing={0.3} sx={{ bgcolor: 'var(--ct-subtle-bg)', p: 0.25, borderRadius: '11px', border: '1px solid var(--ct-border-color)' }}>
+                   <IconButton aria-label="Previous roster week" disabled={!onNavigateWeek}
+                     onClick={() => onNavigateWeek?.(moment(calendarDate).subtract(7, 'days').toDate())}
+-                    sx={{ width: 44, height: 44, color: '#5222B8' }}><ChevronLeftRoundedIcon /></IconButton>
++                    sx={{ ...leadingControls, width: 44, height: 44, borderRadius: '9px' }}><ChevronLeftRoundedIcon /></IconButton>
+                   <IconButton aria-label="Next roster week" disabled={!onNavigateWeek}
+                     onClick={() => onNavigateWeek?.(moment(calendarDate).add(7, 'days').toDate())}
+-                    sx={{ width: 44, height: 44, color: '#5222B8' }}><ChevronRightRoundedIcon /></IconButton>
++                    sx={{ ...leadingControls, width: 44, height: 44, borderRadius: '9px' }}><ChevronRightRoundedIcon /></IconButton>
+                 </Stack>
+                 <Typography
++                  component="h2"
+                   variant="h6"
+                   sx={{
+-                    fontFamily: BRAND_FONTS.heading,
+-                    fontWeight: 700,
+-                    color: BRAND_COLORS.navy,
+-                    fontSize: { xs: 17, md: 20 },
++                    fontFamily: 'var(--ct-font-display)',
++                    fontWeight: 600,
++                    color: 'var(--ct-text-primary)',
++                    fontSize: { xs: 19, md: 23 },
++                    fontVariantNumeric: 'tabular-nums',
++                    lineHeight: 1.15,
++                    overflowWrap: 'anywhere',
+                   }}
+                 >
+                   {monday.format('MMM D')} – {sunday.format('MMM D, YYYY')}
+                 </Typography>
+ 
+                 <Button size="small" disabled={!onNavigateWeek} onClick={() => onNavigateWeek?.(new Date())}
+-                  sx={{ fontSize: 12.5, textTransform: 'none', fontWeight: 800, color: '#5222B8', minHeight: 44 }}>This week</Button>
+-
++                  sx={{ ...leadingControls, fontSize: 12, fontWeight: 650, px: 1, minHeight: 44 }}>This week</Button>
++              </Stack>
++              <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ minHeight: 24, mt: 0.75 }}>
+                 {isLoading ? (
+-                  <CircularProgress size={18} sx={{ color: BRAND_COLORS.purple }} />
++                  <CircularProgress aria-label="Loading roster week" size={18} sx={{ color: 'var(--ct-accent-strong)' }} />
+                 ) : isPublished ? (
+                   <Chip
+                     icon={<CheckCircleIcon sx={{ fontSize: 16, color: 'inherit !important' }} />}
+@@ -346,8 +371,8 @@ export default function RosterPlanningToolbar({
+                     sx={{
+                       fontWeight: 700,
+                       letterSpacing: 0.5,
+-                      bgcolor: BRAND_COLORS.successLight,
+-                      color: BRAND_COLORS.successText,
++                      bgcolor: 'var(--ct-status-green-bg)',
++                      color: 'var(--ct-status-green-fg)',
+                       borderRadius: '8px',
+                       fontSize: 11,
+                     }}
+@@ -361,8 +386,8 @@ export default function RosterPlanningToolbar({
+                       sx={{
+                         fontWeight: 700,
+                         letterSpacing: 0.5,
+-                        bgcolor: BRAND_COLORS.warningLight,
+-                        color: '#7B4800',
++                        bgcolor: 'var(--ct-status-amber-bg)',
++                        color: 'var(--ct-status-amber-fg)',
+                         borderRadius: '8px',
+                         fontSize: 11,
+                       }}
+@@ -371,195 +396,146 @@ export default function RosterPlanningToolbar({
+                 )}
+ 
+                 {period && (
+-                  <Typography variant="body2" sx={{ color: BRAND_COLORS.body, fontWeight: 500 }}>
+-                    ({period.total_assignments} {period.total_assignments === 1 ? 'shift' : 'shifts'} scheduled)
++                  <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', fontWeight: 500 }}>
++                    {period.total_assignments} {period.total_assignments === 1 ? 'shift' : 'shifts'} scheduled
+                   </Typography>
+                 )}
+               </Stack>
+ 
+               {isPublished && period?.published_at && (
+-                <Typography variant="caption" sx={{ color: BRAND_COLORS.body, display: 'block', mt: 0.5, fontSize: 12 }}>
++                <Typography variant="caption" sx={{ color: 'var(--ct-text-secondary)', display: 'block', mt: 0.5, fontSize: 12 }}>
+                   Published {moment(period.published_at).format('MMM D, h:mm A')}
+                   {period.published_by ? ` by ${period.published_by}` : ''}
+                 </Typography>
+               )}
+             </Box>
+ 
+-            {/* Middle: View Mode Switcher (Calendar, Staff, Stacked) */}
+-            <Stack
+-              direction="row"
+-              flexWrap="wrap"
+-              useFlexGap
+-              gap={0.5}
+-              sx={{
+-                width: { xs: "100%", lg: "auto" },
+-                bgcolor: BRAND_COLORS.mist,
+-                p: 0.5,
+-                borderRadius: '10px',
+-                border: `1px solid ${BRAND_COLORS.border}`,
+-              }}
+-            >
+-              <Button
+-                size="small"
+-                variant={viewMode === 'STAFF' ? 'contained' : 'text'}
+-                startIcon={<PeopleAltIcon sx={{ fontSize: 16 }} />}
+-                onClick={() => handleSetViewMode('STAFF')}
+-                sx={{
+-                  fontSize: 12,
+-                  fontWeight: 600,
+-                  borderRadius: '8px',
+-                  bgcolor: viewMode === 'STAFF' ? BRAND_COLORS.purple : 'transparent',
+-                  color: viewMode === 'STAFF' ? 'white' : BRAND_COLORS.navy,
+-                  boxShadow: 'none',
+-                  '&:hover': {
+-                    bgcolor: viewMode === 'STAFF' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
+-                    boxShadow: 'none',
+-                  },
+-                }}
+-              >
+-                Week by staff
+-              </Button>
+-              <Button
+-                size="small"
+-                variant={viewMode === 'CALENDAR' ? 'contained' : 'text'}
+-                startIcon={<CalendarMonthIcon sx={{ fontSize: 16 }} />}
+-                onClick={() => handleSetViewMode('CALENDAR')}
+-                sx={{
+-                  fontSize: 12,
+-                  fontWeight: 600,
+-                  borderRadius: '8px',
+-                  bgcolor: viewMode === 'CALENDAR' ? BRAND_COLORS.purple : 'transparent',
+-                  color: viewMode === 'CALENDAR' ? 'white' : BRAND_COLORS.navy,
+-                  boxShadow: 'none',
+-                  '&:hover': {
+-                    bgcolor: viewMode === 'CALENDAR' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
+-                    boxShadow: 'none',
+-                  },
+-                }}
+-              >
+-                Calendar
+-              </Button>
+-              <Button
+-                size="small"
+-                variant={viewMode === 'STACKED' ? 'contained' : 'text'}
+-                startIcon={<ViewWeekIcon sx={{ fontSize: 16 }} />}
+-                onClick={() => handleSetViewMode('STACKED')}
++            {/* Keep view choices before editing actions in both layouts and tab order. */}
++            <Stack direction={{ xs: 'column', lg: 'row' }} gap={1.25} alignItems={{ lg: 'center' }}
++              justifyContent="space-between" sx={{ pt: 1.5, borderTop: '1px solid var(--ct-border-color)' }}>
++              <Stack
++                role="group"
++                aria-label="Roster view"
++                direction="row"
++                flexWrap="wrap"
++                useFlexGap
++                gap={0.5}
+                 sx={{
+-                  fontSize: 12,
+-                  fontWeight: 600,
+-                  borderRadius: '8px',
+-                  bgcolor: viewMode === 'STACKED' ? BRAND_COLORS.purple : 'transparent',
+-                  color: viewMode === 'STACKED' ? 'white' : BRAND_COLORS.navy,
+-                  boxShadow: 'none',
+-                  '&:hover': {
+-                    bgcolor: viewMode === 'STACKED' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
+-                    boxShadow: 'none',
+-                  },
++                  width: { xs: '100%', sm: 'fit-content' },
++                  flexShrink: 0,
++                  bgcolor: 'var(--ct-subtle-bg)',
++                  p: 0.5,
++                  borderRadius: '12px',
++                  border: '1px solid var(--ct-border-color)',
+                 }}
+               >
+-                Day by day
+-              </Button>
+-            </Stack>
++                <Button
++                  size="small"
++                  variant="text"
++                  aria-pressed={viewMode === 'STAFF'}
++                  startIcon={<PeopleAltIcon sx={{ fontSize: 16 }} />}
++                  onClick={() => handleSetViewMode('STAFF')}
++                  sx={viewButton(viewMode === 'STAFF')}
++                >
++                  Week by staff
++                </Button>
++                <Button
++                  size="small"
++                  variant="text"
++                  aria-pressed={viewMode === 'CALENDAR'}
++                  startIcon={<CalendarMonthIcon sx={{ fontSize: 16 }} />}
++                  onClick={() => handleSetViewMode('CALENDAR')}
++                  sx={viewButton(viewMode === 'CALENDAR')}
++                >
++                  Calendar
++                </Button>
++                <Button
++                  size="small"
++                  variant="text"
++                  aria-pressed={viewMode === 'STACKED'}
++                  startIcon={<ViewWeekIcon sx={{ fontSize: 16 }} />}
++                  onClick={() => handleSetViewMode('STACKED')}
++                  sx={viewButton(viewMode === 'STACKED')}
++                >
++                  Day by day
++                </Button>
++              </Stack>
+ 
+-            {/* Right: Action Buttons Toolbar */}
+-            <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ gap: 1 }}>
+-              {/* 1. Validation */}
+-              <Button
+-                variant="outlined"
+-                size="small"
+-                startIcon={<FactCheckIcon />}
+-                onClick={handleValidate}
+-                disabled={actionLoading || !period}
+-                sx={{
+-                  borderColor: BRAND_COLORS.border,
+-                  color: BRAND_COLORS.navy,
+-                  fontWeight: 600,
+-                  borderRadius: '8px',
+-                  '&:hover': { borderColor: BRAND_COLORS.blue, bgcolor: BRAND_COLORS.blueLight },
+-                }}
+-              >
+-                Validate
+-              </Button>
++              <Stack role="group" aria-label="Roster actions" direction="row" gap={0.75} flexWrap="wrap" justifyContent={{ lg: 'flex-end' }}>
++                {/* 1. Validation */}
++                <Button
++                  variant="outlined"
++                  size="small"
++                  startIcon={<FactCheckIcon />}
++                  onClick={handleValidate}
++                  disabled={actionLoading || !period}
++                  sx={planningAction}
++                >
++                  Validate
++                </Button>
+ 
+-              {/* 2. Publish / Unpublish */}
+-              {!isPublished ? (
+-                <RosterSafePublishButton
+-                  pharmacyId={pharmacyId}
+-                  calendarDate={calendarDate}
+-                  onPublished={async () => {
+-                    await fetchPeriodData();
+-                    onRosterUpdated?.();
+-                  }}
+-                />
+-              ) : (
++                {/* 2. Publish / Unpublish */}
++                {!isPublished ? (
++                  <RosterSafePublishButton
++                    pharmacyId={pharmacyId}
++                    calendarDate={calendarDate}
++                    onPublished={async () => {
++                      await fetchPeriodData();
++                      onRosterUpdated?.();
++                    }}
++                  />
++                ) : (
++                  <Button
++                    variant="outlined"
++                    size="small"
++                    color="warning"
++                    startIcon={<UndoIcon />}
++                    onClick={handleUnpublish}
++                    disabled={actionLoading || !period}
++                    sx={{ ...planningAction, color: 'var(--ct-status-amber-fg)' }}
++                  >
++                    Unpublish whole week
++                  </Button>
++                )}
++
++                {/* 3. Acknowledgements (if published) */}
++                {isPublished && (
++                  <Button
++                    variant="outlined"
++                    size="small"
++                    startIcon={<HowToRegIcon />}
++                    onClick={handleViewAcknowledgements}
++                    disabled={actionLoading}
++                    sx={planningAction}
++                  >
++                    Staff Status
++                  </Button>
++                )}
++
++                {/* 4. Copy Week */}
+                 <Button
+                   variant="outlined"
+                   size="small"
+-                  color="warning"
+-                  startIcon={<UndoIcon />}
+-                  onClick={handleUnpublish}
++                  startIcon={<ContentCopyIcon />}
++                  onClick={() => setCopyDialogOpen(true)}
+                   disabled={actionLoading || !period}
+-                  sx={{ fontWeight: 600, borderRadius: '8px' }}
++                  sx={planningAction}
+                 >
+-                  Unpublish whole week
++                  Copy Week
+                 </Button>
+-              )}
+ 
+-              {/* 3. Acknowledgements (if published) */}
+-              {isPublished && (
++                {/* 5. Templates */}
+                 <Button
+                   variant="outlined"
+                   size="small"
+-                  startIcon={<HowToRegIcon />}
+-                  onClick={handleViewAcknowledgements}
++                  startIcon={<BookmarkAddIcon />}
++                  onClick={handleOpenTemplates}
+                   disabled={actionLoading}
+-                  sx={{
+-                    borderColor: '#B9DDE5',
+-                    color: '#075B71',
+-                    fontWeight: 600,
+-                    borderRadius: '8px',
+-                    '&:hover': { bgcolor: '#EAF7FA' },
+-                  }}
++                  sx={planningAction}
+                 >
+-                  Staff Status
++                  Templates
+                 </Button>
+-              )}
+-
+-              {/* 4. Copy Week */}
+-              <Button
+-                variant="outlined"
+-                size="small"
+-                startIcon={<ContentCopyIcon />}
+-                onClick={() => setCopyDialogOpen(true)}
+-                disabled={actionLoading || !period}
+-                sx={{
+-                  borderColor: BRAND_COLORS.border,
+-                  color: BRAND_COLORS.navy,
+-                  fontWeight: 600,
+-                  borderRadius: '8px',
+-                  '&:hover': { borderColor: BRAND_COLORS.purple, bgcolor: BRAND_COLORS.purpleLight },
+-                }}
+-              >
+-                Copy Week
+-              </Button>
+-
+-              {/* 5. Templates */}
+-              <Button
+-                variant="outlined"
+-                size="small"
+-                startIcon={<BookmarkAddIcon />}
+-                onClick={handleOpenTemplates}
+-                disabled={actionLoading}
+-                sx={{
+-                  borderColor: BRAND_COLORS.border,
+-                  color: BRAND_COLORS.navy,
+-                  fontWeight: 600,
+-                  borderRadius: '8px',
+-                  '&:hover': { borderColor: BRAND_COLORS.purple, bgcolor: BRAND_COLORS.purpleLight },
+-                }}
+-              >
+-                Templates
+-              </Button>
++              </Stack>
+             </Stack>
+           </Stack>
+ 
+diff --git a/frontend_web/src/components/ui/PageHeader.tsx b/frontend_web/src/components/ui/PageHeader.tsx
+index 13925c7c..bf2e43cb 100644
+--- a/frontend_web/src/components/ui/PageHeader.tsx
++++ b/frontend_web/src/components/ui/PageHeader.tsx
+@@ -23,29 +23,30 @@ export default function PageHeader({
+         direction={{ xs: "column", sm: "row" }}
+         alignItems={{ xs: "stretch", sm: "flex-start" }}
+         justifyContent="space-between"
+-        spacing={{ xs: 1.75, sm: 3 }}
++        gap={{ xs: 1.75, sm: 2.5 }}
++        flexWrap={{ xs: "nowrap", sm: "wrap" }}
+       >
+-        <Box sx={{ minWidth: 0 }}>
++        <Box sx={{ flex: { sm: "1 1 18rem" }, minWidth: 0 }}>
+           <Typography
+             component="h1"
+             sx={{
+               color: "var(--ct-text-primary)",
+               fontFamily: "var(--ct-font-display)",
+               fontWeight: 500,
+-              fontSize: { xs: 26, md: 32 },
++              fontSize: { xs: 27, md: 33 },
+               lineHeight: 1.15,
+-              letterSpacing: "-0.025em",
++              letterSpacing: "-0.03em",
+               overflowWrap: "anywhere",
+             }}
+           >
+             {title}
+           </Typography>
+           {subtitle && (
+-            <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 15, lineHeight: 1.55, mt: 0.75, maxWidth: 720 }}>{subtitle}</Typography>
++            <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 15, lineHeight: 1.55, mt: 1, maxWidth: "64ch", overflowWrap: "anywhere" }}>{subtitle}</Typography>
+           )}
+         </Box>
+         {actions && (
+-          <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap sx={{ flexShrink: 0, alignItems: "center" }}>
++          <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap sx={{ minWidth: 0, maxWidth: "100%", alignItems: "center" }}>
+             {actions}
+           </Stack>
+         )}
+diff --git a/frontend_web/src/pages/AlertsPage.tsx b/frontend_web/src/pages/AlertsPage.tsx
+index ce2815bd..54b4e823 100644
+--- a/frontend_web/src/pages/AlertsPage.tsx
++++ b/frontend_web/src/pages/AlertsPage.tsx
+@@ -1,6 +1,9 @@
+ import React from 'react';
+-import { Alert, Box, Button, Checkbox, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemText, NativeSelect, Stack, Typography } from '@mui/material';
++import { Alert, Box, Button, Checkbox, Chip, FormControl, FormControlLabel, InputLabel, List, ListItem, NativeSelect, Stack, Typography } from '@mui/material';
+ import { useLocation, useNavigate } from 'react-router-dom';
++import { Bell, ChevronRight, Settings2, SlidersHorizontal } from 'lucide-react';
++import PageHeader from '../components/ui/PageHeader';
++import SectionCard from '../components/ui/SectionCard';
+ import { useAuth } from '../contexts/AuthContext';
+ import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference } from '@chemisttasker/shared-core';
+ import { getSessionGeneration } from '../../landing_next/shared/browser-session';
+@@ -87,21 +90,50 @@ function AlertsContent() {
+       if (request === openGeneration.current) { opening.current = null; if (current()) setOpeningId(null); }
+     }
+   };
+-  return <Box sx={{ maxWidth: 850, mx: 'auto', p: { xs: 2, md: 4 } }}>
+-    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+-      <Typography variant="h4" component="h1">{settingsView ? "Alert settings" : "Alerts"}</Typography>
+-      <Button onClick={() => settingsView ? navigate("/dashboard/alerts") : navigate("/dashboard/alerts/settings")}>{settingsView ? "Back to alerts" : "Settings"}</Button>
+-    </Stack>
+-    {!settingsView && error && <Alert severity="error" sx={{ my: 2 }}>{error} <Button onClick={() => void load()}>Retry</Button></Alert>}
+-    {!settingsView && loading && !rows.length && <Typography sx={{ my: 3 }}>Loading alerts…</Typography>}
+-    {!settingsView && !loading && !rows.length && !error && <Typography sx={{ my: 3 }}>No alerts yet.</Typography>}
+-    {!settingsView && <Button onClick={() => void read()}>Mark all read</Button>}
+-    {!settingsView && <List>{rows.map(row => <ListItem key={row.id} divider>
+-      <ListItemText primary={<Stack direction="row" spacing={1}><Typography fontWeight={row.read_at ? 400 : 700}>{row.title}</Typography>{row.payload?.important === true && <Typography color="error">Important</Typography>}</Stack>} secondary={<>{row.body}<br />{new Date(row.created_at).toLocaleString()}</>} />
+-      {!row.read_at && <Button onClick={() => void read([row.id])}>Mark read</Button>}
+-      {(verifiedAccountAlertPath(row.action_url, row.payload) !== undefined ? verifiedAccountAlertPath(row.action_url, row.payload) : safeAlertPath(row.action_url)) && <Button disabled={openingId != null} onClick={() => void openAlert(row)}>{openingId === row.id ? 'Checking…' : 'Open'}</Button>}
+-    </ListItem>)}</List>}
+-    {!settingsView && more && <Button onClick={() => void load(page + 1)}>Load older alerts</Button>}
++  return <Box data-ct-tokens="" sx={{ maxWidth: 880, mx: 'auto', minWidth: 0 }}>
++    <PageHeader title={settingsView ? 'Alert settings' : 'Alerts'}
++      subtitle={settingsView ? 'Choose where optional alerts reach you.' : 'Keep track of updates about your account and work.'}
++      actions={<Button variant="outlined" sx={{ minHeight: 44 }}
++        startIcon={settingsView ? <Bell size={17} /> : <Settings2 size={17} />}
++        onClick={() => settingsView ? navigate('/dashboard/alerts') : navigate('/dashboard/alerts/settings')}>
++        {settingsView ? 'Back to alerts' : 'Settings'}
++      </Button>} />
++    {!settingsView && <Stack spacing={2}>
++      {error && <Alert severity="error" action={<Button color="inherit" sx={{ minHeight: 44 }} onClick={() => void load()}>Retry</Button>}>{error}</Alert>}
++      {!rows.length && !error && <SectionCard title={loading ? 'Loading alerts…' : 'No alerts yet.'} icon={<Bell />}>
++        {loading ? <Typography variant="body2" role="status">Checking for updates.</Typography>
++          : <Typography variant="body2" color="text.secondary">New alerts will appear here. You can choose optional alerts in Settings.</Typography>}
++      </SectionCard>}
++      {!!rows.length && <SectionCard title="Recent alerts" icon={<Bell />} flush>
++        <Stack direction="row" justifyContent="flex-end" sx={{ px: { xs: 2, sm: 3 } }}>
++          <Button sx={{ minHeight: 44 }} onClick={() => void read()}>Mark all read</Button>
++        </Stack>
++        <List disablePadding>{rows.map(row => {
++          const marketplace = verifiedAccountAlertPath(row.action_url, row.payload);
++          const destination = marketplace === undefined ? safeAlertPath(row.action_url) : marketplace;
++          return <ListItem key={row.id} disableGutters divider
++            sx={{ display: 'block', px: { xs: 2, sm: 3 }, py: 2, '&:last-of-type': { borderBottom: 0 } }}>
++            <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'flex-start' }} spacing={1}>
++              <Box sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
++                <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={0.75}>
++                  <Typography component="h3" sx={{ fontWeight: row.read_at ? 500 : 600, minWidth: 0 }}>{row.title}</Typography>
++                  {!row.read_at && <Chip size="small" label="Unread" color="primary" variant="outlined" />}
++                  {row.payload?.important === true && <Chip size="small" label="Important" color="error" variant="outlined" />}
++                </Stack>
++                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{row.body}</Typography>
++                <Typography variant="caption" component="time" sx={{ display: 'block', mt: 0.75, color: 'text.secondary' }}>{new Date(row.created_at).toLocaleString()}</Typography>
++              </Box>
++              {(!row.read_at || destination) && <Stack direction="row" flexWrap="wrap" useFlexGap spacing={0.5} sx={{ flexShrink: 0 }}>
++                {!row.read_at && <Button sx={{ minHeight: 44 }} onClick={() => void read([row.id])}>Mark read</Button>}
++                {destination && <Button variant="outlined" sx={{ minHeight: 44 }} endIcon={<ChevronRight size={15} />}
++                  disabled={openingId != null} onClick={() => void openAlert(row)}>{openingId === row.id ? 'Checking…' : 'Open'}</Button>}
++              </Stack>}
++            </Stack>
++          </ListItem>;
++        })}</List>
++      </SectionCard>}
++      {more && <Button variant="outlined" sx={{ alignSelf: 'flex-start', minHeight: 44 }} onClick={() => void load(page + 1)}>Load older alerts</Button>}
++    </Stack>}
+     {settingsView && user?.id != null && <AlertPreferencesSection />}
+   </Box>;
+ }
+@@ -151,18 +183,27 @@ function AlertPreferencesSection() {
+   const eventCategories = [...new Set(events.map(([, event]) => event.category))];
+   const selectedEvent = preferences?.events?.[selectedKind];
+   const disabled = busy || Boolean(error);
+-  return <>
+-    <Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
+-    <Typography variant="body2">Confirmations, money, and security alerts are mandatory.</Typography>
+-    {error && <Alert severity="error" sx={{ my: 2 }}>{error} <Button disabled={busy} onClick={() => void reload()}>Retry</Button></Alert>}
+-    {busy && !preferences && !error && <Typography role="status" sx={{ my: 3 }}>Loading alert settings…</Typography>}
+-    {preferences && Object.entries(preferences.categories).map(([category, value]) => <Box key={category} sx={{ mt: 2 }}>
+-      <Typography sx={{ textTransform: 'capitalize' }}>{category === 'hub_tags' ? 'Hub tag emails' : category}</Typography>
+-      {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={disabled} checked={value.app_enabled} onChange={e => change(category, 'app_enabled', e.target.checked)} />} />}
+-      <FormControlLabel label="Email" control={<Checkbox disabled={disabled} checked={value.email_enabled} onChange={e => change(category, 'email_enabled', e.target.checked)} />} />
+-    </Box>)}
+-    {events.length > 0 && <Stack spacing={2} sx={{ mt: 4, maxWidth: 460 }}>
+-      <Typography variant="h6" component="h2">Individual alerts</Typography>
++  return <Stack spacing={2.5}>
++    {error && <Alert severity="error" action={<Button color="inherit" sx={{ minHeight: 44 }} disabled={busy} onClick={() => void reload()}>Retry</Button>}>{error}</Alert>}
++    <SectionCard title="Alert preferences" icon={<Bell />} subtitle="Confirmations, money, and security alerts are mandatory.">
++      {busy && !preferences && !error && <Typography role="status" sx={{ my: 2 }}>Loading alert settings…</Typography>}
++      {preferences && <Stack divider={<Box sx={{ borderTop: '1px solid', borderColor: 'divider' }} />}>
++        {Object.entries(preferences.categories).map(([category, value]) => <Stack key={category} component="fieldset"
++          aria-label={category === 'hub_tags' ? 'Hub tag emails' : category} direction={{ xs: 'column', sm: 'row' }}
++          justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={{ xs: 0.5, sm: 2 }}
++          sx={{ p: 0, m: 0, border: 0, minWidth: 0, py: 1.5, '&:first-of-type': { pt: 0 }, '&:last-of-type': { pb: 0 } }}>
++          <Typography sx={{ fontWeight: 600, textTransform: 'capitalize', overflowWrap: 'anywhere' }}>{category === 'hub_tags' ? 'Hub tag emails' : category.replaceAll('_', ' ')}</Typography>
++          <Stack direction="row" flexWrap="wrap" alignItems="center" useFlexGap spacing={0.75}>
++            {category === 'hub_tags' ? <Typography variant="body2" color="text.secondary">In-app mentions stay on.</Typography>
++              : <FormControlLabel sx={{ m: 0, minHeight: 44 }} label="In app" control={<Checkbox disabled={disabled} checked={value.app_enabled} onChange={e => change(category, 'app_enabled', e.target.checked)} />} />}
++            <FormControlLabel sx={{ m: 0, minHeight: 44 }} label="Email" control={<Checkbox disabled={disabled} checked={value.email_enabled} onChange={e => change(category, 'email_enabled', e.target.checked)} />} />
++          </Stack>
++        </Stack>)}
++      </Stack>}
++    </SectionCard>
++    {events.length > 0 && <SectionCard title="Individual alerts" icon={<SlidersHorizontal />}
++      subtitle="Leave an alert on its category default, or choose a different setting for that alert.">
++      <Stack spacing={2} sx={{ maxWidth: 460 }}>
+       <FormControl fullWidth>
+         <InputLabel variant="standard" htmlFor="alert-type" shrink>Alert type</InputLabel>
+         <NativeSelect inputProps={{ id: 'alert-type' }} value={selectedEvent ? selectedKind : ''} disabled={disabled}
+@@ -194,8 +235,9 @@ function AlertPreferencesSection() {
+           </NativeSelect>
+         </FormControl>;
+       })}
+-    </Stack>}
+-  </>;
++      </Stack>
++    </SectionCard>}
++  </Stack>;
+ }
+ 
+ function safeAlertPath(value: string | null): string | null {
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index 3322fdb0..5a83b1af 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -169,8 +169,9 @@ export default function KioskPage() {
+   // QR state
+   const [qrToken, setQrToken] = useState<string | null>(null);
+   const [expiresAt, setExpiresAt] = useState<string | null>(null);
+-  const [countdownSeconds, setCountdownSeconds] = useState<number>(30);
+-  const [, setQrLoading] = useState<boolean>(false);
++  const [countdownSeconds, setCountdownSeconds] = useState<number>(0);
++  const [qrRefreshWindow, setQrRefreshWindow] = useState<number>(30);
++  const [qrLoading, setQrLoading] = useState<boolean>(false);
+   const [qrError, setQrError] = useState<string | null>(null);
+   const [qrRevoked, setQrRevoked] = useState(false);
+ 
+@@ -310,7 +311,8 @@ export default function KioskPage() {
+       const expiry = new Date(data.expires_at).getTime();
+       const refreshWindow = Math.max(1, Number(data.refresh_interval_seconds) || 30);
+       const remaining = Math.max(0, Math.min(refreshWindow, Math.round((expiry - Date.now()) / 1000)));
+-      setCountdownSeconds(remaining || refreshWindow);
++      setQrRefreshWindow(refreshWindow);
++      setCountdownSeconds(remaining);
+     } catch (err: any) {
+       if (clockScope.current !== scope) return;
+       setQrToken(null);
+@@ -1091,6 +1093,9 @@ export default function KioskPage() {
+   // ---------------------------------------------------------------------------
+   // View 2: Active Kiosk Terminal View
+   // ---------------------------------------------------------------------------
++  const readyQrToken = online && !qrRevoked && countdownSeconds > 0 ? qrToken : null;
++  const kioskStatus = qrRevoked ? "Device revoked" : !online ? "Offline" : qrError ? "QR unavailable" : readyQrToken ? "Online" : "Connecting";
++
+   return (
+     <Box
+       sx={{
+@@ -1129,6 +1134,7 @@ export default function KioskPage() {
+           display: "flex",
+           alignItems: "center",
+           justifyContent: "space-between",
++          gap: 1.5,
+           borderBottom: "1px solid rgba(255, 255, 255, 0.1)",
+           bgcolor: "rgba(6, 33, 74, 0.85)",
+           backdropFilter: "blur(20px)",
+@@ -1136,15 +1142,16 @@ export default function KioskPage() {
+           zIndex: 1,
+         }}
+       >
+-        <Stack direction="row" spacing={2} alignItems="center">
++        <Stack direction="row" spacing={{ xs: 1.2, sm: 2 }} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+           <Box
+             sx={{
+               width: 46,
+               height: 46,
++              flexShrink: 0,
++              display: { xs: "none", sm: "flex" },
+               borderRadius: "14px",
+               bgcolor: "rgba(0, 189, 210, 0.12)",
+               border: "1px solid rgba(0, 189, 210, 0.3)",
+-              display: "flex",
+               alignItems: "center",
+               justifyContent: "center",
+               boxShadow: "0 0 16px rgba(0, 189, 210, 0.2)",
+@@ -1152,8 +1159,9 @@ export default function KioskPage() {
+           >
+             <StorefrontIcon sx={{ color: "#00bdd2", fontSize: 26 }} />
+           </Box>
+-          <Box>
++          <Box sx={{ minWidth: 0 }}>
+             <Typography
++              component="h1"
+               variant="h6"
+               fontWeight={700}
+               sx={{
+@@ -1161,33 +1169,30 @@ export default function KioskPage() {
+                 fontFamily: "'Outfit', sans-serif",
+                 fontSize: { xs: "1.1rem", sm: "1.25rem" },
+                 letterSpacing: "-0.01em",
++                overflowWrap: "anywhere",
++                lineHeight: 1.2,
+               }}
+             >
+               {pharmacyName}
+             </Typography>
+-            <Stack direction="row" spacing={1} alignItems="center">
++            <Stack direction="row" spacing={1} alignItems="center" role="status" sx={{ mt: 0.5 }}>
+               <Box
+                 sx={{
+                   width: 8,
+                   height: 8,
+                   borderRadius: "50%",
+-                  bgcolor: qrRevoked ? "#fb7185" : qrError ? "#fbbf24" : "#00bdd2",
+-                  boxShadow: qrError ? "none" : "0 0 10px #00bdd2",
+-                  animation: "pulse 2s infinite ease-in-out",
+-                  "@keyframes pulse": {
+-                    "0%, 100%": { opacity: 1, transform: "scale(1)" },
+-                    "50%": { opacity: 0.5, transform: "scale(0.85)" },
+-                  },
++                  flexShrink: 0,
++                  bgcolor: qrRevoked ? "#fb7185" : !online || qrError ? "#fbbf24" : "#00bdd2",
+                 }}
+               />
+               <Typography variant="caption" sx={{ color: "#cbd5e1", fontWeight: 500, letterSpacing: "0.02em" }}>
+-                {qrRevoked ? "Device revoked" : qrError ? "QR unavailable" : "Attendance Terminal Online"}
++                {kioskStatus}
+               </Typography>
+             </Stack>
+           </Box>
+         </Stack>
+ 
+-        <Stack direction="row" spacing={3} alignItems="center">
++        <Stack direction="row" spacing={{ xs: 1, sm: 2 }} alignItems="center" sx={{ flexShrink: 0 }}>
+           <Box textAlign="right">
+             <Typography
+               variant="h5"
+@@ -1195,7 +1200,9 @@ export default function KioskPage() {
+               sx={{
+                 color: "white",
+                 fontFamily: "'Outfit', sans-serif",
+-                fontSize: { xs: "1.3rem", sm: "1.65rem" },
++                fontSize: currentTime ? { xs: "1rem", sm: "1.65rem" } : "0.75rem",
++                maxWidth: currentTime ? "none" : "10ch",
++                lineHeight: 1.2,
+                 letterSpacing: "0.03em",
+               }}
+             >
+@@ -1203,13 +1210,16 @@ export default function KioskPage() {
+             </Typography>
+           </Box>
+           <IconButton
++            aria-label="Kiosk settings"
+             onClick={() => void openKioskSettings()}
+             sx={{
+               color: "#94a3b8",
+               bgcolor: "rgba(255, 255, 255, 0.05)",
+               border: "1px solid rgba(255, 255, 255, 0.1)",
+               borderRadius: "12px",
+-              p: 1.2,
++              width: 48,
++              height: 48,
++              "&.Mui-focusVisible": { outline: "2px solid #67e8f9", outlineOffset: 3 },
+               "&:hover": { color: "white", bgcolor: "rgba(255, 255, 255, 0.12)" },
+             }}
+           >
+@@ -1399,7 +1409,7 @@ export default function KioskPage() {
+             <Paper
+               elevation={8}
+               sx={{
+-                p: { xs: 3, md: 4 },
++                p: { xs: 2, sm: 3, md: 4 },
+                 bgcolor: "rgba(10, 26, 56, 0.75)",
+                 backdropFilter: "blur(20px)",
+                 borderRadius: 4,
+@@ -1409,7 +1419,7 @@ export default function KioskPage() {
+                 display: "flex",
+                 flexDirection: "column",
+                 alignItems: "center",
+-                minHeight: 560,
++                minHeight: { md: 560 },
+                 justifyContent: "space-between",
+               }}
+             >
+@@ -1428,75 +1438,94 @@ export default function KioskPage() {
+                   >
+                     <QrCode2Icon sx={{ color: "#00bdd2", fontSize: 22 }} />
+                   </Box>
+-                  <Typography variant="h6" fontWeight={700} sx={{ color: "white", fontFamily: "'Outfit', sans-serif" }}>
++                  <Typography component="h2" variant="h6" fontWeight={700} sx={{ color: "white", fontFamily: "'Outfit', sans-serif" }}>
+                     Scan to Clock In / Out
+                   </Typography>
+                 </Stack>
+ 
+-                <Typography variant="body2" sx={{ color: "#cbd5e1", mb: 3, fontSize: 14 }}>
+-                  Open ChemistTasker mobile app and point your camera at this code.
+-                </Typography>
+-
+-                {/* QR Code Container */}
+-                <Box
+-                  sx={{
+-                    p: 2.8,
+-                    bgcolor: "white",
+-                    borderRadius: 3.5,
+-                    boxShadow: "0 16px 36px rgba(0,0,0,0.5)",
+-                    border: "3px solid rgba(0, 189, 210, 0.25)",
+-                    display: "inline-block",
+-                    position: "relative",
+-                  }}
+-                >
+-                  {qrToken ? (
+-                    <QRCodeSVG value={qrToken} size={230} level="H" />
+-                  ) : (
++                {readyQrToken ? (
++                  <>
++                    <Typography variant="body2" sx={{ color: "#cbd5e1", mb: 3 }}>
++                      In the ChemistTasker app, scan this code with your camera.
++                    </Typography>
+                     <Box
+                       sx={{
+-                        width: 230,
+-                        height: 230,
+-                        display: "flex",
+-                        alignItems: "center",
+-                        justifyContent: "center",
++                        boxSizing: "border-box",
++                        width: "100%",
++                        maxWidth: 280,
++                        mx: "auto",
++                        p: { xs: 2, sm: 2.8 },
++                        bgcolor: "white",
++                        borderRadius: 3.5,
++                        boxShadow: "0 16px 36px rgba(0,0,0,0.5)",
++                        border: "3px solid rgba(0, 189, 210, 0.25)",
++                        "& svg": { display: "block", width: "100%", height: "auto" },
+                       }}
+                     >
+-                      <CircularProgress size={40} sx={{ color: "#00bdd2" }} />
++                      <QRCodeSVG value={readyQrToken} size={230} level="H" title="Attendance QR code" />
+                     </Box>
+-                  )}
+-                </Box>
+-
+-                {/* Rotating timer bar */}
+-                <Box sx={{ width: "100%", maxWidth: 280, mx: "auto", mt: 3 }}>
+-                  <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.8 }}>
+-                    <Typography variant="caption" sx={{ color: "#cbd5e1", fontWeight: 500 }}>
+-                      Code refreshes in
+-                    </Typography>
+-                    <Typography variant="caption" fontWeight={700} sx={{ color: "#00bdd2", fontSize: 13 }}>
+-                      {countdownSeconds}s
+-                    </Typography>
+-                  </Stack>
+-                  <LinearProgress
+-                    variant="determinate"
+-                    value={(countdownSeconds / 30) * 100}
++                    <Box sx={{ width: "100%", maxWidth: 280, mx: "auto", mt: 3 }}>
++                      <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.8 }}>
++                        <Typography variant="caption" sx={{ color: "#cbd5e1", fontWeight: 500 }}>
++                          Code refreshes in
++                        </Typography>
++                        <Typography variant="caption" fontWeight={700} sx={{ color: "#00bdd2", fontSize: 13 }}>
++                          {countdownSeconds}s
++                        </Typography>
++                      </Stack>
++                      <LinearProgress
++                        aria-hidden="true"
++                        variant="determinate"
++                        value={Math.min(100, (countdownSeconds / qrRefreshWindow) * 100)}
++                        sx={{
++                          height: 6,
++                          borderRadius: 3,
++                          bgcolor: "rgba(255,255,255,0.12)",
++                          "& .MuiLinearProgress-bar": { bgcolor: "#00bdd2", borderRadius: 3 },
++                        }}
++                      />
++                    </Box>
++                  </>
++                ) : (
++                  <Stack
++                    spacing={1.25}
++                    alignItems="center"
++                    justifyContent="center"
+                     sx={{
+-                      height: 6,
++                      minHeight: { xs: 180, md: 275 },
++                      px: 2,
++                      py: 3,
++                      mt: 3,
++                      border: "1px solid rgba(148, 163, 184, 0.28)",
++                      bgcolor: "rgba(2, 13, 32, 0.45)",
+                       borderRadius: 3,
+-                      bgcolor: "rgba(255,255,255,0.12)",
+-                      "& .MuiLinearProgress-bar": {
+-                        background: "linear-gradient(90deg, #00bdd2 0%, #38bdf8 100%)",
+-                        borderRadius: 3,
+-                      },
+                     }}
+-                  />
+-                </Box>
++                  >
++                    <Box role="status">
++                      <Typography component="h3" variant="subtitle1" sx={{ color: "white", fontWeight: 700 }}>
++                        {qrRevoked ? "Terminal needs pairing" : !online ? "QR code is offline" : qrError ? "QR code unavailable" : "Getting a QR code…"}
++                      </Typography>
++                      <Typography variant="body2" sx={{ color: "#cbd5e1", mt: 0.75, maxWidth: "32ch" }}>
++                        {qrRevoked ? "Ask a pharmacy manager to pair this terminal again." :
++                          !online ? "The QR code will return when this kiosk reconnects." :
++                          qrError ? (desktopRuntime ? "Use your attendance PIN or try loading a new code." : "Try loading a new code. If it still doesn’t appear, tell your pharmacy manager.") :
++                          "Wait for the code before scanning with the ChemistTasker app."}
++                      </Typography>
++                    </Box>
++                    {online && !qrRevoked && qrError && (
++                      <Button
++                        variant="outlined"
++                        onClick={() => void fetchQR()}
++                        disabled={qrLoading}
++                        sx={{ minHeight: 44, color: "#67e8f9", borderColor: "#22d3ee", textTransform: "none",
++                          "&.Mui-focusVisible": { outline: "2px solid #67e8f9", outlineOffset: 3 } }}
++                      >
++                        Retry QR code
++                      </Button>
++                    )}
++                  </Stack>
++                )}
+               </Box>
+-
+-              {qrError && (
+-                <Alert severity={desktopRuntime ? "warning" : "error"} sx={{ mt: 2, width: "100%", borderRadius: 2 }}>
+-                  {qrError}
+-                </Alert>
+-              )}
+             </Paper>
+           </Grid>
+ 
+@@ -1987,6 +2016,7 @@ export default function KioskPage() {
+                   )}
+ 
+                   <TextField
++                    label="Staff email or ID"
+                     placeholder="Staff Email or ID"
+                     value={identifier}
+                     onChange={(e) => setIdentifier(e.target.value)}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx b/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
+index eee4e847..d8d6d013 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
+@@ -38,7 +38,6 @@ import { calendarViews, calendarMessages, getDateRangeForView, CalendarViewKey }
+ import { useAuth } from '../../../contexts/AuthContext';
+ import { ROSTER_COLORS } from '../../../constants/rosterColors';
+ import { rosterEventForeground } from '../../../utils/rosterEventAppearance';
+-import { BRAND_COLORS, BRAND_FONTS } from '../../../constants/brandTheme';
+ import RosterPlanningToolbar from '../../../components/roster/RosterPlanningToolbar';
+ import { useCalendarDragScroll } from '../../../components/roster/useCalendarDragScroll';
+ import RosterCoveragePanel from '../../../features/workforce/RosterCoveragePanel';
+@@ -947,7 +946,7 @@ export default function RosterOwnerPage() {
+         onChange={handleTabChange}
+         sx={{
+           mb: { xs: 2, md: 2.5 },
+-          borderBottom: '1px solid #E3E9F2',
++          borderBottom: '1px solid var(--ct-border-color)',
+           maxWidth: '100%',
+           '& .MuiTabs-scroller': { overflowX: 'auto !important' },
+           '& .MuiTab-root': {
+@@ -955,15 +954,15 @@ export default function RosterOwnerPage() {
+             minWidth: { xs: 154, md: 195 },
+             maxWidth: { xs: 220, md: 320 },
+             px: { xs: 1.5, md: 2 },
+-            fontFamily: BRAND_FONTS.body,
++            fontFamily: 'var(--ct-font-body)',
+             fontWeight: 600,
+-            color: BRAND_COLORS.body,
++            color: 'var(--ct-text-secondary)',
+             '&.Mui-selected': {
+-              color: BRAND_COLORS.purple,
++              color: 'var(--ct-accent-strong)',
+             },
+           },
+           '& .MuiTabs-indicator': {
+-            backgroundColor: BRAND_COLORS.purple,
++            backgroundColor: 'var(--ct-accent-strong)',
+             height: 3,
+             borderRadius: '3px 3px 0 0',
+           },
+@@ -983,7 +982,7 @@ export default function RosterOwnerPage() {
+         <Button
+           variant="outlined"
+           startIcon={<AccessTimeRoundedIcon />}
+-          sx={{ minHeight: 44, borderColor: '#D8E1EF', color: '#344563', textTransform: 'none', fontWeight: 750 }}
++          sx={{ minHeight: 44, borderColor: 'var(--ct-border-color)', color: 'var(--ct-text-primary)', textTransform: 'none', fontWeight: 750 }}
+           disabled={!selectedPharmacyId}
+           onClick={() => navigate(`/dashboard/workforce/timesheets?pharmacy_id=${selectedPharmacyId ?? ''}`)}
+         >
+@@ -993,7 +992,7 @@ export default function RosterOwnerPage() {
+           variant="outlined"
+           disabled={!selectedPharmacyId}
+           startIcon={<SettingsOutlinedIcon />}
+-          sx={{ minHeight: 44, borderColor: '#D8E1EF', color: '#344563', textTransform: 'none', fontWeight: 750 }}
++          sx={{ minHeight: 44, borderColor: 'var(--ct-border-color)', color: 'var(--ct-text-primary)', textTransform: 'none', fontWeight: 750 }}
+           onClick={() => navigate(`/dashboard/workforce/settings?pharmacy_id=${selectedPharmacyId ?? ''}`)}
+         >
+           Workforce settings
+@@ -1002,7 +1001,7 @@ export default function RosterOwnerPage() {
+           variant="text"
+           disabled={!selectedPharmacyId}
+           startIcon={<FactCheckOutlinedIcon />}
+-          sx={{ minHeight: 44, color: '#5222B8', textTransform: 'none', fontWeight: 750 }}
++          sx={{ minHeight: 44, color: 'var(--ct-accent-strong)', textTransform: 'none', fontWeight: 750 }}
+           onClick={() => navigate(`/dashboard/attendance/reviews?pharmacy_id=${selectedPharmacyId ?? ''}`)}
+         >
+           Attendance review
+@@ -1050,50 +1049,40 @@ export default function RosterOwnerPage() {
+             mb: 2,
+           }}>
+               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'flex-start', sm: 'center' }}>
+-                <Typography variant="h5" sx={{ fontFamily: BRAND_FONTS.heading, fontWeight: 700, color: BRAND_COLORS.navy }}>
+-                  Roster Calendar
++                <Typography component="h2" variant="h5" sx={{ color: 'var(--ct-text-primary)' }}>
++                  Roster calendar
+                 </Typography>
+-                <ButtonGroup size="small" variant="outlined" sx={{ bgcolor: 'white', borderRadius: '8px' }}>
+-                  <Button
+-                    variant={calendarSubView === 'TIMELINE' ? 'contained' : 'outlined'}
+-                    onClick={() => setCalendarSubView('TIMELINE')}
+-                    sx={{
+-                      bgcolor: calendarSubView === 'TIMELINE' ? BRAND_COLORS.purple : 'white',
+-                      color: calendarSubView === 'TIMELINE' ? 'white' : BRAND_COLORS.navy,
+-                      textTransform: 'none',
+-                      fontWeight: 600,
+-                      fontSize: 12,
+-                      px: 1.75,
+-                      '&:hover': {
+-                        bgcolor: calendarSubView === 'TIMELINE' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
+-                      },
+-                    }}
+-                  >
+-                    Horizontal Grid
++                <ButtonGroup aria-label="Calendar layout" size="small" variant="text" sx={{
++                  width: { xs: '100%', sm: 'auto' },
++                  flexWrap: 'wrap',
++                  gap: 0.5,
++                  p: 0.5,
++                  bgcolor: 'var(--ct-subtle-bg)',
++                  border: '1px solid var(--ct-border-color)',
++                  borderRadius: '12px',
++                  '& .MuiButton-root': {
++                    minHeight: 44,
++                    flexGrow: { xs: 1, sm: 0 },
++                    border: 0,
++                    borderRadius: '9px',
++                    color: 'var(--ct-text-primary)',
++                    '&:hover': { bgcolor: 'var(--ct-hover-bg)' },
++                    '&[aria-pressed="true"]': { color: 'var(--ct-tone-violet-fg)', bgcolor: 'var(--ct-tone-violet-bg)' },
++                  },
++                }}>
++                  <Button aria-pressed={calendarSubView === 'TIMELINE'} onClick={() => setCalendarSubView('TIMELINE')}>
++                    Horizontal grid
+                   </Button>
+-                  <Button
+-                    variant={calendarSubView === 'CLASSIC' ? 'contained' : 'outlined'}
+-                    onClick={() => setCalendarSubView('CLASSIC')}
+-                    sx={{
+-                      bgcolor: calendarSubView === 'CLASSIC' ? BRAND_COLORS.purple : 'white',
+-                      color: calendarSubView === 'CLASSIC' ? 'white' : BRAND_COLORS.navy,
+-                      textTransform: 'none',
+-                      fontWeight: 600,
+-                      fontSize: 12,
+-                      px: 1.75,
+-                      '&:hover': {
+-                        bgcolor: calendarSubView === 'CLASSIC' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
+-                      },
+-                    }}
+-                  >
+-                    Classic View
++                  <Button aria-pressed={calendarSubView === 'CLASSIC'} onClick={() => setCalendarSubView('CLASSIC')}>
++                    Classic view
+                   </Button>
+                 </ButtonGroup>
+               </Stack>
+               <FormControl sx={{ width: { xs: '100%', sm: 300 }, alignSelf: { xs: 'stretch', md: 'center' } }}>
+-                  <InputLabel>Filter by Role</InputLabel>
++                  <InputLabel id="roster-calendar-role-label">Filter by Role</InputLabel>
+                   <Select
+                       multiple
++                      labelId="roster-calendar-role-label"
+                       value={roleFilters}
+                       onChange={handleRoleFilterChange}
+                       input={<OutlinedInput label="Filter by Role" />}
+@@ -1113,7 +1102,7 @@ export default function RosterOwnerPage() {
+               </FormControl>
+           </Box>
+ 
+-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2, fontFamily: BRAND_FONTS.body }}>
++          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+             Click an empty time slot to create a new shift, or click an existing assignment to manage it. Assignments with pending leave requests are highlighted in grey.
+           </Typography>
+ 
