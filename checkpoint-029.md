@@ -1,0 +1,6 @@
+tree 46ec9379f7bc06d11fb7e7c9a0f65ea1180c5e6a
+base 3a20cda85026d9940505b4589e3ba1231c405126
+patch_from b5f60ecd6f40321664bee0034b1d6320019b4546
+commit 8ebec3019126d1c377a796415c338fcbe26a8f03
+recovery: apply checkpoint-012.patch then checkpoint-019.patch to the exact Phase 3 base to restore b5f60ecd; then apply this premium-pass cumulative delta from b5f60ecd. All listed patches are in this workflow-free backup. Compare the exact product tree below.
+Intermediate source only. Vite built at 1c56bd94 before the later Web booking and posting changes. Baseline synthetic renders were inspected for each affected lane; matched after captures, focused tests, independent review and exact full acceptance remain outstanding at this snapshot. Roster overview removes nested zero cards and leaves more room for planning. Kiosk moves attendance before break utilities. Expo cancellation separates identity, date/pay and approval. Web owner booking groups decision facts while retaining original proofs; posting gives a route directly back to missing dates. No approval, settlement or permission semantics intentionally changed. Continued recovery uses checkpoint-012.patch, checkpoint-019.patch then checkpoint-029.patch. Existing visual references are backed up separately in checkpoint-028.
