@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import timezone as datetime_timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.utils import timezone
@@ -39,6 +40,16 @@ def get_known_pharmacy_timezone(pharmacy) -> ZoneInfo | None:
 def get_location_timezone(*, timezone_name=None, postcode=None, state=None) -> ZoneInfo:
     """Resolve public location wall times with the same rules as store locations."""
     return _resolve_timezone(timezone_name, postcode, state)
+
+
+def unambiguous_wall_time_utc(wall_time, zone):
+    """Resolve a naive local time only when it identifies one real instant."""
+    if wall_time.tzinfo is not None:
+        raise ValueError('Expected a local wall time without an offset')
+    first = wall_time.replace(tzinfo=zone, fold=0)
+    if first.utcoffset() != wall_time.replace(tzinfo=zone, fold=1).utcoffset():
+        raise ValueError('Unresolved local shift time')
+    return first.astimezone(datetime_timezone.utc)
 
 
 def get_booking_timezone(pharmacy, terms) -> ZoneInfo:

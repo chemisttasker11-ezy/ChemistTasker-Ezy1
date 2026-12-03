@@ -13,7 +13,8 @@ const result = body => ({id:body.id,pharmacy_id:body.pharmacy_id,revision:body.e
 const flush = () => new Promise(setImmediate);
 
 function setup() {
-  const state=[], writes=[], saved=[], phases=[], alerts=[];
+  const state=[], writes=[], saved=[], phases=[], alerts=[], restored=[], reads=[], deletions=[];
+  const existing={id:'existing',pharmacy_id:7,revision:2,payload:{description:'Saved draft'}};
   let cursor=0, cleanup, activated=false, generation=1, origin='https://one.invalid';
   let payload={description:'Original copied job'}, allowed=true, resolve, reject, preflight;
   const react={
@@ -36,20 +37,22 @@ function setup() {
       getApiConfig:()=>({baseURL:origin}),
       privatePostingDrafts:{
         save:body=>{writes.push(plain(body));return new Promise((res,rej)=>{resolve=res;reject=rej;});},
-        list:()=>{throw Error('Fresh draft must not browse');},get:()=>{throw Error('Unexpected get');},remove:()=>{throw Error('Unexpected delete');},
+        list:async()=>[existing],
+        get:async id=>{reads.push(id);return existing;},
+        remove:async id=>{deletions.push(id);},
       },
     },
     '@/features/parity/utils':{idempotencyKey:()=>{if(props.freshDraftId)throw Error('Must reuse exact copy id');return 'ordinary-draft';}},
     '@/utils/authSession':{getSessionGeneration:()=>generation},
   };
   vm.runInNewContext(code,{exports:component.exports,module:component,require:id=>{if(!(id in imports))throw Error('Unexpected '+id);return imports[id];}});
-  const props={pharmacyId:7,freshDraftId:copyId,draft:()=>payload,disabled:false,onRestore(){throw Error('Unexpected restore');},
+  const props={pharmacyId:7,freshDraftId:copyId,draft:()=>payload,disabled:false,onRestore:row=>restored.push(row),
     onFreshDraftSaved:row=>saved.push(plain(row)),onFreshWriteState:phase=>phases.push(phase),
     canSaveFresh:()=>preflight??Promise.resolve(allowed)};
   function render(){cursor=0;return component.exports.default(props);}
   function nodes(n,type){if(!n||typeof n!=='object')return [];if(Array.isArray(n))return n.flatMap(x=>nodes(x,type));return [...(n.type===type?[n.props]:[]),...nodes(n.props?.children,type)];}
   const button=()=>nodes(render(),'Button').find(b=>b.children==='Save private draft');
-  return {writes,saved,phases,props,render,nodes,button,
+  return {writes,saved,phases,alerts,restored,reads,deletions,props,render,nodes,button,
     edit:v=>{payload={description:v};},deny:()=>{allowed=false;},hold:p=>{preflight=p;},
     succeed:row=>resolve(row??result(writes.at(-1))),fail:e=>reject(e),
     changeSession:()=>generation++,changeOrigin:()=>{origin='https://two.invalid';},unmount:()=>cleanup()};
@@ -197,6 +200,37 @@ test('an older save press uses the latest preflight rather than an older allow d
   assert.equal(h.writes.length,0);assert.equal(h.phases.at(-1),'idle');
 });
 
+
+test('a pending ordinary save keeps its selected draft through stale load and delete callbacks',async()=>{
+  const h=setup();h.props.freshDraftId=undefined;
+  const control=label=>h.nodes(h.render(),'Button').find(b=>b.children===label);
+  control('My saved drafts').onPress();await flush();
+  control('Load draft').onPress();await flush();
+  h.alerts.at(-1)[2][1].onPress();await flush();
+  const heldLoad=control('Load draft').onPress;
+  control('Delete draft').onPress();
+  const heldDelete=h.alerts.at(-1)[2][1].onPress;
+
+  h.button().onPress();await flush();h.fail(new Error('Connection lost'));await flush();
+  control('My saved drafts').onPress();await flush();
+  assert.equal(control('Load draft').disabled,true);
+  assert.equal(control('Delete draft').disabled,true);
+  heldLoad();heldDelete();await flush();
+  assert.deepEqual(h.reads,['existing']);
+  assert.deepEqual(h.deletions,[]);
+  assert.equal(h.restored.length,1);
+
+  h.edit('Newer input');
+  h.button().onPress();await flush();
+  assert.deepEqual(h.writes[1],h.writes[0]);
+  h.succeed();await flush();
+  assert.equal(control('Load draft').disabled,false);
+  assert.equal(control('Delete draft').disabled,false);
+  h.button().onPress();await flush();
+  assert.equal(h.writes[2].expected_revision,3);
+  h.fail({status:409,payload:{code:'DRAFT_CHANGED'}});await flush();
+  assert.equal(control('Load draft').disabled,false);
+});
 
 test('ordinary draft with an unverified save cannot replace its pending draft id',async()=>{
   const h=setup();h.props.freshDraftId=undefined;

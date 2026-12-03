@@ -47,6 +47,43 @@ class BookingReminderTests(TestCase):
         with patch("shifts.reminders.timezone.now", return_value=instant):
             emit_due_booking_reminders()
 
+    def test_dst_gaps_and_folds_block_exact_details_and_delivery_but_keep_generic_receipts(self):
+        from zoneinfo import ZoneInfo
+
+        for zone_name, day, wall in (
+            ('Australia/Sydney', date(2026, 10, 4), time(2, 30)),
+            ('Australia/Sydney', date(2026, 4, 5), time(2, 30)),
+            ('Australia/Lord_Howe', date(2026, 10, 4), time(2, 15)),
+            ('Australia/Lord_Howe', date(2026, 4, 5), time(1, 45)),
+        ):
+            with self.subTest(zone=zone_name, day=day):
+                booking = self.booking()
+                zone = ZoneInfo(zone_name)
+                valid_start = datetime.combine(day, time(9), zone).astimezone(dt_timezone.utc)
+                booking.engagement_terms_snapshot = {'booking_site': {'timezone': zone_name}}
+                booking.slot.date = day
+                booking.slot.save(update_fields=['date'])
+                booking.slot_date = day
+                booking.assigned_at = valid_start - timedelta(days=3)
+                booking.save(update_fields=['slot_date', 'assigned_at', 'engagement_terms_snapshot'])
+                self.run_at(valid_start - timedelta(hours=24))
+                receipt = AlertEvent.objects.get(event_key=f'reminder:{booking.pk}:initial:24h')
+
+                booking.slot.start_time = wall
+                booking.slot.save(update_fields=['start_time'])
+                guessed_start = datetime.combine(day, wall, zone).astimezone(dt_timezone.utc)
+                now = guessed_start - timedelta(hours=2)
+                self.run_at(now)
+                self.assertFalse(AlertEvent.objects.filter(event_key=f'reminder:{booking.pk}:initial:2h').exists())
+                client = client_for(self.worker)
+                url = f'/api/v1/booking-reminders/{booking.pk}/?version=initial'
+                self.assertEqual(client.get(url).status_code, 404)
+                self.assertEqual(client.get(f'/api/v1/alerts/{receipt.notification_id}/').status_code, 200)
+                with patch('shifts.reminders.timezone.now', return_value=guessed_start - timedelta(hours=24)), \
+                        patch('notifications.alerts.send_mail') as email:
+                    deliver_alert_email(receipt.pk)
+                email.assert_not_called()
+
     def test_repeated_offer_dates_have_distinct_recipient_scoped_destinations(self):
         first = self.booking()
         second = ShiftSlotAssignment.objects.create(

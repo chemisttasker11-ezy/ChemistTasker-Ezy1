@@ -9,7 +9,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime, parse_time
 
-from organizations.timezone import get_known_booking_timezone
+from organizations.timezone import get_known_booking_timezone, unambiguous_wall_time_utc
 from shifts.emails import worker_offer_url
 from shifts.engagement import KIND_INDEPENDENT_CONTRACTOR, KIND_SHIFT_EMPLOYMENT
 from shifts.events import local_path
@@ -106,7 +106,10 @@ def _reminder_schedule(assignment, details):
     if zone is None:
         return None
     version, day, local_start, confirmed_at = details
-    start = datetime.combine(day, local_start, zone).astimezone(dt_timezone.utc)
+    try:
+        start = unambiguous_wall_time_utc(datetime.combine(day, local_start), zone)
+    except (ValueError, OverflowError):
+        return None
     return version, start, confirmed_at, zone
 
 
@@ -192,8 +195,8 @@ def authorize_booking_reminder(event, *, dispatch=False):
             or event.action_url not in (_offer_path(assignment), _occurrence_path(assignment, version))):
         return False
     if not dispatch:
-        # The authorized historical inbox copy is generic. A missing time zone
-        # prevents opening exact details or dispatching, not reading that copy.
+        # The authorized historical inbox copy is generic. Unresolved timing
+        # prevents opening exact details or dispatching; the receipt remains readable.
         return True
     schedule = _reminder_schedule(assignment, details)
     return bool(schedule and _due_reminder(schedule, timezone.now()) == (version, window))

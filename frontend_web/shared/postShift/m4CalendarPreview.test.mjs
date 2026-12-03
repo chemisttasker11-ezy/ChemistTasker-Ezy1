@@ -337,7 +337,7 @@ test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShi
 function realPostShiftHost(persona, options = {}) {
   const fibers = new Map(), effects = [], submitted = [], completed = [], scrolled = [], templateKeys = [], navigation = [];
   let active = null, cursor = 0, search = '?context=initial', generation = 1;
-  let callback = () => completed.push('original');
+  let callback = options.ownerExpiry ? undefined : () => completed.push('original');
   const same = (a,b) => a && b && a.length === b.length && a.every((x,i) => x === b[i]);
   const react = {
     useState(initial) {
@@ -387,7 +387,7 @@ function realPostShiftHost(persona, options = {}) {
     for (const key of Object.keys(defaults)) if (!key.startsWith('set')) {
       defaults['set' + key[0].toUpperCase() + key.slice(1)] = () => {};
     }
-    return { ...defaults, handleSlotRateChange() {}, handleSavePharmacyRateDefaults() {} };
+    return { ...defaults, handleSlotRateChange() {}, handleSavePharmacyRateDefaults() {}, restoreSavedPricing() {} };
   };
   const display = name => ({ __esModule: true, default: name });
   const uiComponents = Object.fromEntries('Container Alert Box Button Checkbox FormControlLabel Paper Snackbar Stack TextField Typography'.split(' ').map(n => [n,n]));
@@ -444,16 +444,20 @@ function realPostShiftHost(persona, options = {}) {
       '@chemisttasker/shared-core': { postingPurchaseTerms: () => [], postingPurchaseSnapshot: () => [] },
     }) : display('PostingPurchasePanel'),
     // Existing calendar/submission contracts explicitly keep purchase capability off.
-    './usePostingPurchase': { usePostingPurchase: options.purchaseBoundary ?? (() => ({controller:{allowLegacy:async()=>true,canAct:()=>true},
+    './usePostingPurchase': { usePostingPurchase: options.purchaseBoundary ?? (() => ({controller:{allowLegacy:async()=>true,canAct:()=>true,getState:()=>({hasRecovery:false,hasPendingRequest:false})},
       view:{capability:'disabled',busy:false,hasRecovery:false},locator:{kind:'none'},visible:false})) },
     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
-    '../../landing_next/shared/browser-session': { saveFormOnSessionExpiry: () => () => {}, takeSessionExpiryForm: () => undefined },
+    '../../landing_next/shared/browser-session': {
+      saveFormOnSessionExpiry: options.ownerExpiry?.capture ?? (() => () => {}),
+      takeSessionExpiryForm: options.ownerExpiry?.read ?? (() => undefined),
+    },
     './PostingPatterns': display('PostingPatterns'),
     './helpers': helpers,
   }, { crypto: { randomUUID: () => '20000000-0000-4000-8000-000000000003' },
+    window: options.ownerExpiry ? { location: { pathname: '/dashboard/owner/post-shift', search: '', hash: '' } } : undefined,
     document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
-    activePersona: persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (_cap, site) => site === 4 };
+    activePersona: options.ownerExpiry ? 'staff' : persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (_cap, site) => site === 4 };
   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
     react: fullReact,
     '@chemisttasker/shared-core': shared,
@@ -506,6 +510,46 @@ function realPostShiftHost(persona, options = {}) {
     changeSession() { generation++; },
     changeUser(id) { auth.user = { ...auth.user, id }; } };
 }
+
+test('the owner form keeps its expiry snapshot after an unreadable purchase and recovers after reopening', async () => {
+  let snapshot = {
+    version: 1, apiOrigin: 'https://example.test/api/v1', pharmacyId: 4, step: 1,
+    payload: { roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', description: 'Unsaved edits' },
+    escalationPlan: { mode: 'off', everyHours: 24 },
+    timetable: { slotDate: '', slotStartTime: '', slotEndTime: '', isRecurring: false, recurringDays: [],
+      recurringEndDate: '', selectedDates: [], selectedDateTimes: {}, calendarView: 'month' },
+  };
+  let capture;
+  let consumeCount = 0;
+  const ownerExpiry = {
+    capture(owner, listener) { assert.equal(owner, '22'); capture = listener; return () => {}; },
+    read(owner, consume = true) {
+      assert.equal(owner, '22');
+      const result = snapshot;
+      if (consume) { snapshot = undefined; consumeCount++; }
+      return result;
+    },
+  };
+  const host = realPostShiftHost('owner', {
+    ownerExpiry, copyRecovery: async () => { throw Error('Storage temporarily unavailable'); },
+  });
+  const blocked = await host.settle();
+  assert.ok(snapshot);
+  assert.equal(consumeCount, 0);
+  assert.equal(capture(), undefined);
+  assert.ok(blocked.some(row => row.type === 'Alert' && String(row.props.children).includes('Reload this page')));
+  assert.equal(host.submitted.length, 0);
+
+  const reopened = realPostShiftHost('owner', {
+    ownerExpiry, copyRecovery: async () => ({ pending: null, purchaseId: null, draftWrite: null }),
+  });
+  const recovered = await reopened.settle();
+  assert.equal(consumeCount, 1);
+  assert.equal(snapshot, undefined);
+  assert.equal(recovered.find(row => row.type === 'PrivatePostingDrafts').props.draft().description, 'Unsaved edits');
+  assert.equal(recovered.find(row => row.type === 'PostShiftWizardShell').props.activeStep, 1);
+  assert.equal(reopened.submitted.length, 0);
+});
 
 test('real web PostShiftForm preserves an explicitly selected current region in its publication payload', async () => {
   const host = realPostShiftHost('owner', { pharmacies: [{ id: 4, name: 'Regional pharmacy', software: [], claimed: true,

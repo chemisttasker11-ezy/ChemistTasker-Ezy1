@@ -1,4 +1,4 @@
-import {browserCsrfToken,browserLogoutQueue,browserRefreshSession,browserSessionIsSignedOut,isSessionRejection,LOGOUT_QUEUED_MESSAGE,markBrowserSessionSignedOut} from '@chemisttasker/shared-core';
+import {browserCsrfToken,browserLogoutQueue,browserRefreshSession,browserSessionIsSignedOut,isSessionRejection,LOGOUT_QUEUED_MESSAGE,markBrowserSessionSignedOut,isPostingPurchaseId,postingPurchaseStorageScope} from '@chemisttasker/shared-core';
 
 // Shared by the public Next.js site and the Vite dashboard. No tokens in storage.
 export type SessionUser={id:number;email:string;first_name?:string;last_name?:string;role:string;admin_assignments?:{id?:number|null;pharmacy_id?:number|null;admin_level?:string|null}[];content_capabilities?:{administrator:boolean;areas:Record<string,string>}};
@@ -8,6 +8,8 @@ const EXPIRING_EVENT = 'ct:session-expiring';
 const EXPIRED_DESTINATION_KEY = 'ct:session-ended-at';
 const EXPIRY_DRAFT_KEY = 'ct:expired-form';
 const EXPIRY_DRAFT_LIFETIME = 30 * 60 * 1000;
+const EXPIRY_PURCHASE_KEY = 'ct:expired-posting-purchase';
+const PURCHASE_SCOPE_PREFIX = 'posting.purchase:v1:';
 const MAX_EXPIRY_DRAFT_CHARS = 32_768;
 type ExpiringSession = { owner: string; destination: string };
 type ExpiryDraft = ExpiringSession & { expiresAt: number; payload: unknown };
@@ -19,9 +21,38 @@ export const getSessionGeneration=()=>sessionGeneration;
 // (each user reads only their own key). Server-backed caches and unscoped legacy copies are wiped.
 const DEVICE_KEY=/^(ct_auth_storage|ct-theme-mode|toolpad-mode|mui-.*|ct-dashboard-sidebar-collapsed|ct:session-event|ct:pending-logout|ct:signed-out|ct:cookie-session-version|ct:return-to|ct:last-login-redirect|ctk_kiosk_.*|ct:shift-skill-preset:.*|active_shift_slot_seen_v2:.*|ct:(?:hub|comment)-draft:\d+:.+|saved_shift_ids:\d+|talent\.pitch\.create:v1:.+)$/;
 const OWNER_KEY='ct:storage-owner';
-const clearStore=(store:Storage, keepExpiryDraft=false)=>{
- for(const key of Object.keys(store))if(!DEVICE_KEY.test(key)&&!(keepExpiryDraft&&(key===EXPIRY_DRAFT_KEY||key===EXPIRED_DESTINATION_KEY)))store.removeItem(key);
+const clearStore=(store:Storage, keepExpiryDraft=false, keep: ReadonlySet<string> = new Set())=>{
+ for(const key of Object.keys(store))if(!DEVICE_KEY.test(key)&&!keep.has(key)&&!(keepExpiryDraft&&(key===EXPIRY_DRAFT_KEY||key===EXPIRED_DESTINATION_KEY)))store.removeItem(key);
 };
+
+function pendingPurchaseKeys(store: Storage, owner: string): Set<string> {
+ const keys = new Set<string>();
+ for (const key of Object.keys(store)) {
+  if (!key.startsWith(PURCHASE_SCOPE_PREFIX)) continue;
+  try {
+   const [environment, userId, pharmacyId, surface, platform] = JSON.parse(key.slice(PURCHASE_SCOPE_PREFIX.length));
+   if (userId !== owner || typeof environment !== 'string' || platform !== 'web'
+       || !['owner', 'organization', 'admin'].includes(surface)
+       || postingPurchaseStorageScope({ environment, userId, pharmacyId, surface, platform }) !== key) continue;
+   const raw = store.getItem(key);
+   if (!raw || raw.length > 1024 * 1024) continue;
+   const record = JSON.parse(raw);
+   if (record?.version === 1 && record.scope === key && isPostingPurchaseId(record.pending?.body?.request_key)
+       && ['create', 'replacement'].includes(record.pending.kind)) keys.add(key);
+  } catch { /* Invalid records never survive sign-out. */ }
+ }
+ return keys;
+}
+
+function retainedPurchaseKeys(store: Storage, owner: string): Set<string> {
+ try {
+  const record = JSON.parse(store.getItem(EXPIRY_PURCHASE_KEY) ?? 'null');
+  const now = Date.now();
+  if (record?.owner === owner && Number.isSafeInteger(record.expiresAt) && record.expiresAt > now
+      && record.expiresAt <= now + EXPIRY_DRAFT_LIFETIME) return pendingPurchaseKeys(store, owner);
+ } catch { /* Missing or invalid expiry state cannot retain commands. */ }
+ return new Set();
+}
 
 function readExpiryDraft(): ExpiryDraft | undefined {
  try {
@@ -42,30 +73,39 @@ export function saveFormOnSessionExpiry(owner: string, capture: () => unknown) {
   if (!scope || scope.owner !== owner || claimedUser !== owner || safeNext(scope.destination) !== scope.destination) return;
   try {
    if (sessionStorage.getItem(OWNER_KEY) !== owner) return;
-   sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
    const payload = capture();
    if (payload === undefined) return;
    const encoded = JSON.stringify({ ...scope, expiresAt: Date.now() + EXPIRY_DRAFT_LIFETIME, payload });
    if (encoded.length <= MAX_EXPIRY_DRAFT_CHARS) sessionStorage.setItem(EXPIRY_DRAFT_KEY, encoded);
+   else sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
   } catch { /* Storage failures must not stop the sign-in redirect. */ }
  };
  window.addEventListener(EXPIRING_EVENT, onExpiry);
  return () => window.removeEventListener(EXPIRING_EVENT, onExpiry);
 }
 
-export function takeSessionExpiryForm<T>(owner: string): T | undefined {
+export function takeSessionExpiryForm<T>(owner: string, consume = true): T | undefined {
  const draft = readExpiryDraft();
  const { pathname, search, hash } = window.location;
  if (claimedUser !== owner || draft?.owner !== owner || draft.destination !== pathname + search + hash) return;
  try {
   if (sessionStorage.getItem(OWNER_KEY) !== owner) return;
-  sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
+  if (consume) sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
   return draft.payload as T;
  } catch { /* Storage may be disabled. */ }
 }
 /** Removes every other key (route state, shift markers, page caches) from both storages of this tab. */
-export function clearUserBrowserStorage(keepExpiryDraft=false) {
- try{clearStore(localStorage);clearStore(sessionStorage,keepExpiryDraft);}catch{}
+export function clearUserBrowserStorage(keepExpiryDraft=false, expiredOwner?: string) {
+ try {
+  const keep = expiredOwner && localStorage.getItem(OWNER_KEY) === expiredOwner
+    ? pendingPurchaseKeys(localStorage, expiredOwner) : new Set<string>();
+  if (keep.size) {
+   localStorage.setItem(EXPIRY_PURCHASE_KEY, JSON.stringify({ owner: expiredOwner, expiresAt: Date.now() + EXPIRY_DRAFT_LIFETIME }));
+   keep.add(EXPIRY_PURCHASE_KEY);
+  }
+  clearStore(localStorage, false, keep);
+ } catch { try { clearStore(localStorage); } catch { /* Storage unavailable. */ } }
+ try { clearStore(sessionStorage, keepExpiryDraft); } catch { /* Storage unavailable. */ }
 }
 /** Call before rendering a signed-in user: a storage owned by another account, or by no proven account, is wiped. */
 export function claimUserBrowserStorage(userId:unknown) {
@@ -77,21 +117,24 @@ export function claimUserBrowserStorage(userId:unknown) {
   const keepExpiryDraft = readExpiryDraft()?.owner === id;
   if (!keepExpiryDraft) sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
   for(const store of [localStorage,sessionStorage]){
-   if(store.getItem(OWNER_KEY)!==id)clearStore(store,store===sessionStorage&&keepExpiryDraft);
+   if(store.getItem(OWNER_KEY)!==id){
+    clearStore(store,store===sessionStorage&&keepExpiryDraft,store===localStorage ? retainedPurchaseKeys(store,id) : undefined);
+   }
+   if (store === localStorage) store.removeItem(EXPIRY_PURCHASE_KEY);
    store.setItem(OWNER_KEY,id);
   }
  }catch{}
 }
-export function announceSession(action:'login'|'logout', expired=false) {
+export function announceSession(action:'login'|'logout', expired=false, expiredOwner?: string) {
  sessionGeneration++;
- if(action==='logout'){claimedUser=undefined;clearUserBrowserStorage(expired);}
+ if(action==='logout'){claimedUser=undefined;clearUserBrowserStorage(expired, expired ? expiredOwner : undefined);}
  window.dispatchEvent(new CustomEvent(SESSION_EVENT,{detail:action}));
  try{localStorage.setItem(EVENT_KEY,JSON.stringify({action,expired,at:Date.now()}));}catch{}
 }
 export function watchSession(listener:(action:string,remote:boolean)=>void) {
  const local=(event:Event)=>listener((event as CustomEvent).detail,false);
  // Another tab signed out: drop this tab's sessionStorage too (localStorage was cleared there).
- const remote=(event:StorageEvent)=>{if(event.key===EVENT_KEY&&event.newValue){try{const {action,expired}=JSON.parse(event.newValue);if(action==='logout')clearUserBrowserStorage(expired===true);listener(action,true);}catch{}}};
+ const remote=(event:StorageEvent)=>{if(event.key===EVENT_KEY&&event.newValue){try{const {action,expired}=JSON.parse(event.newValue);if(action==='logout'){try{clearStore(sessionStorage,expired===true);}catch{}}listener(action,true);}catch{}}};
  window.addEventListener(SESSION_EVENT,local);window.addEventListener('storage',remote);
  return ()=>{window.removeEventListener(SESSION_EVENT,local);window.removeEventListener('storage',remote);};
 }
@@ -132,7 +175,7 @@ export function expireBrowserSession(refreshError?:unknown) {
   window.dispatchEvent(new CustomEvent<ExpiringSession>(EXPIRING_EVENT, { detail: { owner, destination: path } }));
  } else clearReturnDestination();
  markBrowserSessionSignedOut();
- announceSession('logout',true);
+ announceSession('logout',true,owner);
  const login=new URL(loginHref(path||''),window.location.origin);
  login.searchParams.set('sessionEnded','1');
  window.location.replace(login.pathname+login.search);

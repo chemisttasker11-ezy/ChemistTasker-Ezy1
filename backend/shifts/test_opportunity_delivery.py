@@ -165,6 +165,32 @@ class QueuedOpportunityDeliveryTests(TestCase):
         record_public_availability_matches(shift.pk)
         self.assertFalse(AlertEvent.objects.filter(kind=PUBLIC_AVAILABILITY_MATCH, user=self.worker).exists())
 
+    def test_unverifiable_booking_on_another_mandatory_date_blocks_public_match_and_delivery(self):
+        shift, job = self._whole_post_with_one_declared_overlap()
+        later_slot = shift.slots.get(date=self.day)
+        later_slot.date += timedelta(days=14)
+        later_slot.save(update_fields=['date'])
+        candidates = Shift.objects.filter(pk=shift.pk)
+        self.assertEqual(find_availability_matched_shifts(self.worker, candidates), [shift])
+
+        assignment = self.book_worker_elsewhere()
+        assignment.slot_date = later_slot.date
+        assignment.engagement_terms_snapshot['occurrences'][0].update(
+            date=str(later_slot.date), start_time='Unavailable legacy time',
+        )
+        assignment.save(update_fields=['slot_date', 'engagement_terms_snapshot'])
+
+        self.assertEqual(find_availability_matched_shifts(self.worker, candidates), [])
+        free = shift.slots.get(date=self.day + timedelta(days=1))
+        self.assertEqual(find_availability_matched_shifts(
+            self.worker, candidates, notification_only=True, occurrence_ids={f'{free.pk}:{free.date}'},
+        ), [shift])
+        with mock.patch('celery.app.base.Celery.send_task') as queue:
+            announce_availability_matches(shift)
+        queue.assert_not_called()
+        self.deliver(job)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_another_mandatory_date_personal_calendar_busy_time_does_not_replace_any_overlap_policy(self):
         from datetime import datetime
         from uuid import uuid4

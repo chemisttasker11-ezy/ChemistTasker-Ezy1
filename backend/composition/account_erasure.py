@@ -30,5 +30,6 @@ def erase_feature_data(user):
     finance_retention.erase_private_account_data(user)
     notification_erasure.erase_private_account_data(user)
     erase_private_posting_templates(user)
+    assignment_retention.erase_private_posting_drafts(user)
     # Session revocation stays authoritative; device labels are unnecessary PII.
     user.api_sessions.update(device_label='')

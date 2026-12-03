@@ -1019,41 +1019,48 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     || purchaseRecovery.locator.kind !== 'none';
   const managesCurrentExpirySite = Boolean(pharmacyId && patterns?.canManage(pharmacyId));
   activeExpiry.current = { scope: expiryScope, site: pharmacyId, recovery: authorityRecoveryPending, manages: managesCurrentExpirySite };
-  const heldExpiry = useRef<{ scope: string; draft: InterruptedPosting } | null>(null);
+  const [expiryRestoreError, setExpiryRestoreError] = useState('');
+  const checkingExpiry = useRef('');
   useEffect(() => {
-    if (!expiryScope || !pharmacies.length) { heldExpiry.current = null; return; }
+    setExpiryRestoreError('');
+    checkingExpiry.current = '';
+    if (!expiryScope || !pharmacies.length) return;
     if (authorityRecoveryPending) {
-      heldExpiry.current = null;
       takeSessionExpiryForm(expiryOwner); // The exact retained purchase owns this route.
       return;
     }
-    const previous = heldExpiry.current;
-    const draft = previous?.scope === expiryScope ? previous.draft : takeSessionExpiryForm<InterruptedPosting>(expiryOwner);
+    const draft = takeSessionExpiryForm<InterruptedPosting>(expiryOwner, false);
     if (!draft) return;
-    heldExpiry.current = null;
     if (draft.version !== 1 || draft.apiOrigin !== expiryOrigin || !Number.isSafeInteger(draft.pharmacyId)
       || !pharmacies.some(site => Number(site.id) === draft.pharmacyId) || !patterns?.canManage(draft.pharmacyId)
-      || !validInterruptedPosting(draft)) return;
+      || !validInterruptedPosting(draft)) {
+      takeSessionExpiryForm(expiryOwner);
+      return;
+    }
+    checkingExpiry.current = expiryScope;
     const { pharmacyId: site, payload, escalationPlan: plan, timetable, step } = draft;
     if (site !== pharmacyId) {
       // Let the selected pharmacy load its current default rates first.
-      heldExpiry.current = { scope: expiryScope, draft };
       setPharmacyId(site);
       return;
     }
     let current = true;
-    let restored = false;
     const readOnly = createBrowserPostingPurchaseRecoveryStore({
       environment: expiryOrigin, userId: expiryOwner, pharmacyId: site, surface: 'owner', platform: 'web',
     });
-    // Preserve the one-time snapshot while checking local purchase state. An
-    // ordinary background read is not a write and must not block capture.
-    heldExpiry.current = { scope: expiryScope, draft };
+    const isCurrent = () => current && activeExpiry.current.scope === expiryScope && activeExpiry.current.site === site;
     void readOnly.load().then(record => {
-      if (!current || restored || activeExpiry.current.scope !== expiryScope || activeExpiry.current.site !== site) return;
-      heldExpiry.current = null;
-      if (activeExpiry.current.recovery || !activeExpiry.current.manages || record.pending || record.purchaseId || record.draftWrite) return;
-      restored = true;
+      if (!isCurrent()) return;
+      if (!takeSessionExpiryForm<InterruptedPosting>(expiryOwner, false)) {
+        checkingExpiry.current = '';
+        return;
+      }
+      if (activeExpiry.current.recovery || !activeExpiry.current.manages
+        || record.pending || record.purchaseId || record.draftWrite) {
+        takeSessionExpiryForm(expiryOwner);
+        checkingExpiry.current = '';
+        return;
+      }
       setPriorClockWindows([]);
       purchaseDraftRef.current = null;
       restorePostingInputs(payload, site);
@@ -1073,7 +1080,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       setCalendarView(timetable.calendarView);
       const calendarFocus = timetable.selectedDates[0] || timetable.slotDate;
       if (calendarFocus) setCalendarDate(dayjs(calendarFocus).toDate());
-    }).catch(() => { if (current && activeExpiry.current.scope === expiryScope) heldExpiry.current = null; });
+      takeSessionExpiryForm(expiryOwner);
+      checkingExpiry.current = '';
+    }).catch(() => {
+      if (isCurrent()) setExpiryRestoreError('Your saved form is still here. Reload this page to retry recovery.');
+    });
     return () => { current = false; };
     // Re-run only for authoritative owner/route/site changes, not ordinary form renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1084,7 +1095,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       || purchaseRecovery.locator.kind !== 'none') return;
     return saveFormOnSessionExpiry(expiryOwner, (): InterruptedPosting | undefined => {
       const livePurchase = purchaseRecovery.controller?.getState() ?? purchaseRecovery.view;
-      if (submitting || livePurchase.hasRecovery || livePurchase.hasPendingRequest || livePurchase.purchase
+      if (submitting || checkingExpiry.current === expiryScope
+        || livePurchase.hasRecovery || livePurchase.hasPendingRequest || livePurchase.purchase
         || purchaseDraftRef.current || freshWriteBlockedRef.current || activeExpiry.current.scope !== expiryScope
         || activeExpiry.current.site !== pharmacyId || !activeExpiry.current.manages || getApiConfig().getSessionGeneration?.() !== expiryGeneration
         || getApiConfig().baseURL !== expiryOrigin) return;
@@ -1451,6 +1463,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           }}
         >
 
+          {expiryRestoreError && <Alert severity="warning" sx={{ mb: 2 }}>{expiryRestoreError}</Alert>}
           {copy && copyBlocked && <Stack spacing={1} sx={{ mb: 2 }}>
             <Alert severity={copyError ? 'warning' : 'info'} role={copyError ? 'alert' : 'status'}>
               {copyError || (patternSeed ? 'Opening this shift pattern…' : 'Checking whether this completed shift can be copied…')}

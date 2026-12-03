@@ -98,13 +98,14 @@ def _overlaps_busy(start, end, intervals):
 
 
 def confirmed_booking_clashes_with_shift_occurrences(user, shift, rows):
-    """Detect confirmed work, not declared availability or imported personal-calendar time."""
+    """Reject overlapping or unverifiable commitments using confirmed bookings alone."""
     claims, days = _shift_occurrence_claims(user, shift, rows)
     if not claims:
         return False
-    busy, _invalid_workers = _confirmed_booking_intervals({user.pk}, days)
-    return any(_overlaps_busy(start, end, busy[user.pk])
-               for _, _, intervals in claims for start, end in intervals)
+    busy, invalid_workers = _confirmed_booking_intervals({user.pk}, days)
+    return user.pk in invalid_workers or any(
+        _overlaps_busy(start, end, busy[user.pk]) for _, _, intervals in claims for start, end in intervals
+    )
 
 
 def _confirmed_booking_intervals(worker_ids, days):

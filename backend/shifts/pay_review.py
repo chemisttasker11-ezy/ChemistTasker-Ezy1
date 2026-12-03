@@ -1,14 +1,9 @@
 """Read-only scheduled pay estimates; not terms, payroll or invoice amounts."""
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, DecimalException, ROUND_HALF_UP
 
 
-def _unambiguous_utc(wall_time, zone):
-    # Different fold offsets mean the local endpoint was skipped or repeated.
-    first = wall_time.replace(tzinfo=zone, fold=0)
-    if first.utcoffset() != wall_time.replace(tzinfo=zone, fold=1).utcoffset():
-        raise ValueError('Unresolved local shift time')
-    return first.astimezone(timezone.utc)
+from organizations.timezone import unambiguous_wall_time_utc
 
 
 def _scheduled_base_cents(row, zone):
@@ -16,9 +11,9 @@ def _scheduled_base_cents(row, zone):
     start, end = time.fromisoformat(row['start_time']), time.fromisoformat(row['end_time'])
     if start.tzinfo is not None or end.tzinfo is not None or start == end:
         raise ValueError('Unresolved scheduled duration')
-    start_at = _unambiguous_utc(datetime.combine(day, start), zone)
+    start_at = unambiguous_wall_time_utc(datetime.combine(day, start), zone)
     end_day = day + timedelta(days=1) if end < start else day
-    end_at = _unambiguous_utc(datetime.combine(end_day, end), zone)
+    end_at = unambiguous_wall_time_utc(datetime.combine(end_day, end), zone)
     elapsed = end_at - start_at
     unpaid = row['unpaid_break_minutes']
     rate = Decimal(row['agreed_rate'])

@@ -21,6 +21,7 @@ from notifications.models import AlertEvent, Notification
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding, RefereeResponse
 from onboarding.referee_models import RefereeRequest
 from onboarding.referee_requests import issue_request, request_token
+from shifts.models import ShiftPostingDraft
 from talent.models import PersonalCalendarBusyInterval, PersonalCalendarConnection, SavedProfessionalContact, UserAvailability
 from users.lifecycle import finalize_account_deletion
 from users.models import AccountLifecycle, ContactMessage, UserSession
@@ -80,6 +81,32 @@ class ComposedAccountErasureTests(ComposedErasureFixture, TestCase):
         self.assertEqual(row.reason, '')
         self.assertFalse(AccountFinancialIdentity.objects.filter(user=self.user).exists())
         self.assertFalse(finalize_account_deletion(self.user.pk, now=row.deletion_due_at))
+
+    def test_finalization_erases_private_draft_payload_and_preserves_retry_fence(self):
+        owner, pharmacy = make_owner_with_pharmacy()
+        private = ShiftPostingDraft.objects.create(user=self.user, pharmacy=pharmacy,
+                                                   payload={'description': 'Private scratch text'}, revision=2)
+        other = ShiftPostingDraft.objects.create(user=owner, pharmacy=pharmacy,
+                                                 payload={'description': 'Other author'})
+        prior_deletion = timezone.now() - timedelta(days=1)
+        tombstone = ShiftPostingDraft.objects.create(user=self.user, pharmacy=pharmacy,
+                                                     deleted_at=prior_deletion)
+
+        due = self.due()
+        self.assertFalse(finalize_account_deletion(self.user.pk, now=due.deletion_due_at - timedelta(seconds=1)))
+        private.refresh_from_db()
+        self.assertEqual(private.payload, {'description': 'Private scratch text'})
+        self.erase()
+
+        private.refresh_from_db()
+        tombstone.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(private.payload, {})
+        self.assertIsNotNone(private.deleted_at)
+        self.assertEqual(private.revision, 2)
+        self.assertEqual(tombstone.deleted_at, prior_deletion)
+        self.assertEqual(other.payload, {'description': 'Other author'})
+        self.assertIsNone(other.deleted_at)
 
     def test_private_contacts_availability_calendars_bookmarks_and_inbox_are_erased_only_for_subject(self):
         other = make_user('OTHER_STAFF')

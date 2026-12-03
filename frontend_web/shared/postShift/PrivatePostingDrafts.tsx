@@ -80,7 +80,11 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       expected_revision: selected.current?.revision ?? 0, payload: snapshot(),
     };
     const submitted = pending.current;
-    const result = await privatePostingDrafts.save(submitted);
+    const result = await privatePostingDrafts.save(submitted).catch((cause: any) => {
+      if (current() && !freshDraftId && (cause?.status === 404
+        || (cause?.status === 409 && cause?.payload?.code === 'DRAFT_CHANGED'))) pending.current = null;
+      throw cause;
+    });
     if (!current()) return;
     if (freshDraftId && (result.id !== freshDraftId || result.pharmacy_id !== pharmacyId
       || result.revision !== submitted.expected_revision + 1
@@ -96,18 +100,20 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       : 'Draft saved privately. It stays available until you delete it.');
   });
   const load = (id: string) => run(async current => {
+    if (pending.current) return;
     const row = await privatePostingDrafts.get(id);
     if (!current() || row.pharmacy_id !== pharmacyId) return;
     if (!window.confirm('Load this saved draft? It replaces the form you are currently editing.') || !current() || live.current.disabled) return;
-    selected.current = row; pending.current = null; onRestore(row); setOpen(false);
+    selected.current = row; onRestore(row); setOpen(false);
     setMessage('Draft loaded. Review dates, rates and audience before posting.');
   });
   const remove = (row: PrivatePostingDraft) => run(async current => {
+    if (pending.current?.id === row.id) return;
     if (!window.confirm('Delete this saved draft? This does not delete any posted shift.') || !current() || live.current.disabled) return;
     await privatePostingDrafts.remove(row.id, row.revision);
     if (!current()) return;
     setRows(previous => previous.filter(item => item.id !== row.id));
-    if (selected.current?.id === row.id) { selected.current = null; pending.current = null; }
+    if (selected.current?.id === row.id) selected.current = null;
     setMessage('Saved draft deleted.');
   });
   return <Stack spacing={1} sx={{ mb: 2 }}>
@@ -120,6 +126,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     </Stack>
     {message && <Alert severity={laterEdits ? 'warning' : 'success'}>{message}</Alert>}
     {error && <Alert severity="error">{error}</Alert>}
+    {!busy && pending.current !== null && <Alert severity="info">Choose Save private draft to retry the earlier save.</Alert>}
     <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
       <DialogTitle>My saved drafts</DialogTitle>
       <DialogContent><Stack spacing={2}>
@@ -127,8 +134,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
         {rows.map(row => <Stack key={row.id} spacing={0.5}>
           <Typography>{row.payload.roleNeeded || 'Untitled shift'} · {new Date(row.updated_at).toLocaleString()}</Typography>
           <Typography variant="body2">{row.payload.description?.slice(0, 120) || 'No description yet'}</Typography>
-          <Stack direction="row" spacing={1}><Button disabled={busy} onClick={() => void load(row.id)}>Load draft</Button><Button color="error" disabled={busy} onClick={() => void remove(row)}>Delete draft</Button></Stack>
+          <Stack direction="row" spacing={1}><Button disabled={busy || pending.current !== null} onClick={() => void load(row.id)}>Load draft</Button><Button color="error" disabled={busy || pending.current?.id === row.id} onClick={() => void remove(row)}>Delete draft</Button></Stack>
         </Stack>)}
+        {pending.current !== null && <Alert severity="info">Close this list and choose Save private draft to retry the earlier save.</Alert>}
       </Stack></DialogContent>
       <DialogActions><Button disabled={busy} onClick={() => setOpen(false)}>Close</Button></DialogActions>
     </Dialog>

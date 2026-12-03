@@ -87,7 +87,11 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       pending.current ??= { id: selected.current?.id ?? freshDraftId ?? idempotencyKey(), pharmacy_id: pharmacyId,
         expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current(), requestedHours) };
       const submitted = pending.current;
-      const row = await privatePostingDrafts.save(submitted);
+      const row = await privatePostingDrafts.save(submitted).catch((cause: any) => {
+        if (current() && !freshDraftId && (cause?.status === 404
+          || (cause?.status === 409 && cause?.payload?.code === 'DRAFT_CHANGED'))) pending.current = null;
+        throw cause;
+      });
       if (!current()) return;
       if (freshDraftId && (row.id !== freshDraftId || row.pharmacy_id !== pharmacyId || row.revision !== submitted.expected_revision + 1
         || postingPurchaseDraftSignature(row.payload) !== postingPurchaseDraftSignature(submitted.payload))) {
@@ -102,30 +106,33 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     });
   };
   const load = (id: string) => run(async current => {
+    if (pending.current) return;
     const row = await privatePostingDrafts.get(id);
     if (!current() || row.pharmacy_id !== pharmacyId) return;
     Alert.alert('Load saved draft?', 'This replaces the form you are currently editing.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Load', onPress: async () => {
-        if (!current() || liveDisabled.current) return;
+        if (!current() || liveDisabled.current || pending.current) return;
         try {
           await onRestore(row);
           if (!current()) return;
-          selected.current = row; pending.current = null; setOpen(false);
+          selected.current = row; setOpen(false);
           setMessage('Draft loaded. Review dates, rates and audience before posting.');
         } catch (cause: any) { if (current()) setError(cause?.message || 'Unable to load this draft. Your current form has been kept.'); }
       } },
     ]);
   });
   const remove = (row: PrivatePostingDraft) => {
+    if (pending.current?.id === row.id) return;
     const session = getSessionGeneration();
     Alert.alert('Delete saved draft?', 'This does not delete any posted shift.', [
     { text: 'Cancel', style: 'cancel' },
     { text: 'Delete', style: 'destructive', onPress: () => { if (!scopeCurrent() || session !== getSessionGeneration()) return; void run(async current => {
+      if (pending.current?.id === row.id) return;
       await privatePostingDrafts.remove(row.id, row.revision);
       if (!current()) return;
       setRows(previous => previous.filter(item => item.id !== row.id));
-      if (selected.current?.id === row.id) { selected.current = null; pending.current = null; }
+      if (selected.current?.id === row.id) selected.current = null;
       setMessage('Saved draft deleted.');
     }); } },
     ]);
@@ -136,12 +143,12 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       {!freshDraftId ? <>
         <Button disabled={disabled || busy} onPress={() => void browse()}>My saved drafts</Button>
         <Button disabled={disabled || busy || pending.current !== null || cannotSaveNewDraft()} onPress={() => void save(true)}>Save as new draft</Button>
-        {!busy && pending.current !== null && <Text accessibilityLiveRegion="polite">Retry Save private draft before starting a new draft.</Text>}
       </> : null}
     </View>
     {cannotSaveNewDraft() && <Text accessibilityLiveRegion="polite">Choose a valid automatic widening interval before saving this draft.</Text>}
     {!!message && <Text accessibilityRole="alert">{message}</Text>}
     {!!error && <Text accessibilityRole="alert">{error}</Text>}
+    {!busy && pending.current !== null && <Text accessibilityLiveRegion="polite">Choose Save private draft to retry the earlier save.</Text>}
     <Portal><Dialog visible={open} onDismiss={() => { if (!busy) setOpen(false); }}>
       <Dialog.Title>My saved drafts</Dialog.Title>
       <Dialog.ScrollArea><ScrollView contentContainerStyle={{ gap: 16 }}>
@@ -149,8 +156,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
         {rows.map(row => <View key={row.id}>
           <Text>{row.payload.roleNeeded || 'Untitled shift'} · {new Date(row.updated_at).toLocaleString()}</Text>
           <Text>{row.payload.description?.slice(0, 120) || 'No description yet'}</Text>
-          <View style={{ flexDirection: 'row' }}><Button disabled={busy} onPress={() => void load(row.id)}>Load draft</Button><Button disabled={busy} onPress={() => remove(row)}>Delete draft</Button></View>
+          <View style={{ flexDirection: 'row' }}><Button disabled={busy || pending.current !== null} onPress={() => void load(row.id)}>Load draft</Button><Button disabled={busy || pending.current?.id === row.id} onPress={() => remove(row)}>Delete draft</Button></View>
         </View>)}
+        {pending.current !== null && <Text accessibilityLiveRegion="polite">Close this list and choose Save private draft to retry the earlier save.</Text>}
       </ScrollView></Dialog.ScrollArea>
       <Dialog.Actions><Button disabled={busy} onPress={() => setOpen(false)}>Close</Button></Dialog.Actions>
     </Dialog></Portal>

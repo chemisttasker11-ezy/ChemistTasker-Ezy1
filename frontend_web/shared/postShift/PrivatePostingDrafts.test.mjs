@@ -20,7 +20,8 @@ const nodes = (value, type) => !value || typeof value !== 'object' ? [] : Array.
 function harness() {
   let cursor = 0, draft = { description: 'Existing edits', escalationDates: {} }, resolve, reject;
   let origin = 'https://one.invalid', session = 1, cleanup;
-  const state = [], writes = [], blocked = [], saved = [];
+  const state = [], writes = [], blocked = [], saved = [], restored = [], reads = [], deletions = [];
+  const existing = { id: 'existing', pharmacy_id: 7, revision: 2, payload: { description: 'Saved draft' } };
   const react = {
     useState(initial) {
       const i = cursor++; if (!(i in state)) state[i] = initial;
@@ -39,6 +40,9 @@ function harness() {
       ...codec, getApiConfig: () => ({ baseURL: origin, getSessionGeneration: () => session }),
       postingPurchaseDraftSignature: value => JSON.stringify(value),
       privatePostingDrafts: {
+        list: async () => [existing],
+        get: async id => { reads.push(id); return existing; },
+        remove: async id => { deletions.push(id); },
         save(body) {
           writes.push(JSON.parse(JSON.stringify(body)));
           return new Promise((done, fail) => { resolve = done; reject = fail; });
@@ -46,16 +50,16 @@ function harness() {
       },
     },
   };
-  runInNewContext(component, { exports, require(key) { assert.ok(key in imports, key); return imports[key]; } });
-  const props = { pharmacyId: 7, freshDraftId: draftId, onRestore() { throw Error('Unexpected restore'); },
+  runInNewContext(component, { exports, window: { confirm: () => true }, require(key) { assert.ok(key in imports, key); return imports[key]; } });
+  const props = { pharmacyId: 7, freshDraftId: draftId, onRestore: row => restored.push(row),
     canSaveFresh: () => true, onFreshDraftSaved: row => saved.push(row),
     onFreshWriteBlocked: value => blocked.push(value), disabled: false };
   const render = () => { cursor = 0; const current = draft; return exports.default({ ...props, draft: () => ({ slotRateRows: [], ...current }) }); };
   const button = () => nodes(render(), 'Button').find(row => row.children === 'Save private draft');
-  return { writes, blocked, saved, props, render, button, edit: value => { draft = value; },
+  return { writes, blocked, saved, restored, reads, deletions, props, render, button, edit: value => { draft = value; },
     changeOrigin: () => { origin = 'https://two.invalid'; }, changeSession: () => { session++; }, unmount: () => cleanup(),
     succeed() { const body = writes.at(-1); resolve({ ...body, revision: body.expected_revision + 1 }); },
-    fail() { reject(new Error('Connection lost')); },
+    fail(error = new Error('Connection lost')) { reject(error); },
   };
 }
 
@@ -117,6 +121,36 @@ test('an unresolved earlier write can only retry its exact payload when current 
   assert.deepEqual(app.writes[2].payload.escalationDates, {});
   app.succeed(); await flush();
   assert.equal(app.blocked.at(-1), false);
+});
+
+test('a pending ordinary save protects its selected draft until the exact replay is acknowledged', async () => {
+  const app = harness();
+  app.props.freshDraftId = undefined;
+  const control = label => nodes(app.render(), 'Button').find(row => row.children === label);
+  control('My saved drafts').onClick(); await flush();
+  control('Load draft').onClick(); await flush();
+  const heldLoad = control('Load draft').onClick;
+  const heldDelete = control('Delete draft').onClick;
+
+  app.button().onClick(); await flush(); app.fail(); await flush();
+  control('My saved drafts').onClick(); await flush();
+  assert.equal(control('Load draft').disabled, true);
+  assert.equal(control('Delete draft').disabled, true);
+  heldLoad(); heldDelete(); await flush();
+  assert.deepEqual(app.reads, ['existing']);
+  assert.deepEqual(app.deletions, []);
+  assert.equal(app.restored.length, 1);
+
+  app.edit({ description: 'Newer input' });
+  app.button().onClick(); await flush();
+  assert.deepEqual(app.writes[1], app.writes[0]);
+  app.succeed(); await flush();
+  assert.equal(control('Load draft').disabled, false);
+  assert.equal(control('Delete draft').disabled, false);
+  app.button().onClick(); await flush();
+  assert.equal(app.writes[2].expected_revision, 3);
+  app.fail({ status: 409, payload: { code: 'DRAFT_CHANGED' } }); await flush();
+  assert.equal(control('Load draft').disabled, false);
 });
 
 test('a held enabled callback cannot start while submission is busy or the newest preflight denies it', async () => {

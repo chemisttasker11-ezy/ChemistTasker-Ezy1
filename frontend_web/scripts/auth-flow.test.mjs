@@ -9,7 +9,7 @@ import { safeHubAttachmentUrl } from '../landing_next/lib/safe-hub-attachment.ts
 import { resolveDashboardPath } from '../src/utils/dashboardPath.ts';
 
 const browserSession = await import('../landing_next/shared/browser-session.ts');
-const { browserLogoutQueue, chatDomain } = await import('@chemisttasker/shared-core');
+const { browserLogoutQueue, chatDomain, postingPurchaseStorageScope } = await import('@chemisttasker/shared-core');
 const apiRoot = 'https://example.test/api/v1';
 const { bearerBelongsToDifferentUser, safeNext, loginHref, refreshBrowserSession, logoutSession } = browserSession;
 
@@ -195,6 +195,8 @@ test('expiry forms are short-lived, route-bound and cleared by signing out', () 
     window.location.search = '?pharmacy_id=14';
     assert.equal(takeSessionExpiryForm('13'), undefined);
     window.location.search = '?pharmacy_id=13';
+    assert.deepEqual(takeSessionExpiryForm('13', false), { description: 'Synthetic posting' });
+    assert.equal(sessionStorage.getItem('ct:expired-form'), interrupted);
     assert.deepEqual(takeSessionExpiryForm('13'), { description: 'Synthetic posting' });
     assert.equal(takeSessionExpiryForm('13'), undefined);
     sessionStorage.setItem('ct:expired-form', JSON.stringify({ ...JSON.parse(interrupted), expiresAt: Date.now() - 1 }));
@@ -213,6 +215,59 @@ test('expiry forms are short-lived, route-bound and cleared by signing out', () 
   } finally {
     stop();
     Object.assign(globalThis, previous);
+  }
+});
+
+test('forced sign-in keeps the exact pending posting command for its original account only', () => {
+  const previous = { window: globalThis.window, localStorage: globalThis.localStorage, sessionStorage: globalThis.sessionStorage };
+  const storage = () => Object.defineProperties({}, {
+    getItem: { value(key) { return this[key] ?? null; } },
+    setItem: { value(key, value) { this[key] = value; } },
+    removeItem: { value(key) { delete this[key]; } },
+  });
+  const { announceSession, claimUserBrowserStorage, expireBrowserSession, watchSession } = browserSession;
+  const keyFor = userId => postingPurchaseStorageScope({ environment: '/api/v1', userId, pharmacyId: 16, surface: 'owner', platform: 'web' });
+  const key = keyFor(13);
+  const requestKey = '4a46a623-c894-4d5d-b891-48e79508ff7c';
+  const marker = 'ct:expired-posting-purchase';
+  for (const ending of ['same account', 'different account', 'timed out', 'explicit logout']) {
+    globalThis.window = new EventTarget();
+    window.location = { origin: 'https://example.test', pathname: '/dashboard/owner/post-shift', search: '', hash: '', replace() {} };
+    globalThis.localStorage = storage();
+    globalThis.sessionStorage = storage();
+    const stop = watchSession(() => {});
+    try {
+      claimUserBrowserStorage(13);
+      const command = JSON.stringify({ version: 1, scope: key, purchaseId: null,
+        pending: { kind: 'create', body: { request_key: requestKey }, quote: {} }, draftWrite: null, savedDraft: null });
+      localStorage.setItem(key, command);
+      const other = keyFor(17);
+      localStorage.setItem(other, command.replace(key, other));
+      const readOnly = postingPurchaseStorageScope({ environment: '/api/v1', userId: 13, pharmacyId: 18, surface: 'owner', platform: 'web' });
+      localStorage.setItem(readOnly, JSON.stringify({ version: 1, scope: readOnly, purchaseId: requestKey, pending: null }));
+      if (ending === 'explicit logout') {
+        announceSession('logout');
+        assert.equal(localStorage.getItem(key), null);
+        assert.equal(localStorage.getItem(marker), null);
+        continue;
+      }
+
+      expireBrowserSession();
+      assert.equal(localStorage.getItem(key), command);
+      assert.equal(localStorage.getItem(other), null);
+      assert.equal(localStorage.getItem(readOnly), null);
+      window.dispatchEvent(Object.assign(new Event('storage'), {
+        key: 'ct:session-event', newValue: JSON.stringify({ action: 'logout', expired: true }),
+      }));
+      assert.equal(localStorage.getItem(key), command);
+      if (ending === 'timed out') localStorage.setItem(marker, JSON.stringify({ owner: '13', expiresAt: Date.now() - 1 }));
+      claimUserBrowserStorage(ending === 'different account' ? 17 : 13);
+      assert.equal(localStorage.getItem(key), ending === 'same account' ? command : null);
+      assert.equal(localStorage.getItem(marker), null);
+    } finally {
+      stop();
+      Object.assign(globalThis, previous);
+    }
   }
 });
 
