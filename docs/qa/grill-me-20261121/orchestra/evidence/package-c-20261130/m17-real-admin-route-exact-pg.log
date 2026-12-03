@@ -1,8 +1,0 @@
-SOURCE_START 15e30ac6ecb08ccebf5892a6c4da85f03389cce1; lane=integrated-c; postgres=16; delta_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-Traceback (most recent call last):
-  File "/workspace/scratch/edcae5380c29/runtime/run_pg.py", line 99, in <module>
-    raise SystemExit(main())
-                     ^^^^^^
-  File "/workspace/scratch/edcae5380c29/runtime/run_pg.py", line 58, in main
-    import psycopg
-ModuleNotFoundError: No module named 'psycopg'

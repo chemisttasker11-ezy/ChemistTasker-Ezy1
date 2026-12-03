@@ -1,1 +1,0 @@
-export { useTalentFeed } from '../useTalentFeed';

@@ -1,2 +1,0 @@
-Full Vite TypeScript completed with exit 0 and no diagnostics.
-Command: node frontend_web/node_modules/typescript/bin/tsc --noEmit -p frontend_web/tsconfig.app.json

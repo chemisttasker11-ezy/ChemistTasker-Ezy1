@@ -1,8 +1,0 @@
-[INFO 2026-11-30 11:11:44 15] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
-[INFO 2026-11-30 11:11:45 15] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
-[WARNING 2026-11-30 11:11:45 15] weasyprint Invalid or unsupported selector, '::note-call '
-[WARNING 2026-11-30 11:11:45 15] weasyprint Invalid or unsupported selector, '::note-marker '
-[WARNING 2026-11-30 11:11:45 15] weasyprint Invalid or unsupported selector, '::note-callback '
-[INFO 2026-11-30 11:11:45 15] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
-[INFO 2026-11-30 11:11:45 15] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
-No changes detected

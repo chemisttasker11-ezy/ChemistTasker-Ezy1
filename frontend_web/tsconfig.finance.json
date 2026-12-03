@@ -1,5 +1,0 @@
-{
-  "extends": "./tsconfig.app.json",
-  "include": ["src/pages/finance/**/*.ts", "src/pages/finance/**/*.tsx"],
-  "exclude": ["node_modules", "dist"]
-}

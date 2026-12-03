@@ -1,6 +1,0 @@
-Full Vite TypeScript: exit 0; no diagnostics.
-Command: node frontend_web/node_modules/typescript/bin/tsc --noEmit -p frontend_web/tsconfig.app.json
-Full native TypeScript: exit 0; no diagnostics.
-Command: env -u NODE_PATH node frontend_mobile/node_modules/typescript/bin/tsc --noEmit -p frontend_mobile/tsconfig.json
-Shared build: exit 0; see shared-build.txt.
-Node v24 local host; CI Node 22 is separate.

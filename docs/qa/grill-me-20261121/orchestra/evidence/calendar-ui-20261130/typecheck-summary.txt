@@ -1,4 +1,0 @@
-Full Vite application TypeScript: exit 0, no output.
-Command: node frontend_web/node_modules/typescript/bin/tsc --noEmit -p frontend_web/tsconfig.app.json
-Full mobile TypeScript: exit 0, no output.
-Command: env -u NODE_PATH node frontend_mobile/node_modules/typescript/bin/tsc --noEmit -p frontend_mobile/tsconfig.json

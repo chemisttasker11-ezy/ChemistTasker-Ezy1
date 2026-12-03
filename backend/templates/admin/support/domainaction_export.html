@@ -1,8 +1,0 @@
-{% extends "admin/base_site.html" %}
-{% block content %}
-  <p>Choose one case and the account that requested its history. The export contains only that account's relevant action facts. Personal documents, staff identities and unrelated accounts are excluded.</p>
-  <form method="post">{% csrf_token %}
-    {{ form.as_p }}
-    <input type="submit" value="Export requested case history">
-  </form>
-{% endblock %}
