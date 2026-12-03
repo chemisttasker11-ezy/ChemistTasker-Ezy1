@@ -1684,14 +1684,14 @@ index f6f1daa8..fbf53214 100644
 -        return Response({'pharmacy_id': pharmacy.pk, 'draft': _job_fields(source), 'clock_windows': windows})
 +        return Response(load_copy_seed(request.user, shift_id, request.query_params.get('pharmacy_id')))
 diff --git a/backend/shifts/posting_drafts.py b/backend/shifts/posting_drafts.py
-index 2991267c..86717878 100644
+index 2991267c..709c3b85 100644
 --- a/backend/shifts/posting_drafts.py
 +++ b/backend/shifts/posting_drafts.py
 @@ -13,13 +13,16 @@ from rest_framework.views import APIView
  
  from organizations.access import user_can_manage_pharmacy
  from organizations.models import Pharmacy
-+from organizations.publication_scope import current_publication_pharmacy
++from organizations.publication_scope import PublicationScopeChanged, current_publication_pharmacy
  from shifts.models import ShiftPostingDraft
 +from users.authority_lock import lock_authority_users
 +from users.lifecycle_policy import current_account_can_participate
@@ -1725,7 +1725,7 @@ index 2991267c..86717878 100644
          if set(dates) - {'LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM'} or not all(item is None or isinstance(item, str) for item in dates.values()):
              raise ValueError
      except (ValueError, TypeError):
-@@ -70,7 +77,20 @@ def serialize_draft(row):
+@@ -70,7 +77,26 @@ def serialize_draft(row):
  
  
  def require_draft_scope(user, pharmacy):
@@ -1737,7 +1737,13 @@ index 2991267c..86717878 100644
 +def lock_draft_writer(user, pharmacy):
 +    # Same parent -> author -> private record order as named patterns.
 +    # Account erasure locks the author before deleting private records.
-+    pharmacy = current_publication_pharmacy(pharmacy)
++    try:
++        pharmacy = current_publication_pharmacy(pharmacy)
++    except PublicationScopeChanged as exc:
++        raise PublicationScopeChanged({
++            'detail': 'The pharmacy is being updated. Try changing this private draft again.',
++            'code': 'DRAFT_SCOPE_BUSY',
++        }) from exc
 +    return lock_authority_users([user.pk]).get(user.pk), pharmacy
 +
 +
@@ -1747,7 +1753,7 @@ index 2991267c..86717878 100644
          raise PermissionDenied('You cannot manage posting drafts for this pharmacy.')
  
  
-@@ -111,17 +131,19 @@ class PostingDraftListView(PrivateDraftView):
+@@ -111,17 +137,19 @@ class PostingDraftListView(PrivateDraftView):
          require_draft_scope(request.user, pharmacy)
          payload = validate_payload(request.data.get('payload'))
          with transaction.atomic():
@@ -1769,7 +1775,7 @@ index 2991267c..86717878 100644
                  raise NotFound('The saved draft is no longer available.')
              if row.revision == revision + 1 and row.payload == payload:
                  return Response(serialize_draft(row))  # the same unknown-outcome write
-@@ -145,8 +167,13 @@ class PostingDraftDetailView(PrivateDraftView):
+@@ -145,8 +173,13 @@ class PostingDraftDetailView(PrivateDraftView):
  
      def delete(self, request, pk):
          with transaction.atomic():
@@ -2994,7 +3000,7 @@ index af796ed0..91a0c50e 100644
          for payload in ({'editingShiftId': 99}, {'pharmacyId': self.foreign.pk}, {'canPostAnonymously': True},
                          {'slots': [{}]}, {'slotRateRows': [None]}, {'description': []},
 diff --git a/backend/shifts/test_posting_drafts_postgres.py b/backend/shifts/test_posting_drafts_postgres.py
-index e3588f9d..5a456f76 100644
+index e3588f9d..e58312a1 100644
 --- a/backend/shifts/test_posting_drafts_postgres.py
 +++ b/backend/shifts/test_posting_drafts_postgres.py
 @@ -1,6 +1,5 @@
@@ -3005,7 +3011,7 @@ index e3588f9d..5a456f76 100644
  from unittest import skipUnless
  
  from django.db import close_old_connections, connection, connections, transaction
-@@ -16,73 +15,62 @@ class PostingDraftPostgresTests(TransactionTestCase):
+@@ -16,73 +15,65 @@ class PostingDraftPostgresTests(TransactionTestCase):
      setUp = fixtures.PrivatePostingDraftTests.setUp
      save = fixtures.PrivatePostingDraftTests.save
  
@@ -3050,7 +3056,8 @@ index e3588f9d..5a456f76 100644
 +                # waiting with a partial set of authority locks.
 +                busy, body = pool.submit(self.send, self.body).result(timeout=10)
 +                self.assertEqual(busy, 409, body)
-+                self.assertIn('Refresh and retry', str(body['detail']))
++                self.assertEqual(str(body['detail']),
++                                 'The pharmacy is being updated. Try changing this private draft again.')
 +            status, replayed = pool.submit(self.send, self.body).result(timeout=10)
 +        self.assertEqual((status, replayed), (200, first.data))
          self.assertEqual(ShiftPostingDraft.objects.count(), 1)
@@ -3073,7 +3080,8 @@ index e3588f9d..5a456f76 100644
 +                self.assertEqual(changed.status_code, 200, changed.data)
 +                busy, body = pool.submit(self.send, stale).result(timeout=10)
 +                self.assertEqual(busy, 409, body)
-+                self.assertIn('Refresh and retry', str(body['detail']))
++                self.assertEqual(str(body['detail']),
++                                 'The pharmacy is being updated. Try changing this private draft again.')
 +            status, body = pool.submit(self.send, stale).result(timeout=10)
          self.assertEqual(status, 409, body)
 -        row.refresh_from_db()
@@ -3111,7 +3119,8 @@ index e3588f9d..5a456f76 100644
 +                        self.assertEqual(deleted.status_code, 204, deleted.data)
 +                        busy, body = pool.submit(self.send, delayed).result(timeout=10)
 +                        self.assertEqual(busy, 409, body)
-+                        self.assertIn('Refresh and retry', str(body['detail']))
++                        self.assertEqual(str(body['detail']),
++                                 'The pharmacy is being updated. Try changing this private draft again.')
 +                    status, body = pool.submit(self.send, delayed).result(timeout=10)
 +                    self.assertEqual(status, 404, body)
 +                    row = ShiftPostingDraft.objects.get(pk=self.id)
@@ -3383,7 +3392,7 @@ index 36101744..6a84a9ab 100644
    {% if terms.facilitator_notice %}<p>{{ terms.facilitator_notice }}</p>{% endif %}
    {% if terms.relationship_notice %}<p>{{ terms.relationship_notice }}</p>{% endif %}
 diff --git a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
-index f776744f..e77cb863 100644
+index f776744f..8213e571 100644
 --- a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
 +++ b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
 @@ -471,13 +471,13 @@
@@ -3508,6 +3517,15 @@ index f776744f..e77cb863 100644
 -          "line": 517,
 +          "line": 533,
            "import": "billing.confirmation_options",
+           "kind": "delayed"
+         }
+@@ -2235,7 +2235,7 @@
+         },
+         {
+           "path": "shifts/serialization/projections.py",
+-          "line": 102,
++          "line": 109,
+           "import": "invoicing.services",
            "kind": "delayed"
          }
 @@ -2247,13 +2247,13 @@
@@ -9135,6 +9153,75 @@ index 287e9c9e..cdf481a7 100644
      if ((cancellationAgreement !== undefined || bookingAgreement) && generation !== getSessionGeneration()) {
          throw new Error('Booking review is no longer current.');
      }
+diff --git a/shared-core/src/domains/billing/postingPurchaseController.ts b/shared-core/src/domains/billing/postingPurchaseController.ts
+index 6d4306ce..81cf51a2 100644
+--- a/shared-core/src/domains/billing/postingPurchaseController.ts
++++ b/shared-core/src/domains/billing/postingPurchaseController.ts
+@@ -292,6 +292,11 @@ export function createPostingPurchaseController(options:{
+       try{row=await step(()=>options.drafts.save(body));}
+       catch(cause){
+         if(code(cause)!==409)throw cause;
++        const draftErrorCode=cause&&typeof cause==='object'&&'payload' in cause&&cause.payload
++          &&typeof cause.payload==='object'&&'code' in cause.payload ? cause.payload.code : undefined;
++        // Parent scope contention is retryable without losing the same saved
++        // request. Neither a quote nor another draft may replace that request.
++        if(draftErrorCode==='DRAFT_SCOPE_BUSY')throw cause;
+         if(isFreshCopy){
+           // An exact retry already replays server success. A 409 means the
+           // competing revision must not become authority for this form.
+@@ -300,8 +305,7 @@ export function createPostingPurchaseController(options:{
+           // The drafts API's definitive DRAFT_CHANGED branch makes no write.
+           // Only clear that exact rejected command, never a replacement from
+           // another view or any other/uncertain transport response.
+-          if(cause&&typeof cause==='object'&&'payload' in cause&&cause.payload
+-              &&typeof cause.payload==='object'&&'code' in cause.payload&&cause.payload.code==='DRAFT_CHANGED'){
++          if(draftErrorCode==='DRAFT_CHANGED'){
+             await step(()=>persist(current,latest=>{
+               checkCopyWrite(latest,observed,body);
+               return {...latest,draftWrite:null};
+@@ -309,6 +313,7 @@ export function createPostingPurchaseController(options:{
+           }
+           throw reviewEarlier();
+         }
++        if(draftErrorCode!=='DRAFT_CHANGED')throw cause;
+         const latest=await step(()=>options.drafts.get(body.id));
+         if(latest.id!==body.id||latest.pharmacy_id!==scope.pharmacyId||!Number.isSafeInteger(latest.revision)||latest.revision<1)throw cause;
+         await step(()=>persist(current,previous=>{
+diff --git a/shared-core/src/domains/billing/postingPurchases.test.ts b/shared-core/src/domains/billing/postingPurchases.test.ts
+index d08cdef9..70211a65 100644
+--- a/shared-core/src/domains/billing/postingPurchases.test.ts
++++ b/shared-core/src/domains/billing/postingPurchases.test.ts
+@@ -476,11 +476,29 @@ describe('durable posting purchase commands',()=>{
+     await resolving;expect((await h.store.load()).pending).toEqual(pending);expect(h.controller.getState().notice).toBe('');
+   });
+   it('a private-draft revision conflict is explicitly refreshed before another quote review',async()=>{
+-    const h=harness();await h.controller.activate();await h.review();h.drafts.save.mockRejectedValueOnce({status:409});
++    const h=harness();await h.controller.activate();await h.review();h.drafts.save.mockRejectedValueOnce({status:409,payload:{code:'DRAFT_CHANGED'}});
+     await h.review();expect(h.controller.getState().quote).toBeNull();expect((await h.store.load()).draftWrite).toBeNull();
+     expect(h.controller.getState().error).toContain('visible form is kept');expect(h.api.quote).toHaveBeenCalledOnce();
+     await h.review();expect(h.api.quote).toHaveBeenCalledTimes(2);
+   });
++  it.each([undefined, copyId])('retries scope contention on the same retained draft without quoting (%s)',async fresh=>{
++    const h=harness(fresh);
++    if(fresh)h.api.quote.mockResolvedValue({...quote,draft_id:fresh});
++    await h.controller.activate(); await h.review();
++    const previous=(await h.store.load()).savedDraft;
++    h.drafts.save.mockRejectedValueOnce({status:409,payload:{code:'DRAFT_SCOPE_BUSY',detail:'Try changing this private draft again.'}});
++    await h.review();
++    const failed=(await h.store.load());
++    expect(failed.savedDraft).toEqual(previous);
++    expect(failed.draftWrite).toMatchObject({id:previous!.id,expected_revision:previous!.revision});
++    expect(h.controller.getState().error).toContain('Try changing this private draft again.');
++    expect(h.drafts.get).not.toHaveBeenCalled();
++    expect(h.api.quote).toHaveBeenCalledTimes(1);
++    await h.review();
++    expect(h.drafts.save.mock.calls[2][0]).toEqual(h.drafts.save.mock.calls[1][0]);
++    expect(h.api.quote).toHaveBeenCalledTimes(2);
++    expect(h.api.create).not.toHaveBeenCalled();
++  });
+   it('accepts JSONB object reordering while preserving semantic posting equality',()=>{
+     expect(postingPurchaseDraftSignature({b:2,a:{z:1,x:3}})).toBe(postingPurchaseDraftSignature({a:{x:3,z:1},b:2}));
+   });
 diff --git a/shared-core/src/domains/domainContracts.test.ts b/shared-core/src/domains/domainContracts.test.ts
 index eeda3b50..e1157975 100644
 --- a/shared-core/src/domains/domainContracts.test.ts

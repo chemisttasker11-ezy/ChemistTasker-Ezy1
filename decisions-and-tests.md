@@ -265,3 +265,12 @@ Included the isolated D05 policy-transition assertion and PostgreSQL separate-co
 Exact index still has 0 unresolved paths.
 
 Independent scratch restore reproduced the full index fingerprint and exact archives.
+
+## Checkpoint 039
+
+D05 typed busy scope remains 409 with unchanged error kind, using an accurate retry message for private draft changes rather than implying publication. Generated architecture cycle ledger updated from actual scope/authority source points; compared frozen R edge pairs before committing. Direct cycles 0, combined 36, no additional pair. Full independent device and configured-provider acceptance remains separate. Recheck combined PostgreSQL contention and exact local migration drift with a real migrated throwaway database; then final source evidence comparison and draft integration PR only after verified readiness. No hosted gates yet.
+Shared draft/purchase controller now distinguishes the private scope-busy 409 from a confirmed DRAFT_CHANGED. Busy responses retain exactly the same draft/body/revision and visible form, do not fetch/adopt a competing revision or quote as a side effect, and allow explicit retry for both ordinary and copied drafts. Definitive conflict handling and previously conservative protection for untyped copy failures are preserved. The new scope code is additive alongside the same HTTP status and truthful detail. No changes to payment/provider gates or serialized draft contents. Inherited policy hold: private scratch draft payload retention after final account lifecycle was flagged by static review; no actual records seen or unapproved erasure/retention change.
+
+Exact index still has 0 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.
