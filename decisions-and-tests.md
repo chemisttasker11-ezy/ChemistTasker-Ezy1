@@ -32,3 +32,11 @@ dcb4ea533ce44ceeda18082e02dc82cc0f131d51 backend/shifts/test_posting_copy.py
 6a5c0a697132ef0f4fbb6f3e9e823569e075bd49 backend/shifts/selectors.py
 78e0602d10a9080d3e1076164ffa9502742db1fe backend/shifts/test_posting_templates.py
 e1ff4677e2e915ca9ffccba2ad180a14af31a568 backend/shifts/urls.py
+
+## Checkpoint 006
+
+Parallel source recovery, not a candidate or test acceptance. The canonical history hosts retain R's authorized outcomes reader and remove the textual conflicts; local-only presentation assertions are being evaluated in their own lane. Notification API and Web changes restore per-event channel preferences including the email-only public availability rule while preserving current-authority and session checks. Canonical R manager cancellation and fulfilment authority remains the sole proof contract; old legacy acknowledgements are not written into new or provider metadata. Original-date confirmation clears stale reduction under lock. These first source batches passed scoped whitespace/compilation checks only; integrated booking, alert, and browser tests remain. Draft recovery, alert transport and Expo, history coverage, shared client contracts, and widening are the next locally tested batches. Do not run remote gates.
+
+Exact index still has 21 unresolved paths.
+
+Independent scratch restore reproduced the full index fingerprint and exact archives.

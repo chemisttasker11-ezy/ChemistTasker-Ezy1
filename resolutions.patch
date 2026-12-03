@@ -1,3 +1,17 @@
+diff --git a/backend/billing/checkout_reservations.py b/backend/billing/checkout_reservations.py
+index b71a5d3f..dafa9a60 100644
+--- a/backend/billing/checkout_reservations.py
++++ b/backend/billing/checkout_reservations.py
+@@ -478,7 +478,8 @@ def open_checkout(attempt):
+ def _create_provider_session(attempt, *, first_send_claim=None):
+     provider_parameters = {key: value for key, value in attempt.parameters.items()
+                            if key not in ('locum_fee_snapshot', 'locum_fee_confirmed_at', BOOKING_TERMS_ASSENT,
+-                                          _D02_CUTOFF, _D02_SEND_CLAIM)}
++                                          _D02_CUTOFF, _D02_SEND_CLAIM,
++                                          'manager_cancellation_acknowledgements')}
+     if _D02_CUTOFF in attempt.parameters:
+         latest = FulfillmentCheckout.objects.only('state', 'parameters', 'expected_amount_cents').get(pk=attempt.pk)
+         if (latest.state != FulfillmentCheckout.State.UNKNOWN
 diff --git a/backend/client_profile/migrations/0121_merge_phase3_widening_and_remote.py b/backend/client_profile/migrations/0121_merge_phase3_widening_and_remote.py
 new file mode 100644
 index 00000000..799dbe5b
@@ -33,6 +47,122 @@ index eca63806..79da9d87 100644
      'retry-recorded-gov-id-deletions': {
          'task': 'onboarding.tasks.retry_gov_id_deletions',
          'schedule': crontab(minute='*/15'),
+diff --git a/backend/notifications/alerts.py b/backend/notifications/alerts.py
+index 92151d55..4bfce2ea 100644
+--- a/backend/notifications/alerts.py
++++ b/backend/notifications/alerts.py
+@@ -88,13 +88,30 @@ CATALOGUE = {
+ SUBSCRIPTION_KINDS = frozenset({'subscription_payment_failed', 'subscription_grace_ended'})
+ APP_ONLY_KINDS = frozenset({'referee_request', 'referee_declined', 'pill_balance_changed', 'pill_booking_returned', 'rating_received', 'rating_updated',
+                             'repeat_feedback_received'})
++EMAIL_ONLY_KINDS = frozenset({'public_shift_availability_match'})
+ 
+ 
+-class AlertRecipientUnavailable(ValueError):
+-    """A domain resolver found that this recipient no longer has its audience."""
++def configurable_alert_channels(kind):
++    category, mandatory, _ = CATALOGUE[kind]
++    if mandatory or kind in APP_ONLY_KINDS:
++        return ()
++    return ('email_enabled',) if category == 'hub_tags' or kind in EMAIL_ONLY_KINDS else ('app_enabled', 'email_enabled')
+ 
+ 
+-EMAIL_ONLY_KINDS = frozenset({'public_shift_availability_match'})
++def alert_delivery_channels(kind, preference):
++    configurable = configurable_alert_channels(kind)
++    overrides = preference.event_overrides.get(kind, {}) if preference else {}
++    app_enabled = kind not in EMAIL_ONLY_KINDS and (
++        'app_enabled' not in configurable or overrides.get('app_enabled', preference.app_enabled if preference else True)
++    )
++    email_enabled = kind not in APP_ONLY_KINDS and (
++        'email_enabled' not in configurable or overrides.get('email_enabled', preference.email_enabled if preference else True)
++    )
++    return app_enabled, email_enabled
++
++
++class AlertRecipientUnavailable(ValueError):
++    """A domain resolver found that this recipient no longer has its audience."""
+ 
+ 
+ def emit_alert_for_current_recipients(*, recipient_ids, **kwargs):
+@@ -159,10 +176,7 @@ def emit_alert(*, event_key, kind, recipient_ids, action_url='', deadline=None):
+                     raise ValueError('Event key already used for another alert kind')
+                 continue
+             pref = AlertPreference.objects.filter(user=user, category=category).first()
+-            app_enabled = kind not in EMAIL_ONLY_KINDS and (
+-                mandatory or kind in APP_ONLY_KINDS or category == 'hub_tags' or pref is None or pref.app_enabled
+-            )
+-            email_enabled = kind not in APP_ONLY_KINDS and (mandatory or pref is None or pref.email_enabled)
++            app_enabled, email_enabled = alert_delivery_channels(kind, pref)
+             if app_enabled:
+                 event.notification = Notification.objects.create(
+                     user=user, type=Notification.Type.ALERT, title=title,
+@@ -210,11 +224,8 @@ def _deliver_current_alert_email(event):
+     if definition is None:
+         return  # Unknown historical kind remains uncertain; no delivery.
+     category, mandatory, title = definition
+-    if (event.kind in APP_ONLY_KINDS or not event.user.is_active or not event.user.email or (
+-        not mandatory and AlertPreference.objects.filter(
+-            user_id=event.user_id, category=category, email_enabled=False,
+-        ).exists()
+-    )):
++    preference = None if mandatory else AlertPreference.objects.filter(user_id=event.user_id, category=category).first()
++    if not event.user.is_active or not event.user.email or not alert_delivery_channels(event.kind, preference)[1]:
+         AlertEvent.objects.filter(pk=event_id, email_status='uncertain').update(email_status='skipped')
+         return
+     try:
+diff --git a/backend/notifications/views.py b/backend/notifications/views.py
+index 6511a379..38c8d5d2 100644
+--- a/backend/notifications/views.py
++++ b/backend/notifications/views.py
+@@ -13,7 +13,9 @@ from notifications.models import Notification, NotificationPushPreference
+ from rest_framework.response import Response
+ from rest_framework.exceptions import NotAuthenticated, PermissionDenied, ValidationError
+ from rest_framework.decorators import action
+-from notifications.services import alert_preferences, alert_queryset, mark_notifications_read, set_alert_preference
++from notifications.services import (
++    alert_preferences, alert_queryset, mark_notifications_read, set_alert_event_preference, set_alert_preference,
++)
+ from users.authentication import CookieJWTAuthentication
+ from users.models import DeviceToken, User
+ from notifications.serializers import DeviceTokenSerializer, NotificationSerializer, NotificationPushPreferenceSerializer
+@@ -160,4 +162,8 @@ class AlertPreferenceView(APIView):
+     def patch(self, request):
+         category = request.data.get('category')
+         values = {key: request.data[key] for key in ('app_enabled', 'email_enabled') if key in request.data}
++        if 'kind' in request.data:
++            if 'category' in request.data:
++                raise ValidationError({'detail': 'Select either a category or an alert type.'})
++            return Response(set_alert_event_preference(request.user, request.data['kind'], values))
+         return Response(set_alert_preference(request.user, category, values))
+diff --git a/backend/shifts/agreements.py b/backend/shifts/agreements.py
+index f2d5a522..13474033 100644
+--- a/backend/shifts/agreements.py
++++ b/backend/shifts/agreements.py
+@@ -16,6 +16,7 @@ TERM_FIELDS = (
+     'award_code', 'award_classification', 'pay_basis', 'owner_bonus', 'super_review_required',
+     'super_payable_confirmed', 'facilitator_notice', 'relationship_notice', 'super_notice',
+     'invoice_notice', 'notice', 'legal_review_notice', 'payroll_setup_notice', 'cancellation_compensation',
++    'cancellation_policy',  # Preserve the recorded table for historical snapshots only.
+ )
+ OCCURRENCE_FIELDS = (
+     'slot_id', 'date', 'start_time', 'end_time', 'agreed_rate', 'posted_rate', 'award_floor_rate',
+diff --git a/backend/shifts/finalize.py b/backend/shifts/finalize.py
+index fca92441..f457ebf4 100644
+--- a/backend/shifts/finalize.py
++++ b/backend/shifts/finalize.py
+@@ -277,7 +277,10 @@ def finalize_shift_offer(offer: ShiftOffer, *, checkout_id=None, payment_complet
+ 
+         if offer.status != ShiftOffer.Status.ACCEPTED:
+             offer.status = ShiftOffer.Status.ACCEPTED
+-            offer.save(update_fields=["status", "updated_at"])
++            # Confirmation uses the actual accepted occurrence set. A pending
++            # request to reduce that set did not amend the worker's agreement.
++            offer.reduced_date_proposal = {}
++            offer.save(update_fields=["status", "reduced_date_proposal", "updated_at"])
+             if not shift.is_roster_container:
+                 from shifts.notifications import shift_manager_recipients
+                 version = shift_engagement_terms_version(offer.engagement_terms_snapshot)
 diff --git a/backend/shifts/lifecycle.py b/backend/shifts/lifecycle.py
 index 6c3e04e0..39a20b37 100644
 --- a/backend/shifts/lifecycle.py
@@ -647,3 +777,76 @@ index d4b309aa..e461cdfe 100644
          >
            {busy ? busyLabel : confirmLabel}
          </Button>
+diff --git a/frontend_web/src/pages/AlertsPage.tsx b/frontend_web/src/pages/AlertsPage.tsx
+index 4585fdda..a88252dd 100644
+--- a/frontend_web/src/pages/AlertsPage.tsx
++++ b/frontend_web/src/pages/AlertsPage.tsx
+@@ -1,8 +1,8 @@
+ import React from 'react';
+-import { Alert, Box, Button, Checkbox, FormControlLabel, List, ListItem, ListItemText, Stack, Typography } from '@mui/material';
++import { Alert, Box, Button, Checkbox, FormControl, FormControlLabel, InputLabel, List, ListItem, ListItemText, NativeSelect, Stack, Typography } from '@mui/material';
+ import { useLocation, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../contexts/AuthContext';
+-import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences } from '@chemisttasker/shared-core';
++import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference } from '@chemisttasker/shared-core';
+ import { getSessionGeneration } from '../../landing_next/shared/browser-session';
+ import { verifiedAccountAlertPath, verifiedAccountAlertFamily } from '../features/notifications/marketplaceNotification';
+ 
+@@ -113,6 +113,7 @@ function AlertPreferencesSection() {
+   const needsReload = React.useRef(true);
+   const [busy, setBusy] = React.useState(true);
+   const [preferences, setPreferences] = React.useState<Preferences | null>(null);
++  const [selectedKind, setSelectedKind] = React.useState('');
+   const [error, setError] = React.useState('');
+ 
+   const run = React.useCallback(async (operation: () => Promise<Preferences>, failure: string) => {
+@@ -141,6 +142,12 @@ function AlertPreferencesSection() {
+     if (!needsReload.current) void run(() => updateAlertPreferences(category, { [key]: checked }),
+       'Couldn’t confirm your change. Reload your settings before trying again.');
+   };
++  const changeEvent = (kind: string, key: AlertChannel, value: boolean | null) => {
++    if (!needsReload.current) void run(() => updateAlertEventPreference(kind, { [key]: value }),
++      'Couldn’t confirm your change. Reload your settings before trying again.');
++  };
++  const events = Object.entries(preferences?.events ?? {});
++  const selectedEvent = preferences?.events?.[selectedKind];
+   const disabled = busy || Boolean(error);
+   return <>
+     <Typography variant="h6" component="h2" sx={{ mt: 4 }}>Alert preferences</Typography>
+@@ -152,6 +159,36 @@ function AlertPreferencesSection() {
+       {category === 'hub_tags' ? <Typography variant="body2">In-app mentions stay on.</Typography> : <FormControlLabel label="In app" control={<Checkbox disabled={disabled} checked={value.app_enabled} onChange={e => change(category, 'app_enabled', e.target.checked)} />} />}
+       <FormControlLabel label="Email" control={<Checkbox disabled={disabled} checked={value.email_enabled} onChange={e => change(category, 'email_enabled', e.target.checked)} />} />
+     </Box>)}
++    {events.length > 0 && <Stack spacing={2} sx={{ mt: 4, maxWidth: 460 }}>
++      <Typography variant="h6" component="h2">Individual alerts</Typography>
++      <FormControl fullWidth>
++        <InputLabel variant="standard" htmlFor="alert-type" shrink>Alert type</InputLabel>
++        <NativeSelect inputProps={{ id: 'alert-type' }} value={selectedEvent ? selectedKind : ''} disabled={disabled}
++          onChange={e => setSelectedKind(e.target.value)}>
++          <option value="">Choose an alert</option>
++          {events.map(([kind, value]) => <option key={kind} value={kind}>{value.label}</option>)}
++        </NativeSelect>
++      </FormControl>
++      {selectedEvent && (['app_enabled', 'email_enabled'] as const).map(channel => {
++        const override = selectedEvent.channels[channel];
++        if (override === undefined) return null;
++        const categoryDefault = preferences?.categories[selectedEvent.category]?.[channel] ?? true;
++        return <FormControl key={channel} fullWidth>
++          <InputLabel variant="standard" htmlFor={`alert-${channel}`}>{channel === 'app_enabled' ? 'In-app delivery' : 'Email delivery'}</InputLabel>
++          <NativeSelect inputProps={{ id: `alert-${channel}` }} value={override === null ? 'default' : String(override)}
++            disabled={disabled} onChange={e => {
++              const choice = e.target.value;
++              if (choice === 'default' || choice === 'true' || choice === 'false') {
++                changeEvent(selectedKind, channel, choice === 'default' ? null : choice === 'true');
++              }
++            }}>
++            <option value="default">Use category setting ({categoryDefault ? 'on' : 'off'})</option>
++            <option value="true">On</option>
++            <option value="false">Off</option>
++          </NativeSelect>
++        </FormControl>;
++      })}
++    </Stack>}
+   </>;
+ }
+ 
