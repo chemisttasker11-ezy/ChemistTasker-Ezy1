@@ -1,0 +1,12 @@
+diff --git a/frontend_mobile/app/organization/pharmacies/claims.tsx b/frontend_mobile/app/organization/pharmacies/claims.tsx
+index 6ebaf4a7..de6145f4 100644
+--- a/frontend_mobile/app/organization/pharmacies/claims.tsx
++++ b/frontend_mobile/app/organization/pharmacies/claims.tsx
+@@ -143,6 +143,7 @@ function ScopedPharmacyClaims({ organizations, generation }: { organizations: Cl
+       {organizations.length > 1 ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.cardContent}>
+         <Text style={styles.label}>Choose organisation</Text>
+         <View style={styles.counts}>{organizations.map(item => <Chip key={item.id} selected={organizationId === item.id} onPress={() => {
++          if (organizationId === item.id) return;
+           currentRequest.current += 1;
+           setChosenOrganizationId(item.id);
+           setHistory(null);
