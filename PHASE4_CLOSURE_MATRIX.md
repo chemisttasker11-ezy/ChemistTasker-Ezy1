@@ -27,3 +27,14 @@ This is a continuation of the original plan, not a replacement, route count, or 
 3. Combine focused and agreed final gates on the exact, separately reviewed candidate. Installed Android/iOS, physical-system behavior, signed and launched Windows, and authorized nonlive test-provider acceptance have their own evidence. See [native obligations](PHASE4_NATIVE_EXPERIENCE_ACCEPTANCE.md) and [release obligations](acceptance-wave-02/PHASE4_REMAINING_RELEASE_OBLIGATIONS.md).
 
 Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visual evidence](PHASE4_WAVE_13_GST_PUBLIC_ORGANISATION_AND_ADMIN_HOME.md). A Phase 4 closure ledger is not a forecast of regulatory or provider readiness.
+
+## Added evidence through Wave 18
+
+| Journey / cross-cut | Exact scoped evidence | Still not claimed |
+|---|---|---|
+| J10 Expo Availability and Vite Explorer Talent pitch | [Waves 14–15](PHASE4_WAVES_14_15_SUPPORT_TALENT_AVAILABILITY.md): independent read failures and selective retry, read-only draft preservation; rendered synthetic browser and Expo-type verification | Installed accessibility, actual private calendar OS interaction, identity reveal and expiry policy |
+| J14 Django OTP Support deadlines | [Waves 14–15](PHASE4_WAVES_14_15_SUPPORT_TALENT_AVAILABILITY.md): narrow column and sidebar controls, real migrated synthetic Django reads, matched axe and screenshots | Unreviewed support states and real-case/provider decisions |
+| J01/J02 delegated workspace assignments and toolbar | [Wave 16](PHASE4_WAVE_16_WEB_ASSIGNMENT_LABELS.md), [Wave 17](PHASE4_WAVE_17_WEB_DUAL_WORKSPACE_MASTHEAD.md): plain canonical labels and small-screen controls available when both selectors are needed | More roles/site and authorization states; this adds no permissions |
+| J04/J06/J08 worker home | [Wave 18](PHASE4_WAVE_18_WEB_WORKER_OVERVIEW.md): confirmed, applied, suggested and unpaid stay distinct; partial, outage and unchanged Explorer controls | Full worker roster, all role variants, installed app and final reconciled acceptance |
+
+[Curated matched visuals across four surfaces](PHASE4_CURATED_VISUAL_PORTFOLIO.md) are a navigation aid, not a coverage or scoring substitute.
