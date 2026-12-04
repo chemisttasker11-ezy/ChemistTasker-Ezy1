@@ -1,0 +1,143 @@
+diff --git a/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
+index 8a790d7d..60c24ffe 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
+@@ -14,12 +14,18 @@ import {
+   type Shift,
+   type ShiftRatingSummary,
+ } from "@chemisttasker/shared-core";
++import DashboardContentState from "../../../components/dashboard/DashboardContentState";
+ import PageHeader from "../../../components/ui/PageHeader";
+ import { STAFF_SECTION_COPY, StaffShiftCentreTabs } from "../shiftCenter/StaffShiftCentreTabs";
+ import { ACTION_ICONS, PharmacyDetailsDialog, WorkerBookedShiftBoard } from "../shiftCenter/WorkerBookedShifts";
+ import { RowAction } from "../shiftCenter/ShiftCentreParts";
+ import BookingOutcomes from "../shiftCenter/BookingOutcomes";
+-import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
++import { getSessionGeneration, watchSession } from "../../../../landing_next/shared/browser-session";
++
++type PastShiftRead = {
++  scope: string;
++  attempt: number;
++} & ({ status: "ready"; shifts: Shift[] } | { status: "failed" });
+ 
+ const STAR_WORDS = ["", "Poor", "Below expectations", "Good", "Very good", "Excellent"];
+ 
+@@ -37,6 +43,8 @@ export default function MyHistoryShiftsPage() {
+     && !['pharmacy_id', 'pharmacy', 'pharmacyId'].some(key => query.has(key));
+   const canViewMyOutcomes = myPlatformHistory && workspaces.length === 1 && workspaces[0] === 'platform';
+   const canOpenMyOutcomes = myPlatformHistory && workspaces.length === 0;
++  // Only the explicit pharmacist Platform History route opts into this feedback.
++  const inlinePastShiftFeedback = canViewMyOutcomes && user?.role === "PHARMACIST";
+   const historySession = getSessionGeneration();
+   const historyScope = JSON.stringify([user?.id, activePersona, workspace, selectedPharmacyId, pathname, search, historySession]);
+   const currentHistoryScope = useRef(historyScope);
+@@ -47,8 +55,11 @@ export default function MyHistoryShiftsPage() {
+     newQuery.set('workspace', 'platform');
+     navigate(`${base}/shifts/history?${newQuery}`);
+   };
+-  const [shifts, setShifts] = useState<Shift[]>([]);
+-  const [loading, setLoading] = useState(true);
++  const [pastShiftRead, setPastShiftRead] = useState<PastShiftRead | null>(null);
++  const [attempt, setAttempt] = useState(0);
++  const [invalidatedSession, setInvalidatedSession] = useState(false);
++  const pastShiftRegion = useRef<HTMLElement | null>(null);
++  const currentRead = pastShiftRead?.scope === historyScope && pastShiftRead.attempt === attempt ? pastShiftRead : null;
+   const [message, setMessage] = useState("");
+   const [ratings, setRatings] = useState<Record<number, ShiftRatingSummary>>({});
+   const [pharmacy, setPharmacy] = useState<Shift["pharmacyDetail"] | null>(null);
+@@ -64,21 +75,45 @@ export default function MyHistoryShiftsPage() {
+   const closeRating = () => { ratingGeneration.current++; setRateTarget(null); setRepeatPrompt(null); };
+   useEffect(() => { closeRating(); return () => { ratingGeneration.current++; }; }, [user?.id]);
+ 
+-  const loadRating = (id: number) =>
++  const loadRating = (id: number, isCurrent = () => true) =>
+     fetchRatingsSummaryService({ targetType: "pharmacy", targetId: id })
+-      .then(summary => setRatings(prev => ({ ...prev, [id]: summary })))
++      .then(summary => { if (isCurrent()) setRatings(prev => ({ ...prev, [id]: summary })); })
+       .catch(() => undefined);
+ 
+   useEffect(() => {
+-    fetchMyHistoryShifts()
+-      .then(data => {
+-        setShifts(data);
+-        new Set(data.map((shift: Shift) => shift.pharmacyDetail?.id).filter((id): id is number => typeof id === "number"))
+-          .forEach(id => void loadRating(id));
++    const unsubscribe = watchSession(() => {
++      if (getSessionGeneration() !== historySession) setInvalidatedSession(true);
++    });
++    return unsubscribe;
++  }, [historySession]);
++
++  useEffect(() => {
++    if (user?.id == null || invalidatedSession) return;
++    let active = true;
++    const isCurrent = () => active && currentHistoryScope.current === historyScope && getSessionGeneration() === historySession;
++    setRatings({});
++    if (isCurrent()) void fetchMyHistoryShifts()
++      .then(shifts => {
++        if (!isCurrent()) return;
++        setPastShiftRead({ scope: historyScope, attempt, status: "ready", shifts });
++        new Set(shifts.map(shift => shift.pharmacyDetail?.id).filter((id): id is number => typeof id === "number"))
++          .forEach(id => void loadRating(id, isCurrent));
+       })
+-      .catch(() => setMessage("We could not load your past shifts. Try again in a moment."))
+-      .finally(() => setLoading(false));
+-  }, []);
++      .catch(() => {
++        if (!isCurrent()) return;
++        setPastShiftRead({ scope: historyScope, attempt, status: "failed" });
++        if (!inlinePastShiftFeedback) setMessage("We could not load your past shifts. Try again in a moment.");
++      });
++    return () => { active = false; };
++  }, [attempt, historyScope, historySession, inlinePastShiftFeedback, invalidatedSession, user?.id]);
++
++  const retryPastShifts = () => {
++    if (invalidatedSession || !inlinePastShiftFeedback || currentRead?.status !== "failed"
++      || currentHistoryScope.current !== historyScope || getSessionGeneration() !== historySession) return;
++    // Keep keyboard focus in the booked History section while the Retry button is replaced.
++    pastShiftRegion.current?.focus({ preventScroll: true });
++    setAttempt(attempt + 1);
++  };
+ 
+   const openRating = async (id: number, name: string) => {
+     const generation = ++ratingGeneration.current;
+@@ -125,12 +160,10 @@ export default function MyHistoryShiftsPage() {
+     }
+   };
+ 
+-  return (
+-    <Box>
+-      <PageHeader title="Shift Centre" subtitle={STAFF_SECTION_COPY.history}>
+-        <StaffShiftCentreTabs value="history" />
+-      </PageHeader>
+-      <WorkerBookedShiftBoard mode="history" shifts={shifts} loading={loading} ratings={ratings}
++  const bookedShifts = (
++      <WorkerBookedShiftBoard mode="history" shifts={currentRead?.status === "ready" && !invalidatedSession ? currentRead.shifts : []}
++        loading={!currentRead || invalidatedSession} ratings={ratings}
++
+         actions={shift => {
+           const p = shift.pharmacyDetail;
+           return (
+@@ -146,6 +179,22 @@ export default function MyHistoryShiftsPage() {
+             </>
+           );
+         }} />
++  );
++
++  return (
++    <Box>
++      <PageHeader title="Shift Centre" subtitle={STAFF_SECTION_COPY.history}>
++        <StaffShiftCentreTabs value="history" />
++      </PageHeader>
++      {inlinePastShiftFeedback ? (
++        <Box component="section" aria-label="Past shifts" tabIndex={-1} ref={pastShiftRegion}>
++          {invalidatedSession ? <DashboardContentState kind="error" title="Your sign-in changed"
++            description="Reload to see past shifts for your current account." actionLabel="Reload page" onAction={() => window.location.reload()} />
++            : currentRead?.status === "failed" ? <DashboardContentState kind="error" title="Couldn’t load your past shifts"
++              description="Try loading your completed shifts again." actionLabel="Retry past shifts" onAction={retryPastShifts} />
++            : bookedShifts}
++        </Box>
++      ) : bookedShifts}
+       <BookingOutcomes accountId={user?.id} scope={canViewMyOutcomes ? { side: 'worker' } : null}
+         unavailable={canOpenMyOutcomes ? 'See cancelled bookings, expired offers and no-show reports across pharmacies.'
+           : 'Booking outcomes across pharmacies aren’t shown in this History view.'}

@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 165 (past-shifts recovery source before proof)
+
+Previous checkpoint 164 product e9055dd28cda71c1de66ab923087b48f2704a605 / tree d50b7f7df88c18c86e7b208b7e5c023dc5b35fd2. Apply checkpoint-165.patch (SHA-256 c23a0e1f760ec56d5c51b2e6949aa3af082235a01013efd1b50b5a8bbaebf41b) to restore 2f45c8f43fc026b242154bd619edb59dcfd598c5 / tree 03cb40575bff43bf65745b7d922f4f511953a21c.
+
+One Vite worker History page, exact synthetic pharmacist Platform route /dashboard/pharmacist/shifts/history?workspace=platform. A past-shifts GET-only failure previously displayed the same empty state as a successful empty response after toast disappeared, while independently occupied Booking outcomes kept the page looking ready. Candidate adds persistent contextual retry for the existing scoped completed-shifts GET, without touching independent Booking outcomes, authenticated access, other boards, rates/dates/invoices or write paths. Existing successful content/design intended unchanged. Exact matrix and independent visual/focus review pending. No live systems, roster/booking actions, hosted gates, deploy, install or Phase 3.
