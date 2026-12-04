@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 139 (active verification)
+
+Checkpoint 138 product tree d3083460e48f320453a5896ec8954c06a200c126. Apply checkpoint-139.patch (SHA-256 49b8063991bf9a53b12136a1b0c95f3be661c08547db965ca793bd73c6048107) to reconstruct e04a77ab347952f8a48a70bea0751d60c4bedac0 / 395e4e294134a06fee4bf2feec289f2329219444. Only Next standalone shared-shift detail changed to consume the same helper as the Vite and Expo routes. No files deleted. Same Next texts, links and design, no board or authority change. 46 focused Shared Core tests and TypeScript build passed on the same common helper. Next standalone build/contracts/browser rerun, independent Vite/Expo review and final exact candidate proof pending. Backup only; no remote gates.

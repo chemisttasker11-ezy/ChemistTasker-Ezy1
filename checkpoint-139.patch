@@ -1,0 +1,31 @@
+diff --git a/frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx b/frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx
+index da3d59f7..252fe575 100644
+--- a/frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx
+@@ -15,7 +15,7 @@ import {
+ } from '@mui/material';
+ import { useAuth } from '../contexts/AuthContext';
+ import dayjs from 'dayjs';
+-import { ApiError, getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, Shift } from '@chemisttasker/shared-core';
++import { ApiError, getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, sharedShiftReadRecovery, Shift } from '@chemisttasker/shared-core';
+ import AuthLayout from '../layouts/AuthLayout';
+ import { setCanonical, setJsonLd, setPageMeta, setSocialMeta, setRobotsMeta } from '../utils/seo';
+ import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
+@@ -260,12 +260,11 @@ const SharedShiftLandingPage: React.FC = () => {
+       }
+     } catch (err: unknown) {
+       if (generation !== requestGeneration.current) return;
+-      const status = err instanceof ApiError ? err.status : undefined;
+-      const payload = err instanceof ApiError ? err.payload : null;
+-      const code = payload && typeof payload === 'object' && 'code' in payload ? payload.code : undefined;
+-      if (!user && status === 403 && code === 'shared_shift_login_required') {
+-        setError({ kind: 'sign-in', message: 'We’ll check whether your account can open this shift.' });
+-      } else if (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429) {
++      const kind = sharedShiftReadRecovery(err, { hasToken: Boolean(token), signedIn: Boolean(user) });
++      if (kind === 'sign-in') {
++        setError({ kind, message: 'We’ll check whether your account can open this shift.' });
++      } else if (kind === 'unavailable') {
++        const status = err instanceof ApiError ? err.status : undefined;
+         setError({
+           kind: 'unavailable',
+           message: status === 400 ? 'This link is invalid or has expired.'
