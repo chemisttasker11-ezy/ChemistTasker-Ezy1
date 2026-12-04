@@ -1,0 +1,5 @@
+Base a2cffa4825e593a58ecba34ada8a28a47015fa79
+Base tree 3e1855a136c3c0c73824a5c39f4e9c65e0eb8119
+Candidate 2750fd29a20a6b8c67cab92395fc688490709c36
+Candidate tree 839dbeec576c01f77088486ad913c426f8e076ab
+Both production Vite builds passed in local loopback configuration; candidate scoped finance TypeScript (tsconfig.finance.json) passed. Reused local dependencies; not a fresh dependency installation. Existing production bundle-size warning does not concern this small document-only correction.

@@ -1,0 +1,2 @@
+Integrated kiosk TypeScript exit 0
+Integrated Web TypeScript exit 0

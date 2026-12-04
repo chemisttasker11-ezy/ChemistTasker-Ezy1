@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "routes": 304,
+    "kinds": {
+      "page": 168,
+      "wrapper": 134,
+      "redirect": 2
+    },
+    "evidence": {
+      "inventory-only": 297,
+      "mounted": 7
+    },
+    "uniqueScreenLabels": 264,
+    "uniqueUrlPatterns": 304
+  },
+  "kiosk": {
+    "routes": 1,
+    "kinds": {
+      "standalone-runtime": 1
+    },
+    "evidence": {
+      "inventory-only": 1
+    },
+    "uniqueScreenLabels": 1,
+    "uniqueUrlPatterns": 1
+  },
+  "next": {
+    "routes": 48,
+    "kinds": {
+      "page": 47,
+      "redirect": 1
+    },
+    "evidence": {
+      "chromium": 3,
+      "inventory-only": 45
+    },
+    "uniqueScreenLabels": 48,
+    "uniqueUrlPatterns": 48
+  },
+  "vite": {
+    "routes": 193,
+    "kinds": {
+      "page": 183,
+      "redirect": 10
+    },
+    "evidence": {
+      "inventory-only": 176,
+      "chromium": 17
+    },
+    "uniqueScreenLabels": 90,
+    "uniqueUrlPatterns": 193
+  }
+}

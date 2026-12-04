@@ -1,0 +1,13 @@
+# Phase 4 Wave 27 | Paid invoice and kiosk sync clarity
+
+Exact integrated source ed3e8712432a3bb8699e0d8b3f0d72420b6e4072 / tree 4e7f31a9ecd8e91a6210c3f63916cef879828216, based on a2cffa4825e593a58ecba34ada8a28a47015fa79. The changes target two observed user states, not new billing or attendance authority.
+
+| Area | What the user sees now | Proof and remaining boundaries |
+| --- | --- | --- |
+| J08: current received invoice already recorded as paid | The drawer shows **Payment recorded**, the original invoice total, amount paid, and remaining balance as distinct facts. It no longer encourages payment or copying bank details for another transfer. Bank facts are still available as read-only records. | [Finance evidence and matched renders](visual/wave-27/finance/PHASE4_WAVE27_PAID_INVOICE.md): final production Vite, typecheck and 19 local Chromium cases including 3 scoped axe. The approved/unpaid normal images are unchanged. Zero by itself is not treated as paid; inconsistent synthetic nonzero balance is preserved as supplied. Archive, partial, approval, worker and versioned change rules remain separate. No real payment, PDF, or permission changed. |
+| J07: protected kiosk manager Sync Now readout | An unconfirmed upload now says to check the connection and use the existing Sync Now action. Pending attendance stays visible. Disconnect remains disabled until the queue is confirmed empty. | [Kiosk evidence and matched renders](visual/wave-27/kiosk/PHASE4_WAVE27_KIOSK_SYNC_RECOVERY.md): two exact targeted viewports (390 and 1280), five adjacent Chromium journeys, 43 mounted checks, TypeScript and kiosk production build. Keyboard activation, dialog exit and explicit simulated retry checked. Mock bridge is not installed Windows or a real upload. |
+
+Independent visual review re-opened the final actual paid drawer at 320, 390 and 1440. The existing green paid chip, violet total, cyan card and amber Ask for changes remain legible. It removed a misleading active Due signal only in the paid drawer's action header, retaining the original due date as an historical fact in the document. Read-only bank facts remain below the fold at narrow widths. The actual kiosk visual review found original dark hierarchy and queue panel intact; human copy wraps where the raw diagnostic clipped. Focus after temporarily disabling the pressed kiosk action is not claimed; actual Windows and device testing remains open.
+
+[Integrated source](visual/wave-27/integrated-source.txt) · [integrated client checks](visual/wave-27/integrated-checks.txt) · [Phase 4 route audit](PHASE4_ROUTE_PLAN_AUDIT.md). Backup only, no CI gates, no deployment, no real records, no changes to independently controlled Phase 3.
+

@@ -1,0 +1,35 @@
+
+Running 1 test using 1 worker
+
+(node:131) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-kiosk-presentation.spec.mjs:223:3 › manager can safely retry an unconfirmed kiosk upload at 390px (3.2s)
+
+
+  1) e2e/frontend-kiosk-presentation.spec.mjs:223:3 › manager can safely retry an unconfirmed kiosk upload at 390px 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: getByRole('dialog').filter({ hasText: 'Kiosk Terminal Settings' }).getByRole('alert').filter({ hasText: 'Attendance upload couldn’t be confirmed.' })
+    Expected substring: "Check the connection, then try Sync Now again."
+    Timeout: 2500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toContainText" getByRole('dialog').filter({ hasText: 'Kiosk Terminal Settings' }).getByRole('alert').filter({ hasText: 'Attendance upload couldn’t be confirmed.' }) with timeout 2500ms
+      - waiting for getByRole('dialog').filter({ hasText: 'Kiosk Terminal Settings' }).getByRole('alert').filter({ hasText: 'Attendance upload couldn’t be confirmed.' })
+
+
+      287 |     await expect(manager.getByRole('alert').first()).toContainText(/attendance upload couldn’t be confirmed|error sending request for url/i);
+      288 |     await page.screenshot({ path: testInfo.outputPath(`manager-sync-unconfirmed-${width}.png`), animations: 'disabled' });
+    > 289 |     await expect(uncertain).toContainText('Check the connection, then try Sync Now again.');
+          |                             ^
+      290 |     await expect(manager).not.toContainText(/error sending request|\/api\/v1\/|accepted by ChemistTasker|no attendance events waiting/i);
+      291 |     expect(await manager.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+      292 |     expect(await page.evaluate(() => window.kioskSyncAudit.filter((call) => call === 'sync_now'))).toEqual(['sync_now']);
+        at <checkout>/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs:289:29
+
+    Error Context: <local trace>
+
+  1 failed
+    e2e/frontend-kiosk-presentation.spec.mjs:223:3 › manager can safely retry an unconfirmed kiosk upload at 390px 

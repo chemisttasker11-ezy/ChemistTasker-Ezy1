@@ -1,0 +1,3 @@
+{"width":320,"mode":"paid","status":"Paid","bankRecords":true,"reads":["/api/v1/finance/received-invoices/"],"writes":[],"thirdParty":[]}
+{"width":390,"mode":"paid","status":"Paid","bankRecords":true,"reads":["/api/v1/finance/received-invoices/"],"writes":[],"thirdParty":[]}
+{"width":1440,"mode":"paid","status":"Paid","bankRecords":true,"reads":["/api/v1/finance/received-invoices/"],"writes":[],"thirdParty":[]}

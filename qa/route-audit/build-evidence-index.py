@@ -1,0 +1,94 @@
+"""Build a conservative exact-key evidence index. A link is not a route-wide pass."""
+import csv
+import io
+import json
+import pathlib
+import subprocess
+from collections import Counter, defaultdict
+
+root = pathlib.Path('ct-phase4-polish-20261203')
+out = pathlib.Path('phase4-readiness/evidence/route-count-audit-20261204')
+archive = 'd2c53eb99858a900ce482b0a91a3260a4a37a5cd'
+base_path = 'acceptance-wave-02/PHASE4_SCREEN_AND_STATE_COVERAGE.csv'
+def read_csv(path):
+    cmd = ['git', '-C', str(root), 'show', f'{archive}:{path}']
+    return list(csv.DictReader(io.StringIO(subprocess.check_output(cmd, text=True))))
+
+base = read_csv(base_path)
+keys = {(x['platform'], x['route']) for x in base}
+assert len(keys) == len(base) == 546
+joined = defaultdict(list)
+unjoined = []
+platforms = {'Web': 'vite', 'Web Vite': 'vite', 'Web Next': 'next', 'Vite Web': 'vite',
+             'Next': 'next', 'Expo': 'expo', 'Expo components via RNW': 'expo'}
+
+def add(platform, route, role, state, kind, ref, original='', before='', after=''):
+    k = (platform, route)
+    if k not in keys:
+        unjoined.append((platform, original or route, state, ref))
+        return
+    joined[k].append(dict(platform=platform, route=route, exact_entry=original or route,
+                          role=role, state=state, proof_kind=kind, evidence_ref=ref,
+                          before=before, after=after))
+
+for wave in ('08', '09', '26'):
+    path = f'PHASE4_WAVE_{wave}_SCREEN_STATE_EVIDENCE.csv' if wave != '26' else 'PHASE4_WAVE26_SCREEN_STATE_EVIDENCE.csv'
+    for lineno, x in enumerate(read_csv(path), 2):
+        entry = x.get('route_or_entry', x.get('route', ''))
+        route = entry.split('?')[0].removesuffix(' (account section)')
+        kind = 'RNW synthetic' if x['platform'] in ('Expo', 'Expo components via RNW') else 'Chromium synthetic'
+        add(platforms[x['platform']], route, x['role'], x['state'], kind, f'{path}#L{lineno}',
+            entry, x.get('before', x.get('baseline_evidence', '')),
+            x.get('after', x.get('updated_evidence', '')))
+
+# Each path below was checked against both a report that explicitly states the entry and the census.
+# A concrete route or Next file-segment is normalized only where the report supplies it.
+curated = [
+    ('vite', '/dashboard/owner/overview', 'owner-selected site', 'populated and retry', 'Chromium synthetic', 'visual/wave-11/owner/OWNER_OVERVIEW_EVIDENCE.md'),
+    ('next', '/shifts/public-board', 'anonymous', 'loaded and empty/retry', 'Chromium synthetic', 'visual/wave-11/public/PUBLIC_SHIFT_BOARD.md'),
+    ('expo', '/pharmacist/dashboard', 'worker entry', 'related Home cases', 'RNW exact-entry module', 'visual/wave-11/expo/WAVE11_EXPO_WORKER_HOME.md'),
+    ('expo', '/otherstaff/dashboard', 'other-staff entry', 'related Home cases', 'RNW exact-entry module', 'visual/wave-11/expo/WAVE11_EXPO_WORKER_HOME.md'),
+    ('vite', '/dashboard/admin/:pharmacyId/overview', 'delegated manager', 'permitted vs restricted sections', 'Chromium synthetic', 'visual/wave-12/manager/MANAGER_OVERVIEW_EVIDENCE.md', '/dashboard/admin/155/overview'),
+    ('vite', '/dashboard/pharmacist/invoice', 'worker', 'GST worksheet stored-data fixture', 'Chromium synthetic', 'visual/wave-13/finance/WAVE13_GST_WORKSHEET.md'),
+    ('next', '/organization/:slug', 'anonymous', 'organisation public fixture', 'Chromium synthetic', 'visual/wave-13/public/WAVE13_PUBLIC_ORGANISATION.md', '/organization/[slug]'),
+    ('next', '/marketplace/items/:id/:slug', 'ordinary buyer', 'photo vs none and actions', 'Chromium synthetic', 'visual/wave-19/next/PHASE4_WAVE_19_NEXT_BUYER_DETAIL.md', '/marketplace/items/[id]/[slug]'),
+    ('expo', '/my-roster', 'worker', 'same-context recovery', 'RNW synthetic', 'visual/wave-19/expo/MOBILE_WORKER_ROSTER_EVIDENCE.md'),
+    ('next', '/shifts/public-board', 'anonymous', 'filter change without redundant read', 'Chromium synthetic', 'PHASE4_WAVE24_FUNCTION_AND_MICRO_POLISH.md'),
+    ('next', '/talent/public-board', 'anonymous', 'same-page filter recovery', 'Chromium synthetic', 'PHASE4_WAVE24_FUNCTION_AND_MICRO_POLISH.md'),
+    ('vite', '/dashboard/owner/invoice', 'authorised owner', 'current received paid, unpaid, revision control', 'Chromium synthetic', 'visual/wave-27/finance/PHASE4_WAVE27_PAID_INVOICE.md'),
+    ('kiosk', '/kiosk.html', 'authorised manager', 'unconfirmed sync, explicit retry, confirmed queue', 'Chromium with synthetic bridge', 'visual/wave-27/kiosk/PHASE4_WAVE27_KIOSK_SYNC_RECOVERY.md'),
+]
+for x in curated:
+    add(*x)
+
+base_linked = {(x['platform'], x['route']) for x in base if x['direct_baseline_evidence'] != 'inventory-only'}
+route_columns = ['platform', 'route', 'journeys', 'intended_role', 'kind', 'template_candidate', 'alias_target',
+                 'route_source', 'direct_baseline_evidence', 'baseline_proof', 'indexed_later_state_rows',
+                 'indexed_later_proof_kinds', 'indexed_later_evidence_refs', 'evidence_index_status',
+                 'installed_acceptance']
+with (out / 'PHASE4_SCREEN_AND_STATE_COVERAGE.csv').open('w', newline='') as f:
+    w = csv.DictWriter(f, fieldnames=route_columns)
+    w.writeheader()
+    for x in base:
+        k = (x['platform'], x['route'])
+        refs = joined[k]
+        w.writerow({**{v: x[v] for v in route_columns if v in x},
+                    'indexed_later_state_rows': len(refs),
+                    'indexed_later_proof_kinds': ' | '.join(sorted({p['proof_kind'] for p in refs})),
+                    'indexed_later_evidence_refs': ' | '.join(sorted({p['evidence_ref'] for p in refs})),
+                    'evidence_index_status': 'SCOPED_EVIDENCE_LINKED' if k in base_linked or refs else 'NO_EXACT_LINK_IN_THIS_INDEX',
+                    'installed_acceptance': 'NOT_VERIFIED_ON_PHASE4_CANDIDATE'})
+state_cols = ['platform', 'route', 'exact_entry', 'role', 'state', 'proof_kind', 'evidence_ref', 'before', 'after']
+with (out / 'PHASE4_EXACT_ROUTE_EVIDENCE_INDEX.csv').open('w', newline='') as f:
+    w = csv.DictWriter(f, fieldnames=state_cols)
+    w.writeheader()
+    for k in sorted(joined):
+        w.writerows(joined[k])
+
+later = {k for k, v in joined.items() if v}
+totals = dict(route_patterns=len(keys), baseline_exact_route_links=len(base_linked),
+              exact_keys_with_later_links=len(later), additional_later_route_links=len(later - base_linked),
+              exact_route_links_floor=len(later | base_linked), indexed_later_state_rows=sum(len(r) for r in joined.values()),
+              counts=dict(Counter(x['platform'] for x in base)), unjoined=unjoined)
+(out / 'index-receipt.json').write_text(json.dumps(totals, indent=2)+'\n')
+print(json.dumps(totals, indent=2))

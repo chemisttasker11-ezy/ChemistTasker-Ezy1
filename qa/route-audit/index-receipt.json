@@ -1,0 +1,22 @@
+{
+  "route_patterns": 546,
+  "baseline_exact_route_links": 27,
+  "exact_keys_with_later_links": 18,
+  "additional_later_route_links": 15,
+  "exact_route_links_floor": 42,
+  "indexed_later_state_rows": 25,
+  "counts": {
+    "expo": 304,
+    "kiosk": 1,
+    "next": 48,
+    "vite": 193
+  },
+  "unjoined": [
+    [
+      "expo",
+      "Expo My account panel",
+      "confirmed booking and definitive late block",
+      "PHASE4_WAVE_09_SCREEN_STATE_EVIDENCE.csv#L3"
+    ]
+  ]
+}

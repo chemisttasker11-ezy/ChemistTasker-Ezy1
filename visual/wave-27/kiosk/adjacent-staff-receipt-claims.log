@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:643) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:187:1 › kiosk staff receipt claims a new entry is waiting only when the saved receipt is queued (898ms)
+
+  1 passed (1.4s)
