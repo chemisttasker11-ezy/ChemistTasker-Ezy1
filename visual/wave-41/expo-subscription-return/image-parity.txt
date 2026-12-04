@@ -1,0 +1,14 @@
+ordinary-current-320.png: 4/288000 changed pixels; maximum RGB-channel difference 14
+ordinary-current-390.png: 4/351000 changed pixels; maximum RGB-channel difference 14
+cancel-return-current-320.png: 4/288000 changed pixels; maximum RGB-channel difference 14
+cancel-return-current-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0
+seat_cancel-return-current-320.png: 0/288000 changed pixels; maximum RGB-channel difference 0
+seat_cancel-return-current-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0
+seat_success-pending-320.png: 0/288000 changed pixels; maximum RGB-channel difference 0
+seat_success-pending-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0
+success-pending-320.png: 0/288000 changed pixels; maximum RGB-channel difference 0
+success-pending-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0
+seat_success-current-320.png: 0/288000 changed pixels; maximum RGB-channel difference 0
+seat_success-current-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0
+success-current-320.png: 4/288000 changed pixels; maximum RGB-channel difference 14
+success-current-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0

@@ -1,0 +1,732 @@
+{
+  "testedSource": "13a178b9ca40ed162fba54d53c31f7767fedba00",
+  "date": "2027-01-13",
+  "today": "2026-12-04",
+  "width": 1440,
+  "theme": "light",
+  "kind": "owner-direct",
+  "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+  "final": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+  "screens": {
+    "before": "Synthetic Beta Pharmacy",
+    "after": "Synthetic Beta Pharmacy",
+    "alphaAfter": false,
+    "betaAfter": false
+  },
+  "records": [
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": false,
+        "dailyDate": null,
+        "displayMonth": null,
+        "picker": null
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": null,
+        "displayMonth": null,
+        "picker": null
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2027-01-13",
+        "displayMonth": "January 2027",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2026-12-04",
+        "displayMonth": "December 2026",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2027-01-13",
+        "displayMonth": "January 2027",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2026-12-04",
+        "displayMonth": "December 2026",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2027-01-13",
+        "displayMonth": "January 2027",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2026-12-04",
+        "displayMonth": "December 2026",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2027-01-13",
+        "displayMonth": "January 2027",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2026-12-04",
+        "displayMonth": "December 2026",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2027-01-13",
+        "displayMonth": "January 2027",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2026-12-04",
+        "displayMonth": "December 2026",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2027-01-13",
+        "displayMonth": "January 2027",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2026-12-04",
+        "displayMonth": "December 2026",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2027-01-13",
+        "displayMonth": "January 2027",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "kind": "replaceState",
+      "phase": "initial",
+      "value": {
+        "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04",
+        "after": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "dailyDate": "2026-12-04",
+        "displayMonth": "December 2026",
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    }
+  ],
+  "reads": [
+    {
+      "path": "/api/v1/calendar-scope/",
+      "method": "GET",
+      "q": {},
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "page": "1"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2027-01-13"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2027-01-13"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2027-01-13"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2027-01-13"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2027-01-13"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2027-01-13"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2027-01-13"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2027-01-13"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-04"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "phase": "initial",
+      "activePath": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=102&date=2027-01-13"
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "pageErrors": [],
+  "overflow": 0
+}

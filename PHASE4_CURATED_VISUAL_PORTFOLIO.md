@@ -78,3 +78,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ### Wave 40 · Calendar site/date coherence and honest leave counts
 
 [Exact independent Web and Expo before/after reports](PHASE4_WAVE40_DELEGATED_CALENDAR_AND_MANAGER_LEAVE.md). No global/native acceptance implied.
+
+### Wave 41 · Owner dates and trustworthy subscription status
+
+[Matched Web and Expo source-scoped before/after evidence](PHASE4_WAVE41_OWNER_CALENDAR_AND_SUBSCRIPTION.md). Existing healthy visuals retained.

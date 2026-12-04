@@ -84,3 +84,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 39](PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md) adds exact delegated same-site staff assignee recovery and the Expo saved QR read states. Cross-site delegated Calendar picker instability was independently reproduced on the prior baseline with two authorized fictional sites and remains separate; W39 does not claim that navigation or installed QR acceptance.
 
 [Wave 40](PHASE4_WAVE40_DELEGATED_CALENDAR_AND_MANAGER_LEAVE.md) adds delegated atomic Calendar site change at an existing exact key and Expo manager paired leave read. The owner-only non-today issue remains separate; neither approval operations nor installed acceptance is implied.
+
+[Wave 41](PHASE4_WAVE41_OWNER_CALENDAR_AND_SUBSCRIPTION.md) adds scoped Owner Calendar civil-date and Expo owner subscription returned-status tests. It does not represent an actual checkout, payment, provider response, native app navigation or final release verification.

@@ -77,6 +77,8 @@ curated = [
     ('expo', '/share/saved', 'signed-in saved QR contacts', 'checking, genuine empty, account/device partial reads, read-only retry and paused local-dependent mutations', 'RNW synthetic', 'PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md'),
     ('vite', '/dashboard/admin/:pharmacyId/calendar', 'delegated roster manager, two authorized assignments', 'atomic pharmacy switch preserving non-today date, aligned frames and late-scope reads', 'Chromium synthetic', 'PHASE4_WAVE40_DELEGATED_CALENDAR_AND_MANAGER_LEAVE.md', '/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13'),
     ('expo', '/workforce/leave-requests', 'authorized owner manager, pharmacy 9', 'paired current request and balance flow, incomplete read vs genuine no results, scoped read-only retry', 'RNW synthetic', 'PHASE4_WAVE40_DELEGATED_CALENDAR_AND_MANAGER_LEAVE.md', '/workforce/leave-requests?pharmacy_id=9'),
+    ('vite', '/dashboard/owner/calendar', 'owner with two authorized pharmacies', 'validated non-today deep link and pharmacy switch; month/day/Today, note, Back and matched healthy', 'Chromium synthetic', 'PHASE4_WAVE41_OWNER_CALENDAR_AND_SUBSCRIPTION.md', '/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-13'),
+    ('expo', '/owner/subscription-seats', 'confirmed owner scope', 'recognized existing checkout return status one GET, validated scope, clean query and no payment inference', 'RNW synthetic', 'PHASE4_WAVE41_OWNER_CALENDAR_AND_SUBSCRIPTION.md', '/owner/subscription-seats?checkout=seat_success'),
 ]
 for x in curated:
     add(*x)

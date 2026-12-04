@@ -1,0 +1,6 @@
+Candidate exact commit
+4682139a5098e26bc0677563deca77c9c15ccdf8
+Candidate exact tree
+6576e971bf39569ce84d20f7ac0501ea87b78143
+Exact baseline and integrated starting point
+13a178b9ca40ed162fba54d53c31f7767fedba00

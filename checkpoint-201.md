@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 201 (early W42 delegated pharmacy details)
+
+Apply checkpoint-201.patch (SHA-256 f3ba6c96852addf0e895ebaa8b51548295e4698efaa4268d16aac48e109d5052) after checkpoint 200 source f97324c295d64bc9dd44860456e361bcbb09b9af. Restore 1037bf45f8184e036c793d4c846577be029f0ce2 / tree 5facaebfbe23fb7d84a6b519a723a9affffdcac9. Only assigned delegated pharmacy profile read now differentiates transient and terminal states; transient Retry remains same site and team only loads after confirmed matching profile. Scoped auth/response fencing. Exact tests and independent review pending. No hosted gates, actual operations or Phase 3 changes.

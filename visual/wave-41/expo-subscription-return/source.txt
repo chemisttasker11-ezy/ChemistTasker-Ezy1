@@ -1,0 +1,5 @@
+Exact W40 combined baseline: 13a178b9ca40ed162fba54d53c31f7767fedba00 (tree 9d0a2d1ecca9fbabaf96d18d3d60fdc718726203)
+Single lifecycle read checkpoint: 3f4af6f55f897a04bcb7f45f0ff115b23a853608 (tree 0aa1eff454500810c05d3e96232b1cecad63c65d)
+Final runtime including in-place canonical owner query cleanup: bd40ee50af5a43ee32b2e45ad7a1149383696c92 (tree 1ee1e4a84f9318cd3a33429f958b3067c5d00475)
+Exact test-inclusive captured candidate: d4d3152accd4641ab4c592c8f9ce7aff28b83c7a (tree cd882851a45488acd055e019b38572a343276933)
+Changes since final runtime: tests only.

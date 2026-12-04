@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:477) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-calendar-owner-date.spec.mjs:259:1 › owner valid note deep link keeps its intended day until a deliberate date choice (3.0s)
+
+  1 passed (3.7s)

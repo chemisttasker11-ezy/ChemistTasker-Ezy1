@@ -1,0 +1,339 @@
+{
+  "states": {
+    "ordinary-current": {
+      "path": "/owner/subscription-seats",
+      "text": "Subscription and seats\nView your plan and seat counts here. To subscribe or change seats, open the ChemistTasker website.\nStatus\nactive\nBilling account: Banksia Fixture Pharmacy\nCurrent seats: 8\nExtra seats: 3\nNext period end: 20/01/2031\nThe base plan includes 5 seats for AUD $30 a month. Extra seats are AUD $5 each a month.\nOpen subscription on the website\nSign in with your ChemistTasker account. After making changes, return here and refresh your status.\nRefresh status\nLocum booking fees\nSubscribers pay 50% of the standard locum booking fee: AUD $15 for one day, $25 for two days, then $10 for each additional unique day, per worker on one post.\nSplit offers for the same worker are combined. Later bookings charge only the additional days at the then-current standard or subscriber rate. Earlier purchases keep their original price. Worker pay is separate.\nPermanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [],
+      "alerts": [],
+      "replace": [],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": [
+        "Open subscription on the website",
+        "Refresh status"
+      ]
+    },
+    "cancel-return-current": {
+      "path": "/owner/subscription-seats",
+      "text": "Subscription and seats\nView your plan and seat counts here. To subscribe or change seats, open the ChemistTasker website.\nStatus\nactive\nBilling account: Banksia Fixture Pharmacy\nCurrent seats: 8\nExtra seats: 3\nNext period end: 20/01/2031\nThe base plan includes 5 seats for AUD $30 a month. Extra seats are AUD $5 each a month.\nOpen subscription on the website\nSign in with your ChemistTasker account. After making changes, return here and refresh your status.\nRefresh status\nLocum booking fees\nSubscribers pay 50% of the standard locum booking fee: AUD $15 for one day, $25 for two days, then $10 for each additional unique day, per worker on one post.\nSplit offers for the same worker are combined. Later bookings charge only the additional days at the then-current standard or subscriber rate. Earlier purchases keep their original price. Worker pay is separate.\nPermanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [],
+      "alerts": [
+        {
+          "title": "Subscription",
+          "message": "Checkout was cancelled."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": [
+        "Open subscription on the website",
+        "Refresh status"
+      ]
+    },
+    "seat_cancel-return-current": {
+      "path": "/owner/subscription-seats",
+      "text": "Subscription and seats\nView your plan and seat counts here. To subscribe or change seats, open the ChemistTasker website.\nStatus\nactive\nBilling account: Banksia Fixture Pharmacy\nCurrent seats: 8\nExtra seats: 3\nNext period end: 20/01/2031\nThe base plan includes 5 seats for AUD $30 a month. Extra seats are AUD $5 each a month.\nOpen subscription on the website\nSign in with your ChemistTasker account. After making changes, return here and refresh your status.\nRefresh status\nLocum booking fees\nSubscribers pay 50% of the standard locum booking fee: AUD $15 for one day, $25 for two days, then $10 for each additional unique day, per worker on one post.\nSplit offers for the same worker are combined. Later bookings charge only the additional days at the then-current standard or subscriber rate. Earlier purchases keep their original price. Worker pay is separate.\nPermanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [],
+      "alerts": [
+        {
+          "title": "Extra seats",
+          "message": "Checkout was cancelled."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": [
+        "Open subscription on the website",
+        "Refresh status"
+      ]
+    },
+    "seat_success-pending": {
+      "path": "/owner/subscription-seats",
+      "text": "Loading subscription…",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [],
+      "alerts": [
+        {
+          "title": "Extra seats",
+          "message": "Checking your current subscription status."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": []
+    },
+    "seat_success-first-discarded": {
+      "path": "/owner/subscription-seats",
+      "text": "Loading subscription…",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [
+        "read 1 settled active"
+      ],
+      "alerts": [
+        {
+          "title": "Extra seats",
+          "message": "Checking your current subscription status."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": []
+    },
+    "seat_success-duplicate-failure": {
+      "path": "/owner/subscription-seats",
+      "text": "Could not load your subscription. Check your connection and try again.\nSubscription and seats\nView your plan and seat counts here. To subscribe or change seats, open the ChemistTasker website.\nRefresh status\nLocum booking fees\nSubscribers pay 50% of the standard locum booking fee: AUD $15 for one day, $25 for two days, then $10 for each additional unique day, per worker on one post.\nSplit offers for the same worker are combined. Later bookings charge only the additional days at the then-current standard or subscriber rate. Earlier purchases keep their original price. Worker pay is separate.\nPermanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [
+        "read 1 settled active",
+        "read 2 rejected transiently"
+      ],
+      "alerts": [
+        {
+          "title": "Extra seats",
+          "message": "Checking your current subscription status."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": [
+        "Refresh status"
+      ]
+    },
+    "seat_success-current": {
+      "path": "/owner/subscription-seats",
+      "text": "Subscription and seats\nView your plan and seat counts here. To subscribe or change seats, open the ChemistTasker website.\nStatus\nactive\nBilling account: Banksia Fixture Pharmacy\nCurrent seats: 8\nExtra seats: 3\nNext period end: 20/01/2031\nThe base plan includes 5 seats for AUD $30 a month. Extra seats are AUD $5 each a month.\nOpen subscription on the website\nSign in with your ChemistTasker account. After making changes, return here and refresh your status.\nRefresh status\nLocum booking fees\nSubscribers pay 50% of the standard locum booking fee: AUD $15 for one day, $25 for two days, then $10 for each additional unique day, per worker on one post.\nSplit offers for the same worker are combined. Later bookings charge only the additional days at the then-current standard or subscriber rate. Earlier purchases keep their original price. Worker pay is separate.\nPermanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [
+        "read 1 settled active",
+        "read 2 rejected transiently"
+      ],
+      "alerts": [
+        {
+          "title": "Extra seats",
+          "message": "Checking your current subscription status."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": [
+        "Open subscription on the website",
+        "Refresh status"
+      ]
+    },
+    "success-pending": {
+      "path": "/owner/subscription-seats",
+      "text": "Loading subscription…",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [],
+      "alerts": [
+        {
+          "title": "Subscription",
+          "message": "Checking your current subscription status."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": []
+    },
+    "success-first-discarded": {
+      "path": "/owner/subscription-seats",
+      "text": "Loading subscription…",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [
+        "read 1 settled active"
+      ],
+      "alerts": [
+        {
+          "title": "Subscription",
+          "message": "Checking your current subscription status."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": []
+    },
+    "success-duplicate-failure": {
+      "path": "/owner/subscription-seats",
+      "text": "Could not load your subscription. Check your connection and try again.\nSubscription and seats\nView your plan and seat counts here. To subscribe or change seats, open the ChemistTasker website.\nRefresh status\nLocum booking fees\nSubscribers pay 50% of the standard locum booking fee: AUD $15 for one day, $25 for two days, then $10 for each additional unique day, per worker on one post.\nSplit offers for the same worker are combined. Later bookings charge only the additional days at the then-current standard or subscriber rate. Earlier purchases keep their original price. Worker pay is separate.\nPermanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [
+        "read 1 settled active",
+        "read 2 rejected transiently"
+      ],
+      "alerts": [
+        {
+          "title": "Subscription",
+          "message": "Checking your current subscription status."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": [
+        "Refresh status"
+      ]
+    },
+    "success-current": {
+      "path": "/owner/subscription-seats",
+      "text": "Subscription and seats\nView your plan and seat counts here. To subscribe or change seats, open the ChemistTasker website.\nStatus\nactive\nBilling account: Banksia Fixture Pharmacy\nCurrent seats: 8\nExtra seats: 3\nNext period end: 20/01/2031\nThe base plan includes 5 seats for AUD $30 a month. Extra seats are AUD $5 each a month.\nOpen subscription on the website\nSign in with your ChemistTasker account. After making changes, return here and refresh your status.\nRefresh status\nLocum booking fees\nSubscribers pay 50% of the standard locum booking fee: AUD $15 for one day, $25 for two days, then $10 for each additional unique day, per worker on one post.\nSplit offers for the same worker are combined. Later bookings charge only the additional days at the then-current standard or subscriber rate. Earlier purchases keep their original price. Worker pay is separate.\nPermanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.",
+      "reads": [
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        },
+        {
+          "method": "GET subscription status",
+          "scope": "owner"
+        }
+      ],
+      "writes": [],
+      "trace": [
+        "read 1 settled active",
+        "read 2 rejected transiently"
+      ],
+      "alerts": [
+        {
+          "title": "Subscription",
+          "message": "Checking your current subscription status."
+        }
+      ],
+      "replace": [
+        "/owner/subscription-seats"
+      ],
+      "paramCleanup": [],
+      "overflow": false,
+      "buttons": [
+        "Open subscription on the website",
+        "Refresh status"
+      ]
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {}
+}

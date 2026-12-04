@@ -1,0 +1,257 @@
+{
+  "source": "4682139a5098e26bc0677563deca77c9c15ccdf8",
+  "records": [
+    {
+      "stage": "initial",
+      "kind": "frame",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "picker": null,
+      "alpha": false,
+      "beta": false,
+      "shownDay": null
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "resource": "/api/v1/calendar-scope/",
+      "query": {}
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "resource": "/api/v1/calendar-daily/",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2026-12-04"
+      }
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "resource": "/api/v1/memberships/",
+      "query": {
+        "pharmacy_id": "101",
+        "page": "1"
+      }
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "resource": "/api/v1/calendar-feed/",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    },
+    {
+      "stage": "initial",
+      "kind": "frame",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": false,
+      "beta": false,
+      "shownDay": "2026-12-04"
+    },
+    {
+      "stage": "next-month",
+      "kind": "replaceState",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-04&ref=fixture",
+      "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture"
+    },
+    {
+      "stage": "next-month",
+      "kind": "frame",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-04&ref=fixture",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": false,
+      "beta": false,
+      "shownDay": "2026-12-04"
+    },
+    {
+      "stage": "next-month",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-04&ref=fixture",
+      "resource": "/api/v1/calendar-daily/",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2027-01-04"
+      }
+    },
+    {
+      "stage": "next-month",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-04&ref=fixture",
+      "resource": "/api/v1/calendar-feed/",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      }
+    },
+    {
+      "stage": "next-month",
+      "kind": "frame",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-04&ref=fixture",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": false,
+      "beta": false,
+      "shownDay": "2027-01-04"
+    },
+    {
+      "stage": "selected-day",
+      "kind": "replaceState",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-13&ref=fixture",
+      "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-04&ref=fixture"
+    },
+    {
+      "stage": "selected-day",
+      "kind": "frame",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-13&ref=fixture",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": false,
+      "beta": false,
+      "shownDay": "2027-01-04"
+    },
+    {
+      "stage": "selected-day",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-13&ref=fixture",
+      "resource": "/api/v1/calendar-daily/",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2027-01-13"
+      }
+    },
+    {
+      "stage": "selected-day",
+      "kind": "frame",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-13&ref=fixture",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": true,
+      "beta": false,
+      "shownDay": "2027-01-13"
+    },
+    {
+      "stage": "today",
+      "kind": "replaceState",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "before": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2027-01-13&ref=fixture"
+    },
+    {
+      "stage": "today",
+      "kind": "frame",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": true,
+      "beta": false,
+      "shownDay": "2027-01-13"
+    },
+    {
+      "stage": "today",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "resource": "/api/v1/calendar-daily/",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2026-12-04"
+      }
+    },
+    {
+      "stage": "today",
+      "kind": "read",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "resource": "/api/v1/calendar-feed/",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    },
+    {
+      "stage": "today",
+      "kind": "frame",
+      "route": "/dashboard/owner/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04&ref=fixture",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": false,
+      "beta": false,
+      "shownDay": "2026-12-04"
+    }
+  ],
+  "reads": [
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2026-12-04"
+      }
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "page": "1"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2027-01-04"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2027-01-01",
+        "date_to": "2027-01-31"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2027-01-13"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2026-12-04"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "errors": []
+}
