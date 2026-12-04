@@ -31,3 +31,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 
 - **Expo Hub, photographic community cover, long name, 320 CSS px and simulated 130%:** [matched RNW pair](visual/wave-25/expo-hub/visual/long-320x130-pair.png). The cover and avatar stay. The whole name and professional role now fit, with an extra two lines in this extreme case. [Ordinary 390](visual/wave-25/expo-hub/after/default-390.png) is byte-identical to the baseline. Browser proxy, not installed Android or iOS.
 - **Public Next, individual shared shift requiring sign-in, anonymous at 390px:** [before](visual/wave-25/public-share/before/sign-in-needed-390.png) and [after](visual/wave-25/public-share/after/sign-in-needed-390.png). The recovery panel still belongs to the same brand and hierarchy but no longer asks the visitor to try a request that cannot succeed before sign-in. This is not a board redesign. [Exact scope and tests](PHASE4_WAVE25_SHARED_LINK_AND_HUB_AUTHOR.md).
+
+## Wave 30: operational visual hierarchy
+
+[Manager kiosk actual paired visuals](visual/wave-30/kiosk/PHASE4_WAVE30_KIOSK_MANAGER_VISUAL.md) · [Expo My Leave actual paired visuals](visual/wave-30/expo/PHASE4_WAVE30_EXPO_LEAVE_VISUAL.md) · [Independent design verdict and exact combined source](PHASE4_WAVE30_PREMIUM_KIOSK_AND_LEAVE.md). Different visual expressions for manager hardware and individual worker tasks, with original critical facts and unchanged staff/control captures. Kiosk uses a synthetic browser bridge and Expo uses RNW; installed gates remain open.

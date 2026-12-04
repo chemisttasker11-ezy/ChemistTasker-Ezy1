@@ -59,6 +59,8 @@ curated = [
     ('kiosk', '/kiosk.html', 'authorised manager', 'unconfirmed sync, explicit retry, confirmed queue', 'Chromium with synthetic bridge', 'visual/wave-27/kiosk/PHASE4_WAVE27_KIOSK_SYNC_RECOVERY.md'),
     ('expo', '/admin-invitations', 'signed-in worker', 'paired invitation read unavailable at startup or refresh and then recovered', 'RNW synthetic', 'visual/wave-28/expo/PHASE4_WAVE28_EXPO_INVITATION_SCOPE.md'),
     ('expo', '/my-leave', 'signed-in worker with active pharmacy membership', 'single-section failure, known empty, and same-scope retry', 'RNW synthetic', 'visual/wave-29/expo/PHASE4_WAVE29_EXPO_LEAVE_READBACK.md'),
+    ('expo', '/my-leave', 'signed-in worker with active pharmacy membership', 'grouped header, status/date and 130% text layout', 'RNW synthetic', 'visual/wave-30/expo/PHASE4_WAVE30_EXPO_LEAVE_VISUAL.md'),
+    ('kiosk', '/kiosk.html', 'authorised manager', 'premium queue hierarchy, separate sync feedback and responsive actions', 'Chromium with synthetic bridge', 'visual/wave-30/kiosk/PHASE4_WAVE30_KIOSK_MANAGER_VISUAL.md'),
 ]
 for x in curated:
     add(*x)

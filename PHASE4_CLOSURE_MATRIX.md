@@ -62,3 +62,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 28](PHASE4_WAVE28_INVITATIONS_AND_CASE_NAVIGATION.md) extends J01/J02 invitation handling on exactly Expo /admin-invitations and a scoped synthetic J14 OTP case-history GET with existing-authority navigation, the latter counted separately from the client-route denominator. Narrow keyboard/browser proof is not an installed app or a completed export.
 
 [Wave 29](PHASE4_WAVE29_LEAVE_AND_SUPPORT_COPY.md) adds real scoped browser evidence on Expo /my-leave reciprocal partial reads and the separate OTP case-history form's operator-readable choices. Neither action authority nor earlier theme/board design changed. Native installed and broader proof remain open.
+
+[Wave 30](PHASE4_WAVE30_PREMIUM_KIOSK_AND_LEAVE.md) provides independent visual review of the protected manager kiosk state and Expo My Leave task/status hierarchy at exact matched viewports. This adds scoped design evidence to existing route keys, not new route declarations or an installed-device claim. The kiosk staff surface stayed byte-identical in its direct control.

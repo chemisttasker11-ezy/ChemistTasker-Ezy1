@@ -1,0 +1,4 @@
+320: first 249 => 249, second 806 => 777; default ParityPage pixel equality
+390: first 249 => 249, second 787 => 758; default ParityPage pixel equality
+320-130pct: first 378 => 420, second 1317 => 1358; default ParityPage pixel equality
+390-130pct: first 323 => 321, second 1102 => 1098; default ParityPage pixel equality

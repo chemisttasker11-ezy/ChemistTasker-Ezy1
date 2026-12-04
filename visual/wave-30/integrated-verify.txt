@@ -1,0 +1,22 @@
+Integrated Expo suites exit 0
+Integrated Kiosk suites exit 0
+Expo typecheck exit 0
+Kiosk typecheck exit 0
+✔ workforce-settings production: malformed or empty server response keeps draft dirty, sets error, and unlocks for retry (35.456591ms)
+ℹ tests 58
+ℹ suites 0
+ℹ pass 58
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5997.43685
+✔ native kiosk pending server: repeating Clock Out keeps the same action without a prompt (84.26443ms)
+ℹ tests 43
+ℹ suites 0
+ℹ pass 43
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5919.718025

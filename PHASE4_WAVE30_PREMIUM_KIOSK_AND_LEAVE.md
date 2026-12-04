@@ -1,0 +1,18 @@
+# Phase 4 Wave 30 | Premium visuals grounded in actual work
+
+Exact integrated source b5f4f41a70b732ee3ffb41e6b9274896e30581cd / tree 2ff9b2b6acb3b8cc0b0d028c40a0d8b999cebb23. Prior appearance source a7e30e3bdc34ae84add3f92a11dfa786c6da0c93. Scoped design review, not confirmation of a complete product or device install.
+
+## Kiosk manager settings: show what the supervisor needs to do first
+
+The actual 390px settings once opened with several equally loud amber/error blocks and a narrow, wrapping Sync action. The designed revision uses a compact ChemistTasker navy and teal manager header, one prominent attendance queue, a distinct status receipt, and a quieter device context. Sync is the strong cyan action; Disconnect stays separate and blocked until the existing queue authority confirms it can proceed. No warning facts, PIN/QR flow or receipt conditions were removed. Both a prior receipt and a later distinct settings error can still be seen.
+
+[Matched visual portfolio and proof](visual/wave-30/kiosk/PHASE4_WAVE30_KIOSK_MANAGER_VISUAL.md), 320px, 390px and terminal 1280×800. Independent visual review opened queued, uncertain and confirmed states. On the 390px uncertainty fixture, the visible dialog fell from approximately 822px to 611px high, with the protective context and 44px controls visible. The scoped baseline contrast issues no longer reproduce in the candidate; inspection reported title/body contrast about 15.05:1 / 10.43:1 and cyan-button text about 10.75:1. Do not interpret these as whole-product WCAG certification. Staff-ready 1280 remains byte-identical. Nine Chromium cases plus 89 mounted in the isolated kiosk lane passed; queue, keyboard, rollback-safe navigation and test-device removal boundaries were exercised with fake bridge responses only. No real disconnect, installation, device-at-distance or live synchronization.
+
+## Expo My leave: one coherent task header without hiding decision facts
+
+The floating Request leave pill and title now form one restrained violet calendar intro, consistent with Worker Home rather than a new design system. The ordinary empty view retains one clear authorized Request leave action, not two visually competing copies. Request type and semantic status read together; dates and timezone form a quiet group separate from notes and outcome. Full pharmacy names, approved/pending, previous partial-read recovery, roster destination, balance and cancellation authority remain intact.
+
+[Matched Expo before/after and proof](visual/wave-30/expo/PHASE4_WAVE30_EXPO_LEAVE_VISUAL.md), 320px/390px and 130% browser sizing. Independent reviewer inspected actual normal, enlarged, partial and empty renders. In ordinary sizing the first request starts in the same place and the second appears 29px earlier at both widths. At 390/130 spacing is slightly better; at 320/130 the single larger touch action deliberately wraps instead of squeezing, moving the first row 42px lower while preserving facts. Four shared default-page comparisons are byte-identical. Sixteen scoped browser axe checks, responsive/keyboard evidence and 58 mounted passed; no business writes. Actual React Native components were rendered via RNW, not installed iOS/Android, native Dynamic Type or screen reader validation.
+
+[Final integrated verification](visual/wave-30/integrated-verify.txt): 58 Expo and 43 kiosk coverage cases on the exact combined source, plus both TypeScript checks. This is design proof with behavior guarded, not the requested final senior acceptance yet. No board looks changed, no release or external provider operation, and the separate Phase 3 PR was not touched.
+

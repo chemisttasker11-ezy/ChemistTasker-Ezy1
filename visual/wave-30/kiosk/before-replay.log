@@ -1,0 +1,125 @@
+
+--- upload at 1280px ---
+
+Running 1 test using 1 worker
+
+(node:797) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 1280px (1.3s)
+
+
+  1) e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 1280px 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "color-contrast",
+    + ]
+
+      311 |         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+      312 |       })).violations.map(({ id }) => id));
+    > 313 |       expect(findings).toEqual([]);
+          |                        ^
+      314 |     }
+      315 |     await cancel.focus();
+      316 |     await page.keyboard.press('Tab');
+        at <workspace>/ct-wave30-kiosk/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs:313:24
+
+    Error Context: ../../phase4-readiness/evidence/wave30-kiosk/before-run/0/frontend-kiosk-presentatio-03e89-rmed-kiosk-upload-at-1280px/error-context.md
+
+  1 failed
+    e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 1280px 
+
+--- upload at 390px ---
+
+Running 1 test using 1 worker
+
+(node:868) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 390px (1.4s)
+
+
+  1) e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 390px 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "color-contrast",
+    + ]
+
+      311 |         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+      312 |       })).violations.map(({ id }) => id));
+    > 313 |       expect(findings).toEqual([]);
+          |                        ^
+      314 |     }
+      315 |     await cancel.focus();
+      316 |     await page.keyboard.press('Tab');
+        at <workspace>/ct-wave30-kiosk/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs:313:24
+
+    Error Context: ../../phase4-readiness/evidence/wave30-kiosk/before-run/1/frontend-kiosk-presentatio-fe59b-irmed-kiosk-upload-at-390px/error-context.md
+
+  1 failed
+    e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 390px 
+
+--- upload at 320px ---
+
+Running 1 test using 1 worker
+
+(node:939) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 320px (1.4s)
+
+
+  1) e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 320px 
+
+    Error: expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   "color-contrast",
+    + ]
+
+      311 |         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+      312 |       })).violations.map(({ id }) => id));
+    > 313 |       expect(findings).toEqual([]);
+          |                        ^
+      314 |     }
+      315 |     await cancel.focus();
+      316 |     await page.keyboard.press('Tab');
+        at <workspace>/ct-wave30-kiosk/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs:313:24
+
+    Error Context: ../../phase4-readiness/evidence/wave30-kiosk/before-run/2/frontend-kiosk-presentatio-ce591-irmed-kiosk-upload-at-320px/error-context.md
+
+  1 failed
+    e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 320px 
+
+--- desktop ready shows ---
+
+Running 1 test using 1 worker
+
+(node:1008) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:124:1 › kiosk desktop ready shows the full PIN keypad and keeps every break action selectable (820ms)
+
+  1 passed (1.4s)
+
+--- local removal ---
+
+Running 1 test using 1 worker
+
+(node:1073) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:344:1 › browser kiosk settings distinguish local removal without disconnecting (751ms)
+
+  1 passed (1.4s)

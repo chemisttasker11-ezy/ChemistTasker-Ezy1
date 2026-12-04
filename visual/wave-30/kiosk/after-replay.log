@@ -1,0 +1,90 @@
+
+--- upload at 1280px ---
+
+Running 1 test using 1 worker
+
+(node:191) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 1280px (1.6s)
+
+  1 passed (2.2s)
+
+--- upload at 390px ---
+
+Running 1 test using 1 worker
+
+(node:259) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 390px (1.7s)
+
+  1 passed (2.3s)
+
+--- upload at 320px ---
+
+Running 1 test using 1 worker
+
+(node:331) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:225:3 › manager can safely retry an unconfirmed kiosk upload at 320px (2.3s)
+
+  1 passed (2.8s)
+
+--- desktop ready shows ---
+
+Running 1 test using 1 worker
+
+(node:401) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:124:1 › kiosk desktop ready shows the full PIN keypad and keeps every break action selectable (928ms)
+
+  1 passed (1.5s)
+
+--- local removal ---
+
+Running 1 test using 1 worker
+
+(node:471) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:344:1 › browser kiosk settings distinguish local removal without disconnecting (621ms)
+
+  1 passed (1.2s)
+
+--- browser QR failure ---
+
+Running 1 test using 1 worker
+
+(node:535) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:14:1 › kiosk browser QR failure offers retry and an offline kiosk hides its previous code (1.1s)
+
+  1 passed (1.6s)
+
+--- distinguishes a revoked terminal ---
+
+Running 1 test using 1 worker
+
+(node:603) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:100:1 › kiosk desktop frontend distinguishes a revoked terminal and opens manager settings (395ms)
+
+  1 passed (944ms)
+
+--- hides an expired QR ---
+
+Running 1 test using 1 worker
+
+(node:667) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:156:1 › kiosk hides an expired QR while a replacement is pending and does not imply a staff PIN is guaranteed (375ms)
+
+  1 passed (1.0s)
+
+--- staff receipt claims ---
+
+Running 1 test using 1 worker
+
+(node:731) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-kiosk-presentation.spec.mjs:189:1 › kiosk staff receipt claims a new entry is waiting only when the saved receipt is queued (937ms)
+
+  1 passed (1.5s)

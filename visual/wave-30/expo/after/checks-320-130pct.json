@@ -1,0 +1,312 @@
+{
+  "cases": {
+    "healthy": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": true,
+      "approved": true,
+      "confirmedBalance": true,
+      "emptyAssertion": false,
+      "oldUninitialized": false,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Cancel request",
+        "Open my roster",
+        "Refresh"
+      ],
+      "rows": [
+        {
+          "label": "My leave",
+          "top": 84,
+          "right": 195
+        },
+        {
+          "label": "Annual leave",
+          "top": 420,
+          "right": 176
+        },
+        {
+          "label": "Sick leave",
+          "top": 1358,
+          "right": 144
+        }
+      ],
+      "requestTargets": [
+        {
+          "height": 57,
+          "top": 134,
+          "right": 185
+        }
+      ],
+      "detailText": "My leave\nMy leave\nRequest leave\nFull or partial days, rostered or not.\nLeave requests\n1 waiting for approval · 1 approved\nAnnual leave\nWaiting for approval\nWest River Community Pharmacy and Compounding Centre\nFrom: 10 Jan 2031, 12:00 am AEST\nUntil: 10 Jan 2031, 11:59 pm AEST\nYour pharmacy hasn’t decided yet. Follow your current roster unless your pharmacy tells you otherwise.\nOverlapping shifts\nStarts: 10 Jan 2031, 01:00 am AEST\nEnds: 10 Jan 2031, 07:00 am AEST\nYour note\nFamily appointment\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nCancel request\nSick leave\nApproved\nNorth River Pharmacy\nFrom: 12 Jan 2031, 09:00 am AWST\nUntil: 13 Jan 2031, 10:00 am AWST\nYour pharmacy approved this leave.\nRostered shifts affected\nStarts: 12 Jan 2031, 09:00 am AWST\nEnds: 12 Jan 2031, 05:00 pm AWST\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nLeave pay classification: Unknown.\nThis historical approval has no saved pay classification.\nThis classification does not add leave pay to reviewed hours or payroll exports. Review leave amounts and balances in your payroll process.\nNeed time off a rostered shift?\nOpen My roster and request leave from that shift so your pharmacy can see which work is affected.\nOpen my roster\nLeave balances\nRefresh\nCertified fixture pharmacy · ANNUAL\nPosted: 8 hours\nApproved commitments: 0 hours\nAvailable: 8 hours\nAs of: 7 Jan 2030, 11:00:00 am AEST"
+    },
+    "empty": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": false,
+      "approved": false,
+      "confirmedBalance": false,
+      "emptyAssertion": true,
+      "oldUninitialized": true,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Open my roster",
+        "Refresh"
+      ],
+      "rows": [
+        {
+          "label": "My leave",
+          "top": 84,
+          "right": 195
+        }
+      ],
+      "requestTargets": [
+        {
+          "height": 57,
+          "top": 134,
+          "right": 185
+        }
+      ],
+      "detailText": "My leave\nMy leave\nRequest leave\nFull or partial days, rostered or not.\nLeave requests\nNo leave requests\nYour requests will appear here after you submit one.\nNeed time off a rostered shift?\nOpen My roster and request leave from that shift so your pharmacy can see which work is affected.\nOpen my roster\nLeave balances\nRefresh\nBalance unavailable\nAn authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement."
+    },
+    "partial-balances": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": true,
+      "approved": true,
+      "confirmedBalance": false,
+      "emptyAssertion": false,
+      "oldUninitialized": false,
+      "unavailableRequest": false,
+      "unavailableBalance": true,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Try again",
+        "Cancel request",
+        "Open my roster"
+      ],
+      "rows": [
+        {
+          "label": "My leave",
+          "top": 84,
+          "right": 195
+        },
+        {
+          "label": "Annual leave",
+          "top": 754,
+          "right": 176
+        },
+        {
+          "label": "Sick leave",
+          "top": 1691,
+          "right": 144
+        }
+      ],
+      "requestTargets": [
+        {
+          "height": 57,
+          "top": 134,
+          "right": 185
+        }
+      ],
+      "detailText": "My leave\nMy leave\nRequest leave\nFull or partial days, rostered or not.\nUnable to load\nWe couldn’t load all your leave details.\nTry again\nLeave requests\n1 waiting for approval · 1 approved\nAnnual leave\nWaiting for approval\nWest River Community Pharmacy and Compounding Centre\nFrom: 10 Jan 2031, 12:00 am AEST\nUntil: 10 Jan 2031, 11:59 pm AEST\nYour pharmacy hasn’t decided yet. Follow your current roster unless your pharmacy tells you otherwise.\nOverlapping shifts\nStarts: 10 Jan 2031, 01:00 am AEST\nEnds: 10 Jan 2031, 07:00 am AEST\nYour note\nFamily appointment\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nCancel request\nSick leave\nApproved\nNorth River Pharmacy\nFrom: 12 Jan 2031, 09:00 am AWST\nUntil: 13 Jan 2031, 10:00 am AWST\nYour pharmacy approved this leave.\nRostered shifts affected\nStarts: 12 Jan 2031, 09:00 am AWST\nEnds: 12 Jan 2031, 05:00 pm AWST\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nLeave pay classification: Unknown.\nThis historical approval has no saved pay classification.\nThis classification does not add leave pay to reviewed hours or payroll exports. Review leave amounts and balances in your payroll process.\nNeed time off a rostered shift?\nOpen My roster and request leave from that shift so your pharmacy can see which work is affected.\nOpen my roster\nLeave balances\nCouldn’t load leave balances\nWe couldn’t check your current balance. Try again to refresh it."
+    },
+    "partial-balances-recovered": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET",
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": true,
+      "approved": true,
+      "confirmedBalance": true,
+      "emptyAssertion": false,
+      "oldUninitialized": false,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Cancel request",
+        "Open my roster",
+        "Refresh"
+      ],
+      "rows": [
+        {
+          "label": "My leave",
+          "top": 84,
+          "right": 195
+        },
+        {
+          "label": "Annual leave",
+          "top": 420,
+          "right": 176
+        },
+        {
+          "label": "Sick leave",
+          "top": 1358,
+          "right": 144
+        }
+      ],
+      "requestTargets": [
+        {
+          "height": 57,
+          "top": 134,
+          "right": 185
+        }
+      ],
+      "detailText": "My leave\nMy leave\nRequest leave\nFull or partial days, rostered or not.\nLeave requests\n1 waiting for approval · 1 approved\nAnnual leave\nWaiting for approval\nWest River Community Pharmacy and Compounding Centre\nFrom: 10 Jan 2031, 12:00 am AEST\nUntil: 10 Jan 2031, 11:59 pm AEST\nYour pharmacy hasn’t decided yet. Follow your current roster unless your pharmacy tells you otherwise.\nOverlapping shifts\nStarts: 10 Jan 2031, 01:00 am AEST\nEnds: 10 Jan 2031, 07:00 am AEST\nYour note\nFamily appointment\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nCancel request\nSick leave\nApproved\nNorth River Pharmacy\nFrom: 12 Jan 2031, 09:00 am AWST\nUntil: 13 Jan 2031, 10:00 am AWST\nYour pharmacy approved this leave.\nRostered shifts affected\nStarts: 12 Jan 2031, 09:00 am AWST\nEnds: 12 Jan 2031, 05:00 pm AWST\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nLeave pay classification: Unknown.\nThis historical approval has no saved pay classification.\nThis classification does not add leave pay to reviewed hours or payroll exports. Review leave amounts and balances in your payroll process.\nNeed time off a rostered shift?\nOpen My roster and request leave from that shift so your pharmacy can see which work is affected.\nOpen my roster\nLeave balances\nRefresh\nCertified fixture pharmacy · ANNUAL\nPosted: 8 hours\nApproved commitments: 0 hours\nAvailable: 8 hours\nAs of: 7 Jan 2030, 11:00:00 am AEST"
+    },
+    "partial-requests": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": false,
+      "approved": false,
+      "confirmedBalance": true,
+      "emptyAssertion": false,
+      "oldUninitialized": false,
+      "unavailableRequest": true,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Try again",
+        "Open my roster",
+        "Refresh"
+      ],
+      "rows": [
+        {
+          "label": "My leave",
+          "top": 84,
+          "right": 195
+        }
+      ],
+      "requestTargets": [
+        {
+          "height": 57,
+          "top": 134,
+          "right": 185
+        }
+      ],
+      "detailText": "My leave\nMy leave\nRequest leave\nFull or partial days, rostered or not.\nUnable to load\nWe couldn’t load all your leave details.\nTry again\nLeave requests\nLeave requests unavailable\nWe couldn’t check your requests. Try again to see their current status.\nNeed time off a rostered shift?\nOpen My roster and request leave from that shift so your pharmacy can see which work is affected.\nOpen my roster\nLeave balances\nRefresh\nCertified fixture pharmacy · ANNUAL\nPosted: 8 hours\nApproved commitments: 0 hours\nAvailable: 8 hours\nAs of: 7 Jan 2030, 11:00:00 am AEST"
+    },
+    "partial-requests-recovered": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET",
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": true,
+      "approved": true,
+      "confirmedBalance": true,
+      "emptyAssertion": false,
+      "oldUninitialized": false,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Cancel request",
+        "Open my roster",
+        "Refresh"
+      ],
+      "rows": [
+        {
+          "label": "My leave",
+          "top": 84,
+          "right": 195
+        },
+        {
+          "label": "Annual leave",
+          "top": 420,
+          "right": 176
+        },
+        {
+          "label": "Sick leave",
+          "top": 1358,
+          "right": 144
+        }
+      ],
+      "requestTargets": [
+        {
+          "height": 57,
+          "top": 134,
+          "right": 185
+        }
+      ],
+      "detailText": "My leave\nMy leave\nRequest leave\nFull or partial days, rostered or not.\nLeave requests\n1 waiting for approval · 1 approved\nAnnual leave\nWaiting for approval\nWest River Community Pharmacy and Compounding Centre\nFrom: 10 Jan 2031, 12:00 am AEST\nUntil: 10 Jan 2031, 11:59 pm AEST\nYour pharmacy hasn’t decided yet. Follow your current roster unless your pharmacy tells you otherwise.\nOverlapping shifts\nStarts: 10 Jan 2031, 01:00 am AEST\nEnds: 10 Jan 2031, 07:00 am AEST\nYour note\nFamily appointment\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nCancel request\nSick leave\nApproved\nNorth River Pharmacy\nFrom: 12 Jan 2031, 09:00 am AWST\nUntil: 13 Jan 2031, 10:00 am AWST\nYour pharmacy approved this leave.\nRostered shifts affected\nStarts: 12 Jan 2031, 09:00 am AWST\nEnds: 12 Jan 2031, 05:00 pm AWST\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nLeave pay classification: Unknown.\nThis historical approval has no saved pay classification.\nThis classification does not add leave pay to reviewed hours or payroll exports. Review leave amounts and balances in your payroll process.\nNeed time off a rostered shift?\nOpen My roster and request leave from that shift so your pharmacy can see which work is affected.\nOpen my roster\nLeave balances\nRefresh\nCertified fixture pharmacy · ANNUAL\nPosted: 8 hours\nApproved commitments: 0 hours\nAvailable: 8 hours\nAs of: 7 Jan 2030, 11:00:00 am AEST"
+    },
+    "empty-unauthorised": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": false,
+      "approved": false,
+      "confirmedBalance": false,
+      "emptyAssertion": true,
+      "oldUninitialized": true,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Refresh"
+      ],
+      "rows": [
+        {
+          "label": "My leave",
+          "top": 84,
+          "right": 195
+        }
+      ],
+      "requestTargets": [],
+      "detailText": "My leave\nMy leave\nFull or partial days, rostered or not.\nLeave requests\nNo leave requests\nYou need an active pharmacy membership to request leave.\nLeave balances\nRefresh\nBalance unavailable\nAn authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement."
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {
+    "healthy": [],
+    "empty": [],
+    "partial-balances": [],
+    "partial-requests": []
+  }
+}
