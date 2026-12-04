@@ -1,0 +1,171 @@
+diff --git a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+index c1cea801..31c73301 100644
+--- a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
++++ b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+@@ -46,6 +46,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+   const scopeRef = useRef(ownerScope);
+   scopeRef.current = ownerScope;
+   const loadGen = useRef(0);
++  const operationGen = useRef(0);
+   const historyGen = useRef(0);
+   const worksheetGen = useRef(0);
+   const { invoice: invoiceParam } = useLocalSearchParams<{ invoice?: string | string[] }>();
+@@ -54,7 +55,11 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     ? Number(linkedId) : null;
+   const handledLink = useRef('');
+   const tabs = receivedMode ? ownerTabs : workerTabs;
+-  const [tab, setTab] = useState(receivedMode ? 'Received' : 'Invoices'); const [search, setSearch] = useState(''); const [status, setStatus] = useState('All');
++  const [tab, setTab] = useState(receivedMode ? 'Received' : 'Invoices');
++  const [searchEntry, setSearchEntry] = useState({ scope: ownerScope, value: '' });
++  const search = searchEntry.scope === ownerScope ? searchEntry.value : '';
++  const setSearch = (value: string) => setSearchEntry({ scope: ownerScope, value });
++  const [status, setStatus] = useState('All');
+   const [customers, setCustomers] = useState<FinanceCustomer[]>([]); const [items, setItems] = useState<FinanceItem[]>([]);
+   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]); const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
+   const [receivedRead, setReceivedRead] = useState<ReceivedRead>({ scope: ownerScope, status: 'loading', rows: [] });
+@@ -72,7 +77,10 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     return sessionReady && read.scope === ownerScope && scopeRef.current === ownerScope
+       && getSessionGeneration() === sessionGeneration && read.status === 'ready' && read.rows.includes(invoice);
+   };
+-  const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const running = useRef(false); const [error, setError] = useState('');
++  const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const running = useRef(false);
++  const [errorEntry, setErrorEntry] = useState({ scope: ownerScope, message: '' });
++  const error = errorEntry.scope === ownerScope ? errorEntry.message : '';
++  const setError = useCallback((message: string) => setErrorEntry({ scope: ownerScope, message }), [ownerScope]);
+   const [csvBusy, setCsvBusy] = useState(false); const csvPending = useRef(false); const csvGeneration = useRef(0); const pdfGeneration = useRef(0);
+   const [editor, setEditor] = useState<{ invoice?: FinanceInvoice; key: string } | null>(null);
+   const [form, setForm] = useState<Form | null>(null); const [formError, setFormError] = useState('');
+@@ -145,7 +153,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     } finally {
+       if (current()) setLoading(false);
+     }
+-  }, [receivedMode, ownerScope, sessionGeneration, sessionReady, user?.id, publishReceived]);
++  }, [receivedMode, ownerScope, sessionGeneration, sessionReady, user?.id, publishReceived, setError]);
+   const reloadReceived = () => {
+     const read = receivedReadRef.current;
+     if (!sessionReady || running.current || scopeRef.current !== ownerScope || getSessionGeneration() !== sessionGeneration
+@@ -160,12 +168,13 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     historyGen.current += 1;
+     csvGeneration.current += 1; pdfGeneration.current += 1; csvPending.current = false; setCsvBusy(false);
+     handledLink.current = '';
++    operationGen.current += 1; running.current = false; setBusy(false);
+     setSelected(null); setHistoryDocument(null); setForm(null); setEditor(null);
+     setReminderInvoice(null); setReminderNotice('');
+     setHistoryLoading(false); setHistoryError(''); setWorksheet(null);
+     setError(''); setLoading(true);
+     void load().catch(() => {});
+-    return () => { loadGen.current += 1; historyGen.current += 1; csvGeneration.current += 1; pdfGeneration.current += 1; worksheetGen.current += 1; };
++    return () => { loadGen.current += 1; historyGen.current += 1; csvGeneration.current += 1; pdfGeneration.current += 1; worksheetGen.current += 1; operationGen.current += 1; };
+   }, [load]);
+   // Consume ?invoice= only after the authorized finance list has loaded. A
+   // re-fetch or screen re-render must not reopen a dismissed review modal.
+@@ -190,7 +199,27 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+   const clearInvoiceLink = () => {
+     if (requestedInvoiceId != null) router.setParams({ invoice: undefined });
+   };
+-  const run = async (action: () => Promise<unknown>) => { if (running.current) return; running.current = true; setBusy(true); setError(''); try { await action(); } catch (e: any) { setError(e.message || 'Unable to complete this action.'); } finally { running.current = false; setBusy(false); } };
++  const beginOperation = () => {
++    if (running.current || !sessionReady || scopeRef.current !== ownerScope || getSessionGeneration() !== sessionGeneration
++      || (receivedMode && (receivedReadRef.current.scope !== ownerScope || receivedReadRef.current.status !== 'ready'))) return null;
++    const operation = ++operationGen.current;
++    const current = () => operationGen.current === operation && scopeRef.current === ownerScope
++      && getSessionGeneration() === sessionGeneration;
++    running.current = true;
++    setBusy(true);
++    return {
++      current,
++      finish: () => { if (current()) { running.current = false; setBusy(false); } },
++    };
++  };
++  const run = async (action: () => Promise<unknown>) => {
++    const operation = beginOperation();
++    if (!operation) return;
++    setError('');
++    try { await action(); }
++    catch (e: any) { if (operation.current()) setError(e.message || 'Unable to complete this action.'); }
++    finally { operation.finish(); }
++  };
+   const openHistoricalRevision = async (invoice: FinanceInvoice, version: number) => {
+     if (historyLoading || running.current || (receivedMode && !canReviewReceived(invoice))) return;
+     const requestedScope = ownerScope;
+@@ -334,6 +363,22 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     } });
+   };
+   const closeForm = () => { if (!busy) Alert.alert('Discard changes?', 'Unsaved changes will be lost.', [{ text: 'Keep editing', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: () => setForm(null) }]); };
++  const saveForm = async () => {
++    if (!form) return;
++    const operation = beginOperation();
++    if (!operation) return;
++    setFormError('');
++    try {
++      await form.save(form.fields, form.booleans);
++      if (!operation.current()) return;
++      await afterSave();
++      if (operation.current()) setForm(null);
++    } catch (e: any) {
++      if (operation.current()) setFormError(e.message || 'Unable to save.');
++    } finally {
++      operation.finish();
++    }
++  };
+   if (editor) return <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }} edges={['bottom']}><FinanceInvoiceEditor requestKey={editor.key} initial={editor.invoice} previous={invoices.find(i => i.kind === 'invoice')} customers={customers} items={items} onClose={() => { if (scopeRef.current === ownerScope) setEditor(null); }} onSaved={afterSave} /></SafeAreaView>;
+   const fieldOptions: Record<string, string[]> = { tax_code: ['GST', 'GST_FREE', 'INPUT_TAXED', 'OUT_OF_SCOPE'], ...(form?.title.toLowerCase().includes('item') ? { category: ['ProfessionalServices', 'Superannuation', 'Transportation', 'Accommodation', 'Miscellaneous'] } : {}) };
+   const labels: Record<string, string> = { name: 'Name', legal_name: 'Legal entity name', abn: 'ABN', contact_name: 'Accounts contact', email: 'Invoice email', phone: 'Phone', address: 'Billing address', payment_terms_days: 'Payment terms (days)', notes: 'Notes', active: 'Active', code: 'Item code (optional)', category: 'Category', unit: 'Unit', unit_price: 'Unit price (AUD)', tax_code: 'Tax treatment', super_eligible: 'Include in reviewed super base', supplier: 'Supplier', description: 'Description', incurred_on: 'Incurred date (YYYY-MM-DD)', paid_on: 'Paid date (YYYY-MM-DD, optional)', amount: 'Amount (AUD)', gst_amount: 'Actual GST (AUD)', business_use_percent: 'Business use %', reference: 'Reference', gst_registered: 'I am registered for GST for this acquisition', evidence_confirmed: 'I hold the required tax invoice / evidence', reimbursable: 'Potentially reimbursable', fund_payment_confirmed: 'Payment went to the super fund', date: 'Payment date (YYYY-MM-DD)' };
+@@ -508,6 +553,6 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+       </SafeAreaView>
+     </Modal>
+     {reminderInvoice && <InvoiceReminderDialog key={`${reminderInvoice.id}:${reminderInvoice.version}`} invoice={reminderInvoice} onClose={() => setReminderInvoice(null)} onSent={setReminderNotice} />}
+-    <Modal visible={!!form && (!receivedMode || receivedReady)} animationType="slide" onRequestClose={closeForm}><SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><View style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}><IconButton icon="close" accessibilityLabel="Close form" disabled={busy} onPress={closeForm} /><Text variant="titleLarge" style={{ flex: 1 }}>{form?.title}</Text><Button mode="contained" disabled={busy} loading={busy} onPress={async () => { if (!form || running.current) return; running.current = true; setBusy(true); setFormError(''); try { await form.save(form.fields, form.booleans); await afterSave(); setForm(null); } catch (e: any) { setFormError(e.message || 'Unable to save.'); } finally { running.current = false; setBusy(false); } }}>Save</Button></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }}>{!!formError && <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{formError}</Text>}{form && Object.entries(form.fields).map(([name, value]) => fieldOptions[name] ? <View key={name} style={{ gap: 8 }}><Text variant="labelLarge">{labels[name] || name}</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{fieldOptions[name].map(option => <Chip key={option} selected={value === option} onPress={() => setForm({ ...form, fields: { ...form.fields, [name]: option } })}>{option.replaceAll('_', ' ')}</Chip>)}</View></View> : <TextInput key={name} mode="outlined" dense label={labels[name] || name} value={value} disabled={busy} keyboardType={name === 'email' ? 'email-address' : ['amount', 'gst_amount', 'unit_price', 'business_use_percent', 'payment_terms_days'].includes(name) ? 'decimal-pad' : 'default'} onChangeText={text => setForm({ ...form, fields: { ...form.fields, [name]: text } })} />)}{form && Object.entries(form.booleans).map(([name, value]) => <Checkbox.Item key={name} label={labels[name] || name} disabled={busy} status={value ? 'checked' : 'unchecked'} onPress={() => setForm({ ...form, booleans: { ...form.booleans, [name]: !value } })} />)}</ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
++    <Modal visible={!!form && (!receivedMode || receivedReady)} animationType="slide" onRequestClose={closeForm}><SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><View style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}><IconButton icon="close" accessibilityLabel="Close form" disabled={busy} onPress={closeForm} /><Text variant="titleLarge" style={{ flex: 1 }}>{form?.title}</Text><Button mode="contained" disabled={busy} loading={busy} onPress={() => void saveForm()}>Save</Button></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }}>{!!formError && <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{formError}</Text>}{form && Object.entries(form.fields).map(([name, value]) => fieldOptions[name] ? <View key={name} style={{ gap: 8 }}><Text variant="labelLarge">{labels[name] || name}</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{fieldOptions[name].map(option => <Chip key={option} selected={value === option} onPress={() => setForm({ ...form, fields: { ...form.fields, [name]: option } })}>{option.replaceAll('_', ' ')}</Chip>)}</View></View> : <TextInput key={name} mode="outlined" dense label={labels[name] || name} value={value} disabled={busy} keyboardType={name === 'email' ? 'email-address' : ['amount', 'gst_amount', 'unit_price', 'business_use_percent', 'payment_terms_days'].includes(name) ? 'decimal-pad' : 'default'} onChangeText={text => setForm({ ...form, fields: { ...form.fields, [name]: text } })} />)}{form && Object.entries(form.booleans).map(([name, value]) => <Checkbox.Item key={name} label={labels[name] || name} disabled={busy} status={value ? 'checked' : 'unchecked'} onPress={() => setForm({ ...form, booleans: { ...form.booleans, [name]: !value } })} />)}</ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
+   </SafeAreaView>;
+ }
+diff --git a/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs b/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+index bbf8b586..b729e6f7 100644
+--- a/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+@@ -176,7 +176,9 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
+       await expect(notify(page)).not.toBeChecked();
+     }
+     const slotsTitle = page.getByRole('heading', { name: 'Your Time Slots' });
+-    await expect(slotsTitle).toHaveCSS('color', theme === 'dark' ? 'rgb(234, 241, 255)' : 'rgb(6, 18, 58)');
++    const headingColor = theme === 'dark' ? 'rgb(234, 241, 255)' : 'rgb(6, 18, 58)';
++    await expect(page.getByRole('heading', { name: 'Set Your Availability' })).toHaveCSS('color', headingColor);
++    await expect(slotsTitle).toHaveCSS('color', headingColor);
+     if (!loaded) await expect(slotsEmpty(page)).toHaveCSS('color', theme === 'dark' ? 'rgb(169, 184, 211)' : 'rgb(94, 107, 141)');
+     await expect(addSlot(page)).toBeEnabled();
+     await expect(storedError(page)).toHaveCount(0);
+diff --git a/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx b/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+index fcee65c2..9b7c3ba1 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+@@ -543,17 +543,19 @@ function AvailabilityPage({ role }: { role: string }) {
+         fontFamily: DASHBOARD_FONT_FAMILY,
+       }}
+     >
+-      <Typography
+-        variant="h4"
+-        gutterBottom
+-        sx={{
+-          color: DNA.ink,
+-          letterSpacing: '-0.03em',
+-          animation: `${fadeUp} 360ms ease`,
+-        }}
+-      >
+-        Set Your Availability
+-      </Typography>
++      <Box data-ct-tokens>
++        <Typography
++          variant="h4"
++          gutterBottom
++          sx={{
++            color: 'var(--ct-text-primary)',
++            letterSpacing: '-0.03em',
++            animation: `${fadeUp} 360ms ease`,
++          }}
++        >
++          Set Your Availability
++        </Typography>
++      </Box>
+       <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+       <PersonalCalendarBusyPanel />
+       <Box component="section" aria-label="Saved availability" tabIndex={-1} ref={recoveryRegion}>
