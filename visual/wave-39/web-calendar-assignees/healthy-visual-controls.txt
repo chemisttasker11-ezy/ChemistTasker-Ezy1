@@ -1,0 +1,8 @@
+before-dark-1440-loaded-dialog.png vs after-dark-1440-loaded-dialog.png changed pixels at >1% channel tolerance: 0
+before-dark-1440-loaded-viewport.png vs after-dark-1440-loaded-viewport.png changed pixels at >1% channel tolerance: 0
+before-dark-390-loaded-dialog.png vs after-dark-390-loaded-dialog.png changed pixels at >1% channel tolerance: 0
+before-dark-390-loaded-viewport.png vs after-dark-390-loaded-viewport.png changed pixels at >1% channel tolerance: 0
+before-light-1440-loaded-dialog.png vs after-light-1440-loaded-dialog.png changed pixels at >1% channel tolerance: 0
+before-light-1440-loaded-viewport.png vs after-light-1440-loaded-viewport.png changed pixels at >1% channel tolerance: 0
+before-light-390-loaded-dialog.png vs after-light-390-loaded-dialog.png changed pixels at >1% channel tolerance: 0
+before-light-390-loaded-viewport.png vs after-light-390-loaded-viewport.png changed pixels at >1% channel tolerance: 0

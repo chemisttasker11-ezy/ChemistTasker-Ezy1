@@ -73,6 +73,8 @@ curated = [
     ('expo', '/next-shifts', 'signed-in pharmacist', 'cold/true empty, failed current read with unavailable storage, last-loaded controls and current scope recovery', 'RNW synthetic', 'PHASE4_WAVE37_MY_HOURS_AND_NEXT_SHIFTS.md'),
     ('vite', '/dashboard/admin/:pharmacyId/shifts/active', 'delegated internal roster manager', 'private selected slot and audience read outage/denial vs genuine empty, known adjacent counts, exact read-only keyboard retry', 'Chromium synthetic', 'PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md', '/dashboard/admin/101/shifts/active?workspace=internal&pharmacy_id=101'),
     ('expo', '/pharmacist/notifications', 'signed-in pharmacist', 'passive read alert semantics, real payload-backed action and post-receipt keyboard continuation', 'RNW synthetic', 'PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md'),
+    ('vite', '/dashboard/admin/:pharmacyId/calendar', 'delegated same-pharmacy roster manager', 'work-note staff read outage vs confirmed empty, existing unassigned note and draft-preserving same-site retry', 'Chromium synthetic', 'PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md', '/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04'),
+    ('expo', '/share/saved', 'signed-in saved QR contacts', 'checking, genuine empty, account/device partial reads, read-only retry and paused local-dependent mutations', 'RNW synthetic', 'PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md'),
 ]
 for x in curated:
     add(*x)

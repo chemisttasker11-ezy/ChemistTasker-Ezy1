@@ -1,0 +1,4 @@
+frontend_web/e2e/calendar-wire.spec.mjs
+frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs
+frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx
+frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx

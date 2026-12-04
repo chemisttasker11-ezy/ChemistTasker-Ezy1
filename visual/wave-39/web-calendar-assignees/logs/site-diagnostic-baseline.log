@@ -1,0 +1,9 @@
+
+Running 1 test using 1 worker
+
+(node:98) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"history":["/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04","/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=102&date=2026-12-04"],"directory":["101","102","101","102","101","102","101","102","101","102","101","102"],"external":[],"writes":[]}
+  ✓  1 calendar-site-diagnostic.local.spec.mjs:129:1 › diagnostic for admin calendar site selector URL oscillation (3.6s)
+
+  1 passed (5.1s)

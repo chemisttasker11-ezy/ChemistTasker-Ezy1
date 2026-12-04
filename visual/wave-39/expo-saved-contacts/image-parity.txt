@@ -1,0 +1,6 @@
+confirmed-empty-320.png: 0/288000 changed pixels, maximum RGB-channel difference 0
+confirmed-empty-390.png: 30/351000 changed pixels, maximum RGB-channel difference 1
+pending-resolved-320.png: 0/288000 changed pixels, maximum RGB-channel difference 0
+pending-resolved-390.png: 0/351000 changed pixels, maximum RGB-channel difference 0
+healthy-reentry-320.png: 0/288000 changed pixels, maximum RGB-channel difference 0
+healthy-reentry-390.png: 68/351000 changed pixels, maximum RGB-channel difference 2

@@ -1,0 +1,465 @@
+diff --git a/frontend_mobile/app/share/saved.tsx b/frontend_mobile/app/share/saved.tsx
+index fd45471cd48907b6b3197cb03e5237d162643f35..f37d03fd17f77a8130b3be26ef1dae0f5333b424 100644
+--- a/frontend_mobile/app/share/saved.tsx
++++ b/frontend_mobile/app/share/saved.tsx
+@@ -1,91 +1,171 @@
+-import React, { useCallback, useRef, useState } from 'react';
+-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
++import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
++import { Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+ import { useFocusEffect, useRouter } from 'expo-router';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, Card, Text } from 'react-native-paper';
+ import { useAuth } from '@/context/AuthContext';
+-import { getSessionGeneration } from '@/utils/authSession';
+-import { listSavedContacts, removeContact, saveContact, type SavedContact } from '@/features/share/savedContacts';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { readSavedContacts, removeContact, saveContact, type SavedContact, type SavedContactsRead } from '@/features/share/savedContacts';
+ import { safeShareCodeLabel } from '@/features/share/shareCode';
+ import { colors, radius, space } from '@/constants/tokens';
+ 
+ export default function SavedQrContacts() {
+   const router = useRouter();
+-  const { user } = useAuth();
+-  const [contacts, setContacts] = useState<SavedContact[]>([]);
++  const { user, isLoading, identityGeneration } = useAuth();
++  const session = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const id = user?.id;
++  if (isLoading || id == null || identityGeneration !== session) {
++    return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
++      <View style={styles.content}>
++        <Button icon="arrow-left" onPress={() => router.back()}>Back</Button>
++        <Text variant="headlineMedium" style={styles.title}>Saved QR contacts</Text>
++        <Text accessibilityLiveRegion="polite" style={styles.muted}>
++          {isLoading || id != null ? 'Checking access to saved contacts…' : 'Sign in to see your saved QR contacts.'}
++        </Text>
++      </View>
++    </SafeAreaView>;
++  }
++  return <ScopedSavedContacts key={`${id}:${session}`} id={id} session={session} />;
++}
++
++function ScopedSavedContacts({id,session}:{id:number;session:number}) {
++  const router = useRouter();
++  const [snapshot, setSnapshot] = useState<SavedContactsRead|null>(null);
++  const [loading, setLoading] = useState(true);
+   const [error, setError] = useState('');
+-  const [syncing, setSyncing] = useState(false);
++  const [working, setWorking] = useState<'sync'|'remove'|null>(null);
++  const operation = useRef(false);
++  const deviceReady = useRef(false);
+   const generation = useRef(0);
+-  const id = user?.id;
+-  const reload = useCallback(async () => {
++  const activeRead = useRef<number|null>(null);
++  const initialized = useRef(false);
++  const heading = useRef<ComponentRef<typeof View>>(null);
++  const focusAfterRead = useRef<Element|null>(null);
++  const contacts = snapshot?.contacts ?? [];
++
++  const reload = useCallback(async (explicit=false) => {
++    if (session !== getSessionGeneration() || activeRead.current !== null || (explicit && operation.current)) return;
+     const ticket = ++generation.current;
+-    setContacts([]);
+-    if (id == null) return;
++    const current=()=>ticket===generation.current&&session===getSessionGeneration();
++    const initialize = !explicit && !initialized.current;
++    initialized.current = true;
++    activeRead.current = ticket;
++    setLoading(true);
++    const focusSource = explicit && Platform.OS==='web' && typeof document!=='undefined' &&
++      document.activeElement?.matches('[data-testid="saved-contacts-retry"]:focus-visible') ? document.activeElement : null;
+     try {
+-      const rows = await listSavedContacts(id);
+-      if (ticket === generation.current) { setContacts(rows); setError(''); }
++      const result = await readSavedContacts(id,{initialize});
++      if (!current()) return;
++      deviceReady.current=result.deviceAvailable;
++      if (focusSource?.isConnected && document.activeElement===focusSource &&
++        result.accountAvailable && result.deviceAvailable) focusAfterRead.current=focusSource;
++      setSnapshot(result);
+     } catch {
+-      if (ticket === generation.current) setError('Could not read saved contacts.');
++      if (current()) {
++        deviceReady.current=false;
++        setSnapshot(previous=>({
++          contacts:previous?.contacts??[], accountAvailable:false, deviceAvailable:false,
++          legacyInvitePending:previous?.legacyInvitePending??false,
++        }));
++      }
++    } finally {
++      if (activeRead.current===ticket) activeRead.current=null;
++      if (current()) setLoading(false);
+     }
+-  }, [id]);
++  }, [id,session]);
+   useFocusEffect(useCallback(() => {
+     void reload();
+-    return () => { generation.current++; };
++    return () => { generation.current++; activeRead.current=null; focusAfterRead.current=null; };
+   }, [reload]));
++  useEffect(()=>{
++    const source=focusAfterRead.current;
++    if(loading||!source)return;
++    focusAfterRead.current=null;
++    if(!source.isConnected&&session===getSessionGeneration()&&document.activeElement===document.body)heading.current?.focus();
++  },[loading,session]);
++
+   const open = async (contact: SavedContact) => {
++    if (session!==getSessionGeneration() || activeRead.current!==null) return;
++    const ticket=generation.current;
+     if (contact.kind === 'pharmacy-invitation') {
+       router.push({ pathname: '/membership/apply/[token]', params: { token: contact.token } } as any);
+       return;
+     }
+-    try { await Linking.openURL(contact.url); } catch { setError('Could not open this contact.'); }
+-  };
+-  const remove = async (url: string) => {
+-    if (id == null) return;
+-    const ticket = ++generation.current;
+-    try {
+-      const rows = await removeContact(id, url);
+-      if (ticket === generation.current) setContacts(rows);
+-    } catch { if (ticket === generation.current) setError('Could not remove this saved contact.'); }
++    try { await Linking.openURL(contact.url); }
++    catch { if(ticket===generation.current&&session===getSessionGeneration())setError('Could not open this contact.'); }
+   };
+-  const syncDrafts = async () => {
+-    if (id == null || syncing) return;
++  const runMutation = async (kind:'remove'|'sync', work:(current:()=>boolean)=>Promise<void>, failed:string) => {
++    if (session!==getSessionGeneration() || !deviceReady.current || operation.current || activeRead.current!==null) return;
+     const ticket=++generation.current;
+-    const sessionGeneration=getSessionGeneration();
+-    setSyncing(true); setError('');
+-    try {
+-      for (const contact of contacts) {
+-        if (sessionGeneration !== getSessionGeneration()) return;
+-        if (contact.kind === 'pharmacy-invitation' || contact.synced) continue;
+-        await saveContact(id, contact);
+-        if (ticket !== generation.current || sessionGeneration !== getSessionGeneration()) return;
+-      }
+-      const rows=await listSavedContacts(id);
+-      if (ticket === generation.current) {
+-        setContacts(rows);
+-        if (rows.some(row=>row.kind!=='pharmacy-invitation'&&!row.synced)) setError('Some saved contacts remain local. Check your connection and retry.');
+-      }
+-    } catch {
+-      if (ticket===generation.current) setError('Some contacts could not sync. Your local drafts remain available.');
+-    } finally {
+-      if (ticket===generation.current) setSyncing(false);
++    const current=()=>ticket===generation.current&&session===getSessionGeneration();
++    operation.current=true;
++    setWorking(kind);setError('');
++    try { await work(current); }
++    catch { if (current()) setError(failed); }
++    finally {
++      operation.current=false;
++      if(session===getSessionGeneration())setWorking(null);
+     }
+   };
++  const remove = (url:string) => runMutation('remove', async current => {
++    const rows=await removeContact(id,url);
++    if(current())setSnapshot(previous=>previous ? {...previous,contacts:rows} : previous);
++  },'Could not remove this saved contact.');
++  const syncDrafts = () => runMutation('sync',async current => {
++    for(const contact of contacts){
++      if(!current())return;
++      if(contact.kind==='pharmacy-invitation'||contact.synced)continue;
++      await saveContact(id,contact);
++    }
++    if(!current())return;
++    const result=await readSavedContacts(id);
++    if(!current())return;
++    deviceReady.current=result.deviceAvailable;
++    setSnapshot(result);
++    if(result.contacts.some(row=>row.kind!=='pharmacy-invitation'&&!row.synced)){
++      setError('Some saved contacts remain local. Check your connection and retry.');
++    }
++  },'Some contacts could not sync. Your local drafts remain available.');
++
++  const incomplete = snapshot && (!snapshot.accountAvailable || !snapshot.deviceAvailable);
++  const disabled = loading || working !== null;
++  const mutationsDisabled = disabled || snapshot?.deviceAvailable !== true;
++  const title = snapshot?.accountAvailable === false
++    ? snapshot.deviceAvailable ? 'Couldn’t check your account contacts' : 'Couldn’t load all saved contacts'
++    : 'Couldn’t read contacts from this device';
++  const detail = snapshot?.accountAvailable === false
++    ? snapshot.deviceAvailable
++      ? contacts.length ? 'Showing contacts saved on this device. Account changes couldn’t be checked.' : 'We couldn’t check whether your account has saved contacts.'
++      : 'Some contacts may be missing. Retry before removing or syncing.'
++    : 'Contacts saved only on this device may be missing. Retry before removing or syncing.';
+   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
+     <ScrollView contentContainerStyle={styles.content}>
+       <Button icon="arrow-left" onPress={() => router.back()}>Back</Button>
+-      <Text variant="headlineMedium" style={styles.title}>Saved QR contacts</Text>
++      <View ref={heading} accessibilityRole="header" tabIndex={Platform.OS==='web'?-1:undefined}>
++        <Text variant="headlineMedium" style={styles.title}>Saved QR contacts</Text>
++      </View>
+       <Text style={styles.muted}>Public worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.</Text>
+-      {contacts.length ? contacts.map(contact => <Card key={contact.url} mode="outlined" style={styles.card}><Card.Content style={styles.group}>
++      {incomplete ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.group}>
++        <Text variant="titleMedium" style={styles.title}>{title}</Text>
++        <Text accessibilityLiveRegion="polite" style={styles.muted}>{loading?'Checking saved contacts…':detail}</Text>
++        <Button mode="outlined" testID="saved-contacts-retry" disabled={working!==null}
++          accessibilityState={{busy:loading}} onPress={() => void reload(true)}>Retry saved contacts</Button>
++      </Card.Content></Card> : loading ? <Text accessibilityLiveRegion="polite" style={styles.muted}>Checking saved contacts…</Text> : null}
++      {!loading && snapshot?.legacyInvitePending ? <Text style={styles.muted}>An older invitation can’t be shown here. Open the original invitation or scan it again.</Text> : null}
++      {contacts.map(contact => <Card key={contact.url} mode="outlined" style={styles.card}><Card.Content style={styles.group}>
+         <Text variant="titleMedium">{safeShareCodeLabel(contact)}</Text>
+         <Text selectable style={styles.muted}>{contact.url}</Text>
+-        <Text style={styles.muted}>{contact.kind==='pharmacy-invitation'?'Private invitation · this device only':contact.synced?'Synced to your account':'Local draft · not synced'}</Text>
++        <Text style={styles.muted}>{contact.kind==='pharmacy-invitation'?'Private invitation · this device only':
++          contact.synced ? loading ? 'Last loaded contact' : snapshot?.accountAvailable ? 'Synced to your account' : 'Saved on this device · account status not checked'
++          : 'Local draft · not synced'}</Text>
+         <View style={styles.actions}>
+-          <Button mode="contained" onPress={() => void open(contact)}>Open</Button>
+-          <Button mode="outlined" onPress={() => void remove(contact.url)}>Remove</Button>
++          <Button mode="contained" disabled={disabled} onPress={() => void open(contact)}>Open</Button>
++          <Button mode="outlined" disabled={mutationsDisabled} onPress={() => void remove(contact.url)}>Remove</Button>
+         </View>
+-      </Card.Content></Card>) : <Text style={styles.muted}>No saved QR contacts yet.</Text>}
++      </Card.Content></Card>)}
++      {!loading&&!incomplete&&snapshot&&!snapshot.legacyInvitePending&&!contacts.length ? <Text style={styles.muted}>No saved QR contacts yet.</Text> : null}
+       {contacts.some(contact => contact.kind !== 'pharmacy-invitation' && !contact.synced) ?
+-        <Button mode="contained" onPress={() => void syncDrafts()} disabled={syncing} loading={syncing}>Sync local drafts to my account</Button> : null}
++        <Button mode="contained" onPress={() => void syncDrafts()} disabled={mutationsDisabled} loading={working==='sync'}>Sync local drafts to my account</Button> : null}
+       <Button mode="outlined" onPress={() => router.push('/share/scan' as any)}>Scan another code</Button>
+       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+     </ScrollView>
+diff --git a/frontend_mobile/features/share/savedContacts.ts b/frontend_mobile/features/share/savedContacts.ts
+index 11103eb1265e76712a9e4d1b81af47c132b5a648..986795d9c364c8115d6e420efc506d85aeb2aee7 100644
+--- a/frontend_mobile/features/share/savedContacts.ts
++++ b/frontend_mobile/features/share/savedContacts.ts
+@@ -8,6 +8,7 @@ import { parseChemistTaskerShareCode } from './shareCode';
+ import { publicContactKey as key, secureKey, serializeContactStorage } from './privateInviteStorage';
+ 
+ export type SavedContact = ShareCode & { savedAt: string; synced?: boolean; expiresAt?: string };
++type PrivateInviteContact = Extract<SavedContact, { kind: 'pharmacy-invitation' }>;
+ const isLiveInvite=(row:SavedContact)=>row.kind==='pharmacy-invitation'&&typeof row.expiresAt==='string'&&Date.parse(row.expiresAt)>Date.now();
+ const guard=(generation:number)=>{if(generation!==getSessionGeneration())throw new Error('Session changed during contact storage');};
+ 
+@@ -17,16 +18,17 @@ async function inviteExpiry(token:string):Promise<string>{
+  return result.expires_at;
+ }
+ 
+-function parseRows(raw:string|null):SavedContact[]{
+- if(!raw)return [];
++function parseStorage(raw:string|null):{rows:SavedContact[];readable:boolean}{
++ if(raw===null)return {rows:[],readable:true};
+  try{
+   const values=JSON.parse(raw);
+-  if(!Array.isArray(values))return [];
+-  return values.flatMap((row:any)=>{
++  if(!Array.isArray(values))return {rows:[],readable:false};
++  const rows=values.flatMap((row:any)=>{
+    const parsed=typeof row?.url==='string'?parseChemistTaskerShareCode(row.url):null;
+    return parsed?[{...parsed,savedAt:typeof row.savedAt==='string'?row.savedAt:'',synced:row.synced===true,expiresAt:typeof row.expiresAt==='string'?row.expiresAt:undefined}]:[];
+   }).slice(0,100);
+- }catch{return [];}
++  return {rows,readable:true};
++ }catch{return {rows:[],readable:false};}
+ }
+ function fromRemote(contact:SavedProfessionalContact):SavedContact|null{
+  const url=contact.kind==='WORKER_LISTING'
+@@ -42,23 +44,14 @@ function cloudIdentity(code:ShareCode):Pick<SavedProfessionalContact,'kind'|'ref
+  return null;
+ }
+ 
+-/** Public cards sync through an authenticated user-only API; bearer invite tokens never leave OS SecureStore. */
+-export async function listSavedContacts(accountId:number|string):Promise<SavedContact[]>{
+- const generation=getSessionGeneration();
+- const [plain,protectedData,cloud]=await Promise.all([
+-  AsyncStorage.getItem(key(accountId)),
+-  SecureStore.getItemAsync(secureKey(accountId)),
+-  listSavedProfessionalContacts().catch(()=>null),
+- ]);
+- guard(generation);
+- const saved=parseRows(plain);
+- const invitations=saved.filter(row=>row.kind==='pharmacy-invitation');
+- const publicLocal=saved.filter(row=>row.kind!=='pharmacy-invitation');
+- const stored=parseRows(protectedData).filter(row=>row.kind==='pharmacy-invitation');
+- const verified:SavedContact[]=[];
++async function migratePrivateInvites(
++ accountId:number|string, generation:number, invitations:SavedContact[], stored:SavedContact[], publicLocal:SavedContact[],
++):Promise<PrivateInviteContact[]>{
++ const verified:PrivateInviteContact[]=[];
+  // Revalidate legacy links without an expiry. Do not invent an expiry or keep
+  // unverified bearer links available offline.
+  for(const row of [...invitations,...stored]){
++  guard(generation);
+   if(row.kind!=='pharmacy-invitation')continue;
+   if(row.expiresAt){if(isLiveInvite(row))verified.push(row);continue;}
+   try{const expiresAt=await inviteExpiry(row.token);verified.push({...row,expiresAt});}catch{/* fail closed */}
+@@ -74,6 +67,10 @@ export async function listSavedContacts(accountId:number|string):Promise<SavedCo
+   });
+  }
+  guard(generation);
++ return protectedContacts;
++}
++
++function mergeContacts(protectedContacts:SavedContact[],publicLocal:SavedContact[],cloud:SavedProfessionalContact[]|null):SavedContact[]{
+  const merged=new Map<string,SavedContact>();
+  // When online, the account API is authoritative for previously synced bookmarks,
+  // so deleting one on another device does not resurrect its stale local copy.
+@@ -87,6 +84,67 @@ export async function listSavedContacts(accountId:number|string):Promise<SavedCo
+  return [...protectedContacts,...merged.values()].slice(0,100);
+ }
+ 
++/** Existing mutation callers receive an array and keep strict protected legacy cleanup. */
++export async function listSavedContacts(accountId:number|string):Promise<SavedContact[]>{
++ const generation=getSessionGeneration();
++ const [plain,protectedData,cloud]=await Promise.all([
++  AsyncStorage.getItem(key(accountId)),
++  SecureStore.getItemAsync(secureKey(accountId)),
++  listSavedProfessionalContacts().catch(()=>null),
++ ]);
++ guard(generation);
++ const saved=parseStorage(plain).rows;
++ const invitations=saved.filter(row=>row.kind==='pharmacy-invitation');
++ const publicLocal=saved.filter(row=>row.kind!=='pharmacy-invitation');
++ const stored=parseStorage(protectedData).rows.filter(row=>row.kind==='pharmacy-invitation');
++ const protectedContacts=await migratePrivateInvites(accountId,generation,invitations,stored,publicLocal);
++ guard(generation);
++ return mergeContacts(protectedContacts,publicLocal,cloud);
++}
++
++export type SavedContactsRead={
++ contacts:SavedContact[];
++ accountAvailable:boolean;
++ deviceAvailable:boolean;
++ legacyInvitePending:boolean;
++};
++
++/**
++ * Report completeness independently from available records. Only the initial
++ * scoped load may perform the established protected legacy initialization.
++ * A retry is observational: no invitation lookup, migration or storage write.
++ */
++export async function readSavedContacts(accountId:number|string,{initialize=false}:{initialize?:boolean}={}):Promise<SavedContactsRead>{
++ const generation=getSessionGeneration();
++ const [plainResult,secureResult,cloudResult]=await Promise.allSettled([
++  AsyncStorage.getItem(key(accountId)),
++  SecureStore.getItemAsync(secureKey(accountId)),
++  listSavedProfessionalContacts(),
++ ]);
++ guard(generation);
++ const plain=plainResult.status==='fulfilled' ? parseStorage(plainResult.value) : {rows:[],readable:false};
++ const secure=secureResult.status==='fulfilled' ? parseStorage(secureResult.value) : {rows:[],readable:false};
++ const cloud=cloudResult.status==='fulfilled'&&Array.isArray(cloudResult.value) ? cloudResult.value : null;
++ const publicLocal=plain.rows.filter(row=>row.kind!=='pharmacy-invitation');
++ const legacy=plain.rows.filter(row=>row.kind==='pharmacy-invitation');
++ const stored=secure.rows.filter(row=>row.kind==='pharmacy-invitation');
++ let deviceAvailable=plain.readable&&secure.readable;
++ let protectedContacts=[...new Map(stored.filter(isLiveInvite).map(row=>[row.url,row])).values()].slice(-5);
++ let legacyInvitePending=legacy.some(row=>!row.expiresAt||isLiveInvite(row))||stored.some(row=>!row.expiresAt);
++ if(initialize&&deviceAvailable){
++  try{
++   protectedContacts=await migratePrivateInvites(accountId,generation,legacy,stored,publicLocal);
++   legacyInvitePending=false;
++  }catch{
++   // Never expose a private code that did not finish protected migration.
++   guard(generation);
++   deviceAvailable=false;
++  }
++ }
++ guard(generation);
++ return {contacts:mergeContacts(protectedContacts,publicLocal,cloud),accountAvailable:cloud!==null,deviceAvailable,legacyInvitePending};
++}
++
+ export async function saveContact(accountId:number|string,contact:ShareCode):Promise<SavedContact[]>{
+  const generation=getSessionGeneration();
+  const identity=cloudIdentity(contact);
+diff --git a/frontend_mobile/features/share/shareCode.test.mjs b/frontend_mobile/features/share/shareCode.test.mjs
+index 597657e0ae0b60d034f9c09477a243d3fd09c902..0064940135e5a9faf97a1b582f37bc85bc616bc5 100644
+--- a/frontend_mobile/features/share/shareCode.test.mjs
++++ b/frontend_mobile/features/share/shareCode.test.mjs
+@@ -187,3 +187,89 @@ test('private invitation logout purge retains public contacts',async()=>{
+  assert.equal(JSON.parse(h.plain.get('ct.mobile.qr.saved.v1.7'))[0].url,publicUrl);
+  assert.doesNotMatch(h.plain.get('ct.mobile.qr.saved.v1.7'),/abcdefghijk/);
+ });
++
++test('saved screen reads contact completeness without treating faults as an empty list',async()=>{
++ const local='https://chemisttasker.com.au/organization/fixture-local-team';
++ const h=savedContactHarness({plainRows:[{url:local,synced:true}]});
++ h.setRemote(null);
++ let result=await h.api.readSavedContacts(7);
++ assert.equal(result.accountAvailable,false);
++ assert.equal(result.deviceAvailable,true);
++ assert.equal(result.contacts[0].url,local);
++ assert.deepEqual(h.mutations,[]);
++ h.setRemote([]);
++ result=await h.api.readSavedContacts(7);
++ assert.equal(result.accountAvailable,true);
++ assert.equal(result.deviceAvailable,true);
++ assert.equal(result.contacts.length,0,'known online deletion must not resurrect a formerly synced bookmark');
++ assert.deepEqual(h.mutations,[]);
++});
++
++test('failed and malformed device sources cannot hide confirmed account contacts or create a false empty',async()=>{
++ const h=savedContactHarness();
++ const secure=h.modules['expo-secure-store'];
++ h.setRemote([{id:8,kind:'ORGANIZATION',reference:'fixture-account-team',saved_at:'2026-12-03T15:25:00Z'}]);
++ for(const malformed of [false,true]){
++  secure.getItemAsync=async()=>{if(!malformed)throw Error('secure storage failed'); return '{}';};
++  const result=await h.api.readSavedContacts(7);
++  assert.equal(result.accountAvailable,true);
++  assert.equal(result.deviceAvailable,false);
++  assert.equal(result.contacts[0].url,'https://chemisttasker.com.au/organization/fixture-account-team');
++ }
++ assert.deepEqual(h.mutations,[]);
++});
++
++test('first screen load preserves existing secure migration; retry preserves valid secure history without provider or writes',async()=>{
++ const invite='https://chemisttasker.com.au/membership/apply/abcdlegacymock';
++ const h=savedContactHarness({plainRows:[{url:invite}]});
++ let verify=0;
++ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
++ const first=await h.api.readSavedContacts(7,{initialize:true});
++ assert.equal(first.contacts[0].url,invite);
++ assert.equal(first.legacyInvitePending,false);
++ assert.match(h.protectedStore.get('ct.mobile.qr.invites.v1.7'),/abcdlegacymock/);
++ assert.doesNotMatch(h.plain.get('ct.mobile.qr.saved.v1.7'),/abcdlegacymock/);
++ assert.deepEqual(h.mutations,['secure','plain']);
++ assert.equal(verify,1);
++ const retry=await h.api.readSavedContacts(7);
++ assert.equal(retry.contacts[0].url,invite);
++ assert.deepEqual(h.mutations,['secure','plain']);
++ assert.equal(verify,1);
++});
++
++test('after failed device initialization, a pure retry exposes only nonsecret legacy recovery metadata',async()=>{
++ const old='https://chemisttasker.com.au/membership/apply/abcdlegacyretry';
++ const known='https://chemisttasker.com.au/membership/apply/abcdsafeexpiry';
++ const h=savedContactHarness({plainRows:[{url:old}],protectedRows:[{url:known,expiresAt:'2099-12-31T00:00:00Z'}]});
++ let verify=0;
++ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
++ const secure=h.modules['expo-secure-store'];
++ const original=secure.getItemAsync;
++ secure.getItemAsync=async()=>{throw Error('locked storage');};
++ const incomplete=await h.api.readSavedContacts(7,{initialize:true});
++ assert.equal(incomplete.deviceAvailable,false);
++ assert.equal(incomplete.legacyInvitePending,true);
++ assert.equal(incomplete.contacts.length,0);
++ secure.getItemAsync=original;
++ const pure=await h.api.readSavedContacts(7);
++ assert.equal(pure.deviceAvailable,true);
++ assert.equal(pure.legacyInvitePending,true);
++ assert.equal(pure.contacts[0].url,known);
++ assert.doesNotMatch(JSON.stringify(pure),/abcdlegacyretry/);
++ assert.equal(verify,0);
++ assert.deepEqual(h.mutations,[]);
++});
++
++test('changed session aborts detailed initialization before the old account legacy verification',async()=>{
++ const invite='https://chemisttasker.com.au/membership/apply/abcdoldsession';
++ const h=savedContactHarness({plainRows:[{url:invite}]});
++ let verify=0,finish;
++ const pending=new Promise(resolve=>{finish=resolve;});
++ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
++ h.modules['@chemisttasker/shared-core'].listSavedProfessionalContacts=()=>pending;
++ const report=h.api.readSavedContacts(7,{initialize:true});
++ h.switchSession(); finish([]);
++ await assert.rejects(report,/Session changed/);
++ assert.equal(verify,0);
++ assert.deepEqual(h.mutations,[]);
++});

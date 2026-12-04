@@ -1,0 +1,49 @@
+{
+  "key": "light-1440-focused",
+  "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04",
+  "source": "1c3f9c7492effd11c10be982b90bbd68b4013cf2",
+  "reads": [
+    {
+      "path": "/api/v1/calendar-scope/",
+      "method": "GET",
+      "query": {}
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "page": "1"
+      },
+      "attempt": 1,
+      "status": 503
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "errors": [],
+  "focus": {
+    "rect": {
+      "x": 488,
+      "y": 735.5,
+      "width": 173,
+      "height": 44
+    },
+    "foreground": "rgb(71, 49, 22)",
+    "outlineColor": "rgb(60, 24, 168)",
+    "outlineWidth": "2px"
+  },
+  "axe": {
+    "violations": [],
+    "incomplete": []
+  }
+}

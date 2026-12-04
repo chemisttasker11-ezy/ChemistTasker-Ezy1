@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 194 (W40 early manager leave queue)
+
+Apply checkpoint-194.patch (SHA-256 932d935ecd0826da97c89dd5e84193868ed89c2268b54c6f927b7a86542a75b2) after checkpoint 193 source e5e147a0a82d974ae4d457c8e947d145f5500d54. Restore staged b347597f1178969106f4660e53c1bdd99bc270bc / tree d4df40e8a6eb573aa9304f7c676f16a93b0f9c48. Expo standalone 4849afc42d7e83ec8615f987db4ea5259ff749e2 / tree bd5288de7ac700cf2b1a3efdd283f39794944c2e suppresses would-be zero totals and empty when only one paired read succeeded, leaves approval fences, same-scope read-only retry and selected filter intact. Terminal denial no retry. Actual RNW validation in progress. Web current 72b25161 from 193 preserved. No live writes, provider, deployment or Phase 3.

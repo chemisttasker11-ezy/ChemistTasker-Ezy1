@@ -1,0 +1,59 @@
+{
+  "source": "5d8b425388b8520123cf1cd9355369205a7b761c",
+  "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04",
+  "width": 390,
+  "theme": "dark",
+  "scenario": "outage",
+  "actor": {
+    "id": 201,
+    "pharmacy_id": 101,
+    "pharmacy_name": "Smoke Pharmacy",
+    "admin_level": "ROSTER_MANAGER",
+    "capabilities": [
+      "MANAGE_ROSTER",
+      "MANAGE_COMMUNICATIONS"
+    ],
+    "is_active": true
+  },
+  "currentFacts": {
+    "selectedPharmacy": 101,
+    "matchingReadStatuses": [
+      503
+    ],
+    "empty": true,
+    "scopedRetry": 0,
+    "canTypeTitle": true,
+    "canInitiateCreate": true
+  },
+  "reads": [
+    {
+      "path": "/api/v1/calendar-scope/",
+      "method": "GET",
+      "query": {},
+      "status": 200
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "page": "1"
+      },
+      "status": 503
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "status": 200
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "pageErrors": [],
+  "overflow": 0
+}

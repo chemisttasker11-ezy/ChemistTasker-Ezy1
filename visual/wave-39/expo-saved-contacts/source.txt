@@ -1,0 +1,5 @@
+Before source: b02f73c50c1a1527220b21c6dd273d3aaca2cb3e (tree 3656538e651f4dacffe73fa9948181241077fbe5)
+Completeness source checkpoint: a73ac087813dc65c6cd0992f103828c625821cec (tree 4ff6d1fad708db86d9144322097f28ee320c6804)
+Device safety runtime checkpoint: 528917885b40cf4e05567e383aba3df109211962 (tree b02d39f534fba9adc69a0ab4513cd6c921b7aa50)
+Candidate captured and tested: 3f97178bdd2deb1d927543eb272c39f92dc69987 (tree 2dc40eff56a0390e22f05a3e24cdf0b239148dd7)
+Changes since device safety checkpoint: focused tests and one auth-generation recheck after the legacy helper for existing array-only callers.

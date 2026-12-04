@@ -70,3 +70,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ### Wave 38 · Honest candidate counts and keyboard-operable notifications
 
 [Delegated internal Web and Expo inbox actual matched evidence](PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md). Healthy presentation retained; only the incomplete candidate read state and actionable keyboard semantics changed.
+
+### Wave 39 · Preserve the draft and distinguish incomplete reads
+
+[Delegated Calendar and Expo saved-contact actual paired evidence](PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md). Settled healthy design retained, same-scope retry only; mounted device behavior is not inferred.

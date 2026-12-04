@@ -1,0 +1,10 @@
+Candidate exact commit
+1c3f9c7492effd11c10be982b90bbd68b4013cf2
+Candidate exact tree
+380b5167946f4d17e5842ce799832c8afc213faf
+Exact candidate production TSX (later changes are Playwright-only)
+9f8a74172a6248219b6b0c952320bd7ae2eb54f7
+Staged starting commit / proven separate Calendar routing defect before W39
+b02f73c50c1a1527220b21c6dd273d3aaca2cb3e
+Original visual comparison fixture source (both Calendar TSX files identical to staged start)
+5d8b425388b8520123cf1cd9355369205a7b761c

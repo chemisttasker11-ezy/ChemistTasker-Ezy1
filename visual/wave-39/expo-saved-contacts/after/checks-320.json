@@ -1,0 +1,485 @@
+{
+  "states": {
+    "confirmed-empty": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nNo saved QR contacts yet.\nScan another code",
+      "reads": [
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "pending": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nChecking saved contacts…\nScan another code",
+      "reads": [
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "pending-resolved": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nPublic organisation profile\nhttps://chemisttasker.com.au/organization/fixture-pharmacy-cooperative\nSynced to your account\nOpen\nRemove\nScan another code",
+      "reads": [
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Open",
+          null
+        ],
+        [
+          "Remove",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "cloud-failure": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nCouldn’t check your account contacts\nWe couldn’t check whether your account has saved contacts.\nRetry saved contacts\nScan another code",
+      "reads": [
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Retry saved contacts",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "retry-pending": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nCouldn’t check your account contacts\nChecking saved contacts…\nRetry saved contacts\nScan another code",
+      "reads": [
+        "GET saved professional contacts",
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Retry saved contacts",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Retry saved contacts",
+      "overflow": false,
+      "navigation": []
+    },
+    "cloud-recovered": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nPublic organisation profile\nhttps://chemisttasker.com.au/organization/fixture-pharmacy-cooperative\nSynced to your account\nOpen\nRemove\nScan another code",
+      "reads": [
+        "GET saved professional contacts",
+        "GET saved professional contacts",
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Open",
+          null
+        ],
+        [
+          "Remove",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Saved QR contacts",
+      "overflow": false,
+      "navigation": []
+    },
+    "device-failure": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nCouldn’t read contacts from this device\nContacts saved only on this device may be missing. Retry before removing or syncing.\nRetry saved contacts\nScan another code",
+      "reads": [
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Retry saved contacts",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "device-recovered-empty": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nNo saved QR contacts yet.\nScan another code",
+      "reads": [
+        "GET saved professional contacts",
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Saved QR contacts",
+      "overflow": false,
+      "navigation": []
+    },
+    "healthy-reentry": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nPublic organisation profile\nhttps://chemisttasker.com.au/organization/fixture-pharmacy-cooperative\nSynced to your account\nOpen\nRemove\nScan another code",
+      "reads": [
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Open",
+          null
+        ],
+        [
+          "Remove",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "device-failure-partial": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nCouldn’t read contacts from this device\nContacts saved only on this device may be missing. Retry before removing or syncing.\nRetry saved contacts\nPublic organisation profile\nhttps://chemisttasker.com.au/organization/fixture-local-public\nLocal draft · not synced\nOpen\nRemove\nPublic organisation profile\nhttps://chemisttasker.com.au/organization/fixture-pharmacy-cooperative\nSynced to your account\nOpen\nRemove\nSync local drafts to my account\nScan another code",
+      "reads": [
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Retry saved contacts",
+          null
+        ],
+        [
+          "Open",
+          null
+        ],
+        [
+          "Remove",
+          "true"
+        ],
+        [
+          "Open",
+          null
+        ],
+        [
+          "Remove",
+          "true"
+        ],
+        [
+          "Sync local drafts to my account",
+          "true"
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "local-only": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nCouldn’t check your account contacts\nShowing contacts saved on this device. Account changes couldn’t be checked.\nRetry saved contacts\nPublic organisation profile\nhttps://chemisttasker.com.au/organization/fixture-local-public\nSaved on this device · account status not checked\nOpen\nRemove\nScan another code",
+      "reads": [
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Retry saved contacts",
+          null
+        ],
+        [
+          "Open",
+          null
+        ],
+        [
+          "Remove",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "cloud-deletion-confirmed": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nNo saved QR contacts yet.\nScan another code",
+      "reads": [
+        "GET saved professional contacts",
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Saved QR contacts",
+      "overflow": false,
+      "navigation": []
+    },
+    "scope-identity-check": {
+      "text": "Back\nSaved QR contacts\nChecking access to saved contacts…",
+      "reads": [
+        "GET saved professional contacts",
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nChecking access to saved contacts…",
+      "overflow": false,
+      "navigation": []
+    },
+    "new-scope": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nPublic organisation profile\nhttps://chemisttasker.com.au/organization/new-scope-team\nSynced to your account\nOpen\nRemove\nScan another code",
+      "reads": [
+        "GET saved professional contacts",
+        "GET saved professional contacts",
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 32",
+        "read protected storage 32"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Open",
+          null
+        ],
+        [
+          "Remove",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your acco",
+      "overflow": false,
+      "navigation": []
+    },
+    "legacy-safe-recovery": {
+      "text": "Back\nSaved QR contacts\nPublic worker and organisation contacts sync to your account when online. Pharmacy invitation codes stay securely on this device. Saving never creates staff or favourite status.\nAn older invitation can’t be shown here. Open the original invitation or scan it again.\nScan another code",
+      "reads": [
+        "GET saved professional contacts",
+        "GET saved professional contacts"
+      ],
+      "writes": [],
+      "storage": [
+        "read public storage 31",
+        "read protected storage 31",
+        "read public storage 31",
+        "read protected storage 31"
+      ],
+      "buttons": [
+        [
+          "Back",
+          null
+        ],
+        [
+          "Scan another code",
+          null
+        ]
+      ],
+      "focused": "Saved QR contacts",
+      "overflow": false,
+      "navigation": []
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {
+    "cloud-failure": [],
+    "device-failure": []
+  },
+  "special": {
+    "legacyInitial": [
+      "mock legacy expiry check",
+      "mock protected write",
+      "mock plaintext purge"
+    ],
+    "legacyRetry": [
+      "mock legacy expiry check",
+      "mock protected write",
+      "mock plaintext purge"
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 193 (early W40 scoped site-switch tests)
+
+Apply checkpoint-193.patch (SHA-256 5d7d2bd4ff19b90e116799d5e66e5ad804230fc0c7baa5ddc3384c9e51b9d392) after checkpoint 192 source dd9a97a276f892ee9eea7b7370a8fbdd9206fef2. Restore e5e147a0a82d974ae4d457c8e947d145f5500d54 / tree 63860ac70f6c344ed636ab75d3026ca376ece922. Web standalone 72b25161f137e42d03b5a06934c70f75ccab9bbe includes intentional target assignment exclusion and scripted dated navigation, direct/Back, recorded frame coherence and late old-feed fixtures. Final rendered evidence and independent review pending. No deployment, live operations, hosted gates, or Phase 3.
