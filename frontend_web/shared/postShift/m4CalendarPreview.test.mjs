@@ -389,7 +389,7 @@ function realPostShiftHost(persona, options = {}) {
     for (const key of Object.keys(defaults)) if (!key.startsWith('set')) {
       defaults['set' + key[0].toUpperCase() + key.slice(1)] = () => {};
     }
-    return { ...defaults, handleSlotRateChange() {}, handleSavePharmacyRateDefaults() {}, restoreSavedPricing() {} };
+    return { ...defaults, pricingDefaultsReady: true, handleSlotRateChange() {}, handleSavePharmacyRateDefaults() {}, restoreSavedPricing() {} };
   };
   const display = name => ({ __esModule: true, default: name });
   const uiComponents = Object.fromEntries('Container Alert Box Button Checkbox FormControlLabel Paper Snackbar Stack TextField Typography'.split(' ').map(n => [n,n]));
