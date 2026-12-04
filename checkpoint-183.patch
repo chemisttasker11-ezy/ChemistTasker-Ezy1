@@ -1,0 +1,500 @@
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/ShiftCentreParts.tsx b/frontend_web/src/pages/dashboard/shiftCenter/ShiftCentreParts.tsx
+index 497f25f4..28b1a50b 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/ShiftCentreParts.tsx
++++ b/frontend_web/src/pages/dashboard/shiftCenter/ShiftCentreParts.tsx
+@@ -159,12 +159,13 @@ export function CandidateRow({ name, meta, rating, pills, actions, tone = 'viole
+ }
+ 
+ /** A status column (Interested, Assigned, ...): tinted header, explanation, scrolling list or empty note. */
+-export function CandidateColumn({ title, helper, tone, icon, count, emptyText, children }: {
++export function CandidateColumn({ title, helper, tone, icon, count, countKnown = true, emptyText, children }: {
+     title: string;
+     helper: string;
+     tone: StatusTone;
+     icon: ReactNode;
+     count: number;
++    countKnown?: boolean;
+     emptyText: string;
+     children?: ReactNode;
+ }) {
+@@ -172,7 +173,7 @@ export function CandidateColumn({ title, helper, tone, icon, count, emptyText, c
+     return (
+         <Box
+             component="section"
+-            aria-label={`${title}: ${count}`}
++            aria-label={countKnown ? `${title}: ${count}` : title}
+             sx={{
+                 display: 'flex',
+                 flexDirection: 'column',
+@@ -190,9 +191,9 @@ export function CandidateColumn({ title, helper, tone, icon, count, emptyText, c
+                 <Typography component="h4" sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: fg, lineHeight: 1.25 }}>
+                     {title}
+                 </Typography>
+-                <Box component="span" sx={{ minWidth: 24, height: 24, px: 0.75, borderRadius: '999px', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 600, bgcolor: 'var(--ct-surface-bg)', color: fg }}>
++                {countKnown && <Box component="span" sx={{ minWidth: 24, height: 24, px: 0.75, borderRadius: '999px', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 600, bgcolor: 'var(--ct-surface-bg)', color: fg }}>
+                     {count}
+-                </Box>
++                </Box>}
+             </Stack>
+             <Typography sx={{ px: 1.5, pt: 1, fontSize: 12, color: 'var(--ct-text-secondary)', lineHeight: 1.4 }}>{helper}</Typography>
+             <Box sx={{ p: 1.25, pt: 1, flex: 1, minHeight: 0 }}>
+@@ -211,12 +212,13 @@ export function CandidateColumn({ title, helper, tone, icon, count, emptyText, c
+ }
+ 
+ /** Groups candidates by where they came from: your own network or the public platform. */
+-export function SourceSection({ title, subtitle, tone, icon, count, hint, children }: {
++export function SourceSection({ title, subtitle, tone, icon, count, countKnown = true, hint, children }: {
+     title: string;
+     subtitle: string;
+     tone: StatusTone;
+     icon: ReactNode;
+     count: number;
++    countKnown?: boolean;
+     hint?: { title: string; body: string };
+     children: ReactNode;
+ }) {
+@@ -232,7 +234,7 @@ export function SourceSection({ title, subtitle, tone, icon, count, hint, childr
+                         <Typography component="h3" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 17, color: 'var(--ct-text-primary)', lineHeight: 1.25 }}>
+                             {title}
+                         </Typography>
+-                        <CountBadge value={count} tone={tone} label={`${count} people`} />
++                        {countKnown && <CountBadge value={count} tone={tone} label={`${count} people`} />}
+                         {hint && <InfoHint title={hint.title} body={hint.body} />}
+                     </Stack>
+                     <Typography sx={{ fontSize: 13, color: 'var(--ct-text-secondary)', lineHeight: 1.45 }}>{subtitle}</Typography>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx
+index a686bba6..c9b3f028 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx
+@@ -67,7 +67,7 @@ import {
+     isActiveCounterOffer,
+     getCandidateUserId,
+ } from './utils/activeShiftRuntime';
+-import type { DeleteConfirmDialogState } from './types';
++import type { DeleteConfirmDialogState, MemberSlotIssue } from './types';
+ 
+ type ActiveShiftCardData = {
+     tabData: Record<string, any>;
+@@ -102,6 +102,7 @@ type ActiveShiftCardActions = {
+     handleLevelChange: (shift: Shift, levelKey: EscalationLevelKey) => void;
+     handleEscalate: (shiftId: number, levelKey: any) => Promise<boolean>;
+     loadTabDataForShift: (shift: Shift, levelKey: EscalationLevelKey) => Promise<any>;
++    retryMemberSlot?: (shiftId: number, slotId: number, level: EscalationLevelKey) => Promise<void>;
+     loadShifts: () => Promise<any>;
+     handleRevealInterest: (shift: Shift, interest: any) => Promise<void>;
+     handleSlotSelection: (shiftId: number, slotId: number) => void;
+@@ -162,6 +163,7 @@ export default function ActiveShiftCard({
+         handleLevelChange,
+         handleEscalate,
+         loadTabDataForShift,
++        retryMemberSlot,
+         loadShifts,
+         handleRevealInterest,
+         handleSlotSelection,
+@@ -191,6 +193,19 @@ export default function ActiveShiftCard({
+         const selectedSlotId = isSingleUserShift
+             ? null
+             : selectedSlotByShift[shift.id] ?? shift.slots?.[0]?.id ?? null;
++        const hasScopedRecovery = Boolean(retryMemberSlot && !isSingleUserShift && selectedLevel !== PUBLIC_LEVEL_KEY);
++        const slotResponseIssues: Record<number, 'checking' | 'incomplete'> = {};
++        if (hasScopedRecovery) communityTabData.forEach(tab => {
++            Object.entries((tab?.memberSlotIssues ?? {}) as Record<number, MemberSlotIssue>).forEach(([slot, issue]) => {
++                const id = Number(slot);
++                if (slotResponseIssues[id] !== 'incomplete') slotResponseIssues[id] = issue === 'checking' ? 'checking' : 'incomplete';
++            });
++        });
++        const incompleteCounts = Object.keys(slotResponseIssues).length > 0;
++        const selectedResponseIssues = hasScopedRecovery && selectedSlotId != null ? communityLevelKeys.flatMap((level, index) => {
++            const issue = communityTabData[index]?.memberSlotIssues?.[selectedSlotId] as MemberSlotIssue | undefined;
++            return issue ? [{ level, issue, label: getAudienceLevel(level)?.label ?? 'Internal audience' }] : [];
++        }) : [];
+         const offers = counterOffersByShift[shift.id];
+         const counterOffersLoaded = Object.prototype.hasOwnProperty.call(counterOffersByShift, shift.id);
+         const counterOffersLoading = counterOffersLoadingByShift[shift.id] ?? false;
+@@ -364,7 +379,8 @@ export default function ActiveShiftCard({
+                 noResponse: countUniquePeople(selectedMembers.filter((member: any) => member?.status === 'no_response')),
+             };
+         }
+-        const updatedSlotCount = Object.values(slotHasUpdatesByShift[shift.id] || {}).filter(Boolean).length;
++        const updatedSlotCount = Object.entries(slotHasUpdatesByShift[shift.id] || {})
++            .filter(([id, updated]) => updated && !slotResponseIssues[Number(id)]).length;
+         const audience = getAudienceLevel(shiftLevel);
+         const audienceLabel = audience ? (labelOverrides?.[audience.key] ?? audience.label) : null;
+         const AudienceIcon = audience?.icon;
+@@ -372,10 +388,10 @@ export default function ActiveShiftCard({
+             .map((level) => getAudienceLevel(level)?.label)
+             .filter((label): label is string => Boolean(label));
+         const pharmacyName = (shift as any).pharmacyDetail?.name ?? 'Unnamed Pharmacy';
+-        const metricItems: Array<{ label: string; value: number | string; icon: ReactNode; tone: Tone; hint: string; loading?: boolean }> = [
++        const metricItems: Array<{ label: string; value: number | string; icon: ReactNode; tone: Tone; hint: string; loading?: boolean; incomplete?: boolean }> = [
+             { label: 'Slots', value: slotsCount || '-', icon: <CalendarDays />, tone: 'violet', hint: 'Dates in this shift. Each date is filled separately.' },
+-            { label: 'Candidates', value: candidatesCount, icon: <Users />, tone: 'magenta', hint: 'Everyone who responded or was invited, across all dates and audiences.', loading: countsLoading },
+-            { label: 'Interested', value: interestsCount, icon: <UserCheck />, tone: 'cyan', hint: 'Said yes or sent an offer, and are waiting for your review.', loading: countsLoading },
++            { label: 'Candidates', value: candidatesCount, icon: <Users />, tone: 'magenta', hint: 'Everyone who responded or was invited, across all dates and audiences.', loading: countsLoading, incomplete: incompleteCounts },
++            { label: 'Interested', value: interestsCount, icon: <UserCheck />, tone: 'cyan', hint: 'Said yes or sent an offer, and are waiting for your review.', loading: countsLoading, incomplete: incompleteCounts },
+         ];
+         const iconButtonSx = {
+             width: 36,
+@@ -401,6 +417,10 @@ export default function ActiveShiftCard({
+                     slotHasUpdates={slotHasUpdatesByShift[shift.id] || {}}
+                     slotCandidateCounts={slotCandidateCounts}
+                     slotStatusCounts={slotStatusCounts}
++                    slotResponseIssues={hasScopedRecovery ? slotResponseIssues : undefined}
++                    responseIssues={selectedResponseIssues}
++                    onRetryResponses={hasScopedRecovery && selectedSlotId != null && retryMemberSlot
++                        ? (audience) => void retryMemberSlot(shift.id, selectedSlotId, audience) : undefined}
+                     offers={offers || []}
+                     showSlotSelector={showSlotSelector}
+                     audienceLabels={internalAudienceLabels}
+@@ -483,7 +503,7 @@ export default function ActiveShiftCard({
+                         </Box>
+                         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, width: { xs: '100%', lg: 408 } }}>
+                             {metricItems.map((item) => (
+-                                <Hint key={item.label} title={item.loading ? `Counting ${item.label.toLowerCase()}` : `${item.value} ${item.label.toLowerCase()}`} body={item.hint}>
++                                <Hint key={item.label} title={item.loading ? `Counting ${item.label.toLowerCase()}` : item.incomplete ? 'Total unavailable' : `${item.value} ${item.label.toLowerCase()}`} body={item.hint}>
+                                     <Stack
+                                         direction="row"
+                                         spacing={1.25}
+@@ -495,7 +515,8 @@ export default function ActiveShiftCard({
+                                         </Box>
+                                         <Box sx={{ minWidth: 0 }}>
+                                             <Typography sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 22, lineHeight: 1.05, color: 'var(--ct-text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+-                                                {item.loading ? <Skeleton variant="text" width={26} aria-label="Loading" /> : item.value}
++                                                {item.loading ? <Skeleton variant="text" width={26} aria-label="Loading" /> : item.incomplete
++                                                    ? <Box component="span" aria-label="Total unavailable">–</Box> : item.value}
+                                             </Typography>
+                                             <Typography sx={{ fontSize: 12, color: 'var(--ct-text-secondary)', lineHeight: 1.3 }}>{item.label}</Typography>
+                                         </Box>
+@@ -529,7 +550,7 @@ export default function ActiveShiftCard({
+                                 </Box>
+                             </Hint>
+                         )}
+-                        {interestsCount > 0 && (
++                        {!incompleteCounts && interestsCount > 0 && (
+                             <Pill tone="cyan" icon={<UserCheck />} label={`${interestsCount} waiting for review`} />
+                         )}
+                         {showPaymentRequired && <Pill tone="red" icon={<CreditCard />} label="Awaiting confirmation" />}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx
+index 06ff032b..8810c5fa 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx
+@@ -1,11 +1,12 @@
+-import React from 'react';
+-import { Box, Stack } from '@mui/material';
++import React, { useRef } from 'react';
++import { Alert, Box, Button, Stack } from '@mui/material';
+ import { CircleCheck, Clock, UserCheck, UserX, Users } from 'lucide-react';
+-import { Shift, ShiftMemberStatus } from '@chemisttasker/shared-core';
++import { EscalationLevelKey, Shift, ShiftMemberStatus } from '@chemisttasker/shared-core';
+ import { StatusCard } from './StatusCard';
+ import { SlotSelector } from './SlotSelector';
+ import { SourceSection } from '../../../../shiftCenter/ShiftCentreParts';
+ import { dedupeMembers, findOfferForMemberInShift } from '../../utils/candidateHelpers';
++import type { MemberSlotIssue } from '../../types';
+ 
+ interface CommunityLevelViewProps {
+     shift: Shift;
+@@ -15,6 +16,9 @@ interface CommunityLevelViewProps {
+     slotCandidateCounts?: Record<number, number>;
+     slotStatusCounts?: Record<number, { interested: number; assigned: number; rejected: number; noResponse: number }>;
+     offers: any[];
++    slotResponseIssues?: Record<number, 'incomplete' | 'checking'>;
++    responseIssues?: { level: EscalationLevelKey; issue: MemberSlotIssue; label: string }[];
++    onRetryResponses?: (level: EscalationLevelKey) => void;
+     showSlotSelector?: boolean;
+     /** Audiences already reached inside the poster's own network, e.g. ["My Pharmacy", "Favourites"]. */
+     audienceLabels?: string[];
+@@ -33,6 +37,9 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+     slotCandidateCounts,
+     slotStatusCounts,
+     offers,
++    slotResponseIssues,
++    responseIssues = [],
++    onRetryResponses,
+     showSlotSelector = true,
+     audienceLabels,
+     onSelectSlot,
+@@ -43,6 +50,8 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+ }) => {
+     const slots = (shift as any).slots || [];
+     const multiSlots = !(shift as any).singleUserOnly && slots.length > 0;
++    const responsesRegion = useRef<HTMLElement | null>(null);
++    const countKnown = responseIssues.length === 0;
+ 
+     // Parent passes the selected-slot member list. Do not re-filter here; slot field
+     // names vary between API payloads and double-filtering can freeze/empty the view.
+@@ -60,7 +69,7 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+     };
+ 
+     const reached = audienceLabels && audienceLabels.length > 0 ? audienceLabels.join(', ') : 'your team';
+-    const shared = { shiftId: shift.id, onReviewCandidate, getOfferForMember, reviewLoadingId };
++    const shared = { shiftId: shift.id, onReviewCandidate, getOfferForMember, reviewLoadingId, countKnown };
+ 
+     return (
+         <Stack spacing={3}>
+@@ -72,6 +81,7 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+                     slotHasUpdates={slotHasUpdates}
+                     slotCandidateCounts={slotCandidateCounts}
+                     slotStatusCounts={slotStatusCounts}
++                    slotResponseIssues={slotResponseIssues}
+                 />
+             )}
+ 
+@@ -81,12 +91,37 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+                 tone="violet"
+                 icon={<Users />}
+                 count={slotMembers.length}
++                countKnown={countKnown}
+                 hint={{
+                     title: 'Internal candidates',
+                     body: 'People already connected to you: your team, favourites, chain or organisation. Their names are always visible.',
+                 }}
+             >
+-                <Box
++                <Box component={onRetryResponses ? 'section' : 'div'}
++                    aria-label={onRetryResponses ? 'Internal candidate responses' : undefined}
++                    tabIndex={onRetryResponses ? -1 : undefined} ref={onRetryResponses ? responsesRegion : undefined}
++                    sx={{ '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2, borderRadius: '12px' } }}>
++                    {!countKnown && <Stack spacing={1} sx={{ mb: slotMembers.length ? 1.5 : 0 }}>
++                        {responseIssues.map(({ level, issue, label }) => (
++                            <Alert key={level} severity={issue === 'checking' ? 'info' : 'warning'}
++                                role={issue === 'checking' ? 'status' : 'alert'}
++                                sx={{ flexWrap: 'wrap', '& .MuiAlert-action': { alignItems: 'center', py: 0 } }}
++                                action={issue === 'retryable' && onRetryResponses && (
++                                    <Button color="inherit" disableFocusRipple
++                                        aria-label={`Retry candidate responses for ${label}`}
++                                        sx={{ minHeight: 44, '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 } }}
++                                        onClick={() => {
++                                            responsesRegion.current?.focus({ preventScroll: true });
++                                            onRetryResponses(level);
++                                        }}>Retry responses</Button>
++                                )}>
++                                {issue === 'checking' ? `Checking responses from ${label}…`
++                                    : issue === 'unavailable' ? `Responses from ${label} aren’t available for this date.`
++                                        : `Couldn’t check responses from ${label} for this date.`}
++                            </Alert>
++                        ))}
++                    </Stack>}
++                {(countKnown || slotMembers.length > 0) && <Box
+                     sx={{
+                         display: 'grid',
+                         // Sized by the card, not the window: 1, 2 or 4 columns.
+@@ -97,7 +132,7 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+                         alignItems: 'stretch',
+                     }}
+                 >
+-                    <StatusCard
++                    {(countKnown || interested.length > 0) && <StatusCard
+                         title="Interested"
+                         helper="Said yes. Review and assign."
+                         emptyText="No one has responded yet."
+@@ -108,8 +143,8 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+                         onBuzzWorker={onBuzzWorker}
+                         buzzLoadingOfferId={buzzLoadingOfferId}
+                         {...shared}
+-                    />
+-                    <StatusCard
++                    />}
++                    {(countKnown || assigned.length > 0) && <StatusCard
+                         title="Assigned"
+                         helper="Booked for this date."
+                         emptyText="No one assigned yet."
+@@ -117,8 +152,8 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+                         icon={<CircleCheck />}
+                         tone="green"
+                         {...shared}
+-                    />
+-                    <StatusCard
++                    />}
++                    {(countKnown || noResponse.length > 0) && <StatusCard
+                         title="No reply"
+                         helper="Notified, has not answered."
+                         emptyText="Everyone notified has replied."
+@@ -126,8 +161,8 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+                         icon={<Clock />}
+                         tone="amber"
+                         {...shared}
+-                    />
+-                    <StatusCard
++                    />}
++                    {(countKnown || rejected.length > 0) && <StatusCard
+                         title="Rejected"
+                         helper="You turned them down."
+                         emptyText="No one rejected."
+@@ -135,7 +170,8 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+                         icon={<UserX />}
+                         tone="red"
+                         {...shared}
+-                    />
++                    />}
++                </Box>}
+                 </Box>
+             </SourceSection>
+         </Stack>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx
+index 3c5f4902..dd2a5aa5 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx
+@@ -20,6 +20,7 @@ interface SlotSelectorProps {
+     slotHasUpdates?: Record<number, boolean>;
+     slotCandidateCounts?: Record<number, number>;
+     slotStatusCounts?: Record<number, SlotStatusCounts>;
++    slotResponseIssues?: Record<number, 'checking' | 'incomplete'>;
+ }
+ 
+ const STATUS_PARTS: Array<{ key: keyof SlotStatusCounts; label: string; tone: StatusTone; title: string; body: string }> = [
+@@ -44,12 +45,13 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
+     slotHasUpdates,
+     slotCandidateCounts,
+     slotStatusCounts,
++    slotResponseIssues,
+ }) => {
+     const getSlotCandidateCount = (slot: any) => {
+         const computedCount = slot?.id != null ? slotCandidateCounts?.[slot.id] : undefined;
+         return computedCount ?? slot?.candidateCount ?? slot?.candidate_count ?? slot?.assignedCount ?? slot?.assigned_count ?? 0;
+     };
+-    const updatedCount = slots.filter((slot) => Boolean(slotHasUpdates?.[slot.id])).length;
++    const updatedCount = slots.filter((slot) => Boolean(slotHasUpdates?.[slot.id]) && !slotResponseIssues?.[slot.id]).length;
+ 
+     return (
+         <Box component="section" aria-label="Shift dates">
+@@ -88,13 +90,15 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
+                     const visibleCounts = STATUS_PARTS.filter((part) => (counts?.[part.key] ?? 0) > 0);
+                     const people = getSlotCandidateCount(slot);
+                     const booked = (counts?.assigned ?? 0) > 0;
+-                    const hasUpdate = Boolean(slotHasUpdates?.[slot.id]);
++                    const responseIssue = slotResponseIssues?.[slot.id];
++                    const responseMessage = responseIssue === 'checking' ? 'Checking responses' : 'Responses unavailable';
++                    const hasUpdate = Boolean(slotHasUpdates?.[slot.id]) && !responseIssue;
+                     return (
+                         <ButtonBase
+                             key={slot.id}
+                             onClick={() => onSelectSlot(slot.id!)}
+                             aria-pressed={selected}
+-                            aria-label={`${parts.day} ${parts.date}, ${parts.time}. ${visibleCounts.map((part) => `${counts?.[part.key]} ${part.label}`).join(', ') || 'No responses yet'}.${hasUpdate ? ' New activity since you last opened it.' : ''}`}
++                            aria-label={`${parts.day} ${parts.date}, ${parts.time}. ${responseIssue ? responseMessage : visibleCounts.map((part) => `${counts?.[part.key]} ${part.label}`).join(', ') || 'No responses yet'}.${hasUpdate ? ' New activity since you last opened it.' : ''}`}
+                             sx={{
+                                 display: 'block',
+                                 textAlign: 'left',
+@@ -125,8 +129,8 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
+                                         component="span"
+                                         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 12, fontWeight: 600, color: booked ? 'var(--ct-status-green-fg)' : 'var(--ct-text-secondary)' }}
+                                     >
+-                                        <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: booked ? 'var(--ct-status-green-fg)' : '#2E9E5B' }} />
+-                                        {booked ? 'Assigned' : 'Open'}
++                                        {(!responseIssue || booked) && <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: booked ? 'var(--ct-status-green-fg)' : '#2E9E5B' }} />}
++                                        {booked ? 'Assigned' : responseIssue ? 'Status not confirmed' : 'Open'}
+                                     </Box>
+                                 )}
+                             </Stack>
+@@ -139,7 +143,8 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
+                             </Box>
+                             <Stack direction="row" alignItems="flex-end" justifyContent="space-between" spacing={1} sx={{ mt: 1.25 }}>
+                                 <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ columnGap: 1.25, rowGap: 0.25, minWidth: 0 }}>
+-                                    {visibleCounts.length > 0 ? visibleCounts.map((part) => (
++                                    {responseIssue ? <Typography sx={{ fontSize: 12, color: 'var(--ct-text-secondary)' }}>{responseMessage}</Typography>
++                                        : visibleCounts.length > 0 ? visibleCounts.map((part) => (
+                                         <Hint key={part.key} title={`${counts?.[part.key]} ${part.title.toLowerCase()}`} body={part.body}>
+                                             <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 12, color: 'var(--ct-text-secondary)', cursor: 'help' }}>
+                                                 <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: toneColors(part.tone).fg }} />
+@@ -151,12 +156,12 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
+                                         <Typography sx={{ fontSize: 12, color: 'var(--ct-text-muted)' }}>No responses yet</Typography>
+                                     )}
+                                 </Stack>
+-                                <Hint title={`${people} ${people === 1 ? 'person' : 'people'} for this date`} body="Everyone who responded or was invited for this date, across all audiences.">
++                                {!responseIssue && <Hint title={`${people} ${people === 1 ? 'person' : 'people'} for this date`} body="Everyone who responded or was invited for this date, across all audiences.">
+                                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, fontSize: 12, fontWeight: 600, color: 'var(--ct-text-secondary)', flexShrink: 0, '& svg': { width: 14, height: 14 } }}>
+                                         <Users />
+                                         {people}
+                                     </Box>
+-                                </Hint>
++                                </Hint>}
+                             </Stack>
+                         </ButtonBase>
+                     );
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/StatusCard.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/StatusCard.tsx
+index 4a67f71c..397dc519 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/StatusCard.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/StatusCard.tsx
+@@ -12,6 +12,7 @@ interface StatusCardProps {
+     helper: string;
+     emptyText: string;
+     members: ShiftMemberStatus[];
++    countKnown?: boolean;
+     icon: React.ReactElement;
+     tone: StatusTone;
+     /** Only the Interested column offers review / buzz actions. */
+@@ -29,6 +30,7 @@ export const StatusCard: React.FC<StatusCardProps> = ({
+     helper,
+     emptyText,
+     members,
++    countKnown,
+     icon,
+     tone,
+     actionable = false,
+@@ -39,7 +41,7 @@ export const StatusCard: React.FC<StatusCardProps> = ({
+     onBuzzWorker,
+     buzzLoadingOfferId,
+ }) => (
+-    <CandidateColumn title={title} helper={helper} tone={tone} icon={icon} count={members.length} emptyText={emptyText}>
++    <CandidateColumn title={title} helper={helper} tone={tone} icon={icon} count={members.length} countKnown={countKnown} emptyText={emptyText}>
+         {members.map((member) => {
+             const memberAny = member as any;
+             const name = memberAny.name || [memberAny.first_name, memberAny.last_name].filter(Boolean).join(' ') || 'Team member';
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftSlotAttention.ts b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftSlotAttention.ts
+index 58ee3679..44fec9b8 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftSlotAttention.ts
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftSlotAttention.ts
+@@ -145,6 +145,7 @@ export function useShiftSlotAttention({ userId, shifts, selectedLevelByShift, ta
+             const offers = counterOffersByShift[shift.id] || [];
+ 
+             slotIds.forEach((slotId) => {
++                if (currentTabData.memberSlotIssues?.[slotId]) return;
+                 const signature =
+                     levelKey === PUBLIC_LEVEL_KEY
+                         ? buildPublicSlotSignature(slotId, currentTabData.interestsAll || [], offers)
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useTabData.ts b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useTabData.ts
+index b752f145..fa14544a 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useTabData.ts
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useTabData.ts
+@@ -25,14 +25,15 @@ export function useTabData(
+     shifts: Shift[],
+     selectedLevelByShift: Record<number, EscalationLevelKey>,
+     getTabKey: (shiftId: number, levelKey: EscalationLevelKey) => string,
+-    candidateScope: CandidateReadScope | null = null
++    candidateScope: CandidateReadScope | null = null,
++    selectedSlotByShift: Record<number, number> = {}
+ ) {
+     const [store, setStore] = useState({ scope: candidateScope, data: EMPTY_TAB_DATA });
+     const tabData = store.scope === candidateScope ? store.data : EMPTY_TAB_DATA;
+     const generations = useRef<Record<string, number>>({});
+     const active = useRef(false);
+-    const latest = useRef({ scope: candidateScope, shifts, tabData });
+-    latest.current = { scope: candidateScope, shifts, tabData };
++    const latest = useRef({ scope: candidateScope, shifts, tabData, selectedLevelByShift, selectedSlotByShift });
++    latest.current = { scope: candidateScope, shifts, tabData, selectedLevelByShift, selectedSlotByShift };
+     const inFlight = useRef(new Map<string, object>());
+     const current = useCallback(() => active.current && latest.current.scope === candidateScope
+         && (!candidateScope || candidateScope.readSession() === candidateScope.session), [candidateScope]);
+@@ -130,6 +131,8 @@ export function useTabData(
+         if (!candidateScope || !current() || level === PUBLIC_LEVEL_KEY) return;
+         const shift = latest.current.shifts.find(row => row.id === shiftId);
+         if (!shift || (shift.pharmacyId ?? shift.pharmacy ?? shift.pharmacyDetail?.id) !== candidateScope.pharmacyId
++            || (latest.current.selectedSlotByShift[shiftId] ?? shift.slots?.[0]?.id) !== slotId
++            || (latest.current.selectedLevelByShift[shiftId] ?? getCurrentLevelKey(shift)) === PUBLIC_LEVEL_KEY
+             || !shift.slots?.some(slot => slot.id === slotId)
+             || !deriveLevelSequence(getCurrentLevelKey(shift), shift.allowedEscalationLevels).includes(level)) return;
+         const key = getTabKey(shiftId, level);
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
+index f9a4f385..1871a3b8 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
+@@ -146,7 +146,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+         && location.pathname.replace(/\/$/, '') === `/dashboard/admin/${scopedPharmacyId}/shifts/active`
+         ? { pharmacyId: scopedPharmacyId, session: sessionGeneration, readSession: getSessionGeneration } : null,
+     [user?.id, scopedPharmacyId, selectedPharmacyId, workspace, location.pathname, location.search, sessionGeneration]);
+-    const { tabData, setTabData, loadTabDataForShift, retryMemberSlot } = useTabData(shifts, selectedLevelByShift, getTabKey, candidateScope);
++    const { tabData, setTabData, loadTabDataForShift, retryMemberSlot } = useTabData(shifts, selectedLevelByShift, getTabKey, candidateScope, selectedSlotByShift);
+     const lastNotificationNavigationRef = React.useRef<string | null>(null);
+ 
+     React.useEffect(() => {
