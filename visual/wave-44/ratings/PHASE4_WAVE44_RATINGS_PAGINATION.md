@@ -1,0 +1,20 @@
+# Phase 4 Wave 44 · Ratings pagination recovery
+
+**Candidate:** `7a523f806a36f6cd6fd3c11da83f0c6f04a95dd8`; tree `6e5f90de3b41485148974f31f4345740fb28a8cc`  
+**Baseline:** `ece26f0caa84f5da177eecc5d51c3c4d3e29b1d0`  
+**Surface:** authenticated Web `/dashboard/ratings`, existing personal or authorized pharmacy inbox.
+
+When its last review disappeared, page two used to offer only actions that repeated the missing page. It now explains the page is no longer available and offers **Back to first page**, issuing one fresh authorized GET on the same inbox. The primary keyboard path retains focus on the new recovery, then settles on the page heading after activation. Refresh is disabled while the known invalid page is showing; focus and online events do not restart that known invalid request. Once a verified first page is back, the same server can advertise a valid Next again.
+
+The condition is intentionally narrow. Local execution of the pinned Django REST Framework 3.18.2 paginator with 50 rows, page size 50 and request for page two gives HTTP 404 with `{"detail":"Invalid page."}`. Only that exact detail in an HTTP 404 response beyond page one is recognized. Unrelated/near-match 404s do not trigger a first-page fallback, page one cannot loop, 403 keeps the existing Access unavailable route, and transient 503 retains Retry on the same requested page. Existing inbox target, receipt and session guards remain in effect; a late response from an old inbox cannot control the new inbox. No backend, ratings data, business rules, managed-pharmacy authority, or theme integration was changed.
+
+## Verification
+
+- **16 exact synthetic Chromium journeys:** 390/1440 saved light and dark preferences for missing page, healthy Next/Previous and 503 same-page retry; separate checks for unrelated and near-match 404; page-one 404 and 403; relisted page two; late previous-inbox missing-page response. The original mobile trace was page 1 (200), page 2 (404) three times, then page 1 (200) only after manual full reload. The candidate is 200 page 1, 404 page 2, and one explicit page 1 (200), without reload or request on focus/online while the missing page is displayed.
+- **4 existing neighboring Chromium checks:** ratings alert/retry, scope withdrawal, invalid scope and prior-pharmacy late response. Exact Vite application TypeScript and production build passed. All new cases blocked live/external calls and domain writes; the existing alert check uses a mocked read receipt.
+- **8 scoped axe checks** found no violations. Painted button text **8.739:1**, complete violet focus ring **10.234:1** against actual adjacent tint (including left edge), pending heading outline **11.122:1**, 44px action height. The standalone route renders light for both saved preferences: responsive evidence is not dark-mode or installed-app acceptance.
+- All four healthy settled full-frame screenshots are pixel-identical to baseline above a 1% channel tolerance. Candidate focused PNGs for stored light/dark preferences are byte-identical separately at each width. Compare `screens/baseline-light-390-removed-page-failure.png` with `screens/candidate-light-390-focused.png`, pending, and recovered captures. JSON receipts preserve exact route, local scoped GETs and focus values.
+
+## Replay
+
+From `frontend_web` build exact source with `VITE_API_URL=http://127.0.0.1:8000 npm run build -- --outDir /tmp/w44-candidate`, then serve Vite Preview on localhost. Put `playwright.local.mjs` next to the e2e spec and run `CT_RATINGS_PAGINATION_PORT=46979 CT_RATINGS_PAGINATION_SCREENSHOTS=1 CT_RATINGS_PAGINATION_SOURCE=$(git rev-parse HEAD) CT_RATINGS_PAGINATION_RESULTS=/tmp/w44-results CT_RATINGS_PAGINATION_AXE_FILE=/path/to/axe.min.js node node_modules/@playwright/test/cli.js test --config playwright.local.mjs` from `frontend_web/e2e`. For restricted Chromium use `CT_CHROMIUM=/path/to/chromium` with one case per process via `--grep`. Read actual painted pixels with `python3 sample-ratings-focus.py screens`; verify packet with `sha256sum -c SHA256SUMS`.
