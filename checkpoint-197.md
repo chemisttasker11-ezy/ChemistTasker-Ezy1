@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 197 (early W41 Owner Calendar date)
+
+Apply checkpoint-197.patch (SHA-256 4c56f858252d133f1258552bea89f6fd91c82105984cb88b72555c993584bc11) after checkpoint 196 source 13a178b9ca40ed162fba54d53c31f7767fedba00. Restore 4ba8e7be957eee70bc3298cec2c924b003eac03d / tree a915816324531cebf7bd0203b2212d6468abd53a. Owner-only router opts into the one-way validated civil date state so date and query do not compete on mount. Existing assignment scope, actions and non-Owner flags remain unchanged. Exact W41 browser and independent verification in progress. No provider, real data, deployment, hosted gates or Phase 3 changes.

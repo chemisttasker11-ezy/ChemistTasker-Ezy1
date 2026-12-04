@@ -1,0 +1,110 @@
+diff --git a/frontend_web/src/main.tsx b/frontend_web/src/main.tsx
+index 7e796124..81765688 100644
+--- a/frontend_web/src/main.tsx
++++ b/frontend_web/src/main.tsx
+@@ -534,7 +534,7 @@ const router = createBrowserRouter([
+           { path: 'learning', element: <LearningMaterialsPage /> },
+           { path: 'chat', element: <ChatPage /> },
+           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
+-          { path: 'calendar', element: <PharmacyCalendarPage /> },
++          { path: 'calendar', element: <PharmacyCalendarPage ownerCalendar /> },
+         ],
+       },
+ 
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+index 8a57c102..731cf841 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+@@ -74,9 +74,9 @@ import CalendarOperationsPanel from "../../../features/calendar/CalendarOperatio
+ import { useAdminScope } from "../../../contexts/AdminScopeContext";
+ import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
+ 
+-export default function PharmacyCalendarPage({ delegated = false }: { delegated?: boolean }) {
++export default function PharmacyCalendarPage({ delegated = false, ownerCalendar = false }: { delegated?: boolean; ownerCalendar?: boolean }) {
+     return delegated ? <DelegatedPharmacyCalendar /> : (
+-        <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>
++        <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} ownerCalendar={ownerCalendar} />}</CalendarScopeGate>
+     );
+ }
+ 
+@@ -97,7 +97,7 @@ type CalendarAssignee = Awaited<ReturnType<typeof fetchMembershipsByPharmacy>>[n
+ type AssigneeDirectory = { status: "loading" | "retryable" | "unavailable" } | { status: "ready"; members: CalendarAssignee[] };
+ const NO_ASSIGNEES: CalendarAssignee[] = [];
+ 
+-function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope, delegated = false }: CalendarScopeProps & { delegated?: boolean }) {
++function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope, delegated = false, ownerCalendar = false }: CalendarScopeProps & { delegated?: boolean; ownerCalendar?: boolean }) {
+     const selectedPharmacyId = scope.pharmacy_id;
+     const canManage = scope.can_manage && !checking;
+     const canWriteNotes = scope.can_write_notes && !checking;
+@@ -118,9 +118,12 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     const [localMonth, setCurrentMonth] = useState(new Date());
+     const [localDay, setSelectedDay] = useState<Date>(new Date());
+     const dateParam = searchParams.get("date");
+-    const delegatedDate = useMemo(() => delegated ? calendarLinkDate(dateParam) : null, [dateParam, delegated]);
+-    const selectedDay = delegatedDate ?? localDay;
+-    const currentMonth = delegated ? selectedDay : localMonth;
++    // The link owns the selected civil day on the owner and delegated Calendar routes.
++    // Other shared Calendar entry points keep their previous date navigation.
++    const dateFromUrl = delegated || ownerCalendar;
++    const linkedDate = useMemo(() => dateFromUrl ? calendarLinkDate(dateParam) : null, [dateParam, dateFromUrl]);
++    const selectedDay = linkedDate ?? localDay;
++    const currentMonth = dateFromUrl ? selectedDay : localMonth;
+     const [filterType, setFilterType] = useState<ItemType>("all");
+     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
+     const memberGeneration = useRef(0);
+@@ -321,7 +324,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     }, [loadFeed]);
+ 
+     const selectDay = (day: Date, openNote = false) => {
+-        if (!delegated) {
++        if (!dateFromUrl) {
+             setSelectedDay(day);
+             return;
+         }
+@@ -336,7 +339,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     };
+ 
+     useEffect(() => {
+-        if (!delegated && dateParam) {
++        if (!dateFromUrl && dateParam) {
+             const parsed = toDate(dateParam);
+             if (parsed) {
+                 if (!isSameDay(parsed, selectedDayRef.current)) {
+@@ -358,13 +361,13 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                     if (!isSameDay(target.date, selectedDayRef.current)) {
+                         selectDay(target.date, true);
+                     }
+-                    if (!delegated && !isSameMonth(target.date, currentMonthRef.current)) {
++                    if (!dateFromUrl && !isSameMonth(target.date, currentMonthRef.current)) {
+                         setCurrentMonth(target.date);
+                     }
+                 }
+             }
+         }
+-    }, [searchParams, items, delegated, dateParam]);
++    }, [searchParams, items, dateFromUrl, dateParam]);
+ 
+     const calendarDays = useMemo(() => {
+         const monthStart = startOfMonth(currentMonth);
+@@ -397,18 +400,18 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     }, [selectedDay, items, filterType, checking]);
+ 
+     const handlePrevMonth = () => {
+-        if (delegated) return selectDay(subMonths(selectedDay, 1));
++        if (dateFromUrl) return selectDay(subMonths(selectedDay, 1));
+         setCurrentMonth(prev => subMonths(prev, 1));
+         setSelectedDay(prev => subMonths(prev, 1));
+     };
+     const handleNextMonth = () => {
+-        if (delegated) return selectDay(addMonths(selectedDay, 1));
++        if (dateFromUrl) return selectDay(addMonths(selectedDay, 1));
+         setCurrentMonth(prev => addMonths(prev, 1));
+         setSelectedDay(prev => addMonths(prev, 1));
+     };
+     const handleToday = () => {
+         const today = new Date();
+-        if (delegated) return selectDay(today);
++        if (dateFromUrl) return selectDay(today);
+         setCurrentMonth(today);
+         setSelectedDay(today);
+     };
