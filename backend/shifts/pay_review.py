@@ -59,10 +59,11 @@ def estimate_offer_pay(terms, zone, *, employment_type):
         # One unknown date makes the whole offer total unavailable, never partial.
         return estimate
     base = estimate['scheduled_base_cents']
-    if payment == 'ABN' and terms.get('gst_registered') is True:
-        gst = int((Decimal(base) / 10).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
-        estimate.update(gst_status='INCLUDED_IN_TOTAL', gst_cents=gst, scheduled_payment_cents=base + gst)
-    elif payment == 'TFN':
+    # Registration and invoice-editor defaults are not agreement that this
+    # supply is taxable or that the offered rate excludes GST. Until both
+    # are established by the engagement contract, do not quote a GST amount
+    # or an invoice total. This read-only estimate never blocks acceptance.
+    if payment == 'TFN':
         estimate['scheduled_payment_cents'] = base
 
     if payment == 'ABN' and terms.get('super_payable_confirmed') is True:

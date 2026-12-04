@@ -45,8 +45,7 @@ class OfferPayReviewTests(ShiftActionFixture):
             canonical = build_shift_engagement_terms(shift=self.post, user=self.candidate, offer=self.offer)
             self.assertEqual(terms['terms_version'], shift_engagement_terms_version(canonical))
             self.assertEqual(terms['income_estimate'], {
-                'currency': 'AUD', 'scheduled_base_cents': 68508, 'gst_status': 'INCLUDED_IN_TOTAL',
-                'gst_cents': 6851, 'scheduled_payment_cents': 75359,
+                'currency': 'AUD', 'scheduled_base_cents': 68508, 'gst_status': 'UNCONFIRMED',
                 'super_status': 'UNCONFIRMED', 'status': 'ESTIMATED',
             })
             self.assertNotIn('income_estimate', self.preview(self.owner) or {})
@@ -66,7 +65,10 @@ class OfferPayReviewTests(ShiftActionFixture):
         terms = self.preview()
         self.assertNotEqual(terms['terms_version'], without_super['terms_version'])
         self.assertTrue(terms['super_payable_confirmed'])
-        self.assertEqual(terms['income_estimate']['scheduled_payment_cents'], 70400)
+        self.assertEqual(terms['income_estimate']['scheduled_base_cents'], 64000)
+        self.assertEqual(terms['income_estimate']['gst_status'], 'UNCONFIRMED')
+        self.assertNotIn('gst_cents', terms['income_estimate'])
+        self.assertNotIn('scheduled_payment_cents', terms['income_estimate'])
         self.assertEqual(terms['income_estimate']['super_status'], 'AGREED_ON_TOP')
         self.assertEqual(terms['income_estimate']['super_cents'], 7680)
 
@@ -131,6 +133,8 @@ class OfferPayReviewTests(ShiftActionFixture):
             self.assertEqual((stale.status_code, stale.data.get('code')), (409, 'TERMS_CHANGED'))
             current = self.preview()
             self.assertEqual(current['income_estimate']['scheduled_base_cents'], 8000)
+            self.assertEqual(current['income_estimate']['gst_status'], 'UNCONFIRMED')
+            self.assertNotIn('scheduled_payment_cents', current['income_estimate'])
             accepted = client.post(self.url + 'accept/', {**payload, 'terms_version': current['terms_version']}, format='json')
             self.assertEqual(accepted.status_code, 200, accepted.data)
         self.offer.refresh_from_db()
