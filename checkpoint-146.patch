@@ -1,0 +1,43 @@
+diff --git a/backend/support/admin.py b/backend/support/admin.py
+index 381ec8b0..f57e137e 100644
+--- a/backend/support/admin.py
++++ b/backend/support/admin.py
+@@ -42,6 +42,27 @@ class AdminActionAdmin(admin.ModelAdmin):
+         return response
+ 
+ 
++# Readable labels at the form boundary; case choices still own the submitted values.
++_CASE_TYPE_LABELS = {
++    "billing.FulfillmentCheckout": "Shift booking checkout",
++    "billing.OwnerSubscription": "Platform subscription",
++    "billing.ShiftPayment": "Platform payment record",
++    "client_profile.AhpraCheck": "Ahpra registration check",
++    "client_profile.Chain": "Pharmacy chain",
++    "client_profile.ExplorerOnboarding": "Explorer onboarding",
++    "client_profile.Organization": "Organisation",
++    "client_profile.OtherStaffOnboarding": "Other staff onboarding",
++    "client_profile.OwnerOnboarding": "Owner onboarding",
++    "client_profile.PharmacistOnboarding": "Pharmacist onboarding",
++    "client_profile.Pharmacy": "Pharmacy",
++    "client_profile.PharmacyAdmin": "Pharmacy administrator assignment",
++    "shifts.BookingCancellation": "Booking cancellation or no-show",
++    "users.LegalAgreement": "Legal agreement record",
++    "users.OrganizationMembership": "Organisation membership",
++    "users.User": "User account",
++}
++
++
+ class CaseExportForm(forms.Form):
+     target_type = forms.ChoiceField(label="Case type")
+     target_reference = forms.CharField(max_length=64, label="Case reference")
+@@ -50,7 +71,9 @@ class CaseExportForm(forms.Form):
+ 
+     def __init__(self, *args, **kwargs):
+         super().__init__(*args, **kwargs)
+-        self.fields["target_type"].choices = case_choices()
++        self.fields["target_type"].choices = [
++            (value, _CASE_TYPE_LABELS.get(value, label)) for value, label in case_choices()
++        ]
+ 
+ 
+ @admin.register(DomainAction)

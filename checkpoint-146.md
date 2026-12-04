@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 146 (support display labels; verification in progress)
+
+Apply checkpoint-146.patch (SHA-256 b9809189c13c17e3a314c6ba7d909d15ca0065feb8e75691c76e2c6927de62a2) to the checkpoint-145 product f49cc2c928e55b08e12708d662d6d1131746f7d2, tree 145f18bb8b02f5bb579b412e65af7fa88557898a. Exact new candidate 3aa6e977361b0d71200d14ba3b082247ab4f8e21 / 66ff5349c967880fca7303e09c6f634905c2fd76.
+
+One change in backend/support/admin.py: operator-facing case choices no longer primarily use internal Django class names. Sixteen known labels are adjusted only in the form presentation; the ordered option values, default, future unknown option fallback, registry, existing GET navigation, authority, export contents, and POST/CSRF confirmation stay as before. No records used and no real export, provider, installed test, remote gate or deployment. Actual matched OTP GET proof, focused regression, and independent visual review pending. Continue the independent Expo leave read-only investigation in parallel.
