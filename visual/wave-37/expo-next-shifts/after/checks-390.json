@@ -1,0 +1,313 @@
+{
+  "states": {
+    "empty": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLive shift list refreshed · 05/12/2026, 6:01:00 am\nNo upcoming confirmed shifts\nShifts will appear here once confirmed.\nRefresh confirmed shifts",
+      "reads": [
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Refresh confirmed shifts",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected"
+      ]
+    },
+    "cold": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLive shifts could not be verified. Refresh to check your confirmed shifts again.\nRefresh confirmed shifts",
+      "reads": [
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Refresh confirmed shifts",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected"
+      ]
+    },
+    "healthy": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLive shift list refreshed · 05/12/2026, 6:01:00 am\nNEXT SHIFT\nBanksia Commons Pharmacy · Pharmacist\nMon, 17 Dec · 09:00–16:00\nPharmacy time zone: Australia/Brisbane\n1 Example Road, Fixture Bay, QLD, 4000\nLocation clock-in / out\nAdd to calendar\nDirections\nRefresh confirmed shifts",
+      "reads": [
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Location clock-in / out",
+          true
+        ],
+        [
+          "Add to calendar",
+          true
+        ],
+        [
+          "Directions",
+          true
+        ],
+        [
+          "Refresh confirmed shifts",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected"
+      ]
+    },
+    "failed-refresh": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLast loaded shift details, not a live confirmation · 05/12/2026, 6:01:00 am\nLive shifts could not be verified. Refresh to check your confirmed shifts again.\nRefresh confirmed shifts\nBanksia Commons Pharmacy · Pharmacist\nMon, 17 Dec · 09:00–16:00\nPharmacy time zone: Australia/Brisbane\n1 Example Road, Fixture Bay, QLD, 4000\nLocation clock-in / out\nAdd to calendar\nDirections\nSaved information may be outdated. Do not assume this shift is still booked until you reconnect.",
+      "reads": [
+        "GET confirmed shifts",
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Refresh confirmed shifts",
+          true
+        ],
+        [
+          "Location clock-in / out",
+          false
+        ],
+        [
+          "Add to calendar",
+          true
+        ],
+        [
+          "Directions",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected",
+        "getItem rejected"
+      ]
+    },
+    "failed-retry": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLast loaded shift details, not a live confirmation · 05/12/2026, 6:01:00 am\nLive shifts could not be verified. Refresh to check your confirmed shifts again.\nRefresh confirmed shifts\nBanksia Commons Pharmacy · Pharmacist\nMon, 17 Dec · 09:00–16:00\nPharmacy time zone: Australia/Brisbane\n1 Example Road, Fixture Bay, QLD, 4000\nLocation clock-in / out\nAdd to calendar\nDirections\nSaved information may be outdated. Do not assume this shift is still booked until you reconnect.",
+      "reads": [
+        "GET confirmed shifts",
+        "GET confirmed shifts",
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Refresh confirmed shifts",
+          true
+        ],
+        [
+          "Location clock-in / out",
+          false
+        ],
+        [
+          "Add to calendar",
+          true
+        ],
+        [
+          "Directions",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected",
+        "getItem rejected",
+        "getItem rejected"
+      ]
+    },
+    "recovered": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLive shift list refreshed · 05/12/2026, 6:01:00 am\nNEXT SHIFT\nRefreshed Fixture Pharmacy · Pharmacist\nMon, 17 Dec · 09:00–16:00\nPharmacy time zone: Australia/Brisbane\n1 Example Road, Fixture Bay, QLD, 4000\nLocation clock-in / out\nAdd to calendar\nDirections\nRefresh confirmed shifts",
+      "reads": [
+        "GET confirmed shifts",
+        "GET confirmed shifts",
+        "GET confirmed shifts",
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Location clock-in / out",
+          true
+        ],
+        [
+          "Add to calendar",
+          true
+        ],
+        [
+          "Directions",
+          true
+        ],
+        [
+          "Refresh confirmed shifts",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected",
+        "getItem rejected",
+        "getItem rejected",
+        "getItem rejected",
+        "setItem rejected"
+      ]
+    },
+    "rotation-checking-identity": {
+      "text": "",
+      "reads": [
+        "GET confirmed shifts",
+        "GET confirmed shifts"
+      ],
+      "buttons": [],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected",
+        "getItem rejected"
+      ]
+    },
+    "rotation-ready": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLive shift list refreshed · 05/12/2026, 6:01:00 am\nNEXT SHIFT\nNew scope fixture pharmacy · Pharmacist\nMon, 17 Dec · 09:00–16:00\nPharmacy time zone: Australia/Brisbane\n1 Example Road, Fixture Bay, QLD, 4000\nLocation clock-in / out\nAdd to calendar\nDirections\nRefresh confirmed shifts",
+      "reads": [
+        "GET confirmed shifts",
+        "GET confirmed shifts",
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Location clock-in / out",
+          true
+        ],
+        [
+          "Add to calendar",
+          true
+        ],
+        [
+          "Directions",
+          true
+        ],
+        [
+          "Refresh confirmed shifts",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected",
+        "getItem rejected",
+        "getItem rejected",
+        "setItem rejected"
+      ]
+    },
+    "account-switch-checking-identity": {
+      "text": "",
+      "reads": [
+        "GET confirmed shifts",
+        "GET confirmed shifts"
+      ],
+      "buttons": [],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected",
+        "getItem rejected"
+      ]
+    },
+    "account-switch-ready": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLive shift list refreshed · 05/12/2026, 6:01:00 am\nNEXT SHIFT\nNew scope fixture pharmacy · Pharmacist\nMon, 17 Dec · 09:00–16:00\nPharmacy time zone: Australia/Brisbane\n1 Example Road, Fixture Bay, QLD, 4000\nLocation clock-in / out\nAdd to calendar\nDirections\nRefresh confirmed shifts",
+      "reads": [
+        "GET confirmed shifts",
+        "GET confirmed shifts",
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Location clock-in / out",
+          true
+        ],
+        [
+          "Add to calendar",
+          true
+        ],
+        [
+          "Directions",
+          true
+        ],
+        [
+          "Refresh confirmed shifts",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected",
+        "getItem rejected",
+        "getItem rejected",
+        "setItem rejected"
+      ]
+    },
+    "newer-check-wins": {
+      "text": "My next shifts\nConfirmed dates only. Refresh against ChemistTasker before travelling.\nLive shift list refreshed · 05/12/2026, 6:01:00 am\nNEXT SHIFT\nNew scope fixture pharmacy · Pharmacist\nMon, 17 Dec · 09:00–16:00\nPharmacy time zone: Australia/Brisbane\n1 Example Road, Fixture Bay, QLD, 4000\nLocation clock-in / out\nAdd to calendar\nDirections\nRefresh confirmed shifts",
+      "reads": [
+        "GET confirmed shifts",
+        "GET confirmed shifts",
+        "GET confirmed shifts"
+      ],
+      "buttons": [
+        [
+          "Location clock-in / out",
+          true
+        ],
+        [
+          "Add to calendar",
+          true
+        ],
+        [
+          "Directions",
+          true
+        ],
+        [
+          "Refresh confirmed shifts",
+          true
+        ]
+      ],
+      "overflow": false,
+      "links": [],
+      "storage": [
+        "getItem rejected",
+        "setItem rejected",
+        "getItem rejected",
+        "getItem rejected",
+        "setItem rejected"
+      ]
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {
+    "cold": [],
+    "failed-refresh": []
+  }
+}

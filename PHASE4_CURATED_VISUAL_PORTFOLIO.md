@@ -61,3 +61,8 @@ These are matched, synthetic captures of implemented screens, not design concept
 
 - [Three matched dark mini-calendar frames](visual/wave-36/web-availability-calendar/dark-paired-portfolio.png), paired left/right at 320, 390, and 1440. [Light mode](visual/wave-36/web-availability-calendar/light-paired-portfolio.png) preserves the selected violet identity.
 - [Expo 320px safe scope loading](visual/wave-36/expo-invoice-focus/after/rotation-pending-320.png) and [390px after the keyboard retry](visual/wave-36/expo-invoice-focus/after/retry-recovered-390.png). Real RNW screenshots, not installed.
+
+### Wave 37 · Landing safely on the right worker timesheet or shift
+
+- [390px dark original Web history link problem](visual/wave-37/web-my-hours/screens/before-390-dark-transient-blocked.png), [direct recovery with real keyboard focus after](visual/wave-37/web-my-hours/screens/after-390-dark-retry-keyboard.png).
+- [Expo 390px before failed refresh](visual/wave-37/expo-next-shifts/before/failed-refresh-390.png) and [after truthful last-loaded shift and paused location clock](visual/wave-37/expo-next-shifts/after/failed-refresh-390.png). Synthetic RNW only.

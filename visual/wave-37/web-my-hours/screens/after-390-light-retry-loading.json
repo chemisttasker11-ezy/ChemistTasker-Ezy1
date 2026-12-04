@@ -1,0 +1,55 @@
+{
+  "reads": [
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "history": "1"
+      }
+    },
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "timesheet_id": "81",
+        "history": "1"
+      }
+    },
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "timesheet_id": "81",
+        "history": "1"
+      }
+    },
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "timesheet_id": "81",
+        "history": "1"
+      }
+    }
+  ],
+  "writes": [],
+  "blocked": [],
+  "errors": [],
+  "overflow": 0,
+  "focus": {
+    "rect": {
+      "x": 28,
+      "y": 310.296875,
+      "width": 334,
+      "height": 51,
+      "top": 310.296875,
+      "right": 362,
+      "bottom": 361.296875,
+      "left": 28
+    },
+    "foreground": "rgb(6, 18, 58)",
+    "outlineColor": "rgb(60, 24, 168)",
+    "outlineWidth": "2px",
+    "outlineOffset": "2px"
+  }
+}

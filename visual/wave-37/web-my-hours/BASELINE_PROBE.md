@@ -1,0 +1,21 @@
+# W37: worker My Hours correction-link recovery, baseline only
+
+Source `f47cdaa51454f6ef2bf51bff047399c31c854976`, tree `1b8076f24340921c96af7a22bb826c7b810d631f`: git archive extracted exact Web/shared-core to isolated `src/`, rebuilt Shared Core then Vite production bundles. Actual Chromium on localhost. Synthetic personal PHARMACIST account 4, exact `/dashboard/my-hours?timesheet=81`. Twelve browser cases: 390/1440 × light/dark × recoverable lookup failure, authorized older lookup, genuine unavailable. No writes, external requests, page errors or horizontal overflow. Not a manager correction or prior attendance recovery journey.
+
+## Proven material issue
+An older genuine own timesheet can be linked from a correction response. The initial own history list GET has 50 newer items; GET `/api/v1/workforce/my-hours/?history=1&timesheet_id=81` checks the actual linked item. A transient 503 renders a dismissible “Unable to check this timesheet link. Try again later.” message whose only control is Close. The list remains usable but has no action for immediately retrying the exact linked lookup. “Load earlier timesheets” is an unrelated cursor action, potentially many pages away, not a retry of the notification's target.
+
+In the same browser fixture, after making that endpoint healthy, manually reloading the document resolves the unchanged link and opens Version 3 of the older owned 17–23 Nov 2025 record. Captured reads prove a successful exact-scoped lookup is followed by worker-only `GET /api/v1/workforce/timesheets/81/?own_only=1` (and correction-list GET). Negative control: a successful lookup with zero own items shows “That timesheet is not available in your own history” and makes no detail request. Never turn genuine unauthorized/unavailable into a retry or bypass the owner precheck.
+
+Open `dark-390-transient-blocked.png`, `light-390-loaded-settled.png`, and `*-unavailable-settled.png`; exact read sequences in paired JSON receipts. Screenshots are local Chromium, not installed or production acceptance.
+
+## Where and why
+- `frontend_web/src/main.tsx:302` serves the authenticated My Hours route. Corrections can return this path from `backend/workforce/correction_notices.py:31-33`; frontend notification navigation validates that exact same-route ID.
+- `frontend_web/src/features/workforce/MyHoursPage.tsx:69-86` retries neither exact failed lookup nor consumes it; it relies on effect dependencies or a full reload. :110-112 gives the existing Retry button only to failed first-page reads, not this scoped alert.
+- Shared Core `domains/workforce/api.ts:60` sets `history=1`; backend `workforce/views.py:1018-1074` filters by current user before optional ID and paginates. Drawer requires `own_only=1` then current worker ID. Preserve both.
+- Current route/state index has no linked proof of this authenticated Worker My Hours state. Existing basic smoke and backend own history/correction tests cover different proof; J07 manager attendance recovery browser spec does not test worker notification link reads. No state is inferred for other roles, Expo, or the manager editor.
+
+## Narrow recommendation
+Show **Retry timesheet link** for recoverable failures only. Retry exactly the previously validated positive-safe single timesheet ID using the same current signed-in/session/route scope; don't reload or reset the already good history list, replay any write, or query detail until the signed-in worker's own history confirms the linked row. Clear obsolete alert/results on URL or account change and ignore delayed obsolete reads. Genuine absent or invalid links retain their current non-retry response; backend permissions, drawer, dates, hour amounts, paging and successful visuals remain. Suggested verification: 503→explicit same-ID 200, repeat 503, true absent, changed ID/session; assert exact GETs and no mutations.
+
+Replay script `my-hours.mjs`: set `CT_SOURCE_ROOT` to this exact extracted app, `CT_EVIDENCE_DIR`, `CT_APP_ORIGIN`, optional `CT_CHROMIUM`; build Shared Core and Vite with local synthetic API base `http://127.0.0.1:8000`, serve via preview, `node my-hours.mjs 390 dark transient` / `390 light loaded` / `1440 dark unavailable`. Baseline driver intentionally expects the current lack of retry. No source or remote changes.

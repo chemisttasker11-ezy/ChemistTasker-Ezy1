@@ -1,0 +1,23 @@
+{
+  "reads": [
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "history": "1"
+      }
+    },
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "timesheet_id": "81",
+        "history": "1"
+      }
+    }
+  ],
+  "writes": [],
+  "blocked": [],
+  "errors": [],
+  "overflow": 0
+}

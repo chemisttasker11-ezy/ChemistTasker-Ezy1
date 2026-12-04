@@ -1,0 +1,6 @@
+healthy-320.png: 0/288000 changed pixels; maximum channel difference 0
+healthy-390.png: 0/351000 changed pixels; maximum channel difference 0
+empty-320.png: 0/288000 changed pixels; maximum channel difference 0
+empty-390.png: 0/351000 changed pixels; maximum channel difference 0
+recovered-320.png: 2042/288000 changed pixels; maximum channel difference 13
+recovered-390.png: 2670/351000 changed pixels; maximum channel difference 13

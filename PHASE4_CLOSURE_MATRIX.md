@@ -76,3 +76,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 35](PHASE4_WAVE35_AVAILABILITY_AND_INVOICES.md) adds exact J10 Web pharmacist saved availability and J08 Expo owner received invoice recovery. Known failure, true empty and scope fences are evidenced; matched rendered keyboard, financial copy and visual continuity checks are scoped to the named states. Installed, payment-provider and combined release acceptance are still separate.
 
 [Wave 36](PHASE4_WAVE36_CALENDAR_AND_INVOICE_ACCESSIBILITY.md) adds mini-calendar contrast and pointer/keyboard proofs and true received-invoice recovery focus at the same J10/J08 route keys. The route count remains 48 linked keys; two additional matched state rows are not additional complete screens. Unrelated editor-mode contrast, installed app/AT and final Phase 3-reconciled acceptance remain open.
+
+[Wave 37](PHASE4_WAVE37_MY_HOURS_AND_NEXT_SHIFTS.md) adds J07 Web worker My Hours exact permalink and J04 Expo worker next-shifts freshness on two newly indexed paths. No worker real attendance, real location, Calendar/Maps provider operation, installed testing or cross-role promotion is claimed.

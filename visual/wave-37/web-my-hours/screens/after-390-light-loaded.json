@@ -1,0 +1,35 @@
+{
+  "reads": [
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "history": "1"
+      }
+    },
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "timesheet_id": "81",
+        "history": "1"
+      }
+    },
+    {
+      "path": "/api/v1/workforce/timesheets/81/",
+      "method": "GET",
+      "query": {
+        "own_only": "1"
+      }
+    },
+    {
+      "path": "/api/v1/workforce/timesheets/81/correction-requests/",
+      "method": "GET",
+      "query": {}
+    }
+  ],
+  "writes": [],
+  "blocked": [],
+  "errors": [],
+  "overflow": 0
+}

@@ -1,0 +1,16 @@
+✔ the actual My Hours response link opens an existing own historical invoice timesheet (71.032709ms)
+✔ foreign and malformed correction response links cannot open a timesheet drawer (123.508092ms)
+✔ old own-history reads are discarded after an account change or session invalidation (42.94307ms)
+✔ older pages append once and an older own notification link reads only that timesheet (37.783353ms)
+✔ first-page failure offers an in-place retry without a raw transport error or false empty state (25.553439ms)
+✔ worker retries exactly the linked own-history query, preserves list, holds focus destination, never writes (16.860579ms)
+✔ true empty and 403 clear Retry and never open a drawer, including retained callbacks (39.720329ms)
+✔ late old link and retained retry cannot cross an A→B→A request, account or session change (49.043531ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 962.590657

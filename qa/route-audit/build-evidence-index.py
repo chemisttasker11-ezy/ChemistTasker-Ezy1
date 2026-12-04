@@ -69,6 +69,8 @@ curated = [
     ('expo', '/owner/invoice', 'authorised owner receiving invoices', 'first error vs empty, stale last-loaded facts, no stale actions, current paid recovery, denial/session change', 'RNW synthetic', 'PHASE4_WAVE35_AVAILABILITY_AND_INVOICES.md'),
     ('vite', '/dashboard/pharmacist/availability', 'signed-in pharmacist, personal availability', '42-day mini-calendar, light and dark adjacent dates, native button activation, keyboard focus and pointer drag', 'Chromium synthetic', 'PHASE4_WAVE36_CALENDAR_AND_INVOICE_ACCESSIBILITY.md'),
     ('expo', '/owner/invoice', 'authorised owner receiving invoices', 'scope loading and denial, natural keyboard Reload, retry pending/focus restoration without stealing focus', 'RNW synthetic', 'PHASE4_WAVE36_CALENDAR_AND_INVOICE_ACCESSIBILITY.md'),
+    ('vite', '/dashboard/my-hours', 'signed-in pharmacist, exact own-history permalink', 'true absence / 403 vs same-ID read-only link retry and returned drawer focus', 'Chromium synthetic', 'PHASE4_WAVE37_MY_HOURS_AND_NEXT_SHIFTS.md', '/dashboard/my-hours?timesheet=81'),
+    ('expo', '/next-shifts', 'signed-in pharmacist', 'cold/true empty, failed current read with unavailable storage, last-loaded controls and current scope recovery', 'RNW synthetic', 'PHASE4_WAVE37_MY_HOURS_AND_NEXT_SHIFTS.md'),
 ]
 for x in curated:
     add(*x)

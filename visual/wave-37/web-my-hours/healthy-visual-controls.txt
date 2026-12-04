@@ -1,0 +1,8 @@
+390 light loaded: differing pixels at 1% tolerance=0
+390 light unavailable: differing pixels at 1% tolerance=0
+390 dark loaded: differing pixels at 1% tolerance=0
+390 dark unavailable: differing pixels at 1% tolerance=0
+1440 light loaded: differing pixels at 1% tolerance=0
+1440 light unavailable: differing pixels at 1% tolerance=0
+1440 dark loaded: differing pixels at 1% tolerance=0
+1440 dark unavailable: differing pixels at 1% tolerance=0

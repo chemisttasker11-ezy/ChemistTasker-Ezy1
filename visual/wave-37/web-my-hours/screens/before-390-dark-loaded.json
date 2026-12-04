@@ -1,0 +1,47 @@
+{
+  "exact": "/dashboard/my-hours?timesheet=81",
+  "width": 390,
+  "theme": "dark",
+  "scenario": "loaded",
+  "workerId": 4,
+  "firstListRows": 50,
+  "targetNotInList": true,
+  "failedSnapshot": null,
+  "reads": [
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "history": "1"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "timesheet_id": "81",
+        "history": "1"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/timesheets/81/",
+      "method": "GET",
+      "query": {
+        "own_only": "1"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/timesheets/81/correction-requests/",
+      "method": "GET",
+      "query": {},
+      "status": 200
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "pageErrors": [],
+  "overflow": 0
+}

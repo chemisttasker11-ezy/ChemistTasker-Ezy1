@@ -1,0 +1,52 @@
+{
+  "reads": [
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "history": "1"
+      }
+    },
+    {
+      "path": "/api/v1/workforce/my-hours/",
+      "method": "GET",
+      "query": {
+        "timesheet_id": "81",
+        "history": "1"
+      }
+    }
+  ],
+  "writes": [],
+  "blocked": [],
+  "errors": [],
+  "overflow": 0,
+  "axe": {
+    "violations": [],
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "targets": [
+          [
+            ".Mui-focusVisible"
+          ]
+        ]
+      }
+    ]
+  },
+  "focus": {
+    "rect": {
+      "x": 180,
+      "y": 354.296875,
+      "width": 173,
+      "height": 44,
+      "top": 354.296875,
+      "right": 353,
+      "bottom": 398.296875,
+      "left": 180
+    },
+    "foreground": "rgb(84, 37, 44)",
+    "outlineColor": "rgb(60, 24, 168)",
+    "outlineWidth": "2px",
+    "outlineOffset": "2px"
+  }
+}
