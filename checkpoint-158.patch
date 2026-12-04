@@ -1,0 +1,235 @@
+diff --git a/frontend_web/src/components/roster/RosterGridViews.tsx b/frontend_web/src/components/roster/RosterGridViews.tsx
+index d760d44a..eb0b0f7c 100644
+--- a/frontend_web/src/components/roster/RosterGridViews.tsx
++++ b/frontend_web/src/components/roster/RosterGridViews.tsx
+@@ -488,7 +488,9 @@ export default function RosterGridViews({
+                   Weekly staff schedule
+                 </Typography>
+                 <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', fontSize: 13 }}>
+-                  Drag or use shift actions to reassign and change dates.
++                  {isPublished
++                    ? 'Individual shifts are view only while the week is published.'
++                    : 'Use shift actions to move or reassign editable shifts.'}
+                 </Typography>
+               </Box>
+ 
+@@ -848,10 +850,13 @@ export default function RosterGridViews({
+                           const roleStyle = getRoleStyle(slot.role_needed);
+                           const timeStr = `${(slot.start_time || '').slice(0, 5)} - ${(slot.end_time || '').slice(0, 5)}`;
+ 
++                          const editable = canEditSlot(slot.slot_id);
++                          const actionContext = `${(slot.role_needed || 'Team member').replaceAll('_', ' ')}, ${day.momentObj.format('dddd D MMM')}, ${timeStr}`;
++
+                           return (
+                             <Paper
+                               key={slot.slot_id}
+-                              draggable={canEditSlot(slot.slot_id)}
++                              draggable={editable}
+                               onDragStart={(e) =>
+                                 handleDragStart(e, {
+                                   slotId: slot.slot_id,
+@@ -866,12 +871,14 @@ export default function RosterGridViews({
+                                 borderRadius: '8px',
+                                 border: '1.5px dashed var(--ct-status-amber-fg)',
+                                 bgcolor: 'var(--ct-status-amber-bg)',
+-                                cursor: canEditSlot(slot.slot_id) ? 'grab' : 'default',
++                                cursor: editable ? 'grab' : 'default',
+                                 transition: 'all 0.15s',
+-                                '&:hover': {
+-                                  boxShadow: '0 2px 8px rgba(217, 119, 6, 0.15)',
+-                                  borderColor: 'var(--ct-status-amber-fg)',
+-                                },
++                                ...(editable && {
++                                  '&:hover': {
++                                    boxShadow: '0 2px 8px rgba(217, 119, 6, 0.15)',
++                                    borderColor: 'var(--ct-status-amber-fg)',
++                                  },
++                                }),
+                               }}
+                             >
+                               <Stack direction="row" justifyContent="space-between" alignItems="center">
+@@ -886,22 +893,26 @@ export default function RosterGridViews({
+                                     color: roleStyle.text,
+                                   }}
+                                 />
+-                                <IconButton
+-                                  size="small"
+-                                  onClick={(e) =>
+-                                    handleOpenMenu(e, {
+-                                      slotId: slot.slot_id,
+-                                      date: day.dateStr,
+-                                      workerId: null,
+-                                      role: slot.role_needed,
+-                                      startTime: slot.start_time,
+-                                      endTime: slot.end_time,
+-                                    })
+-                                  }
+-                                  sx={{ p: 0.25, color: 'var(--ct-status-amber-fg)' }}
+-                                >
+-                                  <MoreVertIcon sx={{ fontSize: 16 }} />
+-                                </IconButton>
++                                {editable && (
++                                  <IconButton
++                                    size="small"
++                                    aria-label={`Vacant shift actions: ${actionContext}`}
++                                    aria-haspopup="menu"
++                                    onClick={(e) =>
++                                      handleOpenMenu(e, {
++                                        slotId: slot.slot_id,
++                                        date: day.dateStr,
++                                        workerId: null,
++                                        role: slot.role_needed,
++                                        startTime: slot.start_time,
++                                        endTime: slot.end_time,
++                                      })
++                                    }
++                                    sx={{ p: 0.5, color: 'var(--ct-status-amber-fg)' }}
++                                  >
++                                    <MoreVertIcon sx={{ fontSize: 16 }} />
++                                  </IconButton>
++                                )}
+                               </Stack>
+ 
+                               <Typography
+@@ -918,33 +929,40 @@ export default function RosterGridViews({
+                               </Typography>
+                               <PlannedBreakSummary value={slot.planned_breaks} legacyUnpaidMinutes={slot.planned_break_minutes} />
+ 
+-                              {/* Quick Assign Dropdown Action */}
+-                              <Button
+-                                size="small"
+-                                variant="text"
+-                                startIcon={<PersonAddIcon sx={{ fontSize: 13 }} />}
+-                                onClick={(e) =>
+-                                  handleOpenMenu(e, {
+-                                    slotId: slot.slot_id,
+-                                    date: day.dateStr,
+-                                    workerId: null,
+-                                    role: slot.role_needed,
+-                                    startTime: slot.start_time,
+-                                    endTime: slot.end_time,
+-                                  })
+-                                }
+-                                sx={{
+-                                  mt: 0.5,
+-                                  p: 0,
+-                                  fontSize: 10,
+-                                  color: 'var(--ct-status-amber-fg)',
+-                                  fontWeight: 700,
+-                                  textTransform: 'none',
+-                                  minWidth: 0,
+-                                }}
+-                              >
+-                                Assign to...
+-                              </Button>
++                              {editable ? (
++                                <Button
++                                  size="small"
++                                  variant="text"
++                                  aria-label={`Assign to... ${actionContext}`}
++                                  aria-haspopup="menu"
++                                  startIcon={<PersonAddIcon sx={{ fontSize: 13 }} />}
++                                  onClick={(e) =>
++                                    handleOpenMenu(e, {
++                                      slotId: slot.slot_id,
++                                      date: day.dateStr,
++                                      workerId: null,
++                                      role: slot.role_needed,
++                                      startTime: slot.start_time,
++                                      endTime: slot.end_time,
++                                    })
++                                  }
++                                  sx={{
++                                    mt: 0.5,
++                                    p: 0,
++                                    fontSize: 10,
++                                    color: 'var(--ct-status-amber-fg)',
++                                    fontWeight: 700,
++                                    textTransform: 'none',
++                                    minWidth: 0,
++                                  }}
++                                >
++                                  Assign to...
++                                </Button>
++                              ) : (
++                                <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontSize: 10, fontWeight: 700, color: 'var(--ct-status-amber-fg)' }}>
++                                  View only
++                                </Typography>
++                              )}
+                             </Paper>
+                           );
+                         })}
+@@ -1113,10 +1131,13 @@ export default function RosterGridViews({
+                                 const roleStyle = getRoleStyle(shift.role);
+                                 const timeStr = `${(shift.start_time || '').slice(0, 5)} - ${(shift.end_time || '').slice(0, 5)}`;
+ 
++                                const editable = canEditSlot(shift.slot_id);
++                                const actionContext = `${staff.worker_name}, ${day.momentObj.format('dddd D MMM')}, ${timeStr}`;
++
+                                 return (
+                                   <Paper
+                                     key={shift.assignment_id || shift.slot_id}
+-                                    draggable={canEditSlot(shift.slot_id)}
++                                    draggable={editable}
+                                     onDragStart={(e) =>
+                                       handleDragStart(e, {
+                                         slotId: shift.slot_id,
+@@ -1134,12 +1155,14 @@ export default function RosterGridViews({
+                                       borderLeft: `4px solid ${roleStyle.border}`,
+                                       bgcolor: 'var(--ct-surface-bg)',
+                                       boxShadow: '0 2px 6px rgba(6, 33, 74, 0.04)',
+-                                      cursor: canEditSlot(shift.slot_id) ? 'grab' : 'default',
++                                      cursor: editable ? 'grab' : 'default',
+                                       transition: 'all 0.15s ease',
+-                                      '&:hover': {
+-                                        boxShadow: '0 4px 12px rgba(6, 33, 74, 0.08)',
+-                                        borderColor: 'var(--ct-accent-strong)',
+-                                      },
++                                      ...(editable && {
++                                  '&:hover': {
++                                          boxShadow: '0 4px 12px rgba(6, 33, 74, 0.08)',
++                                          borderColor: 'var(--ct-accent-strong)',
++                                        },
++                                      }),
+                                     }}
+                                   >
+                                     <Stack direction="row" justifyContent="space-between" alignItems="center">
+@@ -1155,9 +1178,11 @@ export default function RosterGridViews({
+                                         }}
+                                       />
+ 
+-                                      {!isPublished && (
++                                      {editable && (
+                                         <IconButton
+                                           size="small"
++                                          aria-label={`Shift actions: ${actionContext}`}
++                                          aria-haspopup="menu"
+                                           onClick={(e) =>
+                                             handleOpenMenu(e, {
+                                               slotId: shift.slot_id,
+@@ -1170,7 +1195,7 @@ export default function RosterGridViews({
+                                               endTime: shift.end_time,
+                                             })
+                                           }
+-                                          sx={{ p: 0.25, color: 'var(--ct-text-secondary)' }}
++                                          sx={{ p: 0.5, color: 'var(--ct-text-secondary)' }}
+                                         >
+                                           <MoreVertIcon sx={{ fontSize: 16 }} />
+                                         </IconButton>
+@@ -1196,10 +1221,14 @@ export default function RosterGridViews({
+                                         {shift.hours.toFixed(1)} hrs
+                                       </Typography>
+ 
+-                                      {!isPublished && (
+-                                        <Tooltip title="Drag to reorder or reassign">
++                                      {editable ? (
++                                        <Tooltip title="Drag to move or reassign">
+                                           <DragIndicatorIcon sx={{ fontSize: 14, color: 'var(--ct-text-muted)' }} />
+                                         </Tooltip>
++                                      ) : !isPublished && (
++                                        <Typography variant="caption" sx={{ fontSize: 10, fontWeight: 700, color: 'var(--ct-text-secondary)', textAlign: 'right' }}>
++                                          View only
++                                        </Typography>
+                                       )}
+                                     </Stack>
+                                   </Paper>
