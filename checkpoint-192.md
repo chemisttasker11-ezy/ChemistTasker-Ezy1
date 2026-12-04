@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 192 (early W40 delegated Calendar switching)
+
+Apply checkpoint-192.patch (SHA-256 be525717d74351eaa0115b9c1b2c2eb7d115acd4c7bc2d9b38e2dfed894a99be) after checkpoint 191 source 37068bc0ff37f5398ffca75d0fdfda18167ecc4b. Restore dd9a97a276f892ee9eea7b7370a8fbdd9206fef2 / tree b3d19d6c0da09e0a37f6e79f8962a2f0bf823095. Web standalone 1eae7e01f94b4c527c7d7123ba5f802df43e5534 (tree f9445d23ce45737259fe7d091dd4924737f07e18) pins delegated reads to existing active assignment, changes pathname and same validated date atomically for eligible targets, keeps owner query routing. Exact tests and review pending. Expo known W39 snapshot retained. No hosted workflow, actual operations, deployment or Phase 3 change.

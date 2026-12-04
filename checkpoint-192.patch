@@ -1,0 +1,280 @@
+diff --git a/frontend_web/src/features/calendar/CalendarScopeGate.tsx b/frontend_web/src/features/calendar/CalendarScopeGate.tsx
+index 04c99a8c..06e2a0fc 100644
+--- a/frontend_web/src/features/calendar/CalendarScopeGate.tsx
++++ b/frontend_web/src/features/calendar/CalendarScopeGate.tsx
+@@ -1,7 +1,7 @@
+ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+ import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
+-import { useSearchParams } from 'react-router-dom';
+-import { getCalendarScopes, type CalendarScopeApi } from '@chemisttasker/shared-core';
++import { useNavigate, useSearchParams } from 'react-router-dom';
++import { getCalendarScopes, isAdminPersonaAssignment, type CalendarScopeApi } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
+ import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
+ 
+@@ -9,21 +9,31 @@ export type CalendarScopeProps = {
+   scopes: CalendarScopeApi[];
+   scope: CalendarScopeApi;
+   checking: boolean;
+-  select: (id: number | null) => void;
++  select: (id: number | null, date: string) => void;
+   refresh: () => Promise<void>;
+ };
+-type Props = { children: (value: CalendarScopeProps) => ReactNode };
++type Props = { children: (value: CalendarScopeProps) => ReactNode; delegatedPharmacyId?: number };
++type DelegatedCalendarAuthority = { pharmacyId: number; allowedPharmacies: ReadonlySet<number> };
+ 
+-export default function CalendarScopeGate({ children }: Props) {
+-  const { user } = useAuth();
++export default function CalendarScopeGate({ children, delegatedPharmacyId }: Props) {
++  const { user, adminAssignments } = useAuth();
+   if (!user) return null;
+   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
+-  return <AccountCalendarScopes key={`${user.id}:${getSessionGeneration()}:${authority}`}>{children}</AccountCalendarScopes>;
++  const delegated = delegatedPharmacyId === undefined ? undefined : {
++    pharmacyId: delegatedPharmacyId,
++    // Match the routed Admin persona policy. The current-user payload only exposes active
++    // assignments; an additional Calendar scope (such as an owner or working-day row) is not an Admin assignment.
++    allowedPharmacies: new Set(adminAssignments.filter(isAdminPersonaAssignment).map(row => row.pharmacy_id)),
++  };
++  return <AccountCalendarScopes key={`${user.id}:${getSessionGeneration()}:${authority}:${delegatedPharmacyId ?? 'personal'}`}
++    delegated={delegated}>{children}</AccountCalendarScopes>;
+ }
+ 
+-function AccountCalendarScopes({ children }: Props) {
++function AccountCalendarScopes({ children, delegated }: Pick<Props, 'children'> & { delegated?: DelegatedCalendarAuthority }) {
+   const [params, setParams] = useSearchParams();
+-  const requested = params.get('pharmacy_id');
++  const navigate = useNavigate();
++  const isDelegated = delegated !== undefined;
++  const requested = isDelegated ? null : params.get('pharmacy_id');
+   const [scopes, setScopes] = useState<CalendarScopeApi[]>([]);
+   const [selected, setSelected] = useState<number | null>(null);
+   const [checking, setChecking] = useState(true);
+@@ -43,7 +53,7 @@ function AccountCalendarScopes({ children }: Props) {
+       if (!current()) return;
+       if (!Array.isArray(rows)) throw new Error('Invalid calendar scope.');
+       setScopes(rows);
+-      setSelected(previous => {
++      if (!isDelegated) setSelected(previous => {
+         const candidate = Number(requestedRef.current);
+         if (rows.some(row => row.pharmacy_id === candidate)) return candidate;
+         return rows.some(row => row.pharmacy_id === previous) ? previous : rows[0]?.pharmacy_id ?? null;
+@@ -51,7 +61,7 @@ function AccountCalendarScopes({ children }: Props) {
+     } catch {
+       if (current()) { setScopes([]); setSelected(null); setError('Calendar access could not be checked. Please try again.'); }
+     } finally { if (current()) setChecking(false); }
+-  }, [session]);
++  }, [isDelegated, session]);
+   useEffect(() => {
+     active.current = true;
+     void refresh();
+@@ -60,17 +70,26 @@ function AccountCalendarScopes({ children }: Props) {
+     return () => { active.current = false; generation.current++; window.removeEventListener('focus', reload); window.removeEventListener('online', reload); };
+   }, [refresh]);
+   useEffect(() => {
++    if (isDelegated) return;
+     const id = Number(requested);
+     if (scopes.some(row => row.pharmacy_id === id)) setSelected(id);
+-  }, [requested, scopes]);
+-  const select = (id: number | null) => {
+-    if (checking || !scopes.some(row => row.pharmacy_id === id)) return;
++  }, [isDelegated, requested, scopes]);
++  const permitted = delegated ? scopes.filter(row => delegated.allowedPharmacies.has(row.pharmacy_id)) : scopes;
++  const select = (id: number | null, date: string) => {
++    if (checking || id == null || !permitted.some(row => row.pharmacy_id === id) || session !== getSessionGeneration()) return;
++    if (delegated) {
++      if (id === delegated.pharmacyId) return;
++      const next = new URLSearchParams({ workspace: 'internal', pharmacy_id: String(id), date });
++      // Move route authority, scope and civil date together. Never carry a pharmacy-specific note ID.
++      navigate(`/dashboard/admin/${id}/calendar?${next.toString()}`);
++      return;
++    }
+     setSelected(id);
+     const next = new URLSearchParams(params); next.set('pharmacy_id', String(id));
+     setParams(next, { replace: true });
+   };
+-  const scope = scopes.find(row => row.pharmacy_id === selected);
+-  if (scope) return children({ scopes, scope, checking, select, refresh });
++  const scope = permitted.find(row => row.pharmacy_id === (delegated ? delegated.pharmacyId : selected));
++  if (scope) return children({ scopes: permitted, scope, checking, select, refresh });
+   return <Box sx={{ p: 3 }}><Stack spacing={2}>
+     <Typography component="h1" variant="h5">Pharmacy Calendar</Typography>
+     {checking ? <Stack direction="row" spacing={1}><CircularProgress size={22} /><Typography role="status">Checking calendar access…</Typography></Stack>
+diff --git a/frontend_web/src/main.tsx b/frontend_web/src/main.tsx
+index 67bfcc8f..7e796124 100644
+--- a/frontend_web/src/main.tsx
++++ b/frontend_web/src/main.tsx
+@@ -425,7 +425,7 @@ const router = createBrowserRouter([
+             ],
+           },
+           { path: 'chat', element: <ChatPage /> },
+-          { path: 'calendar', element: <PharmacyCalendarPage /> },
++          { path: 'calendar', element: <PharmacyCalendarPage delegated /> },
+         ],
+       },
+ 
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+index 6d76cd65..8a57c102 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+@@ -71,17 +71,33 @@ import {
+ import PharmacyCalendarDialogs from "./PharmacyCalendarDialogs";
+ import CalendarScopeGate, { type CalendarScopeProps } from "../../../features/calendar/CalendarScopeGate";
+ import CalendarOperationsPanel from "../../../features/calendar/CalendarOperationsPanel";
++import { useAdminScope } from "../../../contexts/AdminScopeContext";
+ import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
+ 
+-export default function PharmacyCalendarPage() {
+-    return <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>;
++export default function PharmacyCalendarPage({ delegated = false }: { delegated?: boolean }) {
++    return delegated ? <DelegatedPharmacyCalendar /> : (
++        <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>
++    );
++}
++
++function DelegatedPharmacyCalendar() {
++    const { pharmacyId } = useAdminScope();
++    return <CalendarScopeGate delegatedPharmacyId={pharmacyId}>{props =>
++        <CalendarContent key={JSON.stringify(props.scope)} {...props} delegated />
++    }</CalendarScopeGate>;
++}
++
++function calendarLinkDate(value: string | null): Date | null {
++    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
++    const date = toDate(value);
++    return date && Number.isFinite(date.getTime()) && format(date, "yyyy-MM-dd") === value ? date : null;
+ }
+ 
+ type CalendarAssignee = Awaited<ReturnType<typeof fetchMembershipsByPharmacy>>[number];
+ type AssigneeDirectory = { status: "loading" | "retryable" | "unavailable" } | { status: "ready"; members: CalendarAssignee[] };
+ const NO_ASSIGNEES: CalendarAssignee[] = [];
+ 
+-function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope }: CalendarScopeProps) {
++function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope, delegated = false }: CalendarScopeProps & { delegated?: boolean }) {
+     const selectedPharmacyId = scope.pharmacy_id;
+     const canManage = scope.can_manage && !checking;
+     const canWriteNotes = scope.can_write_notes && !checking;
+@@ -99,8 +115,12 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     const hoverBg = isDarkMode ? alpha(theme.palette.primary.light, 0.12) : alpha(theme.palette.primary.main, 0.08);
+     const borderColor = isDarkMode ? alpha(theme.palette.common.white, 0.12) : "rgba(15, 23, 42, 0.10)";
+     const [searchParams, setSearchParams] = useSearchParams();
+-    const [currentMonth, setCurrentMonth] = useState(new Date());
+-    const [selectedDay, setSelectedDay] = useState<Date>(new Date());
++    const [localMonth, setCurrentMonth] = useState(new Date());
++    const [localDay, setSelectedDay] = useState<Date>(new Date());
++    const dateParam = searchParams.get("date");
++    const delegatedDate = useMemo(() => delegated ? calendarLinkDate(dateParam) : null, [dateParam, delegated]);
++    const selectedDay = delegatedDate ?? localDay;
++    const currentMonth = delegated ? selectedDay : localMonth;
+     const [filterType, setFilterType] = useState<ItemType>("all");
+     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
+     const memberGeneration = useRef(0);
+@@ -182,7 +202,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+         const currentPharma = searchParams.get("pharmacy_id");
+ 
+         // keep search params in sync for deep link without causing loops
+-        if (currentDate !== newDate || currentPharma !== newPharma) {
++        if (!delegated && (currentDate !== newDate || currentPharma !== newPharma)) {
+             const params = new URLSearchParams(searchParams);
+             params.set("date", newDate);
+             if (newPharma) {
+@@ -195,7 +215,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+ 
+         setEventForm(prev => ({ ...prev, date: newDate }));
+         setNoteForm(prev => ({ ...prev, date: newDate }));
+-    }, [selectedDay, selectedPharmacyId, setSearchParams]);
++    }, [delegated, selectedDay, selectedPharmacyId, setSearchParams]);
+ 
+     useEffect(() => {
+         selectedDayRef.current = selectedDay;
+@@ -300,9 +320,23 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+         return () => { feedGeneration.current++; };
+     }, [loadFeed]);
+ 
++    const selectDay = (day: Date, openNote = false) => {
++        if (!delegated) {
++            setSelectedDay(day);
++            return;
++        }
++        const date = format(day, "yyyy-MM-dd");
++        if (date === dateParam && (openNote || !searchParams.has("note_id"))) return;
++        setSearchParams(previous => {
++            const next = new URLSearchParams(previous);
++            next.set("date", date);
++            if (!openNote) next.delete("note_id");
++            return next;
++        }, { replace: true });
++    };
++
+     useEffect(() => {
+-        const dateParam = searchParams.get("date");
+-        if (dateParam) {
++        if (!delegated && dateParam) {
+             const parsed = toDate(dateParam);
+             if (parsed) {
+                 if (!isSameDay(parsed, selectedDayRef.current)) {
+@@ -322,15 +356,15 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                 if (target) {
+                     setExpandedId(target.id);
+                     if (!isSameDay(target.date, selectedDayRef.current)) {
+-                        setSelectedDay(target.date);
++                        selectDay(target.date, true);
+                     }
+-                    if (!isSameMonth(target.date, currentMonthRef.current)) {
++                    if (!delegated && !isSameMonth(target.date, currentMonthRef.current)) {
+                         setCurrentMonth(target.date);
+                     }
+                 }
+             }
+         }
+-    }, [searchParams, items]);
++    }, [searchParams, items, delegated, dateParam]);
+ 
+     const calendarDays = useMemo(() => {
+         const monthStart = startOfMonth(currentMonth);
+@@ -363,15 +397,18 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     }, [selectedDay, items, filterType, checking]);
+ 
+     const handlePrevMonth = () => {
++        if (delegated) return selectDay(subMonths(selectedDay, 1));
+         setCurrentMonth(prev => subMonths(prev, 1));
+         setSelectedDay(prev => subMonths(prev, 1));
+     };
+     const handleNextMonth = () => {
++        if (delegated) return selectDay(addMonths(selectedDay, 1));
+         setCurrentMonth(prev => addMonths(prev, 1));
+         setSelectedDay(prev => addMonths(prev, 1));
+     };
+     const handleToday = () => {
+         const today = new Date();
++        if (delegated) return selectDay(today);
+         setCurrentMonth(today);
+         setSelectedDay(today);
+     };
+@@ -706,13 +743,14 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                             value={selectedPharmacyId ?? ""}
+                             label="Pharmacy"
+                             onChange={(e) => {
++                                const date = format(selectedDay, "yyyy-MM-dd");
+                                 const raw = e.target.value;
+                                 if (typeof raw === "string" && raw === "") {
+-                                    setSelectedPharmacyId(null);
++                                    setSelectedPharmacyId(null, date);
+                                     return;
+                                 }
+                                 const nextId = Number(raw);
+-                                setSelectedPharmacyId(Number.isFinite(nextId) ? nextId : null);
++                                setSelectedPharmacyId(Number.isFinite(nextId) ? nextId : null, date);
+                             }}
+                             disabled={checking || memberships.length === 0}
+                         >
+@@ -869,7 +907,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                                 return (
+                                     <Box
+                                         key={idx}
+-                                        onClick={() => setSelectedDay(day)}
++                                        onClick={() => selectDay(day)}
+                                         sx={{
+                                             aspectRatio: "1",
+                                             p: 0.75,
