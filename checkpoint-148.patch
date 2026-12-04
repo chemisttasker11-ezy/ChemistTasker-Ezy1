@@ -1,0 +1,98 @@
+diff --git a/frontend_mobile/app/my-leave.tsx b/frontend_mobile/app/my-leave.tsx
+index 72c22386..f2141664 100644
+--- a/frontend_mobile/app/my-leave.tsx
++++ b/frontend_mobile/app/my-leave.tsx
+@@ -53,8 +53,10 @@ export default function MyLeaveScreen() {
+ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: any }) {
+   const router = useRouter();
+   const memberships = useMemo(() => leaveRequestMemberships((user as any)?.memberships), [user]);
+-  const [rows, setRows] = useState<WorkforceLeave[]>([]);
+-  const [balances, setBalances] = useState<WorkforceLeaveBalanceAccount[]>([]);
++  const [readback, setReadback] = useState<{
++    requests: WorkforceLeave[] | null;
++    balances: WorkforceLeaveBalanceAccount[] | null;
++  }>({ requests: [], balances: [] });
+   const [visible, setVisible] = useState(false);
+   const [membershipId, setMembershipId] = useState<number | null>(() => validateMembershipSelection(memberships, null));
+   const [type, setType] = useState<WorkforceLeaveType>('ANNUAL');
+@@ -94,8 +96,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+   const load = useCallback(async () => {
+     if (!mounted.current) return;
+     if (!accountKey) {
+-      setRows([]);
+-      setBalances([]);
++      setReadback({ requests: [], balances: [] });
+       setLoading(false);
+       return;
+     }
+@@ -103,18 +104,17 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+     const currentAccount = accountKey;
+     const isCurrent = () => mounted.current && seq === loadSequence.current && accountRef.current === currentAccount;
+     setError(''); setLoading(true);
+-    try {
+-      const [result, nextBalances] = await Promise.all([workforce.listLeave(), workforce.listLeaveBalances()]);
+-      if (!Array.isArray(result) || !Array.isArray(nextBalances)) throw new Error('Unable to read the current leave requests and balances. Refresh to try again.');
+-      if (!isCurrent()) return;
+-      setRows(result); setBalances(nextBalances);
+-    } catch (e: any) {
+-      if (isCurrent()) {
+-        setRows([]); setBalances([]); setError(e?.response?.data?.error || e?.payload?.error || e?.message || 'Unable to load leave requests and balances.');
+-      }
+-    } finally {
+-      if (isCurrent()) setLoading(false);
+-    }
++    const [requests, balances] = await Promise.allSettled([
++      workforce.listLeave(),
++      workforce.listLeaveBalances(),
++    ]);
++    if (!isCurrent()) return;
++    // An unread section is unknown, not an empty result or the last snapshot.
++    setReadback({
++      requests: requests.status === 'fulfilled' && Array.isArray(requests.value) ? requests.value : null,
++      balances: balances.status === 'fulfilled' && Array.isArray(balances.value) ? balances.value : null,
++    });
++    setLoading(false);
+   }, [accountKey]);
+ 
+   useEffect(() => { void load(); }, [load]);
+@@ -180,6 +180,9 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+     }
+   };
+ 
++  const { requests, balances } = readback;
++  const rows = requests ?? [];
++  const readError = requests === null || balances === null ? 'We couldn’t load all your leave details.' : '';
+   const pending = rows.filter((row) => String(row.status || '').toUpperCase() === 'PENDING').length;
+   const approved = rows.filter((row) => String(row.status || '').toUpperCase() === 'APPROVED').length;
+ 
+@@ -188,13 +191,15 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+       title="My leave"
+       subtitle="Request full-day or partial-day leave before or after a roster is created."
+       loading={loading}
+-      error={error}
++      error={error || readError}
+       onRetry={load}
+       right={memberships.length ? <Button compact mode="contained" onPress={() => setVisible(true)}>Request leave</Button> : undefined}
+       backDisabled={isBusy}
+     >
+       <Section title="Leave requests" description={rows.length ? `${pending} waiting for approval · ${approved} approved` : undefined}>
+-        {rows.length ? rows.map((row) => (
++        {requests === null ? <InfoNote title="Leave requests unavailable" tone="warning">
++          We couldn’t check your requests. Try again to see their current status.
++        </InfoNote> : rows.length ? rows.map((row) => (
+           <WorkerLeaveReadback key={row.id} row={row} busy={isBusy} onCancel={() => void cancel(Number(row.id))} />
+         )) : <EmptyState title="No leave requests"
+           body={memberships.length ? 'Your requests will appear here after you submit one.' : 'You need an active pharmacy membership to request leave.'}
+@@ -210,7 +215,11 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+           onPress={() => router.push('/my-roster')} />
+       </> : null}
+ 
+-      <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={() => void load()} />
++      {balances === null ? <Section title="Leave balances">
++        <InfoNote title="Couldn’t load leave balances" tone="warning">
++          We couldn’t check your current balance. Try again to refresh it.
++        </InfoNote>
++      </Section> : <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={() => void load()} />}
+ 
+       <Portal>
+         <Dialog visible={visible} onDismiss={() => !busy && setVisible(false)}>
