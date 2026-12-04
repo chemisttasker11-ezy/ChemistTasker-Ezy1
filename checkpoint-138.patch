@@ -1,0 +1,288 @@
+diff --git a/frontend_mobile/roles/shared/shifts/SharedShiftLandingScreen.tsx b/frontend_mobile/roles/shared/shifts/SharedShiftLandingScreen.tsx
+index 955b9732..abbd641d 100644
+--- a/frontend_mobile/roles/shared/shifts/SharedShiftLandingScreen.tsx
++++ b/frontend_mobile/roles/shared/shifts/SharedShiftLandingScreen.tsx
+@@ -4,7 +4,7 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
+ import { useLocalSearchParams, useRouter } from 'expo-router';
+ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+ import { ArrowLeft, Compass, LogIn, Search, UserPlus } from 'lucide-react-native';
+-import { getViewSharedShift, sharedShiftManagementContext, type Shift } from '@chemisttasker/shared-core';
++import { getViewSharedShift, sharedShiftManagementContext, sharedShiftReadRecovery, type Shift } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
+ import { useWorkspace } from '@/context/WorkspaceContext';
+ import { Button, ContentState, ScalePressable } from '@/components/ui';
+@@ -43,6 +43,21 @@ export {
+   mapPublicShift,
+ };
+ 
++const sharedLinkMessages = {
++  'sign-in': {
++    title: 'Sign in to check access',
++    description: 'We’ll check whether your account can open this shift.',
++  },
++  unavailable: {
++    title: 'This shared shift is unavailable',
++    description: 'The link may be incomplete, expired, or unavailable to your account.',
++  },
++  temporary: {
++    title: 'We couldn’t load this shared shift',
++    description: 'Try again in a moment, or explore other shifts.',
++  },
++} as const;
++
+ export function SharedShiftLandingScreen() {
+   const router = useRouter();
+   const insets = useSafeAreaInsets();
+@@ -59,40 +74,37 @@ export function SharedShiftLandingScreen() {
+ 
+   const [shift, setShift] = useState<Shift | null>(null);
+   const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState<string | null>(null);
+-  const [requiresLogin, setRequiresLogin] = useState(false);
++  const [recovery, setRecovery] = useState<keyof typeof sharedLinkMessages | null>(null);
+   const [loadedScope, setLoadedScope] = useState('');
+   const requestGenRef = useRef(0);
+   const requestScope = `${token}:${user?.id || ''}:${user?.role || ''}`;
++  const signedIn = Boolean(user);
+ 
+ 
+   const loadShift = useCallback(async () => {
+     const gen = ++requestGenRef.current;
+     setShift(null);
+-    setRequiresLogin(false);
+     if (!token) {
+-      setError('No shift token provided in link.');
++      setRecovery('unavailable');
+       setLoading(false);
+       setLoadedScope(requestScope);
+       return;
+     }
+     setLoading(true);
+-    setError(null);
++    setRecovery(null);
+     try {
+       const response: any = await getViewSharedShift({ token });
+       if (gen !== requestGenRef.current) return;
+       const raw = response?.data ?? response;
+       if (!raw || (!raw.id && !raw.role_needed && !raw.roleNeeded)) throw new Error('Shift details could not be retrieved.');
+       setShift(mapPublicShift(raw));
+-    } catch (err: any) {
++    } catch (err: unknown) {
+       if (gen !== requestGenRef.current) return;
+-      const detail = err?.payload ?? err?.response?.data;
+-      setRequiresLogin(detail?.code === 'shared_shift_login_required');
+-      setError(detail?.detail || err?.message || 'This shift link is invalid or has expired.');
++      setRecovery(sharedShiftReadRecovery(err, { hasToken: true, signedIn }));
+     } finally {
+       if (gen === requestGenRef.current) { setLoading(false); setLoadedScope(requestScope); }
+     }
+-  }, [token, requestScope]);
++  }, [token, requestScope, signedIn]);
+ 
+   useEffect(() => { void loadShift(); }, [loadShift]);
+ 
+@@ -134,7 +146,7 @@ export function SharedShiftLandingScreen() {
+     referral_shift_id: shift?.id ? String(shift.id) : referralShiftId,
+   }), ...(token ? { returnTo: `/shifts/link?token=${encodeURIComponent(token)}` } : {}) };
+ 
+-  if (loading || loadedScope !== requestScope || (authLoading && !error) || (user && workspaceLoading && !error)) {
++  if (loading || loadedScope !== requestScope || authLoading || (user && workspaceLoading && !recovery)) {
+     return (
+       <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
+         <View style={styles.centerBox}>
+@@ -145,7 +157,8 @@ export function SharedShiftLandingScreen() {
+     );
+   }
+ 
+-  if (error || !shift) {
++  if (recovery || !shift) {
++    const kind = recovery ?? 'unavailable';
+     return (
+       <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
+         <View style={styles.topBar}>
+@@ -156,10 +169,12 @@ export function SharedShiftLandingScreen() {
+           <View style={styles.backButton} />
+         </View>
+         <View style={styles.contentWrap}>
+-          <ContentState actionLabel="Try again" description={error || 'This shift link is invalid or has expired.'} kind="error" onAction={loadShift} title="Shift Link Unavailable" />
++          <ContentState {...sharedLinkMessages[kind]} kind="error" onAction={kind === 'temporary' ? loadShift : undefined} />
+           <View style={styles.errorActions}>
+-            {requiresLogin && !user && <Button icon={<LogIn />} label="Sign in to view" onPress={() => router.push({ pathname: '/login', params: authParams })} variant="primary" />}
+-            <Button icon={<Search />} label="Browse available shifts" onPress={() => router.push({ pathname: '/shifts/public-board', params: authParams })} variant="outlined" />
++            {kind === 'sign-in' && !signedIn && (
++              <Button icon={<LogIn />} label="Sign in" onPress={() => router.push({ pathname: '/login', params: authParams })} variant="primary" />
++            )}
++            <Button icon={<Search />} label="Browse available shifts" onPress={() => router.push({ pathname: '/shifts/public-board', params: authParams })} variant={kind === 'unavailable' ? 'primary' : 'outlined'} />
+           </View>
+         </View>
+       </SafeAreaView>
+diff --git a/frontend_web/src/pages/SharedShiftLandingPage.tsx b/frontend_web/src/pages/SharedShiftLandingPage.tsx
+index a7c1ba4e..aaa9d90c 100644
+--- a/frontend_web/src/pages/SharedShiftLandingPage.tsx
++++ b/frontend_web/src/pages/SharedShiftLandingPage.tsx
+@@ -13,11 +13,19 @@ import {
+ } from '@mui/material';
+ import { useAuth } from '../contexts/AuthContext';
+ import dayjs from 'dayjs';
+-import { getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, Shift } from '@chemisttasker/shared-core';
++import { getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, sharedShiftReadRecovery, Shift } from '@chemisttasker/shared-core';
+ import AuthLayout from '../layouts/AuthLayout';
+ import { setCanonical, setJsonLd, setPageMeta, setSocialMeta, setRobotsMeta } from '../utils/seo';
+ import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
+ 
++type LinkLoadError = ReturnType<typeof sharedShiftReadRecovery>;
++
++const errorCopy: Record<LinkLoadError, { title: string; message: string }> = {
++  'sign-in': { title: 'Sign in to check access', message: 'We’ll check whether your account can open this shift.' },
++  unavailable: { title: 'This shared shift is unavailable', message: 'This link may have expired, or the shift may not be available to you.' },
++  temporary: { title: 'We couldn’t load this shared shift', message: 'Try again in a moment, or explore other shifts.' },
++};
++
+ const formatClockTime = (value?: string | null) => {
+   if (!value) return '';
+   const [hourPart = '0', minutePart = '00'] = value.split(':');
+@@ -37,9 +45,8 @@ const SharedShiftLandingPage: React.FC = () => {
+ 
+   const [shift, setShift] = useState<Shift | null>(null);
+   const [loading, setLoading] = useState(true); // This is for the local API call loading state
+-  const [error, setError] = useState('');
++  const [error, setError] = useState<LinkLoadError | null>(null);
+   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
+-  const [requiresLogin, setRequiresLogin] = useState(false);
+   const [loadedScope, setLoadedScope] = useState('');
+   const requestGeneration = useRef(0);
+ 
+@@ -238,11 +245,13 @@ const SharedShiftLandingPage: React.FC = () => {
+   const loadSharedShift = useCallback(async () => {
+     const generation = ++requestGeneration.current;
+     setShift(null);
+-    setError('');
+-    setRequiresLogin(false);
++    setError(null);
+     setLoading(true);
+     try {
+-      if (!token) throw new Error('No shift specified. A link must contain a share token.');
++      if (!token) {
++        setError('unavailable');
++        return;
++      }
+       const response: any = await getViewSharedShift({ token });
+       if (generation !== requestGeneration.current) return;
+       const mappedShift = mapSharedShift(response?.data ?? response);
+@@ -253,11 +262,9 @@ const SharedShiftLandingPage: React.FC = () => {
+           targetPharmacyId: management?.pharmacyId, canManageShift: Boolean(management), managementPersona: management?.persona });
+         if (destination) navigate(sharedShiftDestinationPath(destination, 'web'), { replace: true });
+       }
+-    } catch (err: any) {
++    } catch (err: unknown) {
+       if (generation !== requestGeneration.current) return;
+-      const detail = err?.payload ?? err?.response?.data;
+-      setRequiresLogin(detail?.code === 'shared_shift_login_required');
+-      setError(detail?.detail || err?.message || 'Could not load this shift.');
++      setError(sharedShiftReadRecovery(err, { hasToken: true, signedIn: Boolean(user) }));
+     } finally {
+       if (generation === requestGeneration.current) {
+         setLoading(false);
+@@ -294,14 +301,17 @@ const SharedShiftLandingPage: React.FC = () => {
+     if (error) {
+       return (
+         <Card sx={{ borderRadius: 3, boxShadow: 6 }}>
+-          <CardContent sx={{ textAlign: 'center' }}>
+-            <Typography variant="h5" color="error" gutterBottom>
+-              {error}
++          <CardContent role="alert" sx={{ textAlign: 'center' }}>
++            <Typography component="h2" variant="h5" color="error" gutterBottom>
++              {errorCopy[error].title}
++            </Typography>
++            <Typography variant="body2" color="text.secondary">
++              {token ? errorCopy[error].message : 'This link is incomplete. Ask the sender for a new link, or explore other shifts.'}
+             </Typography>
+-            {requiresLogin && !user && <Button sx={{ mt: 2, mr: 1 }} variant="contained" component={RouterLink} to={loginTo}>Sign in to view</Button>}
+-            {token && <Button sx={{ mt: 2, mr: 1 }} variant="outlined" onClick={loadSharedShift}>Try again</Button>}
+-            <Button sx={{ mt: 2 }} variant="contained" component={RouterLink} to="/shifts/public-board">
+-              Explore Other Shifts
++            {error === 'sign-in' && <Button sx={{ mt: 2, mr: 1 }} variant="contained" component={RouterLink} to={loginTo}>Sign in</Button>}
++            {error === 'temporary' && <Button sx={{ mt: 2, mr: 1 }} variant="contained" onClick={loadSharedShift}>Try again</Button>}
++            <Button sx={{ mt: 2 }} variant={error === 'unavailable' ? 'contained' : 'outlined'} component={RouterLink} to="/shifts/public-board">
++              Explore other shifts
+             </Button>
+           </CardContent>
+         </Card>
+diff --git a/shared-core/src/domains/shifts/sharedShiftReadRecovery.test.ts b/shared-core/src/domains/shifts/sharedShiftReadRecovery.test.ts
+new file mode 100644
+index 00000000..7957b383
+--- /dev/null
++++ b/shared-core/src/domains/shifts/sharedShiftReadRecovery.test.ts
+@@ -0,0 +1,32 @@
++import { describe, expect, it } from 'vitest';
++import { ApiError, sharedShiftReadRecovery } from '../../index';
++
++const visitor = { hasToken: true, signedIn: false };
++const authHint = { code: 'shared_shift_login_required' };
++
++describe('shared shift read recovery', () => {
++  it('does not try to recover an incomplete link', () => {
++    expect(sharedShiftReadRecovery(null, { ...visitor, hasToken: false })).toBe('unavailable');
++    expect(sharedShiftReadRecovery(new ApiError('', 403, authHint), { ...visitor, hasToken: false })).toBe('unavailable');
++  });
++
++  it('offers a sign-in access check only to an anonymous visitor with the explicit response', () => {
++    expect(sharedShiftReadRecovery(new ApiError('', 403, authHint), visitor)).toBe('sign-in');
++    expect(sharedShiftReadRecovery(new ApiError('', 403, authHint), { ...visitor, signedIn: true })).toBe('unavailable');
++    expect(sharedShiftReadRecovery(new ApiError('', 403, { code: 'some_other_denial' }), visitor)).toBe('unavailable');
++    expect(sharedShiftReadRecovery(new ApiError('', 401, authHint), visitor)).toBe('unavailable');
++    expect(sharedShiftReadRecovery(new ApiError('', 404, authHint), visitor)).toBe('unavailable');
++  });
++
++  it.each([400, 403, 404, 410, 422])('treats a terminal %s response as unavailable', (status) => {
++    expect(sharedShiftReadRecovery(new ApiError('', status, null), visitor)).toBe('unavailable');
++  });
++
++  it.each([408, 429, 500, 503])('permits retrying the same read after %s', (status) => {
++    expect(sharedShiftReadRecovery(new ApiError('', status, authHint), visitor)).toBe('temporary');
++  });
++
++  it('allows read retry on a transport failure without claiming access', () => {
++    expect(sharedShiftReadRecovery(new TypeError('Failed to fetch'), visitor)).toBe('temporary');
++  });
++});
+diff --git a/shared-core/src/domains/shifts/sharedShiftReadRecovery.ts b/shared-core/src/domains/shifts/sharedShiftReadRecovery.ts
+new file mode 100644
+index 00000000..da865a24
+--- /dev/null
++++ b/shared-core/src/domains/shifts/sharedShiftReadRecovery.ts
+@@ -0,0 +1,22 @@
++import { ApiError } from '../../transport/errors';
++
++export type SharedShiftReadRecovery = 'sign-in' | 'unavailable' | 'temporary';
++
++/** Present the next step after a failed read. This does not grant or infer access. */
++export function sharedShiftReadRecovery(
++  error: unknown,
++  { hasToken, signedIn }: { hasToken: boolean; signedIn: boolean },
++): SharedShiftReadRecovery {
++  if (!hasToken) return 'unavailable';
++  if (!(error instanceof ApiError)) return 'temporary';
++
++  const { status, payload } = error;
++  if (!signedIn && status === 403 && payload && typeof payload === 'object'
++      && 'code' in payload && payload.code === 'shared_shift_login_required') {
++    return 'sign-in';
++  }
++  if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
++    return 'unavailable';
++  }
++  return 'temporary';
++}
+diff --git a/shared-core/src/index.ts b/shared-core/src/index.ts
+index 35ad352c..922c10fb 100644
+--- a/shared-core/src/index.ts
++++ b/shared-core/src/index.ts
+@@ -148,6 +148,7 @@ export * from './domains/shifts/cancellations';
+ export * from './domains/shifts/bookingHistoryOutcomes';
+ export * from './domains/shifts/remainingWork';
+ export * from './domains/shifts/sharedHandoff';
++export * from './domains/shifts/sharedShiftReadRecovery';
+ 
+ export * from './domains/onboarding/refereeDraft';
+ export { refereePathToken, refereeUsesAccount } from './domains/onboarding/referees';
