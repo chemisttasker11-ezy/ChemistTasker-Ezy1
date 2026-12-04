@@ -1,0 +1,139 @@
+diff --git a/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs b/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs
+index 16768552..d300ba29 100644
+--- a/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs
++++ b/frontend_web/e2e/frontend-owner-overview-polish.spec.mjs
+@@ -91,7 +91,37 @@ for (const { width, mode, amount } of [
+         expect(problems).toEqual([]);
+       }
+     }
+-    await page.screenshot({ path: testInfo.outputPath(`owner-overview-${width}.png`), animations: 'disabled' });
++    const screenshotPath = testInfo.outputPath(`owner-overview-${width}.png`);
++    await page.screenshot({ path: screenshotPath, animations: 'disabled' });
++    const geometry = await page.evaluate(() => {
++      const position = node => {
++        if (!node) return null;
++        const {x,y,width,height} = node.getBoundingClientRect();
++        return {x,y,width,height};
++      };
++      const title = document.querySelector('main h1');
++      const heading = [...document.querySelectorAll('main h2')].find(node => node.textContent === 'Upcoming shifts');
++      const stage = title?.closest('header') ?? title?.closest('section');
++      const post = [...(stage?.querySelectorAll('button') ?? [])].find(node => node.textContent.trim() === 'Post a shift');
++      const art = stage?.querySelector('svg[viewBox="0 0 300 150"]');
++      return {
++        title: position(title), stage: position(stage), post: position(post), upcoming: position(heading),
++        artwork: art ? { ariaHidden: art.getAttribute('aria-hidden'), focusable: art.getAttribute('focusable') } : null,
++      };
++    });
++    await testInfo.attach('overview-geometry', {body: JSON.stringify({...geometry, reads}, null, 2), contentType: 'application/json'});
++    if (geometry.artwork) {
++      expect(geometry.artwork).toEqual({ariaHidden: 'true', focusable: 'false'});
++      // Even at 320px with a wrapped scope, the branded stage is not an oversized hero.
++      expect(geometry.stage.height).toBeLessThan(width < 600 ? 180 : 125);
++    }
++    if (!baseline && width === 1440) {
++      const post = page.getByRole('button', { name: 'Post a shift', exact: true });
++      await post.focus();
++      await expect(post).toBeFocused();
++      await page.keyboard.press('Enter');
++      await expect(page).toHaveURL(/\/dashboard\/owner\/post-shift(?:[/?#]|$)/);
++    }
+     if (!baseline && width === 390) {
+       const confirmed = page.getByRole('button', { name: /Confirmed cover/ });
+       await confirmed.focus();
+diff --git a/frontend_web/e2e/frontend-worker-overview.spec.mjs b/frontend_web/e2e/frontend-worker-overview.spec.mjs
+index e94df3f6..c53bf1cf 100644
+--- a/frontend_web/e2e/frontend-worker-overview.spec.mjs
++++ b/frontend_web/e2e/frontend-worker-overview.spec.mjs
+@@ -181,3 +181,27 @@ test('internal scope reload and roster retain the exact selected pharmacy', asyn
+   await expect(page).toHaveURL(/\/dashboard\/pharmacist\/shifts\/roster\?pharmacy=101/);
+   expect(writes).toEqual([]);
+ });
++
++for (const [width, theme] of [[320, 'light'], [390, 'dark'], [1440, 'light']]) {
++  test(`worker brand treatment stays compact and leaves confirmed work first at ${width} ${theme}`, async ({ page }) => {
++    const { reads, writes } = await fixture(page, { width, theme });
++    await page.goto('/dashboard/pharmacist/overview');
++    const scope = page.locator('[data-worker-overview]');
++    const masthead = scope.locator('[data-worker-masthead]');
++    const tray = scope.locator('[data-worker-confirmed-tray]');
++    const next = tray.getByRole('button', { name: /Harbourview.*Confirmed/ });
++    const other = scope.getByRole('button', { name: /Rivergum Pharmacy Applied/ });
++    await expect(masthead.getByRole('heading', { name: 'My work', exact: true })).toBeVisible();
++    await expect(masthead.getByText('Welcome back, Morgan.', { exact: true })).toBeVisible();
++    await expect(masthead.getByText('Public platform', { exact: true })).toBeVisible();
++    await expect(next).toContainText('09:00–17:00');
++    expect((await next.boundingBox()).y).toBeLessThan((await other.boundingBox()).y);
++    expect((await next.boundingBox()).y).toBeLessThan(380);
++    expect((await masthead.boundingBox()).height).toBeLessThan(120);
++    expect(await masthead.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
++    expect(await masthead.locator('svg').evaluate(el => el.closest('[aria-hidden]')?.getAttribute('aria-hidden'))).toBe('true');
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
++    expect(reads).toEqual([{ path: '/api/v1/dashboard/pharmacist/', workspace: 'platform', pharmacyId: null }]);
++    expect(writes).toEqual([]);
++  });
++}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx b/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx
+index 541bd860..aa62b9b7 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx
+@@ -60,7 +60,7 @@ function WorkRows({ shifts, open, recommendations = false, featured = false }: {
+           <Box component="li" key={shift.id} sx={{ borderTop: index > 0 ? "1px solid var(--ct-border-color)" : undefined }}>
+             <ButtonBase
+               onClick={() => open(shift)}
+-              sx={{ width: "100%", minHeight: 44, px: featured ? 1.15 : 0.5, py: 1.25, gap: 1,
++              sx={{ width: "100%", minHeight: 44, px: featured ? 1.15 : 0.5, py: { xs: 1, sm: 1.25 }, gap: 1,
+                 display: "flex", justifyContent: "space-between", textAlign: "left", borderRadius: 1,
+                 "&:hover": { bgcolor: "var(--ct-hover-bg)" },
+                 "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 } }}
+@@ -130,8 +130,8 @@ export default function WorkerOverviewWorkspace({
+       <Box
+         component="header"
+         data-worker-masthead
+-        sx={{ mb: 2, position: "relative", overflow: "hidden", isolation: "isolate",
+-          px: { xs: 1.75, md: 2.4 }, py: { xs: 1.2, md: 1.35 }, pr: { xs: 8.75, md: 20 },
++        sx={{ mb: { xs: 1.5, md: 2 }, position: "relative", overflow: "hidden", isolation: "isolate",
++          px: { xs: 1.75, md: 2.4 }, py: { xs: 1.2, md: 1.35 }, pr: { xs: 1.75, md: 20 },
+           bgcolor: "#111D54", backgroundImage: workerMasthead, color: "#FFFFFF",
+           borderRadius: "14px", border: "1px solid #5545A0", boxShadow: "0 7px 18px rgba(20, 23, 72, .22)" }}
+       >
+@@ -144,12 +144,15 @@ export default function WorkerOverviewWorkspace({
+           }}>
+             My work
+           </Typography>
+-          {state === "ready" && firstName && <Typography variant="body2" sx={{ color: "#E6E0FF", mt: 0.25, overflowWrap: "anywhere" }}>
+-            Welcome back, {firstName}.
+-          </Typography>}
+-          <Typography component="p" sx={{ color: "#D4F5FC", fontSize: 12.5, fontWeight: 600, lineHeight: 1.4, mt: 0.35, mb: 0, overflowWrap: "anywhere" }}>
+-            {context}
+-          </Typography>
++          <Stack direction={{ xs: "row", md: "column" }} useFlexGap flexWrap="wrap"
++            alignItems={{ xs: "baseline", md: "flex-start" }} columnGap={1.5} rowGap={{ xs: 0.25, md: 0.35 }} sx={{ mt: 0.4 }}>
++            {state === "ready" && firstName && <Typography variant="body2" sx={{ color: "#E6E0FF", overflowWrap: "anywhere" }}>
++              Welcome back, {firstName}.
++            </Typography>}
++            <Typography component="p" sx={{ color: "#D4F5FC", fontSize: 12.5, fontWeight: 600, lineHeight: 1.4, m: 0, overflowWrap: "anywhere" }}>
++              {context}
++            </Typography>
++          </Stack>
+         </Box>
+       </Box>
+       {state === "loading" ? (
+@@ -169,7 +172,7 @@ export default function WorkerOverviewWorkspace({
+         </Alert>
+       ) : (
+         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.55fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
+-          <Stack spacing={2} sx={{ minWidth: 0 }}>
++          <Stack spacing={{ xs: 1.5, md: 2 }} sx={{ minWidth: 0 }}>
+             <SectionCard title="My shifts" icon={<CalendarDays />} dense>
+               {!shifts ? <Typography variant="body2" sx={muted}>Shift details aren’t available right now.</Typography>
+                 : shifts.length === 0 ? <Typography variant="body2" sx={muted}>You don’t have any upcoming applications, offers or bookings in this workspace.</Typography>
+@@ -194,7 +197,7 @@ export default function WorkerOverviewWorkspace({
+                       </Box>}
+                     </Stack>
+                   )}
+-              <Stack direction="row" gap={1.5} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
++              <Stack direction="row" columnGap={1.5} rowGap={{ xs: 0.5, md: 1.5 }} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
+                 <ViewAllLink onClick={openConfirmed}>View confirmed shifts</ViewAllLink>
+                 {openRoster && <ViewAllLink onClick={openRoster}>Open my roster</ViewAllLink>}
+               </Stack>
