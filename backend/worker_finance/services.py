@@ -11,7 +11,7 @@ from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from .assignment_terms import InvalidAssignmentTerms, resolve_invoice_assignment_facts
+from .assignment_terms import InvalidAssignmentTerms, accepted_gst_on_top_ids, resolve_invoice_assignment_facts
 from .delivery_states import PUBLISHED_DELIVERY_STATUSES, public_delivery_status
 
 from .calculations import calculate_invoice, CalculationError, allocate_payment, ZERO
@@ -300,6 +300,13 @@ def _source_snapshot(assignments):
     }
 
 
+def _accepted_gst_ids(assignment_terms, issuer_abn):
+    try:
+        return accepted_gst_on_top_ids(assignment_terms, issuer_abn)
+    except InvalidAssignmentTerms as exc:
+        raise ValidationError({exc.field: str(exc)}) from None
+
+
 def internal_invoice_prefill(owner, assignment_ids):
     ids = [int(value) for value in assignment_ids]
     assignments = list(_assignment_queryset(owner, ids))
@@ -325,6 +332,10 @@ def internal_invoice_prefill(owner, assignment_ids):
     today = timezone.localdate()
     onboarding = _worker_onboarding(owner)
     gst_registered = bool(defaults["gst_registered"])
+    agreed_gst_ids = _accepted_gst_ids(
+        ((assignment.pk, assignment.engagement_terms_snapshot or {}) for assignment in assignments),
+        defaults["issuer_abn"],
+    )
     lines = []
     for assignment in assignments:
         facts = _assignment_facts(assignment)
@@ -341,7 +352,7 @@ def internal_invoice_prefill(owner, assignment_ids):
                 "quantity": str(facts.hours),
                 "unit_price": str(facts.rate.quantize(Decimal("0.01"))),
                 "discount": "0.00",
-                "tax_code": "GST" if gst_registered else "OUT_OF_SCOPE",
+                "tax_code": "GST" if gst_registered or assignment.pk in agreed_gst_ids else "OUT_OF_SCOPE",
                 "super_eligible": facts.super_payable_confirmed,
                 "worked_on": str(facts.occurrence_date),
                 "source_assignment_id": assignment.id,
@@ -358,7 +369,7 @@ def internal_invoice_prefill(owner, assignment_ids):
         "issuer_entity_type": "sole_trader",
         "issuer_abn": defaults["issuer_abn"],
         "issuer_address": defaults["issuer_address"],
-        "gst_registered": gst_registered,
+        "gst_registered": gst_registered or bool(agreed_gst_ids),
         "price_mode": "exclusive",
         "super_mode": "none",
         "super_rate": defaults["super_rate"],
@@ -662,6 +673,17 @@ def save_draft(owner, data, record_id=None, source="external"):
     customer = get_object_or_404(Customer, pk=data["customer_id"], owner=owner, active=True)
     require_cancellation_customer_access(customer, owner)
     lines = snapshot_lines(owner, data)
+    if source == "internal":
+        accepted_terms = (record.source_snapshot or {}) if record_id is not None else source_snapshot
+        agreed_gst_ids = _accepted_gst_ids(
+            ((row["assignment_id"], row["terms"]) for row in accepted_terms.get("accepted_terms", [])),
+            data["issuer_abn"],
+        )
+        if agreed_gst_ids and (
+            not data["gst_registered"] or data["price_mode"] != "exclusive"
+            or any(line["tax_code"] != "GST" for line in lines if line.get("source_assignment_id") in agreed_gst_ids)
+        ):
+            raise ValidationError({"lines": "An accepted shift with GST on top needs a GST-exclusive taxable service line."})
     calc = calculate(data, lines)
     if record_id is not None:
         validate_cancellation_revision(record, data, calc)

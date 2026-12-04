@@ -31,7 +31,7 @@ from rest_framework.test import APIClient
 User = get_user_model()
 security_cache = caches["security"]
 
-from users.models import DeviceToken
+from users.models import DeviceToken, RevokedSession, UserSession
 from client_profile.models import (
     Chain,
     Membership,
@@ -68,6 +68,8 @@ from attendance.credentials import (
 
 WORKER_PIN_SCHEMA_MODELS = (
     User,
+    UserSession,
+    RevokedSession,
     DeviceToken,
     Organization,
     OwnerOnboarding,

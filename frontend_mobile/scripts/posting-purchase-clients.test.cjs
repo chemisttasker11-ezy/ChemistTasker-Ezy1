@@ -104,7 +104,10 @@ for(const platform of ['web','native']) {
     const h=harness(platform);await h.settle();await h.current.controller.select(id(2));let tree=await h.settle();h.events.length=0;
     h.click(h.button(tree,'Open secure payment'));tree=await h.settle();
     assert.deepEqual(h.events.map(row=>row[0]),['get','resume']);assert.equal(h.opened.length,1);
-    assert.equal(h.current.view.purchase.attempt.checkout_url,undefined);assert.ok(!JSON.stringify([...h.data]).includes('checkout.stripe.com'));h.engine.unmount();
+    assert.equal(h.current.view.purchase.attempt.checkout_url,undefined);
+    assert.equal(h.opened[0], 'https://checkout.stripe.com/c/synthetic');
+    assert.ok(!JSON.stringify([...h.data]).includes(h.opened[0]));
+    h.engine.unmount();
   });
   test(`actual ${platform} a retained old-account button cannot dispatch under a new account`,async()=>{
     const h=harness(platform);await h.settle();await h.current.controller.select(id(2));let tree=await h.settle();

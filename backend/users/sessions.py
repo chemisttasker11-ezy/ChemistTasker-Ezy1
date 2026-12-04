@@ -121,7 +121,11 @@ def set_auth_cookies(response, *, access_token, refresh_token):
 
 
 def set_trusted_device_cookie(response, token, max_age):
-    response.set_cookie(TRUSTED_DEVICE_COOKIE, token, max_age=max_age, **_cookie_kwargs())
+    kwargs = _cookie_kwargs()
+    response.set_cookie(
+        TRUSTED_DEVICE_COOKIE, token, max_age=max_age, secure=True, httponly=True,
+        samesite=kwargs["samesite"], path=kwargs["path"], domain=kwargs.get("domain"),
+    )
 
 
 def clear_trusted_device_cookie(response):

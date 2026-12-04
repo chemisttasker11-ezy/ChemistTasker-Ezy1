@@ -9,8 +9,9 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError as FinanceValidationError
 
 from client_profile.characterization_support import client_for, make_assignment, make_owner_with_pharmacy, make_user
+from invoicing.generation_preview import preview_invoice_generation
 from invoicing.models import Invoice
-from invoicing.services import generate_preview_invoice_lines
+from invoicing.services import generate_invoice_from_shifts, generate_preview_invoice_lines
 from onboarding.models import OtherStaffOnboarding
 from shifts.models import ShiftSlotAssignment
 from worker_finance.models import Customer, InvoiceRevision
@@ -215,6 +216,48 @@ class AcceptedAssignmentSourceTests(TestCase):
         self.assertTrue(accepted["gst_registered"])
         self.assertTrue(accepted["super_review_required"])
         self.assertTrue(accepted["super_payable_confirmed"])
+
+    def set_gst_on_top_terms(self):
+        self.profile.gst_registered = False
+        self.profile.save(update_fields=["gst_registered"])
+        self.assignment.engagement_terms_snapshot.update(
+            gst_treatment="GST_ON_TOP", provider_abn="51 824 753 556",
+        )
+        self.assignment.save(update_fields=["engagement_terms_snapshot"])
+
+    def test_agreed_gst_defaults_both_invoice_entry_points_to_the_accepted_terms(self):
+        self.set_gst_on_top_terms()
+        draft = internal_invoice_prefill(self.worker, [self.assignment.pk])
+        self.assertTrue(draft["gst_registered"])
+        self.assertEqual(draft["lines"][0]["tax_code"], "GST")
+
+        inputs = {
+            "pharmacy": self.pharmacy.pk, "shift_ids": [self.shift.pk],
+            "gst_registered": False, "super_rate_snapshot": "12.00",
+            "bank_account_name": "Synthetic worker", "bsb": "123456", "account_number": "12345678",
+        }
+        preview = preview_invoice_generation(self.worker, inputs)
+        self.assertEqual(preview["gst_amount"], "56.00")
+        generated = generate_invoice_from_shifts(self.worker, pharmacy_id=self.pharmacy.pk, billing_data=inputs)
+        self.assertEqual(generated.gst_amount, Decimal("56.00"))
+        self.assertEqual(generated.calculation["payable"], "616.00")
+
+    def test_agreed_gst_refuses_a_different_issuer_or_tax_treatment(self):
+        self.set_gst_on_top_terms()
+        draft = internal_invoice_prefill(self.worker, [self.assignment.pk])
+        invalid = deepcopy(draft)
+        invalid["issuer_abn"] = "53004085616"
+        with self.assertRaisesMessage(FinanceValidationError, "issuer ABN does not match"):
+            save_draft(self.worker, invalid)
+        invalid = deepcopy(draft)
+        invalid["lines"][0]["tax_code"] = "OUT_OF_SCOPE"
+        with self.assertRaisesMessage(FinanceValidationError, "GST-exclusive taxable service line"):
+            save_draft(self.worker, invalid)
+
+        draft["lines"][0]["quantity"] = "7.00"
+        saved = save_draft(self.worker, draft)
+        self.assertEqual(saved.calculation["gst"], "49.00")
+        self.assertEqual(saved.source_snapshot["accepted_terms"][0]["original_hours"], "8.00")
 
     def test_initial_and_later_corrections_preserve_original_source_evidence(self):
         self.set_occurrences(self.occurrence(start_time="10:15:00", end_time="14:30:00", agreed_rate="73.50"))

@@ -262,6 +262,7 @@ class SessionSecurityTests(TestCase):
         self.assertFalse(UserSession.objects.filter(user=self.user, revoked_at__isnull=True).exists())
         self.challenge(password="ChangedPassword123!", trusted_device_token=trusted)
 
+    @override_settings(JWT_COOKIE_SECURE=False)
     def test_web_trust_and_remember_me_use_cookies_and_disable_requires_both_credentials(self):
         access = self.login().data["access"]
         self.enable_email(access)
@@ -279,6 +280,7 @@ class SessionSecurityTests(TestCase):
         self.assertNotIn("trusted_device_token", result.data)
         trusted = result.cookies[TRUSTED_DEVICE_COOKIE]
         self.assertTrue(trusted["httponly"])
+        self.assertTrue(trusted["secure"])
         self.assertEqual(int(trusted["max-age"]), 30 * 86400)
         refresh = UntypedToken(result.cookies["ct_refresh"].value)
         self.assertEqual(refresh["exp"] - refresh["iat"], 90 * 86400)

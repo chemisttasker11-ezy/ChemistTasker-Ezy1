@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.template.loader import render_to_string
 from weasyprint import HTML
-from worker_finance.invoice_bridge import InvalidAssignmentTerms, resolve_invoice_assignment_facts
+from worker_finance.invoice_bridge import InvalidAssignmentTerms, accepted_gst_on_top_ids, resolve_invoice_assignment_facts
 
 
 INVOICE_SETTLEMENT_CHANNEL = "INVOICE"
@@ -265,7 +265,17 @@ def _validate_unbilled_assignments(assignments):
         })
 
 
-def _generation_line_values(assignments, custom_lines, *, external):
+def resolve_generation_gst_ids(assignments, issuer_abn):
+    try:
+        return accepted_gst_on_top_ids(
+            ((assignment.pk, assignment.engagement_terms_snapshot or {}) for assignment in assignments),
+            issuer_abn,
+        )
+    except InvalidAssignmentTerms as exc:
+        raise ValidationError({exc.field: str(exc)}) from None
+
+
+def _generation_line_values(assignments, custom_lines, *, external, gst_registered, agreed_gst_ids):
     """Rebuild authoritative source rows, then prepare the existing custom rows."""
     effective_lines = []
     if not external:
@@ -301,7 +311,10 @@ def _generation_line_values(assignments, custom_lines, *, external):
             "unit": line.get("unit", "Item"),
             "quantity": qty, "unit_price": rate,
             "discount": discount * Decimal("100"), "total": total,
-            "gst_applicable": line.get("gst_applicable", True),
+            "gst_applicable": (
+                (source_assignment is not None and source_assignment.pk in agreed_gst_ids)
+                or ((gst_registered or not agreed_gst_ids) and line.get("gst_applicable", True))
+            ),
             "super_applicable": line.get("super_applicable", True),
             "is_manual": external or category_code != "ProfessionalServices",
             "was_modified": external or category_code != "ProfessionalServices",
@@ -357,6 +370,7 @@ def generate_invoice_from_shifts(
                 )
                 _validate_unbilled_assignments(locked_assignments)
 
+            agreed_gst_ids = resolve_generation_gst_ids(locked_assignments, ob.abn)
             invoice = Invoice.objects.create(
                 user=user,
                 external=external,
@@ -364,7 +378,7 @@ def generate_invoice_from_shifts(
                 issuer_last_name=user.last_name,
                 issuer_abn=ob.abn or "",
                 issuer_email=user.email,
-                gst_registered=gst_registered,
+                gst_registered=gst_registered or bool(agreed_gst_ids),
                 super_fund_name=billing_data.get("super_fund_name", ""),
                 super_usi=billing_data.get("super_usi", ""),
                 super_member_number=billing_data.get("super_member_number", ""),
@@ -410,7 +424,10 @@ def generate_invoice_from_shifts(
                 invoice.bill_to_abn = billing_data.get("bill_to_abn", "")
             invoice.save()
 
-            for values, _ in _generation_line_values(locked_assignments, custom_lines, external=external):
+            for values, _ in _generation_line_values(
+                locked_assignments, custom_lines, external=external,
+                gst_registered=gst_registered, agreed_gst_ids=agreed_gst_ids,
+            ):
                 InvoiceLineItem.objects.create(invoice=invoice, **values)
 
             recalculate_invoice_totals(invoice)

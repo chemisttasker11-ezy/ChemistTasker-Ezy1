@@ -299,6 +299,11 @@ test('expired posting retains a different authorized pharmacy and its edited loc
   await page.getByLabel('Password', { exact: true }).fill('synthetic-only');
   await page.getByRole('button', { name: 'Login', exact: true }).click();
   await expect(page).toHaveURL(url => url.pathname + url.search === destination);
+  await expect(page.getByRole('combobox', { name: 'Pharmacy', exact: true })).toHaveText('Original Pharmacy');
+  await expect(page.getByText(/Saved inputs belong to another authorized pharmacy/)).toBeVisible();
+  const confirmation = page.waitForEvent('dialog').then(dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Resume saved inputs' }).click();
+  await confirmation;
   await expect(weekday).toHaveValue('83');
   await expect(page.getByRole('radio', { name: /Fixed rate/ })).toBeChecked();
   await page.getByRole('button', { name: 'Details, done', exact: true }).click();

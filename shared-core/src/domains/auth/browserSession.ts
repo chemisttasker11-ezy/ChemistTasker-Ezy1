@@ -93,7 +93,7 @@ export function createBrowserLogoutQueue(send: (baseUrl: string) => Promise<unkn
       return withBrowserSessionLock(exclusive => entries.beforeBrowserLogin(async () => {
         const prepared = await prepare();
         const previous = currentVersion();
-        const version = `${Date.now()}:${Math.random()}`;
+        const version = Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4))).join('-');
         // The browser can apply Set-Cookie even if the sign-in response never reaches this code.
         localStorage.setItem(SESSION_VERSION, `pending:${version}`);
         try {
