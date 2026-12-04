@@ -1,0 +1,179 @@
+diff --git a/frontend_mobile/app/organization/pharmacies/claims.tsx b/frontend_mobile/app/organization/pharmacies/claims.tsx
+index a4651391..6ebaf4a7 100644
+--- a/frontend_mobile/app/organization/pharmacies/claims.tsx
++++ b/frontend_mobile/app/organization/pharmacies/claims.tsx
+@@ -1,13 +1,14 @@
+-import React, { useCallback, useRef, useState } from 'react';
++import React, { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+ import { useFocusEffect } from 'expo-router';
+ import { Button, Card, Chip, Text, TextInput } from 'react-native-paper';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { claimOnboarding, fetchAllPages, getPharmacyClaims } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ import { ContentState } from '@/components/ui/ContentState';
+ import { colors, space } from '@/constants/tokens';
+-import { getClaimableOrganizations, validatePharmacyClaimEmail } from '@/roles/shared/pharmacies/organizationClaims';
++import { getClaimableOrganizations, validatePharmacyClaimEmail, type ClaimableOrganization } from '@/roles/shared/pharmacies/organizationClaims';
+ 
+ type Claim = {
+   id: number;
+@@ -19,9 +20,25 @@ type Claim = {
+   response_message?: string | null;
+ };
+ 
++type ClaimHistory =
++  | { kind: 'loading' | 'unavailable' | 'forbidden'; organizationId: number }
++  | { kind: 'ready'; organizationId: number; claims: Claim[] };
++
+ export default function OrganizationPharmacyClaimsScreen() {
+-  const { user } = useAuth();
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+   const organizations = React.useMemo(() => getClaimableOrganizations(user), [user]);
++  if (isLoading || (user && identityGeneration !== generation)) {
++    return <ContentState kind="loading" title="Checking organisation access…" />;
++  }
++  if (!user || organizations.length === 0) {
++    return <ContentState kind="forbidden" title="Claim authority required" description="Only an authorised organisation administrator can claim a pharmacy." />;
++  }
++  const scope = JSON.stringify([generation, user.id ?? user.username, organizations]);
++  return <ScopedPharmacyClaims key={scope} organizations={organizations} generation={generation} />;
++}
++
++function ScopedPharmacyClaims({ organizations, generation }: { organizations: ClaimableOrganization[]; generation: number }) {
+   const [chosenOrganizationId, setChosenOrganizationId] = useState<number | null>(null);
+   // Stable memoized selection avoids re-creating the load callback on every render.
+   const organizationId = React.useMemo(() => (
+@@ -31,28 +48,21 @@ export default function OrganizationPharmacyClaimsScreen() {
+   ), [organizations, chosenOrganizationId]);
+   const currentRequest = useRef(0);
+   const submittingRef = useRef(false);
+-  const [claims, setClaims] = useState<Claim[]>([]);
++  const [history, setHistory] = useState<ClaimHistory | null>(null);
+   const [email, setEmail] = useState('');
+   const [expanded, setExpanded] = useState(true);
+-  const [loading, setLoading] = useState(true);
+   const [submitting, setSubmitting] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
+   const [formError, setFormError] = useState<string | null>(null);
+   const [notice, setNotice] = useState<string | null>(null);
+ 
+   const load = useCallback(async () => {
++    if (organizationId == null || generation !== getSessionGeneration()) return;
+     const request = ++currentRequest.current;
+-    setLoading(true);
+-    setError(null);
+-    setClaims([]);
+-    if (organizationId == null) {
+-      setClaims([]);
+-      setLoading(false);
+-      return;
+-    }
++    const isCurrent = () => request === currentRequest.current && generation === getSessionGeneration();
++    setHistory({ kind: 'loading', organizationId });
+     try {
+       const rows = await fetchAllPages(async (page) => {
+-        if (request !== currentRequest.current) return null;
++        if (!isCurrent()) return null;
+         const response: any = await getPharmacyClaims({ organization: organizationId, page });
+         return page >= 50 && !Array.isArray(response) && response ? { ...response, next: null } : response;
+       });
+@@ -62,13 +72,14 @@ export default function OrganizationPharmacyClaimsScreen() {
+         const id = typeof value === 'object' ? value?.id : value;
+         return Number(id) === organizationId;
+       }) as Claim[];
+-      if (request === currentRequest.current) setClaims(scoped);
+-    } catch (failure: any) {
+-      if (request === currentRequest.current) setError(failure?.response?.data?.detail || failure?.message || 'Could not load claim history.');
+-    } finally {
+-      if (request === currentRequest.current) setLoading(false);
++      if (isCurrent()) setHistory({ kind: 'ready', organizationId, claims: scoped });
++    } catch (failure: unknown) {
++      if (isCurrent()) {
++        const status = (failure as { response?: { status?: number } } | null)?.response?.status;
++        setHistory({ kind: status === 401 || status === 403 ? 'forbidden' : 'unavailable', organizationId });
++      }
+     }
+-  }, [organizationId]);
++  }, [organizationId, generation]);
+ 
+   useFocusEffect(useCallback(() => {
+     void load();
+@@ -119,12 +130,9 @@ export default function OrganizationPharmacyClaimsScreen() {
+     );
+   };
+ 
+-  if (organizations.length === 0) {
+-    return <ContentState kind="forbidden" title="Claim authority required" description="Only an authorised organisation administrator can claim a pharmacy." />;
+-  }
+-
+-  const pending = claims.filter(item => item.status === 'PENDING').length;
+-  const accepted = claims.filter(item => item.status === 'ACCEPTED').length;
++  const scopedHistory = history?.organizationId === organizationId ? history : null;
++  const confirmedClaims = scopedHistory?.kind === 'ready' ? scopedHistory.claims : null;
++  const historyStatus = scopedHistory?.kind ?? 'loading';
+ 
+   return (
+     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+@@ -137,7 +145,7 @@ export default function OrganizationPharmacyClaimsScreen() {
+         <View style={styles.counts}>{organizations.map(item => <Chip key={item.id} selected={organizationId === item.id} onPress={() => {
+           currentRequest.current += 1;
+           setChosenOrganizationId(item.id);
+-          setClaims([]);
++          setHistory(null);
+           setNotice(null);
+           setFormError(null);
+           setEmail('');
+@@ -159,19 +167,32 @@ export default function OrganizationPharmacyClaimsScreen() {
+             <Text variant="titleMedium" style={styles.label}>Claim activity</Text>
+             <Button compact onPress={() => setExpanded(!expanded)}>{expanded ? 'Hide' : 'Show'}</Button>
+           </View>
+-          <View style={styles.counts}>
+-            <Chip compact>Pending {pending}</Chip>
+-            <Chip compact>Accepted {accepted}</Chip>
+-          </View>
++          {confirmedClaims ? (
++            <View style={styles.counts}>
++              <Chip compact>Pending {confirmedClaims.filter(item => item.status === 'PENDING').length}</Chip>
++              <Chip compact>Accepted {confirmedClaims.filter(item => item.status === 'ACCEPTED').length}</Chip>
++            </View>
++          ) : null}
+           {expanded && organizationId != null ? (
+             <>
+-              {error ? <Text style={styles.error}>{error}</Text> : null}
+-              <Button mode="text" onPress={() => void load()} disabled={loading}>Refresh requests</Button>
+-              {loading ? <ActivityIndicator color={colors.primary} /> : error ? (
+-                <Button mode="outlined" onPress={() => void load()}>Try again</Button>
+-              ) : claims.length === 0 ? (
++              {historyStatus === 'loading' ? (
++                <View style={styles.activityStatus} accessibilityLiveRegion="polite">
++                  <ActivityIndicator color={colors.primary} accessibilityLabel="Loading claim activity" />
++                  <Text style={styles.subtitle}>Loading claim activity…</Text>
++                </View>
++              ) : historyStatus === 'forbidden' ? (
++                <Text style={styles.subtitle} accessibilityLiveRegion="polite">This organisation’s claim activity isn’t available to your account.</Text>
++              ) : historyStatus === 'unavailable' ? (
++                <>
++                  <Text style={styles.subtitle} accessibilityLiveRegion="polite">Couldn’t load claim activity.</Text>
++                  <Button mode="outlined" onPress={() => void load()} contentStyle={styles.button}>Try again</Button>
++                </>
++              ) : (
++                <Button mode="text" onPress={() => void load()}>Refresh requests</Button>
++              )}
++              {confirmedClaims?.length === 0 ? (
+                 <Text style={styles.subtitle}>No claim requests yet.</Text>
+-              ) : claims.map(item => (
++              ) : confirmedClaims?.map(item => (
+                 <View key={item.id} style={styles.claim}>
+                   <View style={styles.headingRow}>
+                     <Text style={styles.claimTitle}>{item.pharmacy?.name || 'Pharmacy'}</Text>
+@@ -202,6 +223,7 @@ const styles = StyleSheet.create({
+   cardContent: { gap: space.md },
+   label: { color: colors.textPrimary, fontWeight: '700' },
+   button: { minHeight: 48 },
++  activityStatus: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+   counts: { flexDirection: 'row', gap: space.sm, flexWrap: 'wrap' },
+   error: { color: colors.status.red.fg },
+   success: { color: colors.primary },

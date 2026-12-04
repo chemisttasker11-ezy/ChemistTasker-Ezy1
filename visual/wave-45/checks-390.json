@@ -1,0 +1,90 @@
+{
+  "pending": {
+    "text": "Claim a pharmacy\nExisting pharmacies request owner approval. An email not registered on ChemistTasker creates a new pharmacy entry and sends an invitation immediately.\nNew request\nPharmacy email\nPharmacy email\nRequest or invite pharmacy\nClaim activity\nHide\nLoading claim activity…",
+    "reads": [
+      {
+        "organization": 7,
+        "page": 1
+      }
+    ],
+    "writes": [],
+    "overflow": false,
+    "axe": []
+  },
+  "failure": {
+    "text": "Claim a pharmacy\nExisting pharmacies request owner approval. An email not registered on ChemistTasker creates a new pharmacy entry and sends an invitation immediately.\nNew request\nPharmacy email\nPharmacy email\nRequest or invite pharmacy\nClaim activity\nHide\nCouldn’t load claim activity.\nTry again",
+    "reads": [
+      {
+        "organization": 7,
+        "page": 1
+      }
+    ],
+    "writes": [],
+    "overflow": false,
+    "axe": []
+  },
+  "recovered": {
+    "text": "Claim a pharmacy\nExisting pharmacies request owner approval. An email not registered on ChemistTasker creates a new pharmacy entry and sends an invitation immediately.\nNew request\nPharmacy email\nPharmacy email\nRequest or invite pharmacy\nClaim activity\nHide\nPending 1\nAccepted 1\nRefresh requests\nBanksia Commons Pharmacy\nPENDING\nAwaiting owner decision\nPaperbark Community Pharmacy\nACCEPTED",
+    "reads": [
+      {
+        "organization": 7,
+        "page": 1
+      },
+      {
+        "organization": 7,
+        "page": 1
+      }
+    ],
+    "writes": [],
+    "overflow": false
+  },
+  "denied": {
+    "text": "Claim a pharmacy\nExisting pharmacies request owner approval. An email not registered on ChemistTasker creates a new pharmacy entry and sends an invitation immediately.\nNew request\nPharmacy email\nPharmacy email\nRequest or invite pharmacy\nClaim activity\nHide\nThis organisation’s claim activity isn’t available to your account.",
+    "reads": [
+      {
+        "organization": 7,
+        "page": 1
+      }
+    ],
+    "writes": [],
+    "overflow": false,
+    "axe": []
+  },
+  "empty": {
+    "text": "Claim a pharmacy\nExisting pharmacies request owner approval. An email not registered on ChemistTasker creates a new pharmacy entry and sends an invitation immediately.\nNew request\nPharmacy email\nPharmacy email\nRequest or invite pharmacy\nClaim activity\nHide\nPending 0\nAccepted 0\nRefresh requests\nNo claim requests yet.",
+    "reads": [
+      {
+        "organization": 7,
+        "page": 1
+      }
+    ],
+    "writes": [],
+    "overflow": false,
+    "axe": []
+  },
+  "ready": {
+    "text": "Claim a pharmacy\nExisting pharmacies request owner approval. An email not registered on ChemistTasker creates a new pharmacy entry and sends an invitation immediately.\nNew request\nPharmacy email\nPharmacy email\nRequest or invite pharmacy\nClaim activity\nHide\nPending 1\nAccepted 1\nRefresh requests\nBanksia Commons Pharmacy\nPENDING\nAwaiting owner decision\nPaperbark Community Pharmacy\nACCEPTED",
+    "reads": [
+      {
+        "organization": 7,
+        "page": 1
+      }
+    ],
+    "writes": [],
+    "overflow": false,
+    "axe": []
+  },
+  "scope": {
+    "reads": [
+      {
+        "organization": 7,
+        "page": 1
+      },
+      {
+        "organization": 8,
+        "page": 1
+      }
+    ],
+    "writes": []
+  }
+}
