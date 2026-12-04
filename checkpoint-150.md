@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 150 (faithful existing test harness maintenance)
+
+Base checkpoint 149 source 0ca78028e0107fdc2fe36228c2ca3b45d34e3806 / tree 9b8518dad0a9f2fad94ebe48fc29365f11427d4a. Apply checkpoint-150.patch (SHA-256 ea79d03afd1ce0af27f32d11e0ff262643f3b70267263839b9a2ce64de04fdca) to restore a7e30e3bdc34ae84add3f92a11dfa786c6da0c93 / 68407c6b3541310b0aeded156bfbac2690d6a7b7.
+
+One modified test file; no added/deleted paths or runtime changes. The isolated exact f49cc2c9 baseline exposed 11 old Web-manager harness failures before assertions (missing current component/helper/browser focus setup). The same prior 11 failed on the early candidate while both new tests passed. The harness now loads the real PageHeader and leave formatting helper and records the exact reviewed focus ID; existing assertions and Web production source are unchanged. Isolated full suite 30/30 passed; combined exact rerun in progress. Both independent actual visual scopes have GO; all healthy/normal/empty recovered matched Expo pairs byte-identical. No hosted gates, business/provider calls, installed/production or Phase 3 changes.

@@ -1,0 +1,47 @@
+diff --git a/frontend_mobile/scripts/leave-balance-presentation.test.cjs b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+index e970987f..2f92b2ec 100644
+--- a/frontend_mobile/scripts/leave-balance-presentation.test.cjs
++++ b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+@@ -30,7 +30,7 @@ function harness(platform, manager, options = {}) {
+   const engine = createHookScheduler();
+   const env = { user: { id: 9, memberships: [] }, pharmacy: 7, rows: [request], accounts: [account], search: '', params: {}, ...options.env };
+   const hasCapability = (_capability, id) => (env.authorizedIds || [7, 8]).includes(id);
+-  const calls = { leave: [], balances: [], decisions: [] };
++  const calls = { leave: [], balances: [], decisions: [], focus: [] };
+   const workforce = {
+     listLeave: params => { calls.leave.push(params); return options.list ? options.list(params, env) : Promise.resolve(env.rows); },
+     listLeaveBalances: params => { calls.balances.push(params); return options.balances ? options.balances(params, env) : Promise.resolve(env.accounts); },
+@@ -46,14 +46,23 @@ function harness(platform, manager, options = {}) {
+   let Component;
+   if (platform === 'web') {
+     const api = load('../frontend_web/src/features/workforce/api.ts', { '@chemisttasker/shared-core': shared });
++    const pageHeader = load('../frontend_web/src/components/ui/PageHeader.tsx', { ...common, '@mui/material': mui });
++    const coverActions = load('../frontend_web/src/features/workforce/LeaveCoverActions.tsx', {
++      ...common, '@mui/material': mui, 'react-router-dom': { Link: 'Link' },
++    });
+     Component = load(`../frontend_web/src/features/workforce/${manager ? 'ManagerLeavePage' : 'MyLeavePage'}.tsx`, {
+       ...common, '@mui/material': mui, './api': api,
+       '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
+       'react-router-dom': { useSearchParams: () => [new URLSearchParams(env.search), next => { env.search = String(typeof next === 'function' ? next(new URLSearchParams(env.search)) : next); }] },
+-      './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions' },
++      '../../components/ui/PageHeader': pageHeader,
++      './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions', formatLeaveWindow: coverActions.formatLeaveWindow },
+       './LeavePayTreatment': { __esModule: true, default: 'LeavePayTreatment' },
+       './LeaveBalanceSummary': balanceView,
+-    }, { window: { setTimeout, clearTimeout, location: { get search() { return env.search; } } }, navigator: { onLine: true } }).default;
++    }, {
++      window: { setTimeout, clearTimeout, location: { get search() { return env.search; } } },
++      navigator: { onLine: true },
++      document: { getElementById: id => ({ focus: () => calls.focus.push(id) }) },
++    }).default;
+   } else {
+     const componentsUi = { Button: 'Button' };
+     const WorkerLeaveReadback = load('features/workforce/WorkerLeaveReadback.tsx', {
+@@ -250,6 +259,7 @@ for (const platform of ['web', 'native']) {
+     tree = await h.engine.settle(h.Page);
+     h.openApproval(tree); tree = await h.engine.settle(h.Page);
+     assert.equal(h.approvalButton(tree).props.disabled, false);
++    if (platform === 'web') assert.deepEqual(h.calls.focus, ['review-leave-31']);
+     h.click(h.approvalButton(tree));
+     await h.engine.settle(h.Page);
+     assert.equal(h.calls.decisions.length, 2);
