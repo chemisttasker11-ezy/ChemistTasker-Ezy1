@@ -1,0 +1,487 @@
+diff --git a/frontend_mobile/app/my-roster.tsx b/frontend_mobile/app/my-roster.tsx
+index dc0344b8..c452754d 100644
+--- a/frontend_mobile/app/my-roster.tsx
++++ b/frontend_mobile/app/my-roster.tsx
+@@ -1,5 +1,5 @@
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+-import { View } from 'react-native';
++import { Platform, View } from 'react-native';
+ import { Button, Chip, Dialog, Portal, Text } from 'react-native-paper';
+ import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
+ import {
+@@ -68,6 +68,10 @@ const pharmacyNameOf = (row: any) => row?.name ?? row?.pharmacyName ?? row?.phar
+ 
+ const openShiftSlots = (shift: any) => asArray<any>(shift?.slots);
+ 
++// These anchors restore browser keyboard order without changing installed screen-reader grouping.
++const webFocusRegion = (label: string) =>
++  Platform.OS === 'web' ? { tabIndex: -1 as const, role: 'region' as const, accessibilityLabel: label } : {};
++
+ type EditState =
+   | { type: 'leave'; assignment: any; existing?: LeaveRequest | null }
+   | { type: 'cover'; assignment: any; existing?: WorkerShiftRequest | null }
+@@ -150,6 +154,9 @@ function MyRosterScreenInner({
+   const pharmaciesRequestRef = useRef(0);
+   const rosterRequestRef = useRef(0);
+   const actionRequestRef = useRef(0);
++  const readRetryFocusRef = useRef<{ kind: 'directory' | 'week'; scope: string } | null>(null);
++  const readRecoveryRef = useRef<React.ComponentRef<typeof View>>(null);
++  const weekPickerRef = useRef<React.ComponentRef<typeof View>>(null);
+ 
+   const weekEnd = useMemo(() => addDays(weekStart, 6), [weekStart]);
+ 
+@@ -245,11 +252,44 @@ function MyRosterScreenInner({
+     };
+   }, []);
+ 
++  const trackReadRetryFocus = (kind: 'directory' | 'week') => {
++    const active = Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement : null;
++    readRetryFocusRef.current = active?.matches(':focus-visible') ? { kind, scope: rosterScope } : null;
++  };
++
++  const reloadPharmacies = () => {
++    trackReadRetryFocus('directory');
++    void loadPharmacies();
++  };
++
+   const reloadWeek = () => {
++    trackReadRetryFocus('week');
+     setRosterRead(null);
+     void loadRoster();
+   };
+ 
++  useEffect(() => {
++    const retry = readRetryFocusRef.current;
++    if (!retry) return;
++    if (retry.kind === 'week' && retry.scope !== rosterScope) {
++      readRetryFocusRef.current = null;
++      return;
++    }
++    const pending = retry.kind === 'directory' ? pharmacyLoad === 'loading' : rosterLoad === 'loading';
++    if (workspaceLoading || pending) return;
++    readRetryFocusRef.current = null;
++    // The original keyboard action unmounts during its read. Never steal focus
++    // from a date, pharmacy or other control the worker chose while it ran.
++    if (Platform.OS !== 'web' || document.activeElement !== document.body) return;
++    if (retry.kind === 'directory' && (pharmacyLoad === 'failed' || !pharmacyId)) {
++      readRecoveryRef.current?.focus();
++    } else if (retry.kind === 'week' && rosterLoad === 'failed') {
++      readRecoveryRef.current?.focus();
++    } else {
++      weekPickerRef.current?.focus();
++    }
++  }, [pharmacyId, pharmacyLoad, rosterLoad, rosterScope, workspaceLoading]);
++
+   const refresh = () => {
+     if (workspaceLoading) return;
+     if (scopedPharmacyId === undefined && (pharmacyLoad !== 'ready' || !pharmacyId)) {
+@@ -503,24 +543,28 @@ function MyRosterScreenInner({
+       backDisabled={isBusy}
+     >
+       {scopedPharmacyId === undefined && pharmacyLoad === 'failed' ? (
+-        <ContentState
+-          kind="error"
+-          title="Couldn’t load your pharmacies"
+-          description="Reload to check which pharmacies you can view."
+-          actionLabel="Reload pharmacies"
+-          onAction={loadPharmacies}
+-          compact
+-        />
+-      ) : !pharmacyId ? (
+-        scopedPharmacyId === undefined ? (
++        <View ref={readRecoveryRef} {...webFocusRegion("Pharmacy list unavailable")}>
+           <ContentState
+-            kind="empty"
+-            title="No pharmacies on your roster"
+-            description="If a manager has just added you to a roster, check again."
+-            actionLabel="Check for pharmacies"
+-            onAction={loadPharmacies}
++            kind="error"
++            title="Couldn’t load your pharmacies"
++            description="Reload to check which pharmacies you can view."
++            actionLabel="Reload pharmacies"
++            onAction={reloadPharmacies}
+             compact
+           />
++        </View>
++      ) : !pharmacyId ? (
++        scopedPharmacyId === undefined ? (
++          <View ref={readRecoveryRef} {...webFocusRegion("No pharmacies on your roster")}>
++            <ContentState
++              kind="empty"
++              title="No pharmacies on your roster"
++              description="If a manager has just added you to a roster, check again."
++              actionLabel="Check for pharmacies"
++              onAction={reloadPharmacies}
++              compact
++            />
++          </View>
+         ) : (
+           <InfoNote title="Choose a pharmacy">Select a pharmacy in the workspace header to see your roster.</InfoNote>
+         )
+@@ -540,27 +584,31 @@ function MyRosterScreenInner({
+       ) : null}
+ 
+       {showWeek ? (
+-        <Section title="Week">
+-          <DatePickerInput
+-            locale="en-AU"
+-            label="Week starting"
+-            value={dateFromIso(weekStart)}
+-            onChange={handleWeekChange}
+-            inputMode="start"
+-            disabled={busy}
+-          />
+-        </Section>
++        <View ref={weekPickerRef} {...webFocusRegion("Roster week")}>
++          <Section title="Week">
++            <DatePickerInput
++              locale="en-AU"
++              label="Week starting"
++              value={dateFromIso(weekStart)}
++              onChange={handleWeekChange}
++              inputMode="start"
++              disabled={busy}
++            />
++          </Section>
++        </View>
+       ) : null}
+ 
+       {showWeek && rosterLoad === 'failed' ? (
+-        <ContentState
+-          kind="error"
+-          title="Couldn’t load this week"
+-          description="Reload to check shifts and cover requests for this week."
+-          actionLabel="Reload this week"
+-          onAction={reloadWeek}
+-          compact
+-        />
++        <View ref={readRecoveryRef} {...webFocusRegion("Roster week unavailable")}>
++          <ContentState
++            kind="error"
++            title="Couldn’t load this week"
++            description="Reload to check shifts and cover requests for this week."
++            actionLabel="Reload this week"
++            onAction={reloadWeek}
++            compact
++          />
++        </View>
+       ) : null}
+       {showWeek && rosterLoad === 'loading' ? <ContentState kind="loading" title="Loading your roster…" /> : null}
+ 
+diff --git a/frontend_mobile/scripts/my-roster-global-scope.test.cjs b/frontend_mobile/scripts/my-roster-global-scope.test.cjs
+index a97e62d4..2208218b 100644
+--- a/frontend_mobile/scripts/my-roster-global-scope.test.cjs
++++ b/frontend_mobile/scripts/my-roster-global-scope.test.cjs
+@@ -111,6 +111,7 @@ function createRosterHarness({
+   const pharmaciesCalls = [];
+   let pendingPharmaciesDeferred = null;
+   let pendingSaveDeferred = null;
++  let failRosterRead = false;
+ 
+   const mockAssignment = {
+     id: 101,
+@@ -129,6 +130,7 @@ function createRosterHarness({
+     },
+     fetchRosterWorkerAssignments: async (params) => {
+       rosterAssignmentCalls.push(params);
++      if (failRosterRead) throw new Error('Synthetic roster outage');
+       return [mockAssignment];
+     },
+     fetchCommunityShifts: async () => [],
+@@ -163,7 +165,7 @@ function createRosterHarness({
+           Fragment: 'Fragment',
+         };
+       }
+-      if (id === 'react-native') return { View: 'View' };
++      if (id === 'react-native') return { View: 'View', Platform: { OS: 'ios' } };
+       if (id === 'react-native-paper') {
+         return {
+           Button: (p) => ({ type: 'Button', props: p }),
+@@ -190,9 +192,9 @@ function createRosterHarness({
+           }),
+         };
+       }
+-      if (id === '@/features/parity/PublishedRosterNotice') return { PublishedRosterNotice: () => null };
+-      if (id === '@/features/workforce/PharmacyUnavailability') return { PharmacyUnavailability: () => null };
+-      if (id === '@/features/workforce/TeamCover') return { TeamCover: () => null };
++      if (id === '@/features/parity/PublishedRosterNotice') return { PublishedRosterNotice: (p) => ({ type: 'PublishedRosterNotice', props: p }) };
++      if (id === '@/features/workforce/PharmacyUnavailability') return { PharmacyUnavailability: (p) => ({ type: 'PharmacyUnavailability', props: p }) };
++      if (id === '@/features/workforce/TeamCover') return { TeamCover: (p) => ({ type: 'TeamCover', props: p }) };
+       if (id === '@/components/ui') return { ContentState: (p) => ({ type: 'ContentState', props: p }) };
+       if (id === '@/roles/shared/dashboard/workerHomeLogic') return { ownRosterAssignments: (arr) => arr };
+       if (id === '@/features/parity/utils') {
+@@ -267,6 +269,7 @@ function createRosterHarness({
+     coverCalls,
+     setPendingPharmaciesDeferred: (d) => { pendingPharmaciesDeferred = d; },
+     setPendingSaveDeferred: (d) => { pendingSaveDeferred = d; },
++    setFailRosterRead: (flag) => { failRosterRead = flag; },
+   };
+ }
+ 
+@@ -637,3 +640,64 @@ test('my-roster: a same-day server response displays its warning even after an e
+     assert.equal(env.coverCalls.length, 1);
+   } finally { env.harness.unmount(); }
+ });
++
++
++async function settleRoster(env, props = {}) {
++  let tree;
++  for (let phase = 0; phase < 3; phase += 1) {
++    env.harness.reset();
++    tree = env.MyRosterScreen(props);
++    env.harness.flush();
++    for (let i = 0; i < 15; i++) await Promise.resolve();
++  }
++  return tree;
++}
++
++const findContentState = (tree, kind) => findTreeNodes(tree, (node) =>
++  node.type === 'ContentState' && node.props.kind === kind)[0];
++
++test('my-roster: initial directory outage hides weekly zeroes and reloads eligible pharmacies before the chosen week', async () => {
++  const env = createRosterHarness({ initialSelectedPharmacyId: 20 });
++  env.setPendingPharmaciesDeferred({
++    promise: { then: (_resolve, reject) => reject(new Error('Synthetic directory outage')) },
++  });
++
++  const failed = await settleRoster(env);
++  const recovery = findContentState(failed, 'error');
++  assert.equal(recovery.props.actionLabel, 'Reload pharmacies');
++  assert.equal(findTreeNodes(failed, (n) => n.type === 'MetricGrid').length, 0);
++  assert.equal(env.rosterAssignmentCalls.length, 0);
++
++  env.setPendingPharmaciesDeferred(null);
++  await recovery.props.onAction();
++  const loaded = await settleRoster(env);
++  assert.equal(env.pharmaciesCalls.length, 2);
++  assert.equal(env.rosterAssignmentCalls.length, 1);
++  assert.equal(env.rosterAssignmentCalls[0].pharmacyId, 20);
++  assert.ok(findTreeNodes(loaded, (n) => n.type === 'MetricGrid').length);
++  assert.equal(env.coverCalls.length, 0);
++});
++
++test('my-roster: same-week recovery keeps independent pharmacy tools and never submits a write', async () => {
++  const env = createRosterHarness();
++  env.setFailRosterRead(true);
++  const scoped = { scopedPharmacyId: 20 };
++
++  const failed = await settleRoster(env, scoped);
++  const recovery = findContentState(failed, 'error');
++  assert.equal(recovery.props.actionLabel, 'Reload this week');
++  assert.equal(findTreeNodes(failed, (n) => n.type === 'MetricGrid').length, 0);
++  assert.equal(findTreeNodes(failed, (n) => n.type === 'PublishedRosterNotice').length, 1);
++  for (const name of ['PharmacyUnavailability', 'TeamCover']) {
++    assert.equal(findTreeNodes(failed, (n) => n.type === name)[0].props.pharmacyId, 20);
++  }
++
++  env.setFailRosterRead(false);
++  await recovery.props.onAction();
++  const loaded = await settleRoster(env, scoped);
++  assert.equal(env.pharmaciesCalls.length, 1);
++  assert.equal(env.rosterAssignmentCalls.length, 2);
++  assert.deepEqual(env.rosterAssignmentCalls[0], env.rosterAssignmentCalls[1]);
++  assert.ok(findTreeNodes(loaded, (n) => n.type === 'MetricGrid').length);
++  assert.equal(env.coverCalls.length, 0);
++});
+diff --git a/frontend_web/e2e/frontend-marketplace-buyer-appearance.spec.mjs b/frontend_web/e2e/frontend-marketplace-buyer-appearance.spec.mjs
+index bb3acfce..8ae87137 100644
+--- a/frontend_web/e2e/frontend-marketplace-buyer-appearance.spec.mjs
++++ b/frontend_web/e2e/frontend-marketplace-buyer-appearance.spec.mjs
+@@ -10,7 +10,7 @@ const fixture={
+  postage_payer:'Buyer',postage_organiser:'Seller',permitted_buyer_labels:['Pharmacist','Intern'],
+ };
+ const photo='/assets/marketplace/pharmacy-workwear-reference.jpg';
+-const photographed={...fixture,title:'Purple pharmacy scrub top',category:{name:'Workwear',slug:'workwear'},images:[{url:photo,alt:'Purple pharmacy scrub top'}]};
++const photographed={...fixture,slug:'purple-pharmacy-scrub-top',title:'Purple pharmacy scrub top',category:{name:'Workwear',slug:'workwear'},images:[{url:photo,alt:'Purple pharmacy scrub top'}]};
+ 
+ test.skip(process.env.CT_RUN_MARKETPLACE_BUYER!=='1','Requires exact local Next production build.');
+ 
+@@ -43,7 +43,7 @@ const report=page=>item(page).getByRole('button',{name:'Report listing'});
+ 
+ async function enterFromBrowse(page,listing){
+  await page.goto(origin+directory+'#browse');
+- await page.locator('#browse').getByRole('link',{name:listing.title,exact:true}).click();
++ await page.locator('#browse').getByRole('heading',{level:3,name:listing.title,exact:true}).getByRole('link').click();
+  await expect(item(page).getByRole('heading',{level:1,name:listing.title})).toBeVisible();
+  await page.evaluate(()=>document.fonts.ready);
+ }
+@@ -108,7 +108,8 @@ test('a real photo does not push Report over sign-in; keyboard tab and direct ca
+  await expect(reason).toHaveCount(0);
+  await expect(report(page)).toHaveAttribute('aria-expanded','false');
+  await item(page).getByRole('link',{name:'Back to marketplace'}).click();
+- await expect(page).toHaveURL(origin+directory);
++ await expect(page).toHaveURL(url=>url.origin===origin&&url.pathname===directory&&url.search===''&&['','#browse'].includes(url.hash));
++ await expect(page.locator('#browse').getByRole('heading',{name:'Browse approved listings.'})).toBeVisible();
+  expect(audit.writes).toEqual([]);
+ });
+ 
+@@ -133,7 +134,8 @@ test('withdrawal offers catalogue return with no contact or futile retry',async(
+  await expect(report(page)).toHaveCount(0);
+  await expect(item(page).getByRole('button')).toHaveCount(0);
+  await item(page).getByRole('link',{name:'Browse marketplace'}).click();
+- await expect(page).toHaveURL(origin+directory);
++ await expect(page).toHaveURL(url=>url.origin===origin&&url.pathname===directory&&url.search===''&&['','#browse'].includes(url.hash));
++ await expect(page.locator('#browse').getByRole('heading',{name:'Browse approved listings.'})).toBeVisible();
+  expect(audit.detail).toEqual(['GET']);
+  expect(audit.writes).toEqual([]);
+ });
+diff --git a/frontend_web/e2e/frontend-poster-detail-recovery.spec.mjs b/frontend_web/e2e/frontend-poster-detail-recovery.spec.mjs
+new file mode 100644
+index 00000000..df8f075e
+--- /dev/null
++++ b/frontend_web/e2e/frontend-poster-detail-recovery.spec.mjs
+@@ -0,0 +1,127 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const shift = {
++  id: 51, pharmacy: 101, pharmacy_detail: { id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane' },
++  visibility: 'PLATFORM', allowed_escalation_levels: ['PLATFORM'], role_needed: 'PHARMACIST', employment_type: 'LOCUM',
++  slots: [{ id: 61, date: '2026-12-30', start_time: '09:00:00', end_time: '17:00:00', rate: '65.00' }],
++};
++const detailHeading = /shift details/i;
++const params = '?workspace=internal&pharmacy_id=101';
++const owner = '/dashboard/owner';
++const shiftDetail = '/shifts/active/51/';
++const noShift = 'This shift isn’t available';
++
++async function support(page, role, detail) {
++  const trace = { reads: [], writes: [] };
++  // No network beyond the isolated Vite app/API fixtures.
++  await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
++  await installApiFixture(page, role, (route, { method, path }) => {
++    if (method !== 'GET' && path.includes('/shifts/')) trace.writes.push({ method, path });
++    if (method === 'GET' && /\/shifts\/active\/\d+\/$/.test(path)) {
++      trace.reads.push(path);
++      return detail(route, path, trace.reads.length);
++    }
++    if (method === 'GET' && path.endsWith('/shifts/active/')) return json(route, []);
++  });
++  return trace;
++}
++
++for (const [area, role, status, width] of [
++  [owner, roleUsers.owner, 403, 390],
++  ['/dashboard/organization', roleUsers.organization, 404, 1440],
++  ['/dashboard/admin/101', roleUsers.admin, 403, 320],
++]) {
++  test(`${role.username} can return to the same Shift Centre after a ${status} at ${width}px`, async ({ page }) => {
++    await page.setViewportSize({ width, height: 960 });
++    const trace = await support(page, role, route => json(route, { detail: 'Synthetic protected response' }, status));
++    await page.goto(`${area}/shifts/51${params}`);
++    await expect(page.getByRole('heading', { name: detailHeading, exact: true, level: 1 })).toBeVisible();
++    await expect(page.getByRole('heading', { name: noShift, exact: true })).toBeVisible();
++    await expect(page.getByText('Synthetic protected response')).toHaveCount(0);
++    await expect(page.getByText(/check your connection/i)).toHaveCount(0);
++    await expect(page.getByRole('button', { name: /reload shift details|try again|post a shift/i })).toHaveCount(0);
++    const back = page.getByRole('link', { name: 'Back to Shift Centre', exact: true });
++    await expect(back).toHaveAttribute('href', `${area}/shift-center/active${params}`);
++    await back.focus();
++    await expect(back).toBeFocused();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(new RegExp(`${area}/shift-center/active(?:[?#]|$)`));
++    await expect(page.getByRole('heading', { name: 'No active shifts', exact: true })).toBeVisible();
++    const active = page.getByRole('tab', { name: 'Active', exact: true });
++    await expect(active).toHaveAttribute('aria-selected', 'true');
++    await expect(page.getByRole('button', { name: 'Post a shift', exact: true })).toBeVisible();
++    expect(trace.reads).toEqual([expect.stringContaining(shiftDetail)]);
++    expect(trace.writes).toEqual([]);
++  });
++}
++
++test('a transient failure supports one keyboard reload of the same posting and displays the loaded posting', async ({ page }) => {
++  await page.setViewportSize({ width: 390, height: 960 });
++  const trace = await support(page, roleUsers.owner,
++    (route, _path, attempt) => attempt === 1 ? json(route, { detail: 'Synthetic transient failure' }, 503) : json(route, shift));
++  // The path identifies this standalone posting; return parameters never substitute a different posting.
++  await page.goto(`${owner}/shifts/51${params}&shift_id=82`);
++  await expect(page.getByRole('heading', { name: 'Shift details didn’t load' })).toBeVisible();
++  const retry = page.getByRole('button', { name: 'Reload shift details' });
++  await retry.focus();
++  await expect(retry).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page.getByText('Smoke Pharmacy', { exact: true }).last()).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Hide candidates', exact: true })).toBeVisible();
++  await expect(page.getByRole('heading', { name: detailHeading, exact: true, level: 1 })).toBeInViewport();
++  await expect(retry).toHaveCount(0);
++  expect(trace.reads).toEqual([expect.stringContaining(shiftDetail), expect.stringContaining(shiftDetail)]);
++  expect(trace.writes).toEqual([]);
++});
++
++test('pending shift details never flash a create action or present a mismatched response', async ({ page }) => {
++  let release;
++  const response = new Promise(resolve => { release = resolve; });
++  const trace = await support(page, roleUsers.owner, async route => {
++    await response;
++    return json(route, { ...shift, id: 52, pharmacy_detail: { ...shift.pharmacy_detail, name: 'Unexpected Pharmacy' } });
++  });
++  await page.goto(`${owner}/shifts/51${params}`);
++  await expect(page.getByRole('status', { name: 'Loading shift details' })).toBeVisible();
++  await expect(page.getByRole('heading', { name: 'No active shifts' })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Post a shift' })).toHaveCount(0);
++  release();
++  await expect(page.getByRole('heading', { name: 'Shift details didn’t load' })).toBeVisible();
++  await expect(page.getByText('Unexpected Pharmacy')).toHaveCount(0);
++  expect(trace.reads).toHaveLength(1);
++  expect(trace.writes).toEqual([]);
++});
++
++test('malformed links do not read a record and offer the same recovery on a narrow phone', async ({ page }) => {
++  await page.setViewportSize({ width: 320, height: 920 });
++  const trace = await support(page, roleUsers.owner, route => json(route, shift));
++  await page.goto(`${owner}/shifts/2e3${params}&shift_id=51`);
++  await expect(page.getByRole('heading', { name: noShift, exact: true })).toBeVisible();
++  await expect(page.getByRole('link', { name: 'Back to Shift Centre' })).toHaveAttribute('href', `${owner}/shift-center/active${params}`);
++  expect(trace.reads).toEqual([]);
++  expect(trace.writes).toEqual([]);
++});
++
++for (const [width, mode, status] of [[320, 'light', 403], [1440, 'dark', 503]]) {
++  test(`shift detail controls are legible and pass scoped axe at ${width}px (${mode})`, async ({ page }) => {
++    test.skip(!process.env.CT_P4_AXE_JS, 'Use CT_P4_AXE_JS for local scoped accessibility.');
++    await page.setViewportSize({ width, height: 960 });
++    await page.addInitScript(theme => localStorage.setItem('ct-theme-mode', theme), mode);
++    await support(page, roleUsers.owner, route => json(route, { detail: 'Synthetic error' }, status));
++    await page.goto(`${owner}/shifts/51${params}`);
++    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
++    const scoped = page.locator('main');
++    await expect(scoped.getByRole('heading', { name: status === 403 ? noShift : 'Shift details didn’t load' })).toBeVisible();
++    const back = scoped.getByRole('link', { name: 'Back to Shift Centre' });
++    const box = await back.boundingBox();
++    expect(box.height).toBeGreaterThanOrEqual(44);
++    expect(box.x).toBeGreaterThanOrEqual(0);
++    expect(box.x + box.width).toBeLessThanOrEqual(width);
++    await page.addScriptTag({ path: process.env.CT_P4_AXE_JS });
++    const violations = await page.evaluate(async () => (await window.axe.run('main', {
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
++    })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })));
++    expect(violations).toEqual([]);
++  });
++}
+diff --git a/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx b/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
+index 19392476..630447c1 100644
+--- a/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
++++ b/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
+@@ -157,7 +157,7 @@ export default function MarketplaceItem({id}:{id:string}){
+     {images.length===0&&<p className="marketplace-item-photo-note"><PackageOpen size={16} aria-hidden="true"/> No photo available</p>}
+     <MarketplaceEnquiry key={`${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
+     <MarketplaceReport key={`report:${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
+-    <p className="marketplace-item-assurance"><ShieldCheck size={17}/> Trading actions require current identity, mobile and role checks.</p>
++    <p className="marketplace-item-assurance"><ShieldCheck size={17} aria-hidden="true"/> We check your identity, mobile number and role before you can trade.</p>
+    </section>
+   </div>
+   <section className="marketplace-item-details" aria-labelledby="listing-details-title"><h2 id="listing-details-title">Listing details</h2><div>{listing.delivery_options?.length?<article><Truck/><h3>Delivery</h3><p>{listing.delivery_options.join(', ')}</p>{(listing.postage_payer||listing.postage_organiser)&&<small>Postage payer: {listing.postage_payer||'See agreement'}. Organiser: {listing.postage_organiser||'See agreement'}.</small>}</article>:<article><Truck/><h3>Delivery</h3><p>Pickup or postage terms appear when supplied by the seller.</p></article>}<article><ShieldCheck/><h3>Who can trade</h3><p>{listing.permitted_buyer_labels?.length?listing.permitted_buyer_labels.join(', '):'Eligibility is checked before contact.'}</p></article></div></section>
+diff --git a/frontend_web/landing_next/app/(public)/marketplace/marketplace.css b/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
+index abeeede0..b263b0a4 100644
+--- a/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
++++ b/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
+@@ -20,7 +20,7 @@
+ .marketplace-contact-form{display:grid;gap:14px;margin-top:18px;padding-top:18px;border-top:1px solid var(--border)}.marketplace-contact-form label{display:grid;gap:7px;font-size:10px;font-weight:600}.marketplace-contact-form textarea,.marketplace-contact-form select{width:100%;padding:11px;border:1px solid #cbd5e2;border-radius:9px;font:12px Inter,sans-serif}.marketplace-contact-form textarea{min-height:92px;resize:vertical}.marketplace-contact-form p{color:#8f2430;font-size:10px}.marketplace-contact-success{margin-top:18px;padding:12px;border-radius:9px;background:#e9f7f2!important;color:#17694f;font-size:11px!important}
+ .ethical-entry-hero{padding:86px 0 96px;background:radial-gradient(circle at 86% 18%,#e6f5fb 0,transparent 32%),radial-gradient(circle at 16% 90%,#f3edff 0,transparent 35%),#f7faff}.ethical-entry-hero .container{display:grid;justify-items:start;max-width:950px;margin-left:max(0px,calc((100vw - 1240px)/2));margin-right:auto}.ethical-entry-hero .container>svg{color:var(--purple);margin-bottom:24px}.ethical-entry-hero h1{font-size:clamp(47px,6vw,76px);max-width:820px;line-height:1}.ethical-entry-hero .container>p:last-of-type{max-width:660px;margin-top:25px;font-size:16px;line-height:1.8}.ethical-entry-body{padding-top:96px;padding-bottom:108px}.ethical-entry-body>div:first-child{display:grid;gap:16px;max-width:690px}.ethical-entry-body h2{font-size:46px}.ethical-entry-body>div:first-child p{font-size:15px}.ethical-entry-steps{display:grid;grid-template-columns:1.1fr .9fr 1.1fr;gap:0;margin-top:48px;border-top:1px solid var(--border)}.ethical-entry-steps article{padding:30px 28px;border-bottom:1px solid var(--border)}.ethical-entry-steps article+article{border-left:1px solid var(--border)}.ethical-entry-steps svg{color:var(--purple)}.ethical-entry-steps h3{margin-top:20px;font-size:22px}.ethical-entry-steps p{margin-top:10px;font-size:12px;line-height:1.7}
+ @media(max-width:700px){.ethical-entry-hero{padding:58px 0 68px}.ethical-entry-hero .container{margin:auto}.ethical-entry-hero h1{font-size:47px}.ethical-entry-body{padding-top:68px;padding-bottom:76px}.ethical-entry-body h2{font-size:36px}.ethical-entry-steps{grid-template-columns:1fr;margin-top:34px}.ethical-entry-steps article{padding-left:0;padding-right:0}.ethical-entry-steps article+article{border-left:0}}
+-.marketplace-item-page{padding-top:46px;padding-bottom:96px}.marketplace-back-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--purple);font-size:12px;font-weight:600}.marketplace-item-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:52px;align-items:start;margin-top:25px}.marketplace-item-gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px}.marketplace-item-gallery figure{position:relative;aspect-ratio:4/3;margin:0;overflow:hidden;border-radius:14px;background:#eef2f6}.marketplace-item-gallery figure.marketplace-item-primary{grid-column:1/-1;aspect-ratio:16/10}.marketplace-item-gallery img{width:100%;height:100%;object-fit:cover}.marketplace-item-summary{position:sticky;top:112px;padding:34px;background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow)}.marketplace-item-category{color:var(--purple);font-size:10px;font-weight:600;letter-spacing:1px;text-transform:uppercase}.marketplace-item-summary h1{font-size:clamp(2rem,4vw,3rem);margin-top:8px;overflow-wrap:anywhere}.marketplace-item-price{display:block;margin-top:18px;font:600 25px Outfit,sans-serif}.marketplace-item-summary>p{margin-top:18px;font-size:13px;line-height:1.75}.marketplace-item-summary dl{margin:25px 0 0}.marketplace-item-summary dl div{display:grid;grid-template-columns:110px 1fr;gap:16px;padding:12px 0;border-top:1px solid var(--border);font-size:11px}.marketplace-item-summary dt{color:var(--body)}.marketplace-item-summary dd{display:flex;align-items:center;gap:6px;margin:0;font-weight:600}.marketplace-item-action{width:100%;margin-top:20px;white-space:normal;text-align:center}.marketplace-item-summary .marketplace-item-assurance{display:flex;gap:8px;margin-top:16px;font-size:10px}.marketplace-item-assurance svg{color:var(--purple)}.marketplace-item-details{padding-top:82px}.marketplace-item-details h2{font-size:38px}.marketplace-item-details>div{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px;border-top:1px solid var(--border)}.marketplace-item-details article{padding-top:26px}.marketplace-item-details article>svg{color:var(--purple)}.marketplace-item-details h3{margin-top:15px;font-size:21px}.marketplace-item-details p,.marketplace-item-details small{display:block;margin-top:8px;color:var(--body);font-size:12px;line-height:1.7}.marketplace-item-loading{min-height:500px;display:grid;place-items:center;color:var(--body)}
++.marketplace-item-page{padding-top:46px;padding-bottom:96px}.marketplace-back-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--purple);font-size:12px;font-weight:600}.marketplace-item-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:52px;align-items:start;margin-top:25px}.marketplace-item-gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px}.marketplace-item-gallery figure{position:relative;aspect-ratio:4/3;margin:0;overflow:hidden;border-radius:14px;background:#eef2f6}.marketplace-item-gallery figure.marketplace-item-primary{grid-column:1/-1;aspect-ratio:16/10}.marketplace-item-gallery img{width:100%;height:100%;object-fit:cover}.marketplace-item-summary{position:sticky;top:112px;padding:34px;background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow)}.marketplace-item-category{color:var(--purple);font-size:10px;font-weight:600;letter-spacing:1px;text-transform:uppercase}.marketplace-item-summary h1{font-size:clamp(2rem,4vw,3rem);margin-top:8px;overflow-wrap:anywhere;text-wrap:balance}.marketplace-item-price{display:block;margin-top:18px;font:600 25px Outfit,sans-serif}.marketplace-item-summary>p{margin-top:18px;font-size:13px;line-height:1.75}.marketplace-item-summary dl{margin:25px 0 0}.marketplace-item-summary dl div{display:grid;grid-template-columns:110px 1fr;gap:16px;padding:12px 0;border-top:1px solid var(--border);font-size:11px}.marketplace-item-summary dt{color:var(--body)}.marketplace-item-summary dd{display:flex;align-items:center;gap:6px;margin:0;font-weight:600}.marketplace-item-action{width:100%;margin-top:20px;white-space:normal;text-align:center}.marketplace-item-summary .marketplace-item-assurance{display:flex;align-items:flex-start;gap:8px;margin-top:16px;font-size:12px}.marketplace-item-assurance svg{color:var(--purple)}.marketplace-item-details{padding-top:82px}.marketplace-item-details h2{font-size:38px}.marketplace-item-details>div{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px;border-top:1px solid var(--border)}.marketplace-item-details article{padding-top:26px}.marketplace-item-details article>svg{color:var(--purple)}.marketplace-item-details h3{margin-top:15px;font-size:21px}.marketplace-item-details p,.marketplace-item-details small{display:block;margin-top:8px;color:var(--body);font-size:12px;line-height:1.7}.marketplace-item-loading{min-height:500px;display:grid;place-items:center;color:var(--body)}
+ @media(max-width:820px){.marketplace-item-grid{grid-template-columns:1fr;gap:28px}.marketplace-item-summary{position:static}.marketplace-item-gallery figure.marketplace-item-primary{aspect-ratio:16/10}.marketplace-actions{flex-wrap:wrap}.marketplace-filters{grid-template-columns:1fr}.marketplace-mode-options{flex-wrap:wrap}}
+ @media(max-width:520px){.marketplace-item-page{padding-top:24px;padding-bottom:68px}.marketplace-item-gallery{grid-template-columns:1fr}.marketplace-item-gallery figure.marketplace-item-primary{grid-column:auto}.marketplace-item-grid{gap:16px;margin-top:12px}.marketplace-item-summary{padding:20px}.marketplace-item-summary dl{margin-top:16px}.marketplace-item-summary dl div{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:12px;padding:8px 0;font-size:12px}.marketplace-item-summary dd{overflow-wrap:anywhere}.marketplace-item-details>div{grid-template-columns:1fr;gap:22px}}
+ 
