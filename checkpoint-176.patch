@@ -1,0 +1,270 @@
+diff --git a/frontend_mobile/roles/shared/invoices/financeScopeIsolation.test.mjs b/frontend_mobile/roles/shared/invoices/financeScopeIsolation.test.mjs
+index 9eab42d1..5b8c2718 100644
+--- a/frontend_mobile/roles/shared/invoices/financeScopeIsolation.test.mjs
++++ b/frontend_mobile/roles/shared/invoices/financeScopeIsolation.test.mjs
+@@ -5,7 +5,7 @@ const code=readFileSync(new URL('./FinanceWorkspace.tsx',import.meta.url),'utf8'
+ test('finance account/mode switching invalidates old requests',()=>{
+  assert.match(code,/const ownerScope = `\$\{user\?\.id \?\? 'signed-out'\}:/);
+  assert.match(code,/const current = \(\) => request === loadGen\.current && scopeRef\.current === scope/);
+- assert.match(code,/if \(current\(\)\) setReceivedInvoices\(nextReceived\)/);
++ assert.match(code,/if \(!current\(\)\) return;\s*retireReview\(\);\s*publishReceived\(\{ scope, status: 'ready', rows: nextReceived \}\)/);
+  assert.match(code,/if \(!current\(\)\) return;\s*setCustomers\(c\)/);
+ });
+ test('failed scope-aware load never masquerades as an empty finance page',()=>{
+diff --git a/frontend_mobile/scripts/horizontal-tab-consumers.test.cjs b/frontend_mobile/scripts/horizontal-tab-consumers.test.cjs
+index d9c2a086..17491b13 100644
+--- a/frontend_mobile/scripts/horizontal-tab-consumers.test.cjs
++++ b/frontend_mobile/scripts/horizontal-tab-consumers.test.cjs
+@@ -37,7 +37,7 @@ function harness(relative, initial = {}, extra = {}, exportName) {
+     createElement: node,
+     useState(value) { const i = si++; if (!(i in slots)) slots[i] = i in initial ? initial[i] : typeof value === 'function' ? value() : value; return [slots[i], action => { slots[i] = typeof action === 'function' ? action(slots[i]) : action; }]; },
+     useRef(value) { const i = ri++; return refs[i] || (refs[i] = { current: value }); },
+-    useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {},
++    useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {}, useSyncExternalStore: (_subscribe, read) => read(),
+   };
+   react.default = react;
+   const shared = {
+@@ -55,6 +55,7 @@ function harness(relative, initial = {}, extra = {}, exportName) {
+     '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: choices },
+     '@/constants/tokens': { colors: token, font: token, radius: token, space: token, touch: { min: 48 }, type: token },
+     '@/context/AuthContext': { useAuth: () => ({ user: null, hasCapability: () => false }) },
++    '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
+     '@/context/WorkspaceContext': { useWorkspace: () => ({ isLoading: false }) },
+     'expo-router': { useRouter: () => ({ push() {}, back() {} }), useLocalSearchParams: () => ({}), useSegments: () => ['pharmacist'], usePathname: () => '' },
+     'react-native-safe-area-context': { SafeAreaView: widget, useSafeAreaInsets: () => ({ bottom: 0 }) },
+diff --git a/frontend_mobile/scripts/m4-finance.test.cjs b/frontend_mobile/scripts/m4-finance.test.cjs
+index 3ac056f3..284874c3 100644
+--- a/frontend_mobile/scripts/m4-finance.test.cjs
++++ b/frontend_mobile/scripts/m4-finance.test.cjs
+@@ -70,6 +70,11 @@ function createHooks() {
+       return slots[id].value;
+     },
+     useCallback(fn, deps) { return react.useMemo(() => fn, deps); },
++    useSyncExternalStore(subscribe, read) {
++      const [, notify] = react.useState(0);
++      react.useEffect(() => subscribe(() => notify(value => value + 1)), [subscribe]);
++      return read();
++    },
+     useEffect(effect, deps) {
+       const id = cursor++, fiber = active, prior = fiber.effects.get(id);
+       if (!prior || !equal(prior.deps, deps)) {
+@@ -268,8 +273,13 @@ const customer = () => ({
+ });
+ 
+ function financeWorkspace(config = {}) {
+-  const h = createHooks(), state = { userId: 701, invoice: undefined, receivedMode: false }, shares = [], files = [], calls = [];
++  const h = createHooks(), state = { userId: 701, invoice: undefined, receivedMode: false, persona: 'owner', generation: 0, identityGeneration: 0 }, shares = [], files = [], calls = [];
+   let list = [invoice(1, 'INV-1'), invoice(51, 'INV-51')];
++  const listeners = new Set();
++  const rotate = (generation) => {
++    state.generation = generation;
++    for (const listener of listeners) listener();
++  };
+   const realCsv = fs.existsSync(path.join(repo, 'shared-core/src/domains/finance/csv.ts'))
+     ? compile('shared-core/src/domains/finance/csv.ts', {}) : new Proxy({}, {
+       get: () => () => { throw Error('M4 finance CSV helper absent on base'); },
+@@ -321,22 +331,27 @@ function financeWorkspace(config = {}) {
+     },
+     'expo-file-system': { File, Paths: { cache: 'CACHE' } },
+     'expo-sharing': sharing, '@chemisttasker/shared-core': {
+-      finance, financeStatus: row => row.status === 'sent' ? 'Sent' : row.status,
++      finance, financeStatus: row => row.status === 'sent' ? 'Sent' : row.status === 'paid' ? 'Paid' : row.status,
+       financeToday: () => '2026-11-07', ...realCsv,
+     },
+     './FinanceInvoiceEditor': { __esModule: true, default: 'FinanceInvoiceEditor' },
+     './InvoiceReminderDialog': { __esModule: true, default: 'InvoiceReminderDialog' },
+-    './receivedInvoicePolicy': { receivedInvoiceActions: () => ({
+-      approve: false, revise: false, paid: false }) },
++    './receivedInvoicePolicy': compile('frontend_mobile/roles/shared/invoices/receivedInvoicePolicy.ts', {}),
+     '@/features/parity/nativeFileBytes': { nativeFileBytes: config.bytes || (async blob => new Uint8Array(await blob.arrayBuffer())) },
+     '@/constants/tokens': palette,
+-    '@/context/AuthContext': { useAuth: () => ({ user: { id: state.userId } }) },
++    '@/context/AuthContext': { useAuth: () => ({ user: state.userId == null ? null : { id: state.userId }, identityGeneration: state.identityGeneration }) },
++    '@/utils/authSession': {
++      getSessionGeneration: () => state.generation,
++      watchSessionGeneration: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
++    },
+     '@/components/ui/SegmentTabs': { SegmentTabs: 'SegmentTabs', tabPanelProps: () => ({}) },
+     '@/components/ui/ResponsiveSegmentedButtons': {
+       ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' },
+   });
+-  const render = () => h.settled(module.default, { receivedMode: state.receivedMode });
+-  return { h, state, files, shares, calls, finance, sharing, get list() { return list; },
++  const props = () => ({ receivedMode: state.receivedMode, receivedPersona: state.persona });
++  const render = () => h.settled(module.default, props());
++  const renderNow = () => h.render(module.default, props());
++  return { h, state, rotate, renderNow, files, shares, calls, finance, sharing, get list() { return list; },
+     set list(value) { list = value; }, render };
+ }
+ const navigateTab = async (app, name) => {
+@@ -541,7 +556,8 @@ test('C: rejected new-account load leaves no previous finance rows', async () =>
+     await app.render();
+     rejected.reject(new Error('New account load failed'));
+     nodes = await app.render();
+-    assert.ok(nodes.some(n => text(n).includes('New account load failed')));
++    assert.ok(nodes.some(n => text(n).includes(received ? 'Could not load received invoices' : 'New account load failed')));
++    if (received) assert.ok(!nodes.some(n => text(n).includes('New account load failed')));
+     for (const [tab, old] of received
+       ? [['Received', 'NADIA-RECEIVED']]
+       : [['Invoices', 'INV-1'], ['Customers', 'Customer A']]) {
+@@ -552,6 +568,160 @@ test('C: rejected new-account load leaves no previous finance rows', async () =>
+   }
+ });
+ 
++test('received refresh retires an open confirmation and recovers from the collection only', async () => {
++  const app = financeWorkspace();
++  app.state.receivedMode = true;
++  let reads = 0;
++  app.finance.receivedInvoices = async () => {
++    reads += 1;
++    if (reads === 2 || reads === 3) throw Object.assign(new Error('private transport diagnostic'), { status: 503 });
++    return [{ ...invoice(999, 'NADIA-RECEIVED'), version: reads > 1 ? 2 : 1, status: reads > 1 ? 'paid' : 'sent' }];
++  };
++  const refresh = (nodes) => nodes.find(n => n.type === 'ScrollView' && n.props.refreshControl).props.refreshControl.props.onRefresh();
++  await click(app, 'Review invoice');
++  await click(app, 'Approve for payment');
++  let nodes = await app.render();
++  assert.ok(nodes.some(n => n.type === 'Modal' && n.props.visible));
++  refresh(nodes);
++  nodes = await app.render();
++  assert.ok(nodes.some(n => text(n) === 'Last loaded invoices'));
++  assert.ok(nodes.some(n => text(n) === 'NADIA-RECEIVED'));
++  assert.ok(nodes.some(n => text(n) === 'Last loaded total'));
++  assert.ok(!nodes.some(n => text(n).includes('private transport diagnostic')));
++  assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
++  assert.ok(!button(nodes, 'Review invoice'));
++  assert.ok(!nodes.some(n => n.type === 'Chip' && text(n) === 'Sent'));
++  assert.ok(!nodes.some(n => n.type === 'ScrollView' && n.props.refreshControl));
++  nodes.find(n => n.type === 'Searchbar').props.onChangeText('nothing-matches');
++  nodes = await app.render();
++  assert.ok(nodes.some(n => text(n) === 'No last loaded invoices match your search'));
++  await click(app, 'Clear search');
++  assert.equal(reads, 2);
++  await click(app, 'Reload received invoices');
++  nodes = await app.render();
++  assert.ok(nodes.some(n => text(n) === 'Last loaded invoices'));
++  assert.ok(!button(nodes, 'Review invoice'));
++  assert.equal(reads, 3);
++  await click(app, 'Reload received invoices');
++  nodes = await app.render();
++  assert.ok(nodes.some(n => text(n) === 'Paid'));
++  assert.ok(nodes.some(n => /revision\s+2/.test(text(n))));
++  assert.ok(!nodes.some(n => text(n) === 'Last loaded invoices'));
++  assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
++  await click(app, 'Review invoice');
++  nodes = await app.render();
++  assert.equal(button(nodes, 'Approve for payment').props.disabled, true);
++  assert.equal(button(nodes, 'Mark paid').props.disabled, true);
++  assert.deepEqual(app.calls, []);
++  assert.equal(reads, 4);
++  app.h.unmount();
++});
++
++test('received access denial retires formerly authorized facts without a retry loop', async () => {
++  for (const status of [401, 403]) {
++    const app = financeWorkspace();
++    app.state.receivedMode = true;
++    let nodes = await app.render();
++    assert.ok(button(nodes, 'Review invoice'));
++    app.finance.receivedInvoices = async () => { throw Object.assign(new Error('private diagnostic'), { status }); };
++    nodes.find(n => n.type === 'ScrollView' && n.props.refreshControl).props.refreshControl.props.onRefresh();
++    nodes = await app.render();
++    assert.ok(nodes.some(n => text(n) === 'Received invoices aren’t available to this account'));
++    assert.ok(!nodes.some(n => /NADIA-RECEIVED|private diagnostic|No received invoices yet/.test(text(n))));
++    assert.ok(!nodes.some(n => n.type === 'ScrollView' && n.props.refreshControl));
++    assert.ok(!button(nodes, 'Reload received invoices'));
++    assert.deepEqual(app.calls, []);
++    app.h.unmount();
++  }
++});
++
++test('same-account session rotation hides received rows before provider commit and rejects the delayed old read', async () => {
++  const app = financeWorkspace(), delayed = later();
++  app.state.receivedMode = true;
++  let nodes = await app.render();
++  assert.ok(button(nodes, 'Review invoice'));
++  let reads = 0;
++  app.finance.receivedInvoices = () => ++reads === 1 ? delayed.promise : Promise.resolve([invoice(55, 'NEW-SESSION')]);
++  nodes.find(n => n.type === 'ScrollView' && n.props.refreshControl).props.refreshControl.props.onRefresh();
++  app.rotate(1);
++  nodes = app.renderNow();
++  assert.ok(!nodes.some(n => /NADIA-RECEIVED|Last loaded invoices/.test(text(n))));
++  nodes = await app.render();
++  assert.equal(reads, 1);
++  delayed.resolve([invoice(4, 'OLD-LATE')]);
++  nodes = await app.render();
++  assert.ok(!nodes.some(n => text(n) === 'OLD-LATE'));
++  app.state.identityGeneration = 1;
++  nodes = await app.render();
++  assert.equal(reads, 2);
++  assert.ok(nodes.some(n => text(n) === 'NEW-SESSION'));
++  assert.ok(!nodes.some(n => /OLD-LATE|NADIA-RECEIVED/.test(text(n))));
++  assert.deepEqual(app.calls, []);
++  app.h.unmount();
++});
++
++test('received persona changes hide the previous collection and do not invent a collection filter', async () => {
++  const app = financeWorkspace(), next = later(), calls = [];
++  app.state.receivedMode = true;
++  let nodes = await app.render();
++  assert.ok(button(nodes, 'Review invoice'));
++  app.finance.receivedInvoices = (...args) => { calls.push(args); return next.promise; };
++  app.state.persona = 'admin';
++  nodes = app.renderNow();
++  assert.ok(!nodes.some(n => text(n) === 'NADIA-RECEIVED'));
++  await app.h.flush();
++  next.resolve([invoice(19, 'NEW-PERSONA')]);
++  nodes = await app.render();
++  assert.deepEqual(calls, [[]]);
++  assert.ok(nodes.some(n => text(n) === 'NEW-PERSONA'));
++  assert.deepEqual(app.calls, []);
++  app.h.unmount();
++});
++
++test('received operation continuation cannot mark a new scope busy or put an old error on a new confirmation', async () => {
++  for (const outcome of ['failed', 'succeeded']) {
++    const app = financeWorkspace(), oldSave = later(), newSave = later();
++    app.state.receivedMode = true;
++    let readCount = 0;
++    app.finance.receivedInvoices = async () => {
++      readCount += 1;
++      return [invoice(999, app.state.persona === 'owner' ? 'OLD-OWNER' : 'NEW-ADMIN')];
++    };
++    app.finance.approveForPayment = (...args) => {
++      app.calls.push(['synthetic approve', ...args]);
++      return app.state.persona === 'owner' ? oldSave.promise : newSave.promise;
++    };
++    let nodes = await app.render();
++    nodes.find(n => n.type === 'Searchbar').props.onChangeText('OLD-OWNER');
++    await click(app, 'Review invoice');
++    await click(app, 'Approve for payment');
++    await click(app, 'Save');
++    assert.equal(app.calls.length, 1);
++    app.state.persona = 'admin';
++    nodes = await app.render();
++    assert.equal(readCount, 2);
++    assert.equal(nodes.find(n => n.type === 'Searchbar').props.value, '');
++    assert.ok(nodes.some(n => text(n) === 'NEW-ADMIN'));
++    assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
++    await click(app, 'Review invoice');
++    await click(app, 'Approve for payment');
++    await click(app, 'Save');
++    assert.equal(app.calls.length, 2);
++    if (outcome === 'failed') oldSave.reject(new Error('Previous owner operation failed'));
++    else oldSave.resolve({});
++    nodes = await app.render();
++    assert.equal(button(nodes, 'Save').props.disabled, true);
++    assert.equal(button(nodes, 'Save').props.loading, true);
++    assert.ok(!nodes.some(n => text(n).includes('Previous owner operation failed')));
++    assert.equal(readCount, 2, 'old success cannot start a new finance read');
++    newSave.resolve({});
++    nodes = await app.render();
++    assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
++    assert.equal(readCount, 3);
++    app.h.unmount();
++  }
++});
++
+ test('account switch closes finance forms and invoice editor while authorization loads', async () => {
+   for (const view of ['form', 'editor']) {
+     const app = financeWorkspace(), next = later();
