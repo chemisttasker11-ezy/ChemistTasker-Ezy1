@@ -254,3 +254,22 @@ test('ordinary restored identity is shared with the parent and saves the origina
   h.succeed(); await flush();
   assert.equal(h.props.selectedDraftRef.current.revision,6);
 });
+
+test('an interrupted ordinary save retries its exact command after remount', async()=>{
+  const original=setup(); original.props.freshDraftId=undefined;
+  original.props.selectedDraftRef={current:{id:copyId,pharmacy_id:7,revision:2,payload:{}}};
+  original.props.pendingWriteRef={current:null};
+  original.button().onPress(); await flush(); original.fail(Error('Connection lost')); await flush();
+  const command=plain(original.props.pendingWriteRef.current);
+  original.unmount();
+  const next=setup(); next.props.freshDraftId=undefined;
+  next.props.selectedDraftRef=original.props.selectedDraftRef;
+  next.props.pendingWriteRef={current:command};
+  next.edit('Newer edits');
+  assert.equal(next.nodes(next.render(),'Button').find(row=>row.children==='Save as new draft').disabled,true);
+  next.button().onPress(); await flush();
+  assert.deepEqual(next.writes[0],command);
+  next.succeed(); await flush();
+  assert.equal(next.props.selectedDraftRef.current.revision,3);
+  assert.equal(next.props.pendingWriteRef.current,null);
+});

@@ -52,3 +52,40 @@ export const privatePostingDrafts = {
   save: (body: PrivatePostingDraftWrite) => operationalRequest<PrivatePostingDraft>('/shift-posting-drafts/', { method: 'POST', body }),
   remove: (id: string, revision: number) => operationalRequest<void>(`/shift-posting-drafts/${encodeURIComponent(id)}/`, { method: 'DELETE', body: { expected_revision: revision } }),
 };
+
+/** Read-only recovery check. An exact unknown-outcome write may already have
+ * committed, but its original expected revision remains in the command until
+ * the user explicitly retries it. A competing editor's revision is never adopted. */
+export async function inspectPrivateDraftRecovery(
+  site: number, saved: Pick<PrivatePostingDraft, 'id' | 'revision'> | undefined,
+  pending: PrivatePostingDraftWrite | undefined,
+  get: (id: string) => Promise<PrivatePostingDraft>,
+  samePayload: (a: unknown, b: unknown) => boolean,
+): Promise<PrivatePostingDraft | null> {
+  const changed = () => new Error('The saved private draft changed while you were signed out. Review it or discard the saved inputs.');
+  const verify = (row: PrivatePostingDraft, id: string, revision: number, exact?: PrivatePostingDraftWrite) => {
+    if (row.id !== id || row.pharmacy_id !== site) throw changed();
+    if (row.revision !== revision && !(exact && row.revision === exact.expected_revision + 1
+      && samePayload(row.payload, exact.payload))) throw changed();
+    return row;
+  };
+  if (pending && (pending.pharmacy_id !== site ||
+      (pending.expected_revision !== 0 && (!saved || saved.id !== pending.id || saved.revision !== pending.expected_revision)) ||
+      (saved?.id === pending.id && saved.revision !== pending.expected_revision))) throw changed();
+  let row: PrivatePostingDraft | null = null;
+  if (saved) {
+    row = verify(await get(saved.id), saved.id, saved.revision, pending?.id === saved.id ? pending : undefined);
+  }
+  if (pending && pending.expected_revision === 0 && pending.id !== saved?.id) {
+    try {
+      const created = await get(pending.id);
+      if (created.id !== pending.id || created.pharmacy_id !== site || created.revision !== 1
+        || !samePayload(created.payload, pending.payload)) throw changed();
+      // A Save as new with a lost response still owns the original exact command.
+      // Do not switch the selected identity until that command is acknowledged.
+    } catch (cause: unknown) {
+      if (!cause || typeof cause !== 'object' || !('status' in cause) || cause.status !== 404) throw cause;
+    }
+  }
+  return row;
+}

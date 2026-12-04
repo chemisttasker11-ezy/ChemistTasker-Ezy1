@@ -37,10 +37,21 @@ function validSlot(v: unknown) {
   return true;
 }
 export function validExpiredPostingInputs(v: unknown): boolean {
-  if (!record(v) || !only(v,['site','payload','step','plan','notices','baseline','named','saved','timetable'])
+  if (!record(v) || !only(v,['site','payload','step','plan','notices','baseline','named','saved','draftWrite','timetable'])
     || !positive(v.site) || !['details','skills','visibility','timetable','payrate','review'].includes(String(v.step))
     || !record(v.payload) || !record(v.plan) || !record(v.timetable)) return false;
   const p = v.payload, plan = v.plan, t = v.timetable;
+  if (v.draftWrite !== undefined) {
+    const write = v.draftWrite;
+    if (!record(write) || !only(write,['id','pharmacy_id','expected_revision','payload']) || !uuid(write.id)
+      || write.pharmacy_id !== v.site || typeof write.expected_revision !== 'number' || !Number.isSafeInteger(write.expected_revision)
+      || write.expected_revision < 0 || !record(write.payload)) return false;
+    const { automaticWidening, ...payload } = write.payload;
+    if (automaticWidening !== undefined && (!record(automaticWidening) || !only(automaticWidening,['everyHours'])
+      || typeof automaticWidening.everyHours !== 'number' || ![12,24,48].includes(automaticWidening.everyHours)
+      || !record(payload.escalationDates) || Object.keys(payload.escalationDates).length)) return false;
+    if (!validExpiredPostingInputs({ ...v, draftWrite: undefined, payload })) return false;
+  }
   if (!str(p.roleNeeded) || !str(p.employmentType) || p.dedicatedUserId !== null
     || !only(plan,['mode','everyHours']) || !['off','auto','custom'].includes(String(plan.mode))
     || typeof plan.everyHours !== 'number' || ![12,24,48].includes(plan.everyHours)) return false;

@@ -59,7 +59,8 @@ function clearExpiredForm() {
 }
 
 /** Only a successfully authenticated account may claim or navigate to recovery. */
-export async function claimExpiredPosting(owner: number, generation = sessionGeneration): Promise<string | null> {
+export async function claimExpiredPosting(owner: number | undefined, generation = sessionGeneration): Promise<string | null> {
+  if (!Number.isSafeInteger(owner) || owner == null || owner <= 0) return null;
   const environment = resolveApiBaseUrl();
   const current = () => generation === sessionGeneration && (inMemorySession?.user as { id?: number } | undefined)?.id === owner;
   if (!current()) return null;
@@ -82,7 +83,7 @@ export async function claimExpiredPosting(owner: number, generation = sessionGen
   return expiredForm?.returnTo ?? null;
 }
 
-export function getExpiredPostingDestination(owner: number): string | null {
+export function getExpiredPostingDestination(owner: number | undefined): string | null {
   if (!expiryClaimed || expiredForm?.owner !== owner || expiredForm.environment !== resolveApiBaseUrl()
     || expiredForm.expiresAt <= Date.now() || (inMemorySession?.user as { id?: number } | undefined)?.id !== owner) return null;
   return expiredForm.returnTo ?? null;

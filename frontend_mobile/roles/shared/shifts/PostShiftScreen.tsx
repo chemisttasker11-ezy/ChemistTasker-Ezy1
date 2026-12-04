@@ -1,7 +1,7 @@
 import PrivatePostingDrafts, { type FreshDraftWriteState } from './PrivatePostingDrafts';
 import PostingPatterns from './PostingPatterns';
 import { regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
-import { capturePrivatePostingDraft, privatePostingDrafts, postingPurchaseDraftSignature, postingPurchaseSelection, privatePostingAutomaticWidening, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+import { capturePrivatePostingDraft, privatePostingDrafts, postingPurchaseDraftSignature, postingPurchaseSelection, privatePostingAutomaticWidening, restorePrivatePostingDraft, inspectPrivateDraftRecovery, type PrivatePostingDraftWrite, type PrivatePostingDraft, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { inspectMobilePostingPurchase, usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
 import { ApiError, buildPostingPurchasePayload, buildShiftPostingPayload, buildShiftPostingPreview, validateShiftPostingDraft, haveShiftPostingSlotRatesChanged, getShiftPostingOwnerAdjustedRate, shiftPostingDateWindow, splitPostableDates, type ShiftPostingDraft } from '@chemisttasker/shared-core';
@@ -119,6 +119,7 @@ type ExpiredPostingInputs = {
     baseline?: string;
     named?: PostingPatternSummary;
     saved?: Pick<PrivatePostingDraft, 'id' | 'revision'>;
+    draftWrite?: PrivatePostingDraftWrite;
     timetable: {
         date: string;
         start: string;
@@ -1649,9 +1650,12 @@ export default function PostShiftScreen() {
     };
     const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, vacancyCount, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, wideningNoticeEdits: editNoticeControlIsCurrent() ? editNoticeValues : undefined, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility: initialAudience, escalationRegion, editingShiftId: editingId, postAnonymously: hideName, escalationDates: requiresAutomaticReview ? patternDates ?? {} : { LOCUM_CASUAL: escalationDates.locum_casual, OWNER_CHAIN: escalationDates.owner_chain, REGION: escalationDates.region, ORG_CHAIN: escalationDates.org_chain, PLATFORM: escalationDates.platform }, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
     const purchaseDraftRef=React.useRef<PrivatePostingDraft|null>(null);
+    const privateDraftWriteRef=React.useRef<PrivatePostingDraftWrite|null>(null);
+    const [, refreshPrivateDraftWrite] = useState(0);
+    const notifyPrivateDraftWrite = () => refreshPrivateDraftWrite(value => value + 1);
     const purchaseDraftScope=JSON.stringify([roleEditScope, surface.scopeKey, pharmacyId, manualOrigin, manualSession]);
     const purchaseDraftScopeRef=React.useRef(purchaseDraftScope);
-    if(purchaseDraftScopeRef.current!==purchaseDraftScope){purchaseDraftRef.current=null;purchaseDraftScopeRef.current=purchaseDraftScope;}
+    if(purchaseDraftScopeRef.current!==purchaseDraftScope){purchaseDraftRef.current=null;privateDraftWriteRef.current=null;purchaseDraftScopeRef.current=purchaseDraftScope;}
     const purchasePayload = buildPostingPurchasePayload(postingDraft());
     const formSignature = manualWideningProblem ? 'widening-times-need-review'
         : requiresAutomaticReview
@@ -1797,7 +1801,7 @@ export default function PostShiftScreen() {
         recovery?: { baseline: string; draftId?: string }) => {
         if (!canUsePatterns || !pharmacyId || row.pharmacyId !== pharmacyId || user?.id == null || !postingSurface
             || hydrating || loading || patternTransition.current) return 'This pharmacy is no longer available for a new draft.';
-        if (namedWriteBlocked(true)) return 'Resolve the pending private draft save before opening another pattern.';
+        if (privateDraftWriteRef.current || namedWriteBlocked(true)) return 'Resolve the pending private draft save before opening another pattern.';
         const scope = patternScope;
         const actor = user.id, site = pharmacyId, session = getSessionGeneration();
         const original = draftSnapshotRef.current;
@@ -1916,6 +1920,7 @@ export default function PostShiftScreen() {
         } finally { patternTransition.current = false; }
     };
     const reviewPurchase=async()=>{
+        if (privateDraftWriteRef.current) { setError('Retry the earlier private draft save before reviewing this posting.'); return; }
         if (!postingSessionIsCurrent() || (historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || namedScopeChanged || patternTransition.current || namedPatternId.current !== (freshDraft?.draftId ?? null) || namedWriteBlocked() || !ensurePatternReview()) return;
         const validation=validateShiftPostingDraft(postingDraft());if(validation){setError(validation);return;}
         const controller=purchaseRecovery.controller;if(!controller){setError('Choose an authorized pharmacy workspace before reviewing this posting purchase.');return;}
@@ -2030,7 +2035,7 @@ export default function PostShiftScreen() {
     const captureExpiredPosting = React.useRef<() => { scope: string; inputs: ExpiredPostingInputs; returnTo: string } | undefined>(() => undefined);
     captureExpiredPosting.current = () => {
         if (!expiryEligible || user?.id == null) return;
-        if (!touchedRef.current || resumeLock.current || !selectedPharmacy || !pharmacyId || loading || hydrating || patternTransition.current
+        if ((!touchedRef.current && !privateDraftWriteRef.current) || resumeLock.current || !selectedPharmacy || !pharmacyId || loading || hydrating || patternTransition.current
             || !expiryLive.current.hasCapability('MANAGE_ROSTER', pharmacyId)
             || !postingSessionIsCurrent() || postingBusyRef.current || postSuccessDestinationRef.current
             || namedWriteBlocked() || purchaseLive.current.view.busy || purchaseLive.current.view.hasRecovery
@@ -2052,6 +2057,7 @@ export default function PostShiftScreen() {
             named: namedPattern ? { id: namedPattern.seed.id, pharmacyId, name: namedPattern.seed.name,
                 revision: namedPattern.seed.revision } : undefined,
             saved: saved ? { id: saved.id, revision: saved.revision } : undefined,
+            draftWrite: !namedPattern && historyKey === null ? privateDraftWriteRef.current ?? undefined : undefined,
             timetable: { date: slotDate, start: slotStart, end: slotEnd, recurring: slotRecurring,
                 recurringDays: slotRecurringDays, recurringEnd: slotRecurringEnd, selectedDates, selectedDateTimes },
         };
@@ -2109,16 +2115,16 @@ export default function PostShiftScreen() {
                 if (current()) setError('Review the earlier posting purchase or request before resuming saved inputs.');
                 return;
             }
+            if (form.draftWrite && (editingId || form.named || historyKey !== null)) return;
             let saved: PrivatePostingDraft | null = null;
-            if (form.saved) {
-                saved = await privatePostingDrafts.get(form.saved.id);
-                if (!current()) return;
-                if (saved.id !== form.saved.id || saved.pharmacy_id !== form.site || saved.revision !== form.saved.revision) {
-                    setError('The private draft changed while you were signed out. Review it or discard the saved inputs.');
-                    return;
-                }
-                if (!await canLeavePatternDraft(actor, form.site, postingSurface, current)) return;
+            try {
+                saved = await inspectPrivateDraftRecovery(form.site, form.saved, form.draftWrite, privatePostingDrafts.get,
+                    (a, b) => postingPurchaseDraftSignature(a) === postingPurchaseDraftSignature(b));
+            } catch (cause) {
+                if (current()) setError(cause instanceof Error ? cause.message : 'The private draft could not be verified.');
+                return;
             }
+            if ((form.saved || form.draftWrite) && !await canLeavePatternDraft(actor, form.site, postingSurface, current)) return;
             if (!current()) return;
             if (form.named && form.baseline) {
                 const problem = await applyPostingPattern(form.named, current, { baseline: form.baseline, draftId: saved?.id });
@@ -2126,6 +2132,8 @@ export default function PostShiftScreen() {
                 if (problem) { setError(problem); return; }
             }
             purchaseDraftRef.current = saved;
+            privateDraftWriteRef.current = form.draftWrite ?? null;
+            notifyPrivateDraftWrite();
             applyDraftInputs(form.payload, form.plan, saved?.id ?? null);
             if (editingId && form.notices && editableNotices && editNoticeControlIsCurrent()) {
                 const edits = form.notices;
@@ -2209,6 +2217,7 @@ export default function PostShiftScreen() {
     };
 
     const handleSubmit = async () => {
+        if (privateDraftWriteRef.current) { setError('Retry the earlier private draft save before posting.'); return; }
         const callbackScope = `${surface.scopeKey}:${editingId ?? 'new'}`;
         const namedDraftId = freshDraft?.draftId ?? null;
         if (!postingSessionIsCurrent() || (historyKey !== null && (!historyActionIsCurrent() || activeStep !== 'review')) || postingScopeRef.current !== callbackScope || namedScopeChanged || patternTransition.current || namedPatternId.current !== namedDraftId || namedWriteBlocked()) return;
@@ -2729,6 +2738,7 @@ export default function PostShiftScreen() {
 
                 {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
                     pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} selectedDraftRef={!namedPattern ? purchaseDraftRef : undefined}
+                    pendingWriteRef={!namedPattern ? privateDraftWriteRef : undefined} onPendingWriteChange={notifyPrivateDraftWrite}
                     freshDraftId={namedPattern?.draftId} latestFreshDraft={purchaseDraftRef.current}
                     automaticWideningHours={escalationPlan.mode === 'auto' && !isPrivateBooking ? escalationPlan.everyHours : undefined}
                     onFreshDraftSaved={trackNamedDraft} onFreshWriteState={trackNamedWrite} canSaveFresh={canSaveNamedDraft}
@@ -2736,7 +2746,7 @@ export default function PostShiftScreen() {
                 {canUsePatterns && selectedPharmacy && <PostingPatterns key={patternScope}
                     pharmacyId={Number(pharmacyId)} pharmacyName={selectedPharmacy.name || 'Selected pharmacy'}
                     canSave={activeStep === 'review'}
-                    disabled={loading || hydrating || showingPostSuccess || (freshWriteBlocked && freshWrite?.state === 'pending') || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery
+                    disabled={loading || hydrating || showingPostSuccess || Boolean(privateDraftWriteRef.current) || (freshWriteBlocked && freshWrite?.state === 'pending') || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery
                         || purchaseRecovery.locator.kind !== 'none'}
                     draft={postingDraft} automatic={escalationPlan.mode === 'auto' ? { everyHours: escalationPlan.everyHours } : null}
                     onApply={applyPostingPattern} />}

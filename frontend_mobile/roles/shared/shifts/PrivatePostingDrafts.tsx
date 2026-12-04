@@ -7,10 +7,12 @@ import { getSessionGeneration } from '@/utils/authSession';
 
 export type FreshDraftWriteState = 'idle' | 'pending' | 'conflict';
 
-export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, selectedDraftRef, disabled, freshDraftId, latestFreshDraft,
+export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, selectedDraftRef, pendingWriteRef, onPendingWriteChange, disabled, freshDraftId, latestFreshDraft,
   onFreshDraftSaved, onFreshWriteState, canSaveFresh, automaticWideningHours }: {
   pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => boolean | void | Promise<boolean | void>; disabled: boolean;
   selectedDraftRef?: { current: PrivatePostingDraft | null };
+  pendingWriteRef?: { current: PrivatePostingDraftWrite | null };
+  onPendingWriteChange?: () => void;
   freshDraftId?: string;
   latestFreshDraft?: PrivatePostingDraft | null;
   onFreshDraftSaved?: (row: PrivatePostingDraft) => void;
@@ -21,8 +23,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
   const [rows, setRows] = useState<PrivatePostingDraft[]>([]);
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState('');
-  const localSelected = useRef<PrivatePostingDraft | null>(null), pending = useRef<PrivatePostingDraftWrite | null>(null);
+  const localSelected = useRef<PrivatePostingDraft | null>(null), localPending = useRef<PrivatePostingDraftWrite | null>(null);
   const selected = selectedDraftRef ?? localSelected;
+  const pending = pendingWriteRef ?? localPending;
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const liveAutomaticWidening = useRef<number | undefined>(undefined);
@@ -87,10 +90,11 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
         && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
       pending.current ??= { id: (asNew ? undefined : selected.current?.id) ?? freshDraftId ?? idempotencyKey(), pharmacy_id: pharmacyId,
         expected_revision: asNew ? 0 : selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current(), requestedHours) };
+      onPendingWriteChange?.();
       const submitted = pending.current;
       const row = await privatePostingDrafts.save(submitted).catch((cause: any) => {
         if (current() && !freshDraftId && (cause?.status === 404
-          || (cause?.status === 409 && cause?.payload?.code === 'DRAFT_CHANGED'))) pending.current = null;
+          || (cause?.status === 409 && cause?.payload?.code === 'DRAFT_CHANGED'))) { pending.current = null; onPendingWriteChange?.(); }
         throw cause;
       });
       if (!current()) return;
@@ -98,7 +102,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
         || postingPurchaseDraftSignature(row.payload) !== postingPurchaseDraftSignature(submitted.payload)) {
         throw new Error('The new private draft could not be verified. Retry the exact saved request.');
       }
-      selected.current = row; pending.current = null;
+      selected.current = row; pending.current = null; onPendingWriteChange?.();
       if (freshDraftId) onFreshDraftSaved?.(row);
       setMessage(cannotSaveNewDraft() || postingPurchaseDraftSignature(capturePrivatePostingDraft(currentDraft.current(), liveAutomaticWidening.current))
         !== postingPurchaseDraftSignature(submitted.payload)

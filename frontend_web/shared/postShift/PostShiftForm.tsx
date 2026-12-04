@@ -2,7 +2,7 @@ import PrivatePostingDrafts from './PrivatePostingDrafts';
 import { saveFormOnSessionExpiry, sessionExpiryFormIdentity, takeSessionExpiryForm } from '../../landing_next/shared/browser-session';
 import PostingPatterns from './PostingPatterns';
 import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
-import { isPostingPurchaseId, privatePostingDrafts, capturePrivatePostingDraft, privatePostingAutomaticWidening, PRIVATE_POSTING_FIELDS, createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
+import { isPostingPurchaseId, privatePostingDrafts, capturePrivatePostingDraft, privatePostingAutomaticWidening, PRIVATE_POSTING_FIELDS, createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, inspectPrivateDraftRecovery, type PrivatePostingDraftWrite, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
 import { usePostingPurchase } from './usePostingPurchase';
 import PostingPurchasePanel from './PostingPurchasePanel';
 import { useShiftDescriptionTemplate } from './useShiftDescriptionTemplate';
@@ -86,6 +86,7 @@ type InterruptedPosting = {
   workspace?: string;
   baseline?: string;
   savedSeed?: { id: string; revision: number };
+  draftWrite?: PrivatePostingDraftWrite;
   editNotices?: WideningNoticeChoices;
   payload: PrivatePostingDraft['payload'];
   step: number;
@@ -112,6 +113,16 @@ const expiryTiers = new Set(['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN
 /** Session data is a convenience, not a role, workspace or purchase record. */
 function validInterruptedPosting(draft: InterruptedPosting): boolean {
   const { payload, step, escalationPlan: plan, timetable: time } = draft;
+  const write = draft.draftWrite;
+  if (write !== undefined) {
+    if (!expiryRecord(write) || Object.keys(write).sort().join(',') !== 'expected_revision,id,payload,pharmacy_id'
+      || !isPostingPurchaseId(write.id) || write.pharmacy_id !== draft.pharmacyId
+      || !Number.isSafeInteger(write.expected_revision) || write.expected_revision < 0 || !expiryRecord(write.payload)) return false;
+    const { automaticWidening, ...writePayload } = write.payload;
+    if (automaticWidening !== undefined && (!privatePostingAutomaticWidening(automaticWidening)
+      || Object.keys(writePayload.escalationDates ?? {}).length)) return false;
+    if (!validInterruptedPosting({ ...draft, draftWrite: undefined, payload: writePayload })) return false;
+  }
   if (!expiryRecord(payload) || typeof payload.roleNeeded !== 'string' || typeof payload.employmentType !== 'string'
     || !Number.isInteger(step) || step < 0 || step > (['LOCUM', 'CASUAL'].includes(payload.employmentType) ? 5 : 4)
     || !expiryRecord(plan) || !['off', 'auto', 'custom'].includes(plan.mode)
@@ -824,9 +835,12 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   };
   const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, vacancyCount, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility, escalationRegion, escalationDates: effectiveEscalationDates, editingShiftId, wideningNoticeEdits: legalEditNoticePatch(), postAnonymously, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
   const purchaseDraftRef = useRef<PrivatePostingDraft | null>(null);
+  const privateDraftWriteRef = useRef<PrivatePostingDraftWrite | null>(null);
+  const [, refreshPrivateDraftWrite] = useState(0);
+  const notifyPrivateDraftWrite = () => refreshPrivateDraftWrite(value => value + 1);
   const purchaseDraftScope = JSON.stringify([roleEditScope, postingSurface, pharmacyId, noticeOrigin, noticeSessionGeneration]);
   const purchaseDraftScopeRef = useRef(purchaseDraftScope);
-  if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
+  if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; privateDraftWriteRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
   const purchasePayload = buildPostingPurchasePayload(postingDraft());
   // Keep issued recovery untouched, but do not confirm a fresh quote with unreviewed widening times.
   const formSignature = manualEscalationProblem ? 'manual-widening-needs-review'
@@ -1013,7 +1027,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     setReviewedPatternScheduleKey('');
   };
   const restoreSavedDraft = (row: PrivatePostingDraft) => {
-    if (row.pharmacy_id !== pharmacyId || editingShiftId || submittingRef.current || !patterns?.canManage(row.pharmacy_id)
+    if (row.pharmacy_id !== pharmacyId || editingShiftId || submittingRef.current || privateDraftWriteRef.current || (patterns && !patterns.canManage(row.pharmacy_id))
       || roleEditScopeRef.current !== roleEditScope || getApiConfig().baseURL !== noticeOrigin
       || getApiConfig().getSessionGeneration?.() !== noticeSessionGeneration || purchaseRecovery.controller?.getState().hasRecovery) return false;
     setPriorClockWindows([]);
@@ -1046,7 +1060,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const expiryFingerprint = JSON.stringify([capturePrivatePostingDraft(postingDraft()), activeStep,
     escalationPlan, escalationDates, pendingManualWidening, authoredManualWidening, legalEditNoticePatch(),
     slotDate, slotStartTime, slotEndTime, isRecurring, recurringDays, recurringEndDate,
-    selectedDates, selectedDateTimes, calendarView, purchaseDraftRef.current?.id, purchaseDraftRef.current?.revision]);
+    selectedDates, selectedDateTimes, calendarView, purchaseDraftRef.current?.id, purchaseDraftRef.current?.revision, privateDraftWriteRef.current]);
   const expiryInputs = useRef({ fingerprint: expiryFingerprint, revision: 0 });
   if (expiryInputs.current.fingerprint !== expiryFingerprint) {
     expiryInputs.current = { fingerprint: expiryFingerprint, revision: expiryInputs.current.revision + 1 };
@@ -1106,8 +1120,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     checkingExpiry.current = expiryScope;
     const { pharmacyId: site, payload, escalationPlan: plan, timetable, step } = draft;
     if (site !== pharmacyId) {
-      // Let the selected pharmacy load its current default rates first.
-      setPharmacyId(site);
+      // Never silently switch the pharmacy after recovery has started. The
+      // explicit action authorizes only selection; the next run fences inputs.
+      setExpiryConflict(true);
+      setExpiryRestoreError('Saved inputs belong to another authorized pharmacy. Resume to select it, or discard the saved inputs.');
       return;
     }
     const attempt = { identity, scope: expiryScope, revision: expiryInputs.current.revision, site };
@@ -1143,6 +1159,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         return;
       }
       let savedDraft: PrivatePostingDraft | null = null;
+      if (draft.draftWrite && (copy || editingShiftId)) { setExpiryRestoreError('The saved draft request does not match this form.'); return; }
       if (draft.savedSeed) {
         if (!isPostingPurchaseId(draft.savedSeed.id) || !Number.isSafeInteger(draft.savedSeed.revision)
           || draft.savedSeed.revision < 1) {
@@ -1150,13 +1167,13 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           checkingExpiry.current = '';
           return;
         }
-        const saved = await privatePostingDrafts.get(draft.savedSeed.id);
-        if (!isCurrent()) return;
-        if (saved.id !== draft.savedSeed.id || saved.pharmacy_id !== site || saved.revision !== draft.savedSeed.revision) {
-          setExpiryRestoreError('The saved private draft changed while you were signed out. Your saved inputs have not been applied.');
-          return;
-        }
-        savedDraft = saved;
+      }
+      try {
+        savedDraft = await inspectPrivateDraftRecovery(site, draft.savedSeed, draft.draftWrite, privatePostingDrafts.get,
+          (a, b) => postingPurchaseDraftSignature(a) === postingPurchaseDraftSignature(b));
+      } catch (cause) {
+        if (isCurrent()) setExpiryRestoreError(cause instanceof Error ? cause.message : 'The saved private draft could not be verified.');
+        return;
       }
       const latest = await recoveryStore?.load();
       if (!isCurrent() || !activeExpiry.current.manages) return;
@@ -1171,6 +1188,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         setFreshSavedDraft(savedDraft);
       }
       purchaseDraftRef.current = savedDraft;
+      privateDraftWriteRef.current = draft.draftWrite ?? null;
+      notifyPrivateDraftWrite();
       if (!copy) setPriorClockWindows([]);
       restorePostingInputs(payload, site);
       if (editingShiftId && draft.editNotices && canUseEditNotices()) {
@@ -1221,6 +1240,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       const saved = purchaseDraftRef.current;
       return { version: 1, apiOrigin: expiryOrigin, workspace: expiryWorkspace, baseline: currentBaseline ?? undefined,
         savedSeed: saved ? { id: saved.id, revision: saved.revision } : undefined,
+        draftWrite: !copy ? privateDraftWriteRef.current ?? undefined : undefined,
         editNotices: inputs.wideningNoticeEdits, pharmacyId, payload, step: activeStep, escalationPlan,
         timetable: { slotDate, slotStartTime, slotEndTime, isRecurring, recurringDays, recurringEndDate, selectedDates, selectedDateTimes, calendarView } };
     });
@@ -1231,6 +1251,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const previewShift = (): Shift => buildShiftPostingPreview(postingDraft(), selectedPharmacy) as Shift;
 
   const reviewPurchase = async () => {
+    if (privateDraftWriteRef.current) { showSnackbar('Retry the earlier private draft save before reviewing this posting.', 'error'); return; }
     if (copy && (!copy.isCurrent() || freshWriteBlockedRef.current)) return;
     const validation=validateShiftPostingDraft(postingDraft());
     if(validation){showSnackbar(validation,'error');return;}
@@ -1247,6 +1268,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   };
 
   const handleSubmit = async () => {
+    if (privateDraftWriteRef.current) { showSnackbar('Retry the earlier private draft save before posting.', 'error'); return; }
     if(copyBlocked||(copy&&(!copy.isCurrent()||freshWriteBlockedRef.current))||submitting||purchaseRecovery.view.busy)return;
     if(!editingShiftId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {
       await purchaseRecovery.controller?.refresh();return;
@@ -1588,7 +1610,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
               {expiryConflict && <Button color="inherit" onClick={() => {
                 if (activeExpiry.current.scope !== expiryScope || submittingRef.current ||
                   !window.confirm('Replace your newer edits with the saved inputs?')) return;
+                const draft = takeSessionExpiryForm<InterruptedPosting>(expiryOwner, false);
+                if (!draft || !patterns?.canManage(draft.pharmacyId)) return;
                 expiryAttempt.current = null;
+                if (draft.pharmacyId !== pharmacyId) setPharmacyId(draft.pharmacyId);
                 setExpiryRetry(value => value + 1);
               }}>Resume saved inputs</Button>}
               <Button color="inherit" onClick={() => {
@@ -1620,6 +1645,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           {!copyBlocked && !editingShiftId && pharmacyId && <PrivatePostingDrafts
             key={JSON.stringify([user.id, activePersona, pharmacyId, freshCopyDraftId, getApiConfig().baseURL, getApiConfig().getSessionGeneration?.()])}
             pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} selectedDraftRef={!copy ? purchaseDraftRef : undefined}
+            pendingWriteRef={!copy ? privateDraftWriteRef : undefined} onPendingWriteChange={notifyPrivateDraftWrite}
             freshDraftId={freshCopyDraftId}
             automaticWideningHours={!isPrivateBooking && escalationPlan.mode === 'auto' ? escalationPlan.everyHours : undefined}
             latestFreshDraft={freshSavedDraft}
@@ -1634,7 +1660,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
               pharmacyId={Number(pharmacyId)} pharmacyName={selectedPharmacy.name}
               canSave={steps[activeStep]?.key === 'review' && Boolean(roleNeeded && employmentType) && !isPrivateBooking}
               automaticEscalation={escalationPlan.mode === 'auto' ? { everyHours: escalationPlan.everyHours } : null}
-              blocked={submitting || freshWriteBlocked || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery
+              blocked={submitting || Boolean(privateDraftWriteRef.current) || freshWriteBlocked || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery
                 || purchaseRecovery.view.hasPendingRequest || Boolean(purchaseRecovery.view.purchase) || purchaseRecovery.locator.kind !== 'none'}
               isCurrent={() => patterns.canManage(Number(pharmacyId)) && (!copy || copy.isCurrent())}
               hrefFor={id => patterns.hrefFor(Number(pharmacyId), id)} getDraft={postingDraft}
@@ -1643,7 +1669,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           {purchaseRecovery.visible&&<PostingPurchasePanel controller={purchaseRecovery.controller} view={purchaseRecovery.view}
             formSignature={formSignature} onReview={reviewPurchase} onAnother={startNewPurchasePosting} onOpenEarlier={copy ? () => {
               if (copy.isCurrent() && window.confirm('Leave this new draft to review the earlier posting? Unsaved edits will not be kept.')) copy.startBlank();
-            } : undefined} vacancyCount={vacancyCount} onVacancyCountChange={setVacancyCount} disabled={submitting||freshWriteBlocked}/>}
+            } : undefined} vacancyCount={vacancyCount} onVacancyCountChange={setVacancyCount} disabled={submitting||Boolean(privateDraftWriteRef.current)||freshWriteBlocked}/>}
           {!copyBlocked && <PostShiftWizardShell
             steps={steps}
             activeStep={activeStep}
@@ -1654,7 +1680,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             slotsLength={slots.length}
             onSubmit={handleSubmit}
             submitting={submitting}
-            submitDisabled={freshWriteBlocked||Boolean(manualEscalationProblem)||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
+            submitDisabled={Boolean(privateDraftWriteRef.current)||freshWriteBlocked||Boolean(manualEscalationProblem)||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
             submitLabel={isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':undefined}
           >
             {patternScheduleCurrent && patternSchedule && onPatternReview && (patternReviewTimesVisible ? <Alert severity="info" sx={{ mb: 2 }}>

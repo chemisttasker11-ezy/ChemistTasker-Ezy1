@@ -205,3 +205,25 @@ test('ordinary restored identity belongs to the parent and saves the original re
   control('Load draft').onClick(); await flush();
   assert.equal(app.props.selectedDraftRef.current.id, draftId);
 });
+
+test('an interrupted ordinary save retries the exact command after the component remounts', async () => {
+  const original = harness();
+  original.props.freshDraftId = undefined;
+  original.props.selectedDraftRef = { current: { id: draftId, pharmacy_id: 7, revision: 2, payload: {} } };
+  original.props.pendingWriteRef = { current: null };
+  original.button().onClick(); await flush();
+  original.fail(); await flush();
+  const command = JSON.parse(JSON.stringify(original.props.pendingWriteRef.current));
+  original.unmount();
+  const reopened = harness();
+  reopened.props.freshDraftId = undefined;
+  reopened.props.selectedDraftRef = original.props.selectedDraftRef;
+  reopened.props.pendingWriteRef = { current: command };
+  reopened.edit({ description: 'Newer edits', escalationDates: {} });
+  assert.equal(nodes(reopened.render(), 'Button').find(row => row.children === 'Save as new draft').disabled, true);
+  reopened.button().onClick(); await flush();
+  assert.deepEqual(reopened.writes[0], command);
+  reopened.succeed(); await flush();
+  assert.equal(reopened.props.selectedDraftRef.current.revision, 3);
+  assert.equal(reopened.props.pendingWriteRef.current, null);
+});

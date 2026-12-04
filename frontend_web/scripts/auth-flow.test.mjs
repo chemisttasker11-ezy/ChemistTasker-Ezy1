@@ -197,7 +197,14 @@ test('expiry forms are short-lived, route-bound and cleared by signing out', () 
     window.location.search = '?pharmacy_id=13';
     assert.deepEqual(takeSessionExpiryForm('13', false), { description: 'Synthetic posting' });
     assert.equal(sessionStorage.getItem('ct:expired-form'), interrupted);
-    assert.deepEqual(takeSessionExpiryForm('13'), { description: 'Synthetic posting' });
+    const identity = browserSession.sessionExpiryFormIdentity('13');
+    assert.ok(identity);
+    const competing = JSON.stringify({ ...JSON.parse(interrupted), payload: { description: 'Competing recovery' } });
+    sessionStorage.setItem('ct:expired-form', competing);
+    assert.equal(takeSessionExpiryForm('13', true, identity), undefined);
+    assert.equal(sessionStorage.getItem('ct:expired-form'), competing);
+    sessionStorage.setItem('ct:expired-form', interrupted);
+    assert.deepEqual(takeSessionExpiryForm('13', true, identity), { description: 'Synthetic posting' });
     assert.equal(takeSessionExpiryForm('13'), undefined);
     sessionStorage.setItem('ct:expired-form', JSON.stringify({ ...JSON.parse(interrupted), expiresAt: Date.now() - 1 }));
     assert.equal(takeSessionExpiryForm('13'), undefined);

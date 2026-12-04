@@ -2,9 +2,11 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import { capturePrivatePostingDraft, getApiConfig, postingPurchaseDraftSignature, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 
-export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, selectedDraftRef, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh, automaticWideningHours }: {
+export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, selectedDraftRef, pendingWriteRef, onPendingWriteChange, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh, automaticWideningHours }: {
   pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => boolean | void; disabled: boolean;
   selectedDraftRef?: { current: PrivatePostingDraft | null };
+  pendingWriteRef?: { current: PrivatePostingDraftWrite | null };
+  onPendingWriteChange?: () => void;
   freshDraftId?: string;
   latestFreshDraft?: PrivatePostingDraft | null;
   onFreshDraftSaved?: (row: PrivatePostingDraft) => void;
@@ -22,7 +24,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
   const conflictRef = useRef(false);
   const localSelected = useRef<PrivatePostingDraft | null>(null);
   const selected = selectedDraftRef ?? localSelected;
-  const pending = useRef<PrivatePostingDraftWrite | null>(null);
+  const localPending = useRef<PrivatePostingDraftWrite | null>(null);
+  const pending = pendingWriteRef ?? localPending;
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const liveAutomaticWidening = useRef(automaticWideningHours);
@@ -80,10 +83,11 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
       id: (asNew ? undefined : selected.current?.id) ?? freshDraftId ?? crypto.randomUUID(), pharmacy_id: pharmacyId,
       expected_revision: asNew ? 0 : selected.current?.revision ?? 0, payload: snapshot(),
     };
+    onPendingWriteChange?.();
     const submitted = pending.current;
     const result = await privatePostingDrafts.save(submitted).catch((cause: any) => {
       if (current() && !freshDraftId && (cause?.status === 404
-        || (cause?.status === 409 && cause?.payload?.code === 'DRAFT_CHANGED'))) pending.current = null;
+        || (cause?.status === 409 && cause?.payload?.code === 'DRAFT_CHANGED'))) { pending.current = null; onPendingWriteChange?.(); }
       throw cause;
     });
     if (!current()) return;
@@ -92,7 +96,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
       || postingPurchaseDraftSignature(result.payload) !== postingPurchaseDraftSignature(submitted.payload)) {
       throw new Error('The new draft could not be verified.');
     }
-    selected.current = result; pending.current = null;
+    selected.current = result; pending.current = null; onPendingWriteChange?.();
     if (freshDraftId) onFreshDraftSaved?.(result);
     const changed = JSON.stringify(snapshot()) !== JSON.stringify(submitted.payload);
     setLaterEdits(changed);
