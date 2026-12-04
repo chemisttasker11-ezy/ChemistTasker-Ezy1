@@ -242,3 +242,15 @@ test('ordinary draft with an unverified save cannot replace its pending draft id
   h.button().onPress();await flush();assert.deepEqual(h.writes[1],h.writes[0]);
   h.succeed();await flush();assert.equal(saveNew().disabled,false);
 });
+
+
+test('ordinary restored identity is shared with the parent and saves the original revision', async()=>{
+  const h=setup();
+  h.props.freshDraftId=undefined;
+  h.props.selectedDraftRef={current:{id:copyId,pharmacy_id:7,revision:5,payload:{}}};
+  h.button().onPress(); await flush();
+  assert.equal(h.writes[0].id,copyId);
+  assert.equal(h.writes[0].expected_revision,5);
+  h.succeed(); await flush();
+  assert.equal(h.props.selectedDraftRef.current.revision,6);
+});

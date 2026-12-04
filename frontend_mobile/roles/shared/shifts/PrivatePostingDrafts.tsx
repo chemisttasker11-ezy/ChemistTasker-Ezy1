@@ -7,9 +7,10 @@ import { getSessionGeneration } from '@/utils/authSession';
 
 export type FreshDraftWriteState = 'idle' | 'pending' | 'conflict';
 
-export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft,
+export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, selectedDraftRef, disabled, freshDraftId, latestFreshDraft,
   onFreshDraftSaved, onFreshWriteState, canSaveFresh, automaticWideningHours }: {
-  pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => void | Promise<void>; disabled: boolean;
+  pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => boolean | void | Promise<boolean | void>; disabled: boolean;
+  selectedDraftRef?: { current: PrivatePostingDraft | null };
   freshDraftId?: string;
   latestFreshDraft?: PrivatePostingDraft | null;
   onFreshDraftSaved?: (row: PrivatePostingDraft) => void;
@@ -20,7 +21,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const [rows, setRows] = useState<PrivatePostingDraft[]>([]);
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''), [error, setError] = useState('');
-  const selected = useRef<PrivatePostingDraft | null>(null), pending = useRef<PrivatePostingDraftWrite | null>(null);
+  const localSelected = useRef<PrivatePostingDraft | null>(null), pending = useRef<PrivatePostingDraftWrite | null>(null);
+  const selected = selectedDraftRef ?? localSelected;
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
   const liveAutomaticWidening = useRef<number | undefined>(undefined);
@@ -81,11 +83,10 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       // initial save's widening changed during preflight, require a new press.
       if (cannotSaveNewDraft() || (!pending.current && requestedHours !== liveAutomaticWidening.current)) return;
       if (asNew && pending.current !== null) return;
-      if (asNew && !freshDraftId) selected.current = null;
       if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
         && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
-      pending.current ??= { id: selected.current?.id ?? freshDraftId ?? idempotencyKey(), pharmacy_id: pharmacyId,
-        expected_revision: selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current(), requestedHours) };
+      pending.current ??= { id: (asNew ? undefined : selected.current?.id) ?? freshDraftId ?? idempotencyKey(), pharmacy_id: pharmacyId,
+        expected_revision: asNew ? 0 : selected.current?.revision ?? 0, payload: capturePrivatePostingDraft(currentDraft.current(), requestedHours) };
       const submitted = pending.current;
       const row = await privatePostingDrafts.save(submitted).catch((cause: any) => {
         if (current() && !freshDraftId && (cause?.status === 404
@@ -93,8 +94,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
         throw cause;
       });
       if (!current()) return;
-      if (freshDraftId && (row.id !== freshDraftId || row.pharmacy_id !== pharmacyId || row.revision !== submitted.expected_revision + 1
-        || postingPurchaseDraftSignature(row.payload) !== postingPurchaseDraftSignature(submitted.payload))) {
+      if (row.id !== submitted.id || row.pharmacy_id !== pharmacyId || row.revision !== submitted.expected_revision + 1
+        || postingPurchaseDraftSignature(row.payload) !== postingPurchaseDraftSignature(submitted.payload)) {
         throw new Error('The new private draft could not be verified. Retry the exact saved request.');
       }
       selected.current = row; pending.current = null;
@@ -114,8 +115,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       { text: 'Load', onPress: async () => {
         if (!current() || liveDisabled.current || pending.current) return;
         try {
-          await onRestore(row);
+          const restored = await onRestore(row);
           if (!current()) return;
+          if (restored === false) { setError('The form could not be restored in this workspace.'); return; }
           selected.current = row; setOpen(false);
           setMessage('Draft loaded. Review dates, rates and audience before posting.');
         } catch (cause: any) { if (current()) setError(cause?.message || 'Unable to load this draft. Your current form has been kept.'); }

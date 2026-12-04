@@ -824,7 +824,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   };
   const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, vacancyCount, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility, escalationRegion, escalationDates: effectiveEscalationDates, editingShiftId, wideningNoticeEdits: legalEditNoticePatch(), postAnonymously, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
   const purchaseDraftRef = useRef<PrivatePostingDraft | null>(null);
-  const purchaseDraftScope = `${user?.id}:${postingSurface}:${pharmacyId}`;
+  const purchaseDraftScope = JSON.stringify([roleEditScope, postingSurface, pharmacyId, noticeOrigin, noticeSessionGeneration]);
   const purchaseDraftScopeRef = useRef(purchaseDraftScope);
   if (purchaseDraftScopeRef.current !== purchaseDraftScope) { purchaseDraftRef.current = null; purchaseDraftScopeRef.current = purchaseDraftScope; }
   const purchasePayload = buildPostingPurchasePayload(postingDraft());
@@ -1013,7 +1013,9 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     setReviewedPatternScheduleKey('');
   };
   const restoreSavedDraft = (row: PrivatePostingDraft) => {
-    if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
+    if (row.pharmacy_id !== pharmacyId || editingShiftId || submittingRef.current || !patterns?.canManage(row.pharmacy_id)
+      || roleEditScopeRef.current !== roleEditScope || getApiConfig().baseURL !== noticeOrigin
+      || getApiConfig().getSessionGeneration?.() !== noticeSessionGeneration || purchaseRecovery.controller?.getState().hasRecovery) return false;
     setPriorClockWindows([]);
     purchaseDraftRef.current = row;
     restorePostingInputs(row.payload, row.pharmacy_id);
@@ -1026,6 +1028,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     setEscalationPlan(relative ? { mode: 'auto', everyHours: relative.everyHours }
       : { mode: Object.values(savedDates).some(Boolean) ? 'custom' : 'off', everyHours: 24 });
     setActiveStep(0);
+    return true;
   };
   const expiryOwner = patterns && postingSurface && !onCompleted && !isEmbedded && !isPrivateBooking
     && user?.id != null ? String(user.id) : '';
@@ -1141,7 +1144,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       }
       let savedDraft: PrivatePostingDraft | null = null;
       if (draft.savedSeed) {
-        if (!copy || !isPostingPurchaseId(draft.savedSeed.id) || !Number.isSafeInteger(draft.savedSeed.revision)
+        if (!isPostingPurchaseId(draft.savedSeed.id) || !Number.isSafeInteger(draft.savedSeed.revision)
           || draft.savedSeed.revision < 1) {
           takeSessionExpiryForm(expiryOwner);
           checkingExpiry.current = '';
@@ -1208,7 +1211,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       const livePurchase = purchaseRecovery.controller?.getState() ?? purchaseRecovery.view;
       if (submitting || checkingExpiry.current === expiryScope
         || livePurchase.hasRecovery || livePurchase.hasPendingRequest || livePurchase.purchase
-        || (purchaseDraftRef.current && (!copy || purchaseDraftRef.current.id !== freshCopyDraftId)) || freshWriteBlockedRef.current || activeExpiry.current.scope !== expiryScope
+        || (copy && purchaseDraftRef.current && purchaseDraftRef.current.id !== freshCopyDraftId) || freshWriteBlockedRef.current || activeExpiry.current.scope !== expiryScope
         || activeExpiry.current.site !== pharmacyId || !activeExpiry.current.manages || getApiConfig().getSessionGeneration?.() !== expiryGeneration
         || getApiConfig().baseURL !== expiryOrigin) return;
       const inputs = postingDraft();
@@ -1616,7 +1619,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           {patternSeed && copyState === 'applied' && patternReviewProblem && <Alert severity="warning" sx={{ mb: 2 }}>{patternReviewProblem}</Alert>}
           {!copyBlocked && !editingShiftId && pharmacyId && <PrivatePostingDrafts
             key={JSON.stringify([user.id, activePersona, pharmacyId, freshCopyDraftId, getApiConfig().baseURL, getApiConfig().getSessionGeneration?.()])}
-            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
+            pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} selectedDraftRef={!copy ? purchaseDraftRef : undefined}
             freshDraftId={freshCopyDraftId}
             automaticWideningHours={!isPrivateBooking && escalationPlan.mode === 'auto' ? escalationPlan.everyHours : undefined}
             latestFreshDraft={freshSavedDraft}

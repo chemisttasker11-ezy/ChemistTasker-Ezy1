@@ -188,3 +188,20 @@ test('old site, origin, session and disposed callbacks cannot write or acknowled
   assert.equal(reopened.writes[0].pharmacy_id, 8);
   reopened.succeed(); await flush(); assert.equal(reopened.saved.length, 1);
 });
+
+
+test('ordinary restored identity belongs to the parent and saves the original revision', async () => {
+  const app = harness();
+  app.props.freshDraftId = undefined;
+  app.props.selectedDraftRef = { current: { id: draftId, pharmacy_id: 7, revision: 5, payload: {} } };
+  app.button().onClick(); await flush();
+  assert.equal(app.writes[0].id, draftId);
+  assert.equal(app.writes[0].expected_revision, 5);
+  app.succeed(); await flush();
+  assert.equal(app.props.selectedDraftRef.current.revision, 6);
+  app.props.onRestore = () => false;
+  const control = label => nodes(app.render(), 'Button').find(row => row.children === label);
+  control('My saved drafts').onClick(); await flush();
+  control('Load draft').onClick(); await flush();
+  assert.equal(app.props.selectedDraftRef.current.id, draftId);
+});

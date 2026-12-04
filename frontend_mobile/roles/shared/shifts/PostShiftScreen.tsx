@@ -1649,7 +1649,7 @@ export default function PostShiftScreen() {
     };
     const postingDraft = (): ShiftPostingDraft => ({ pharmacyId, roleNeeded, employmentType, description, vacancyCount, workloadTags, supportOnShift, mustHave, niceToHave, dedicatedUserId, singleUserOnly, rateType, ownerBonus, paymentPreference, locumSuperIncluded, rateWeekday, rateSaturday, rateSunday, ratePublicHoliday, rateEarlyMorning, rateLateNight, ftptPayMode, minHourly, maxHourly, minAnnual, maxAnnual, superPercent, slots, expandedSlots, slotRateRows, canPostAnonymously, showNotifyPharmacyStaff, showNotifyFavoriteStaff, showNotifyChainMembers, notifyPharmacyStaff, notifyFavoriteStaff, notifyChainMembers, wideningNoticeEdits: editNoticeControlIsCurrent() ? editNoticeValues : undefined, hasTravel, hasAccommodation, isUrgent, flexibleTiming, visibility: initialAudience, escalationRegion, editingShiftId: editingId, postAnonymously: hideName, escalationDates: requiresAutomaticReview ? patternDates ?? {} : { LOCUM_CASUAL: escalationDates.locum_casual, OWNER_CHAIN: escalationDates.owner_chain, REGION: escalationDates.region, ORG_CHAIN: escalationDates.org_chain, PLATFORM: escalationDates.platform }, slotsModified: areSlotsModified(), ratesModified: areRatesModified() });
     const purchaseDraftRef=React.useRef<PrivatePostingDraft|null>(null);
-    const purchaseDraftScope=`${user?.id}:${surface.scopeKey}:${pharmacyId}`;
+    const purchaseDraftScope=JSON.stringify([roleEditScope, surface.scopeKey, pharmacyId, manualOrigin, manualSession]);
     const purchaseDraftScopeRef=React.useRef(purchaseDraftScope);
     if(purchaseDraftScopeRef.current!==purchaseDraftScope){purchaseDraftRef.current=null;purchaseDraftScopeRef.current=purchaseDraftScope;}
     const purchasePayload = buildPostingPurchasePayload(postingDraft());
@@ -1944,14 +1944,16 @@ export default function PostShiftScreen() {
     };
 
     const restoreSavedDraft = async (row: PrivatePostingDraft) => {
-        if (historyKey !== null || row.pharmacy_id !== pharmacyId || editingId || user?.id == null || !hasAccess || patternTransition.current || namedPatternId.current) return;
+        if (historyKey !== null || row.pharmacy_id !== pharmacyId || editingId || user?.id == null || !hasAccess || patternTransition.current || namedPatternId.current) return false;
+        const snapshot = draftSnapshotRef.current;
         const scope = postingScopeRef.current;
         const generation = patternFormGeneration.current;
         const oldPatternScope = patternScope;
         const store = mobilePendingIntentStore(getApiConfig?.()?.baseURL ?? '', user?.id, 'shift.create');
         const intent = await store.load();
         if (!postingSessionIsCurrent() || postingScopeRef.current !== scope || patternScopeRef.current !== oldPatternScope
-            || patternFormGeneration.current !== generation || patternTransition.current || namedPatternId.current) return;
+            || patternFormGeneration.current !== generation || patternTransition.current || namedPatternId.current
+            || draftSnapshotRef.current !== snapshot || postingBusyRef.current || !hasCapability('MANAGE_ROSTER', row.pharmacy_id)) return false;
         if (intent && !(intent as typeof intent & { rejected?: boolean }).rejected) {
             throw new Error('Recover your previous post before loading another draft. Your current form has been kept.');
         }
@@ -1964,6 +1966,7 @@ export default function PostShiftScreen() {
         purchaseDraftRef.current=row;
         applyDraftInputs(row.payload, relative ? { mode: 'auto', everyHours: relative.everyHours }
             : { mode: Object.values(dates).some(Boolean) ? 'custom' : 'off', everyHours: 24 }, row.id);
+        return true;
     };
 
     const applyDraftInputs = (payload: PrivatePostingDraft['payload'], plan: ShiftEscalationPlan, relativeId: string | null) => {
@@ -2723,7 +2726,7 @@ export default function PostShiftScreen() {
                 </View>}
 
                 {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
-                    pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
+                    pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} selectedDraftRef={!namedPattern ? purchaseDraftRef : undefined}
                     freshDraftId={namedPattern?.draftId} latestFreshDraft={purchaseDraftRef.current}
                     automaticWideningHours={escalationPlan.mode === 'auto' && !isPrivateBooking ? escalationPlan.everyHours : undefined}
                     onFreshDraftSaved={trackNamedDraft} onFreshWriteState={trackNamedWrite} canSaveFresh={canSaveNamedDraft}

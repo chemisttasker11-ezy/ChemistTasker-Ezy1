@@ -2,8 +2,9 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
 import { capturePrivatePostingDraft, getApiConfig, postingPurchaseDraftSignature, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
 
-export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh, automaticWideningHours }: {
-  pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => void; disabled: boolean;
+export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, selectedDraftRef, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh, automaticWideningHours }: {
+  pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => boolean | void; disabled: boolean;
+  selectedDraftRef?: { current: PrivatePostingDraft | null };
   freshDraftId?: string;
   latestFreshDraft?: PrivatePostingDraft | null;
   onFreshDraftSaved?: (row: PrivatePostingDraft) => void;
@@ -19,7 +20,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const [error, setError] = useState('');
   const [freshConflict, setFreshConflict] = useState(false);
   const conflictRef = useRef(false);
-  const selected = useRef<PrivatePostingDraft | null>(null);
+  const localSelected = useRef<PrivatePostingDraft | null>(null);
+  const selected = selectedDraftRef ?? localSelected;
   const pending = useRef<PrivatePostingDraftWrite | null>(null);
   const currentDraft = useRef(draft);
   currentDraft.current = draft;
@@ -71,13 +73,12 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
   const save = (asNew = false) => run(async current => {
     // Resolve an earlier uncertain save before starting any replacement revision.
     if (asNew && pending.current) return;
-    if (asNew) selected.current = null;
     const latestFreshDraft = live.current.latestFreshDraft;
     if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
       && latestFreshDraft.revision > (selected.current?.revision ?? 0)) selected.current = latestFreshDraft;
     pending.current ??= {
-      id: selected.current?.id ?? freshDraftId ?? crypto.randomUUID(), pharmacy_id: pharmacyId,
-      expected_revision: selected.current?.revision ?? 0, payload: snapshot(),
+      id: (asNew ? undefined : selected.current?.id) ?? freshDraftId ?? crypto.randomUUID(), pharmacy_id: pharmacyId,
+      expected_revision: asNew ? 0 : selected.current?.revision ?? 0, payload: snapshot(),
     };
     const submitted = pending.current;
     const result = await privatePostingDrafts.save(submitted).catch((cause: any) => {
@@ -86,9 +87,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
       throw cause;
     });
     if (!current()) return;
-    if (freshDraftId && (result.id !== freshDraftId || result.pharmacy_id !== pharmacyId
+    if (result.id !== submitted.id || result.pharmacy_id !== pharmacyId
       || result.revision !== submitted.expected_revision + 1
-      || postingPurchaseDraftSignature(result.payload) !== postingPurchaseDraftSignature(submitted.payload))) {
+      || postingPurchaseDraftSignature(result.payload) !== postingPurchaseDraftSignature(submitted.payload)) {
       throw new Error('The new draft could not be verified.');
     }
     selected.current = result; pending.current = null;
@@ -104,7 +105,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
     const row = await privatePostingDrafts.get(id);
     if (!current() || row.pharmacy_id !== pharmacyId) return;
     if (!window.confirm('Load this saved draft? It replaces the form you are currently editing.') || !current() || live.current.disabled) return;
-    selected.current = row; onRestore(row); setOpen(false);
+    if (onRestore(row) === false) { setError('The form could not be restored in this workspace.'); return; }
+    if (!current()) return;
+    selected.current = row; setOpen(false);
     setMessage('Draft loaded. Review dates, rates and audience before posting.');
   });
   const remove = (row: PrivatePostingDraft) => run(async current => {
