@@ -1,0 +1,35 @@
+Exact TypeScript: PASS. Vite production build: PASS.
+
+  ✓  1 e2e/frontend-talent-pitch-read-recovery.spec.mjs:56:3 › saved pitch failure recovers by re-reading without writing at 390 (1.5s)
+  1 passed (2.4s)
+  ✓  1 e2e/frontend-talent-pitch-read-recovery.spec.mjs:56:3 › saved pitch failure recovers by re-reading without writing at 1440 (1.2s)
+  1 passed (2.0s)
+  ✓  1 e2e/frontend-talent-pitch-read-recovery.spec.mjs:75:1 › calendar retry keeps recovered slots out of the draft until explicit opt-in (1.6s)
+  1 passed (2.1s)
+  ✓  1 e2e/frontend-talent-pitch-read-recovery.spec.mjs:97:1 › manual slot wins while the private calendar retry is in flight (1.8s)
+  1 passed (2.3s)
+  ✓  1 e2e/frontend-talent-pitch-read-recovery.spec.mjs:125:1 › a definite pitch access denial does not offer another read or a publish action (1.1s)
+  1 passed (1.7s)
+  ✓  1 e2e/frontend-talent-pitch-availability.spec.mjs:3:1 › existing Talent pitch with no listed dates stays empty until its author explicitly adds dates (1.4s)
+  1 passed (2.0s)
+
+before mine-fault 390 light [["calendar",200],["mine",503]] null null zero business writes
+after mine-fault 390 light [["mine",503]] 44 [] zero business writes
+before calendar-fault 390 light [["calendar",503],["mine",200]] null null zero business writes
+after calendar-fault 390 light [["mine",200],["calendar",503]] 44 [] zero business writes
+before no-slots 390 light [["calendar",200],["mine",200]] null null zero business writes
+after no-slots 390 light [["mine",200],["calendar",200]] null null zero business writes
+before mine-fault 1440 light [["calendar",200],["mine",503]] null null zero business writes
+after mine-fault 1440 light [["mine",503]] 44 [] zero business writes
+before calendar-fault 1440 light [["calendar",503],["mine",200]] null null zero business writes
+after calendar-fault 1440 light [["mine",200],["calendar",503]] 44 [] zero business writes
+before no-slots 1440 light [["calendar",200],["mine",200]] null null zero business writes
+after no-slots 1440 light [["mine",200],["calendar",200]] null null zero business writes
+before mine-fault 390 dark [["calendar",200],["mine",503]] null null zero business writes
+after mine-fault 390 dark [["mine",503]] 44 [] zero business writes
+before calendar-fault 390 dark [["calendar",503],["mine",200]] null null zero business writes
+after calendar-fault 390 dark [["mine",200],["calendar",503]] 44 [] zero business writes
+after mine-denied 390 light [["mine",403]] null null zero business writes
+after calendar-loading 390 light [["mine",200],["calendar",503],["calendar",200]] null null zero business writes
+after calendar-manual 390 light [["mine",200],["calendar",503],["calendar",200]] null null zero business writes
+after calendar-recovered 390 light [["mine",200],["calendar",503],["calendar",200]] null null zero business writes

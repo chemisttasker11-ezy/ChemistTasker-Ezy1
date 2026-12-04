@@ -1,0 +1,17 @@
+{
+  "width": 390,
+  "role": "PHARMACIST",
+  "path": "/dashboard/pharmacist/overview",
+  "head": "M",
+  "legacy": "Harbourview Community Pharmacy and Wellness Centre\n\nROSTER_MANAGER\n\nRivergum Pharmacy\n\nCOMMUNICATION_MANAGER",
+  "friendly": "M\n\nMorgan\n\nsynthetic-manager@example.test\n\nDashboard\nProfile & onboarding\nLegal agreements\n\nPlease review your Terms of Service and Privacy Policy.\n\nSWITCH ROLE\n\nPharmacist\n\nOriginal dashboard\n\nRoster Manager\n\nHarbourview Community Pharmacy and Wellness Centre\n\nCommunications Manager\n\nRivergum Pharmacy\n\nLogout",
+  "pharmacyOptions": "ChemistTasker Platform\n\n2 pharmacies available\n\nHarbourview Community Pharmacy and Wellness Centre\n\nROSTER_MANAGER\n\nRivergum Pharmacy\n\nCOMMUNICATION_MANAGER",
+  "reads": [
+    {
+      "method": "GET",
+      "workspace": "internal",
+      "pharmacy": "155"
+    }
+  ],
+  "writes": []
+}

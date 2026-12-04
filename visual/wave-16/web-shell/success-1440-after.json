@@ -1,0 +1,15 @@
+{
+  "width": 1440,
+  "role": "PHARMACY_MANAGER",
+  "path": "/dashboard/admin/155/overview",
+  "head": "M\n\nMorgan\n\nRoster Manager",
+  "friendly": "M\n\nMorgan\n\nsynthetic-manager@example.test\n\nDashboard\nProfile & onboarding\nLegal agreements\n\nPlease review your Terms of Service and Privacy Policy.\n\nSWITCH ROLE\n\nRoster Manager\n\nHarbourview Community Pharmacy and Wellness Centre\n\nCommunication Manager\n\nRivergum Pharmacy\n\nLogout",
+  "reads": [
+    {
+      "method": "GET",
+      "workspace": "internal",
+      "pharmacy": "155"
+    }
+  ],
+  "writes": []
+}

@@ -1,0 +1,1 @@
+Fresh archive extraction and 390px composer replay passed. Candidate PNG bytes match composer-error-390 and saved-slots-error-390.

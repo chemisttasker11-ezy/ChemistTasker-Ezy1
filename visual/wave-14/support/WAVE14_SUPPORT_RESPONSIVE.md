@@ -1,0 +1,21 @@
+# Wave 14: flagged-payments review in the actual Django admin
+
+Candidate: isolated 994e01f196d44cb09dcbd01b4b97ff3e6e4fcf1f; runtime scope limited to reconciliation_queue.html, reconciliation_detail.html and local styles. Base 832b466413f5a290d5e737b3e12fd00cc6eea665; the backend subtree is byte-identical to the previously captured probe at 965cdf93f5748151341aca1e73de03e5c6a6a971. This is platform Support in the Django OTP admin; it is not delegated pharmacy Vite admin or native Home.
+
+## Outcome
+- At 390 px, the previous queue's 360 px scroller contained 416 px of tabular content. The first Brisbane deadline ran past the visible table, clipping the time/timezone. The new narrow rows keep status and the exact Brisbane date/time above type and amount, with no hidden horizontal region. Desktop stays a semantic table. Header scopes, native caption and explicit table roles/headers continue across reflow; visual-only mobile label spans do not duplicate screen-reader names.
+- On eligible detail, the exact review state/deadline precede other facts, and visible controls are sized for touch and keyboard focus. The decision-versus-refund disclaimer remains next to the existing form. Existing POST, actions, permissions, statuses, version, token, and URLs were not changed; the proof does not submit the form.
+- Someone who can see an otherwise eligible review but does not have the decision permission sees an explicit View only explanation and the same scoped return. An expired/stale form conflict retains its existing reload path, and historical state still uses the existing history evidence. Role-neutral queue wording states the actual deadline without assigning a write to a viewer.
+
+## Evidence boundary
+Exact HTML was populated through synthetic authorized/denied Django GETs on disposable SQLite. The Playwright replay used those response snapshots, real Django static admin CSS and a loopback-only GET/HEAD server. No user data, cookies or form material is archived. It never calls a decision/refund endpoint. J14 had prior scoped route/permission checks at 019; this closes only this responsive visual slice, not all J14 or release proof.
+
+## Rendered and keyboard evidence
+- Same-role, same-fixture queue/detail/view-only/denied snapshots repeated at 320, 390 and 1440 light, and 390 dark: 16 browser cases passed. The portfolio keeps paired 390/1440 and paired 390 dark plus 320 after stress controls. 12 scoped axe checks found no violations on the review content; the rest of the admin shell, full WCAG, and assistive-technology acceptance are not claimed. The replay's GET-only loopback server refuses POST; decision-button targets were focused but never activated.
+- Browser Tab reaches the proper queue link with visible focus, Enter opens that same payment GET, and Tab on the eligible detail reaches the 44px decision button. View-only detail has no decision button. The denied control remained 403 with no queue data. Scoped deadline cells and page/table geometry do not clip at any test width. Desktop headers still read Payment, Review, Review deadline, Type, Amount.
+- The independent visual reviewer opened final light queue/detail/view-only pairs plus 320 and denied controls and gave a scoped GO. 320 wrapped labels can leave divider lengths visually uneven, but text and amounts remain legible; no whole-admin redesign followed. The author opened the final 390/1440 light and matched 390 dark.
+- Material design guidance: Impeccable operate/adapt/craft floor, design-system and UI styling (inherit named Django neutral/interactive theme variables), UI UX Pro Max's narrow read order, accessible labels and minimum 44px targets, and the original no-dead-end and evidence boundary requirements. No new dependency, data source or archive of raw response HTML.
+
+Exact final Django TestCase: 3/3 passed on migrated disposable SQLite, including genuine GET capture, the new template/header/history/read-only and no-action regression, and existing OTP queue navigation and privacy. Decision handling or refunds were not run. No signed, device, external financial, PostgreSQL, or broader role certification is implied.
+
+This durable portfolio is curated; rereview the later [container-width correction](../support-container/WAVE14_SUPPORT_CONTAINER.md) before relying on the queue at tablet widths.

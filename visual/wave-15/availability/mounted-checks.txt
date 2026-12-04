@@ -1,0 +1,43 @@
+✔ manual availability retains the actual private-calendar disclosure and management route (360.784948ms)
+✔ availability delete safety: request-before-confirm = 0 (158.90504ms)
+✔ availability delete safety: Cancel = 0 and preserves state (249.545193ms)
+✔ availability delete safety: explicit confirm deletes captured ID once (159.693211ms)
+✔ availability delete safety: rerender/reordered rows cannot substitute ID (235.805277ms)
+✔ availability delete safety: account change while confirmation open = 0 with controller generation mismatch proof (162.801209ms)
+✔ availability delete safety: repeated confirm calls result in at most one captured-ID write (125.399574ms)
+✔ availability delete safety: failure triggers reload + closed dialog + released mutex and preserves other rows (172.792523ms)
+✔ availability delete safety: in-flight delete then unmount/account switch has no stale UI success/error (100.465768ms)
+✔ availability delete safety: row Delete buttons are disabled while confirmation is open (111.100495ms)
+✔ availability delete safety: recurring slot 701786 dialog body includes repeat wording (117.303486ms)
+✔ availability delete safety: two identical date/time rows have distinct testIDs and captured IDs (59.426171ms)
+✔ availability delete safety: repeated confirm after rejection causes no duplicate request, but newly opened confirmation can retry (65.186125ms)
+✔ availability unsaved guard: initial readonly load produces no spurious dirty (367.016215ms)
+✔ dates off override calendar availability and stay out of positive-slot edits and dedup (158.575314ms)
+✔ availability unsaved guard: draft Keep editing/Discard callback restores clean baseline without network (247.907231ms)
+✔ availability reload failure preserves saved notification and clean guard (179.086318ms)
+✔ successful availability retry preserves notification edited after failure (155.142414ms)
+✔ composer and saved slots retry share one read and do not replace the draft (124.778389ms)
+✔ availability location save retains dirty indication for later address selection (88.943003ms)
+✔ production guard blocks navigation when availability loads during location save (227.937961ms)
+✔ repeat start edits preserve end and show validation when the range becomes invalid (152.728979ms)
+✔ calendar taps preserve the chosen repeat end and still initialize an empty end (185.341386ms)
+✔ calendar responder drag adds dates, retains accessible taps, and yields vertical scrolling (174.645832ms)
+✔ calendar drag maps actual row height in a 4-week month (89.514976ms)
+✔ calendar drag maps actual row height in a 5-week month (73.268021ms)
+✔ manual address callback updates screen draft and dirty guard (90.317668ms)
+✔ actual Places component allows manual entry when no key is configured (9.421355ms)
+✔ manual address changes clear saved geocoding and selection saves fresh coordinates (71.798892ms)
+✔ editing suburb clears existing coordinates (94.374953ms)
+✔ Places input syncs an empty value only for manual-edit callers (8.370648ms)
+✔ invalid repeat range blocks submit and accepts a corrected end date (80.771949ms)
+✔ offline availability uses the real encrypted safe queue when the initial live load fails (87.913847ms)
+✔ native edits and offline deletes keep the original row/version without claiming the server already changed (69.025899ms)
+✔ legacy availability without a server version cannot enable an offline replacement edit (220.019779ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3398.193071

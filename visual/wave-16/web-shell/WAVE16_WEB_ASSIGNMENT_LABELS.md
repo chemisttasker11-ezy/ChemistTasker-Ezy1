@@ -1,0 +1,17 @@
+# Wave 16 — human Web assignment labels and complete pharmacy names
+
+Narrow Phase 4 Web presentation work, no provider/user records, environment deployments, remote gates or Phase 3 changes. Baseline product 5908c5c5cdf482b412e26fca9b2d28b6d67c94d5; captured earlier baseline 79325326293971d5847f8d4e12045aa8df561397 has no Web or Shared Core differences. Runtime after 782ebe4631ce9aaee3c462b29a5148e533c6250d; two exact test files then added at 570a72d71c50b6b08c5bcc64468526c8ab3e1efd, tree 52c622c8973c61961489e7b0660bf3c7a0f40875.
+
+- Roster Manager and Communication Manager now appear as the canonical Shared Core labels in the selected desktop profile subtitle, assignment menu, dual-persona selector and pharmacy option hint. This is a presentation boundary. Actual assignment IDs, permission fields, access normalization, selected pharmacy, routes and capability guards remain unchanged. Unsupported input delivered directly to the helper has neutral display fallback rather than formatting or exposing a raw code; this is not a change to preexisting API normalization.
+- The same long pharmacy name was clipped in the 390px profile/switcher option. Only those menus’ admin items now wrap assigned pharmacy text and retain a 44px minimum row. The ordinary 390px worker-mode top bar’s partly-clipped Admin chip when a separate pharmacy control is present is inherited and outside these option rows.
+- Exact production Vite and full Web TypeScript passed. Three separately launched Chromium checks at 390/1440 verified both sites, correct role/selected state, text bounds, keyboard activation, exact communication-only scoped GET, no posting affordance, owner-only assignment exclusion, and unaffected original worker profile. No business writes. 28 targeted unit/mounted tests passed, including direct unknown display and original public-workspace guards. The before/after capture utility was separately run at 390/1440 against the same deterministic persona/fixture. Independent visual reviewer gave scoped GO after opening final before/after views; no accessibility, installed-native or permission signoff is claimed from images alone.
+
+| Actual rendered evidence | Baseline → revised |
+| --- | --- |
+| 390 dual-persona assignments | [Before](dual-390-switcher-before.png) → [After](dual-390-switcher-after.png) |
+| 390 profile role menu, long pharmacy | [Before](dual-390-profile-before.png) → [After](dual-390-profile-after.png) |
+| 390 original worker pharmacy workspace | [Before](dual-390-pharmacy-before.png) → [After](dual-390-pharmacy-after.png) |
+| 1440 dual-persona assignments | [Before](dual-1440-switcher-before.png) → [After](dual-1440-switcher-after.png) |
+| 1440 selected desktop role | [Before](success-1440-header-before.png) → [After](success-1440-header-after.png) |
+
+To replay the included capture utility, use the corresponding clean checkout and existing lockfiles, build Vite with VITE_API_URL=http://127.0.0.1:8000/api/v1, and serve production via loopback Vite preview. Export CT_SOURCE_ROOT (matching checkout with installed locked deps), CT_APP_ORIGIN (local preview), CT_CHROMIUM (local executable), CT_EVIDENCE (writeable output directory), and CT_PHASE (before or after). Run node capture.mjs 390 dual, 1440 dual, or 1440 success. Output name suffixes were appended for the portfolio; the fixture emits matching original files. Auth and recognized API reads are synthetic; external calls and business writes are denied. Platform/Expo roles were not changed.

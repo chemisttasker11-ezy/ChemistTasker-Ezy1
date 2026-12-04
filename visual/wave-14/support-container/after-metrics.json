@@ -1,0 +1,1074 @@
+[
+  {
+    "width": 320,
+    "theme": "light",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "block",
+    "innerWidth": 320,
+    "documentWidth": 320,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 290,
+      "scroll": 290,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 268
+    },
+    "cellWidths": [
+      {
+        "left": 26,
+        "right": 294,
+        "height": 57,
+        "text": "Payment #3"
+      },
+      {
+        "left": 26,
+        "right": 294,
+        "height": 35,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 26,
+        "right": 294,
+        "height": 57,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 26,
+        "right": 294,
+        "height": 35,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 26,
+        "right": 294,
+        "height": 35,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #1",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #4",
+        "height": 44,
+        "width": 100
+      }
+    ]
+  },
+  {
+    "width": 320,
+    "theme": "light",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 320,
+    "documentWidth": 320,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 744,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 292,
+    "inlineLinks": []
+  },
+  {
+    "width": 320,
+    "theme": "light",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 320,
+    "documentWidth": 320,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 292,
+    "inlineLinks": []
+  },
+  {
+    "width": 320,
+    "theme": "light",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 320,
+    "documentWidth": 320,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  },
+  {
+    "width": 360,
+    "theme": "light",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "block",
+    "innerWidth": 360,
+    "documentWidth": 360,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 330,
+      "scroll": 330,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 230
+    },
+    "cellWidths": [
+      {
+        "left": 26,
+        "right": 334,
+        "height": 57,
+        "text": "Payment #3"
+      },
+      {
+        "left": 26,
+        "right": 334,
+        "height": 35,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 26,
+        "right": 334,
+        "height": 57,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 26,
+        "right": 334,
+        "height": 35,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 26,
+        "right": 334,
+        "height": 35,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #1",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #4",
+        "height": 44,
+        "width": 100
+      }
+    ]
+  },
+  {
+    "width": 360,
+    "theme": "light",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 360,
+    "documentWidth": 360,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 685,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 360,
+    "theme": "light",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 360,
+    "documentWidth": 360,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 360,
+    "theme": "light",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 360,
+    "documentWidth": 360,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "block",
+    "innerWidth": 390,
+    "documentWidth": 390,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 360,
+      "scroll": 360,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 230
+    },
+    "cellWidths": [
+      {
+        "left": 26,
+        "right": 364,
+        "height": 57,
+        "text": "Payment #3"
+      },
+      {
+        "left": 26,
+        "right": 364,
+        "height": 35,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 26,
+        "right": 364,
+        "height": 35,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 26,
+        "right": 364,
+        "height": 35,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 26,
+        "right": 364,
+        "height": 35,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #1",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #4",
+        "height": 44,
+        "width": 100
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 390,
+    "documentWidth": 390,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 685,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 390,
+    "documentWidth": 390,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 390,
+    "theme": "dark",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 390,
+    "documentWidth": 390,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  },
+  {
+    "width": 430,
+    "theme": "light",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "block",
+    "innerWidth": 430,
+    "documentWidth": 430,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 400,
+      "scroll": 400,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 230
+    },
+    "cellWidths": [
+      {
+        "left": 26,
+        "right": 404,
+        "height": 57,
+        "text": "Payment #3"
+      },
+      {
+        "left": 26,
+        "right": 404,
+        "height": 35,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 26,
+        "right": 404,
+        "height": 35,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 26,
+        "right": 404,
+        "height": 35,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 26,
+        "right": 404,
+        "height": 35,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #1",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #4",
+        "height": 44,
+        "width": 100
+      }
+    ]
+  },
+  {
+    "width": 430,
+    "theme": "light",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 430,
+    "documentWidth": 430,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 662,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 430,
+    "theme": "light",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 430,
+    "documentWidth": 430,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 430,
+    "theme": "light",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 430,
+    "documentWidth": 430,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  },
+  {
+    "width": 768,
+    "theme": "light",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "block",
+    "collapsedLayout": "table",
+    "importantLineCounts": {
+      "deadline": 1,
+      "amount": 1
+    },
+    "innerWidth": 768,
+    "documentWidth": 768,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 429,
+      "scroll": 429,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 210
+    },
+    "cellWidths": [
+      {
+        "left": 330,
+        "right": 737,
+        "height": 57,
+        "text": "Payment #3"
+      },
+      {
+        "left": 330,
+        "right": 737,
+        "height": 35,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 330,
+        "right": 737,
+        "height": 35,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 330,
+        "right": 737,
+        "height": 35,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 330,
+        "right": 737,
+        "height": 35,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #1",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #4",
+        "height": 44,
+        "width": 100
+      }
+    ]
+  },
+  {
+    "width": 768,
+    "theme": "light",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 768,
+    "documentWidth": 768,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 642,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 768,
+    "theme": "light",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 768,
+    "documentWidth": 768,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 768,
+    "theme": "light",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 768,
+    "documentWidth": 768,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  },
+  {
+    "width": 768,
+    "theme": "dark",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "block",
+    "collapsedLayout": "table",
+    "importantLineCounts": {
+      "deadline": 1,
+      "amount": 1
+    },
+    "innerWidth": 768,
+    "documentWidth": 768,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 429,
+      "scroll": 429,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 210
+    },
+    "cellWidths": [
+      {
+        "left": 330,
+        "right": 737,
+        "height": 57,
+        "text": "Payment #3"
+      },
+      {
+        "left": 330,
+        "right": 737,
+        "height": 35,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 330,
+        "right": 737,
+        "height": 35,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 330,
+        "right": 737,
+        "height": 35,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 330,
+        "right": 737,
+        "height": 35,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #1",
+        "height": 44,
+        "width": 100
+      },
+      {
+        "name": "Payment #4",
+        "height": 44,
+        "width": 100
+      }
+    ]
+  },
+  {
+    "width": 768,
+    "theme": "dark",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 768,
+    "documentWidth": 768,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 642,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 768,
+    "theme": "dark",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 768,
+    "documentWidth": 768,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 768,
+    "theme": "dark",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 768,
+    "documentWidth": 768,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  },
+  {
+    "width": 1024,
+    "theme": "light",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "table",
+    "innerWidth": 1024,
+    "documentWidth": 1024,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 685,
+      "scroll": 685,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 210
+    },
+    "cellWidths": [
+      {
+        "left": 319,
+        "right": 439,
+        "height": 71,
+        "text": "Payment #3"
+      },
+      {
+        "left": 439,
+        "right": 568,
+        "height": 71,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 568,
+        "right": 732,
+        "height": 71,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 732,
+        "right": 911,
+        "height": 71,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 911,
+        "right": 1004,
+        "height": 71,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 50,
+        "width": 100
+      },
+      {
+        "name": "Payment #1",
+        "height": 50,
+        "width": 100
+      },
+      {
+        "name": "Payment #4",
+        "height": 50,
+        "width": 100
+      }
+    ]
+  },
+  {
+    "width": 1024,
+    "theme": "light",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 1024,
+    "documentWidth": 1024,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 642,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 1024,
+    "theme": "light",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 1024,
+    "documentWidth": 1024,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 1024,
+    "theme": "light",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 1024,
+    "documentWidth": 1024,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "table",
+    "innerWidth": 1440,
+    "documentWidth": 1440,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 1061,
+      "scroll": 1061,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 159
+    },
+    "cellWidths": [
+      {
+        "left": 339,
+        "right": 519,
+        "height": 61,
+        "text": "Payment #3"
+      },
+      {
+        "left": 519,
+        "right": 718,
+        "height": 61,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 718,
+        "right": 976,
+        "height": 61,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 976,
+        "right": 1259,
+        "height": 61,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 1259,
+        "right": 1400,
+        "height": 61,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 44,
+        "width": 108
+      },
+      {
+        "name": "Payment #1",
+        "height": 44,
+        "width": 108
+      },
+      {
+        "name": "Payment #4",
+        "height": 44,
+        "width": 108
+      }
+    ]
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 1440,
+    "documentWidth": 1440,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 591,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 1440,
+    "documentWidth": 1440,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 1440,
+    "theme": "light",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 1440,
+    "documentWidth": 1440,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  },
+  {
+    "width": 1600,
+    "theme": "light",
+    "name": "queue",
+    "status": 200,
+    "a11y": [],
+    "layout": "table",
+    "innerWidth": 1600,
+    "documentWidth": 1600,
+    "title": "Flagged payments",
+    "queueContainer": {
+      "client": 1152,
+      "scroll": 1152,
+      "tabindex": null,
+      "named": null,
+      "role": null,
+      "top": 159
+    },
+    "cellWidths": [
+      {
+        "left": 339,
+        "right": 534,
+        "height": 61,
+        "text": "Payment #3"
+      },
+      {
+        "left": 534,
+        "right": 750,
+        "height": 61,
+        "text": "ReviewNeeds a decision"
+      },
+      {
+        "left": 750,
+        "right": 1031,
+        "height": 61,
+        "text": "Review deadline\n          4 Dec 2026 14:00 AEST"
+      },
+      {
+        "left": 1031,
+        "right": 1338,
+        "height": 61,
+        "text": "TypeShift Fulfillment Fee"
+      },
+      {
+        "left": 1338,
+        "right": 1491,
+        "height": 61,
+        "text": "AmountA$ 6789.35"
+      }
+    ],
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": [
+      {
+        "name": "Payment #3",
+        "height": 44,
+        "width": 108
+      },
+      {
+        "name": "Payment #1",
+        "height": 44,
+        "width": 108
+      },
+      {
+        "name": "Payment #4",
+        "height": 44,
+        "width": 108
+      }
+    ]
+  },
+  {
+    "width": 1600,
+    "theme": "light",
+    "name": "detail",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 1600,
+    "documentWidth": 1600,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": {
+      "top": 591,
+      "height": 44,
+      "label": "Record decision"
+    },
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 1600,
+    "theme": "light",
+    "name": "view-only",
+    "status": 200,
+    "a11y": [],
+    "innerWidth": 1600,
+    "documentWidth": 1600,
+    "title": "Flagged payment #1",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": 252,
+    "inlineLinks": []
+  },
+  {
+    "width": 1600,
+    "theme": "light",
+    "name": "denied",
+    "status": 403,
+    "innerWidth": 1600,
+    "documentWidth": 1600,
+    "title": "403 Forbidden",
+    "queueContainer": null,
+    "cellWidths": null,
+    "chosen": null,
+    "detailFactsHeight": null,
+    "inlineLinks": []
+  }
+]

@@ -1,0 +1,7 @@
+Exact pre-Wave18 integrated local build:
+3ead945c2d114e166131f91a9fddfeaafb6e178b
+be4ddc8c3e7643af297d7315539dd0a46b810372
+Vite PASS
+Next PASS
+Expo PASS
+Vite production build and full Web typecheck; Next production webpack with its typecheck; Expo full source-mapped typecheck, from combined Wave17 product 3ead945c. Existing Vite chunk warning is not a performance result. No staged or installed acceptance.

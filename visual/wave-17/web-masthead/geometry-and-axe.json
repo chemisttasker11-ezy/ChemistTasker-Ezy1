@@ -1,0 +1,502 @@
+{
+  "before": {
+    "320": {
+      "picker": {
+        "left": 182,
+        "right": 204,
+        "width": 22,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 62,
+        "clientWidth": 20
+      },
+      "admin": {
+        "left": 318,
+        "right": 395,
+        "width": 77,
+        "height": 40,
+        "top": 13.15625,
+        "bottom": 53.15625,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 212,
+        "right": 400,
+        "width": 188,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 130,
+        "right": 308,
+        "width": 178,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 270,
+        "clientWidth": 178
+      },
+      "adminRightBeyondRow": 87
+    },
+    "360": {
+      "picker": {
+        "left": 182,
+        "right": 204,
+        "width": 22,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 62,
+        "clientWidth": 20
+      },
+      "admin": {
+        "left": 318,
+        "right": 395,
+        "width": 77,
+        "height": 40,
+        "top": 13.15625,
+        "bottom": 53.15625,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 212,
+        "right": 400,
+        "width": 188,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 130,
+        "right": 348,
+        "width": 218,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 270,
+        "clientWidth": 218
+      },
+      "adminRightBeyondRow": 47
+    },
+    "390": {
+      "picker": {
+        "left": 182,
+        "right": 204,
+        "width": 22,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 62,
+        "clientWidth": 20
+      },
+      "admin": {
+        "left": 318,
+        "right": 395,
+        "width": 77,
+        "height": 40,
+        "top": 60,
+        "bottom": 100,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 212,
+        "right": 400,
+        "width": 188,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 130,
+        "right": 372,
+        "width": 242,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 270,
+        "clientWidth": 242
+      },
+      "adminRightBeyondRow": 23
+    },
+    "430": {
+      "picker": {
+        "left": 182,
+        "right": 216,
+        "width": 34,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 62,
+        "clientWidth": 32
+      },
+      "admin": {
+        "left": 330,
+        "right": 407,
+        "width": 77,
+        "height": 40,
+        "top": 60,
+        "bottom": 100,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 224,
+        "right": 412,
+        "width": 188,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 130,
+        "right": 412,
+        "width": 282,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 282,
+        "clientWidth": 282
+      },
+      "adminRightBeyondRow": 0
+    },
+    "768": {
+      "picker": {
+        "left": 188,
+        "right": 408,
+        "width": 220,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 218,
+        "clientWidth": 218
+      },
+      "admin": {
+        "left": 522,
+        "right": 599,
+        "width": 77,
+        "height": 40,
+        "top": 60,
+        "bottom": 100,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 416,
+        "right": 604,
+        "width": 188,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 136,
+        "right": 744,
+        "width": 608,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 608,
+        "clientWidth": 608
+      },
+      "adminRightBeyondRow": 0
+    },
+    "1024": {
+      "picker": {
+        "left": 216,
+        "right": 319,
+        "width": 103,
+        "height": 58,
+        "top": 13.5,
+        "bottom": 71.5,
+        "scrollWidth": 101,
+        "clientWidth": 101
+      },
+      "admin": {
+        "left": 452,
+        "right": 543,
+        "width": 91,
+        "height": 46,
+        "top": 19.5,
+        "bottom": 65.5,
+        "scrollWidth": 91,
+        "clientWidth": 91
+      },
+      "roleGroup": {
+        "left": 327,
+        "right": 548,
+        "width": 221,
+        "height": 58,
+        "top": 13.5,
+        "bottom": 71.5,
+        "scrollWidth": 219,
+        "clientWidth": 219
+      },
+      "measuredRoleRow": {
+        "left": 164,
+        "right": 548,
+        "width": 384,
+        "height": 58,
+        "top": 13.5,
+        "bottom": 71.5,
+        "scrollWidth": 384,
+        "clientWidth": 384
+      },
+      "adminRightBeyondRow": 0
+    }
+  },
+  "after": {
+    "320": {
+      "picker": {
+        "left": 182,
+        "right": 308,
+        "width": 126,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 124,
+        "clientWidth": 124
+      },
+      "admin": {
+        "left": 118,
+        "right": 195,
+        "width": 77,
+        "height": 44,
+        "top": 71.3125,
+        "bottom": 115.3125,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 12,
+        "right": 200,
+        "width": 188,
+        "height": 54,
+        "top": 66.3125,
+        "bottom": 120.3125,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 12,
+        "right": 308,
+        "width": 296,
+        "height": 54,
+        "top": 66.3125,
+        "bottom": 120.3125,
+        "scrollWidth": 296,
+        "clientWidth": 296
+      },
+      "adminRightBeyondRow": 0
+    },
+    "360": {
+      "picker": {
+        "left": 182,
+        "right": 348,
+        "width": 166,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 164,
+        "clientWidth": 164
+      },
+      "admin": {
+        "left": 118,
+        "right": 195,
+        "width": 77,
+        "height": 44,
+        "top": 71.3125,
+        "bottom": 115.3125,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 12,
+        "right": 200,
+        "width": 188,
+        "height": 54,
+        "top": 66.3125,
+        "bottom": 120.3125,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 12,
+        "right": 348,
+        "width": 336,
+        "height": 54,
+        "top": 66.3125,
+        "bottom": 120.3125,
+        "scrollWidth": 336,
+        "clientWidth": 336
+      },
+      "adminRightBeyondRow": 0
+    },
+    "390": {
+      "picker": {
+        "left": 182,
+        "right": 358,
+        "width": 176,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 174,
+        "clientWidth": 174
+      },
+      "admin": {
+        "left": 118,
+        "right": 195,
+        "width": 77,
+        "height": 44,
+        "top": 71.3125,
+        "bottom": 115.3125,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 12,
+        "right": 200,
+        "width": 188,
+        "height": 54,
+        "top": 66.3125,
+        "bottom": 120.3125,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 12,
+        "right": 378,
+        "width": 366,
+        "height": 54,
+        "top": 66.3125,
+        "bottom": 120.3125,
+        "scrollWidth": 366,
+        "clientWidth": 366
+      },
+      "adminRightBeyondRow": 0
+    },
+    "430": {
+      "picker": {
+        "left": 182,
+        "right": 358,
+        "width": 176,
+        "height": 48,
+        "top": 9.15625,
+        "bottom": 57.15625,
+        "scrollWidth": 174,
+        "clientWidth": 174
+      },
+      "admin": {
+        "left": 118,
+        "right": 195,
+        "width": 77,
+        "height": 44,
+        "top": 71.3125,
+        "bottom": 115.3125,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 12,
+        "right": 200,
+        "width": 188,
+        "height": 54,
+        "top": 66.3125,
+        "bottom": 120.3125,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      },
+      "measuredRoleRow": {
+        "left": 12,
+        "right": 418,
+        "width": 406,
+        "height": 54,
+        "top": 66.3125,
+        "bottom": 120.3125,
+        "scrollWidth": 406,
+        "clientWidth": 406
+      },
+      "adminRightBeyondRow": 0
+    },
+    "768": {
+      "picker": {
+        "left": 188,
+        "right": 408,
+        "width": 220,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 218,
+        "clientWidth": 218
+      },
+      "admin": {
+        "left": 522,
+        "right": 599,
+        "width": 77,
+        "height": 40,
+        "top": 60,
+        "bottom": 100,
+        "scrollWidth": 77,
+        "clientWidth": 77
+      },
+      "roleGroup": {
+        "left": 416,
+        "right": 604,
+        "width": 188,
+        "height": 48,
+        "top": 56,
+        "bottom": 104,
+        "scrollWidth": 186,
+        "clientWidth": 186
+      }
+    },
+    "1024": {
+      "picker": {
+        "left": 216,
+        "right": 319,
+        "width": 103,
+        "height": 58,
+        "top": 13.5,
+        "bottom": 71.5,
+        "scrollWidth": 101,
+        "clientWidth": 101
+      },
+      "admin": {
+        "left": 452,
+        "right": 543,
+        "width": 91,
+        "height": 46,
+        "top": 19.5,
+        "bottom": 65.5,
+        "scrollWidth": 91,
+        "clientWidth": 91
+      },
+      "roleGroup": {
+        "left": 327,
+        "right": 548,
+        "width": 221,
+        "height": 58,
+        "top": 13.5,
+        "bottom": 71.5,
+        "scrollWidth": 219,
+        "clientWidth": 219
+      }
+    }
+  },
+  "dark390ScopedAxe-before": [],
+  "dark390ScopedAxe-after": []
+}

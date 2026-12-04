@@ -1,0 +1,5 @@
+# Wave 16: pharmacy assignment names people can read
+
+In the real dual-role Web shell, the desktop profile and two menus used to show ROSTER_MANAGER and COMMUNICATION_MANAGER, and a long pharmacy label was cut off at 390px. Those Web surfaces now display the established Roster Manager and Communication Manager labels and wrap long pharmacy names. The selected assignment, site, route and permitted actions remain unchanged. Expo did not expose the raw codes in the reviewed spot and was not changed.
+
+[Matched actual synthetic browser captures and replay](visual/wave-16/web-shell/WAVE16_WEB_ASSIGNMENT_LABELS.md). Exact Vite production build, Web TypeScript, 28 focused unit/mounted checks and all three scoped Chromium cases passed. Keyboard selection reaches the exact expected authorized route/read, the communication-only role does not acquire staffing/post actions, and no business write is sent. Independent review re-opened real 390 and 1440 renders. The previously inherited separate mobile shell-row clipping is not part of this scoped result; menu names themselves are now fully readable. No Phase 3, Expo, authority or provider change.
