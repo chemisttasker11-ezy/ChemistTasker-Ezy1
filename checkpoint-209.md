@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 209 (organization pharmacy typed boundary)
+
+Apply checkpoint-209.patch (SHA-256 dfb48ed5e3cdd9845ba3a22d1476f0cb50fb9c05cf17e834d2c2bf41ee8f932d) after 208 source 6da696bc9ca6812432abb3c8f66e145f185c5c62. Restore 9ec3d83cf9048fb095d8e7c58bdd54471717946b / tree 95bd8d39061357c34ec98be87ca44a5686a07a7e. Expo 65dd02294bd1d49efcb0b1467a5ed593e138ec87 tree b89f25ba1ce5abf49612354b13c9bcb550adae7a tightens existing route-local list normalization without changing healthy counts. Exact matched browser rerun and independent review pending. W44 Web retained. No providers, live writes, hosted workflows, deployment or Phase 3.

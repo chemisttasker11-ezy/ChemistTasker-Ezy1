@@ -1,0 +1,26 @@
+diff --git a/frontend_mobile/app/organization/pharmacies/index.tsx b/frontend_mobile/app/organization/pharmacies/index.tsx
+index ef968c31..46ba8ab7 100644
+--- a/frontend_mobile/app/organization/pharmacies/index.tsx
++++ b/frontend_mobile/app/organization/pharmacies/index.tsx
+@@ -64,14 +64,16 @@ function ScopedOrganizationPharmacies({ generation }: { generation: number }) {
+     setLoadError(false);
+     setStaffCounts({});
+     try {
+-      const data = await fetchPharmaciesService({});
++      const data: unknown = await fetchPharmaciesService({});
+       const list = Array.isArray(data) ? data :
+-        data && 'results' in data && Array.isArray(data.results) ? data.results : null;
++        data && typeof data === 'object' && 'results' in data && Array.isArray(data.results) ? data.results : null;
+       if (!current(request)) return;
+       if (!list) throw new Error('Invalid pharmacy list');
+-      const rows: PharmacyDTO[] = list.map(item => ({
+-        ...item, id: String(item.id ?? item.pharmacy_id ?? ''), can_edit: item.can_edit ?? item.canEdit,
+-      }));
++      const rows: PharmacyDTO[] = list.map((item: PharmacyDTO & { pharmacy_id?: string; canEdit?: boolean }) => {
++        const id = String(item.id ?? item.pharmacy_id ?? '');
++        if (!id) throw new Error('Missing pharmacy ID');
++        return { ...item, id, can_edit: item.can_edit ?? item.canEdit };
++      });
+       request.pharmacyIds = new Set(rows.map(row => row.id));
+       setStaffCounts(Object.fromEntries(rows.map(row => [row.id, 'pending'])));
+       setPharmacies(rows);
