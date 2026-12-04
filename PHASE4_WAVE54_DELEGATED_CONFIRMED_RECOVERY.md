@@ -1,0 +1,20 @@
+# W54: Keep Confirmed shift recovery with the pharmacy you switched to
+
+**J15 assignment handoff / J04–J05 shifts:** signed-in delegated Vite `/dashboard/admin/:pharmacyId/shift-center/confirmed` (previously inventory-only for this exact role and section). The correction follows the existing delegated component; owner/organisation presentation and W49 worker-owned Confirmed are separate. No approval, pay, or booking action was performed or changed.
+
+## Reproduced and corrected
+
+On exact W53 a scoped administrator moved from A to B using the actual profile menu, then opened B’s Confirmed route. With a 503 on the currently scoped confirmed-list GET, B showed “No confirmed shifts yet” plus a fleeting generic snackbar. After dismissal the false empty remained, with no in-content way to retry. A 403 on the exact B route displayed the same false empty. Healthy B only showed B’s booked row even when the fixture returned another assigned site's row alongside it.
+
+W54 binds the delegated component to the exact current actor, resolved assignment, matching pharmacy, and session. A temporary read failure has a persistent keyboard retry, while a denied read offers the existing same-site Overview. Recovery displays only the name from the current resolved assignment (not the earlier masthead/site cache). Pending, error, and denied list surfaces cannot show another assignment’s rows or claim empty. A confirmed response with no B rows still gives the real empty view. The read is the same existing authenticated list GET, with the same server response and existing exact site filtering. The scope query in the **browser route** stays B; the API contract intentionally did not gain a new site query. Existing independent accepted-offer reads are not replayed by list retry; the payout and profile handlers, permissions, routes and transport are unchanged. This is not a sign-off of account-wide list pagination.
+
+## Exact verification
+- Base W53 `ba3a50bdda631b452c6fc35ba0fa5cc402f0eba0`, tree `0fd2a5dbf685a38029c170caa933d77aa5b0db85`.
+- Candidate `4a05c30b80525e3b40e956ee28141f930ff5e15b`, tree `adc4847a74a695bb7de08a7c7869f90f2bb16241`; isolated checkout, clean.
+- `checkpoint-221.patch` SHA256 `e92af65c995a0d5212b56275a30a00e0cecfc07b8a6dce6d72a54631b46f041a`, exact alternate-index replay on W53. Only delegated Confirmed wrapper, its scoped read presentation in the shared page, and browser spec changed.
+- Vite app TypeScript and candidate production build passed. 7/7 built Chromium tests; four clean scoped axe scans, ten browser frame/route receipts, zero horizontal overflow in recorded captures, two matched byte-identical healthy controls (390 dark and 1440 light).
+- 390 dark test holds the earlier exact A list, really selects B through the profile menu and enters B Confirmed using the dashboard navigation, then releases the old read while B is pending. The old row/name cannot replace B's loading, error, keyboard/pending or ready UI. B's 503 exposes one explicit keyboard read, and accepting the synthetic B result returns to B's actual bookings without a duplicate offer or other-site read. A second test leaves and re-enters Confirmed within the same B assignment while the previous read is pending; that reply never replaces B's new pending/ready state. 403 checks go by keyboard to B's authorized Overview without rereading the denied list. Scope is attested by the actual app route and its assigned persona, not by altering auth or contacting a provider.
+
+Independent visual GO on 390 dark and 1440 light actual captures. The retry target and focus ring are clear, the long assigned pharmacy name fits, the denied view points to the same pharmacy overview, and no normal cards change. An existing healthy card status pill clips the end of “booked” at 390px in both versions; separately tracked. Raw synthetic assignment captures and browser receipts are not included in this archive. No installed or wider role sign-off.
+
+[Exact source checkpoint](checkpoint-221.md).
