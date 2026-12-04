@@ -1,0 +1,294 @@
+diff --git a/frontend_mobile/app/my-roster.tsx b/frontend_mobile/app/my-roster.tsx
+index 83a2a68f..ac913644 100644
+--- a/frontend_mobile/app/my-roster.tsx
++++ b/frontend_mobile/app/my-roster.tsx
+@@ -115,6 +115,7 @@ function MyRosterScreenInner({
+   const currentUserId = Number(user?.id || 0);
+   const accountRef = useRef(accountKey);
+   const [pharmacies, setPharmacies] = useState<any[]>([]);
++  const [pharmacyLoad, setPharmacyLoad] = useState<'loading' | 'failed' | 'ready'>('loading');
+   const [localPharmacyId, setPharmacyId] = useState<number | null>(null);
+   const pharmacyId = scopedPharmacyId !== undefined ? scopedPharmacyId : localPharmacyId;
+   const pharmacyRef = useRef(pharmacyId);
+@@ -123,7 +124,7 @@ function MyRosterScreenInner({
+   const [assignments, setAssignments] = useState<any[]>([]);
+   const [openShifts, setOpenShifts] = useState<any[]>([]);
+   const [requests, setRequests] = useState<WorkerShiftRequest[]>([]);
+-  const [loading, setLoading] = useState(true);
++  const [rosterLoad, setRosterLoad] = useState<'loading' | 'failed' | 'ready'>('loading');
+   const [refreshing, setRefreshing] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const busyRef = useRef(false);
+@@ -153,10 +154,12 @@ function MyRosterScreenInner({
+     const seq = ++pharmaciesRequestRef.current;
+     const currentScope = accountKey;
+     const isCurrent = () => seq === pharmaciesRequestRef.current && accountRef.current === currentScope;
++    setPharmacyLoad('loading');
+     try {
+       const rows = asArray<any>(await fetchRosterWorkerPharmaciesService());
+       if (!isCurrent()) return;
+       setPharmacies(rows);
++      setPharmacyLoad('ready');
+       if (scopedPharmacyId !== undefined) return;
+       setPharmacyId((current) => {
+         if (current && rows.some((row) => pharmacyIdOf(row) === current)) return current;
+@@ -165,12 +168,11 @@ function MyRosterScreenInner({
+         }
+         return rows.length ? pharmacyIdOf(rows[0]) : null;
+       });
+-      if (rows.length === 0) setLoading(false);
+-    } catch (e) {
+-      if (isCurrent()) {
+-        setError(errorMessage(e, 'Unable to load roster pharmacies.'));
+-        setLoading(false);
+-      }
++    } catch {
++      // In the shell, a failed name lookup must not mask the selected pharmacy's roster.
++      if (isCurrent()) setPharmacyLoad('failed');
++    } finally {
++      if (isCurrent()) setRefreshing(false);
+     }
+   }, [scopedPharmacyId, preferredPharmacyId, accountKey]);
+ 
+@@ -191,7 +193,7 @@ function MyRosterScreenInner({
+       setOpenShifts([]);
+       setRequests([]);
+       setEdit(null);
+-      setLoading(false);
++      setRosterLoad('loading');
+       setRefreshing(false);
+       return;
+     }
+@@ -208,13 +210,11 @@ function MyRosterScreenInner({
+       setAssignments(ownRosterAssignments(asArray<any>(assignmentRows), currentUserId));
+       setOpenShifts(asArray<any>((openRows as any)?.results ?? openRows));
+       setRequests(asArray<WorkerShiftRequest>(requestRows));
+-    } catch (e) {
+-      if (isCurrent()) setError(errorMessage(e, 'Unable to load your roster.'));
++      setRosterLoad('ready');
++    } catch {
++      if (isCurrent()) setRosterLoad('failed');
+     } finally {
+-      if (isCurrent()) {
+-        setLoading(false);
+-        setRefreshing(false);
+-      }
++      if (isCurrent()) setRefreshing(false);
+     }
+   }, [accountKey, currentUserId, pharmacyId, weekEnd, weekStart]);
+ 
+@@ -228,10 +228,7 @@ function MyRosterScreenInner({
+       pharmaciesRequestRef.current += 1;
+       return;
+     }
+-    void loadPharmacies().catch((e) => {
+-      setError(errorMessage(e, 'Unable to load roster pharmacies.'));
+-      setLoading(false);
+-    });
++    void loadPharmacies();
+   }, [loadPharmacies, workspaceLoading]);
+ 
+   useEffect(() => {
+@@ -247,7 +244,18 @@ function MyRosterScreenInner({
+     };
+   }, []);
+ 
++  const reloadWeek = () => {
++    setRosterLoad('loading');
++    void loadRoster();
++  };
++
+   const refresh = () => {
++    if (workspaceLoading) return;
++    if (scopedPharmacyId === undefined && pharmacyLoad !== 'ready') {
++      if (pharmacyLoad === 'failed') void loadPharmacies();
++      return;
++    }
++    if (!pharmacyId || rosterLoad === 'loading' || busyRef.current) return;
+     setRefreshing(true);
+     void loadRoster();
+   };
+@@ -262,7 +270,7 @@ function MyRosterScreenInner({
+     setOpenShifts([]);
+     setRequests([]);
+     setEdit(null);
+-    setLoading(true);
++    setRosterLoad('loading');
+     setPharmacyId(id);
+   };
+ 
+@@ -278,7 +286,7 @@ function MyRosterScreenInner({
+     setOpenShifts([]);
+     setRequests([]);
+     setEdit(null);
+-    setLoading(true);
++    setRosterLoad('loading');
+     setWeekStart(nextWeek);
+   };
+ 
+@@ -481,20 +489,35 @@ function MyRosterScreenInner({
+   const coverTiming = workerRequestTimingState(edit?.type === 'cover'
+     ? edit.existing?.requestTiming || edit.assignment?.requestTiming || edit.assignment?.request_timing : undefined, timingNow);
+ 
++  const showWeek = Boolean(pharmacyId) && (scopedPharmacyId !== undefined || pharmacyLoad === 'ready');
++
+   return (
+     <ParityPage
+       title="My roster"
+       subtitle="Your assigned shifts, leave and cover requests, and open roster slots."
+-      loading={loading || workspaceLoading}
++      loading={workspaceLoading || (scopedPharmacyId === undefined && pharmacyLoad === 'loading')}
+       error={error}
+-      onRetry={loadRoster}
+       onRefresh={refresh}
+       refreshing={refreshing}
+       backDisabled={isBusy}
+     >
+-      {scopedPharmacyId !== undefined && pharmacyId == null ? (
+-        <InfoNote title="Choose a pharmacy">Select a pharmacy in the workspace header to see your roster.</InfoNote>
+-      ) : scopedPharmacyId === undefined && pharmacies.length > 1 ? (
++      {scopedPharmacyId === undefined && pharmacyLoad === 'failed' ? (
++        <ContentState
++          kind="error"
++          title="Couldn’t load your pharmacies"
++          description="Reload your pharmacies to open your roster."
++          actionLabel="Reload pharmacies"
++          onAction={loadPharmacies}
++        />
++      ) : !pharmacyId ? (
++        scopedPharmacyId === undefined ? (
++          <ContentState kind="empty" title="No pharmacies on your roster" description="If you expected a pharmacy here, check with your manager." />
++        ) : (
++          <InfoNote title="Choose a pharmacy">Select a pharmacy in the workspace header to see your roster.</InfoNote>
++        )
++      ) : null}
++
++      {scopedPharmacyId === undefined && pharmacyLoad === 'ready' && pharmacies.length > 1 ? (
+         <Section title="Pharmacy" description="Choose the pharmacy roster you want to review.">
+           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+             {pharmacies.map((row) => {
+@@ -507,11 +530,8 @@ function MyRosterScreenInner({
+         <InfoNote title="Pharmacy">{pharmacyNameOf(selectedPharmacy)}</InfoNote>
+       ) : null}
+ 
+-      <PublishedRosterNotice />
+-      {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
+-      {pharmacyId ? <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} /> : null}
+-      {pharmacyId ? <TeamCover pharmacyId={pharmacyId} /> : null}
+-      <Section title="Week" description="The same weekly roster window used by the web workspace.">
++      {showWeek ? (
++      <Section title="Week">
+         <DatePickerInput
+           locale="en-AU"
+           label="Week starting"
+@@ -521,14 +541,30 @@ function MyRosterScreenInner({
+           disabled={busy}
+         />
+       </Section>
++      ) : null}
+ 
++      {pharmacyId && showWeek ? (
++        rosterLoad === 'failed' ? (
++          <ContentState
++            kind="error"
++            title="Couldn’t load this week"
++            description="Reload the roster for the selected week before making changes."
++            actionLabel="Reload this week"
++            onAction={reloadWeek}
++          />
++        ) : rosterLoad === 'loading' ? <ContentState kind="loading" title="Loading your roster…" /> : (
++      <>
++      <PublishedRosterNotice />
++      {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
++      <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} />
++      <TeamCover pharmacyId={pharmacyId} />
+       <MetricGrid items={[
+         { label: 'Assigned', value: assignments.length },
+         { label: 'Open slots', value: openShifts.reduce((sum, shift) => sum + openShiftSlots(shift).length, 0), tone: openShifts.length ? 'warning' : 'success' },
+         { label: 'Cover requests', value: pendingRequests.length, tone: pendingRequests.length ? 'warning' : 'success' },
+       ]} />
+ 
+-      <Section title="My assigned shifts" description="Leave and cover requests are tied to the selected roster assignment, matching the web workflow.">
++      <Section title="My assigned shifts">
+         {assignments.length ? assignments.map((row, index) => {
+           const leave = assignmentLeave(row);
+           const retained = Boolean(row.coverReleasedAt || row.cover_released_at);
+@@ -645,6 +681,9 @@ function MyRosterScreenInner({
+           </Dialog.Actions>
+         </Dialog>
+       </Portal>
++      </>
++        )
++      ) : null}
+     </ParityPage>
+   );
+ }
+diff --git a/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx b/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
+index 9830cd91..d2e3432d 100644
+--- a/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
++++ b/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
+@@ -117,7 +117,7 @@ function MarketplaceReport({id}:{id:string}){
+  }
+  const disclosureLocked=sending||closed||Boolean(reference);
+  return <>
+-  <button ref={trigger} className="button secondary marketplace-item-action" type="button" aria-expanded={open} aria-controls={panelId} disabled={disclosureLocked} onClick={toggle}>Report listing</button>
++  <button ref={trigger} className="marketplace-report-trigger" type="button" aria-expanded={open} aria-controls={panelId} disabled={disclosureLocked} onClick={toggle}>Report listing</button>
+   <div id={panelId} hidden={!open} onKeyDown={event=>{
+    if(event.key!=='Escape'||!canChangeDisclosure())return;
+    event.preventDefault();event.stopPropagation();cancel();
+@@ -144,20 +144,21 @@ export default function MarketplaceItem({id}:{id:string}){
+  if(state==='missing')return <main className="container marketplace-item-page"><div className="marketplace-state"><PackageOpen size={32}/><h1>This listing is no longer public.</h1><p>It may have been withdrawn, completed or removed during review.</p><Link className="button primary" href="/marketplace">Browse marketplace</Link></div></main>;
+  if(state==='error'||!listing)return <main className="container marketplace-item-page"><div className="marketplace-state marketplace-error" role="alert"><RefreshCw size={31}/><h1>The listing can&apos;t load right now.</h1><p>This is a service problem. Please retry or return to the public catalogue.</p><div className="marketplace-actions"><button className="button secondary" onClick={()=>setRetry(value=>value+1)}>Try again</button><Link className="marketplace-text-link" href="/marketplace">Back to marketplace</Link></div></div></main>;
+  const images=[...(listing.image_url?[{url:listing.image_url,alt:listing.title}]:[]),...(listing.images||[])].filter(image=>image.derivative_url||image.url);
+- return <main className="container marketplace-item-page">
++ return <main className={images.length?"container marketplace-item-page":"container marketplace-item-page marketplace-item-page--text-only"}>
+   <Link className="marketplace-back-link" href="/marketplace"><ArrowLeft size={17}/> Back to marketplace</Link>
+   <div className="marketplace-item-grid">
+-   <div className="marketplace-item-gallery">{images.length?<>{images.slice(0,4).map((image,index)=><figure className={index===0?'marketplace-item-primary':''} key={(image.derivative_url||image.url)+String(index)}><img src={marketplaceImageUrl(image.derivative_url||image.url)} alt={image.alt||listing.title}/></figure>)}</>:<div className="marketplace-item-placeholder"><PackageOpen size={38}/> No photo available</div>}</div>
+-   <aside className="marketplace-item-summary">
++   {images.length>0&&<div className="marketplace-item-gallery">{images.slice(0,4).map((image,index)=><figure className={index===0?'marketplace-item-primary':''} key={(image.derivative_url||image.url)+String(index)}><img src={marketplaceImageUrl(image.derivative_url||image.url)} alt={image.alt||listing.title}/></figure>)}</div>}
++   <section className="marketplace-item-summary" aria-labelledby="marketplace-item-title">
+     <span className="marketplace-item-category">{textCategory(listing)}</span>
+-    <h1>{listing.title}</h1>
++    <h1 id="marketplace-item-title">{listing.title}</h1>
+     <strong className="marketplace-item-price">{price(listing)}</strong>
+     <p>{listing.description||listing.summary||'Full listing details are available to browse here. Contact remains permission-gated.'}</p>
+     <dl><div><dt>Condition</dt><dd>{listing.condition||'See description'}</dd></div><div><dt>Listed by</dt><dd>{listing.seller_role_label||'Verified member'}</dd></div>{listing.coarse_location&&<div><dt>Area</dt><dd><MapPin size={15}/>{listing.coarse_location}</dd></div>}</dl>
++    {images.length===0&&<p className="marketplace-item-photo-note"><PackageOpen size={16} aria-hidden="true"/> No photo provided</p>}
+     <MarketplaceEnquiry key={`${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
+     <MarketplaceReport key={`report:${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
+     <p className="marketplace-item-assurance"><ShieldCheck size={17}/> Trading actions require current identity, mobile and role checks.</p>
+-   </aside>
++   </section>
+   </div>
+   <section className="marketplace-item-details" aria-labelledby="listing-details-title"><h2 id="listing-details-title">Listing details</h2><div>{listing.delivery_options?.length?<article><Truck/><h3>Delivery</h3><p>{listing.delivery_options.join(', ')}</p>{(listing.postage_payer||listing.postage_organiser)&&<small>Postage payer: {listing.postage_payer||'See agreement'}. Organiser: {listing.postage_organiser||'See agreement'}.</small>}</article>:<article><Truck/><h3>Delivery</h3><p>Pickup or postage terms appear when supplied by the seller.</p></article>}<article><ShieldCheck/><h3>Who can trade</h3><p>{listing.permitted_buyer_labels?.length?listing.permitted_buyer_labels.join(', '):'Eligibility is checked before contact.'}</p></article></div></section>
+  </main>;
+diff --git a/frontend_web/landing_next/app/(public)/marketplace/marketplace.css b/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
+index 8cf7b9d8..abeeede0 100644
+--- a/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
++++ b/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
+@@ -20,9 +20,9 @@
+ .marketplace-contact-form{display:grid;gap:14px;margin-top:18px;padding-top:18px;border-top:1px solid var(--border)}.marketplace-contact-form label{display:grid;gap:7px;font-size:10px;font-weight:600}.marketplace-contact-form textarea,.marketplace-contact-form select{width:100%;padding:11px;border:1px solid #cbd5e2;border-radius:9px;font:12px Inter,sans-serif}.marketplace-contact-form textarea{min-height:92px;resize:vertical}.marketplace-contact-form p{color:#8f2430;font-size:10px}.marketplace-contact-success{margin-top:18px;padding:12px;border-radius:9px;background:#e9f7f2!important;color:#17694f;font-size:11px!important}
+ .ethical-entry-hero{padding:86px 0 96px;background:radial-gradient(circle at 86% 18%,#e6f5fb 0,transparent 32%),radial-gradient(circle at 16% 90%,#f3edff 0,transparent 35%),#f7faff}.ethical-entry-hero .container{display:grid;justify-items:start;max-width:950px;margin-left:max(0px,calc((100vw - 1240px)/2));margin-right:auto}.ethical-entry-hero .container>svg{color:var(--purple);margin-bottom:24px}.ethical-entry-hero h1{font-size:clamp(47px,6vw,76px);max-width:820px;line-height:1}.ethical-entry-hero .container>p:last-of-type{max-width:660px;margin-top:25px;font-size:16px;line-height:1.8}.ethical-entry-body{padding-top:96px;padding-bottom:108px}.ethical-entry-body>div:first-child{display:grid;gap:16px;max-width:690px}.ethical-entry-body h2{font-size:46px}.ethical-entry-body>div:first-child p{font-size:15px}.ethical-entry-steps{display:grid;grid-template-columns:1.1fr .9fr 1.1fr;gap:0;margin-top:48px;border-top:1px solid var(--border)}.ethical-entry-steps article{padding:30px 28px;border-bottom:1px solid var(--border)}.ethical-entry-steps article+article{border-left:1px solid var(--border)}.ethical-entry-steps svg{color:var(--purple)}.ethical-entry-steps h3{margin-top:20px;font-size:22px}.ethical-entry-steps p{margin-top:10px;font-size:12px;line-height:1.7}
+ @media(max-width:700px){.ethical-entry-hero{padding:58px 0 68px}.ethical-entry-hero .container{margin:auto}.ethical-entry-hero h1{font-size:47px}.ethical-entry-body{padding-top:68px;padding-bottom:76px}.ethical-entry-body h2{font-size:36px}.ethical-entry-steps{grid-template-columns:1fr;margin-top:34px}.ethical-entry-steps article{padding-left:0;padding-right:0}.ethical-entry-steps article+article{border-left:0}}
+-.marketplace-item-page{padding-top:46px;padding-bottom:96px}.marketplace-back-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--purple);font-size:12px;font-weight:600}.marketplace-item-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:52px;align-items:start;margin-top:25px}.marketplace-item-gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px}.marketplace-item-gallery figure{position:relative;aspect-ratio:4/3;margin:0;overflow:hidden;border-radius:14px;background:#eef2f6}.marketplace-item-gallery figure.marketplace-item-primary{grid-column:1/-1;aspect-ratio:16/10}.marketplace-item-gallery img{width:100%;height:100%;object-fit:cover}.marketplace-item-placeholder{display:grid;place-items:center;gap:12px;grid-column:1/-1;min-height:480px;border-radius:18px;background:#edf2f7;color:var(--body);font-size:12px}.marketplace-item-summary{position:sticky;top:112px;padding:34px;background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow)}.marketplace-item-category{color:var(--purple);font-size:10px;font-weight:600;letter-spacing:1px;text-transform:uppercase}.marketplace-item-summary h1{font-size:clamp(38px,4vw,54px);margin-top:12px}.marketplace-item-price{display:block;margin-top:18px;font:600 25px Outfit,sans-serif}.marketplace-item-summary>p{margin-top:18px;font-size:13px;line-height:1.75}.marketplace-item-summary dl{margin:25px 0 0}.marketplace-item-summary dl div{display:grid;grid-template-columns:110px 1fr;gap:16px;padding:12px 0;border-top:1px solid var(--border);font-size:11px}.marketplace-item-summary dt{color:var(--body)}.marketplace-item-summary dd{display:flex;align-items:center;gap:6px;margin:0;font-weight:600}.marketplace-item-action{width:100%;margin-top:24px}.marketplace-item-summary .marketplace-item-assurance{display:flex;gap:8px;margin-top:16px;font-size:10px}.marketplace-item-assurance svg{color:var(--purple)}.marketplace-item-details{padding-top:82px}.marketplace-item-details h2{font-size:38px}.marketplace-item-details>div{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px;border-top:1px solid var(--border)}.marketplace-item-details article{padding-top:26px}.marketplace-item-details article>svg{color:var(--purple)}.marketplace-item-details h3{margin-top:15px;font-size:21px}.marketplace-item-details p,.marketplace-item-details small{display:block;margin-top:8px;color:var(--body);font-size:12px;line-height:1.7}.marketplace-item-loading{min-height:500px;display:grid;place-items:center;color:var(--body)}
+-@media(max-width:820px){.marketplace-item-grid{grid-template-columns:1fr;gap:28px}.marketplace-item-summary{position:static}.marketplace-item-gallery figure.marketplace-item-primary{aspect-ratio:4/3}.marketplace-item-action{position:sticky;bottom:12px;z-index:4;box-shadow:0 12px 28px rgba(6,18,58,.18)}.marketplace-actions{flex-wrap:wrap}.marketplace-filters{grid-template-columns:1fr}.marketplace-mode-options{flex-wrap:wrap}}
+-@media(max-width:520px){.marketplace-item-page{padding-top:24px;padding-bottom:68px}.marketplace-item-gallery{grid-template-columns:1fr}.marketplace-item-gallery figure.marketplace-item-primary{grid-column:auto}.marketplace-item-placeholder{min-height:330px}.marketplace-item-summary{padding:24px}.marketplace-item-details>div{grid-template-columns:1fr;gap:22px}}
++.marketplace-item-page{padding-top:46px;padding-bottom:96px}.marketplace-back-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--purple);font-size:12px;font-weight:600}.marketplace-item-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:52px;align-items:start;margin-top:25px}.marketplace-item-gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px}.marketplace-item-gallery figure{position:relative;aspect-ratio:4/3;margin:0;overflow:hidden;border-radius:14px;background:#eef2f6}.marketplace-item-gallery figure.marketplace-item-primary{grid-column:1/-1;aspect-ratio:16/10}.marketplace-item-gallery img{width:100%;height:100%;object-fit:cover}.marketplace-item-summary{position:sticky;top:112px;padding:34px;background:#fff;border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow)}.marketplace-item-category{color:var(--purple);font-size:10px;font-weight:600;letter-spacing:1px;text-transform:uppercase}.marketplace-item-summary h1{font-size:clamp(2rem,4vw,3rem);margin-top:8px;overflow-wrap:anywhere}.marketplace-item-price{display:block;margin-top:18px;font:600 25px Outfit,sans-serif}.marketplace-item-summary>p{margin-top:18px;font-size:13px;line-height:1.75}.marketplace-item-summary dl{margin:25px 0 0}.marketplace-item-summary dl div{display:grid;grid-template-columns:110px 1fr;gap:16px;padding:12px 0;border-top:1px solid var(--border);font-size:11px}.marketplace-item-summary dt{color:var(--body)}.marketplace-item-summary dd{display:flex;align-items:center;gap:6px;margin:0;font-weight:600}.marketplace-item-action{width:100%;margin-top:20px;white-space:normal;text-align:center}.marketplace-item-summary .marketplace-item-assurance{display:flex;gap:8px;margin-top:16px;font-size:10px}.marketplace-item-assurance svg{color:var(--purple)}.marketplace-item-details{padding-top:82px}.marketplace-item-details h2{font-size:38px}.marketplace-item-details>div{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px;border-top:1px solid var(--border)}.marketplace-item-details article{padding-top:26px}.marketplace-item-details article>svg{color:var(--purple)}.marketplace-item-details h3{margin-top:15px;font-size:21px}.marketplace-item-details p,.marketplace-item-details small{display:block;margin-top:8px;color:var(--body);font-size:12px;line-height:1.7}.marketplace-item-loading{min-height:500px;display:grid;place-items:center;color:var(--body)}
++@media(max-width:820px){.marketplace-item-grid{grid-template-columns:1fr;gap:28px}.marketplace-item-summary{position:static}.marketplace-item-gallery figure.marketplace-item-primary{aspect-ratio:16/10}.marketplace-actions{flex-wrap:wrap}.marketplace-filters{grid-template-columns:1fr}.marketplace-mode-options{flex-wrap:wrap}}
++@media(max-width:520px){.marketplace-item-page{padding-top:24px;padding-bottom:68px}.marketplace-item-gallery{grid-template-columns:1fr}.marketplace-item-gallery figure.marketplace-item-primary{grid-column:auto}.marketplace-item-grid{gap:16px;margin-top:12px}.marketplace-item-summary{padding:20px}.marketplace-item-summary dl{margin-top:16px}.marketplace-item-summary dl div{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:12px;padding:8px 0;font-size:12px}.marketplace-item-summary dd{overflow-wrap:anywhere}.marketplace-item-details>div{grid-template-columns:1fr;gap:22px}}
+ 
+ .marketplace-page a:focus-visible,
+ .marketplace-page button:focus-visible,
+@@ -31,3 +31,11 @@
+ .marketplace-listing,.workspace-panel,.transfer-list>article{border-color:var(--public-line,#e5ecf7)}
+ .marketplace-item-summary{border-color:var(--public-line,#e5ecf7);box-shadow:0 16px 42px rgba(6,18,58,.07)}
+ .marketplace-contact-form textarea,.marketplace-contact-form select,.inline-upload input{font:inherit}
++
++/* Missing photography should not visually outrank the listing or its action. */
++.marketplace-item-page--text-only{max-width:min(var(--ct-content-max),48rem)}
++.marketplace-item-page--text-only .marketplace-item-grid{grid-template-columns:minmax(0,1fr)}
++.marketplace-item-page--text-only .marketplace-item-summary{position:static}
++.marketplace-item-summary .marketplace-item-photo-note{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px}
++.marketplace-report-trigger{display:block;min-height:44px;padding:0;border:0;background:transparent;color:var(--purple);font-size:13px;text-align:left;text-decoration:underline;text-underline-offset:3px}
++.marketplace-report-trigger:disabled{color:var(--body)}
