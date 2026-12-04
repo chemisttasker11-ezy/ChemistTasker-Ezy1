@@ -1,0 +1,107 @@
+diff --git a/frontend_web/e2e/frontend-calendar-delegated-scope.spec.mjs b/frontend_web/e2e/frontend-calendar-delegated-scope.spec.mjs
+index ed649986..bb65cddf 100644
+--- a/frontend_web/e2e/frontend-calendar-delegated-scope.spec.mjs
++++ b/frontend_web/e2e/frontend-calendar-delegated-scope.spec.mjs
+@@ -25,7 +25,7 @@ const hold = () => { let release; const until = new Promise(resolve => { release
+ 
+ async function mount(page, baseURL, theme, {
+   width = 390, role = 'admin', route = scopedPath(101) + qs(101), renderDate = date, delayRead,
+-  includeNonDelegated = false, visibility = () => true,
++  includeNonDelegated = false, visibility = () => true, populateDirectory = false, today = "2026-12-04",
+ } = {}) {
+   const assigned = ({ id, name }, admin_level = 'ROSTER_MANAGER', is_active = true) => ({
+     id: id + 400, pharmacy_id: id, pharmacy_name: name, admin_level, is_active, capabilities: ['MANAGE_ROSTER', 'MANAGE_COMMUNICATIONS'],
+@@ -42,7 +42,7 @@ async function mount(page, baseURL, theme, {
+   const facts = { reads: [], writes: [], external: [], errors: [] };
+   page.on('pageerror', error => facts.errors.push(error.message));
+   await page.setViewportSize({ width, height: 960 });
+-  await page.clock.setFixedTime(new Date('2026-12-04T02:00:00Z'));
++  await page.clock.setFixedTime(new Date(today + "T02:00:00Z"));
+   await page.addInitScript(({ mode, alphaMarker, betaMarker }) => {
+     localStorage.setItem('ct-theme-mode', mode);
+     const log = [];
+@@ -111,7 +111,10 @@ async function mount(page, baseURL, theme, {
+     const id = Number(query.pharmacy_id);
+     await delayRead?.(path, id);
+     if (path.endsWith('/calendar-daily/')) return json(request, emptyCalendarDay(id, query.date));
+-    if (path.endsWith('/memberships/')) return json(request, []);
++    if (path.endsWith('/memberships/')) return json(request, populateDirectory ? [{
++      id: id + 900, pharmacy_id: id, is_active: true, status: 'ACCEPTED', role: 'PHARMACIST',
++      user_details: { first_name: id === 101 ? 'Alpha' : 'Beta', last_name: 'Staff' },
++    }] : []);
+     return json(request, {
+       events: [{ id: id + 500, title: marker(id), date: renderDate, all_day: true, source: 'manual', description: 'Synthetic fixture only.' }],
+       work_notes: id === 101 ? [{ id: 601, title: 'Synthetic Alpha only work note', date: renderDate,
+@@ -187,7 +190,7 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
+ 
+   test(`owner picker remains on the owner path at ${width}px ${theme}`, async ({ page, baseURL }, info) => {
+     const ownerPath = '/dashboard/owner/calendar';
+-    const facts = await mount(page, baseURL, theme, { width, role: 'owner', route: ownerPath + qs(101) });
++    const facts = await mount(page, baseURL, theme, { width, role: 'owner', today: date, route: ownerPath + qs(101) });
+     await expect(text(page, 101)).toBeVisible();
+     await shot(page, info, `${theme}-${width}-owner-switch-before`);
+     await phase(page, 'switch');
+@@ -243,13 +246,13 @@ test('independent direct Beta visit and browser Back retain exact delegated scop
+ test('late Alpha feed and staff directory cannot paint or populate Beta', async ({ page, baseURL }, info) => {
+   const first = hold();
+   const facts = await mount(page, baseURL, 'light', {
+-    delayRead: (path, id) => id === 101 && !path.endsWith('/calendar-daily/') ? first.until : undefined,
++    delayRead: (_, id) => id === 101 ? first.until : undefined, populateDirectory: true,
+   });
+   await expect(picker(page)).toHaveText(alpha.name);
+   await expect.poll(() => facts.reads.filter(row => row.query.pharmacy_id === '101').length).toBe(3);
+   await openBeta(page);
+   await expect(text(page, 102)).toBeVisible();
+-  const released = Promise.all(['/calendar-feed/', '/memberships/'].map(path => page.waitForResponse(response => {
++  const released = Promise.all(['/calendar-feed/', '/calendar-daily/', '/memberships/'].map(path => page.waitForResponse(response => {
+     const u = new URL(response.url());
+     return u.pathname.endsWith(path) && u.searchParams.get('pharmacy_id') === '101';
+   })));
+@@ -258,7 +261,10 @@ test('late Alpha feed and staff directory cannot paint or populate Beta', async
+   await page.getByRole('button', { name: 'Add Work Note', exact: true }).click();
+   await expect(page.getByRole('dialog').getByRole('textbox', { name: 'Title', exact: true })).toBeVisible();
+   await expect(page.getByRole('dialog').getByLabel('Date', { exact: true })).toHaveValue(date);
+-  await expect(page.getByRole('dialog').getByText('No staff available to assign at this pharmacy.')).toBeVisible();
++  await page.getByRole('dialog').getByRole('combobox', { name: 'Assign to' }).click();
++  await expect(page.getByRole('option', { name: /Beta Staff/ })).toBeVisible();
++  await expect(page.getByRole('option', { name: /Alpha Staff/ })).toHaveCount(0);
++  await page.keyboard.press('Escape');
+   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+   await expect(text(page, 102)).toBeVisible();
+   await expect(text(page, 101)).toHaveCount(0);
+@@ -277,3 +283,19 @@ test('a Calendar-only row cannot replace an unavailable routed assignment', asyn
+   await evidence(info, 'missing-scoped-calendar', await record(page), facts);
+   assertLocal(facts);
+ });
++
++test('invalid civil date is not propagated, and a new day can be selected on the routed site', async ({ page, baseURL }, info) => {
++  const facts = await mount(page, baseURL, 'light', { route: scopedPath(101) + qs(101, '2026-02-31'), renderDate: '2026-12-04' });
++  await expect(text(page, 101)).toBeVisible();
++  await expect(overview(page, '2026-12-04')).toBeVisible();
++  await openBeta(page);
++  await expect(page).toHaveURL(scopedPath(102) + qs(102, '2026-12-04'));
++  await expect(text(page, 102)).toBeVisible();
++  await page.getByText('13', { exact: true }).first().click();
++  await expect(page).toHaveURL(scopedPath(102) + qs(102));
++  await expect(overview(page)).toBeVisible();
++  const records = await record(page);
++  assertDelegatedReadsAndFrames(records);
++  await evidence(info, 'invalid-civil-date-and-day-selection', records, facts);
++  assertLocal(facts);
++});
+diff --git a/frontend_web/src/features/calendar/CalendarScopeGate.tsx b/frontend_web/src/features/calendar/CalendarScopeGate.tsx
+index f055d20e..ebfd5eeb 100644
+--- a/frontend_web/src/features/calendar/CalendarScopeGate.tsx
++++ b/frontend_web/src/features/calendar/CalendarScopeGate.tsx
+@@ -85,8 +85,9 @@ function AccountCalendarScopes({ children, delegated }: Pick<Props, 'children'>
+     if (delegated) {
+       if (id === delegated.pharmacyId || session !== getSessionGeneration()) return;
+       const next = new URLSearchParams({ workspace: 'internal', pharmacy_id: String(id), date });
+-      // Move route authority, scope and civil date together. Never carry a pharmacy-specific note ID.
+-      navigate(`/dashboard/admin/${id}/calendar?${next.toString()}`);
++      // Commit the new route and retire the old calendar before the next frame.
++      // Do not carry a pharmacy-specific note ID into the new calendar.
++      navigate(`/dashboard/admin/${id}/calendar?${next.toString()}`, { flushSync: true });
+       return;
+     }
+     setSelected(id);
