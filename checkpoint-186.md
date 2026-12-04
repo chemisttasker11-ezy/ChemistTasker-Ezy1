@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 186 (visual candidate follow-up)
+
+Apply checkpoint-186.patch (SHA-256 8d3696580fb8078b1ee84757bbd8d6d97cc3a34e2e7ddd86407e7bc1c88050cd) after checkpoint 185 source e604d407eedce865c92aa6afcb1127d0576bc190. Restore combined b02f73c50c1a1527220b21c6dd273d3aaca2cb3e / tree 3656538e651f4dacffe73fa9948181241077fbe5. Web standalone b1f733db65a126383c0fe277ae6b3b2458c993a1 / tree 16b3830479608442d98e34bce85857fc3d159b4d. Keeps dates intact and adjusts status icon readability in the new scoped unknown state only. Expo standalone tested 2148f0e1 unchanged. Current browser/independent proof is recorded separately; source availability is not release acceptance. No deployment, hosted gates or Phase 3 change.

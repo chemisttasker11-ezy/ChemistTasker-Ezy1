@@ -1,0 +1,40 @@
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx
+index 15c1eddb..e1efd93c 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx
+@@ -105,7 +105,11 @@ export const CommunityLevelView: React.FC<CommunityLevelViewProps> = ({
+                         {responseIssues.map(({ level, issue, label }) => (
+                             <Alert key={level} severity={issue === 'checking' ? 'info' : 'warning'}
+                                 role={issue === 'checking' ? 'status' : 'alert'}
+-                                sx={{ flexWrap: 'wrap', '& .MuiAlert-action': { alignItems: 'center', py: 0 } }}
++                                sx={{
++                                    flexWrap: 'wrap',
++                                    '& .MuiAlert-action': { alignItems: 'center', py: 0 },
++                                    '& .MuiAlert-icon': { opacity: 1, color: issue === 'checking' ? 'var(--ct-tone-blue-fg)' : 'var(--ct-status-amber-fg)' },
++                                }}
+                                 action={issue === 'retryable' && onRetryResponses && (
+                                     <Button color="inherit" disableFocusRipple
+                                         aria-label={`Retry candidate responses for ${label}`}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx
+index dd2a5aa5..b5487d5a 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx
+@@ -118,7 +118,8 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
+                                     <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'var(--ct-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                         {parts.day}
+                                     </Typography>
+-                                    <Typography sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 18, color: 'var(--ct-text-primary)', lineHeight: 1.2 }}>
++                                    <Typography sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 18, color: 'var(--ct-text-primary)', lineHeight: 1.2,
++                                        whiteSpace: responseIssue ? 'nowrap' : undefined }}>
+                                         {parts.date}
+                                     </Typography>
+                                 </Box>
+@@ -130,7 +131,7 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
+                                         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 12, fontWeight: 600, color: booked ? 'var(--ct-status-green-fg)' : 'var(--ct-text-secondary)' }}
+                                     >
+                                         {(!responseIssue || booked) && <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: booked ? 'var(--ct-status-green-fg)' : '#2E9E5B' }} />}
+-                                        {booked ? 'Assigned' : responseIssue ? 'Status not confirmed' : 'Open'}
++                                        {booked ? 'Assigned' : responseIssue ? 'Status unknown' : 'Open'}
+                                     </Box>
+                                 )}
+                             </Stack>
