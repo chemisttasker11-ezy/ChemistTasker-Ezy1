@@ -138,6 +138,22 @@ class OfferPayReviewTests(ShiftActionFixture):
         self.assertEqual(self.offer.engagement_terms_snapshot['occurrences'][0]['agreed_rate'], '80.00')
         self.assertFalse(self.offer.slot_assignments.exists())
 
+    def test_missing_booking_zone_never_uses_host_clock_for_pay(self):
+        self.add_slot(date(2026, 12, 15), time(22), time(6), '80.00')
+        with patch('organizations.timezone.get_known_booking_timezone', return_value=None):
+            estimate = self.preview()['income_estimate']
+        self.assertEqual(estimate['status'], 'UNAVAILABLE')
+        self.assertIsNone(estimate['scheduled_base_cents'])
+        self.assertNotIn('scheduled_payment_cents', estimate)
+
+        terms = {'payment_preference': 'ABN', 'occurrences': [{
+            'date': '2026-12-15', 'start_time': '22:00', 'end_time': '06:00',
+            'agreed_rate': '80.00', 'unpaid_break_minutes': 0,
+        }]}
+        estimate = estimate_offer_pay(terms, None, employment_type='LOCUM')
+        self.assertEqual(estimate['status'], 'UNAVAILABLE')
+        self.assertIsNone(estimate['scheduled_base_cents'])
+
     def test_one_invalid_occurrence_never_returns_a_partial_total(self):
         valid = {
             'date': '2026-12-14', 'start_time': '09:00', 'end_time': '10:00',
