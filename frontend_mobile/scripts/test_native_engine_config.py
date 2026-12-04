@@ -36,10 +36,18 @@ def require_flow(flow):
     commands = re.findall(r'^\s*- ([A-Za-z]+)(?::|\s*$)', flow, re.MULTILINE)
     assert set(commands) <= {'openLink', 'runFlow', 'extendedWaitUntil', 'scrollUntilVisible', 'assertVisible',
                              'tapOn', 'takeScreenshot', 'stopApp', 'launchApp'}
-    prompt = ('- runFlow:\n    when:\n      visible: \'Open in .*ChemistTasker.*\'\n'
+    prompt = ('- runFlow:\n    when:\n      platform: iOS\n      visible: \'Open in .*ChemistTasker.*\'\n'
               '    commands:\n      - tapOn: "Open"')
     assert flow.count(prompt) == 4 and flow.count('- runFlow:') == 6, (
         'Only the actual OS link prompts and mandatory platform entry paths may be conditional.'
+    )
+    destinations = re.findall(
+        r'^- openLink: [^\n]+\n' + re.escape(prompt) +
+        r'\n- extendedWaitUntil:\n    visible: "[^\n]+"\n    timeout: 30000',
+        flow, re.MULTILINE,
+    )
+    assert len(destinations) == 4 and flow.count('- openLink:') == 4, (
+        'Android may bypass only the iOS prompt, never the deep link or destination assertion.'
     )
     assert f'{IOS_QUOTE_ENTRY}\n{ANDROID_QUOTE_ENTRY}\n{QUOTE_READY}' in flow, (
         'On iOS anchor above the clickable review control before pressing it; preserve Android and require the quote on both.'
@@ -150,6 +158,15 @@ class NativeEngineConfigurationTests(unittest.TestCase):
         ):
             with self.subTest(changed=changed):
                 self.assertIsNone(re.fullmatch(selector, changed))
+
+    def test_ios_handoff_scope_and_all_installed_destination_checks_are_required(self):
+        flow = FLOW.read_text()
+        for original, changed in (
+            ("      platform: iOS\n      visible:", "      visible:"),
+            ('- extendedWaitUntil:\n    visible: "Create a New Shift"\n    timeout: 30000\n', ''),
+        ):
+            with self.subTest(original=original), self.assertRaises(AssertionError):
+                require_flow(flow.replace(original, changed, 1))
 
     def test_current_workflow_requires_both_additive_installed_journeys(self):
         require_workflow(WORKFLOW.read_text())

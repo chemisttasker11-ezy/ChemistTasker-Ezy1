@@ -3,9 +3,12 @@ appId: com.chemisttasker.app
 # Additive, after the original C unchanged-money verifier and before invoices.
 # Only numeric IDs are materialized by the guarded native fixture. No app state,
 # tokens, consent, provider result or balance is injected into the installed app.
+# The Open in ChemistTasker prompt is an iOS system handoff. Android opens
+# the registered scheme directly and still must reach every destination below.
 - openLink: "frontendmobile://admin/__NATIVE_ENGINE_PHARMACY_A__/post-shift?employment_type=FULL_TIME"
 - runFlow:
     when:
+      platform: iOS
       visible: 'Open in .*ChemistTasker.*'
     commands:
       - tapOn: "Open"
@@ -143,6 +146,7 @@ appId: com.chemisttasker.app
 - openLink: "frontendmobile://admin/__NATIVE_ENGINE_PHARMACY_A__/post-shift?employment_type=FULL_TIME"
 - runFlow:
     when:
+      platform: iOS
       visible: 'Open in .*ChemistTasker.*'
     commands:
       - tapOn: "Open"
@@ -208,6 +212,7 @@ appId: com.chemisttasker.app
 - openLink: "frontendmobile://workforce/leave-requests?pharmacy_id=__NATIVE_ENGINE_PHARMACY_A__"
 - runFlow:
     when:
+      platform: iOS
       visible: 'Open in .*ChemistTasker.*'
     commands:
       - tapOn: "Open"
@@ -281,6 +286,7 @@ appId: com.chemisttasker.app
 - openLink: "frontendmobile://workforce/leave-requests?pharmacy_id=__NATIVE_ENGINE_PHARMACY_B__"
 - runFlow:
     when:
+      platform: iOS
       visible: 'Open in .*ChemistTasker.*'
     commands:
       - tapOn: "Open"
