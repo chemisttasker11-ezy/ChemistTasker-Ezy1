@@ -29,3 +29,5 @@
 The W57 readiness matrix is the detailed journey/command checklist; W58–W61 and the focused aggregate receipts supersede only the exact subcases proved since it. Neither the root backup nor this memo constitutes P4-F, a merge request, or permission for any release action.
 
 [Original plan acceptance map](PHASE4_W57_FINAL_ACCEPTANCE_READINESS.md) · [Exact source overlap receipt](EXACT_SOURCE_OVERLAP_RECEIPT.md) · [Local browser regression batches](PHASE4_FINAL_BROWSER_REGRESSION_BATCHES.md).
+
+[W62 follow-up](PHASE4_WAVE62_CONNECTED_LEAVE_TO_COVER.md) verified one exact same-site synthetic republish of already-prepared leave cover: visible after release to an eligible worker, withheld until commit and unavailable to an unrelated worker. This is additional Web fixture proof on W58, not approval/preparation/delivery, and does not change the final-candidate hold.
