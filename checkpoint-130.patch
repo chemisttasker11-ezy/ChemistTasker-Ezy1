@@ -1,0 +1,279 @@
+diff --git a/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx b/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
+index c67c47c5..d51edc41 100644
+--- a/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
++++ b/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
+@@ -132,10 +132,25 @@ export function PersonRow({
+   /** Owner staffing rows preserve names, covering times and pharmacy labels at large text sizes. */
+   wrapDetails?: boolean;
+ }) {
++  const { width, fontScale } = useWindowDimensions();
++  const compact = wrapDetails && (width < 360 || fontScale >= 1.2);
+   const maxLines = wrapDetails ? undefined : 1;
+-  const body = (
++  const avatar = <InitialsAvatar name={name} tone={tone} size={40} photoUrl={photoUrl} />;
++  const body = compact ? (
++    <>
++      <View style={styles.personIdentity}>
++        {avatar}
++        <Text style={[styles.copy, styles.name]}>{name}</Text>
++        {onPress ? <Chevron /> : null}
++      </View>
++      <View>
++        <Text style={styles.detail}>{detail}</Text>
++        {meta ? <Text style={[styles.meta, styles.stackedMeta]}>{meta}</Text> : null}
++      </View>
++    </>
++  ) : (
+     <>
+-      <InitialsAvatar name={name} tone={tone} size={40} photoUrl={photoUrl} />
++      {avatar}
+       <View style={styles.copy}>
+         <Text numberOfLines={maxLines} style={styles.name}>{name}</Text>
+         <Text numberOfLines={maxLines} style={styles.detail}>{detail}</Text>
+@@ -146,10 +161,11 @@ export function PersonRow({
+     </>
+   );
+   const spoken = [name, detail, meta].filter(Boolean).join(', ');
++  const rowStyle = compact ? [styles.row, styles.personCompact] : styles.row;
+   // One spoken item per person, pressable or not.
+-  if (!onPress) return <View accessible accessibilityLabel={spoken} style={styles.row}>{body}</View>;
++  if (!onPress) return <View accessible accessibilityLabel={spoken} style={rowStyle}>{body}</View>;
+   return (
+-    <ScalePressable static pressBg onPress={onPress} accessibilityLabel={spoken} style={styles.row}>
++    <ScalePressable static pressBg onPress={onPress} accessibilityLabel={spoken} style={rowStyle}>
+       {body}
+     </ScalePressable>
+   );
+@@ -354,6 +370,8 @@ const styles = StyleSheet.create({
+     paddingVertical: space.md,
+   },
+   denseRow: { paddingHorizontal: space.lg },
++  personCompact: { flexDirection: 'column', alignItems: 'stretch', gap: space.sm },
++  personIdentity: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+   copy: { flex: 1, minWidth: 0 },
+   badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs },
+   stackedBadges: { marginTop: space.xs },
+diff --git a/frontend_mobile/scripts/owner-week-person-row.test.cjs b/frontend_mobile/scripts/owner-week-person-row.test.cjs
+new file mode 100644
+index 00000000..5ddd3319
+--- /dev/null
++++ b/frontend_mobile/scripts/owner-week-person-row.test.cjs
+@@ -0,0 +1,70 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const { load, jsx } = require('./m4-notification-harness.cjs');
++
++const longName = 'Amelia Carmen Nguyen de la Cruz-Williams';
++const date = 'Covering Sun 6 Dec, 9am-4pm';
++const pharmacy = 'Harbourview Community Pharmacy and Wellness Centre';
++const photo = 'local-portrait-fixture';
++const flatten = value => Object.assign({}, ...[value].flat(Infinity).filter(Boolean));
++
++function render({ wrapDetails, width = 390, fontScale = 1 } = {}) {
++  const common = {
++    react: { Fragment: 'Fragment' },
++    'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
++    'react-native': {
++      Platform: { OS: 'ios' }, StyleSheet: { create: value => value, hairlineWidth: 1 },
++      useWindowDimensions: () => ({ width, fontScale }), View: 'View', Text: 'Text',
++    },
++  };
++  const tokens = load('constants/tokens.ts', common);
++  const { PersonRow } = load('roles/shared/dashboard/ManagerHome.tsx', {
++    ...common,
++    'lucide-react-native': { ChevronRight: 'ChevronRight' },
++    '@chemisttasker/shared-core': {},
++    '@/components/ui': { ScalePressable: 'Pressable', InitialsAvatar: 'Avatar' },
++    '@/constants/tokens': tokens,
++    './managerHomeLogic': {},
++  });
++  const calls = [];
++  const row = PersonRow({ name: longName, detail: date, meta: pharmacy, photoUrl: photo, wrapDetails, onPress: () => calls.push('shift') });
++  const [rowStart, rowRemainder, externalMeta] = row.props.children.props.children;
++  return { row, rowStart, rowRemainder, externalMeta, calls };
++}
++
++test('existing person rows retain their title/date cap, trailing pharmacy and spoken label', () => {
++  const { row, rowStart, rowRemainder, externalMeta, calls } = render({ width: 320, fontScale: 1.8 });
++  assert.equal(flatten(row.props.style).flexDirection, 'row');
++  assert.equal(rowStart.props.photoUrl, photo);
++  assert.equal(rowRemainder.props.children[0].props.numberOfLines, 1);
++  assert.equal(rowRemainder.props.children[1].props.numberOfLines, 1);
++  assert.equal(externalMeta.props.children, pharmacy);
++  assert.equal(externalMeta.props.numberOfLines, 1);
++  assert.equal(row.props.accessibilityLabel, [longName, date, pharmacy].join(', '));
++  row.props.onPress();
++  assert.deepEqual(calls, ['shift']);
++});
++
++test('Owner rows wrap at standard sizes without altering photo, facts or shift action', () => {
++  const { row, rowStart, rowRemainder, externalMeta } = render({ wrapDetails: true });
++  assert.equal(flatten(row.props.style).flexDirection, 'row');
++  assert.equal(rowStart.props.photoUrl, photo);
++  assert.equal(externalMeta, null);
++  assert.deepEqual(Array.from(rowRemainder.props.children, text => text.props.children), [longName, date, pharmacy]);
++  assert.ok(rowRemainder.props.children.every(text => text.props.numberOfLines == null));
++});
++
++for (const dims of [{ width: 320 }, { width: 430, fontScale: 1.6 }]) {
++  test(`Owner row gives shift time and site full width at ${dims.width}px/${dims.fontScale ?? 1} type`, () => {
++    const { row, rowStart, rowRemainder, calls } = render({ ...dims, wrapDetails: true });
++    assert.equal(flatten(row.props.style).flexDirection, 'column');
++    assert.equal(rowStart.props.children[0].props.photoUrl, photo);
++    assert.equal(rowStart.props.children[1].props.children, longName);
++    assert.equal(rowStart.props.children[1].props.numberOfLines, undefined);
++    assert.deepEqual(Array.from(rowRemainder.props.children, text => text.props.children), [date, pharmacy]);
++    assert.ok(rowRemainder.props.children.every(text => text.props.numberOfLines == null));
++    assert.equal(row.props.accessibilityLabel, [longName, date, pharmacy].join(', '));
++    row.props.onPress();
++    assert.deepEqual(calls, ['shift']);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-public-shift-query-pagination.spec.mjs b/frontend_web/e2e/frontend-public-shift-query-pagination.spec.mjs
+new file mode 100644
+index 00000000..1bdb8c12
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-shift-query-pagination.spec.mjs
+@@ -0,0 +1,89 @@
++import {test,expect} from '@playwright/test';
++import {installApiFixture,json} from './support/apiFixture.mjs';
++
++const origin=process.env.CT_PUBLIC_SHIFT_RECOVERY_ORIGIN;
++const url='/shifts/public-board?organization=301';
++const getSearch=page=>page.getByRole('textbox',{name:'Search shifts'});
++const heading=page=>page.getByRole('heading',{name:'Browse shifts',exact:true});
++const shifts={
++ first:{id:701,name:'Fictional Harbourview Pharmacy',slot:711},
++ second:{id:702,name:'Fictional Redcliffe Pharmacy',slot:712},
++ filtered:{id:703,name:'Fictional Brisbane Pharmacy',slot:713},
++};
++const listing=value=>({
++ id:value.id, role_needed:'PHARMACIST',employment_type:'LOCUM',rate_type:'FIXED',fixed_rate:65,visibility:'PLATFORM',can_apply:true,
++ pharmacy_detail:{id:value.id+40,name:value.name,suburb:value.name.includes('Brisbane')?'Brisbane':'Redcliffe',state:'QLD'},
++ slots:[{id:value.slot,date:'2099-02-15',start_time:'09:00:00',end_time:'17:00:00',rate:65}],
++});
++const hasCard=(page,record)=>page.getByRole('heading',{name:record.name,exact:true});
++
++test.skip(process.env.CT_RUN_PUBLIC_SHIFT_QUERY_PAGINATION!=='1','Run against the exact local Next public site');
++
++async function open(page,{holdPreviousPage}={}){
++ const reads=[],writes=[];
++ await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(origin).origin?route.fallback():route.abort());
++ await installApiFixture(page,null,async (route,{path,method,url})=>{
++  if(path.endsWith('/users/me/')||path.endsWith('/users/token/refresh/')||path==='/api/auth/session'){
++   return json(route,{detail:'No active account'},401);
++  }
++  if(method!=='GET'&&method!=='HEAD'){
++   writes.push({method,path});
++   return route.abort();
++  }
++  if(!path.endsWith('/public-job-board/'))return;
++  const criteria=Object.fromEntries(url.searchParams);
++  reads.push(criteria);
++  const isSecond=criteria.page==='2';
++  if(isSecond&&holdPreviousPage)await holdPreviousPage;
++  const record=criteria.search?shifts.filtered:isSecond?shifts.second:shifts.first;
++  return json(route,{count:criteria.search?1:11,results:[listing(record)]});
++ });
++ await page.goto(url);
++ await expect(heading(page)).toBeVisible();
++ await expect(hasCard(page,shifts.first)).toBeVisible();
++ return {reads,writes};
++}
++
++function pageTwo(page) {
++ return page.getByRole('navigation',{name:'Shift result pages'}).getByRole('button',{name:'Go to page 2'});
++}
++
++const sequence=[
++ {organization:'301',search:'',page:'1',page_size:'10'},
++ {organization:'301',search:'',page:'2',page_size:'10'},
++ {organization:'301',search:'Brisbane',page:'1',page_size:'10'},
++];
++
++test('changing search from public results page two reads only the new scoped page one',async({page})=>{
++ const audit=await open(page);
++ await pageTwo(page).press('Enter');
++ await expect(hasCard(page,shifts.second)).toBeVisible();
++ await getSearch(page).fill('Brisbane');
++ await expect(hasCard(page,shifts.filtered)).toBeVisible();
++ await expect(hasCard(page,shifts.first)).toHaveCount(0);
++ await expect(hasCard(page,shifts.second)).toHaveCount(0);
++ expect(audit.reads).toEqual(sequence);
++ expect(audit.writes).toEqual([]);
++ await expect(page).toHaveURL(/\/shifts\/public-board\?organization=301$/);
++});
++
++test('late unfiltered page two cannot overwrite the refined results or its login return',async({page})=>{
++ let release;
++ const held=new Promise(resolve=>{release=resolve;});
++ const audit=await open(page,{holdPreviousPage:held});
++ const pending=page.waitForResponse(response=>response.url().includes('/public-job-board/')&&new URL(response.url()).searchParams.get('page')==='2');
++ await pageTwo(page).click();
++ await expect.poll(()=>audit.reads.length).toBe(2);
++ try{
++  await getSearch(page).fill('Brisbane');
++  await expect(hasCard(page,shifts.filtered)).toBeVisible();
++ }finally{release();}
++ await pending;
++ await expect(hasCard(page,shifts.second)).toHaveCount(0);
++ await expect(hasCard(page,shifts.filtered)).toBeVisible();
++ await page.getByRole('button',{name:'Apply Now',exact:true}).click();
++ const login=page.getByRole('dialog').getByRole('link',{name:'Log in',exact:true});
++ await expect(login).toHaveAttribute('href','/login?next='+encodeURIComponent(url));
++ expect(audit.reads).toEqual(sequence);
++ expect(audit.writes).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/lib/public-route-contract.test.mjs b/frontend_web/landing_next/lib/public-route-contract.test.mjs
+index 573bc113..c8f16b19 100644
+--- a/frontend_web/landing_next/lib/public-route-contract.test.mjs
++++ b/frontend_web/landing_next/lib/public-route-contract.test.mjs
+@@ -141,7 +141,7 @@ test('public header and landing use the canonical route registry and account wir
+     assert.match(landing, new RegExp(`publicRoutes\\.${key}`));
+   }
+ 
+-  assert.match(landing, /const startPath=status==='anonymous'\?publicRoutes\.register:publicRoutes\.dashboard;/);
++  assert.match(landing, /const startPath=user\?publicRoutes\.dashboard:publicRoutes\.register;/);
+   assert.match(landing, /<AccountControls\/>/);
+   assert.match(header, /<AccountControls\s*\/>/);
+ });
+@@ -216,7 +216,7 @@ test('public shift cards group qualifications instead of repeating Required on e
+ test('public shift filters occupy natural page height without a nested desktop scrollbar', () => {
+   const board = read('migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx');
+   const page = read('migrated/pages/PublicJobBoardPage.tsx');
+-  assert.match(board, /!isMobile && !hideFiltersAndSort && \(/);
++  assert.match(board, /!isMobile && !hideFiltersAndSort && !hasInvalidPublicScope && \(/);
+   assert.match(board, /component="aside"/);
+   assert.match(board, /maxHeight: 'none'/);
+   assert.match(board, /overflow: 'visible'/);
+diff --git a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+index 0d3a3111..806ca6fa 100644
+--- a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+@@ -254,9 +254,12 @@ export default function PublicJobBoardPage() {
+   }, [filters]);
+ 
+   useEffect(() => {
++    // Resetting pagination is immediate. Wait for the new filters instead of
++    // asking for page one of the old search during that debounce window.
++    if (filters !== debouncedFilters) return;
+     void loadShifts(debouncedFilters, page);
+     return () => { latestResultsRequest.current += 1; };
+-  }, [debouncedFilters, page, loadShifts]);
++  }, [filters, debouncedFilters, page, loadShifts]);
+ 
+   const requireLogin = () => setLoginDialogOpen(true);
+ 
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyPageDialogs.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyPageDialogs.tsx
+index f18346c3..be69c392 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyPageDialogs.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyPageDialogs.tsx
+@@ -28,7 +28,7 @@ const pharmacyFormSx = {
+     "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: "var(--ct-accent-strong) !important" },
+     "&.Mui-error .MuiOutlinedInput-notchedOutline": { borderColor: "var(--ct-status-red-fg) !important" },
+   },
+-  "& .MuiInputLabel-root": { color: "var(--ct-text-secondary)" },
++  "& .MuiInputLabel-root": { color: "var(--ct-text-secondary)", fontSize: "0.875rem" },
+   "& .MuiInputLabel-root.Mui-focused": { color: "var(--ct-accent-strong)" },
+   "& .MuiInputLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error": {
+     color: "var(--ct-status-red-fg) !important",
