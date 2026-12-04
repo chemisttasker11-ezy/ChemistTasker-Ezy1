@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 180 (W37 focus/test candidate, exact combined verification pending)
+
+Apply checkpoint-180.patch (SHA-256 aa4a50f0532d43dd8120094487c003b1eb15eca38f318feb6034c6dc8b5bd131) after checkpoint 179 source 81b65417a77e3b836827f2c29eea56d1788aabf9 / tree 7ddc019b679377942f91986beb7197091da1601d. Reconstructs staged candidate 5d8b425388b8520123cf1cd9355369205a7b761c / tree a7bfab0a296b6981be880bcd2d00e0d2a4fddf91.
+
+Web standalone db8b7ddcc8f917aad5ad1cc2b31897699bfe36b7 / tree dc4b7728cbbcb29410fdb85aa2c6f1fd5d8ae266 adds local branded focus ring and mount generation guard over the tapped/keyboard-tested single authorized timesheet link. Expo 8d9e42a206e4caac03d1cf98ddc4ee22f9dd99f3 / tree c86a4836072e0cb523d50ef2ad2f1191b54cc081 adds source contracts over runtime-equivalent 3691944: 54 focused, two-width apparent RNW with actual throwing storage adapter and unverified retained list read, no action/provider operations. Next verify exact Web final, independent rendered scopes and combined tests. No kiosk/Phase 3/approved boards or deployment change; no hosted gates.

@@ -1,0 +1,243 @@
+diff --git a/frontend_mobile/scripts/m4-next-shifts-guard.test.cjs b/frontend_mobile/scripts/m4-next-shifts-guard.test.cjs
+index ff70c531..0d61fd2d 100644
+--- a/frontend_mobile/scripts/m4-next-shifts-guard.test.cjs
++++ b/frontend_mobile/scripts/m4-next-shifts-guard.test.cjs
+@@ -6,7 +6,7 @@ const path = require('node:path');
+ const vm = require('node:vm');
+ const ts = require('typescript');
+ 
+-const jsx = (type, props) => ({ type, props: props || {} });
++const jsx = (type, props, key) => ({ type, key, props: props || {} });
+ const file = path.resolve(__dirname, '../app/next-shifts.tsx');
+ const source = fs.readFileSync(file, 'utf8');
+ const compiled = ts.transpileModule(source, {
+@@ -47,6 +47,7 @@ function mount(role, loading = false, fixtures = {}) {
+     },
+     useRef(initial) { const at = hook++; return cells[at] ||= { current: initial }; },
+     useCallback(fn) { hook++; return fn; },
++    useSyncExternalStore(_subscribe, get) { hook++; return get(); },
+     useEffect(fn) { hook++; effects.push(fn); },
+   };
+   react.default = react;
+@@ -60,16 +61,18 @@ function mount(role, loading = false, fixtures = {}) {
+     'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'CardContent' }), Text: 'Text' },
+     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+     '@/components/RootPageHeader': { RootPageHeader: 'RootPageHeader' },
+-    '@chemisttasker/shared-core': { fetchMyConfirmedShifts: async () => { fetches++; return fixtures.shifts ?? []; } },
+-    '@/context/AuthContext': { useAuth: () => ({ user, isLoading: loading }) },
+-    '@/utils/authSession': { getSessionGeneration: () => 0 },
++    '@chemisttasker/shared-core': { fetchMyConfirmedShifts: async () => {
++      fetches++; return fixtures.fetch ? fixtures.fetch(fetches) : fixtures.shifts ?? []; } },
++    '@/context/AuthContext': { useAuth: () => ({ user, isLoading: loading, identityGeneration: fixtures.identityGeneration ?? 0 }) },
++    '@/utils/authSession': { getSessionGeneration: () => fixtures.generation ?? 0, watchSessionGeneration: () => () => {} },
+     '@/constants/tokens': { colors: { pageBg: '', surfaceBg: '', textPrimary: '', textSecondary: '',
+       primary: '', border: '', status: { amber: { fg: '' } } }, radius: { card: 1 },
+       space: { lg: 1, md: 1, sm: 1, '3xl': 1 } },
+     '@/features/nextShift/nextShiftModel': nextShiftModel,
+     '@/features/nextShift/confirmedShiftTimezone': confirmedTimezone,
+     '@/features/nextShift/offlineConfirmedShifts': { readConfirmedShiftSnapshot: async () => {
+-      snapshots++; return fixtures.snapshot ?? null; }, saveConfirmedShiftSnapshot: async () => {} },
++      snapshots++; return fixtures.readSnapshot ? fixtures.readSnapshot(snapshots) : fixtures.snapshot ?? null; },
++      saveConfirmedShiftSnapshot: async () => {} },
+     '@/roles/shared/shifts/shiftSurface': shiftExports.exports,
+     '@/features/nextShift/OfflineActionsPanel': { default: () => null },
+     '@/features/nextShift/ShiftEvidenceActions': { ShiftEvidenceActions: 'ShiftEvidenceActions', PrivateShiftEvidenceHistory: 'PrivateShiftEvidenceHistory' },
+@@ -91,7 +94,8 @@ function mount(role, loading = false, fixtures = {}) {
+     child = entry.type(entry.props);
+   } else if (entry.type === 'Redirect') redirects++;
+   const runEffects = () => effects.forEach(effect => effect());
+-  return { entry, child, runEffects, links, render() { hook = 0; return entry.type(entry.props); }, get fetches() { return fetches; },
++  return { entry, child, runEffects, links, renderRoot() { hook = 0; return module.exports.default(); },
++    render() { hook = 0; return entry.type(entry.props); }, get fetches() { return fetches; },
+     get snapshots() { return snapshots; }, get redirects() { return redirects; } };
+ }
+ const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); };
+@@ -219,3 +223,131 @@ test('R: signed-out route redirects synchronously without mounting a personal lo
+   assert.equal(app.fetches, 0);
+   assert.equal(app.snapshots, 0);
+ });
++
++
++const knownBooking = {
++  ...booked, assignedOccurrences: [{ ...booked.assignedOccurrences[0], displayTimezone: 'Australia/Brisbane' }],
++};
++const defer = () => {
++ let resolve, reject;
++ const promise = new Promise((res,rej) => {resolve=res;reject=rej;});
++ return {promise,resolve,reject};
++};
++const refresh = tree => button(tree, 'Refresh confirmed shifts').props.onPress();
++
++test('failed current list keeps prior in-memory facts last-loaded with throwing storage and a read-only retry', async () => {
++ const app=mount('PHARMACIST',false,{
++  readSnapshot: async () => {throw Error('Synthetic storage refused');},
++  fetch: async count => {
++   if (count===2 || count===3) throw Error('Synthetic read failed');
++   return [{...knownBooking,pharmacyDetail:{...knownBooking.pharmacyDetail,name:count>1?'Refreshed pharmacy':'Test site'}}];
++  },
++ });
++ app.runEffects();
++ await settle();
++ let tree=app.render();
++ assert.match(texts(tree), /Live shift list refreshed.*NEXT SHIFT.*Test site/);
++ assert.equal(button(tree,'Location clock-in / out').props.disabled,false);
++ refresh(tree); await settle();
++ tree=app.render();
++ assert.match(texts(tree), /Last loaded shift details, not a live confirmation/);
++ assert.match(texts(tree), /Live shifts could not be verified.*Refresh confirmed shifts.*Test site.*10 Example Street/);
++ assert.doesNotMatch(texts(tree), /NEXT SHIFT|Live shift list refreshed|No upcoming confirmed shifts/);
++ assert.equal(button(tree,'Location clock-in / out').props.disabled,true);
++ assert.equal(button(tree,'Add to calendar').props.disabled,false, 'its own current-booking read is unchanged');
++ assert.equal(button(tree,'Directions').props.disabled,false, 'its own current-booking read is unchanged');
++ assert.equal(app.fetches,2);
++ refresh(tree); await settle();
++ tree=app.render();
++ assert.equal(app.fetches,3);
++ assert.match(texts(tree), /Last loaded shift details.*Test site/);
++ assert.equal(button(tree,'Location clock-in / out').props.disabled,true);
++ refresh(tree); await settle();
++ tree=app.render();
++ assert.equal(app.fetches,4);
++ assert.match(texts(tree), /Live shift list refreshed.*NEXT SHIFT.*Refreshed pharmacy/);
++ assert.doesNotMatch(texts(tree), /not a live confirmation|could not be verified|Test site/);
++ assert.equal(button(tree,'Location clock-in / out').props.disabled,false);
++ assert.deepEqual(app.links,[]);
++});
++
++test('cold outage omits false empty while successful empty is authoritative', async () => {
++ const fixtures={fetch:async count=>{ if(count===1)throw Error('Synthetic outage'); return []; }};
++ const app=mount('PHARMACIST',false,fixtures);
++ app.runEffects(); await settle();
++ let tree=app.render();
++ assert.match(texts(tree), /Live shifts could not be verified/);
++ assert.doesNotMatch(texts(tree), /No upcoming confirmed shifts|Last loaded shift details|Live shift list refreshed/);
++ refresh(tree);await settle();
++ tree=app.render();
++ assert.match(texts(tree), /Live shift list refreshed.*No upcoming confirmed shifts/);
++ assert.doesNotMatch(texts(tree), /could not be verified/);
++});
++
++test('late older refresh and stale session cannot overwrite a newer Next shifts list or open a link', async () => {
++ const stale=defer(), fixtures={fetch: count => count===2 ? stale.promise : Promise.resolve([
++   {...knownBooking,pharmacyDetail:{...knownBooking.pharmacyDetail,name:count>=3?'Fresh scope':'Initial scope'}}])};
++ const app=mount('PHARMACIST',false,fixtures);
++ app.runEffects();await settle();
++ const original=app.render();
++ refresh(original);await settle();
++ assert.match(texts(app.render()), /Checking your confirmed shifts/);
++ // Mounted pull-to-refresh can supersede a pending request; it never replays an action.
++ walk(app.render(), n=>n?.type==='ScrollView')[0].props.refreshControl.props.onRefresh();
++ await settle();
++ assert.match(texts(app.render()), /Live shift list refreshed.*Fresh scope/);
++ stale.reject(Error('Late older outage'));await settle();
++ assert.match(texts(app.render()), /Live shift list refreshed.*Fresh scope/);
++ assert.doesNotMatch(texts(app.render()), /could not be verified/);
++ const currentTree=app.render();
++ fixtures.generation=1;
++ assert.equal(app.renderRoot().props.accessibilityLabel,'Checking shift access');
++ refresh(currentTree);
++ button(currentTree,'Directions').props.onPress();
++ await settle();
++ assert.equal(app.fetches,3);
++ assert.deepEqual(app.links,[]);
++ fixtures.identityGeneration=1;
++ const newRoot=app.renderRoot();
++ assert.notEqual(newRoot.key,app.entry.key);
++ assert.equal(newRoot.props.session,1);
++});
++
++test('legitimate disk snapshot is display-only, and an older disk copy cannot replace fresher memory', async () => {
++ const cached=nextShiftModel.sanitizeConfirmedShifts([knownBooking],72);
++ const fixtures={
++  snapshot:{savedAt:new Date().toISOString(),rows:cached},
++  fetch:async count=>{if(count!==2)throw Error('Synthetic outage');
++   return [{...knownBooking,pharmacyDetail:{...knownBooking.pharmacyDetail,name:'Fresher memory pharmacy'}}];},
++ };
++ const app=mount('PHARMACIST',false,fixtures);
++ app.runEffects();await settle();
++ let tree=app.render();
++ assert.match(texts(tree), /Last loaded shift details.*Test site/);
++ assert.equal(button(tree,'Location clock-in / out').props.disabled,true);
++ refresh(tree);await settle();
++ tree=app.render();
++ assert.match(texts(tree), /Live shift list refreshed.*Fresher memory pharmacy/);
++ refresh(tree);await settle();
++ tree=app.render();
++ assert.match(texts(tree), /Last loaded shift details.*Fresher memory pharmacy/);
++ assert.doesNotMatch(texts(tree), /Test site/);
++ assert.equal(button(tree,'Location clock-in / out').props.disabled,true);
++ assert.deepEqual(app.links,[]);
++});
++
++test('an incompatible live response cannot keep last-loaded attendance actionable', async () => {
++ const app=mount('PHARMACIST',false,{
++  fetch:async count=>count===1 ? [knownBooking] : [{...knownBooking,assignedOccurrences:undefined}],
++ });
++ app.runEffects();await settle();
++ let tree=app.render();
++ assert.equal(button(tree,'Location clock-in / out').props.disabled,false);
++ refresh(tree);await settle();
++ tree=app.render();
++ assert.match(texts(tree), /Last loaded shift details/);
++ assert.match(texts(tree), /Confirmed shift dates cannot be verified/);
++ assert.doesNotMatch(texts(tree), /Live shift list refreshed|NEXT SHIFT|No upcoming confirmed shifts/);
++ assert.equal(button(tree,'Location clock-in / out').props.disabled,true);
++ assert.deepEqual(app.links,[]);
++});
+diff --git a/frontend_web/e2e/frontend-my-hours-link-recovery.spec.mjs b/frontend_web/e2e/frontend-my-hours-link-recovery.spec.mjs
+index 7a2f51fe..56bba406 100644
+--- a/frontend_web/e2e/frontend-my-hours-link-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-my-hours-link-recovery.spec.mjs
+@@ -92,9 +92,9 @@ async function capture(page, testInfo, name, facts, scan = false) {
+     });
+     expect(axe.violations).toEqual([]);
+   }
+-  if (name === 'retry-keyboard') focus = await retry(page).evaluate(button => {
+-    const style = getComputedStyle(button);
+-    return { rect: button.getBoundingClientRect().toJSON(), foreground: style.color, outlineColor: style.outlineColor,
++  if (name === 'retry-keyboard' || name === 'retry-loading') focus = await (name === 'retry-keyboard' ? retry(page) : region(page)).evaluate(target => {
++    const style = getComputedStyle(target);
++    return { rect: target.getBoundingClientRect().toJSON(), foreground: style.color, outlineColor: style.outlineColor,
+       outlineWidth: style.outlineWidth, outlineOffset: style.outlineOffset };
+   });
+   await writeFile(testInfo.outputPath(name + '.json'), JSON.stringify({ ...facts, overflow, axe, focus }, null, 2));
+@@ -147,6 +147,7 @@ for (const theme of ['light', 'dark']) for (const width of [390, 1440]) {
+     await page.keyboard.press('Enter');
+     await expect(region(page).getByRole('status')).toHaveText('Checking this timesheet link…');
+     await expect(region(page)).toBeFocused();
++    await expect(region(page)).toHaveCSS('outline-width', '2px');
+     await expect(details(page)).toHaveCount(50);
+     await expect(close(page)).toHaveCount(0);
+     await capture(page, testInfo, 'retry-loading', facts);
+diff --git a/frontend_web/src/features/workforce/MyHoursPage.tsx b/frontend_web/src/features/workforce/MyHoursPage.tsx
+index e1cb66a9..7989d2a9 100644
+--- a/frontend_web/src/features/workforce/MyHoursPage.tsx
++++ b/frontend_web/src/features/workforce/MyHoursPage.tsx
+@@ -42,7 +42,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+   const deepLink = params.get('timesheet');
+   const linkCount = params.getAll('timesheet').length;
+   const scope = useRef(createAsyncScope()).current;
+-  const session = getApiConfig().getSessionGeneration?.() ?? 0;
++  const session = useRef(getApiConfig().getSessionGeneration?.() ?? 0).current;
+   const current = useCallback(() => signedIn && (getApiConfig().getSessionGeneration?.() ?? 0) === session, [session, signedIn]);
+   const linkIdentity = useMemo(() => ({}), [deepLink, linkCount, session, signedIn]);
+   const currentLink = useRef(linkIdentity);
+@@ -166,6 +166,8 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+     }
+   };
+ 
++  if (!current()) return null;
++
+   return (
+     <Container maxWidth="lg" sx={{ py: 3 }}>
+       <Stack spacing={2.5}>
+@@ -176,7 +178,8 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+         {error && <Alert severity="error"
+           action={failedFirstPage ? <Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} disabled={loading} onClick={() => void load()}>Try again</Button> : undefined}
+           onClose={failedFirstPage ? undefined : () => setError('')}>{error}</Alert>}
+-        {feedback && feedback.status !== 'dismissed' && <Box component="section" aria-label="Timesheet link" tabIndex={-1} ref={linkRegion}>
++        {feedback && feedback.status !== 'dismissed' && <Box component="section" aria-label="Timesheet link" tabIndex={-1} ref={linkRegion}
++          sx={{ '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2, borderRadius: '12px' } }}>
+           {feedback.status === 'failed' && <Alert severity="error"
+             sx={{ flexWrap: 'wrap', '& .MuiAlert-action': { alignItems: 'center', py: 0 } }}
+             action={<Button color="inherit" disableFocusRipple onClick={retryLink} sx={linkButtonSx}>Retry timesheet link</Button>}>
