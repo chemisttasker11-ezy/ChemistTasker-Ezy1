@@ -1,0 +1,7 @@
+# Phase 4 checkpoint 122 — both proprietor journeys in progress
+
+Exact parent 831895306395b42bd75ba8d44fc520b61c149a66 / tree 718d05981eb12d2b0cab908491bd53ff4455849d; integrated source 07688365d4d7857959972404e42d72673919a454 / tree 51a7317509eb4e61731db4582c5b5970a0be5f7f. Web follow-up dfc24074918033ac58380d54282d370e8e8619c2; Expo 185809bc322e1d4d20d5bddd1c40364cda597ff5 and 42268275084928c72ae892adfa827bf7a68c4e14.
+
+On both clients, no proprietor data/actions when the returned pharmacy does not match or explicit edit authority is absent. Successful matching omitted nomination offers existing exact editor when available, read failure has a plain scoped reload, and access denial correctly concerns the proprietor details, not unrelated pharmacy content. The authenticated serializer already emits the explicit boolean and limits disclosure; no backend/API or owner policy change. Expo is synthetic RNW, not installed. The confirmed root test fixture compatibility and reruns are still in progress, with separate invoice lane not yet included.
+
+Diff check passed; changed three product source paths in this checkpoint, no added/deleted files or conflicts. Restore authenticated chain through 121, then checkpoint-122.patch (SHA-256 b186a516aef53339acbf00e9f478f6ca95c8ec6e39233b9139ff214acf507ab4), and match the exact integrated tree above. Further paired renders, exact tests and independent review pending; no hosted gates, SMS/provider activity or Phase 3 write.
