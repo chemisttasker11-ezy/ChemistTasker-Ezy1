@@ -884,6 +884,8 @@ def build_shift_engagement_terms(*, shift, user, offer=None, agreed_occurrences=
 
     agreed_super = getattr(shift, "super_percent", None)
     has_agreed_super = agreed_super is not None and 0 < agreed_super <= 100
+    gst_on_top = (posted_pref == PAYMENT_ABN and shift.employment_type == 'LOCUM'
+                  and _verified_gst_covers_occurrences(onboarding, occurrences))
     return {
         **base,
         **({"agreed_super_percent": str(agreed_super)} if has_agreed_super else {}),
@@ -893,12 +895,16 @@ def build_shift_engagement_terms(*, shift, user, offer=None, agreed_occurrences=
         "provider_abn": _format_abn(onboarding.abn),
         "provider_entity_name": getattr(onboarding, "abn_entity_name", None),
         "gst_registered": bool(getattr(onboarding, "gst_registered", False) or getattr(onboarding, "abn_gst_registered", False)),
+        **({"gst_treatment": "GST_ON_TOP"} if gst_on_top else {}),
         "super_review_required": True,
         "super_payable_confirmed": has_agreed_super,
         "facilitator_notice": "ChemistTasker provides the technology that facilitates the connection and records the agreed shift terms. The services engagement is between the pharmacy/principal and the assignee/provider; ChemistTasker is not the employer or engaging principal for the shift.",
         "relationship_notice": "The parties confirm they intend an independent services engagement. An ABN or invoice does not by itself determine legal contractor status, and these terms do not waive workplace rights that apply by law.",
         "super_notice": "Invoice settlement does not by itself remove superannuation obligations. The pharmacy/principal must review whether super is payable for a labour-only contractor.",
-        "invoice_notice": "The worked shift remains visible in roster and timesheet records, but settlement is routed to the existing ChemistTasker invoicing system rather than payroll.",
+        "invoice_notice": (
+            "The worked shift remains visible in roster and timesheet records, but settlement is routed to the existing ChemistTasker invoicing system rather than payroll."
+            + (" The agreed hourly rates exclude GST. Applicable GST is payable on top." if gst_on_top else "")
+        ),
     }
 
 
@@ -922,3 +928,24 @@ def require_acceptance_payload(*, terms, data):
 def freeze_accepted_terms(*, terms, user):
     now = timezone.now()
     return {**terms, "accepted_at": now.isoformat(), "accepted_by_user_id": user.id}, now
+
+
+def _verified_gst_covers_occurrences(onboarding, occurrences):
+    """Confirm registration for the same ABN over every offered occurrence."""
+    registered_from = getattr(onboarding, 'abn_gst_from', None)
+    registered_to = getattr(onboarding, 'abn_gst_to', None)
+    abn = _format_abn(onboarding.abn)
+    if (getattr(onboarding, 'abn_gst_registered', None) is not True
+            or not abn or abn != _format_abn(getattr(onboarding, 'abn_details_for', None))
+            or registered_from is None or not occurrences):
+        return False
+    try:
+        for row in occurrences:
+            start_day = date.fromisoformat(row['date'])
+            overnight = time.fromisoformat(row['end_time']) < time.fromisoformat(row['start_time'])
+            end_day = start_day + timedelta(days=overnight)
+            if start_day < registered_from or (registered_to is not None and end_day >= registered_to):
+                return False
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    return True

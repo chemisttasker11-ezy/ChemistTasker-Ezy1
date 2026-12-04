@@ -12,7 +12,7 @@ from shifts.pharmacy_changes import booking_site
 
 TERM_FIELDS = (
     'pharmacy_name', 'pharmacy_abn', 'worker_name', 'role', 'engagement_kind', 'payment_preference',
-    'settlement_channel', 'provider_abn', 'provider_entity_name', 'gst_registered', 'employment_type',
+    'settlement_channel', 'provider_abn', 'provider_entity_name', 'gst_registered', 'gst_treatment', 'employment_type',
     'award_code', 'award_classification', 'pay_basis', 'owner_bonus', 'super_review_required',
     'super_payable_confirmed', 'agreed_super_percent', 'facilitator_notice', 'relationship_notice', 'super_notice',
     'invoice_notice', 'notice', 'legal_review_notice', 'payroll_setup_notice', 'cancellation_compensation',

@@ -72,6 +72,38 @@ class OfferPayReviewTests(ShiftActionFixture):
         self.assertEqual(terms['income_estimate']['super_status'], 'AGREED_ON_TOP')
         self.assertEqual(terms['income_estimate']['super_cents'], 7680)
 
+    def test_verified_abn_locum_rate_includes_gst_on_top_in_accepted_terms(self):
+        self.add_slot(date(2026, 12, 15), time(22), time(6), '80.00')
+        self.profile.abn_details_for = self.profile.abn
+        self.profile.abn_gst_from = date(2026, 12, 15)
+        self.profile.abn_gst_to = date(2026, 12, 16)
+        self.profile.save(update_fields=['abn_details_for', 'abn_gst_from', 'abn_gst_to'])
+        with patch('django.utils.timezone.now', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc)), \
+             patch('shifts.offers.notify_shift_users'), patch('shifts.offers.async_task'):
+            ending_overnight = self.preview()
+            self.assertEqual(ending_overnight['income_estimate']['gst_status'], 'UNCONFIRMED')
+            self.profile.abn_gst_to = None
+            self.profile.save(update_fields=['abn_gst_to'])
+            self.post.payment_preference = None
+            self.post.save(update_fields=['payment_preference'])
+            self.assertNotIn('gst_treatment', self.preview())
+            self.post.payment_preference = 'ABN'
+            self.post.save(update_fields=['payment_preference'])
+            terms = self.preview()
+            self.assertNotEqual(terms['terms_version'], ending_overnight['terms_version'])
+            self.assertEqual(terms['gst_treatment'], 'GST_ON_TOP')
+            self.assertEqual(terms['income_estimate']['gst_status'], 'INCLUDED_IN_TOTAL')
+            self.assertEqual(terms['income_estimate']['gst_cents'], 6400)
+            self.assertEqual(terms['income_estimate']['scheduled_payment_cents'], 70400)
+            result = client_for(self.candidate).post(self.url + 'accept/', {
+                'engagement_terms_accepted': True, 'independent_contractor_status_confirmed': True,
+                'terms_version': terms['terms_version'],
+            }, format='json')
+            self.assertEqual(result.status_code, 200, result.data)
+        self.offer.refresh_from_db()
+        self.assertEqual(self.offer.engagement_terms_snapshot['gst_treatment'], 'GST_ON_TOP')
+        self.assertNotIn('income_estimate', self.offer.engagement_terms_snapshot)
+
     def test_tfn_review_never_guesses_super_and_gst_is_not_applicable(self):
         self.profile.payment_preference = 'TFN'
         self.profile.save(update_fields=['payment_preference'])
