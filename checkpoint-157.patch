@@ -1,0 +1,27 @@
+diff --git a/frontend_web/src/components/roster/RosterStackedDayView.tsx b/frontend_web/src/components/roster/RosterStackedDayView.tsx
+index 35a4d089..db543182 100644
+--- a/frontend_web/src/components/roster/RosterStackedDayView.tsx
++++ b/frontend_web/src/components/roster/RosterStackedDayView.tsx
+@@ -64,18 +64,19 @@ export default function RosterStackedDayView({ weekStart, days, weeklyMetrics, i
+         {Array.from({ length: 7 }, (_, offset) => {
+           const date = moment(start).add(offset, 'day');
+           const dayStr = date.format('YYYY-MM-DD');
++          const isCurrentDay = date.isSame(moment(), 'day');
+           const bucket = byDate.get(dayStr);
+           const shifts = [...(bucket?.shifts || [])].sort((a, b) => a.start_time.localeCompare(b.start_time));
+           const vacantCount = shifts.filter((item) => item.type === 'VACANT').length;
+           return (
+             <Paper component="article" variant="outlined" key={dayStr} sx={{
+-              borderColor: date.isSame(moment(), 'day') ? 'var(--ct-accent-strong)' : 'var(--ct-border-color)',
++              borderColor: isCurrentDay ? 'var(--ct-accent-strong)' : 'var(--ct-border-color)',
+               borderRadius: '13px', boxShadow: 'none', overflow: 'hidden', minWidth: 0,
+             }}>
+-              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ bgcolor: date.isSame(moment(), 'day') ? 'var(--ct-tone-violet-bg)' : 'var(--ct-subtle-bg)', py: 1.5, px: 1.75 }}>
++              <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1} sx={{ bgcolor: isCurrentDay ? 'var(--ct-tone-violet-bg)' : 'var(--ct-subtle-bg)', py: 1.5, px: 1.75 }}>
+                 <Box>
+                   <Typography component="h4" sx={{ fontSize: 15, fontWeight: 850, color: 'var(--ct-text-primary)' }}>{date.format('dddd D MMM')}</Typography>
+-                  <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 12.5 }}>{shifts.length} shifts · {vacantCount} vacant</Typography>
++                  <Typography sx={{ color: isCurrentDay ? 'var(--ct-text-primary)' : 'var(--ct-text-secondary)', fontSize: 12.5 }}>{shifts.length} shifts · {vacantCount} vacant</Typography>
+                 </Box>
+                 <Button onClick={() => onAdd(dayStr)} disabled={isPublished || !pharmacyId} variant="outlined" size="small"
+                   startIcon={<AddRoundedIcon />} aria-label={'Add draft shift for ' + date.format('dddd D MMM')}
