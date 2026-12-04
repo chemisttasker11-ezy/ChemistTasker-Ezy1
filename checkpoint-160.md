@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 160 (Staff-view regression with unchanged Day visuals)
+
+Previous checkpoint 159 source e57b3d755b3d6d3cbfb540a9810d281e82f9905e / tree c75fbd1a316afba37d298772656f2b6f2b564561. Apply checkpoint-160.patch (SHA-256 ffcd62600e827b4896a1a0c0588d57ad93af85e40a7c9385cbcb324345a896b6) to restore 08e96839f8758b3197dfbf7e596ada0b3beb3681 / 9a3a5e747ba3e427f074a629fd6c2b588183cc80.
+
+Test-only final addition. Eight scoped synthetic Staff Chromium passed on this exact runtime/committee, eight old-source failures intentionally reproduced the visible false controls, seven prior Day cases pass. Six Day-only captures match W31 exact bytes, geometry and assignment text. No authority, handler or role rules changed; existing eligible named controls keyboard menu and Escape focus tested locally, locked rows not activated; authorised Unpublish separate. Production Vite build locally and app TypeScript pass. Independent actual final review and proof archive pending. No actual roster action, live system, hosted CI, deployment, installed claim or Phase 3 changes.
