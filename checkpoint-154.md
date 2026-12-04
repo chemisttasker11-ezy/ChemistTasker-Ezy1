@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 154 (final scoped W30 runtime and regression source)
+
+Base checkpoint 153 source a35a64c2a5d6188e3bbf2dfdbb08c2ec067318f0 / tree 90ea173a220d1781ba5526b202a56bc12b6c88d7. Apply checkpoint-154.patch (SHA-256 e890cf4746e71a683bb1d9e731339e2b30771024f821591f7796dbb13e5683be) to restore b5f4f41a70b732ee3ffb41e6b9274896e30581cd / 2ff9b2b6acb3b8cc0b0d028c40a0d8b999cebb23.
+
+Expo leave normal first request position stays constant; second is 29px earlier; a 44px single primary action and compact, calm violet intro. Larger-text 390 preserves or improves density; 320 lets the action wrap while keeping facts readable. Shared default ParityPage unchanged in browser control. Source/test changes only under scoped native visual lane, no contracts or writes. Kiosk independently opened clean and matched views at 320/390/1280, safe hierarchy with original receipt/authority and staff-ready image byte-identical. Exact integrated compile/selected cases and final Expo paired independent receipt being collected; no live/staging/app reinstall/external/remote gating or source merge. Replay and archive remain backup-only.

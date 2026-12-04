@@ -1,0 +1,121 @@
+diff --git a/frontend_mobile/app/my-leave.tsx b/frontend_mobile/app/my-leave.tsx
+index 1f95952e..eb6cdee3 100644
+--- a/frontend_mobile/app/my-leave.tsx
++++ b/frontend_mobile/app/my-leave.tsx
+@@ -199,7 +199,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+           <View style={introStyles.row}>
+             <View style={introStyles.titleGroup}>
+               <View accessible={false} importantForAccessibility="no-hide-descendants">
+-                <CalendarDays size={18} color={colors.tone.violet.fg} />
++                <CalendarDays size={16} color={colors.tone.violet.fg} />
+               </View>
+               <Text accessibilityRole="header" style={introStyles.title}>My leave</Text>
+             </View>
+@@ -304,9 +304,14 @@ const introStyles = StyleSheet.create({
+     backgroundColor: colors.tone.violet.bg, borderColor: colors.tone.violet.border, borderWidth: 1,
+     borderRadius: radius.banner, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs,
+   },
+-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center', justifyContent: 'space-between' },
++  row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs, rowGap: space.sm, alignItems: 'center', justifyContent: 'space-between' },
+   titleGroup: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
+-  title: { ...typography.headlineLarge, color: colors.textPrimary, flexShrink: 1 },
+-  action: { maxWidth: '100%', paddingHorizontal: space.md },
+-  subtitle: { ...typography.bodySmall, color: colors.textSecondary },
++  title: {
++    fontFamily: typography.headlineLarge.fontFamily, fontSize: typography.headlineLarge.fontSize,
++    lineHeight: typography.headlineLarge.lineHeight, letterSpacing: typography.headlineLarge.letterSpacing,
++    color: colors.textPrimary, flexShrink: 1,
++  },
++  action: { maxWidth: '100%', paddingHorizontal: space.sm },
++  subtitle: { fontFamily: typography.bodySmall.fontFamily, fontSize: typography.bodySmall.fontSize,
++    lineHeight: typography.bodySmall.lineHeight, color: colors.textSecondary },
+ });
+diff --git a/frontend_mobile/scripts/leave-balance-presentation.test.cjs b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+index 2f92b2ec..2a0c8740 100644
+--- a/frontend_mobile/scripts/leave-balance-presentation.test.cjs
++++ b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+@@ -72,7 +72,9 @@ function harness(platform, manager, options = {}) {
+       './LeavePayTreatment': { __esModule: true, default: 'LeavePayTreatment' }, './LeaveBalanceSummary': balanceView,
+     });
+     Component = load(manager ? 'app/workforce/leave-requests.tsx' : 'app/my-leave.tsx', {
+-      ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView' }, 'react-native-paper': paper,
++      ...common, 'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } }, 'react-native-paper': paper,
++      'lucide-react-native': { CalendarDays: 'CalendarDays' },
++      '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
+       '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
+       '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy, selectedPharmacyName: 'Current pharmacy' }) },
+       'expo-router': { useLocalSearchParams: () => env.params, useRouter: () => ({ setParams: next => { env.params = { ...env.params, ...next }; } }) }, '@/features/parity/ParityUI': ui,
+diff --git a/frontend_mobile/scripts/leave-pay-treatment.test.cjs b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+index eb308dd4..811f46eb 100644
+--- a/frontend_mobile/scripts/leave-pay-treatment.test.cjs
++++ b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+@@ -37,13 +37,18 @@ function leavePage(platform, manager, options = {}) {
+   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx } };
+   let Component;
+   if (platform === 'web') {
++    const pageHeader = load('../frontend_web/src/components/ui/PageHeader.tsx', { ...common, '@mui/material': mui });
++    const { formatLeaveWindow } = load('../frontend_web/src/features/workforce/LeaveCoverActions.tsx', {
++      ...common, '@mui/material': mui, 'react-router-dom': { Link: 'Link' }, '@chemisttasker/shared-core': core,
++    });
+     Component = load(`../frontend_web/src/features/workforce/${manager ? 'ManagerLeavePage' : 'MyLeavePage'}.tsx`, {
+       ...common, '@mui/material': mui,
+       '@chemisttasker/shared-core': { ...core, fetchPharmaciesService: async () => [{ id: env.pharmacy, name: 'Pharmacy' }] },
+       '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
+       'react-router-dom': { useSearchParams: () => [new URLSearchParams(), () => {}] },
+       './api': { listWorkforceLeave: list, listWorkforceLeaveBalances: async () => [], createWorkforceLeave: async () => {}, decideWorkforceLeave: async () => {} },
+-      './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions' }, './LeavePayTreatment': view.web,
++      '../../components/ui/PageHeader': pageHeader,
++      './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions', formatLeaveWindow }, './LeavePayTreatment': view.web,
+       './LeaveBalanceSummary': { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' },
+     }, { window: { setTimeout, clearTimeout, location: { search: '' } }, navigator: { onLine: true } }).default;
+   } else {
+@@ -56,7 +61,9 @@ function leavePage(platform, manager, options = {}) {
+       './LeavePayTreatment': view.native, './LeaveBalanceSummary': { LeaveBalanceEstimate: 'LeaveBalanceEstimate' },
+     });
+     Component = load(manager ? 'app/workforce/leave-requests.tsx' : 'app/my-leave.tsx', {
+-      ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView' }, 'react-native-paper': paper,
++      ...common, 'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } }, 'react-native-paper': paper,
++      'lucide-react-native': { CalendarDays: 'CalendarDays' },
++      '@/constants/tokens': tokens,
+       '@chemisttasker/shared-core': { ...core, workforce: { listLeave: list, listLeaveBalances: async () => [],
+         createLeave: async () => {}, decideLeave: async (...values) => { writes.push(values); } } },
+       '@/features/workforce/WorkerLeaveReadback': WorkerLeaveReadback, '@/components/ui/Button': componentsUi,
+diff --git a/frontend_mobile/scripts/workforce-request-isolation.test.cjs b/frontend_mobile/scripts/workforce-request-isolation.test.cjs
+index 2a784af9..c01b8a3f 100644
+--- a/frontend_mobile/scripts/workforce-request-isolation.test.cjs
++++ b/frontend_mobile/scripts/workforce-request-isolation.test.cjs
+@@ -98,7 +98,9 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
+     require(id) {
+       if (id === 'react') return harness.reactMock;
+       if (id === 'react/jsx-runtime') return { jsx: (t, p) => ({ type: t, props: p }), jsxs: (t, p) => ({ type: t, props: p }) };
+-      if (id === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
++      if (id === 'react-native') return { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } };
++      if (id === 'lucide-react-native') return { CalendarDays: 'CalendarDays' };
++      if (id === '@/constants/tokens') return require('./m4-notification-harness.cjs').load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } });
+       if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Menu: Object.assign('Menu', { Item: 'MenuItem' }), Portal: 'Portal' };
+       if (id === 'expo-router') return { useRouter: () => ({ push() {} }) };
+       if (id === '@/components/ui/Button') return { Button: 'WorkflowButton' };
+@@ -137,9 +139,11 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
+   harness.flush();
+ 
+   // Open Request modal
+-  const requestBtn = tree.props.right;
+-  assert.ok(requestBtn, 'Must render Request button in header');
+-  requestBtn.props.onPress();
++  assert.equal(tree.props.right, undefined, 'Standalone header must not repeat the primary action');
++  const [requestBtn, ...duplicated] = findNodes(tree.props.headerContent, 'WorkflowButton');
++  assert.equal(duplicated.length, 0, 'One primary action belongs to the in-scroll header');
++  assert.equal(requestBtn?.label, 'Request leave');
++  requestBtn.onPress();
+ 
+   // Re-render: modal open
+   harness.reset();
+@@ -210,7 +214,7 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
+     require(id) {
+       if (id === 'react') return harness.reactMock;
+       if (id === 'react/jsx-runtime') return { jsx: (t, p) => ({ type: t, props: p }), jsxs: (t, p) => ({ type: t, props: p }) };
+-      if (id === 'react-native') return { View: 'View' };
++      if (id === 'react-native') return { View: 'View', Platform: { OS: 'android' } };
+       if (id === 'react-native-paper') return { Button: 'Button', Chip: 'Chip', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Content: 'DialogContent', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
+       if (id === 'expo-router') return { useRouter: () => ({ push() {} }) };
+       if (id === '@/components/ui/Button') return { Button: 'WorkflowButton' };
