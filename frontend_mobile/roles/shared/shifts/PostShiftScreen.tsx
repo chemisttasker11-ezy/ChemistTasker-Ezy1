@@ -169,8 +169,12 @@ export default function PostShiftScreen() {
     const editRecoveryBase = React.useRef<{ scope: string; site: number; signature: string } | null>(null);
     const routePharmacyId = historyRequest?.kind === 'history' ? historyRequest.pharmacyId : parsedParams.routePharmacyId;
     const hasAccess = canAccessPostShift(surface, routePharmacyId, hasCapability);
-    const roleEditScope = JSON.stringify([user?.id, surface.scopeKey, surface.scopedPharmacyId, routePharmacyId, editingId, historyKey]);
     const historySite = historyRequest?.kind === 'history' ? historyRequest.pharmacyId : null;
+    // A History link already selects its exact site while the workspace preference loads.
+    const workspace = historySite !== null && (surface.scopedPharmacyId == null || surface.scopedPharmacyId === historySite)
+        ? [surface.persona, historySite]
+        : [surface.scopeKey, surface.scopedPharmacyId];
+    const roleEditScope = JSON.stringify([user?.id, workspace, routePharmacyId, editingId, historyKey]);
     const canManageHistorySite = historySite !== null && hasCapability('MANAGE_ROSTER', historySite);
     const historySignature = JSON.stringify([roleEditScope, getSessionGeneration(), getApiConfig()?.baseURL,
         surface.ready, surface.canManageShifts, hasAccess, canManageHistorySite]);
@@ -1720,6 +1724,7 @@ export default function PostShiftScreen() {
     const [historyRetry, setHistoryRetry] = useState(0);
     const [historyFailure, setHistoryFailure] = useState<{ scope: typeof historyScope; text: string; retry: boolean } | null>(null);
     const historyOrigin = React.useRef<typeof historyScope | null>(null);
+    const historyPermissionLost = React.useRef(false);
     useEffect(() => {
         if (!historyRequest || historyCurrent || !surface.ready) return;
         let active = true;
@@ -1732,9 +1737,11 @@ export default function PostShiftScreen() {
         if (!postingSurface || !hasAccess || !surface.canManageShifts || !canManageHistorySite || !current() || user?.id == null
             || (surface.persona === 'admin' && surface.scopedPharmacyId !== site)
             || (surface.scopedPharmacyId != null && surface.scopedPharmacyId !== site)) {
+            if (historyOrigin.current) historyPermissionLost.current = true;
             fail('This pharmacy is not available in your current workspace.'); return;
         }
-        if ((historyOrigin.current !== null && historyOrigin.current !== historyScope) || freshDraft) {
+        const sameSeedStillLoading = historyOrigin.current?.signature === historyScope.signature && !namedPatternId.current;
+        if (historyPermissionLost.current || (historyOrigin.current !== null && historyOrigin.current !== historyScope && !sameSeedStillLoading) || freshDraft) {
             fail('Your shift or pharmacy workspace changed. Open History and choose the shift again.'); return;
         }
         historyOrigin.current = historyScope;
@@ -2017,7 +2024,7 @@ export default function PostShiftScreen() {
     const [, redrawExpiryForm] = useState(0);
     const expiryLive = React.useRef({ scope: expiryScope, eligible: expiryEligible, hasCapability });
     expiryLive.current = { scope: expiryScope, eligible: expiryEligible, hasCapability };
-    const captureExpiredPosting = React.useRef<() => { scope: string; inputs: ExpiredPostingInputs } | undefined>(() => undefined);
+    const captureExpiredPosting = React.useRef<() => { scope: string; inputs: ExpiredPostingInputs; returnTo: string } | undefined>(() => undefined);
     captureExpiredPosting.current = () => {
         if (!expiryEligible || user?.id == null) return;
         if (!touchedRef.current || resumeLock.current || !selectedPharmacy || !pharmacyId || loading || hydrating || patternTransition.current
@@ -2044,7 +2051,14 @@ export default function PostShiftScreen() {
             timetable: { date: slotDate, start: slotStart, end: slotEnd, recurring: slotRecurring,
                 recurringDays: slotRecurringDays, recurringEnd: slotRecurringEnd, selectedDates, selectedDateTimes },
         };
-        return { scope: expiryScope, inputs };
+        const scopedAdmin = postingSurface === 'admin' && surface.scopedPharmacyId === pharmacyId;
+        const path = scopedAdmin ? `/admin/${pharmacyId}/post-shift` : `/${postingSurface}/post-shift`;
+        const query = new URLSearchParams();
+        for (const [key, value] of Object.entries(params)) {
+            if (value === undefined || (scopedAdmin && key === 'pharmacyId')) continue;
+            for (const item of Array.isArray(value) ? value : [value]) query.append(key, item);
+        }
+        return { scope: expiryScope, inputs, returnTo: query.toString() ? `${path}?${query}` : path };
     };
     useFocusEffect(useCallback(() => {
         if (expiryEligible) return watchExpiredForm(() => captureExpiredPosting.current());

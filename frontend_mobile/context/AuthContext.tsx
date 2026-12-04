@@ -272,8 +272,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setUser(null);
       setIsLoading(false);
     };
-    const stopWatchingExpiry = watchSessionExpiry(() => {
-      setExpiredSession({ returnTo: getSessionReturnRoute() });
+    const stopWatchingExpiry = watchSessionExpiry(returnTo => {
+      setExpiredSession({ returnTo: returnTo ?? getSessionReturnRoute() });
       clearLocalAuthState();
     });
     const stopBrowserLogoutRetry = Platform.OS === 'web' ? startBrowserLogoutRetry() : undefined;

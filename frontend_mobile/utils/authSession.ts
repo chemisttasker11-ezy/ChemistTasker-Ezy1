@@ -40,8 +40,8 @@ let inMemorySession: StoredUserSession | null = null;
 let legacyMigrationPromise: Promise<StoredUserSession | null> | null = null;
 let sessionGeneration = 0;
 let storageWrite: Promise<void> = Promise.resolve();
-let expiryListener: (() => void) | undefined;
-let expiryFormCapture: (() => { scope: string; inputs: unknown } | undefined) | undefined;
+let expiryListener: ((returnTo?: string) => void) | undefined;
+let expiryFormCapture: (() => { scope: string; inputs: unknown; returnTo?: string } | undefined) | undefined;
 const EXPIRED_FORM_TTL = 30 * 60 * 1000;
 let expiredForm: { owner: number; scope: string; inputs: unknown; expiresAt: number } | undefined;
 let expiryFormTimer: ReturnType<typeof setTimeout> | undefined;
@@ -66,7 +66,7 @@ export function readExpiredForm<T>(owner: number, scope: string, discard = false
   return inputs;
 }
 
-export function watchSessionExpiry(listener: () => void): () => void {
+export function watchSessionExpiry(listener: (returnTo?: string) => void): () => void {
   expiryListener = listener;
   return () => { if (expiryListener === listener) expiryListener = undefined; };
 }
@@ -74,11 +74,13 @@ export function watchSessionExpiry(listener: () => void): () => void {
 export function expireAuthSession(refreshError?: unknown): Promise<void> | undefined {
   if (!inMemorySession || (refreshError !== undefined && !isSessionRejection(refreshError))) return;
   const owner = (inMemorySession.user as { id?: number } | undefined)?.id;
+  let returnTo: string | undefined;
   try {
     const form = expiryFormCapture?.();
     if (owner != null && form) {
       clearExpiredForm();
-      expiredForm = { owner, ...form, expiresAt: Date.now() + EXPIRED_FORM_TTL };
+      returnTo = form.returnTo;
+      expiredForm = { owner, scope: form.scope, inputs: form.inputs, expiresAt: Date.now() + EXPIRED_FORM_TTL };
       expiryFormTimer = setTimeout(clearExpiredForm, EXPIRED_FORM_TTL);
     }
   } catch {
@@ -86,7 +88,7 @@ export function expireAuthSession(refreshError?: unknown): Promise<void> | undef
   }
   if (Platform.OS === 'web') markBrowserSessionSignedOut();
   const clearing = clearStoredSession(owner, true);
-  expiryListener?.();
+  expiryListener?.(returnTo);
   return clearing;
 }
 

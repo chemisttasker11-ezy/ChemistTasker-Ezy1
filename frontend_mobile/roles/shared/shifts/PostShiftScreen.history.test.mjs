@@ -183,3 +183,35 @@ test('exact site permission is rechecked while loading and after the owner revie
     assert.equal(w.calls.length,0);
   }
 });
+
+test('GM01-Q08 History recovery survives the workspace adopting the same link pharmacy during sign-in', async () => {
+  const w = setup({ capturePostingExpiry: true, surface: { scopeKey: 'owner:all:7:1', scopedPharmacyId: 7 } });
+  const original = await postScreen(w);
+  assert.equal(original.current.historyCurrent, true);
+  original.current.markTouched();
+  original.current.setDescription('Unsaved History inputs');
+  original.render();
+  w.env.captureExpiry();
+  assert.ok(w.env.expiredForm.inputs);
+  original.unmount();
+
+  w.env.session = 2;
+  w.env.surface = { scopeKey: 'owner:all:all:1', scopedPharmacyId: null };
+  w.env.historyReadStarted = deferred();
+  w.env.historyGate = deferred();
+  const reopened = await postScreen(w);
+  await w.env.historyReadStarted.promise;
+  w.env.surface = { scopeKey: 'owner:all:7:1', scopedPharmacyId: 7, ready: false };
+  reopened.render();
+  await reopened.settle();
+  w.env.surface = { scopeKey: 'owner:all:7:1', scopedPharmacyId: 7, ready: true };
+  reopened.render();
+  w.env.historyGate.resolve();
+  await reopened.settle();
+  assert.equal(reopened.current.historyCurrent, true);
+  assert.ok(reopened.current.expiredPosting);
+  await reopened.current.resumeExpiredPosting();
+  reopened.render();
+  assert.equal(reopened.current.description, 'Unsaved History inputs');
+  assert.equal(w.calls.length, 0);
+});

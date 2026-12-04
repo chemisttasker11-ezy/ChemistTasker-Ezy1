@@ -309,11 +309,15 @@ function AuthGate() {
     || (user?.role === 'PHARMACIST' && pathname === '/pharmacist/notifications')
     || (user?.role === 'OTHER_STAFF' && pathname === '/otherstaff/notifications');
   const onExistingWorkTools = routeSegments[0] === 'personal-calendar' || (routeSegments[0] === 'booking-cancellations' && routeSegments[1] !== 'referral');
+  const expiryDestinationPath = expiredSession?.returnTo?.split('?')[0];
+  // A delegated stack can remount on its dashboard before Expo applies the queued return.
+  const awaitingExpiryReturn = Boolean(expiryDestinationPath && expiryDestinationPath !== pathname
+    && ['/', '/welcome', '/login', '/mobile-verify', '/owner/dashboard', '/organization/dashboard', '/admin'].includes(pathname));
   useEffect(() => {
-    if (user && expiredSession && !['/', '/welcome', '/login', '/mobile-verify'].includes(pathname)) {
+    if (user && expiredSession && !awaitingExpiryReturn && !['/', '/welcome', '/login', '/mobile-verify'].includes(pathname)) {
       clearExpiredSession();
     }
-  }, [user, expiredSession, pathname, clearExpiredSession]);
+  }, [user, expiredSession, awaitingExpiryReturn, pathname, clearExpiredSession]);
   const reference = onUnmatchedRoute ? null : refereeEntry(pathname);
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
@@ -397,7 +401,7 @@ function AuthGate() {
       }
       const loginReturn = top === 'login' ? sanitizeReturnTo(localParams.returnTo,
         localParams.sessionEnded === '1' || expiredSession ? 'session' : undefined) ?? expiredSession?.returnTo
-        : pathname === '/' || top === 'welcome' ? expiredSession?.returnTo : null;
+        : awaitingExpiryReturn ? expiredSession?.returnTo : null;
       if (user && !user.is_mobile_verified && !user.mobile_check_skipped) {
         if (top !== 'mobile-verify') {
           router.replace((loginReturn ? { pathname: '/mobile-verify', params: { returnTo: loginReturn } } : '/mobile-verify') as any);
@@ -420,7 +424,7 @@ function AuthGate() {
         return;
       }
 
-      if (user && (isPublic || (pathname === '/' && loginReturn)) && !isSharedAuthenticatedRoute && !isExploreRoute) {
+      if (user && (isPublic || awaitingExpiryReturn) && !isSharedAuthenticatedRoute && !isExploreRoute) {
         if (top === 'mobile-verify' && (localParams.source === 'profile' ||
           (normalizedRole === 'EXPLORER' && !user.is_mobile_verified && user.mobile_check_skipped))) return;
         if (normalizedRole === 'OWNER') {
@@ -578,7 +582,7 @@ function AuthGate() {
     return () => {
       active = false;
     };
-  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onExistingWorkTools, pathname, localParams, expiredSession, reference?.path, reference?.requiresAccount]);
+  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onExistingWorkTools, pathname, localParams, expiredSession, awaitingExpiryReturn, reference?.path, reference?.requiresAccount]);
 
   if (user && !reference && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools))) {
     return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' }}>

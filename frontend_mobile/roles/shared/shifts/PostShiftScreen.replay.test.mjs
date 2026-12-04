@@ -700,6 +700,7 @@ for (const persona of ['admin', 'organization']) {
     first.render();
     w.env.captureExpiry();
     assert.equal(w.env.expiredForm.inputs.payload.description, 'Unsaved delegated description');
+    assert.equal(w.env.expiredForm.returnTo, persona === 'admin' ? '/admin/7/post-shift' : '/organization/post-shift');
     first.unmount();
     w.env.session = 2;
     w.env.manageSites = [];

@@ -17,9 +17,10 @@ purchase and submitted-command recovery retains priority.
 Five synthetic Windows Chromium expiry journeys passed on the web code. Mounted
 Expo tests cover live edits, admin, organization, History and named patterns.
 An installed Android API 35 debug client on the read-only Windows emulator passed
-the owner journey against a synthetic loopback API. A rejected refresh displayed
-the notice. The same account returned directly to the posting route and resumed
-the original wizard position and unsaved description with no extra write.
+the owner posting, owner live edit, organization posting, scoped admin posting,
+History copy and named-pattern recovery journeys against a synthetic loopback API.
+After refresh rejection, the app displayed the expiry notice, returned the same
+account to the intended form and restored the unsaved text without an extra write.
 The Expo snapshot is process-local, with a 30-minute limit.
 
 ## Other accepted evidence and open gates
