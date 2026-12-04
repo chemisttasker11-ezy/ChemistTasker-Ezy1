@@ -1,0 +1,273 @@
+diff --git a/frontend_mobile/roles/owner/dashboard.tsx b/frontend_mobile/roles/owner/dashboard.tsx
+index 165e14a9..9258ea59 100644
+--- a/frontend_mobile/roles/owner/dashboard.tsx
++++ b/frontend_mobile/roles/owner/dashboard.tsx
+@@ -281,6 +281,7 @@ export default function OwnerDashboard() {
+                 name={row.name}
+                 photoUrl={row.photoUrl}
+                 tone="cyan"
++                wrapDetails
+                 detail={`Covering ${formatDay(row.start, now)}, ${timeRange(row.startTime, row.endTime)}`}
+                 meta={multiPharmacy ? row.pharmacyName : undefined}
+                 onPress={() => go(`/owner/shifts/${row.shiftId}`)}
+diff --git a/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx b/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
+index f4a7a16f..c67c47c5 100644
+--- a/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
++++ b/frontend_mobile/roles/shared/dashboard/ManagerHome.tsx
+@@ -121,6 +121,7 @@ export function PersonRow({
+   tone = 'violet',
+   photoUrl,
+   onPress,
++  wrapDetails = false,
+ }: {
+   name: string;
+   detail: string;
+@@ -128,15 +129,19 @@ export function PersonRow({
+   tone?: StatusTone;
+   photoUrl?: string | null;
+   onPress?: () => void;
++  /** Owner staffing rows preserve names, covering times and pharmacy labels at large text sizes. */
++  wrapDetails?: boolean;
+ }) {
++  const maxLines = wrapDetails ? undefined : 1;
+   const body = (
+     <>
+       <InitialsAvatar name={name} tone={tone} size={40} photoUrl={photoUrl} />
+       <View style={styles.copy}>
+-        <Text numberOfLines={1} style={styles.name}>{name}</Text>
+-        <Text numberOfLines={1} style={styles.detail}>{detail}</Text>
++        <Text numberOfLines={maxLines} style={styles.name}>{name}</Text>
++        <Text numberOfLines={maxLines} style={styles.detail}>{detail}</Text>
++        {wrapDetails && meta ? <Text style={[styles.meta, styles.stackedMeta]}>{meta}</Text> : null}
+       </View>
+-      {meta ? <Text numberOfLines={1} style={styles.meta}>{meta}</Text> : null}
++      {!wrapDetails && meta ? <Text numberOfLines={1} style={styles.meta}>{meta}</Text> : null}
+       {onPress ? <Chevron /> : null}
+     </>
+   );
+@@ -373,6 +378,7 @@ const styles = StyleSheet.create({
+     fontSize: type.labelSmall.fontSize,
+     lineHeight: type.labelSmall.lineHeight,
+   },
++  stackedMeta: { maxWidth: '100%', marginTop: space.xs },
+   // Inset to the text edge so 40pt faces and tiles stay one column.
+   divider: { height: StyleSheet.hairlineWidth, marginLeft: space.xl + 40 + space.md, backgroundColor: colors.border },
+   skeletonLine: { marginTop: 6 },
+diff --git a/frontend_web/landing_next/shared/publicNewcomerBoard.test.mjs b/frontend_web/landing_next/shared/publicNewcomerBoard.test.mjs
+index dada7c03..5743c0ec 100644
+--- a/frontend_web/landing_next/shared/publicNewcomerBoard.test.mjs
++++ b/frontend_web/landing_next/shared/publicNewcomerBoard.test.mjs
+@@ -20,12 +20,13 @@ function compile(relative, mocks, environment = {}) {
+   return exports;
+ }
+ const roles = compile('shared-core/src/domains/shifts/publicJobRoles.ts', {});
++class ApiError extends Error {}
+ function harness(platform, options = {}) {
+   const engine = createHookScheduler(), timers = new Map(), calls = [], privateReads = [], writes = [];
+   const user = options.user ?? null, params = new URLSearchParams(options.search ?? '?organization=19');
+   let timer = 0, nodes = [];
+   const auth = { useAuth: () => ({ user }) };
+-  const core = { ...roles,
++  const core = { ...roles, ApiError,
+     getPublicJobBoard(payload) { const pending = deferred(); calls.push({ payload, ...pending }); return pending.promise; },
+     fetchShiftInterests: async args => { privateReads.push(args); return []; },
+     getOnboardingDetail: async () => ({ verified: true }),
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyPageDialogs.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyPageDialogs.tsx
+index 91999725..f18346c3 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyPageDialogs.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyPageDialogs.tsx
+@@ -12,68 +12,60 @@ import {
+ } from "@mui/material";
+ import type { OwnerClaimDialogState, Pharmacy } from "./PharmacyPage.model";
+ 
+-const LIGHT_SURFACE = "#FFFFFF";
+-const LIGHT_BORDER = "#D9E2F2";
+-const HERO_GRADIENT_START = "#3C18A8";
++const narrowEditor = "@media (max-width: 359px)";
++const fieldBorder = "color-mix(in srgb, var(--ct-text-muted) 75%, var(--ct-input-bg))";
+ 
+-const pharmacyFormLightSx = {
+-  color: "#111827",
+-  "& .MuiTabs-root": {
+-    borderBottomColor: LIGHT_BORDER,
+-  },
+-  "& .MuiTab-root": {
+-    color: "#475569",
+-    fontWeight: 700,
+-    textTransform: "none",
+-  },
+-  "& .MuiTab-root.Mui-selected": {
+-    color: HERO_GRADIENT_START,
+-  },
++const pharmacyFormSx = {
++  color: "var(--ct-text-primary)",
+   "& .MuiOutlinedInput-root": {
+-    bgcolor: LIGHT_SURFACE,
+-    color: "#111827",
++    bgcolor: "var(--ct-input-bg)",
+     borderRadius: 2,
+-    "& .MuiInputBase-input": {
+-      color: "#111827",
+-      WebkitTextFillColor: "#111827",
+-    },
+-    "& .MuiSelect-select": {
+-      color: "#111827",
+-    },
+-    "& fieldset": {
+-      borderColor: LIGHT_BORDER,
++    "& .MuiOutlinedInput-notchedOutline": {
++      // The dashboard's legacy dark override otherwise suppresses all field border states.
++      borderColor: fieldBorder + " !important",
+     },
+-    "&:hover fieldset": {
+-      borderColor: "#B8C4DB",
+-    },
+-    "&.Mui-focused fieldset": {
+-      borderColor: HERO_GRADIENT_START,
+-      borderWidth: 1,
+-    },
+-  },
+-  "& .MuiInputLabel-root": {
+-    color: "#64748B",
+-  },
+-  "& .MuiInputLabel-root.Mui-focused": {
+-    color: HERO_GRADIENT_START,
++    "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "var(--ct-text-muted) !important" },
++    "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: "var(--ct-accent-strong) !important" },
++    "&.Mui-error .MuiOutlinedInput-notchedOutline": { borderColor: "var(--ct-status-red-fg) !important" },
+   },
+-  "& .MuiFormHelperText-root": {
+-    color: "#64748B",
++  "& .MuiInputLabel-root": { color: "var(--ct-text-secondary)" },
++  "& .MuiInputLabel-root.Mui-focused": { color: "var(--ct-accent-strong)" },
++  "& .MuiInputLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error": {
++    color: "var(--ct-status-red-fg) !important",
+   },
+-  "& .MuiTypography-root": {
+-    color: "#111827",
+-  },
+-  "& .MuiTypography-body2": {
+-    color: "#64748B",
+-  },
+-  "& .MuiFormControlLabel-label": {
+-    color: "#111827",
++  "& .MuiCheckbox-root.Mui-checked:not(.Mui-disabled)": { color: "var(--ct-accent-strong)" },
++  [narrowEditor]: {
++    px: 1,
++    "& .MuiInputLabel-root:not(.MuiInputLabel-shrink)": {
++      whiteSpace: "normal",
++      overflowWrap: "anywhere",
++      lineHeight: 1.2,
++    },
+   },
+-  "& .MuiCheckbox-root.Mui-checked": {
+-    color: HERO_GRADIENT_START,
++} as const;
++
++const darkEditorTabsSx = {
++  "& .MuiTabs-root .MuiTab-root": {
++    color: "var(--ct-text-secondary)",
++    bgcolor: "var(--ct-surface-bg)",
++    borderColor: "var(--ct-border-color)",
++    boxShadow: "none",
++    "& .MuiTab-iconWrapper": { color: "var(--ct-accent-strong)" },
++    "&:hover": { bgcolor: "var(--ct-hover-bg)", borderColor: "var(--ct-text-muted)" },
++    "&.Mui-selected, &.Mui-selected:hover": {
++      color: "var(--ct-accent-strong)",
++      bgcolor: "var(--ct-tone-violet-bg)",
++      borderColor: "var(--ct-accent-strong)",
++      boxShadow: "none",
++      "& .MuiTab-iconWrapper": { color: "inherit" },
++    },
++    "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
+   },
+ } as const;
+ 
++const editorActionSx = { minHeight: 44, maxWidth: "100%", overflowWrap: "anywhere" };
++const editorFooterSx = { width: "100%", [narrowEditor]: { flexWrap: "wrap", gap: 1 } };
++
+ type Props = {
+   ownerDialog: OwnerClaimDialogState;
+   setOwnerDialog: Dispatch<SetStateAction<OwnerClaimDialogState>>;
+@@ -255,64 +247,57 @@ export default function PharmacyPageDialogs({
+               maxWidth: "1320px",
+               minHeight: "min(860px, calc(100vh - 48px))",
+               borderRadius: 4,
+-              bgcolor: LIGHT_SURFACE,
+-              border: `1px solid ${LIGHT_BORDER}`,
++              bgcolor: "var(--ct-elevated-bg)",
++              border: "1px solid var(--ct-border-color)",
+               boxShadow: "0 18px 42px rgba(99, 102, 241, 0.08)",
+               overflow: "hidden",
++              [narrowEditor]: { m: 1, width: "calc(100% - 16px)" },
+             },
+           }}
+         >
+           <DialogTitle>{editing ? "Edit Pharmacy" : "Add Pharmacy"}</DialogTitle>
+           <DialogContent
+-            sx={{
++            data-ct-tokens=""
++            sx={theme => ({
+               minHeight: 640,
+               px: { xs: 2, md: 3 },
+               pb: 2,
+-              ...pharmacyFormLightSx,
+-            }}
++              ...pharmacyFormSx,
++              ...(theme.palette.mode === "dark" ? darkEditorTabsSx : {}),
++            })}
+           >
+             {formContent}
+           </DialogContent>
+-          <DialogActions sx={{ px: { xs: 2, md: 3 }, pb: { xs: 2, md: 2.5 } }}>
++          <DialogActions sx={{ px: { xs: 2, md: 3 }, pb: { xs: 2, md: 2.5 }, [narrowEditor]: { px: 1 } }}>
+             {editing ? (
+-              <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
+-                <Button variant="outlined" onClick={handleSave} disabled={isSaving}>
++              <Stack direction="row" justifyContent="space-between" sx={editorFooterSx}>
++                <Button variant="outlined" onClick={handleSave} disabled={isSaving} sx={editorActionSx}>
+                   {isSaving ? "Saving..." : "Save Changes"}
+                 </Button>
+-                <Stack direction="row" spacing={1.5}>
+-                  <Button onClick={handlePreviousTab} disabled={isSaving || tabIndex === 0}>
++                <Stack direction="row" spacing={1.5} useFlexGap sx={{ [narrowEditor]: { ml: "auto", flexWrap: "wrap" } }}>
++                  <Button onClick={handlePreviousTab} disabled={isSaving || tabIndex === 0} sx={editorActionSx}>
+                     Back
+                   </Button>
+                   <Button
+                     variant="contained"
+                     onClick={handleNextTab}
+                     disabled={isSaving || tabIndex === lastTabIndex}
+-                    sx={{
+-                      bgcolor: "#7C8CF8",
+-                      color: "#FFFFFF",
+-                      boxShadow: "none",
+-                      "&:hover": { bgcolor: "#6978F5", boxShadow: "none" },
+-                    }}
++                    sx={editorActionSx}
+                   >
+                     Next
+                   </Button>
+                 </Stack>
+               </Stack>
+             ) : (
+-              <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
+-                <Button onClick={tabIndex > 0 ? handlePreviousTab : closeDialog} disabled={isSaving}>
++              <Stack direction="row" justifyContent="space-between" sx={editorFooterSx}>
++                <Button onClick={tabIndex > 0 ? handlePreviousTab : closeDialog} disabled={isSaving} sx={editorActionSx}>
+                   {tabIndex > 0 ? "Back" : "Cancel"}
+                 </Button>
+                 <Button
+                   variant="contained"
+                   onClick={tabIndex === lastTabIndex ? handleSave : handleNextTab}
+                   disabled={isSaving}
+-                  sx={{
+-                    bgcolor: "#7C8CF8",
+-                    color: "#FFFFFF",
+-                    boxShadow: "none",
+-                    "&:hover": { bgcolor: "#6978F5", boxShadow: "none" },
+-                  }}
++                  sx={editorActionSx}
+                 >
+                   {tabIndex === lastTabIndex
+                     ? isSaving
