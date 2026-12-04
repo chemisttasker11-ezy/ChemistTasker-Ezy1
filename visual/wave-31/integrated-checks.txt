@@ -1,0 +1,11 @@
+Web TypeScript exit 0
+Adjacent roster test exit 0
+✔ a matching publication without a seen readback remains uncertain and never shows success (1.747374ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 572.738807

@@ -1,0 +1,14 @@
+diff --git a/frontend_web/src/components/roster/RosterGridViews.tsx b/frontend_web/src/components/roster/RosterGridViews.tsx
+index eb0b0f7c..04cc3a7a 100644
+--- a/frontend_web/src/components/roster/RosterGridViews.tsx
++++ b/frontend_web/src/components/roster/RosterGridViews.tsx
+@@ -953,7 +953,8 @@ export default function RosterGridViews({
+                                     color: 'var(--ct-status-amber-fg)',
+                                     fontWeight: 700,
+                                     textTransform: 'none',
+-                                    minWidth: 0,
++                                    minWidth: 24,
++                                    minHeight: 24,
+                                   }}
+                                 >
+                                   Assign to...

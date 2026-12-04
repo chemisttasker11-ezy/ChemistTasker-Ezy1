@@ -35,3 +35,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ## Wave 30: operational visual hierarchy
 
 [Manager kiosk actual paired visuals](visual/wave-30/kiosk/PHASE4_WAVE30_KIOSK_MANAGER_VISUAL.md) · [Expo My Leave actual paired visuals](visual/wave-30/expo/PHASE4_WAVE30_EXPO_LEAVE_VISUAL.md) · [Independent design verdict and exact combined source](PHASE4_WAVE30_PREMIUM_KIOSK_AND_LEAVE.md). Different visual expressions for manager hardware and individual worker tasks, with original critical facts and unchanged staff/control captures. Kiosk uses a synthetic browser bridge and Expo uses RNW; installed gates remain open.
+
+## Wave 31: a more readable staffed week
+
+[Manager Day by day actual paired visuals](visual/wave-31/roster/PHASE4_WAVE31_DELEGATED_ROSTER_VISUAL.md) and [independent scoped verdict](PHASE4_WAVE31_ROSTER_DAY_VISUAL.md). One exact authorized manager route, both light and dark, with published and Draft roles kept truthful; local Vite fixture, not release proof.

@@ -1,0 +1,71 @@
+{
+  "staff": {
+    "overflow": 0,
+    "headings": []
+  },
+  "day": {
+    "overflow": 0,
+    "headings": [
+      {
+        "text": "Daily staffing plan",
+        "top": 727,
+        "height": 23
+      },
+      {
+        "text": "Monday 30 Nov",
+        "top": 841,
+        "height": 23
+      },
+      {
+        "text": "Tuesday 1 Dec",
+        "top": 841,
+        "height": 23
+      },
+      {
+        "text": "Wednesday 2 Dec",
+        "top": 1183,
+        "height": 23
+      },
+      {
+        "text": "Thursday 3 Dec",
+        "top": 1183,
+        "height": 23
+      },
+      {
+        "text": "Friday 4 Dec",
+        "top": 1587,
+        "height": 23
+      },
+      {
+        "text": "Saturday 5 Dec",
+        "top": 1587,
+        "height": 23
+      },
+      {
+        "text": "Sunday 6 Dec",
+        "top": 1866,
+        "height": 23
+      }
+    ]
+  },
+  "facts": [
+    "Monday 30 Nov2 shifts · 0 vacantAddAvery Jordan-MontgomeryPHARMACIST · 09:00 – 17:00View onlyDrew ValleyINTERN · 09:00 – 17:00View only",
+    "Tuesday 1 Dec4 shifts · 0 vacantAddBlair CounterTECHNICIAN · 09:00 – 17:00View onlyEllis ZamanASSISTANT · 09:00 – 17:00View onlyAvery Jordan-MontgomeryPHARMACIST · 10:00 – 18:00View onlyDrew ValleyINTERN · 10:00 – 18:00View only",
+    "Wednesday 2 Dec5 shifts · 0 vacantAddAvery Jordan-MontgomeryPHARMACIST · 09:00 – 17:00View onlyChris ChenPHARMACIST · 09:00 – 17:00View onlyDrew ValleyINTERN · 09:00 – 17:00View onlyBlair CounterTECHNICIAN · 10:00 – 18:00View onlyEllis ZamanASSISTANT · 10:00 – 18:00View only",
+    "Thursday 3 Dec5 shifts · 0 vacantAddBlair CounterTECHNICIAN · 09:00 – 17:00View onlyEllis ZamanASSISTANT · 09:00 – 17:00View onlyAvery Jordan-MontgomeryPHARMACIST · 10:00 – 18:00View onlyChris ChenPHARMACIST · 10:00 – 18:00View onlyDrew ValleyINTERN · 10:00 – 18:00View only",
+    "Friday 4 Dec3 shifts · 0 vacantAddChris ChenPHARMACIST · 09:00 – 17:00View onlyBlair CounterTECHNICIAN · 10:00 – 18:00View onlyEllis ZamanASSISTANT · 10:00 – 18:00View only",
+    "Saturday 5 Dec1 shifts · 0 vacantAddChris ChenPHARMACIST · 10:00 – 18:00View only",
+    "Sunday 6 Dec0 shifts · 0 vacantAddNo shifts scheduled."
+  ],
+  "reads": [
+    {
+      "resource": "legacy-assignments",
+      "site": "155"
+    },
+    {
+      "resource": "period",
+      "site": "155",
+      "week": "2026-11-30"
+    }
+  ]
+}

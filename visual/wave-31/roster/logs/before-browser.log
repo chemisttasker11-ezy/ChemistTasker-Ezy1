@@ -1,0 +1,228 @@
+--- 390 light ---
+
+Running 1 test using 1 worker
+
+(node:109) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 390px light (6.0s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 390px light 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('heading', { name: 'Daily staffing plan', exact: true })
+    Expected: 1
+    Received: 2
+    Timeout:  3500ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('heading', { name: 'Daily staffing plan', exact: true }) with timeout 3500ms
+      - waiting for getByRole('heading', { name: 'Daily staffing plan', exact: true })
+        11 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      140 |     await expect(dayButton).toHaveAttribute('aria-pressed', 'true');
+      141 |     await expect(dayButton).toBeFocused();
+    > 142 |     await expect(page.getByRole('heading', { name: 'Daily staffing plan', exact: true })).toHaveCount(1);
+          |                                                                                           ^
+      143 |     await expect(search).toHaveCount(0);
+      144 |     await expect(page.getByRole('combobox').filter({ hasText: 'All Roles' })).toHaveCount(0);
+      145 |     await expect(day).toContainText('Published · view only');
+        at <workspace>/ct-wave31-roster-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:142:91
+
+    Error Context: ../../phase4-readiness/evidence/wave31-roster-impl/before/light-390/frontend-roster-day-planni-e06ef-ing-distinct-at-390px-light/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 390px light 
+--- 1440 light ---
+
+Running 1 test using 1 worker
+
+(node:311) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 1440px light (6.2s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 1440px light 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('heading', { name: 'Daily staffing plan', exact: true })
+    Expected: 1
+    Received: 2
+    Timeout:  3500ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('heading', { name: 'Daily staffing plan', exact: true }) with timeout 3500ms
+      - waiting for getByRole('heading', { name: 'Daily staffing plan', exact: true })
+        11 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      140 |     await expect(dayButton).toHaveAttribute('aria-pressed', 'true');
+      141 |     await expect(dayButton).toBeFocused();
+    > 142 |     await expect(page.getByRole('heading', { name: 'Daily staffing plan', exact: true })).toHaveCount(1);
+          |                                                                                           ^
+      143 |     await expect(search).toHaveCount(0);
+      144 |     await expect(page.getByRole('combobox').filter({ hasText: 'All Roles' })).toHaveCount(0);
+      145 |     await expect(day).toContainText('Published · view only');
+        at <workspace>/ct-wave31-roster-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:142:91
+
+    Error Context: ../../phase4-readiness/evidence/wave31-roster-impl/before/light-1440/frontend-roster-day-planni-78456-ng-distinct-at-1440px-light/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 1440px light 
+--- 320 light ---
+
+Running 1 test using 1 worker
+
+(node:522) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 320px light (5.7s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 320px light 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('heading', { name: 'Daily staffing plan', exact: true })
+    Expected: 1
+    Received: 2
+    Timeout:  3500ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('heading', { name: 'Daily staffing plan', exact: true }) with timeout 3500ms
+      - waiting for getByRole('heading', { name: 'Daily staffing plan', exact: true })
+        11 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      140 |     await expect(dayButton).toHaveAttribute('aria-pressed', 'true');
+      141 |     await expect(dayButton).toBeFocused();
+    > 142 |     await expect(page.getByRole('heading', { name: 'Daily staffing plan', exact: true })).toHaveCount(1);
+          |                                                                                           ^
+      143 |     await expect(search).toHaveCount(0);
+      144 |     await expect(page.getByRole('combobox').filter({ hasText: 'All Roles' })).toHaveCount(0);
+      145 |     await expect(day).toContainText('Published · view only');
+        at <workspace>/ct-wave31-roster-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:142:91
+
+    Error Context: ../../phase4-readiness/evidence/wave31-roster-impl/before/light-320/frontend-roster-day-planni-b666e-ing-distinct-at-320px-light/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 320px light 
+--- 390 dark ---
+
+Running 1 test using 1 worker
+
+(node:672) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 390px dark (5.9s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 390px dark 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('heading', { name: 'Daily staffing plan', exact: true })
+    Expected: 1
+    Received: 2
+    Timeout:  3500ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('heading', { name: 'Daily staffing plan', exact: true }) with timeout 3500ms
+      - waiting for getByRole('heading', { name: 'Daily staffing plan', exact: true })
+        11 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      140 |     await expect(dayButton).toHaveAttribute('aria-pressed', 'true');
+      141 |     await expect(dayButton).toBeFocused();
+    > 142 |     await expect(page.getByRole('heading', { name: 'Daily staffing plan', exact: true })).toHaveCount(1);
+          |                                                                                           ^
+      143 |     await expect(search).toHaveCount(0);
+      144 |     await expect(page.getByRole('combobox').filter({ hasText: 'All Roles' })).toHaveCount(0);
+      145 |     await expect(day).toContainText('Published · view only');
+        at <workspace>/ct-wave31-roster-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:142:91
+
+    Error Context: ../../phase4-readiness/evidence/wave31-roster-impl/before/dark-390/frontend-roster-day-planni-fd571-ning-distinct-at-390px-dark/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 390px dark 
+--- 1440 dark ---
+
+Running 1 test using 1 worker
+
+(node:871) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 1440px dark (6.1s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 1440px dark 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('heading', { name: 'Daily staffing plan', exact: true })
+    Expected: 1
+    Received: 2
+    Timeout:  3500ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('heading', { name: 'Daily staffing plan', exact: true }) with timeout 3500ms
+      - waiting for getByRole('heading', { name: 'Daily staffing plan', exact: true })
+        11 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      140 |     await expect(dayButton).toHaveAttribute('aria-pressed', 'true');
+      141 |     await expect(dayButton).toBeFocused();
+    > 142 |     await expect(page.getByRole('heading', { name: 'Daily staffing plan', exact: true })).toHaveCount(1);
+          |                                                                                           ^
+      143 |     await expect(search).toHaveCount(0);
+      144 |     await expect(page.getByRole('combobox').filter({ hasText: 'All Roles' })).toHaveCount(0);
+      145 |     await expect(day).toContainText('Published · view only');
+        at <workspace>/ct-wave31-roster-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:142:91
+
+    Error Context: ../../phase4-readiness/evidence/wave31-roster-impl/before/dark-1440/frontend-roster-day-planni-5e9d1-ing-distinct-at-1440px-dark/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 1440px dark 
+--- 320 dark ---
+
+Running 1 test using 1 worker
+
+(node:943) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 320px dark (5.5s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 320px dark 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('heading', { name: 'Daily staffing plan', exact: true })
+    Expected: 1
+    Received: 2
+    Timeout:  3500ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('heading', { name: 'Daily staffing plan', exact: true }) with timeout 3500ms
+      - waiting for getByRole('heading', { name: 'Daily staffing plan', exact: true })
+        11 × locator resolved to 2 elements
+           - unexpected value "2"
+
+
+      140 |     await expect(dayButton).toHaveAttribute('aria-pressed', 'true');
+      141 |     await expect(dayButton).toBeFocused();
+    > 142 |     await expect(page.getByRole('heading', { name: 'Daily staffing plan', exact: true })).toHaveCount(1);
+          |                                                                                           ^
+      143 |     await expect(search).toHaveCount(0);
+      144 |     await expect(page.getByRole('combobox').filter({ hasText: 'All Roles' })).toHaveCount(0);
+      145 |     await expect(day).toContainText('Published · view only');
+        at <workspace>/ct-wave31-roster-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:142:91
+
+    Error Context: ../../phase4-readiness/evidence/wave31-roster-impl/before/dark-320/frontend-roster-day-planni-d0074-ning-distinct-at-320px-dark/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 320px dark 

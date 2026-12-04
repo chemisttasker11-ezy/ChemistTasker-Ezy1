@@ -1,0 +1,62 @@
+
+Running 1 test using 1 worker
+
+(node:59) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Scoped axe: {"width":390,"mode":"light","captionStyle":{"fg":"rgb(6, 18, 58)","bg":"rgb(239, 233, 253)","backdrop":"rgb(255, 255, 255)","renderedBg":[239,233,253]},"contrast":15.358002539405817,"passes":["aria-allowed-attr","aria-conditional-attr","aria-deprecated-role","aria-hidden-focus","aria-prohibited-attr","aria-required-attr","aria-roles","aria-valid-attr-value","aria-valid-attr","button-name","color-contrast","nested-interactive"],"violations":[],"incomplete":[]}
+  ✓  1 e2e/wave31-final-local.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 390px light (3.7s)
+
+  1 passed (4.8s)
+
+Running 1 test using 1 worker
+
+(node:131) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Scoped axe: {"width":1440,"mode":"light","captionStyle":{"fg":"rgb(6, 18, 58)","bg":"rgb(239, 233, 253)","backdrop":"rgb(255, 255, 255)","renderedBg":[239,233,253]},"contrast":15.358002539405817,"passes":["aria-allowed-attr","aria-conditional-attr","aria-deprecated-role","aria-hidden-focus","aria-prohibited-attr","aria-required-attr","aria-roles","aria-valid-attr-value","aria-valid-attr","button-name","color-contrast","nested-interactive"],"violations":[],"incomplete":[]}
+  ✓  1 e2e/wave31-final-local.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 1440px light (3.8s)
+
+  1 passed (4.3s)
+
+Running 1 test using 1 worker
+
+(node:203) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Scoped axe: {"width":320,"mode":"light","captionStyle":{"fg":"rgb(6, 18, 58)","bg":"rgb(239, 233, 253)","backdrop":"rgb(255, 255, 255)","renderedBg":[239,233,253]},"contrast":15.358002539405817,"passes":["aria-allowed-attr","aria-conditional-attr","aria-deprecated-role","aria-hidden-focus","aria-prohibited-attr","aria-required-attr","aria-roles","aria-valid-attr-value","aria-valid-attr","button-name","color-contrast","nested-interactive"],"violations":[],"incomplete":[]}
+  ✓  1 e2e/wave31-final-local.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 320px light (3.6s)
+
+  1 passed (4.2s)
+
+Running 1 test using 1 worker
+
+(node:275) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Scoped axe: {"width":390,"mode":"dark","captionStyle":{"fg":"rgb(234, 241, 255)","bg":"rgba(139, 108, 240, 0.18)","backdrop":"rgb(16, 26, 45)","renderedBg":[38.14,40.76,80.1]},"contrast":12.244064835646409,"passes":["aria-allowed-attr","aria-conditional-attr","aria-deprecated-role","aria-hidden-focus","aria-prohibited-attr","aria-required-attr","aria-roles","aria-valid-attr-value","aria-valid-attr","button-name","color-contrast","nested-interactive"],"violations":[],"incomplete":[]}
+  ✓  1 e2e/wave31-final-local.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 390px dark (3.2s)
+
+  1 passed (4.0s)
+
+Running 1 test using 1 worker
+
+(node:347) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Scoped axe: {"width":1440,"mode":"dark","captionStyle":{"fg":"rgb(234, 241, 255)","bg":"rgba(139, 108, 240, 0.18)","backdrop":"rgb(16, 26, 45)","renderedBg":[38.14,40.76,80.1]},"contrast":12.244064835646409,"passes":["aria-allowed-attr","aria-conditional-attr","aria-deprecated-role","aria-hidden-focus","aria-prohibited-attr","aria-required-attr","aria-roles","aria-valid-attr-value","aria-valid-attr","button-name","color-contrast","nested-interactive"],"violations":[],"incomplete":[]}
+  ✓  1 e2e/wave31-final-local.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 1440px dark (4.4s)
+
+  1 passed (5.1s)
+
+Running 1 test using 1 worker
+
+(node:419) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Scoped axe: {"width":320,"mode":"dark","captionStyle":{"fg":"rgb(234, 241, 255)","bg":"rgba(139, 108, 240, 0.18)","backdrop":"rgb(16, 26, 45)","renderedBg":[38.14,40.76,80.1]},"contrast":12.244064835646409,"passes":["aria-allowed-attr","aria-conditional-attr","aria-deprecated-role","aria-hidden-focus","aria-prohibited-attr","aria-required-attr","aria-roles","aria-valid-attr-value","aria-valid-attr","button-name","color-contrast","nested-interactive"],"violations":[],"incomplete":[]}
+  ✓  1 e2e/wave31-final-local.spec.mjs:124:3 › delegated published roster keeps Day planning distinct at 320px dark (3.6s)
+
+  1 passed (4.1s)
+
+Running 1 test using 1 worker
+
+(node:491) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/wave31-final-local.spec.mjs:202:1 › delegated draft Day plan retains its eligible actions and vacancy (1.8s)
+
+  1 passed (2.2s)

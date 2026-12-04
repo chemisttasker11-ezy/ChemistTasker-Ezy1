@@ -16,6 +16,7 @@ next,/shifts/link,/shifts/link,anonymous,healthy and recovery,Chromium synthetic
 next,/shifts/public-board,/shifts/public-board,anonymous,loaded and empty/retry,Chromium synthetic,visual/wave-11/public/PUBLIC_SHIFT_BOARD.md,,
 next,/shifts/public-board,/shifts/public-board,anonymous,filter change without redundant read,Chromium synthetic,PHASE4_WAVE24_FUNCTION_AND_MICRO_POLISH.md,,
 next,/talent/public-board,/talent/public-board,anonymous,same-page filter recovery,Chromium synthetic,PHASE4_WAVE24_FUNCTION_AND_MICRO_POLISH.md,,
+vite,/dashboard/admin/:pharmacyId/manage-pharmacies/roster,/dashboard/admin/155/manage-pharmacies/roster,authorised delegated manager,"populated published Day/Staff modes, scoped Draft and browser keyboard",Chromium synthetic,visual/wave-31/roster/PHASE4_WAVE31_DELEGATED_ROSTER_VISUAL.md,,
 vite,/dashboard/admin/:pharmacyId/overview,/dashboard/admin/155/overview,delegated manager,permitted vs restricted sections,Chromium synthetic,visual/wave-12/manager/MANAGER_OVERVIEW_EVIDENCE.md,,
 vite,/dashboard/owner/invoice,/dashboard/owner/invoice,authorised owner,"current received paid, unpaid, revision control",Chromium synthetic,visual/wave-27/finance/PHASE4_WAVE27_PAID_INVOICE.md,,
 vite,/dashboard/owner/overview,/dashboard/owner/overview,owner-selected site,populated and retry,Chromium synthetic,visual/wave-11/owner/OWNER_OVERVIEW_EVIDENCE.md,,
