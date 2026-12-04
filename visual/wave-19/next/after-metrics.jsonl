@@ -1,0 +1,4 @@
+{"phase":"after","variant":"missing","width":390,"operation":["GET /api/platform/users/me/","GET collection","GET /api/v1/users/csrf/","GET detail"],"metric":{"heading":208.390625,"price":331.328125,"contact":627.96875,"scrollWidth":390}}
+{"phase":"after","variant":"missing","width":320,"operation":["GET /api/platform/users/me/","GET collection","GET /api/v1/users/csrf/","GET detail"],"metric":{"heading":208.390625,"price":367.796875,"contact":664.4375,"scrollWidth":320}}
+{"phase":"after","variant":"missing","width":1440,"operation":["GET /api/platform/users/me/","GET collection","GET /api/v1/users/csrf/","GET detail"],"metric":{"heading":270.390625,"price":429.828125,"contact":731.75,"scrollWidth":1440}}
+{"phase":"after","variant":"photo","width":390,"operation":["GET /api/platform/users/me/","GET collection","GET /api/v1/users/csrf/","GET detail"],"metric":{"heading":440.640625,"photo":216.25,"price":563.578125,"contact":802.71875,"scrollWidth":390}}

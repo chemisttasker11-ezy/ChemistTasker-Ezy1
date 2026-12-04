@@ -1,0 +1,2 @@
+
+PASS: full Expo project TypeScript (no emit), against the same shared-core declarations and source commit 523a0ce9ebd9766232284bd27c1150b90093ba7d.

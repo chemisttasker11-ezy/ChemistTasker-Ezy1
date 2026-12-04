@@ -1,0 +1,5 @@
+067fbb92aa0b37cefac646cb3d7b3a84c5d8383f 9454b2d5afd358ac951cca69e466d82f36031934
+Vite client types: 0
+Expo types (exact local Shared Core declarations): 0
+Next types: 0
+0 means pass. Scoped lane production and browser outputs are separate.

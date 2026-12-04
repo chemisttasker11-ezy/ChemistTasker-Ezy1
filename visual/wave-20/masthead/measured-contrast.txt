@@ -1,0 +1,12 @@
+owner-1440-dark Internal Workspace 1.7373:1 -> 8.0844:1 foreground rgb(74, 22, 184) -> rgb(185, 165, 245) background rgb(16, 26, 45)
+owner-1440-dark Owner Dashboard 1.0453:1 -> 15.3390:1 foreground rgb(6, 18, 58) -> rgb(234, 241, 255) background rgb(16, 26, 45)
+admin-1440-dark Internal Workspace 1.7373:1 -> 8.0844:1 foreground rgb(74, 22, 184) -> rgb(185, 165, 245) background rgb(16, 26, 45)
+admin-1440-dark Smoke Pharmacy 1.0453:1 -> 15.3390:1 foreground rgb(6, 18, 58) -> rgb(234, 241, 255) background rgb(16, 26, 45)
+owner-1440-light Internal Workspace 8.5611:1 -> 8.5611:1 foreground rgb(74, 22, 184) -> rgb(74, 22, 184) background rgba(255, 255, 255, 0.93)
+owner-1440-light Owner Dashboard 15.5464:1 -> 15.5464:1 foreground rgb(6, 18, 58) -> rgb(6, 18, 58) background rgba(255, 255, 255, 0.93)
+admin-390-dark Internal Workspace remains hidden
+admin-390-dark Smoke Pharmacy remains hidden
+Phone protected: before/after bytes identical
+Light protected: before/after bytes identical
+owner-1440-dark exclusive pixel-change bounds (618, 25, 769, 59)
+admin-1440-dark exclusive pixel-change bounds (618, 25, 769, 62)

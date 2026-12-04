@@ -15,3 +15,8 @@ These are matched, synthetic captures of implemented screens, not design concept
 - [Scoped journey closure matrix](PHASE4_CLOSURE_MATRIX.md) and [route inventory](phase4-route-inventory.md) distinguish observed journeys from listed route patterns. A shared implementation does not prove every role or state.
 - [Earlier portfolio](PHASE4_VISUAL_BEFORE_AFTER_REGISTER.md), [Wave 4 evidence](PHASE4_WAVE_04_USER_FIRST.md), [Wave 11 evidence](PHASE4_WAVE_11_PREMIUM_SURFACES.md) and [Wave 15 evidence](PHASE4_WAVES_14_15_SUPPORT_TALENT_AVAILABILITY.md) contain exact source, fixture and scoped review details.
 - [Native evidence boundary](PHASE4_NATIVE_EXPERIENCE_ACCEPTANCE.md) and [remaining release obligations](acceptance-wave-02/PHASE4_REMAINING_RELEASE_OBLIGATIONS.md) are not waived. Final premium review and ratings require the whole acceptance package and must explain any unresolved gaps.
+
+## Newer comparisons
+
+- [Shift detail, buyer listing and Expo roster recovery](PHASE4_WAVE_19_ROSTER_SHIFT_DETAILS_AND_MARKETPLACE.md), including mobile keyboard work and reviewed synthetic evidence.
+- [Dark desktop masthead, before/after](visual/wave-20/masthead/WAVE20_MASTHEAD_DARK_CONTRAST.md), with rendered contrast and unchanged light and phone controls.

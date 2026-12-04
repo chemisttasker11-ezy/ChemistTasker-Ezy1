@@ -1,0 +1,17 @@
+Baseline source: fb443c3b6afd0e3bc6c5e26bcb8c58a9bd7eb945
+Runtime source: 175456f37782a28e823d2c97dfaf88f54726be68
+Lane source with spec: 64778e126810581a39d511c4bee30514a0c8a577
+Lane tree with spec: 162853530fd0abd56aa7c7dfa6dbcde72926af2b
+Client tsc log bytes (0 means no diagnostics): 0
+✓ built in 2.60s
+✓ built in 3.51s
+  14 passed (20.5s)
+ℹ tests 49
+ℹ suites 0
+ℹ pass 49
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1521.721319
+True-empty baseline/candidate PNGs byte-identical

@@ -38,3 +38,7 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 | J04/J06/J08 worker home | [Wave 18](PHASE4_WAVE_18_WEB_WORKER_OVERVIEW.md): confirmed, applied, suggested and unpaid stay distinct; partial, outage and unchanged Explorer controls | Full worker roster, all role variants, installed app and final reconciled acceptance |
 
 [Curated matched visuals across four surfaces](PHASE4_CURATED_VISUAL_PORTFOLIO.md) are a navigation aid, not a coverage or scoring substitute.
+
+[Wave 19](PHASE4_WAVE_19_ROSTER_SHIFT_DETAILS_AND_MARKETPLACE.md) adds scoped J03 employer direct-detail recovery, J06 Expo My roster recovery, and J11 ordinary buyer detail. It leaves broader journey coverage, installed acceptance and final reconciled checks open.
+
+[Wave 20](visual/wave-20/masthead/WAVE20_MASTHEAD_DARK_CONTRAST.md) corrects the dark desktop role/workspace contrast observed in Wave 19 with canonical active-theme foregrounds. Verified owner and delegated admin, unchanged light and mobile control captures, and 17 exact scoped Chromium checks. It does not imply whole-app WCAG acceptance.

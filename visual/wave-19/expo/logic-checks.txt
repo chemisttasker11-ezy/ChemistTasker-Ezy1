@@ -1,0 +1,41 @@
+✔ my-roster: eligible global pharmacy beyond first is selected when present in authorized pharmacies (204.113639ms)
+✔ my-roster: unauthorized global falls back safely to first authorized pharmacy (138.335298ms)
+✔ my-roster: explicit valid local chooser choice is retained when hydration or global updates (92.86134ms)
+✔ my-roster: delayed hydration does not fetch wrong pharmacy first (91.263272ms)
+✔ my-roster: preceding in-flight fetch invalidated when workspaceLoading flips true, ensuring only hydrated pharmacy requested (112.574065ms)
+✔ my-roster: scoped wrapper isolation, explicit null scope, and busy existing guards preserved (146.997095ms)
+✔ my-roster: same-day cover remains possible with manager warning and single-flight save (114.858259ms)
+✔ my-roster: closed cover dialog disables save and rejects a stale callback without a mutation (72.841926ms)
+✔ my-roster: a same-day server response displays its warning even after an earlier open projection (82.775501ms)
+✔ my-roster: initial directory outage hides weekly zeroes and reloads eligible pharmacies before the chosen week (65.447509ms)
+✔ my-roster: same-week recovery keeps independent pharmacy tools and never submits a write (24.247483ms)
+✔ pending roster predicate handles acknowledgement states (443.811528ms)
+✔ my roster offers pending published roster acknowledgement (2.497689ms)
+✔ actual Vite roster review displays both hour totals and permits publication with the exact reviewed warning (69.308942ms)
+✔ actual Expo publication renders the same comparison and submits only its acknowledged key (190.938738ms)
+✔ Vite single-shift republish explicitly reviews the current leave warning and keeps notification choice (19.352433ms)
+✔ Expo individually unpublished shifts preview a leave warning and acknowledge only the selected slot (300.857168ms)
+✔ exact reviewed identity and timestamps are sent without a new shift (2.266598ms)
+✔ internal audience, booked work, published, filled and existing outside cover are refused (0.493767ms)
+✔ region must be in the server review; no region is sent for other audiences (0.45512ms)
+✔ finite positive pharmacist rate and exact assignment are required; other roles omit rate (0.40765ms)
+✔ only matching durable open vacancy is acknowledged (2.302671ms)
+✔ production form rejects duplicate taps, preserves failed input, retries and acknowledges success (99.025545ms)
+✔ old session, origin and unmounted form cannot acknowledge a delayed result (146.825542ms)
+✔ worker roster shows server-published shifts and acknowledges each period through shared-core (1.729167ms)
+✔ a published roster offers optional proof of sight, not a second shift confirmation (371.956081ms)
+✔ invalid or wrong-account reads are not empty success, never show rows and can safely recover (529.948364ms)
+✔ same-tick acknowledgement posts the exact viewed publication once and validates current proof (155.391924ms)
+✔ stale 409 reloads without acknowledging a new publication until a new tap (48.605619ms)
+✔ held callbacks and late acknowledgements do not adopt new focus, account or loaded site/week (489.58378ms)
+✔ missing publication is safe browse-only, a conflicting period is never actionable, and ack denial clears private rows (172.890823ms)
+✔ a malformed success or interrupted acknowledgement never looks successful and requires a fresh read (132.546201ms)
+✔ a previous-account GET never replaces the current signed-in roster (27.445923ms)
+ℹ tests 33
+ℹ suites 0
+ℹ pass 33
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2138.742347

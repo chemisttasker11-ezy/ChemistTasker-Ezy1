@@ -1,0 +1,19 @@
+
+Running 14 tests using 1 worker
+
+  ✓   1 e2e/frontend-poster-detail-recovery.spec.mjs:35:3 › owner-breadth can return to the same Shift Centre after a 403 at 390px (1.3s)
+  ✓   2 e2e/frontend-poster-detail-recovery.spec.mjs:35:3 › org-breadth can return to the same Shift Centre after a 404 at 1440px (1.2s)
+  ✓   3 e2e/frontend-poster-detail-recovery.spec.mjs:35:3 › admin-breadth can return to the same Shift Centre after a 403 at 320px (1.3s)
+  ✓   4 e2e/frontend-poster-detail-recovery.spec.mjs:59:1 › a transient failure supports one keyboard reload of the same posting and displays the loaded posting (1.9s)
+  ✓   5 e2e/frontend-poster-detail-recovery.spec.mjs:78:1 › pending shift details never flash a create action or present a mismatched response (1.2s)
+  ✓   6 e2e/frontend-poster-detail-recovery.spec.mjs:96:1 › malformed links do not read a record and offer the same recovery on a narrow phone (718ms)
+  ✓   7 e2e/frontend-poster-detail-recovery.spec.mjs:107:3 › shift detail controls are legible and pass scoped axe at 320px (light) (1.2s)
+  ✓   8 e2e/frontend-poster-detail-recovery.spec.mjs:107:3 › shift detail controls are legible and pass scoped axe at 1440px (dark) (1.1s)
+  ✓   9 e2e/frontend-whole-post-preview.spec.mjs:37:1 › Active post opens a pharmacy-local preview without any cancellation or payment writes (2.1s)
+  ✓  10 e2e/frontend-whole-post-preview.spec.mjs:73:1 › Confirmed post is reachable, and a rejected or malformed preview never keeps previous details (2.2s)
+  ✓  11 e2e/frontend-whole-post-preview.spec.mjs:103:1 › closing a loading preview discards the delayed result and reopening requests a fresh preview (1.5s)
+  ✓  12 e2e/frontend-whole-post-preview.spec.mjs:129:1 › manager History does not request a whole-post preview (1.2s)
+  ✓  13 e2e/frontend-whole-post-preview.spec.mjs:152:3 › delegated roster admin can read a whole-post preview for the current pharmacy (1.2s)
+  ✓  14 e2e/frontend-whole-post-preview.spec.mjs:152:3 › organisation admin can read a whole-post preview for the current pharmacy (1.2s)
+
+  14 passed (20.5s)
