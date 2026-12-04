@@ -1,0 +1,7 @@
+# Phase 4 checkpoint 141 (new source protected before testing)
+
+Base checkpoint 140 product a2cffa4825e593a58ecba34ada8a28a47015fa79 tree 3e1855a136c3c0c73824a5c39f4e9c65e0eb8119. Apply checkpoint-141.patch (SHA-256 2b90af87ac83f9cb6147eef5194d44e3bdd9f3f881002333a1db56ce59016ef1) to reproduce combined product 31126718c2b5003d1a9e27bdb1894124ee6e6797 tree 03155ac95c63043904c78815d51a2b5aa3dfe32e.
+
+Three modified files: protected kiosk manager sync catch, owner received-invoice detail selection, and invoice display. No added or deleted paths. Two actual baseline findings: frozen paid/current invoice still said Pay to and offered bank copy; protected kiosk raw upload transport error exposed endpoint wording instead of the existing recovery action. Candidate uses canonical Paid for the *displayed* current received invoice only, giving recorded data without payment directions. No PDF, past revisions, pending/approval, worker-issued, permission, settlement, or writing behavior change. Kiosk says upload could not be confirmed and names the existing retry action; does not imply that records sent or were lost, change queue/Disconnect safeguards, or dispatch a new automatic retry.
+
+Candidate renders and synthetic tests underway in both lanes; no installed/live-provider, remote gate or deployment. Next review actual revised comparisons, verify integrated graph and preserve test evidence; Phase 3 separate.
