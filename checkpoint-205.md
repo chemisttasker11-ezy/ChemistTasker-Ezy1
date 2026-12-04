@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 205 (W43 Expo focused semantic follow-up)
+
+Apply checkpoint-205.patch (SHA-256 f37cf1e5f8487cfd7e10d8be2a62e087adebad3e2327d7707bbaea1591d8fc61) after checkpoint 204 source 849ed9c9b4cadee662b91aacec1d18ab78996d9b. Restore 54d041f152763f4c761f7235ffa123f1bd1bfb8a / tree af1d538cf886c1f7d3d71b7886b3e60a443c806c. Expo exact standalone d649ee170db8ca42d8f0a2aba1985f87fc8ef23e tree 48a239a4cbd886edd7412b1fef103babe9755ee4 adds explicit labels to pre-existing healthy inputs, then exact recovery/old session contracts. Real synthetic RNW testing ongoing and final independent review pending. No provider, identifiers, real payment, writes, hosted workflow or deploy. W43 Web from 204 retained.

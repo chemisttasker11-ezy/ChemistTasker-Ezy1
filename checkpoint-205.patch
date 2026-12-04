@@ -1,0 +1,63 @@
+diff --git a/frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx b/frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx
+index fffafa32..4c8e58b6 100644
+--- a/frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx
++++ b/frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx
+@@ -109,7 +109,7 @@ function PaymentProfileStatus({ kind, onRetry }: { kind: Exclude<ProfileRead['ki
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+-        <Text variant="titleLarge" style={styles.title}>How you get paid</Text>
++        <Text variant="titleLarge" accessibilityRole="header" style={styles.title}>How you get paid</Text>
+         <View style={styles.abnBox}>
+           <Text accessibilityRole="alert" style={styles.abnText}>{message}</Text>
+         </View>
+@@ -278,7 +278,7 @@ function PaymentProfileEditor({ initialData, ownsScope }: { initialData: ApiData
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+-        <Text variant="titleLarge" style={styles.title}>How you get paid</Text>
++        <Text variant="titleLarge" accessibilityRole="header" style={styles.title}>How you get paid</Text>
+ 
+         <View style={styles.row}>
+           <Button mode={isTFN ? 'contained' : 'outlined'} onPress={() => setField('payment_preference', 'TFN')} style={styles.flex}>TFN</Button>
+@@ -290,14 +290,15 @@ function PaymentProfileEditor({ initialData, ownsScope }: { initialData: ApiData
+             <TextInput
+               mode="outlined"
+               label="TFN"
++              accessibilityLabel="TFN"
+               value={tfnInput}
+               onChangeText={setTfnInput}
+               placeholder={data.tfn_masked || 'Enter your TFN'}
+             />
+             {!tfnValid && tfnInput ? <HelperText type="error">TFN must be 8 or 9 digits.</HelperText> : null}
+-            <TextInput mode="outlined" label="Super Fund Name *" value={data.super_fund_name || ''} onChangeText={(v) => setField('super_fund_name', v)} />
+-            <TextInput mode="outlined" label="USI *" value={data.super_usi || ''} onChangeText={(v) => setField('super_usi', v)} />
+-            <TextInput mode="outlined" label="Member Number *" value={data.super_member_number || ''} onChangeText={(v) => setField('super_member_number', v)} />
++            <TextInput mode="outlined" label="Super Fund Name *" accessibilityLabel="Super fund name, required" value={data.super_fund_name || ''} onChangeText={(v) => setField('super_fund_name', v)} />
++            <TextInput mode="outlined" label="USI *" accessibilityLabel="USI, required" value={data.super_usi || ''} onChangeText={(v) => setField('super_usi', v)} />
++            <TextInput mode="outlined" label="Member Number *" accessibilityLabel="Member number, required" value={data.super_member_number || ''} onChangeText={(v) => setField('super_member_number', v)} />
+             <Button
+               mode="contained"
+               onPress={saveTFNAndSuper}
+@@ -311,7 +312,7 @@ function PaymentProfileEditor({ initialData, ownsScope }: { initialData: ApiData
+ 
+         {isABN ? (
+           <>
+-            <TextInput mode="outlined" label="ABN" value={abnInput} onChangeText={setAbnInput} />
++            <TextInput mode="outlined" label="ABN" accessibilityLabel="ABN" value={abnInput} onChangeText={setAbnInput} />
+             {!abnValid && abnInput ? <HelperText type="error">ABN must be 11 digits.</HelperText> : null}
+ 
+             <View style={styles.row}>
+@@ -352,9 +353,9 @@ function PaymentProfileEditor({ initialData, ownsScope }: { initialData: ApiData
+             </View>
+             {showSuperABN ? (
+               <>
+-                <TextInput mode="outlined" label="Super Fund Name" value={data.super_fund_name || ''} onChangeText={(v) => setField('super_fund_name', v)} />
+-                <TextInput mode="outlined" label="USI" value={data.super_usi || ''} onChangeText={(v) => setField('super_usi', v)} />
+-                <TextInput mode="outlined" label="Member Number" value={data.super_member_number || ''} onChangeText={(v) => setField('super_member_number', v)} />
++                <TextInput mode="outlined" label="Super Fund Name" accessibilityLabel="Super fund name" value={data.super_fund_name || ''} onChangeText={(v) => setField('super_fund_name', v)} />
++                <TextInput mode="outlined" label="USI" accessibilityLabel="USI" value={data.super_usi || ''} onChangeText={(v) => setField('super_usi', v)} />
++                <TextInput mode="outlined" label="Member Number" accessibilityLabel="Member number" value={data.super_member_number || ''} onChangeText={(v) => setField('super_member_number', v)} />
+               </>
+             ) : null}
+ 
