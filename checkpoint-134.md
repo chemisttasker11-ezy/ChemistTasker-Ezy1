@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 134 — verified public Talent keyboard and visual preservation
+
+Exact parent 3194e0e320a88c74b5824e3b520816a3526fb6be / tree 485e2737b0c0d919c85f19c45aef7886cf08c93a, product c4f72c167e85aeb4e31900974278cc0cd67a8073 / tree a10786c073b241785cc993d0d54e70507d7de7c4. Only test child c70dad6b7b9acd7e4d7623a930d5185846dc695e changes product tree at this step. Browser tests distinguish the prior focused pager disappearing and a visitor moving focus to Search; the latter remains untouched. Exact settled healthy 390px and 1440px Talent comparisons are byte-identical; the actual failed-page screenshot reaches the existing Retry. Independent scoped GO; no installed or nonfocused pager/Safari claim.
+
+Restore authenticated chain through 133 plus checkpoint-134.patch (SHA-256 ab7d74d349b25aa7f048ef26d35e291a81349c0d627a46dc78207ef602d5f912). No production code, hosted gate, Phase 3 or deployment in this checkpoint. Compare exact tree. The evidence archive describes four independently reviewed work areas and the owner-guided design freeze.

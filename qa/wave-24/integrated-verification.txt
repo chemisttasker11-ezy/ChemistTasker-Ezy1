@@ -1,0 +1,10 @@
+Final integrated product: c4f72c167e85aeb4e31900974278cc0cd67a8073 / a10786c073b241785cc993d0d54e70507d7de7c4
+Final source adds only exact Talent browser regression assertions after checked 3194e0e3 (same runtime).
+Vite client TypeScript PASS; Expo TypeScript PASS; Next TypeScript PASS.
+41 Next contract tests PASS; 47 integrated selected Expo tests PASS.
+No release/provider/installed acceptance.
+frontend_web/landing_next/lib/public-route-contract.test.mjs
+frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts
+frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx
+frontend_web/landing_next/shared/publicNewcomerBoard.test.mjs

@@ -1,0 +1,66 @@
+GET talent {"page":"1","search":null,"reference":null,"status":200}
+GET talent {"page":"1","search":"Harbourview","reference":null,"status":200}
+GET talent {"page":"2","search":"Harbourview","reference":null,"status":503}
+GET talent {"page":"2","search":"Harbourview","reference":null,"status":200}
+{"mode":"transient","before":["1","1","2"],"after":[{"page":"1","search":null,"reference":null,"status":200},{"page":"1","search":"Harbourview","reference":null,"status":200},{"page":"2","search":"Harbourview","reference":null,"status":503},{"page":"2","search":"Harbourview","reference":null,"status":200}],"search":"Harbourview"}
+{"mode":"transient","reads":[{"page":"1","search":null,"reference":null,"status":200},{"page":"1","search":"Harbourview","reference":null,"status":200},{"page":"2","search":"Harbourview","reference":null,"status":503},{"page":"2","search":"Harbourview","reference":null,"status":200}],"writes":[],"external":[]}
+GET talent {"page":"1","search":null,"reference":null,"status":200}
+{"mode":"healthy","reads":[{"page":"1","search":null,"reference":null,"status":200}],"writes":[],"external":[]}
+GET talent {"page":"1","search":null,"reference":null,"status":200}
+{"mode":"healthy","reads":[{"page":"1","search":null,"reference":null,"status":200}],"writes":[],"external":[]}
+GET talent {"page":"1","search":null,"reference":"fixture-unavailable","status":200}
+GET talent {"page":"1","search":null,"reference":null,"status":200}
+{"mode":"shared","reads":[{"page":"1","search":null,"reference":"fixture-unavailable","status":200},{"page":"1","search":null,"reference":null,"status":200}],"writes":[],"external":[]}
+GET talent {"page":"1","search":null,"reference":null,"status":200}
+GET talent {"page":"1","search":"Harbourview","reference":null,"status":200}
+GET talent {"page":"2","search":"Harbourview","reference":null,"status":403}
+GET talent {"page":"1","search":"Harbourview","reference":null,"status":200}
+{"mode":"denied","reads":[{"page":"1","search":null,"reference":null,"status":200},{"page":"1","search":"Harbourview","reference":null,"status":200},{"page":"2","search":"Harbourview","reference":null,"status":403},{"page":"1","search":"Harbourview","reference":null,"status":200}],"writes":[],"external":[]}
+
+Running 1 test using 1 worker
+
+(node:322) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ct-wave24-public-talent/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs:65:3 › temporary 503 preserves the exact filtered page for a keyboard retry (1.9s)
+
+  1 passed (2.5s)
+
+Running 1 test using 1 worker
+
+(node:393) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ct-wave24-public-talent/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs:65:3 › temporary 429 preserves the exact filtered page for a keyboard retry (2.1s)
+
+  1 passed (2.6s)
+
+Running 1 test using 1 worker
+
+(node:463) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ct-wave24-public-talent/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs:65:3 › temporary network preserves the exact filtered page for a keyboard retry (2.1s)
+
+  1 passed (2.7s)
+
+Running 1 test using 1 worker
+
+(node:532) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ct-wave24-public-talent/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs:88:1 › retry does not steal focus when a visitor moves to Search during the outstanding read (2.6s)
+
+  1 passed (3.1s)
+
+Running 1 test using 1 worker
+
+(node:603) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ct-wave24-public-talent/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs:105:1 › 403 keeps the existing public fallback instead of treating denial as transient (2.4s)
+
+  1 passed (3.3s)
+
+Running 1 test using 1 worker
+
+(node:672) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ct-wave24-public-talent/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs:117:1 › unavailable shared profile returns to the same public board only on the existing action (1.7s)
+
+  1 passed (2.2s)

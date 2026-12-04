@@ -50,3 +50,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 23](PHASE4_EXPO_VISUAL_COMPARISONS.md) applies the visual correction to scoped Expo Worker and Owner Home and the pharmacy/community Hub. The light RNW fixtures and native Metro export are not evidence from installed Android or iOS. Remaining roster/author-role large-text cases and device work stay open.
 
 [The owner-directed visual hold on all public Next boards and Talent/Job boards](PHASE4_VISUAL_DIRECTION_AND_REVIEW.md#owner-directed-visual-hold-public-next-boards-talent-board-and-job-board) adds only functionality/regression scope there. Do not remove those routes from the route and behavior register.
+
+[Wave 24](PHASE4_WAVE24_FUNCTION_AND_MICRO_POLISH.md) verifies function-only Next public shift filtering and public Talent same-page recovery, with exact matched healthy appearances. Also separately improves Vite pharmacy edit dark contrast and large text, and Expo Owner roster fact readability without changing art/photo/authority. Talent’s existing overlapping specialty-chip layout is out of scope of the design freeze and was not changed.

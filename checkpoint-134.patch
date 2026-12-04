@@ -1,0 +1,78 @@
+diff --git a/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs b/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs
+index 4258c808..a0daa9ad 100644
+--- a/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-talent-recovery.spec.mjs
+@@ -13,11 +13,13 @@ const profile = id => ({
+ 
+ test.skip(process.env.CT_RUN_PUBLIC_TALENT !== '1', 'Requires the exact local standalone Next build.');
+ 
+-async function fixture(page, firstPageTwoResponse = 200) {
++async function fixture(page, firstPageTwoResponse = 200, holdFailure = false) {
+   await page.setViewportSize({ width: 390, height: 900 });
+   const reads = [], writes = [], external = [];
+   let pageTwoAttempts = 0;
+-  await page.route('**/*', route => {
++  let releaseFailure;
++  const pendingFailure = new Promise(resolve => { releaseFailure = resolve; });
++  await page.route('**/*', async route => {
+     const request = route.request(), url = new URL(request.url());
+     if (url.origin !== origin) {
+       external.push(url.hostname);
+@@ -37,13 +39,14 @@ async function fixture(page, firstPageTwoResponse = 200) {
+     const firstSecond = p === 2 && search === query && ++pageTwoAttempts === 1;
+     const status = firstSecond ? firstPageTwoResponse : 200;
+     reads.push({ p, search, ref, status });
++    if (firstSecond && holdFailure) await pendingFailure;
+     if (status === 'network') return route.abort('failed');
+     if (status !== 200) return route.fulfill({ status, json: { detail: 'Synthetic unavailable read' } });
+     const ids = p === 2 ? [11, 12] : Array.from({ length: 10 }, (_, i) => i + 1);
+     return route.fulfill({ json: { count: ref ? 0 : 12, results: ref ? [] : ids.map(profile),
+       facets: { roles: ['Pharmacist'], states: ['QLD'], role_skills: [], software: [] } } });
+   });
+-  return { reads, writes, external };
++  return { reads, writes, external, releaseFailure };
+ }
+ 
+ async function openFilteredSecond(page) {
+@@ -63,7 +66,8 @@ for (const failure of [503, 429, 'network']) {
+     const audit = await fixture(page, failure);
+     const search = await openFilteredSecond(page);
+     const retry = page.getByRole('button', { name: 'Try again', exact: true });
+-    await expect(retry).toBeVisible();
++    await expect(retry).toBeInViewport();
++    await expect(retry).toBeFocused();
+     await expect(search).toHaveValue(query);
+     await expect(page.getByText('Harbourview profile 1', { exact: true })).toHaveCount(0);
+     expect(audit.reads).toEqual([
+@@ -71,7 +75,6 @@ for (const failure of [503, 429, 'network']) {
+       { p: 1, search: query, ref: null, status: 200 },
+       { p: 2, search: query, ref: null, status: failure },
+     ]);
+-    await retry.focus();
+     await page.keyboard.press('Enter');
+     await expect(page.getByText('Harbourview profile 11', { exact: true })).toBeVisible();
+     expect(audit.reads.at(-1)).toEqual({ p: 2, search: query, ref: null, status: 200 });
+@@ -82,6 +85,23 @@ for (const failure of [503, 429, 'network']) {
+   });
+ }
+ 
++test('retry does not steal focus when a visitor moves to Search during the outstanding read', async ({ page }) => {
++  const audit = await fixture(page, 503, true);
++  const search = await openFilteredSecond(page);
++  try {
++    await expect.poll(() => audit.reads.at(-1)?.p).toBe(2);
++    await search.focus();
++    await expect(search).toBeFocused();
++  } finally {
++    audit.releaseFailure();
++  }
++  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
++  await expect(search).toBeFocused();
++  expect(audit.reads.map(item => item.p)).toEqual([1, 1, 2]);
++  expect(audit.writes).toEqual([]);
++  expect(audit.external).toEqual([]);
++});
++
+ test('403 keeps the existing public fallback instead of treating denial as transient', async ({ page }) => {
+   const audit = await fixture(page, 403);
+   await openFilteredSecond(page);
