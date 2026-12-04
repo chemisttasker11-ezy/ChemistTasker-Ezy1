@@ -1,0 +1,151 @@
+{
+  "cases": {
+    "healthy": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": true,
+      "approved": true,
+      "confirmedBalance": true,
+      "emptyAssertion": false,
+      "oldUninitialized": false,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Cancel request",
+        "Open my roster",
+        "Refresh"
+      ]
+    },
+    "empty": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": false,
+      "approved": false,
+      "confirmedBalance": false,
+      "emptyAssertion": true,
+      "oldUninitialized": true,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Request leave",
+        "Open my roster",
+        "Refresh"
+      ]
+    },
+    "partial-balances": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": false,
+      "approved": false,
+      "confirmedBalance": false,
+      "emptyAssertion": true,
+      "oldUninitialized": true,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Try again",
+        "Request leave",
+        "Open my roster",
+        "Refresh"
+      ]
+    },
+    "partial-balances-recovered": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET",
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": true,
+      "approved": true,
+      "confirmedBalance": true,
+      "emptyAssertion": false,
+      "oldUninitialized": false,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Cancel request",
+        "Open my roster",
+        "Refresh"
+      ]
+    },
+    "partial-requests": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": false,
+      "approved": false,
+      "confirmedBalance": false,
+      "emptyAssertion": true,
+      "oldUninitialized": true,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Try again",
+        "Request leave",
+        "Open my roster",
+        "Refresh"
+      ]
+    },
+    "partial-requests-recovered": {
+      "pathname": "/my-leave",
+      "reads": [
+        "requests GET",
+        "balances GET",
+        "requests GET",
+        "balances GET"
+      ],
+      "writes": [],
+      "overflow": false,
+      "pending": true,
+      "approved": true,
+      "confirmedBalance": true,
+      "emptyAssertion": false,
+      "oldUninitialized": false,
+      "unavailableRequest": false,
+      "unavailableBalance": false,
+      "permissionButtons": [
+        "",
+        "Request leave",
+        "Cancel request",
+        "Open my roster",
+        "Refresh"
+      ]
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {}
+}

@@ -1,0 +1,12 @@
+test_render_only (w29_case_copy_fixture.CaseSelectorFixture.test_render_only) ... ok
+test_case_export_get_labels_leave_registry_values_and_order_intact (support.test_domain_admin_routes.SensitiveAdministrationRouteTests.test_case_export_get_labels_leave_registry_values_and_order_intact) ... ok
+test_case_export_get_retains_the_display_label_for_a_future_case_type (support.test_domain_admin_routes.SensitiveAdministrationRouteTests.test_case_export_get_retains_the_display_label_for_a_future_case_type) ... ok
+test_case_export_get_links_to_case_activity_only_for_existing_view_permission (support.test_domain_admin_routes.SensitiveAdministrationRouteTests.test_case_export_get_links_to_case_activity_only_for_existing_view_permission) ... ok
+test_unverified_staff_cannot_reach_sensitive_form_or_case_export (support.test_domain_admin_routes.SensitiveAdministrationRouteTests.test_unverified_staff_cannot_reach_sensitive_form_or_case_export) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.848s
+
+OK
+Destroying test database for alias 'default' ('file:memorydb_default?mode=memory&cache=shared')...
+System check identified no issues (0 silenced).

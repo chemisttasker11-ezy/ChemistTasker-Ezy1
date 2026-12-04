@@ -1,0 +1,18 @@
+✔ actual Expo worker leave preserves confirmed requests when the balance read fails, and retry is read-only (184.234002ms)
+✔ actual Expo worker leave preserves a confirmed balance with unread requests, but a confirmed empty read shows empty (151.038915ms)
+✔ actual native worker shows exact zero, unknown and history before any leave request (76.150267ms)
+✔ actual native worker discards both old-account reads after switching account (56.521307ms)
+✔ actual native worker cannot cancel or refresh a former account from a retained handler (61.760362ms)
+✔ actual native worker timesheet requests the right scope and preserves frozen leave (197.371757ms)
+✔ Expo worker leave reads back authority, pharmacy time and overlapping worker shifts; roster handoff is read-only (111.760334ms)
+✔ Expo historical leave without a current eligible membership does not offer a roster handoff (59.717704ms)
+✔ Expo legacy leave without a valid pharmacy timezone is explicitly labelled UTC (61.519529ms)
+✔ my-leave production: draft survives failure and unmount cleanup invalidates generations (82.96912ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 992.993642

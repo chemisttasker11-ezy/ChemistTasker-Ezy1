@@ -1,0 +1,1741 @@
+{
+  "route": "/qa-admin/support/domainaction/export-case/",
+  "widths": [
+    {
+      "width": 320,
+      "externalRequests": 0,
+      "pageErrors": 0,
+      "before": {
+        "initial": {
+          "side": "before",
+          "viewport": 320,
+          "documentScrollWidth": 320,
+          "currentValue": "billing.FulfillmentCheckout",
+          "currentLabel": "billing.FulfillmentCheckout",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 15,
+          "right": 269,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            }
+          ]
+        },
+        "cancellation": {
+          "side": "before",
+          "viewport": 320,
+          "documentScrollWidth": 320,
+          "currentValue": "shifts.BookingCancellation",
+          "currentLabel": "shifts.BookingCancellation",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 15,
+          "right": 269,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            }
+          ]
+        },
+        "fallback": {
+          "side": "before",
+          "viewport": 320,
+          "documentScrollWidth": 320,
+          "currentValue": "example.FutureCase",
+          "currentLabel": "Future case category",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 15,
+          "right": 269,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            },
+            {
+              "value": "example.FutureCase",
+              "label": "Future case category",
+              "textWidth": 125
+            }
+          ]
+        }
+      },
+      "after": {
+        "initial": {
+          "side": "after",
+          "viewport": 320,
+          "documentScrollWidth": 320,
+          "currentValue": "billing.FulfillmentCheckout",
+          "currentLabel": "Shift booking checkout",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 15,
+          "right": 267,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            }
+          ]
+        },
+        "cancellation": {
+          "side": "after",
+          "viewport": 320,
+          "documentScrollWidth": 320,
+          "currentValue": "shifts.BookingCancellation",
+          "currentLabel": "Booking cancellation or no-show",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 15,
+          "right": 267,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            }
+          ],
+          "scopedAxe": []
+        },
+        "fallback": {
+          "side": "after",
+          "viewport": 320,
+          "documentScrollWidth": 320,
+          "currentValue": "example.FutureCase",
+          "currentLabel": "Future case category",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 15,
+          "right": 267,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            },
+            {
+              "value": "example.FutureCase",
+              "label": "Future case category",
+              "textWidth": 125
+            }
+          ]
+        }
+      }
+    },
+    {
+      "width": 390,
+      "externalRequests": 0,
+      "pageErrors": 0,
+      "before": {
+        "initial": {
+          "side": "before",
+          "viewport": 390,
+          "documentScrollWidth": 390,
+          "currentValue": "billing.FulfillmentCheckout",
+          "currentLabel": "billing.FulfillmentCheckout",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 96,
+          "right": 350,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            }
+          ]
+        },
+        "cancellation": {
+          "side": "before",
+          "viewport": 390,
+          "documentScrollWidth": 390,
+          "currentValue": "shifts.BookingCancellation",
+          "currentLabel": "shifts.BookingCancellation",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 96,
+          "right": 350,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            }
+          ]
+        },
+        "fallback": {
+          "side": "before",
+          "viewport": 390,
+          "documentScrollWidth": 390,
+          "currentValue": "example.FutureCase",
+          "currentLabel": "Future case category",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 96,
+          "right": 350,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            },
+            {
+              "value": "example.FutureCase",
+              "label": "Future case category",
+              "textWidth": 125
+            }
+          ]
+        }
+      },
+      "after": {
+        "initial": {
+          "side": "after",
+          "viewport": 390,
+          "documentScrollWidth": 390,
+          "currentValue": "billing.FulfillmentCheckout",
+          "currentLabel": "Shift booking checkout",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 96,
+          "right": 348,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            }
+          ]
+        },
+        "cancellation": {
+          "side": "after",
+          "viewport": 390,
+          "documentScrollWidth": 390,
+          "currentValue": "shifts.BookingCancellation",
+          "currentLabel": "Booking cancellation or no-show",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 96,
+          "right": 348,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            }
+          ],
+          "scopedAxe": []
+        },
+        "fallback": {
+          "side": "after",
+          "viewport": 390,
+          "documentScrollWidth": 390,
+          "currentValue": "example.FutureCase",
+          "currentLabel": "Future case category",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 96,
+          "right": 348,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            },
+            {
+              "value": "example.FutureCase",
+              "label": "Future case category",
+              "textWidth": 125
+            }
+          ]
+        }
+      }
+    },
+    {
+      "width": 1440,
+      "externalRequests": 0,
+      "pageErrors": 0,
+      "before": {
+        "initial": {
+          "side": "before",
+          "viewport": 1440,
+          "documentScrollWidth": 1440,
+          "currentValue": "billing.FulfillmentCheckout",
+          "currentLabel": "billing.FulfillmentCheckout",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 412,
+          "right": 666,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            }
+          ]
+        },
+        "cancellation": {
+          "side": "before",
+          "viewport": 1440,
+          "documentScrollWidth": 1440,
+          "currentValue": "shifts.BookingCancellation",
+          "currentLabel": "shifts.BookingCancellation",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 412,
+          "right": 666,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            }
+          ]
+        },
+        "fallback": {
+          "side": "before",
+          "viewport": 1440,
+          "documentScrollWidth": 1440,
+          "currentValue": "example.FutureCase",
+          "currentLabel": "Future case category",
+          "selectWidth": 254,
+          "room": 220,
+          "left": 412,
+          "right": 666,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "billing.FulfillmentCheckout",
+              "textWidth": 160
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "billing.OwnerSubscription",
+              "textWidth": 153
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "billing.ShiftPayment",
+              "textWidth": 120
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "client_profile.AhpraCheck",
+              "textWidth": 152
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "client_profile.Chain",
+              "textWidth": 113
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "client_profile.ExplorerOnboarding",
+              "textWidth": 203
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "client_profile.Organization",
+              "textWidth": 157
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "client_profile.OtherStaffOnboarding",
+              "textWidth": 215
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "client_profile.OwnerOnboarding",
+              "textWidth": 192
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "client_profile.PharmacistOnboarding",
+              "textWidth": 220
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "client_profile.Pharmacy",
+              "textWidth": 140
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "client_profile.PharmacyAdmin",
+              "textWidth": 179
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "shifts.BookingCancellation",
+              "textWidth": 158
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "users.LegalAgreement",
+              "textWidth": 134
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "users.OrganizationMembership",
+              "textWidth": 188
+            },
+            {
+              "value": "users.User",
+              "label": "users.User",
+              "textWidth": 63
+            },
+            {
+              "value": "example.FutureCase",
+              "label": "Future case category",
+              "textWidth": 125
+            }
+          ]
+        }
+      },
+      "after": {
+        "initial": {
+          "side": "after",
+          "viewport": 1440,
+          "documentScrollWidth": 1440,
+          "currentValue": "billing.FulfillmentCheckout",
+          "currentLabel": "Shift booking checkout",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 412,
+          "right": 664,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            }
+          ]
+        },
+        "cancellation": {
+          "side": "after",
+          "viewport": 1440,
+          "documentScrollWidth": 1440,
+          "currentValue": "shifts.BookingCancellation",
+          "currentLabel": "Booking cancellation or no-show",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 412,
+          "right": 664,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            }
+          ],
+          "scopedAxe": []
+        },
+        "fallback": {
+          "side": "after",
+          "viewport": 1440,
+          "documentScrollWidth": 1440,
+          "currentValue": "example.FutureCase",
+          "currentLabel": "Future case category",
+          "selectWidth": 252,
+          "room": 218,
+          "left": 412,
+          "right": 664,
+          "choices": [
+            {
+              "value": "billing.FulfillmentCheckout",
+              "label": "Shift booking checkout",
+              "textWidth": 138
+            },
+            {
+              "value": "billing.OwnerSubscription",
+              "label": "Platform subscription",
+              "textWidth": 129
+            },
+            {
+              "value": "billing.ShiftPayment",
+              "label": "Platform payment record",
+              "textWidth": 151
+            },
+            {
+              "value": "client_profile.AhpraCheck",
+              "label": "Ahpra registration check",
+              "textWidth": 146
+            },
+            {
+              "value": "client_profile.Chain",
+              "label": "Pharmacy chain",
+              "textWidth": 95
+            },
+            {
+              "value": "client_profile.ExplorerOnboarding",
+              "label": "Explorer onboarding",
+              "textWidth": 124
+            },
+            {
+              "value": "client_profile.Organization",
+              "label": "Organisation",
+              "textWidth": 78
+            },
+            {
+              "value": "client_profile.OtherStaffOnboarding",
+              "label": "Other staff onboarding",
+              "textWidth": 139
+            },
+            {
+              "value": "client_profile.OwnerOnboarding",
+              "label": "Owner onboarding",
+              "textWidth": 114
+            },
+            {
+              "value": "client_profile.PharmacistOnboarding",
+              "label": "Pharmacist onboarding",
+              "textWidth": 141
+            },
+            {
+              "value": "client_profile.Pharmacy",
+              "label": "Pharmacy",
+              "textWidth": 60
+            },
+            {
+              "value": "client_profile.PharmacyAdmin",
+              "label": "Pharmacy administrator assignment",
+              "textWidth": 218
+            },
+            {
+              "value": "shifts.BookingCancellation",
+              "label": "Booking cancellation or no-show",
+              "textWidth": 195
+            },
+            {
+              "value": "users.LegalAgreement",
+              "label": "Legal agreement record",
+              "textWidth": 143
+            },
+            {
+              "value": "users.OrganizationMembership",
+              "label": "Organisation membership",
+              "textWidth": 157
+            },
+            {
+              "value": "users.User",
+              "label": "User account",
+              "textWidth": 79
+            },
+            {
+              "value": "example.FutureCase",
+              "label": "Future case category",
+              "textWidth": 125
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "nonReads": 0,
+  "requests": 88
+}

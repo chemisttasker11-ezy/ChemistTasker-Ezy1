@@ -60,3 +60,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Current plan and route evidence audit](PHASE4_ROUTE_PLAN_AUDIT.md) links the 546-pattern census to a conservative, updateable exact-evidence index. It does not estimate a completion percentage. [Wave 27](PHASE4_WAVE27_PAID_INVOICE_AND_KIOSK_SYNC.md) extends J08 current received paid-invoice review and J07 protected kiosk sync with scoped matched renders. Real installed kiosk and full integrated acceptance remain open.
 
 [Wave 28](PHASE4_WAVE28_INVITATIONS_AND_CASE_NAVIGATION.md) extends J01/J02 invitation handling on exactly Expo /admin-invitations and a scoped synthetic J14 OTP case-history GET with existing-authority navigation, the latter counted separately from the client-route denominator. Narrow keyboard/browser proof is not an installed app or a completed export.
+
+[Wave 29](PHASE4_WAVE29_LEAVE_AND_SUPPORT_COPY.md) adds real scoped browser evidence on Expo /my-leave reciprocal partial reads and the separate OTP case-history form's operator-readable choices. Neither action authority nor earlier theme/board design changed. Native installed and broader proof remain open.

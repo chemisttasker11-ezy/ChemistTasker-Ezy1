@@ -1,0 +1,38 @@
+✔ actual Expo worker leave preserves confirmed requests when the balance read fails, and retry is read-only (129.356014ms)
+✔ actual Expo worker leave preserves a confirmed balance with unread requests, but a confirmed empty read shows empty (131.220996ms)
+✔ actual web worker shows exact zero, unknown and history before any leave request (69.371262ms)
+✔ actual web manager shows exact zero, unknown and history before any leave request (73.648582ms)
+✔ actual web worker discards both old-account reads after switching account (52.264377ms)
+✔ actual web manager discards both old-pharmacy reads before a new scope is displayed (109.378896ms)
+✔ actual web manager blocks insufficient, missing evidence and malformed READY without an override (685.652412ms)
+✔ actual web manager sends the signed token once and a conflict requires a fresh review (60.274353ms)
+✔ actual web leave review drops old data on a final authentication or permission denial (107.665322ms)
+✔ actual web manager leaves unconfigured coverage explicit and never sends a token on rejection (68.543022ms)
+✔ actual web manager does not expose actionable requests when balance loading fails (118.389346ms)
+✔ actual web saved approval and refresh handlers cannot restart a former pharmacy after unmount (76.600269ms)
+✔ actual web worker cannot cancel or refresh a former account from a retained handler (52.623936ms)
+✔ actual web explicit invalid or unavailable pharmacy links never default to another scope (385.422541ms)
+✔ actual web an explicit pharmacy selection recovers an invalid link and a valid link keeps its scope (91.014898ms)
+✔ actual web a changed invalid link removes the old review before effects or new network results (43.92223ms)
+✔ actual native worker shows exact zero, unknown and history before any leave request (33.261277ms)
+✔ actual native manager shows exact zero, unknown and history before any leave request (35.888067ms)
+✔ actual native worker discards both old-account reads after switching account (42.00751ms)
+✔ actual native manager discards both old-pharmacy reads before a new scope is displayed (30.73004ms)
+✔ actual native manager blocks insufficient, missing evidence and malformed READY without an override (382.857398ms)
+✔ actual native manager sends the signed token once and a conflict requires a fresh review (45.457581ms)
+✔ actual native leave review drops old data on a final authentication or permission denial (110.326212ms)
+✔ actual native manager leaves unconfigured coverage explicit and never sends a token on rejection (61.387995ms)
+✔ actual native manager does not expose actionable requests when balance loading fails (79.97569ms)
+✔ actual native saved approval and refresh handlers cannot restart a former pharmacy after unmount (130.694947ms)
+✔ actual native worker cannot cancel or refresh a former account from a retained handler (64.70519ms)
+✔ actual native explicit invalid or unavailable pharmacy links never default to another scope (385.916698ms)
+✔ actual native an explicit pharmacy selection recovers an invalid link and a valid link keeps its scope (87.466538ms)
+✔ actual native a changed invalid link removes the old review before effects or new network results (39.794095ms)
+ℹ tests 30
+ℹ suites 0
+ℹ pass 30
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4280.800164
