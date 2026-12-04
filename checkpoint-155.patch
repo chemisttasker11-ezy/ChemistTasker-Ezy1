@@ -1,0 +1,316 @@
+diff --git a/frontend_web/src/components/roster/RosterGridViews.tsx b/frontend_web/src/components/roster/RosterGridViews.tsx
+index e01c41cd..d760d44a 100644
+--- a/frontend_web/src/components/roster/RosterGridViews.tsx
++++ b/frontend_web/src/components/roster/RosterGridViews.tsx
+@@ -422,120 +422,127 @@ export default function RosterGridViews({
+     setQuickAddModalOpen(true);
+   };
+ 
++  const weeklyMetrics = (
++    <>
++      <Chip
++        icon={<PersonIcon sx={{ fontSize: 15 }} />}
++        label={`${staffViewData.length} Staff`}
++        size="small"
++        sx={{ bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 700 }}
++      />
++      <Chip
++        icon={<AccessTimeIcon sx={{ fontSize: 15 }} />}
++        label={`${grandTotalWeeklyHours.toFixed(1)}h Total`}
++        size="small"
++        sx={{ bgcolor: 'var(--ct-tone-blue-bg)', color: 'var(--ct-tone-blue-fg)', fontWeight: 700 }}
++      />
++      <Chip
++        label={`${totalAssignedCount} Assigned`}
++        size="small"
++        sx={{ bgcolor: 'var(--ct-tone-cyan-bg)', color: 'var(--ct-tone-cyan-fg)', fontWeight: 700 }}
++      />
++      {vacantSlots.length > 0 && (
++        <Chip
++          label={`${vacantSlots.length} Open`}
++          size="small"
++          sx={{ bgcolor: 'var(--ct-status-amber-bg)', color: 'var(--ct-status-amber-fg)', fontWeight: 700 }}
++        />
++      )}
++    </>
++  );
++
+   return (
+     <Box data-ct-tokens="" sx={{ mt: 2, width: '100%' }}>
+-      {/* 1. Header Toolbar & Metric Badges */}
+-      <Card
+-        elevation={0}
+-        sx={{
+-          p: 2,
+-          mb: 2,
+-          bgcolor: 'var(--ct-surface-bg)',
+-          border: '1px solid var(--ct-border-color)',
+-          borderRadius: '12px',
+-          boxShadow: 'none',
+-        }}
+-      >
+-        <Stack
+-          direction={{ xs: 'column', md: 'row' }}
+-          justifyContent="space-between"
+-          alignItems={{ xs: 'stretch', md: 'center' }}
+-          gap={2}
++      {/* Staff filters only affect the weekly staff presentation. */}
++      {viewMode === 'STAFF' && (
++        <Card
++          elevation={0}
++          sx={{
++            p: 2,
++            mb: 2,
++            bgcolor: 'var(--ct-surface-bg)',
++            border: '1px solid var(--ct-border-color)',
++            borderRadius: '12px',
++            boxShadow: 'none',
++          }}
+         >
+-          {/* Left: Summary Metrics */}
+-          <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
+-            <Box>
+-              <Typography
+-                variant="h6"
+-                sx={{
+-                  fontFamily: 'var(--ct-font-display)',
+-                  fontWeight: 700,
+-                  color: 'var(--ct-text-primary)',
+-                  fontSize: 18,
+-                  letterSpacing: '-0.01em',
+-                }}
+-              >
+-                {viewMode === 'STACKED' ? 'Daily staffing plan' : 'Weekly staff schedule'}
+-              </Typography>
+-              <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', fontSize: 13 }}>
+-                {viewMode === 'STACKED' ? 'Review coverage by day and edit draft shifts.' : 'Drag or use shift actions to reassign and change dates.'}
+-              </Typography>
+-            </Box>
+-
+-            <Chip
+-              icon={<PersonIcon sx={{ fontSize: 15 }} />}
+-              label={`${staffViewData.length} Staff`}
+-              size="small"
+-              sx={{ bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 700 }}
+-            />
+-            <Chip
+-              icon={<AccessTimeIcon sx={{ fontSize: 15 }} />}
+-              label={`${grandTotalWeeklyHours.toFixed(1)}h Total`}
+-              size="small"
+-              sx={{ bgcolor: 'var(--ct-tone-blue-bg)', color: 'var(--ct-tone-blue-fg)', fontWeight: 700 }}
+-            />
+-            <Chip
+-              label={`${totalAssignedCount} Assigned`}
+-              size="small"
+-              sx={{ bgcolor: 'var(--ct-tone-cyan-bg)', color: 'var(--ct-tone-cyan-fg)', fontWeight: 700 }}
+-            />
+-            {vacantSlots.length > 0 && (
+-              <Chip
+-                label={`${vacantSlots.length} Open`}
+-                size="small"
+-                sx={{ bgcolor: 'var(--ct-status-amber-bg)', color: 'var(--ct-status-amber-fg)', fontWeight: 700 }}
+-              />
+-            )}
+-          </Stack>
+-
+-          {/* Right: Search & Role Filters */}
+-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', sm: 'center' }}>
+-            <TextField
+-              size="small"
+-              label="Search team members"
+-              inputRef={teamSearchRef}
+-              placeholder="Name"
+-              value={searchTerm}
+-              onChange={(e) => setSearchTerm(e.target.value)}
+-              InputProps={{
+-                startAdornment: (
+-                  <InputAdornment position="start">
+-                    <SearchIcon sx={{ color: 'var(--ct-text-secondary)', fontSize: 18 }} />
+-                  </InputAdornment>
+-                ),
+-              }}
+-              sx={{
+-                width: { xs: '100%', sm: 220 },
+-                bgcolor: 'var(--ct-elevated-bg)',
+-                borderRadius: '8px',
+-                '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ct-border-color)' },
+-              }}
+-            />
++          <Stack
++            direction={{ xs: 'column', md: 'row' }}
++            justifyContent="space-between"
++            alignItems={{ xs: 'stretch', md: 'center' }}
++            gap={2}
++          >
++            {/* Left: Summary Metrics */}
++            <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
++              <Box>
++                <Typography
++                  variant="h6"
++                  sx={{
++                    fontFamily: 'var(--ct-font-display)',
++                    fontWeight: 700,
++                    color: 'var(--ct-text-primary)',
++                    fontSize: 18,
++                    letterSpacing: '-0.01em',
++                  }}
++                >
++                  Weekly staff schedule
++                </Typography>
++                <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', fontSize: 13 }}>
++                  Drag or use shift actions to reassign and change dates.
++                </Typography>
++              </Box>
++
++              {weeklyMetrics}
++            </Stack>
+ 
+-            <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 150 }, width: { xs: '100%', sm: 'auto' } }}>
+-              <Select
+-                value={roleFilter}
+-                onChange={(e) => setRoleFilter(e.target.value)}
+-                displayEmpty
++            {/* Right: Search & Role Filters */}
++            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', sm: 'center' }}>
++              <TextField
++                size="small"
++                label="Search team members"
++                inputRef={teamSearchRef}
++                placeholder="Name"
++                value={searchTerm}
++                onChange={(e) => setSearchTerm(e.target.value)}
++                InputProps={{
++                  startAdornment: (
++                    <InputAdornment position="start">
++                      <SearchIcon sx={{ color: 'var(--ct-text-secondary)', fontSize: 18 }} />
++                    </InputAdornment>
++                  ),
++                }}
+                 sx={{
++                  width: { xs: '100%', sm: 220 },
+                   bgcolor: 'var(--ct-elevated-bg)',
+                   borderRadius: '8px',
+-                  fontSize: 13,
+-                  fontWeight: 600,
+                   '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ct-border-color)' },
+                 }}
+-              >
+-                <MenuItem value="ALL">All Roles</MenuItem>
+-                <MenuItem value="PHARMACIST">Pharmacists</MenuItem>
+-                <MenuItem value="INTERN">Interns</MenuItem>
+-                <MenuItem value="TECHNICIAN">Technicians</MenuItem>
+-                <MenuItem value="ASSISTANT">Assistants</MenuItem>
+-              </Select>
+-            </FormControl>
+-          </Stack>
+-        </Stack>
+-      </Card>
++              />
+ 
++              <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 150 }, width: { xs: '100%', sm: 'auto' } }}>
++                <Select
++                  value={roleFilter}
++                  onChange={(e) => setRoleFilter(e.target.value)}
++                  displayEmpty
++                  sx={{
++                    bgcolor: 'var(--ct-elevated-bg)',
++                    borderRadius: '8px',
++                    fontSize: 13,
++                    fontWeight: 600,
++                    '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ct-border-color)' },
++                  }}
++                >
++                  <MenuItem value="ALL">All Roles</MenuItem>
++                  <MenuItem value="PHARMACIST">Pharmacists</MenuItem>
++                  <MenuItem value="INTERN">Interns</MenuItem>
++                  <MenuItem value="TECHNICIAN">Technicians</MenuItem>
++                  <MenuItem value="ASSISTANT">Assistants</MenuItem>
++                </Select>
++              </FormControl>
++            </Stack>
++          </Stack>
++        </Card>
++      )}
+ 
+       {viewMode === 'STAFF' && noFilterMatches && (
+         <Alert severity="info" role="status" sx={{ mb: 1.5, alignItems: 'center', flexWrap: 'wrap', '& .MuiAlert-action': { alignSelf: 'center', pt: 0 } }}
+@@ -638,6 +645,7 @@ export default function RosterGridViews({
+         <RosterStackedDayView
+           weekStart={weekStart}
+           days={stackedViewData}
++          weeklyMetrics={weeklyMetrics}
+           isPublished={isPublished}
+           pharmacyId={pharmacyId ?? null}
+           canEditSlot={canEditSlot}
+diff --git a/frontend_web/src/components/roster/RosterStackedDayView.tsx b/frontend_web/src/components/roster/RosterStackedDayView.tsx
+index 186c8043..35a4d089 100644
+--- a/frontend_web/src/components/roster/RosterStackedDayView.tsx
++++ b/frontend_web/src/components/roster/RosterStackedDayView.tsx
+@@ -1,7 +1,8 @@
+ import PlannedBreakSummary from '../../features/workforce/PlannedBreakSummary';
+-import type { MouseEvent } from 'react';
++import type { MouseEvent, ReactNode } from 'react';
+ import { Box, Button, Chip, Paper, Stack, Typography } from '@mui/material';
+ import AddRoundedIcon from '@mui/icons-material/AddRounded';
++import CalendarViewDayRoundedIcon from '@mui/icons-material/CalendarViewDayRounded';
+ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+ import moment from 'moment';
+ import type { DayStackedBucket } from './RosterGridViews.model';
+@@ -20,6 +21,7 @@ type ShiftAction = {
+ type Props = {
+   weekStart: string;
+   days: DayStackedBucket[];
++  weeklyMetrics: ReactNode;
+   isPublished: boolean;
+   pharmacyId: number | null;
+   canEditSlot: (slotId: number) => boolean;
+@@ -27,21 +29,37 @@ type Props = {
+   onEdit: (event: MouseEvent<HTMLElement>, data: ShiftAction) => void;
+ };
+ 
+-export default function RosterStackedDayView({ weekStart, days, isPublished, pharmacyId, canEditSlot, onAdd, onEdit }: Props) {
++export default function RosterStackedDayView({ weekStart, days, weeklyMetrics, isPublished, pharmacyId, canEditSlot, onAdd, onEdit }: Props) {
+   const start = moment(weekStart, 'YYYY-MM-DD');
+   const byDate = new Map(days.map((day) => [day.date, day]));
+   return (
+-    <Box component="section" aria-label="Day-by-day roster planner" data-ct-tokens="" sx={{ mt: 2.5, mb: 2 }}>
+-      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} gap={1.5} sx={{ mb: 1.5 }}>
+-        <Box>
+-          <Typography component="h3" sx={{ fontFamily: 'var(--ct-font-display)', color: 'var(--ct-text-primary)', fontSize: 21, fontWeight: 750 }}>Daily staffing plan</Typography>
+-          <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 13.5 }}>Shifts and vacancies grouped by day. Changes remain subject to roster validation.</Typography>
+-        </Box>
+-        <Chip size="small" label={isPublished ? 'Published · view only' : 'Draft · editable'} sx={{
+-          alignSelf: { xs: 'flex-start', sm: 'center' }, bgcolor: isPublished ? 'var(--ct-status-green-bg)' : 'var(--ct-status-amber-bg)',
+-          color: isPublished ? 'var(--ct-status-green-fg)' : 'var(--ct-status-amber-fg)', fontWeight: 800,
+-        }} />
+-      </Stack>
++    <Box component="section" aria-label="Day-by-day roster planner" data-ct-tokens="" sx={{ mb: 2 }}>
++      <Paper variant="outlined" sx={{
++        display: 'flex', flexDirection: 'column', gap: 1, mb: 1.5, px: { xs: 1.25, sm: 2 }, py: { xs: 1.25, sm: 1.5 },
++        borderColor: 'var(--ct-border-color)', borderRadius: '12px', boxShadow: 'none', bgcolor: 'var(--ct-surface-bg)',
++      }}>
++        <Stack direction="row" alignItems="flex-start" useFlexGap flexWrap="wrap" gap={1.25} justifyContent="space-between">
++          <Stack direction="row" alignItems="center" gap={1.25} sx={{ flex: '1 1 16rem', minWidth: 0 }}>
++            <Box sx={{
++              width: 34, height: 34, display: 'grid', placeItems: 'center', flexShrink: 0, borderRadius: '9px',
++              bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)',
++            }}><CalendarViewDayRoundedIcon sx={{ fontSize: 19 }} /></Box>
++            <Box sx={{ minWidth: 0 }}>
++              <Typography component="h3" sx={{ fontFamily: 'var(--ct-font-display)', color: 'var(--ct-text-primary)', fontSize: '1.2rem', fontWeight: 750, lineHeight: 1.2 }}>Daily staffing plan</Typography>
++              <Typography sx={{ mt: .3, color: 'var(--ct-text-secondary)', fontSize: '.8125rem', lineHeight: 1.4 }}>
++                {isPublished ? 'Review shifts and vacancies by day.' : 'Review coverage and edit eligible draft shifts. Changes are checked against roster rules.'}
++              </Typography>
++            </Box>
++          </Stack>
++          <Chip size="small" label={isPublished ? 'Published · view only' : 'Draft · editable'} sx={{
++            bgcolor: isPublished ? 'var(--ct-status-green-bg)' : 'var(--ct-status-amber-bg)',
++            color: isPublished ? 'var(--ct-status-green-fg)' : 'var(--ct-status-amber-fg)', fontWeight: 800,
++          }} />
++        </Stack>
++        <Stack role="group" aria-label="Week totals" direction="row" useFlexGap flexWrap="wrap" gap={.75} sx={{ pl: { sm: 5.5 } }}>
++          {weeklyMetrics}
++        </Stack>
++      </Paper>
+       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(2,minmax(0,1fr))', xl: 'repeat(3,minmax(0,1fr))' }, gap: 1.5 }}>
+         {Array.from({ length: 7 }, (_, offset) => {
+           const date = moment(start).add(offset, 'day');
