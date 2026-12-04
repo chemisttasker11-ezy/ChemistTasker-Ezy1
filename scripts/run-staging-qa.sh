@@ -281,6 +281,7 @@ backend_run() {
 }
 
 backend_run python manage.py check --settings=core.contract_test_settings
+backend_run python manage.py test core.test_asgi_deadlock --settings=core.contract_test_settings
 backend_run python manage.py makemigrations --check --dry-run --settings=core.contract_test_settings
 backend_run python manage.py test billing.test_locum_subscription_pricing billing.test_recruitment_policy billing.test_recruitment_access billing.test_recruitment_fulfillment billing.test_recruitment_replay_review users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_posting_purchases billing.test_posting_purchase_lifecycle billing.test_posting_purchase_recovery billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings
 backend_run python manage.py test shifts.test_dependency_boundary core.test_task_dispatch_registration core.test_task_contracts --settings=core.contract_test_settings
