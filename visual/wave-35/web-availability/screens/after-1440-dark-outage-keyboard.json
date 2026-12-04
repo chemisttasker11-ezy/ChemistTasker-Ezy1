@@ -1,0 +1,33 @@
+{
+  "reads": [
+    {
+      "method": "GET",
+      "path": "/api/v1/user-availability/",
+      "query": {
+        "page": "1"
+      }
+    }
+  ],
+  "writes": [],
+  "unhandledWrites": [],
+  "blocked": [],
+  "errors": [],
+  "overflow": 0,
+  "axe": [],
+  "focus": {
+    "bounds": {
+      "x": 749,
+      "y": 732.65625,
+      "width": 218,
+      "height": 44,
+      "top": 732.65625,
+      "right": 967,
+      "bottom": 776.65625,
+      "left": 749
+    },
+    "foreground": "rgb(255, 138, 151)",
+    "outlineColor": "rgb(185, 165, 245)",
+    "outlineWidth": "2px",
+    "outlineOffset": "2px"
+  }
+}

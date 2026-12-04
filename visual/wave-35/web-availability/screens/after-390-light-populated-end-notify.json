@@ -1,0 +1,29 @@
+{
+  "reads": [
+    {
+      "method": "GET",
+      "path": "/api/v1/user-availability/",
+      "query": {
+        "page": "1"
+      }
+    }
+  ],
+  "writes": [],
+  "unhandledWrites": [],
+  "blocked": [],
+  "errors": [],
+  "overflow": 0,
+  "foreground": {
+    "color": "rgb(82, 34, 184)",
+    "bounds": {
+      "x": 49,
+      "y": 160.09375,
+      "width": 42,
+      "height": 42,
+      "top": 160.09375,
+      "right": 91,
+      "bottom": 202.09375,
+      "left": 49
+    }
+  }
+}

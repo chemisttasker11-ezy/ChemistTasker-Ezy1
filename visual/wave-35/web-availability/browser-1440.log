@@ -1,0 +1,54 @@
+---- 1440 light outage and keyboard ----
+
+Running 1 test using 1 worker
+
+(node:175) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:115:3 › availability outage and keyboard retry at 1440px light (4.7s)
+
+  1 passed (6.1s)
+---- 1440 light verified empty ----
+
+Running 1 test using 1 worker
+
+(node:494) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:165:39 › availability verified empty at 1440px light (2.5s)
+
+  1 passed (3.3s)
+---- 1440 light populated ----
+
+Running 1 test using 1 worker
+
+(node:651) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:165:39 › availability populated at 1440px light (2.3s)
+
+  1 passed (3.5s)
+---- 1440 dark outage and keyboard ----
+
+Running 1 test using 1 worker
+
+(node:859) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:115:3 › availability outage and keyboard retry at 1440px dark (3.7s)
+
+  1 passed (4.4s)
+---- 1440 dark verified empty ----
+
+Running 1 test using 1 worker
+
+(node:1095) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:165:39 › availability verified empty at 1440px dark (2.8s)
+
+  1 passed (5.0s)
+---- 1440 dark populated ----
+
+Running 1 test using 1 worker
+
+(node:1356) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:165:39 › availability populated at 1440px dark (2.3s)
+
+  1 passed (2.9s)

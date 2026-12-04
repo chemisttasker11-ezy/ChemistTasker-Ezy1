@@ -1,0 +1,106 @@
+{
+  "after-1440-dark-outage-keyboard": {
+    "textRgb": [
+      255,
+      138,
+      151
+    ],
+    "buttonBackgroundRgb": [
+      16,
+      26,
+      45
+    ],
+    "visibleTextPixels": 144,
+    "textContrast": 7.729,
+    "ringRgb": [
+      185,
+      165,
+      245
+    ],
+    "visibleRingPixels": 172,
+    "adjacentBackgroundRgb": [
+      16,
+      26,
+      45
+    ],
+    "ringContrast": 8.084
+  },
+  "after-1440-light-outage-keyboard": {
+    "textRgb": [
+      201,
+      54,
+      74
+    ],
+    "buttonBackgroundRgb": [
+      255,
+      255,
+      255
+    ],
+    "visibleTextPixels": 150,
+    "textContrast": 5.109,
+    "ringRgb": [
+      60,
+      24,
+      168
+    ],
+    "visibleRingPixels": 172,
+    "adjacentBackgroundRgb": [
+      255,
+      255,
+      255
+    ],
+    "ringContrast": 11.122
+  },
+  "after-390-dark-outage-keyboard": {
+    "textRgb": [
+      255,
+      138,
+      151
+    ],
+    "buttonBackgroundRgb": [
+      16,
+      26,
+      45
+    ],
+    "visibleTextPixels": 144,
+    "textContrast": 7.729,
+    "ringRgb": [
+      185,
+      165,
+      245
+    ],
+    "visibleRingPixels": 86,
+    "adjacentBackgroundRgb": [
+      16,
+      26,
+      45
+    ],
+    "ringContrast": 8.084
+  },
+  "after-390-light-outage-keyboard": {
+    "textRgb": [
+      201,
+      54,
+      74
+    ],
+    "buttonBackgroundRgb": [
+      255,
+      255,
+      255
+    ],
+    "visibleTextPixels": 150,
+    "textContrast": 5.109,
+    "ringRgb": [
+      60,
+      24,
+      168
+    ],
+    "visibleRingPixels": 86,
+    "adjacentBackgroundRgb": [
+      255,
+      255,
+      255
+    ],
+    "ringContrast": 11.122
+  }
+}

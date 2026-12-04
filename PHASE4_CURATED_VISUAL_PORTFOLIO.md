@@ -51,3 +51,8 @@ These are matched, synthetic captures of implemented screens, not design concept
 ## Wave 34: honest past-shifts recovery with readable keyboard focus
 
 [Initial true-empty and read-error before/after](visual/wave-34/history-initial/PHASE4_WAVE34_WORKER_HISTORY.md) · [Final actual focused render and contrast](visual/wave-34/history-focus/PHASE4_WAVE34_KEYBOARD_FOCUS_CORRECTION.md) · [Exact integrated review](PHASE4_WAVE34_HISTORY_RECOVERY_AND_FOCUS.md). Original successful History and independent Booking outcomes remain. Synthetic route and role only.
+
+### Wave 35 · Operational confidence on Web and Expo
+
+- [390px dark Web availability read failure with keyboard focus](visual/wave-35/web-availability/screens/after-390-dark-outage-keyboard.png), paired with [original false empty](visual/wave-35/web-availability/screens/before-390-dark-outage-settled-bottom.png).
+- [390px Expo old invoice list after a failed read](visual/wave-35/expo-invoices/before/failed-refresh-390.png), [clearly last-loaded list after](visual/wave-35/expo-invoices/after/failed-refresh-390.png), then [authoritative current paid invoice after reload](visual/wave-35/expo-invoices/after/recovered-390.png). Synthetic RNW only, no installed assurance.

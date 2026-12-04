@@ -1,0 +1,48 @@
+
+Running 1 test using 1 worker
+
+(node:184) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:323:1 › uncertain recurrence disarms its original nonoccurrence end bound (3.3s)
+
+  1 passed (4.7s)
+
+Running 1 test using 1 worker
+
+(node:372) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:277:1 › partly confirmed regular save never resubmits already-confirmed dates after reread (4.3s)
+
+  1 passed (5.0s)
+
+Running 1 test using 1 worker
+
+(node:663) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:194:1 › failed reread preserves saved rows and explicit drafts, while a later denied reread clears them (3.0s)
+
+  1 passed (4.2s)
+
+Running 1 test using 1 worker
+
+(node:922) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:228:1 › Dates off explicit retry keeps the request ID and refreshes both lists after confirmation (2.5s)
+
+  1 passed (3.5s)
+
+Running 1 test using 1 worker
+
+(node:1077) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:265:48 › otherstaff availability alias loads once and recognizes genuine empty (2.8s)
+
+  1 passed (3.6s)
+
+Running 1 test using 1 worker
+
+(node:1280) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:265:48 › explorer availability alias loads once and recognizes genuine empty (1.7s)
+
+  1 passed (2.8s)

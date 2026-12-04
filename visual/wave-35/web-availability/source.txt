@@ -1,0 +1,11 @@
+Candidate commit and tree
+87800f5b9d1ed1dc3524131e512bc2c02dea44f4
+970f9506636f48148540a2f3a6b759f90cb36f06
+Baseline commit and tree
+87fe5268f6a648174d8279ee76e012d00e7a8f19
+0e784810c7892713822c2e35a32c69c7ddf6d829
+Changed tracked paths
+frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
+frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+shared-core/src/domains/talent/availabilityDatesOffClients.test.ts

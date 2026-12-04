@@ -1,0 +1,3 @@
+node --test --test-name-pattern='finance PDF' frontend_mobile/scripts/receipt-session-race.test.cjs
+Candidate: 2/2 finance PDF cases passed; baseline: 2/2 finance PDF cases passed.
+Whole-file historical harness: baseline and candidate each 6 passed of 8. The same two unrelated chat attachment tests hit "ReferenceError: isRoomVerified is not defined" before assertions on both commits. Not an Expo Finance regression; out of this lane.

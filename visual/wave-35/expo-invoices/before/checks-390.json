@@ -1,0 +1,523 @@
+{
+  "results": {
+    "empty": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nNo received invoices yet\nInternal invoices will appear after the contractor sends them.",
+      "buttons": [
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        }
+      ]
+    },
+    "firstFailure": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not refresh this workspace\nTemporary fixture invoice outage (503).\nTry again\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.",
+      "buttons": [
+        {
+          "name": "Try again",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        }
+      ]
+    },
+    "healthy": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice",
+      "buttons": [
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        }
+      ]
+    },
+    "failedRefresh": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not refresh this workspace\nTemporary fixture invoice outage (503).\nTry again\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice",
+      "buttons": [
+        {
+          "name": "Try again",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        }
+      ]
+    },
+    "staleReview": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not refresh this workspace\nTemporary fixture invoice outage (503).\nTry again\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice\nBack to invoices\nCT-FIX-0501\nSent\nFixture Contractor\n$100.00\nRevision 1 · GST $0.00\nShare delivered PDF\nApprove for payment\nRequest revision\nMark paid\nTemporary fixture invoice outage (503).",
+      "buttons": [
+        {
+          "name": "Try again",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        },
+        {
+          "name": "Back to invoices",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Share delivered PDF",
+          "disabled": false
+        },
+        {
+          "name": "Approve for payment",
+          "disabled": false
+        },
+        {
+          "name": "Request revision",
+          "disabled": false
+        },
+        {
+          "name": "Mark paid",
+          "disabled": false
+        }
+      ]
+    },
+    "retryFailed": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not refresh this workspace\nTemporary fixture invoice outage (503).\nTry again\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice",
+      "buttons": [
+        {
+          "name": "Try again",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        }
+      ]
+    },
+    "recovered": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices",
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 2\nPaid\nPayable\n$100.00\nReview invoice",
+      "buttons": [
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Paid",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        }
+      ]
+    },
+    "paidReview": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices",
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 2\nPaid\nPayable\n$100.00\nReview invoice\nBack to invoices\nCT-FIX-0501\nPaid\nFixture Contractor\n$100.00\nRevision 2 · GST $0.00\nShare delivered PDF\nApprove for payment\nRequest revision\nMark paid\nPayment is already recorded for this invoice.",
+      "buttons": [
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Paid",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        },
+        {
+          "name": "Back to invoices",
+          "disabled": false
+        },
+        {
+          "name": "Paid",
+          "disabled": true
+        },
+        {
+          "name": "Share delivered PDF",
+          "disabled": false
+        },
+        {
+          "name": "Approve for payment",
+          "disabled": true
+        },
+        {
+          "name": "Request revision",
+          "disabled": false
+        },
+        {
+          "name": "Mark paid",
+          "disabled": true
+        }
+      ]
+    },
+    "linkedFirstFailure": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not refresh this workspace\nTemporary fixture invoice outage (503).\nTry again\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.",
+      "buttons": [
+        {
+          "name": "Try again",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        }
+      ]
+    },
+    "linkedRecovered": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice\nBack to invoices\nCT-FIX-0501\nSent\nFixture Contractor\n$100.00\nRevision 1 · GST $0.00\nShare delivered PDF\nApprove for payment\nRequest revision\nMark paid",
+      "buttons": [
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        },
+        {
+          "name": "Back to invoices",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Share delivered PDF",
+          "disabled": false
+        },
+        {
+          "name": "Approve for payment",
+          "disabled": false
+        },
+        {
+          "name": "Request revision",
+          "disabled": false
+        },
+        {
+          "name": "Mark paid",
+          "disabled": false
+        }
+      ]
+    },
+    "denied": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not refresh this workspace\nPrivate fixture permission diagnostic\nTry again\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice",
+      "buttons": [
+        {
+          "name": "Try again",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        }
+      ]
+    },
+    "formRefresh": {
+      "path": "/owner/invoice",
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not refresh this workspace\nTemporary fixture invoice outage (503).\nTry again\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice\nApprove for payment\nSave\nnote\nnote",
+      "buttons": [
+        {
+          "name": "Try again",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Save",
+          "disabled": false
+        }
+      ]
+    },
+    "admin": {
+      "path": "/admin/invoice",
+      "reads": [
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice",
+      "buttons": [
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        }
+      ]
+    },
+    "organization": {
+      "path": "/organization/invoice",
+      "reads": [
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice",
+      "buttons": [
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "Review invoice",
+          "disabled": false
+        }
+      ]
+    },
+    "pharmacist": {
+      "path": "/pharmacist/invoice",
+      "reads": [],
+      "writes": [],
+      "overflow": false,
+      "text": "Invoices & finances\nCreate, revise, send and track invoices.\nInvoices\nCustomers\nItems\nExpenses\nGST / BAS\nExisting tools\nInvoices\nExport invoices CSV\nBalance due\n$100.00\nSaved\n0\nAll\nSaved\nSent\nApproved for payment\nRevision requested\nOverdue\nPart paid\nPaid\nAll\nISSUED-FIX-0501\nFixture Pharmacy\nSent\nDue 2035-01-10\n$100.00\nView invoice",
+      "buttons": [
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Invoices",
+          "disabled": false
+        },
+        {
+          "name": "",
+          "disabled": true
+        },
+        {
+          "name": "",
+          "disabled": false
+        },
+        {
+          "name": "Export invoices CSV",
+          "disabled": false
+        },
+        {
+          "name": "All",
+          "disabled": false
+        },
+        {
+          "name": "Sent",
+          "disabled": true
+        },
+        {
+          "name": "View invoice",
+          "disabled": false
+        }
+      ]
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {}
+}

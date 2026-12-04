@@ -72,3 +72,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 33](PHASE4_WAVE33_COVERAGE_VISUAL.md) adds contract-valid Coverage statuses, dark readable facts and genuine rendered keyboard contrast on same J06 concrete route. It distinguishes a stale synthetic badge from two actual status/copy defects. No new role or production/installed sign-off.
 
 [Wave 34](PHASE4_WAVE34_HISTORY_RECOVERY_AND_FOCUS.md) adds the exact personal Platform History route receipt: successful empty versus lost read, persistent scoped read-only retry, isolated Booking outcomes and measured visible keyboard focus. No release or installed native evidence.
+
+[Wave 35](PHASE4_WAVE35_AVAILABILITY_AND_INVOICES.md) adds exact J10 Web pharmacist saved availability and J08 Expo owner received invoice recovery. Known failure, true empty and scope fences are evidenced; matched rendered keyboard, financial copy and visual continuity checks are scoped to the named states. Installed, payment-provider and combined release acceptance are still separate.

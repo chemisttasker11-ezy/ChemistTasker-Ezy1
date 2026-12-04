@@ -1,0 +1,7 @@
+Baseline source (before): 87fe5268f6a648174d8279ee76e012d00e7a8f19
+Baseline tree: 0e784810c7892713822c2e35a32c69c7ddf6d829
+Candidate source (compiled for after): b37f52caecfa447e07a48cc1aeda2585e1c2ce32
+Candidate runtime tree: dcb109c689f800b8c19ebe03c9fc0b5bf1e2581f
+Candidate test-inclusive source: bdbd6fd155d9cafbd7d56c792480e79be0783e9c
+Candidate test-inclusive tree: 4248567f2bdddbe8140e31fbbe90379caf971c5a
+Additional files since rendered runtime: financeScopeIsolation.test.mjs, horizontal-tab-consumers.test.cjs, m4-finance.test.cjs only.

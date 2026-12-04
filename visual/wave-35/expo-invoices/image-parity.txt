@@ -1,0 +1,18 @@
+healthy-320.png: differing pixels=95/288000; difference > 3 RGB=0; maximum channel difference=2
+healthy-390.png: differing pixels=100/351000; difference > 3 RGB=0; maximum channel difference=2
+empty-320.png: pixel-identical
+empty-390.png: pixel-identical
+recovered-320.png: pixel-identical
+recovered-390.png: pixel-identical
+linked-recovered-320.png: pixel-identical
+linked-recovered-390.png: pixel-identical
+form-refresh-320.png: differing pixels=133361/288000; difference > 3 RGB=132696; maximum channel difference=241
+form-refresh-390.png: differing pixels=158643/351000; difference > 3 RGB=157966; maximum channel difference=241
+admin-control-320.png: pixel-identical
+admin-control-390.png: differing pixels=100/351000; difference > 3 RGB=0; maximum channel difference=2
+organization-control-320.png: pixel-identical
+organization-control-390.png: pixel-identical
+pharmacist-control-320.png: differing pixels=67/288000; difference > 3 RGB=0; maximum channel difference=2
+pharmacist-control-390.png: pixel-identical
+paid-review-320.png: pixel-identical
+paid-review-390.png: pixel-identical

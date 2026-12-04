@@ -1,0 +1,43 @@
+{
+  "reads": [
+    {
+      "method": "GET",
+      "path": "/api/v1/user-availability/",
+      "query": {
+        "page": "1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/user-availability/",
+      "query": {
+        "page": "1"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/user-availability/",
+      "query": {
+        "page": "1"
+      }
+    }
+  ],
+  "writes": [],
+  "unhandledWrites": [],
+  "blocked": [],
+  "errors": [],
+  "overflow": 0,
+  "foreground": {
+    "color": "rgb(204, 182, 245)",
+    "bounds": {
+      "x": 45,
+      "y": 159.921875,
+      "width": 300,
+      "height": 44,
+      "top": 159.921875,
+      "right": 345,
+      "bottom": 203.921875,
+      "left": 45
+    }
+  }
+}
