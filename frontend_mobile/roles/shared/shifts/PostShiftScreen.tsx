@@ -2016,7 +2016,7 @@ export default function PostShiftScreen() {
     const recoveredShiftRef = React.useRef<{ id: number; scope: string; payload: Record<string, unknown> } | null>(null);
     if (recoveredShiftRef.current?.scope !== postingScopeRef.current) recoveredShiftRef.current = null;
 
-    const expiryScope = JSON.stringify([roleEditScope, paramsKey, manualOrigin]);
+    const expiryScope = JSON.stringify([roleEditScope, paramsKey, manualOrigin, user?.role]);
     const expiryEligible = Boolean(user?.id && postingSurface && hasAccess && surface.ready !== false
         && !isEmbedded && !isPrivateBooking && purchaseRecovery.locator.kind === 'none');
     const retainedPosting = expiryEligible && user?.id != null
@@ -2043,6 +2043,7 @@ export default function PostShiftScreen() {
         const draft = postingDraft();
         const saved = purchaseDraftRef.current;
         const payload = capturePrivatePostingDraft(draft);
+        payload.dedicatedUserId = null;
         if (escalationPlan.mode !== 'custom') payload.escalationDates = {};
         const inputs: ExpiredPostingInputs = {
             site: pharmacyId, payload, step: activeStep, plan: escalationPlan,
@@ -2057,8 +2058,9 @@ export default function PostShiftScreen() {
         const scopedAdmin = postingSurface === 'admin' && surface.scopedPharmacyId === pharmacyId;
         const path = scopedAdmin ? `/admin/${pharmacyId}/post-shift` : `/${postingSurface}/post-shift`;
         const query = new URLSearchParams();
+        const recoveryQueryKeys = new Set(['edit','pharmacyId','pharmacy_id','pharmacy','copyFromShiftId','dates','slot_dates','date','slot_date','role_needed','role','start_time','start','end_time','end','visibility','employment_type','embedded']);
         for (const [key, value] of Object.entries(params)) {
-            if (value === undefined || (scopedAdmin && key === 'pharmacyId')) continue;
+            if (!recoveryQueryKeys.has(key) || value === undefined || (scopedAdmin && key === 'pharmacyId')) continue;
             for (const item of Array.isArray(value) ? value : [value]) query.append(key, item);
         }
         return { scope: expiryScope, inputs, returnTo: query.toString() ? `${path}?${query}` : path };

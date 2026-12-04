@@ -19,7 +19,7 @@ import { getSessionReturnRoute } from '../utils/authReturnRoute';
 import { resolveApiBaseUrl } from '../utils/apiUrl';
 import { registerForPushNotificationsAsync, registerDeviceTokenWithBackend } from '../utils/pushNotifications';
 import * as Device from 'expo-device';
-import { clearStoredSession, getSessionGeneration, invalidateSessionGeneration, getValidAccessToken, primeInMemorySession, readStoredSession, retryQueuedLogout, signOutStoredSession, watchSessionExpiry, writeStoredSession } from '../utils/authSession';
+import { claimExpiredPosting, clearStoredSession, getSessionGeneration, invalidateSessionGeneration, getValidAccessToken, primeInMemorySession, readStoredSession, retryQueuedLogout, signOutStoredSession, watchSessionExpiry, writeStoredSession } from '../utils/authSession';
 import {
   addNetworkDiagnostic,
   describeRequestError,
@@ -222,6 +222,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 user: currentUser,
               }, bootstrapId);
               if (saved) {
+                const recoveryDestination = await claimExpiredPosting(currentUser.id, bootstrapId);
+                if (getSessionGeneration() !== bootstrapId) return;
+                if (recoveryDestination) setExpiredSession({ returnTo: recoveryDestination });
                 setAccess(refreshedSession?.access || refreshedSession?.tokens?.access || token);
                 setRefresh(refreshedSession?.refresh || refreshedSession?.tokens?.refresh || nextRefresh);
                 setUser(currentUser);
@@ -262,7 +265,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
         return;
       }
-      const clearPromise = clearStoredSession().catch(() => undefined);
+      // Normal signed-out bootstrap must not erase a valid rejected-session recovery.
+      const clearPromise = clearStoredSession(undefined, true).catch(() => undefined);
       const clearGeneration = getSessionGeneration();
       await clearPromise;
       if (getSessionGeneration() !== clearGeneration) return;
@@ -355,6 +359,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       refresh: newRefresh || null,
       user: baseUser,
     }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    const recoveryDestination = await claimExpiredPosting(baseUser.id, generation);
+    if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    if (recoveryDestination) setExpiredSession({ returnTo: recoveryDestination });
     setAccess(newAccess || null);
     setRefresh(newRefresh || null);
     setUser(baseUser);
@@ -491,6 +498,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       refresh: nextRefresh,
       user: userData,
     }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    const recoveryDestination = await claimExpiredPosting(userData.id, generation);
+    if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    if (recoveryDestination) setExpiredSession({ returnTo: recoveryDestination });
     setAccess(nextAccess);
     setRefresh(nextRefresh);
     setUser(userData);

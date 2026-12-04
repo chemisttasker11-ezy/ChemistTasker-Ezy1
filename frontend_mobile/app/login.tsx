@@ -13,7 +13,7 @@ import { SESSION_ENDED_MESSAGE, rememberRegistrationCorrection, type TwoFactorMe
 import { nativeIdentityTransport } from '../utils/nativeIdentityTransport';
 import { getOwnerSetupStatus } from '../utils/ownerSetup';
 import { resolveInitialWorkspace } from '../utils/mobilePersona';
-import { getSessionGeneration } from '../utils/authSession';
+import { getExpiredPostingDestination, getSessionGeneration } from '../utils/authSession';
 import {
   authenticateWithBiometrics,
   disableBiometricLogin,
@@ -88,8 +88,9 @@ export default function LoginScreen() {
   const routeAfterLogin = async (userData: any, generation: number) => {
     const current = () => generation === getSessionGeneration();
     if (!current()) return;
+    const destination = getExpiredPostingDestination(userData.id) ?? returnTo;
     if (!userData.is_mobile_verified && !userData.mobile_check_skipped) {
-      router.replace({ pathname: '/mobile-verify', params: returnTo ? { returnTo } : {} });
+      router.replace({ pathname: '/mobile-verify', params: destination ? { returnTo: destination } : {} });
       return;
     }
 
@@ -98,7 +99,7 @@ export default function LoginScreen() {
       if (!current()) return;
       if (setup.nextPath) { router.replace(setup.nextPath as never); return; }
     }
-    if (returnTo) { router.replace(returnTo as never); return; }
+    if (destination) { router.replace(destination as never); return; }
     const workspaceRoute = await resolveInitialWorkspace(userData);
     if (current()) router.replace(workspaceRoute as never);
   };

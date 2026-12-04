@@ -53,7 +53,7 @@ function harness({ available = true, saved = null, verified = true, returnTo, ex
     '../utils/nativeIdentityTransport': { nativeIdentityTransport: {} },
     '../utils/ownerSetup': { getOwnerSetupStatus: async () => ({ nextPath: ownerNextPath }) },
     '../utils/mobilePersona': store.persona,
-    '../utils/authSession': { getSessionGeneration: () => state.generation },
+    '../utils/authSession': { getSessionGeneration: () => state.generation, getExpiredPostingDestination: () => null },
     '../utils/biometricAuth': {
       getBiometricAvailability: () => state.availability(), getSavedBiometricUser: async () => saved,
       enableBiometricLogin: async user => state.enables.push(user), disableBiometricLogin: async () => {},

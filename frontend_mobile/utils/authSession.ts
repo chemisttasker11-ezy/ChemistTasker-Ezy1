@@ -6,6 +6,8 @@ import {
   logoutSession, markBrowserSessionSignedOut, refreshNativeSession,
 } from '@chemisttasker/shared-core';
 import { secureGet, secureRemove, secureSet } from './secureStorage';
+import { resolveApiBaseUrl } from './apiUrl';
+import { createExpiredPostingStore, EXPIRED_POSTING_TTL, validExpiredPostingInputs, validExpiredPostingRoute, type ExpiredPostingEnvelope } from './expiredPostingRecovery';
 import { clearConfirmedShiftSnapshot } from '../features/nextShift/offlineConfirmedShifts';
 import { clearShiftMarkers } from '../features/nextShift/offlineShiftMarkers';
 import { clearPrivateInvitations } from '../features/share/privateInviteStorage';
@@ -42,14 +44,48 @@ let sessionGeneration = 0;
 let storageWrite: Promise<void> = Promise.resolve();
 let expiryListener: ((returnTo?: string) => void) | undefined;
 let expiryFormCapture: (() => { scope: string; inputs: unknown; returnTo?: string } | undefined) | undefined;
-const EXPIRED_FORM_TTL = 30 * 60 * 1000;
-let expiredForm: { owner: number; scope: string; inputs: unknown; expiresAt: number } | undefined;
+const EXPIRED_FORM_TTL = EXPIRED_POSTING_TTL;
+const expiryDisk = Platform.OS !== 'web' ? createExpiredPostingStore(SecureStore) : null;
+let expiredForm: Omit<ExpiredPostingEnvelope, 'version' | 'returnTo'> & { returnTo?: string } | undefined;
+let expiryClaimed = false;
 let expiryFormTimer: ReturnType<typeof setTimeout> | undefined;
 
 function clearExpiredForm() {
   clearTimeout(expiryFormTimer);
   expiryFormTimer = undefined;
   expiredForm = undefined;
+  expiryClaimed = false;
+  void expiryDisk?.clear().catch(() => console.warn('Could not clear native saved posting inputs.'));
+}
+
+/** Only a successfully authenticated account may claim or navigate to recovery. */
+export async function claimExpiredPosting(owner: number, generation = sessionGeneration): Promise<string | null> {
+  const environment = resolveApiBaseUrl();
+  const current = () => generation === sessionGeneration && (inMemorySession?.user as { id?: number } | undefined)?.id === owner;
+  if (!current()) return null;
+  if (!expiredForm && expiryDisk) {
+    const stored = await expiryDisk.load();
+    if (!current()) return null;
+    if (stored) {
+      expiredForm = stored;
+      clearTimeout(expiryFormTimer);
+      expiryFormTimer = setTimeout(clearExpiredForm, Math.max(0, stored.expiresAt - Date.now()));
+    }
+  }
+  if (!current()) return null;
+  if (expiredForm && (expiredForm.owner !== owner || expiredForm.environment !== environment || expiredForm.expiresAt <= Date.now())) {
+    clearExpiredForm();
+    await expiryDisk?.settled();
+    return null;
+  }
+  expiryClaimed = Boolean(expiredForm);
+  return expiredForm?.returnTo ?? null;
+}
+
+export function getExpiredPostingDestination(owner: number): string | null {
+  if (!expiryClaimed || expiredForm?.owner !== owner || expiredForm.environment !== resolveApiBaseUrl()
+    || expiredForm.expiresAt <= Date.now() || (inMemorySession?.user as { id?: number } | undefined)?.id !== owner) return null;
+  return expiredForm.returnTo ?? null;
 }
 
 export function watchExpiredForm(capture: NonNullable<typeof expiryFormCapture>): () => void {
@@ -59,7 +95,7 @@ export function watchExpiredForm(capture: NonNullable<typeof expiryFormCapture>)
 
 export function readExpiredForm<T>(owner: number, scope: string, discard = false): T | undefined {
   if (expiredForm && Date.now() >= expiredForm.expiresAt) clearExpiredForm();
-  if ((inMemorySession?.user as { id?: number } | undefined)?.id !== owner
+  if (!expiryClaimed || expiredForm?.environment !== resolveApiBaseUrl() || (inMemorySession?.user as { id?: number } | undefined)?.id !== owner
     || expiredForm?.owner !== owner || expiredForm.scope !== scope) return;
   const inputs = expiredForm.inputs as T;
   if (discard) clearExpiredForm();
@@ -77,10 +113,15 @@ export function expireAuthSession(refreshError?: unknown): Promise<void> | undef
   let returnTo: string | undefined;
   try {
     const form = expiryFormCapture?.();
-    if (owner != null && form) {
-      clearExpiredForm();
+    if (owner != null && form && validExpiredPostingInputs(form.inputs) && validExpiredPostingRoute(form.returnTo)) {
+      clearTimeout(expiryFormTimer);
+      expiryClaimed = false;
       returnTo = form.returnTo;
-      expiredForm = { owner, scope: form.scope, inputs: form.inputs, expiresAt: Date.now() + EXPIRED_FORM_TTL };
+      expiredForm = { owner, environment: resolveApiBaseUrl(), scope: form.scope, inputs: form.inputs, returnTo, expiresAt: Date.now() + EXPIRED_FORM_TTL };
+      if (expiryDisk) {
+        const envelope: ExpiredPostingEnvelope = { ...expiredForm, version: 1, returnTo };
+        void expiryDisk.save(envelope).then(saved => { if (!saved) console.warn('Native posting inputs could not be retained across app restart.'); }).catch(() => console.warn('Native posting input storage is unavailable.'));
+      }
       expiryFormTimer = setTimeout(clearExpiredForm, EXPIRED_FORM_TTL);
     }
   } catch {
@@ -118,6 +159,7 @@ export function getSessionGeneration(): number {
 }
 
 export function invalidateSessionGeneration(): number {
+  expiryClaimed = false;
   refreshPromise = null;
   // The store fences synchronously; its ordered cleanup cannot erase a newer request.
   void stopProfileQrSession().catch(() => undefined);
@@ -328,7 +370,7 @@ export async function writeStoredSession(next: StoredUserSession, generation = s
     await stopCalendarSession(previousUserId).catch(() => undefined);
     if (generation !== sessionGeneration) return false;
   }
-  if (expiredForm && expiredForm.owner !== nextUserId) clearExpiredForm();
+  if (expiredForm && (expiredForm.owner !== nextUserId || expiredForm.environment !== resolveApiBaseUrl())) clearExpiredForm();
   inMemorySession = merged;
   storageWrite = storageWrite.catch(() => undefined).then(async () => {
     if (generation !== sessionGeneration) return;
@@ -346,6 +388,7 @@ export async function clearStoredSession(userId = (inMemorySession?.user as { id
   invalidateSessionGeneration();
   inMemorySession = null;
   storageWrite = storageWrite.catch(() => undefined).then(async () => {
+    await expiryDisk?.settled();
     await Promise.all([
       secureRemove(ACCESS_STORAGE_KEY).catch(() => null),
       secureRemove(REFRESH_STORAGE_KEY).catch(() => null),
@@ -418,5 +461,6 @@ export async function getValidAccessToken(baseURL: string): Promise<string | nul
 
 export function primeInMemorySession(session: StoredUserSession | null): void {
   if (session && expiredForm && expiredForm.owner !== (session.user as { id?: number } | undefined)?.id) clearExpiredForm();
+  if (!session) expiryClaimed = false;
   inMemorySession = session;
 }

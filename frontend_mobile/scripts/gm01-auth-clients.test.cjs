@@ -362,7 +362,9 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   const calendarStops = [];
   let profileQrStops = 0;
   let leaveStops = 0;
-  const mobile = load('../utils/authSession.ts', {
+  const expiryStorage = load('../utils/expiredPostingRecovery.ts', {}, ['createExpiredPostingStore', 'EXPIRED_POSTING_TTL', 'validExpiredPostingInputs', 'validExpiredPostingRoute']);
+  const mobileDependencies = {
+    ...expiryStorage, resolveApiBaseUrl: () => 'https://example.test/api/v1',
     stopProfileQrSession: async () => { profileQrStops++; },
     stopLeavePendingSession: async () => { leaveStops++; },
     stopCalendarSession: async userId => { calendarStops.push(userId); }, calendarDeviceId: async () => null,
@@ -373,7 +375,9 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
     secureRemove: async key => secure.removeItem(key),
     logoutSession,
     refreshNativeSession: () => new Promise(resolve => { finishRotation = resolve; }),
-  }, ['primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken', 'watchExpiredForm', 'readExpiredForm']);
+  };
+  const mobileExports = ['primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken', 'watchExpiredForm', 'readExpiredForm', 'claimExpiredPosting', 'getExpiredPostingDestination', 'clearStoredSession'];
+  const mobile = load('../utils/authSession.ts', mobileDependencies, mobileExports);
   await AsyncStorage.setItem('ct.offline.confirmed-shifts.v2.7', 'private old shifts');
   await AsyncStorage.setItem('saved_shift_ids:pharmacist:platform:all:7', '[11]');
   await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.header', 'private pending draft');
@@ -401,8 +405,8 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   assert.equal((await mobile.readStoredSession()).refresh, 'new-refresh');
   let messages = 0;
   mobile.watchSessionExpiry(() => messages++);
-  const inputs = { description: 'memory-only posting' };
-  const cleanupExpiryForm = mobile.watchExpiredForm(() => ({ scope: 'owner:posting', inputs }));
+  const inputs = { site: 7, payload: {roleNeeded:'PHARMACIST', employmentType:'LOCUM', description:'Recovered posting', dedicatedUserId:null, slots:[], slotRateRows:[], escalationDates:{}}, step:'skills', plan:{mode:'off',everyHours:24}, timetable:{date:'2030-01-01',start:'09:00',end:'17:00',recurring:false,recurringDays:[],recurringEnd:'',selectedDates:[],selectedDateTimes:{}} };
+  const cleanupExpiryForm = mobile.watchExpiredForm(() => ({ scope: 'owner:posting', inputs, returnTo:'/owner/post-shift?edit=51' }));
   await Promise.all([mobile.expireAuthSession(), mobile.expireAuthSession()]);
   assert.equal(await AsyncStorage.getItem('ct.offline.confirmed-shifts.v2.9'), null);
   assert.equal(messages, 1);
@@ -413,8 +417,20 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   cleanupExpiryForm();
   assert.equal(mobile.readExpiredForm(9, 'owner:posting'), undefined, 'signed-out app cannot read the form');
   mobile.primeInMemorySession({ refresh: 'same-account', user: { id: 9 } });
+  assert.equal(await mobile.claimExpiredPosting(9), '/owner/post-shift?edit=51');
   assert.equal(mobile.readExpiredForm(9, 'other:posting'), undefined);
   assert.equal(mobile.readExpiredForm(9, 'owner:posting'), inputs);
+  const restarted = load('../utils/authSession.ts', mobileDependencies, mobileExports);
+  await restarted.clearStoredSession(undefined, true);
+  assert.equal(restarted.readExpiredForm(9, 'owner:posting'), undefined);
+  assert.equal(restarted.getExpiredPostingDestination(9), null);
+  restarted.primeInMemorySession({refresh:'restored-refresh',user:{id:9}});
+  assert.equal(restarted.readExpiredForm(9, 'owner:posting'), undefined);
+  assert.equal(await restarted.claimExpiredPosting(9), '/owner/post-shift?edit=51');
+  assert.deepEqual(restarted.readExpiredForm(9, 'owner:posting'), inputs);
+  assert.equal(restarted.getExpiredPostingDestination(9), '/owner/post-shift?edit=51');
+  restarted.readExpiredForm(9, 'owner:posting', true);
+  await restarted.clearStoredSession();
   mobile.primeInMemorySession({ refresh: 'unrotated', user: { id: 12 } });
   assert.equal(mobile.readExpiredForm(12, 'owner:posting'), undefined);
   mobile.primeInMemorySession({ refresh: 'same-account', user: { id: 9 } });

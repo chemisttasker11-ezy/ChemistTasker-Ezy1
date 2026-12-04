@@ -69,6 +69,7 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
       getSessionGeneration: () => generation,
       invalidateSessionGeneration: () => ++generation,
       watchSessionExpiry: () => () => {},
+      claimExpiredPosting: async () => null,
       retryQueuedLogout: async () => {},
       signOutStoredSession: async () => { generation++; stored = null; return true; },
     },
@@ -103,6 +104,9 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
         setItem: async (key, value) => { asyncStorage.set(key, value); },
         removeItem: async (key) => { asyncStorage.delete(key); },
       },
+      './apiUrl': modules['../utils/apiUrl'],
+      './expiredPostingRecovery': loadModule('../utils/expiredPostingRecovery.ts', {}),
+      'expo-secure-store': { getItemAsync: async key => secure.get(key) ?? null, setItemAsync: async (key,value) => secure.set(key,value), deleteItemAsync: async key => secure.delete(key) },
       './secureStorage': {
         secureGet: async (key) => secure.get(key) ?? null,
         secureSet: async (key, value) => { secure.set(key, value); },
