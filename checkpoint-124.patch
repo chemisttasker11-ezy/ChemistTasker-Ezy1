@@ -1,0 +1,541 @@
+diff --git a/frontend_mobile/roles/shared/pharmacies/ProprietorVerification.tsx b/frontend_mobile/roles/shared/pharmacies/ProprietorVerification.tsx
+index 1a0c0373..60420acf 100644
+--- a/frontend_mobile/roles/shared/pharmacies/ProprietorVerification.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/ProprietorVerification.tsx
+@@ -1,12 +1,13 @@
+ import React, { useEffect, useRef, useState } from 'react';
+-import { AppState, StyleSheet, View } from 'react-native';
++import { AppState, Platform, StyleSheet, View } from 'react-native';
+ import { useIsFocused } from 'expo-router';
+ import { ActivityIndicator, Button, Checkbox, HelperText, Text, TextInput } from 'react-native-paper';
+ import { confirmPharmacyProprietor, getPharmacyById, proprietorRequestIsCurrent,
+   type PharmacyProprietorInput, type PharmacyProprietorStatus } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
+ import { useNetInfo } from '@react-native-community/netinfo';
+-import { colors, radius, space, touch } from '@/constants/tokens';
++import { colors, radius, space } from '@/constants/tokens';
++import { Button as ActionButton } from '@/components/ui';
+ 
+ export function ProprietorFields({ value, onChange, disabled = false }: {
+   value: PharmacyProprietorInput; onChange: (value: PharmacyProprietorInput) => void; disabled?: boolean;
+@@ -135,12 +136,28 @@ function ProprietorVerificationForAccount({ pharmacyId, onAddProprietor }: Props
+   };
+   const current = state.scope === scope ? state : initialVerification(scope);
+   const record = current.record;
++  const recoveryHeading = useRef<React.ComponentRef<typeof View>>(null);
++  const restoreFocus = useRef(false);
++  const readStatus = () => {
++    const activeControl = Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement : null;
++    restoreFocus.current = Boolean(activeControl?.matches(':focus-visible'));
++    void refresh();
++  };
++  useEffect(() => {
++    if (current.loading || !restoreFocus.current) return;
++    restoreFocus.current = false;
++    // Restore browser keyboard position after the status control unmounts,
++    // unless the worker moved on while the read was pending.
++    if (Platform.OS === 'web' && document.activeElement === document.body) recoveryHeading.current?.focus();
++  }, [current.loading]);
+   const canAdd = Boolean(onAddProprietor && focused && !current.loading && !current.error && !record && current.editIsCurrent?.());
+   const addProprietor = () => {
+     if (canAdd && mounted.current && active.current === scope && current.editIsCurrent?.()) onAddProprietor?.();
+   };
+   return <View style={styles.card}>
+-    <Text accessibilityRole="header" variant="titleMedium">Proprietor confirmation</Text>
++    <View ref={recoveryHeading} {...(Platform.OS === 'web' ? { tabIndex: -1, role: 'region', accessibilityLabel: 'Proprietor confirmation status' } as const : {})}>
++      <Text accessibilityRole="header" variant="titleMedium">Proprietor confirmation</Text>
++    </View>
+     {slow && <Text accessibilityLiveRegion="polite">This is taking longer than usual. Please keep this page open.</Text>}
+     {current.loading ? <ActivityIndicator accessibilityLabel="Loading proprietor confirmation" /> : <>
+       {current.error ? <Text accessibilityRole="alert" style={styles.error}>{current.error}</Text> : null}
+@@ -167,9 +184,13 @@ function ProprietorVerificationForAccount({ pharmacyId, onAddProprietor }: Props
+         <Text accessibilityLiveRegion="polite" variant="bodyMedium">No proprietor pharmacist has been added.</Text>
+         <Text variant="bodyMedium">Public pharmacist advertising needs a verified proprietor. Setup, internal staffing and private drafts are still available.</Text>
+         {!onAddProprietor && current.editIsCurrent?.() ? <Text variant="bodyMedium">Add the proprietor details above, then save the pharmacy.</Text> : null}
+-        {canAdd && <Button mode="outlined" contentStyle={styles.action} onPress={addProprietor}>Add proprietor details</Button>}
++        {canAdd && <ActionButton variant="outlined" label="Add proprietor details" onPress={addProprietor} />}
+       </>}
+-      {current.allowed && <Button mode={current.error && !record ? 'outlined' : 'text'} contentStyle={styles.action} disabled={busy} onPress={() => void refresh()}>Reload proprietor status</Button>}
++      {current.allowed && (current.error && !record ? (
++        <ActionButton variant="outlined" label="Reload proprietor status" onPress={readStatus} />
++      ) : (
++        <Button disabled={busy} onPress={readStatus}>Refresh status</Button>
++      ))}
+       {busy && <Text accessibilityLiveRegion="polite">Checking…</Text>}
+     </>}
+   </View>;
+@@ -177,6 +198,5 @@ function ProprietorVerificationForAccount({ pharmacyId, onAddProprietor }: Props
+ 
+ const styles = StyleSheet.create({
+   card: { padding: space.lg, gap: space.md, marginVertical: space.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surfaceBg },
+-  action: { minHeight: touch.min },
+   error: { color: colors.status.red.fg },
+ });
+diff --git a/frontend_web/e2e/frontend-received-invoice-recovery.spec.mjs b/frontend_web/e2e/frontend-received-invoice-recovery.spec.mjs
+new file mode 100644
+index 00000000..fc3f2cf2
+--- /dev/null
++++ b/frontend_web/e2e/frontend-received-invoice-recovery.spec.mjs
+@@ -0,0 +1,150 @@
++import {expect,test} from '@playwright/test';
++import {installApiFixture,json,roleUsers} from './support/apiFixture.mjs';
++import {reviewApi,reviewInvoice} from './support/reviewFixture.mjs';
++
++const axe=process.env.CT_AXE_PATH;
++const first={id:101,name:'Harbourview Pharmacy'}, second={id:102,name:'Riverside Pharmacy'};
++const member=site=>({...roleUsers.owner.memberships[0],id:1000+site.id,pharmacy_id:site.id,pharmacy_name:site.name});
++const sample={...reviewInvoice,payload:{...reviewInvoice.payload,issuer_name:'Lara Chen'}};
++const approved={...sample,id:42,number:'INV-0042',review_status:'APPROVED_FOR_PAYMENT',payload:{...sample.payload,issuer_name:'Avery Patel'}};
++const fresh={...sample,version:2,calculation:{...sample.calculation,payable:'120.00'},balance:'120.00'};
++const route='/dashboard/owner/invoice?workspace=internal&pharmacy_id=101';
++const canned=rows=>({results:rows,count:rows.length,next:null,previous:null});
++const workspace=page=>page.getByRole('tabpanel');
++const reload=page=>workspace(page).getByRole('button',{name:'Reload received invoices',exact:true});
++const stateNotice=page=>workspace(page).getByRole('region',{name:'Received invoice update'});
++const review=page=>workspace(page).getByRole('button',{name:'Review INV-0041 from Lara Chen'});
++const refresh=page=>page.getByRole('button',{name:'Refresh',exact:true});
++const raw='Synthetic private failure details';
++
++async function wire(page,steps,{multi=false,theme='light'}={}){
++ const sites=multi?[first,second]:[first];
++ const user={...roleUsers.owner,pharmacies:sites,memberships:sites.map(member)};
++ const reads=[], writes=[];
++ const fallback=reviewApi();
++ await page.addInitScript(value=>localStorage.setItem('ct-theme-mode',value),theme);
++ await page.route('**/*',r=>['127.0.0.1','localhost'].includes(new URL(r.request().url()).hostname)?r.continue():r.abort());
++ await installApiFixture(page,user,async(r,ctx)=>{
++  if(ctx.path.endsWith('/pharmacies/'))return json(r,sites);
++  if(ctx.path.includes('/finance/')&&ctx.method!=='GET'){writes.push(ctx.path);return r.abort();}
++  if(!ctx.path.endsWith('/finance/received-invoices/'))return fallback(r,ctx);
++  const spec=steps[Math.min(reads.length,steps.length-1)];
++  reads.push([ctx.method,ctx.url.pathname,ctx.url.search]);
++  if(spec.hold)await spec.hold;
++  return json(r,spec.rows?canned(spec.rows):{detail:raw},spec.rows?200:spec.status);
++ });
++ return {reads,writes};
++}
++
++function canonical(audit,count){
++ expect(audit.reads).toEqual(Array(count).fill(['GET','/api/v1/finance/received-invoices/','']));
++ expect(audit.writes).toEqual([]);
++}
++async function accessible(page,width){
++ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++ if(!axe)return;
++ await page.addScriptTag({path:axe});
++ const result=await page.evaluate(()=>window.axe.run('#finance-panel-received'));
++ expect(result.violations.map(v=>[v.id,v.nodes.map(n=>n.target)])).toEqual([]);
++}
++
++for(const [width,theme] of [[390,'light'],[1440,'light'],[390,'dark']]){
++ test(`transient refresh freezes received invoices at ${width}px ${theme}`,async({page})=>{
++  await page.setViewportSize({width,height:900});
++  const audit=await wire(page,[{rows:[sample,approved]},{status:503},{rows:[fresh,approved]}],{theme});
++  await page.goto(route);
++  await expect(review(page)).toBeEnabled();
++  await expect(workspace(page).getByText('$100.00',{exact:true})).toHaveCount(2);
++  await refresh(page).focus();
++  await page.keyboard.press('Enter');
++  await expect(stateNotice(page)).toBeFocused();
++  await expect(stateNotice(page).getByRole('heading')).toHaveText('Couldn’t refresh received invoices');
++  await expect(workspace(page).getByRole('heading',{name:'Last loaded invoices'})).toBeVisible();
++  await expect(workspace(page).getByText('$100.00',{exact:true})).toHaveCount(2);
++  await expect(page.getByText('1 to review',{exact:true})).toHaveCount(0);
++  await expect(page.getByText(/Request failed|Synthetic private/)).toHaveCount(0);
++  await expect(refresh(page)).toHaveCount(0);
++  await expect(reload(page)).toHaveCount(1);
++  await expect(review(page)).toBeDisabled();
++  await expect(workspace(page).getByRole('button',{name:'View INV-0042 from Avery Patel'})).toBeDisabled();
++  await expect(workspace(page).getByRole('button',{name:'Download INV-0041 PDF'})).toBeDisabled();
++  expect(await reload(page).evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
++  await accessible(page,width);
++  await reload(page).press('Enter');
++  await expect(workspace(page)).toBeFocused();
++  await expect(review(page)).toBeEnabled();
++  await expect(workspace(page).getByText('$120.00',{exact:true})).toBeVisible();
++  canonical(audit,3);
++ });
++}
++
++test('first read failure is neither empty nor a permission denial, and a successful retry can be genuinely empty',async({page})=>{
++ const audit=await wire(page,[{status:503},{rows:[]}]);
++ await page.goto(route);
++ await expect(stateNotice(page).getByRole('heading')).toHaveText("Received invoices didn't load");
++ await expect(refresh(page)).toHaveCount(0);
++ await expect(workspace(page).getByText('No invoices yet')).toHaveCount(0);
++ await expect(workspace(page).getByText(/503|Synthetic private/)).toHaveCount(0);
++ await reload(page).press('Enter');
++ await expect(workspace(page).getByText('No invoices yet',{exact:true})).toBeVisible();
++ await expect(workspace(page)).toBeFocused();
++ canonical(audit,2);
++});
++
++test('access denied after a prior read discards cached amounts and offers no retry loop',async({page})=>{
++ const audit=await wire(page,[{rows:[sample]},{status:403}]);
++ await page.goto(route);
++ await expect(review(page)).toBeEnabled();
++ await refresh(page).press('Enter');
++ await expect(stateNotice(page).getByRole('heading')).toHaveText('You can’t access these invoices');
++ await expect(workspace(page).getByText('$100.00',{exact:true})).toHaveCount(0);
++ await expect(review(page)).toHaveCount(0);
++ await expect(reload(page)).toHaveCount(0);
++ await expect(refresh(page)).toHaveCount(0);
++ await expect(workspace(page).getByText(raw)).toHaveCount(0);
++ canonical(audit,2);
++});
++
++test('a failed read behind an invoice confirmation discards consent; recovery reopens only the fresh invoice',async({page})=>{
++ const audit=await wire(page,[{rows:[sample]},{status:503},{rows:[fresh]}]);
++ await page.goto(route);
++ await review(page).click();
++ let drawer=page.getByRole('dialog',{name:'INV-0041',exact:true});
++ await drawer.getByRole('button',{name:'Approve for payment',exact:true}).click();
++ const consent=page.getByRole('dialog',{name:'Approve INV-0041 for payment?'});
++ await expect(consent).toBeVisible();
++ await consent.getByRole('textbox',{name:'Note (optional)'}).fill('Synthetic note from the older version');
++ // Deliver the same existing GET behind the modal to stress the transition, without approving or paying.
++ await page.getByRole('button',{name:'Refresh',exact:true,includeHidden:true}).evaluate(el=>el.click());
++ await expect(consent).toHaveCount(0);
++ await expect(drawer).toHaveCount(0);
++ await expect(stateNotice(page)).toBeVisible();
++ await expect(review(page)).toBeDisabled();
++ await expect(page).toHaveURL(/invoice=41/);
++ await reload(page).press('Enter');
++ drawer=page.getByRole('dialog',{name:'INV-0041',exact:true});
++ await expect(drawer.getByText('$120.00',{exact:true}).last()).toBeVisible();
++ await expect(consent).toHaveCount(0);
++ await drawer.getByRole('button',{name:'Approve for payment',exact:true}).click();
++ await expect(consent.getByRole('textbox',{name:'Note (optional)'})).toHaveValue('');
++ canonical(audit,3);
++});
++
++test('a slower prior-pharmacy request does not repopulate the newly selected scope',async({page})=>{
++ let release;
++ const held=new Promise(resolve=>{release=resolve;});
++ const audit=await wire(page,[{rows:[sample]},{rows:[sample],hold:held},{status:503}],{multi:true});
++ await page.goto(route);
++ await expect(review(page)).toBeEnabled();
++ await refresh(page).press('Enter');
++ await expect.poll(()=>audit.reads.length).toBe(2);
++ await page.getByRole('button',{name:/Select pharmacy workspace.*Harbourview/}).click();
++ await page.getByRole('menu',{name:'Available pharmacy workspaces'}).getByRole('menuitem',{name:/Riverside/}).click();
++ await expect(page).toHaveURL(/pharmacy_id=102/);
++ await expect(stateNotice(page).getByRole('heading')).toHaveText("Received invoices didn't load");
++ expect(audit.reads.length).toBe(3);
++ release();
++ await expect(workspace(page).getByText('$100.00',{exact:true})).toHaveCount(0);
++ await expect(review(page)).toHaveCount(0);
++ canonical(audit,3);
++});
+diff --git a/frontend_web/src/features/pharmacies/ProprietorVerification.tsx b/frontend_web/src/features/pharmacies/ProprietorVerification.tsx
+index 2adda988..8b6a663c 100644
+--- a/frontend_web/src/features/pharmacies/ProprietorVerification.tsx
++++ b/frontend_web/src/features/pharmacies/ProprietorVerification.tsx
+@@ -42,6 +42,8 @@ type VerificationState = {
+   marketplaceReviewIsCurrent: (() => boolean) | null; nominationEditIsCurrent?: () => boolean;
+ };
+ 
++const recoveryButtonSx = { minHeight: 44, maxWidth: '100%', overflowWrap: 'anywhere' };
++
+ const initialState = (scope: string): VerificationState => ({
+   scope, loading: true, record: null, error: '', allowed: true, marketplaceReviewIsCurrent: null,
+ });
+@@ -52,6 +54,7 @@ export function ProprietorVerification({ pharmacyId, onEditProprietor, inEditor
+   const scope = String(pharmacyId), active = useRef(scope), mounted = useRef(true), pending = useRef(false), sequence = useRef(0);
+   active.current = scope;
+   const [state, setState] = useState(() => initialState(scope));
++  const heading = useRef<HTMLHeadingElement>(null);
+   const [code, setCode] = useState('');
+   const [busy, setBusy] = useState(false);
+   const [slow, setSlow] = useState(false);
+@@ -116,7 +119,7 @@ export function ProprietorVerification({ pharmacyId, onEditProprietor, inEditor
+   const record = current.record;
+   const canEditNomination = !inEditor && onEditProprietor && current.nominationEditIsCurrent?.();
+   return <Box component="section" aria-label="Proprietor confirmation" sx={{ p: 3, my: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}>
+-    <Typography variant="h6" component={inEditor ? 'h3' : 'h2'}>Proprietor confirmation</Typography>
++    <Typography ref={heading} tabIndex={-1} variant="h6" component={inEditor ? 'h3' : 'h2'}>Proprietor confirmation</Typography>
+     {slow && <Typography role="status" variant="body2">This is taking longer than usual. Please keep this page open.</Typography>}
+     {current.loading ? <Box role="status" aria-label="Loading proprietor confirmation"><CircularProgress size={22} /></Box> : <>
+       {current.error && <Alert severity="error" sx={{ my: 1 }}>{current.error}</Alert>}
+@@ -146,9 +149,13 @@ export function ProprietorVerification({ pharmacyId, onEditProprietor, inEditor
+         Setup, internal staffing and private drafts remain available.
+       </Typography>}
+       {current.allowed && <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
+-        {!record && !current.error && canEditNomination && <Button variant="contained" sx={{ minHeight: 44 }}
++        {!record && !current.error && canEditNomination && <Button variant="contained" sx={recoveryButtonSx}
+           onClick={() => { if (current.nominationEditIsCurrent?.()) onEditProprietor?.(); }}>Add proprietor details</Button>}
+-        <Button disabled={busy} onClick={() => void refresh()} sx={{ minHeight: 44 }}>
++        <Button disabled={busy} sx={recoveryButtonSx} onClick={event => {
++          // Move focus before the read replaces its button. Never reclaim focus after a response.
++          if (document.activeElement === event.currentTarget) heading.current?.focus({ preventScroll: true });
++          void refresh();
++        }}>
+           {current.error && !record ? 'Reload proprietor status' : 'Refresh status'}
+         </Button>
+       </Stack>}
+diff --git a/frontend_web/src/features/pharmacies/marketplaceReviewStatus.test.mjs b/frontend_web/src/features/pharmacies/marketplaceReviewStatus.test.mjs
+index 87a34e49..24c1912b 100644
+--- a/frontend_web/src/features/pharmacies/marketplaceReviewStatus.test.mjs
++++ b/frontend_web/src/features/pharmacies/marketplaceReviewStatus.test.mjs
+@@ -10,19 +10,21 @@ const sources = ['./ProprietorVerification.tsx','../../../../frontend_mobile/rol
+ const marker = 'New trades for ordinary goods are paused';
+ const timestamp = '2026-12-02T20:02:03Z';
+ const text = node => typeof node === 'string' || typeof node === 'number' ? String(node)
+-    : Array.isArray(node) ? node.map(text).join(' ') : node && typeof node === 'object' ? text(node.props?.children) : '';
++    : Array.isArray(node) ? node.map(text).join(' ') : node && typeof node === 'object' ? text(node.props?.children ?? node.props?.label) : '';
+ const found = (tree, value) => tree.some(node => text(node).includes(value));
+-function mount(native) {
+-    const h = createHookScheduler(), module = {exports:{}}, calls = [], writes = [], activeListeners = new Set();
++function mount(native, editor = false) {
++    const h = createHookScheduler(), module = {exports:{}}, calls = [], writes = [], edits = [], activeListeners = new Set();
+     let id = '101', focused = true, generation = 1;
+     const generic = new Proxy({}, {get: (_, key) => String(key)});
+     const mocks = {react: h.react, 'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'Fragment'},
+         '@mui/material': generic, 'react-native-paper': generic,
+-        'react-native': {View: 'View', AppState: {addEventListener(event, fn) {
++        'react-native': {View: 'View', Platform: {OS: 'ios'}, StyleSheet: {create: value => value}, AppState: {addEventListener(event, fn) {
+             assert.equal(event, 'change'); activeListeners.add(fn); return {remove: () => activeListeners.delete(fn)};
+         }}},
+         'expo-router': {useIsFocused: () => focused}, '@/context/AuthContext': {useAuth: () => ({user: {id: 1}})},
+         '@react-native-community/netinfo': {useNetInfo: () => ({isConnected: true})},
++        '@/components/ui': {Button: 'TaskButton'},
++        '@/constants/tokens': {colors:{border:'#aaa',surfaceBg:'#fff',status:{red:{fg:'#a00'}}},radius:{card:12},space:{lg:16,md:12},touch:{min:44}},
+         '@chemisttasker/shared-core': {
+             proprietorRequestIsCurrent() { const start = generation; return () => start === generation; },
+             getPharmacyById(id, signal) { const req = {id, signal, ...deferred()}; calls.push(req); return req.promise; },
+@@ -34,14 +36,16 @@ function mount(native) {
+     }}).outputText;
+     vm.runInNewContext(component, {module, exports: module.exports,
+         require(name) { assert.ok(name in mocks, name); return mocks[name]; },
+-        AbortController, Date, Number, setTimeout: () => 1, clearTimeout: () => {},
++        AbortController, Date, Number, document: {activeElement: null}, setTimeout: () => 1, clearTimeout: () => {},
+     });
+-    const Panel = () => jsx(module.exports.ProprietorVerification, {pharmacyId: id});
+-    return { calls, writes, render: () => h.settle(Panel), switchSite: value => { id = value; },
++    const openExistingEditor = () => edits.push(id);
++    const Panel = () => jsx(module.exports.ProprietorVerification, {pharmacyId: id, inEditor: editor,
++        ...(native ? {onAddProprietor: editor ? undefined : openExistingEditor} : {onEditProprietor: openExistingEditor})});
++    return { calls, writes, edits, render: () => h.settle(Panel), switchSite: value => { id = value; },
+         changeSession: () => { generation++; }, setFocus: value => { focused = value; },
+         appState: value => { for (const fn of activeListeners) fn(value); }, unmount: h.unmount };
+ }
+-const press = (tree, label, native) => tree.find(node => node.type === 'Button' && text(node) === label).props[native?'onPress':'onClick']();
++const press = (tree, label, native) => tree.find(node => ['Button','TaskButton'].includes(node.type) && text(node) === label).props[native?'onPress':'onClick']({currentTarget: {}});
+ const profile = (id, fields = {}) => ({id: Number(id), can_edit: true, proprietor: null, ...fields});
+ const review = { marketplace_rereview_required_at: timestamp };
+ const proprietor = {id: 7, first_name: 'Synthetic', last_name: 'Proprietor', ahpra_number: 'PHA-test',
+@@ -74,10 +78,13 @@ for (const native of [false,true]) {
+         tree = await app.render();
+         assert.ok(!found(tree, marker));
+         app.switchSite('102'); await app.render();
+-        app.calls[3].resolve(profile('101', review));
++        app.calls[3].resolve(profile('101', {...review, proprietor: {...proprietor, first_name: 'Unrelated nominee'}}));
+         tree = await app.render();
+         assert.ok(!found(tree, marker));
+-        press(tree, 'Refresh status', native);
++        assert.ok(!found(tree, 'Unrelated nominee'));
++        assert.ok(!found(tree, 'Recheck AHPRA'));
++        press(tree, 'Reload proprietor status', native);
++        assert.equal(String(app.calls[4].id), '102');
+         app.changeSession();
+         app.calls[4].resolve(profile('102', review));
+         tree = await app.render();
+@@ -85,6 +92,58 @@ for (const native of [false,true]) {
+         assert.equal(app.writes.length, 1);
+         app.unmount();
+     });
++    test(platform + ' only offers a verified empty detail the existing edit action; never from the editor or a stale session', async () => {
++        const app = mount(native);
++        let tree = await app.render();
++        assert.ok(!found(tree, 'Add proprietor details'));
++        app.calls[0].resolve(profile('101'));
++        tree = await app.render();
++        press(tree, 'Add proprietor details', native);
++        assert.deepEqual(app.edits, ['101']);
++        app.changeSession();
++        // A stale prior render must not invoke the callback again.
++        press(tree, 'Add proprietor details', native);
++        assert.deepEqual(app.edits, ['101']);
++        assert.equal(app.writes.length, 0);
++        app.unmount();
++
++        const edit = mount(native, true);
++        await edit.render();
++        edit.calls[0].resolve(profile('101'));
++        tree = await edit.render();
++        assert.ok(!found(tree, 'Add proprietor details'));
++        assert.equal(edit.writes.length, 0);
++        edit.unmount();
++    });
++    test(platform + ' does not reveal a returned nominee without explicit edit capability', async () => {
++        const app = mount(native);
++        await app.render();
++        app.calls[0].resolve(profile('101', {can_edit: undefined, proprietor: {...proprietor, first_name: 'Unconfirmed authority'}}));
++        const tree = await app.render();
++        assert.ok(!found(tree, 'Unconfirmed authority'));
++        assert.ok(!found(tree, 'Add proprietor details'));
++        assert.ok(!found(tree, 'Recheck AHPRA'));
++        assert.equal(app.writes.length, 0);
++        app.unmount();
++    });
++    test(platform + ' makes only the exact read after a temporary failure and does not show raw backend text', async () => {
++        const app = mount(native);
++        await app.render();
++        const raw = 'synthetic transport detail';
++        app.calls[0].reject(Object.assign(new Error(raw), {status:503, payload:{detail:raw}}));
++        let tree = await app.render();
++        assert.ok(!found(tree, raw));
++        assert.ok(!found(tree, 'Send confirmation SMS'));
++        assert.ok(!found(tree, 'Add proprietor details'));
++        press(tree, 'Reload proprietor status', native);
++        assert.deepEqual(app.calls.map(call => String(call.id)), ['101', '101']);
++        assert.equal(app.writes.length, 0);
++        app.calls[1].resolve(profile('101', {proprietor}));
++        tree = await app.render();
++        assert.ok(found(tree, 'Proprietor checks are incomplete.'));
++        assert.equal(app.writes.length, 0);
++        app.unmount();
++    });
+     test(platform + ' removes the review status when a proprietor action reports the site is no longer authorized', async () => {
+         const app = mount(native);
+         await app.render();
+diff --git a/frontend_web/src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx b/frontend_web/src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx
+index 8f8b20a7..8068217b 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx
+@@ -1,7 +1,6 @@
+ import { CircularProgress, Container } from '@mui/material';
+-import { useLocation } from 'react-router-dom';
++import { useLocation, useSearchParams } from 'react-router-dom';
+ import { getSessionGeneration } from '../../../../../landing_next/shared/browser-session';
+-import { useWorkspace } from '../../../../contexts/WorkspaceContext';
+ import { useAuth } from '../../../../contexts/AuthContext';
+ import FinanceWorkspace from '../../../finance/FinanceWorkspace';
+ import FinanceTheme from '../../../finance/FinanceTheme';
+@@ -10,15 +9,19 @@ import { isIssuerWorkspace } from '../../../../utils/invoiceIssuer';
+ export default function InvoiceManagePage() {
+   const auth = useAuth();
+   const { pathname } = useLocation();
+-  const { workspace, selectedPharmacyId } = useWorkspace();
++  const [params] = useSearchParams();
+   if (!auth?.user) return <Container sx={{ py: 6, textAlign: 'center' }}><CircularProgress /></Container>;
+   const receivedMode = !isIssuerWorkspace(pathname, auth.user.role);
++  // The dashboard selector commits the pharmacy to the URL; ignore transient provider defaults.
++  // This fences displayed snapshots only. The backend still owns received collection scope.
++  const workspace = params.get('workspace') === 'platform' ? 'platform' : 'internal';
++  const pharmacy = params.get('pharmacy_id') ?? params.get('pharmacy') ?? params.get('pharmacyId') ?? 'all';
+   return (
+     <FinanceTheme>
+       <FinanceWorkspace
+         // Persona, not base role: only a worker dashboard issues invoices. Owner, organisation and
+         // pharmacy-admin dashboards receive them, as in the Expo InvoiceList (owner/organization/admin).
+-        key={receivedMode ? `received:${auth.user.id}:${getSessionGeneration()}:${workspace}:${selectedPharmacyId ?? 'all'}` : 'issued'}
++        key={receivedMode ? `received:${auth.user.id}:${getSessionGeneration()}:${pathname}:${workspace}:${pharmacy}` : 'issued'}
+         receivedMode={receivedMode}
+       />
+     </FinanceTheme>
+diff --git a/frontend_web/src/pages/finance/FinanceWorkspace.tsx b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+index d688d47e..fee3c095 100644
+--- a/frontend_web/src/pages/finance/FinanceWorkspace.tsx
++++ b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+@@ -77,6 +77,13 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   const [historyDocument, setHistoryDocument] = useState<FinanceInvoice | null>(null);
+   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+   const [reviewAction, setReviewAction] = useState<ReviewAction | null>(null);
++  useEffect(() => {
++    if (!receivedBlocked) return;
++    // A fresh read can reopen the linked invoice, never the former consent or revision.
++    setReviewAction(null);
++    setHistoryInvoice(null);
++    setHistoryDocument(null);
++  }, [receivedBlocked]);
+   useEffect(() => {
+     if (receivedMode) setHistoryInvoice(current => current ? receivedInvoices.find(invoice => invoice.id === current.id) ?? null : null);
+   }, [receivedMode, receivedInvoices]);
+@@ -251,14 +258,15 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+       </Tabs> : null}
+     </PageHeader>
+ 
+-    <Stack spacing={2} role="tabpanel" id={`finance-panel-${tool}`} aria-labelledby={availableTools.length > 1 ? `finance-tab-${tool}` : undefined}>
++    <Stack spacing={2} role="tabpanel" id={`finance-panel-${tool}`} aria-labelledby={availableTools.length > 1 ? `finance-tab-${tool}` : undefined}
++      ref={receivedMode ? receivedPanel : undefined} tabIndex={receivedMode ? -1 : undefined} aria-label={receivedMode ? "Received invoice workspace" : undefined}>
+       {!worksheetSelected && error && <Alert severity="error" onClose={() => setError('')} role="alert">{error}</Alert>}
+       {!worksheetSelected && notice && <Alert severity="success" onClose={() => setNotice('')} role="status">{notice}</Alert>}
+ 
+       {receivedBlocked && <Box component="section" ref={receivedFeedback} tabIndex={-1} aria-label="Received invoice update">
+-        <Alert severity={receivedFailure === 'stale' ? 'warning' : 'error'} sx={{ '& .MuiAlert-message': { width: '100%', minWidth: 0 } }}>
++        <Alert severity={receivedFailure === 'stale' ? 'warning' : 'error'} sx={{ alignItems: 'flex-start', '& .MuiAlert-icon': { mt: '3px' }, '& .MuiAlert-message': { width: '100%', minWidth: 0 } }}>
+           <Stack spacing={1} alignItems="flex-start">
+-            <Typography component="h3" sx={{ fontSize: 15, fontWeight: 700 }}>
++            <Typography component="h2" sx={{ fontSize: 15, fontWeight: 700 }}>
+               {receivedFailure === 'stale' ? 'Couldn’t refresh received invoices' : receivedFailure === 'denied' ? 'You can’t access these invoices' : "Received invoices didn't load"}
+             </Typography>
+             <Typography variant="body2">
+@@ -266,9 +274,9 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+                 ? 'These are the last invoices we loaded. Reload before reviewing an invoice or downloading a copy.'
+                 : receivedFailure === 'denied'
+                   ? 'Check that you’re signed in to the account with access. If you need access, ask the pharmacy owner or your organisation administrator.'
+-                  : 'We couldn’t check the current list. Reload received invoices to try again.'}
++                  : 'We couldn’t check the current list.'}
+             </Typography>
+-            {receivedFailure !== 'denied' && <Button variant="outlined" aria-disabled={busy} onClick={event => reloadReceived(event.currentTarget)} sx={{ minHeight: 44 }}>
++            {receivedFailure !== 'denied' && <Button variant="contained" aria-disabled={busy} onClick={event => reloadReceived(event.currentTarget)} sx={{ minHeight: 44 }}>
+               {busy ? 'Reloading received invoices…' : 'Reload received invoices'}
+             </Button>}
+           </Stack>
+@@ -316,8 +324,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+           </SectionCard>
+         </>}
+ 
+-        {tool === 'received' && <Box ref={receivedPanel} component="section" tabIndex={-1} aria-label={receivedBlocked ? 'Last loaded received invoices' : 'Received invoices'}>
+-          <SectionCard dense title={receivedBlocked ? 'Last loaded invoices' : 'Received invoices'}>
++        {tool === 'received' && <SectionCard dense title={receivedBlocked ? 'Last loaded invoices' : 'Received invoices'}>
+           {receivedInvoices.length ? <>
+             <TextField size="small" label="Search" placeholder="Contractor, number or reference" value={search} inputRef={receivedSearch}
+               onChange={event => setSearch(event.target.value)} sx={{ my: 0.75, maxWidth: { md: 420 } }} />
+@@ -340,7 +347,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+                     else { setReceivedFilter('all'); }
+                   }} />}
+           </> : <Empty title="No invoices yet" detail="When a locum or contractor sends an invoice for a shift at your pharmacy, it appears here for you to check and approve." />}
+-        </SectionCard></Box>}
++        </SectionCard>}
+ 
+         {tool === 'customers' && <SectionCard dense title="Customers" action={<Button variant="outlined" startIcon={<Plus size={15} />} onClick={() => setEditor({ kind: 'customer' })}>Add customer</Button>}>
+           {customers.length ? <>
+diff --git a/shared-core/src/domains/organizations/proprietorClients.test.ts b/shared-core/src/domains/organizations/proprietorClients.test.ts
+index 41127add..1022b6d6 100644
+--- a/shared-core/src/domains/organizations/proprietorClients.test.ts
++++ b/shared-core/src/domains/organizations/proprietorClients.test.ts
+@@ -30,25 +30,27 @@ function mount(platform: string, initial?: any) {
+   const dependencies: Record<string, any> = {
+     react: hooks.react, '@mui/material': new Proxy({}, { get: (_, key) => key }),
+     'expo-router': { useIsFocused: () => true },
+-    'react-native': { View: 'View', AppState: { addEventListener: () => ({ remove() {} }) } },
++    'react-native': { View: 'View', Platform: { OS: 'ios' }, StyleSheet: { create: (value: any) => value }, AppState: { addEventListener: () => ({ remove() {} }) } },
+     'react-native-paper': { Text: 'Text', Button: 'Button', TextInput: 'TextInput', ActivityIndicator: 'ActivityIndicator', HelperText: 'HelperText', Checkbox: { Item: 'CheckboxItem' } },
+     '@/context/AuthContext': { useAuth: () => ({ user: { id: 77 } }) },
+     '@react-native-community/netinfo': { useNetInfo: () => ({ isConnected: online, isInternetReachable: online }) },
++    '@/components/ui': { Button: 'TaskButton' },
++    '@/constants/tokens': { colors: { border: '#aaa', surfaceBg: '#fff', status: { red: { fg: '#a00' } } }, radius: { card: 12 }, space: { lg: 16, md: 12 }, touch: { min: 44 } },
+     '@chemisttasker/shared-core': {
+       proprietorRequestIsCurrent() { const value = generation; return () => value === generation; },
+-      getPharmacyById(id: number) { loads.push(id); return Promise.resolve(initial ?? { can_edit: true, proprietor: { ...record } }); },
++      getPharmacyById(id: number) { loads.push(id); return Promise.resolve(initial ?? { id, can_edit: true, proprietor: { ...record } }); },
+       confirmPharmacyProprietor(...args: any[]) { calls.push(args); return new Promise((resolve, reject) => { resolveWrite = resolve; rejectWrite = reject; }); },
+     },
+   };
+-  new Function('exports', 'require', 'navigator', output)(exports, (name: string) => {
++  new Function('exports', 'require', 'navigator', 'document', output)(exports, (name: string) => {
+     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
+     if (name in dependencies) return dependencies[name];
+     throw new Error('Unexpected dependency ' + name);
+-  }, { get onLine() { return online; } });
++  }, { get onLine() { return online; } }, { activeElement: null });
+   const component = platform === 'web' ? exports.ProprietorVerification : exports.ProprietorVerification({ pharmacyId: 3 }).type;
+   let pharmacyId = 3;
+   const render = () => hooks.render(component, { pharmacyId });
+-  const press = (tree: any, label: string) => { const button = nodes(tree, 'Button').find(row => row.children === label); expect(button, label).toBeDefined(); return (button.onClick || button.onPress)(); };
++  const press = (tree: any, label: string) => { const button = nodes(tree, 'Button').find(row => row.children === label); expect(button, label).toBeDefined(); return (button.onClick || button.onPress)({ currentTarget: {} }); };
+   return { render, press, calls, loads, unmount: hooks.unmount, changePharmacy(id: number) { pharmacyId = id; },
+     resolve(value: any) { resolveWrite(value); }, reject(error: any) { rejectWrite(error); },
+     sessionChanged() { generation++; }, offline() { online = false; } };
