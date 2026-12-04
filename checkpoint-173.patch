@@ -1,0 +1,351 @@
+diff --git a/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs b/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+new file mode 100644
+index 00000000..e195802c
+--- /dev/null
++++ b/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+@@ -0,0 +1,266 @@
++import { writeFile } from 'node:fs/promises';
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const path = '/api/v1/user-availability/';
++const changePath = '/api/v1/user-availability/offline-change/';
++const route = role => '/dashboard/' + role + '/availability';
++const regular = { id: 1501, date: '2026-12-18', is_all_day: false, is_recurring: false, is_unavailable: false,
++  start_time: '09:00:00', end_time: '15:00:00', notify_new_shifts: true, notes: 'Synthetic December cover preferred',
++  recurring_days: [], recurring_end_date: null, updated_at: '2026-12-03T06:22:00Z' };
++const dateOff = { id: 1502, date: '2026-12-22', is_all_day: true, is_recurring: false, is_unavailable: true,
++  start_time: null, end_time: null, notify_new_shifts: false, notes: '', recurring_days: [],
++  recurring_end_date: null, updated_at: '2026-12-03T06:23:00Z' };
++const rows = (request, result) => json(request, { count: result.length, next: null, previous: null, results: result });
++const read = { method: 'GET', path, query: { page: '1' } };
++const outage = request => json(request, { detail: 'Synthetic read unavailable' }, 503);
++const area = page => page.getByRole('region', { name: 'Saved availability' });
++const refresh = page => area(page).getByRole('button', { name: 'Refresh saved availability' });
++const offDate = page => area(page).getByText(dateOff.date, { exact: true });
++const slotsEmpty = page => page.getByText('No time slots added yet.', { exact: true });
++const datesEmpty = page => area(page).getByText('No dates off saved.', { exact: true });
++const slot = page => page.getByText(regular.notes, { exact: true });
++const notify = page => page.getByRole('checkbox', { name: 'Notify me when new public shifts match my availability' });
++const addSlot = page => page.getByRole('button', { name: 'Add Time Slot', exact: true });
++const addOff = page => area(page).getByRole('button', { name: 'Add date off', exact: true });
++const offInput = page => area(page).getByLabel('Date off', { exact: true });
++const notes = page => page.getByLabel('Notes', { exact: true });
++const storedError = page => area(page).getByRole('heading', { name: 'Couldn’t load saved availability' });
++const status = page => area(page).getByRole('status').filter({ hasText: 'Checking saved availability' });
++const deferred = () => {
++  let release;
++  const pending = new Promise(resolve => { release = resolve; });
++  return { pending, release };
++};
++
++async function install(page, baseURL, { theme = 'light', role = 'pharmacist', onRead, onWrite }) {
++  const origin = new URL(baseURL).origin;
++  const reads = [], writes = [], unhandledWrites = [], blocked = [], errors = [];
++  page.on('pageerror', error => errors.push(error.message));
++  await page.clock.setFixedTime(new Date('2026-12-04T02:00:00Z'));
++  await page.addInitScript(mode => localStorage.setItem('ct-theme-mode', mode), theme);
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await page.route('**/*', request => {
++    const url = new URL(request.request().url());
++    if (url.origin === origin || (url.origin === 'http://127.0.0.1:8000' && url.pathname.startsWith('/api/'))) return request.fallback();
++    blocked.push(url.origin);
++    return request.abort('blockedbyclient');
++  });
++  const user = roleUsers[role];
++  await installApiFixture(page, user, (request, { path: endpoint, method, url }) => {
++    if (endpoint === path && method === 'GET') {
++      reads.push({ method, path: endpoint, query: Object.fromEntries(url.searchParams) });
++      return onRead(request, reads.length);
++    }
++    if (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(endpoint)) {
++      if (onWrite && (endpoint === path || endpoint === changePath || endpoint.startsWith(path))) {
++        const data = request.request().postDataJSON();
++        writes.push({ method, endpoint, data });
++        return onWrite(request, data, writes.length);
++      }
++      unhandledWrites.push({ method, endpoint });
++      return json(request, { detail: 'Unexpected test write blocked' }, 405);
++    }
++    if (endpoint.endsWith('/personal-calendar/busy/')) return json(request, { account_id: user.id, busy: [] });
++    if (endpoint.endsWith('/personal-calendar/work/')) return json(request, { account_id: user.id, work: [] });
++  });
++  return { reads, writes, unhandledWrites, blocked, errors };
++}
++
++function assertSandbox(facts) {
++  expect(facts.unhandledWrites).toEqual([]);
++  expect(facts.errors).toEqual([]);
++  expect([...new Set(facts.blocked)].filter(origin => origin !== 'https://maps.googleapis.com')).toEqual([]);
++  expect(facts.reads.length).toBeGreaterThan(0);
++  expect(facts.reads.every(request => JSON.stringify(request) === JSON.stringify(read))).toBe(true);
++}
++
++async function capture(page, testInfo, name, target, facts, scan = false) {
++  if (process.env.CT_AVAILABILITY_SCREENSHOTS !== '1') return;
++  await page.evaluate(() => document.fonts.ready);
++  if (target) {
++    await target.evaluate(node => window.scrollTo(0, Math.max(node.getBoundingClientRect().top + scrollY - 160, 0)));
++  }
++  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
++  expect(overflow).toBeLessThanOrEqual(0);
++  let axe;
++  const axeFile = process.env.CT_AVAILABILITY_AXE_FILE;
++  if (scan && axeFile) {
++    await page.addScriptTag({ path: axeFile });
++    axe = await page.evaluate(async () => {
++      const scan = await globalThis.axe.run('section[aria-label="Saved availability"] [data-ct-state="error"]', {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      });
++      return scan.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) }));
++    });
++    expect(axe).toEqual([]);
++  }
++  let focus;
++  if (name === 'outage-keyboard') {
++    focus = await refresh(page).evaluate(button => {
++      const style = getComputedStyle(button);
++      return { bounds: button.getBoundingClientRect().toJSON(), foreground: style.color,
++        outlineColor: style.outlineColor, outlineWidth: style.outlineWidth, outlineOffset: style.outlineOffset };
++    });
++  }
++  await writeFile(testInfo.outputPath(name + '.json'), JSON.stringify({ ...facts, overflow, axe, focus }, null, 2));
++  await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
++}
++
++for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
++  test(`availability outage and keyboard retry at ${width}px ${theme}`, async ({ page, baseURL }, testInfo) => {
++    await page.setViewportSize({ width, height: 960 });
++    const initial = deferred(), recovered = deferred();
++    const facts = await install(page, baseURL, { theme, onRead: async (request, n) => {
++      if (n === 1) await initial.pending;
++      if (n < 3) return outage(request);
++      await recovered.pending;
++      return rows(request, [regular, dateOff]);
++    } });
++    await page.goto(route('pharmacist'));
++    await expect(status(page)).toBeVisible();
++    await expect(addSlot(page)).toBeDisabled();
++    await expect(slotsEmpty(page)).toHaveCount(0);
++    await expect(datesEmpty(page)).toHaveCount(0);
++    initial.release();
++    await expect(storedError(page)).toBeVisible();
++    await expect(notify(page)).toHaveCount(0);
++    await expect(addOff(page)).toBeDisabled();
++    await expect(addSlot(page)).toBeDisabled();
++    await expect(page.getByRole('button', { name: 'Refresh saved availability' })).toHaveCount(1);
++    await expect(page.getByText('Saved time slots could not be confirmed.')).toBeVisible();
++    expect(facts.reads).toEqual([read]);
++    await capture(page, testInfo, 'outage', storedError(page), facts, true);
++    await refresh(page).focus();
++    await page.keyboard.press('Shift+Tab');
++    await page.keyboard.press('Tab');
++    await expect(refresh(page)).toBeFocused();
++    await expect(refresh(page)).toHaveCSS('outline-width', '2px');
++    await expect(refresh(page).locator('.MuiTouchRipple-ripplePulsate')).toHaveCount(0);
++    await capture(page, testInfo, 'outage-keyboard', null, facts, true);
++    await page.keyboard.press('Enter');
++    await expect(storedError(page)).toBeVisible();
++    expect(facts.reads).toEqual([read, read]);
++    await refresh(page).focus();
++    await page.keyboard.press('Enter');
++    await expect(status(page)).toBeVisible();
++    await expect(area(page)).toBeFocused();
++    await expect(addSlot(page)).toBeDisabled();
++    await expect(slotsEmpty(page)).toHaveCount(0);
++    recovered.release();
++    await expect(offDate(page)).toBeVisible();
++    await expect(slot(page)).toBeVisible();
++    await expect(notify(page)).toBeChecked();
++    await expect(addSlot(page)).toBeEnabled();
++    await expect(area(page)).toBeFocused();
++    expect(facts.reads).toEqual([read, read, read]);
++    expect(facts.writes).toEqual([]);
++    assertSandbox(facts);
++    await capture(page, testInfo, 'recovered', refresh(page), facts);
++  });
++  for (const loaded of [false, true]) test(`availability ${loaded ? 'populated' : 'verified empty'} at ${width}px ${theme}`, async ({ page, baseURL }, testInfo) => {
++    await page.setViewportSize({ width, height: 960 });
++    const facts = await install(page, baseURL, { theme, onRead: request => rows(request, loaded ? [regular, dateOff] : []) });
++    await page.goto(route('pharmacist'));
++    if (loaded) {
++      await expect(offDate(page)).toBeVisible();
++      await expect(slot(page)).toBeVisible();
++      await expect(notify(page)).toBeChecked();
++    } else {
++      await expect(datesEmpty(page)).toBeVisible();
++      await expect(slotsEmpty(page)).toBeVisible();
++      await expect(notify(page)).not.toBeChecked();
++    }
++    await expect(addSlot(page)).toBeEnabled();
++    await expect(storedError(page)).toHaveCount(0);
++    expect(facts.reads).toEqual([read]);
++    expect(facts.writes).toEqual([]);
++    assertSandbox(facts);
++    await capture(page, testInfo, 'end-dates-off', refresh(page), facts);
++    await capture(page, testInfo, 'end-notify', notify(page), facts);
++    await capture(page, testInfo, 'end-time-slots', page.getByRole('heading', { name: 'Your Time Slots' }), facts);
++  });
++}
++
++test('failed reread preserves saved rows and explicit drafts, while a later denied reread clears them', async ({ page, baseURL }) => {
++  const facts = await install(page, baseURL, { onRead: (request, n) =>
++    n === 2 ? outage(request) : n === 4 ? json(request, { detail: 'Access denied' }, 403) : rows(request, [regular, dateOff]) });
++  await page.goto(route('pharmacist'));
++  await expect(slot(page)).toBeVisible();
++  await notify(page).uncheck();
++  await notes(page).fill('Draft note, not sent');
++  await offInput(page).fill('2026-12-23');
++  await refresh(page).click();
++  await expect(storedError(page)).toBeVisible();
++  await expect(offDate(page)).toBeVisible();
++  await expect(slot(page)).toBeVisible();
++  await expect(area(page).getByRole('button', { name: 'Remove date off ' + dateOff.date })).toBeDisabled();
++  await expect(addSlot(page)).toBeDisabled();
++  await expect(notify(page)).not.toBeChecked();
++  await refresh(page).click();
++  await expect(addSlot(page)).toBeEnabled();
++  await expect(notify(page)).not.toBeChecked();
++  await expect(notes(page)).toHaveValue('Draft note, not sent');
++  await expect(offInput(page)).toHaveValue('2026-12-23');
++  await refresh(page).click();
++  await expect(area(page).getByText('Saved availability isn’t accessible for this sign-in.')).toBeVisible();
++  await expect(notify(page)).toHaveCount(0);
++  await expect(slot(page)).toHaveCount(0);
++  await expect(offDate(page)).toHaveCount(0);
++  await expect(offInput(page)).toHaveValue('');
++  await expect(notes(page)).toHaveValue('');
++  await expect(addSlot(page)).toBeDisabled();
++  await expect(refresh(page)).toHaveCount(0);
++  expect(facts.reads).toEqual([read, read, read, read]);
++  expect(facts.writes).toEqual([]);
++  assertSandbox(facts);
++});
++
++test('Dates off explicit retry keeps the request ID and refreshes both lists after confirmation', async ({ page, baseURL }) => {
++  const newDate = '2026-12-23';
++  const delayedWrite = deferred();
++  const facts = await install(page, baseURL, {
++    onRead: (request, n) => rows(request, n < 3 ? [regular] : [regular, { ...dateOff, date: newDate }]),
++    onWrite: async (request, data, n) => {
++      if (n === 1) { await delayedWrite.pending; return outage(request); }
++      return json(request, { id: dateOff.id, request_id: data.request_id, operation: data.operation });
++    },
++  });
++  await page.goto(route('pharmacist'));
++  await expect(slot(page)).toBeVisible();
++  await notify(page).uncheck();
++  await offInput(page).fill(newDate);
++  await addOff(page).click();
++  await expect.poll(() => facts.writes.length).toBe(1);
++  await expect(refresh(page)).toBeDisabled();
++  await expect(addSlot(page)).toBeDisabled();
++  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++  expect(facts.reads).toEqual([read]);
++  delayedWrite.release();
++  const retryWrite = area(page).getByRole('button', { name: 'Retry saved change' });
++  await expect(retryWrite).toBeEnabled();
++  await refresh(page).click();
++  await expect(retryWrite).toBeEnabled();
++  expect(facts.writes).toHaveLength(1);
++  await retryWrite.click();
++  await expect(area(page).getByText(newDate, { exact: true })).toBeVisible();
++  await expect(notify(page)).not.toBeChecked();
++  expect(facts.writes).toHaveLength(2);
++  expect(facts.writes[0]).toEqual(facts.writes[1]);
++  expect(facts.writes[1]).toMatchObject({ method: 'POST', endpoint: changePath,
++    data: { operation: 'create', values: { date: newDate, is_unavailable: true, is_all_day: true } } });
++  expect(facts.reads).toEqual([read, read, read]);
++  assertSandbox(facts);
++});
++
++for (const role of ['otherstaff', 'explorer']) test(`${role} availability alias loads once and recognizes genuine empty`, async ({ page, baseURL }) => {
++  const facts = await install(page, baseURL, { role, onRead: request => rows(request, []) });
++  await page.goto(route(role));
++  await expect(page).toHaveURL(route(role));
++  await expect(addSlot(page)).toBeEnabled();
++  await expect(slotsEmpty(page)).toBeVisible();
++  await expect(datesEmpty(page)).toBeVisible();
++  expect(facts.reads).toEqual([read]);
++  expect(facts.writes).toEqual([]);
++  assertSandbox(facts);
++});
+diff --git a/shared-core/src/domains/talent/availabilityDatesOffClients.test.ts b/shared-core/src/domains/talent/availabilityDatesOffClients.test.ts
+index 498a5668..ec178468 100644
+--- a/shared-core/src/domains/talent/availabilityDatesOffClients.test.ts
++++ b/shared-core/src/domains/talent/availabilityDatesOffClients.test.ts
+@@ -18,6 +18,7 @@ function screen(platform: string, api: any) {
+     useCallback(fn: any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old.deps[i])) state[id] = { fn, deps }; return state[id].fn; },
+     useEffect(fn: () => any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old[i])) effects.push(() => { cleanups[id]?.(); cleanups[id] = fn(); }); state[id] = deps; },
+   };
++  react.useLayoutEffect = react.useEffect;
+   const file = platform === 'web' ? '../../../../frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx'
+     : '../../../../frontend_mobile/roles/shared/availability/AvailabilityDatesOffPanel.tsx';
+   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: {
+@@ -37,13 +38,47 @@ function screen(platform: string, api: any) {
+     if (name === '@chemisttasker/shared-core') return { availabilityDateOffValues, availabilityToday, isSavedDateOff, ...api };
+     throw new Error(`Unmocked component import: ${name}`);
+   }, { addEventListener(_event: any, fn: any) { focus = fn; }, removeEventListener() {} }, crypto);
+-  const render = () => { index = 0; const parent = exports.default({ onChanged: () => { changes++; } }); const tree = parent.type(parent.props); while (effects.length) effects.shift()!(); return tree; };
++  let readStatus = 'reading', readRevision = 0, writing = false, active = true, entries: any[] | null = null;
++  const read = async () => {
++    readStatus = 'reading';
++    try {
++      entries = await api.fetchUserAvailabilityService();
++      readRevision++;
++      readStatus = 'ready';
++    } catch (failure: any) {
++      if ([401, 403].includes(failure?.status)) { entries = null; readStatus = 'denied'; }
++      else readStatus = 'failed';
++    }
++  };
++  let webStarted = false;
++  const render = () => {
++    index = 0;
++    let tree;
++    if (platform === 'web') {
++      if (!webStarted) { webStarted = true; focus = read; void read(); }
++      tree = exports.default({ entries, readStatus, readRevision, writing,
++        beginWrite() {
++          if (!active || readStatus !== 'ready' || writing) return null;
++          writing = true;
++          return () => { writing = false; };
++        },
++        onRefresh: async () => { changes++; await read(); },
++        onManualRefresh: read,
++        onAccessDenied: () => { entries = null; readStatus = 'denied'; },
++      });
++    } else {
++      const parent = exports.default({ onChanged: () => { changes++; } });
++      tree = parent.type(parent.props);
++    }
++    while (effects.length) effects.shift()!();
++    return tree;
++  };
+   const button = (label: string) => { const node = nodes(render(), 'Button').find(row => row.children === label); if (!node) throw new Error(`Missing ${label}`); return node; };
+   const press = (node: any) => (node.onClick || node.onPress)();
+   return { render, button, press, get changes() { return changes; },
+     date(value: string) { const input = nodes(render(), platform === 'web' ? 'TextField' : 'TextInput')[0]; input.onChange ? input.onChange({ target: { value } }) : input.onChangeText(value); },
+     focus() { focus?.(); }, logout() { identity = 8; session++; },
+-    unmount() { cleanups.forEach(fn => fn?.()); },
++    unmount() { active = false; cleanups.forEach(fn => fn?.()); },
+   };
+ }
+ 
+@@ -91,7 +126,7 @@ describe('actual dates-off controls', () => {
+     let writes = 0;
+     const ui = screen(platform, { fetchUserAvailabilityService: async () => [off], submitOfflineAvailabilityChange: async () => { writes++; } });
+     ui.render(); await tick(); ui.press(ui.button('Remove')); const old = ui.button('Confirm remove date off');
+-    ui.focus(); await tick(); ui.press(old); expect(writes).toBe(0);
++    ui.focus(); await tick(); ui.render(); ui.press(old); expect(writes).toBe(0);
+     ui.press(ui.button('Remove')); const current = ui.button('Confirm remove date off'); ui.unmount(); ui.press(current);
+     expect(writes).toBe(0);
+   });
+@@ -103,6 +138,6 @@ describe('actual dates-off controls', () => {
+     ui.date('2030-01-03'); ui.press(ui.button('Add date off')); await tick();
+     expect(writes).toHaveLength(1); expect(ui.button('Add date off').disabled).toBe(true);
+     expect(nodes(ui.render(), 'Button').some(row => row.children === 'Retry saved change')).toBe(false);
+-    expect(JSON.stringify(ui.render())).toContain('Refresh your saved dates');
++    expect(JSON.stringify(ui.render())).toContain(platform === 'web' ? 'Refresh saved availability' : 'Refresh your saved dates');
+   });
+ });

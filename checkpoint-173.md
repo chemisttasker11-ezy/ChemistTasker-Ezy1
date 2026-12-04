@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 173 (Web visual/status and scoped regression draft; not accepted)
+
+Apply checkpoint-173.patch (SHA-256 38873c973e97bdadc7fc35e7bffcedc57efa6ed781d2e6768ecd49828e9b2a62) after checkpoint 172 source d74c00c6d68f97f59d9e5df68bfa4516b5a102c6 / tree 8ae6f588677a0c66f8e1af53226946bef048899f. It reconstructs temporary combined source 088bc32153bfb171556485edb64d2bb37a730bd7 / tree 5e4f7fb09ba585371ebe65e6f3e72462c080c9b4, carrying standalone Web 3abe9c713322ffd2906cee7185cd269628a58241 / tree a0aa54d2aa9ee74c811288b4e4b78f741547f44e.
+
+Adds theme-aware saved-slots heading/status guard, retires prior Dates Off row controls after authoritative reread and preserves exact date-off request-ID retry in scoped regression setup. The Web preflight found another issue in an earlier partially successful multi-date save: a manual retry after GET could re-arm dates already accepted. Correction with independently verified same-source regression is next. Functional evidence at this checkpoint is incomplete; no full acceptance, hosted gates, live actions, installed-device proof, production or Phase 3 changes.
