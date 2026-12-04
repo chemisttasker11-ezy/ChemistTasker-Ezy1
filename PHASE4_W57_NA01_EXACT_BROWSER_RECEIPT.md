@@ -1,0 +1,10 @@
+# W57 NA01 exact-source Web connected acceptance
+Product remains `a85f36499395461b8377fffcc99678e248ff0181` / `6f75411e02077a76c36cda8432928655e5c4eeca`. No source changes. W57 readiness matrix and this follow-up are distinct: the audit ran no gates; this receipt adds a bounded browser result, not final P4-F acceptance.
+
+| Role / surface / scenario | Actual outcome |
+|---|---|
+| 390 light, authenticated Pharmacist platform Public empty | Both keyboard CTAs opened the existing exact settings with no write. Existing slot and current alert opt-in remained truthful. After explicit controls, one local synthetic date-off POST and one opportunities-email preference PATCH; no other write. Reopen showed both preference changes persisted, and every return stayed on the exact /public?workspace=platform state. |
+| 1440 dark, authenticated Pharmacist Community pharmacy 101 genuine empty | Both keyboard CTA paths opened; entered a date but used browser Back before saving. Existing configured in-app alert setting stayed on, email stayed off; reopened date wasn't stored. Zero synthetic writes. Exact /community?workspace=internal&pharmacy_id=101 and each Community read stayed pharmacy-scoped on return. |
+| 390 light, same Community site responding with authoritative 403 | Exact read at pharmacy 101; no false empty or Availability/Alerts CTA; zero writes. Existing frontend says “Shifts did not load” and presents “Try again” for that definitive denial. This is a concrete permission-state recovery gap, not a failure of healthy CTA click-through; test did not retry denied authorization. No assumed access outside the current site. |
+
+Earlier existing tests already cover destination-only, genuine empty versus filtered zero, ordinary transient retry and previous scoped axe. This follows the actual save/cancel and return chain rather than counting new route aliases. Browser uses exact Vite production output, controlled date, loopback-only API, synthetic actors and no real settings/notifications. No installed Expo or physical/OTP/provider proof. The local synthetic captures, request receipts and runner remain separate from this summary.
