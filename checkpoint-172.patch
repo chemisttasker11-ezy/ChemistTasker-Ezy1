@@ -1,0 +1,267 @@
+diff --git a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+index aceb8742..117d0c8d 100644
+--- a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
++++ b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+@@ -23,13 +23,23 @@ const money = (value: string | number) => new Intl.NumberFormat('en-AU', { style
+ const key = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const n = Math.floor(Math.random() * 16); return (c === 'x' ? n : (n & 3) | 8).toString(16); });
+ const workerTabs = ['Invoices', 'Customers', 'Items', 'Expenses', 'GST / BAS', 'Existing tools'];
+ const ownerTabs = ['Received', 'Existing tools'];
++type ReceivedRead = {
++  scope: string;
++  status: 'loading' | 'ready' | 'stale' | 'unavailable' | 'denied';
++  rows: FinanceInvoice[];
++};
+ type Form = { title: string; fields: Record<string, string>; booleans: Record<string, boolean>; save: (fields: Record<string, string>, flags: Record<string, boolean>) => Promise<unknown> };
+ 
+-export default function FinanceWorkspace({ existingTools, receivedMode = false }: { existingTools?: (header: ReactNode) => ReactNode; receivedMode?: boolean }) {
++export default function FinanceWorkspace({ existingTools, receivedMode = false, receivedPersona }: {
++  existingTools?: (header: ReactNode) => ReactNode;
++  receivedMode?: boolean;
++  receivedPersona?: string;
++}) {
+   const theme = useTheme();
+   const router = useRouter();
+   const { user } = useAuth();
+-  const ownerScope = `${user?.id ?? 'signed-out'}:${receivedMode ? 'received' : 'issued'}`;
++  const sessionGeneration = getSessionGeneration();
++  const ownerScope = `${user?.id ?? 'signed-out'}:${receivedMode ? 'received' : 'issued'}:${sessionGeneration}:${receivedMode ? receivedPersona ?? '' : ''}`;
+   const scopeRef = useRef(ownerScope);
+   scopeRef.current = ownerScope;
+   const loadGen = useRef(0);
+@@ -43,7 +53,22 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+   const tabs = receivedMode ? ownerTabs : workerTabs;
+   const [tab, setTab] = useState(receivedMode ? 'Received' : 'Invoices'); const [search, setSearch] = useState(''); const [status, setStatus] = useState('All');
+   const [customers, setCustomers] = useState<FinanceCustomer[]>([]); const [items, setItems] = useState<FinanceItem[]>([]);
+-  const [invoices, setInvoices] = useState<FinanceInvoice[]>([]); const [receivedInvoices, setReceivedInvoices] = useState<FinanceInvoice[]>([]); const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
++  const [invoices, setInvoices] = useState<FinanceInvoice[]>([]); const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
++  const [receivedRead, setReceivedRead] = useState<ReceivedRead>({ scope: ownerScope, status: 'loading', rows: [] });
++  const receivedReadRef = useRef(receivedRead);
++  const publishReceived = useCallback((read: ReceivedRead) => {
++    receivedReadRef.current = read;
++    setReceivedRead(read);
++  }, []);
++  const scopedReceived = receivedRead.scope === ownerScope ? receivedRead : null;
++  const receivedInvoices = scopedReceived?.rows ?? [];
++  const receivedReady = scopedReceived?.status === 'ready';
++  const receivedRefreshing = scopedReceived?.status === 'loading' && receivedInvoices.length > 0;
++  const canReviewReceived = (invoice: FinanceInvoice) => {
++    const read = receivedReadRef.current;
++    return read.scope === ownerScope && scopeRef.current === ownerScope
++      && getSessionGeneration() === sessionGeneration && read.status === 'ready' && read.rows.includes(invoice);
++  };
+   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const running = useRef(false); const [error, setError] = useState('');
+   const [csvBusy, setCsvBusy] = useState(false); const csvPending = useRef(false); const csvGeneration = useRef(0); const pdfGeneration = useRef(0);
+   const [editor, setEditor] = useState<{ invoice?: FinanceInvoice; key: string } | null>(null);
+@@ -67,13 +92,46 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+   const load = useCallback(async () => {
+     const request = ++loadGen.current;
+     const scope = ownerScope;
+-    const current = () => request === loadGen.current && scopeRef.current === scope;
+-    try {
+-      if (receivedMode) {
++    const current = () => request === loadGen.current && scopeRef.current === scope && getSessionGeneration() === sessionGeneration;
++    if (receivedMode) {
++      if (!current()) return;
++      const previous = receivedReadRef.current;
++      const rows = previous.scope === scope ? previous.rows : [];
++      publishReceived({ scope, status: 'loading', rows });
++      historyGen.current += 1;
++      pdfGeneration.current += 1;
++      const retireReview = () => {
++        selectedInvoiceRef.current = null;
++        setSelected(null); setForm(null); setFormError('');
++        setHistoryDocument(null); setHistoryLoading(false); setHistoryError('');
++      };
++      try {
++        if (user?.id == null) {
++          retireReview();
++          publishReceived({ scope, status: 'denied', rows: [] });
++          return;
++        }
+         const nextReceived = await finance.receivedInvoices();
+-        if (current()) setReceivedInvoices(nextReceived);
+-        return;
++        if (!Array.isArray(nextReceived)) throw new Error('Invalid received invoice list');
++        if (!current()) return;
++        retireReview();
++        publishReceived({ scope, status: 'ready', rows: nextReceived });
++      } catch (failure: unknown) {
++        if (!current()) return;
++        retireReview();
++        handledLink.current = '';
++        const status = failure && typeof failure === 'object' && 'status' in failure ? failure.status : undefined;
++        if (status === 401 || status === 403) {
++          publishReceived({ scope, status: 'denied', rows: [] });
++        } else {
++          publishReceived({ scope, status: rows.length ? 'stale' : 'unavailable', rows });
++        }
++      } finally {
++        if (current()) setLoading(false);
+       }
++      return;
++    }
++    try {
+       const [c, i, inv, e] = await Promise.all([finance.customers(), finance.items(), finance.invoices(), finance.expenses()]);
+       if (!current()) return;
+       setCustomers(c); setItems(i); setInvoices(inv); setExpenses(e);
+@@ -83,11 +141,18 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+     } finally {
+       if (current()) setLoading(false);
+     }
+-  }, [receivedMode, ownerScope]);
++  }, [receivedMode, ownerScope, sessionGeneration, user?.id, publishReceived]);
++  const reloadReceived = () => {
++    const read = receivedReadRef.current;
++    if (running.current || scopeRef.current !== ownerScope || getSessionGeneration() !== sessionGeneration
++      || read.scope !== ownerScope || read.status === 'loading' || read.status === 'denied') return;
++    setError('');
++    void load();
++  };
+   useEffect(() => {
+     // Never show a different account's or persona's finance records while
+     // refreshing the new authorized scope.
+-    setInvoices([]); setReceivedInvoices([]); setCustomers([]); setItems([]); setExpenses([]);
++    setInvoices([]); setCustomers([]); setItems([]); setExpenses([]);
+     historyGen.current += 1;
+     csvGeneration.current += 1; pdfGeneration.current += 1; csvPending.current = false; setCsvBusy(false);
+     handledLink.current = '';
+@@ -104,7 +169,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+     if (requestedInvoiceId == null) { handledLink.current = ''; return; }
+     // A failed fetch or an active retry does not prove this invoice is absent.
+     // Keep the deep link eligible for selection after a successful reload.
+-    if (loading || busy || error || !Number.isSafeInteger(requestedInvoiceId)) return;
++    if (loading || busy || error || (receivedMode && !receivedReady) || !Number.isSafeInteger(requestedInvoiceId)) return;
+     const linkKey = ownerScope + ':' + requestedInvoiceId;
+     if (handledLink.current === linkKey) return;
+     const found = (receivedMode ? receivedInvoices : invoices).find(row => row.id === requestedInvoiceId);
+@@ -117,13 +182,13 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+     setHistoryDocument(null);
+     setHistoryError('');
+     setSelected(found);
+-  }, [requestedInvoiceId, receivedMode, receivedInvoices, invoices, loading, busy, error, ownerScope]);
++  }, [requestedInvoiceId, receivedMode, receivedReady, receivedInvoices, invoices, loading, busy, error, ownerScope]);
+   const clearInvoiceLink = () => {
+     if (requestedInvoiceId != null) router.setParams({ invoice: undefined });
+   };
+   const run = async (action: () => Promise<unknown>) => { if (running.current) return; running.current = true; setBusy(true); setError(''); try { await action(); } catch (e: any) { setError(e.message || 'Unable to complete this action.'); } finally { running.current = false; setBusy(false); } };
+   const openHistoricalRevision = async (invoice: FinanceInvoice, version: number) => {
+-    if (historyLoading || running.current) return;
++    if (historyLoading || running.current || (receivedMode && !canReviewReceived(invoice))) return;
+     const requestedScope = ownerScope;
+     const request = ++historyGen.current;
+     const current = () => historyGen.current === request && scopeRef.current === requestedScope && selectedInvoiceRef.current === invoice.id;
+@@ -145,7 +210,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+     const requestedScope = ownerScope;
+     const generation = pdfGeneration.current;
+     const sessionGeneration = getSessionGeneration();
+-    const current = () => scopeRef.current === requestedScope && pdfGeneration.current === generation && sessionGeneration === getSessionGeneration();
++    const current = () => scopeRef.current === requestedScope && pdfGeneration.current === generation && sessionGeneration === getSessionGeneration() && (!received || canReviewReceived(invoice));
+     if (!current()) return;
+     if (!(await Sharing.isAvailableAsync())) throw new Error('PDF sharing is not available on this device.');
+     if (!current()) return;
+@@ -244,9 +309,11 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+   };
+   const paymentForm = (invoice: FinanceInvoice) => { const requestKey = key(); setSelected(null); setFormError(''); setForm({ title: `Record payment · ${invoice.number}`, fields: { amount: invoice.balance, date: financeToday(), reference: '' }, booleans: invoice.kind === 'super_request' ? { fund_payment_confirmed: false } : {}, save: (fields, flags) => finance.payment(invoice.id, { request_key: requestKey, date: fields.date, amount: fields.amount, reference: fields.reference, fund_payment_confirmed: !!flags.fund_payment_confirmed }) }); };
+   const reviewForm = (invoice: FinanceInvoice, kind: 'approve' | 'revise' | 'paid') => {
++    if (!canReviewReceived(invoice)) return;
+     setSelected(null); clearInvoiceLink(); setFormError('');
+     const needsFundConfirmation = kind === 'paid' && invoice.kind === 'super_request';
+     setForm({ title: kind === 'revise' ? 'Request invoice revision' : kind === 'paid' ? 'Mark invoice paid' : 'Approve for payment', fields: { note: '' }, booleans: needsFundConfirmation ? { fund_payment_confirmed: false } : {}, save: async (fields, flags) => {
++      if (!canReviewReceived(invoice)) throw new Error('Reload received invoices and review the current invoice before continuing.');
+       const note = fields.note.trim();
+       if (kind === 'revise' && !note) throw new Error('Add a revision note for the contractor.');
+       if (needsFundConfirmation && !flags.fund_payment_confirmed) throw new Error('Confirm the payment went to the super fund.');
+@@ -270,7 +337,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+     <View style={{ padding: 16, flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text variant="titleLarge" style={{ fontFamily: font.outfit.medium, color: colors.textPrimary }}>{receivedMode ? 'Received invoices' : 'Invoices & finances'}</Text><Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{receivedMode ? 'Review contractor invoices, request corrections and record payment status.' : 'Create, revise, send and track invoices.'}</Text></View>{!receivedMode ? <IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" disabled={loading || busy} onPress={() => setEditor({ key: key() })} /> : null}</View>
+     {tab === 'Existing tools' && existingTools ? existingTools(
+       <View style={{ padding: 16 }}><SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap /></View>
+-    ) : <ScrollView keyboardShouldPersistTaps="handled" refreshControl={<RefreshControl refreshing={busy} onRefresh={() => void run(load)} />} contentContainerStyle={{ padding: 16 }}>
++    ) : <ScrollView keyboardShouldPersistTaps="handled" refreshControl={receivedMode ? (receivedReady || receivedRefreshing ? <RefreshControl refreshing={receivedRefreshing} onRefresh={reloadReceived} /> : undefined) : <RefreshControl refreshing={busy} onRefresh={() => void run(load)} />} contentContainerStyle={{ padding: 16 }}>
+       <SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap />
+       <View {...tabPanelProps('finance-sections', tab)} style={{ marginTop: space.md }}>
+       {!!reminderNotice && <Text accessibilityLiveRegion="polite" style={{ marginBottom: space.md }}>{reminderNotice}</Text>}
+@@ -281,7 +348,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+           Try again
+         </Button>
+       </Surface>}
+-      {loading ? <ActivityIndicator accessibilityLabel="Loading finance records" /> : <>
++      {(loading || (receivedMode && (!scopedReceived || (scopedReceived.status === 'loading' && !receivedRefreshing)))) ? <ActivityIndicator accessibilityLabel="Loading finance records" /> : <>
+       {tab !== 'GST / BAS' && <Searchbar placeholder={`Search ${tab.toLowerCase()}`} value={search} onChangeText={setSearch} style={{ borderRadius: radius.control, marginBottom: space.lg, backgroundColor: colors.surfaceBg }} />}
+       {tab === 'Invoices' && <>
+         <Button mode="outlined" icon="file-delimited" disabled={csvBusy || loading} loading={csvBusy}
+@@ -298,18 +365,34 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+         {!error && !invoices.length && <View style={{ padding: space['2xl'], alignItems: 'center', gap: space.md }}><Text variant="titleMedium" style={{ alignSelf: 'stretch', textAlign: 'center' }}>Create your first invoice</Text><Text>Save a customer and an item, then bill your work.</Text><Button mode="contained" onPress={() => setEditor({ key: key() })}>Create invoice</Button></View>}
+       </>}
+       {tab === 'Received' && <>
+-        <Text style={{ marginBottom: 12, color: theme.colors.onSurfaceVariant }}>Sent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.</Text>
++        {receivedReady ? <Text style={{ marginBottom: 12, color: theme.colors.onSurfaceVariant }}>Sent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.</Text> :
++          <Surface elevation={0} style={[panel, { gap: space.sm }]}>
++            <Text accessibilityRole="header" accessibilityLiveRegion="polite" variant="titleMedium">
++              {scopedReceived?.status === 'denied' ? 'Received invoices aren’t available to this account' : receivedInvoices.length ? 'Last loaded invoices' : 'Could not load received invoices'}
++            </Text>
++            <Text style={{ color: theme.colors.onSurfaceVariant }}>
++              {scopedReceived?.status === 'denied' ? 'Invoice details have been hidden. Check which account or pharmacy workspace you’re using.' :
++                receivedRefreshing ? 'Checking the latest invoices. Review is paused.' :
++                receivedInvoices.length ? 'We couldn’t check for changes. These details are from the last successful load. Reload before reviewing or recording payment.' :
++                'We couldn’t check your invoices. Reload to try again.'}
++            </Text>
++            {scopedReceived?.status === 'denied' || receivedRefreshing ? null :
++              <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={reloadReceived}>Reload received invoices</Button>}
++          </Surface>}
+         {visibleReceived.map(i => <Surface key={i.id} elevation={0} style={panel}>
+-          <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text variant="titleMedium">{i.number}</Text><Text>{i.payload.issuer_name}</Text><Text variant="bodySmall">{i.payload.customer?.name} · revision {i.version}</Text></View><Chip compact>{financeStatus(i)}</Chip></View>
+-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 12 }}><Text>Payable</Text><Text variant="titleMedium">{money(i.calculation.payable)}</Text></View>
++          <View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text variant="titleMedium">{i.number}</Text><Text>{i.payload.issuer_name}</Text><Text variant="bodySmall">{i.payload.customer?.name} · revision {i.version}</Text></View>{receivedReady ? <Chip compact>{financeStatus(i)}</Chip> : null}</View>
++          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 12 }}><Text>{receivedReady ? 'Payable' : 'Last loaded total'}</Text><Text variant="titleMedium">{money(i.calculation.payable)}</Text></View>
+           {i.last_review_note ? <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginBottom: 8 }}>{i.last_review_note}</Text> : null}
+-          <Button mode="outlined" onPress={() => { setHistoryDocument(null); setHistoryError(''); setSelected(i); }}>Review invoice</Button>
++          {receivedReady ? <Button mode="outlined" onPress={() => {
++            if (!canReviewReceived(i)) return;
++            setHistoryDocument(null); setHistoryError(''); setSelected(i);
++          }}>Review invoice</Button> : null}
+         </Surface>)}
+-        {!error && receivedInvoices.length > 0 && !visibleReceived.length && <View style={{ ...panel, gap: space.sm }}>
++        {receivedReady && !error && receivedInvoices.length > 0 && !visibleReceived.length && <View style={{ ...panel, gap: space.sm }}>
+           <Text accessibilityLiveRegion="polite" variant="titleMedium">No received invoices match your search</Text>
+           <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => setSearch('')}>Clear search</Button>
+         </View>}
+-        {!error && !receivedInvoices.length && <View style={{ padding: space['2xl'], alignItems: 'center' }}><Text variant="titleMedium">No received invoices yet</Text><Text>Internal invoices will appear after the contractor sends them.</Text></View>}
++        {receivedReady && !error && !receivedInvoices.length && <View style={{ padding: space['2xl'], alignItems: 'center' }}><Text variant="titleMedium">No received invoices yet</Text><Text>Internal invoices will appear after the contractor sends them.</Text></View>}
+       </>}
+       {tab === 'Customers' && <><Button icon="plus" onPress={() => customerForm()} style={{ marginBottom: 16 }}>Create customer</Button>{customers.filter(c => matches(c.name, c.abn)).map(c => <Surface key={c.id} elevation={0} style={panel}><Text variant="titleMedium">{c.name}</Text><Text>{c.email || 'No invoice email'}</Text><Text variant="bodySmall">{c.payment_terms_days}-day terms · ABN {c.abn || 'not supplied'}</Text>{c.abn_checked_at && c.abn_result ? <View style={{ marginVertical: space.sm }}>
+           <Text variant="bodyMedium">{String(c.abn_result.entity_name || 'ABR entity not provided')}</Text>
+@@ -333,7 +416,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+       </>}
+       </View>
+     </ScrollView>}
+-    <Modal visible={!!selected} animationType="slide" onRequestClose={() => { if (!historyLoading) { setHistoryDocument(null); setSelected(null); clearInvoiceLink(); } }}>
++    <Modal visible={!!selected && (!receivedMode || receivedReady)} animationType="slide" onRequestClose={() => { if (!historyLoading) { setHistoryDocument(null); setSelected(null); clearInvoiceLink(); } }}>
+       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+         <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
+           <Button icon="arrow-left" disabled={historyLoading} onPress={() => { if (historyDocument) setHistoryDocument(null); else { setSelected(null); clearInvoiceLink(); } }}>
+@@ -421,6 +504,6 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false }
+       </SafeAreaView>
+     </Modal>
+     {reminderInvoice && <InvoiceReminderDialog key={`${reminderInvoice.id}:${reminderInvoice.version}`} invoice={reminderInvoice} onClose={() => setReminderInvoice(null)} onSent={setReminderNotice} />}
+-    <Modal visible={!!form} animationType="slide" onRequestClose={closeForm}><SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><View style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}><IconButton icon="close" accessibilityLabel="Close form" disabled={busy} onPress={closeForm} /><Text variant="titleLarge" style={{ flex: 1 }}>{form?.title}</Text><Button mode="contained" disabled={busy} loading={busy} onPress={async () => { if (!form || running.current) return; running.current = true; setBusy(true); setFormError(''); try { await form.save(form.fields, form.booleans); await afterSave(); setForm(null); } catch (e: any) { setFormError(e.message || 'Unable to save.'); } finally { running.current = false; setBusy(false); } }}>Save</Button></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }}>{!!formError && <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{formError}</Text>}{form && Object.entries(form.fields).map(([name, value]) => fieldOptions[name] ? <View key={name} style={{ gap: 8 }}><Text variant="labelLarge">{labels[name] || name}</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{fieldOptions[name].map(option => <Chip key={option} selected={value === option} onPress={() => setForm({ ...form, fields: { ...form.fields, [name]: option } })}>{option.replaceAll('_', ' ')}</Chip>)}</View></View> : <TextInput key={name} mode="outlined" dense label={labels[name] || name} value={value} disabled={busy} keyboardType={name === 'email' ? 'email-address' : ['amount', 'gst_amount', 'unit_price', 'business_use_percent', 'payment_terms_days'].includes(name) ? 'decimal-pad' : 'default'} onChangeText={text => setForm({ ...form, fields: { ...form.fields, [name]: text } })} />)}{form && Object.entries(form.booleans).map(([name, value]) => <Checkbox.Item key={name} label={labels[name] || name} disabled={busy} status={value ? 'checked' : 'unchecked'} onPress={() => setForm({ ...form, booleans: { ...form.booleans, [name]: !value } })} />)}</ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
++    <Modal visible={!!form && (!receivedMode || receivedReady)} animationType="slide" onRequestClose={closeForm}><SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><View style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}><IconButton icon="close" accessibilityLabel="Close form" disabled={busy} onPress={closeForm} /><Text variant="titleLarge" style={{ flex: 1 }}>{form?.title}</Text><Button mode="contained" disabled={busy} loading={busy} onPress={async () => { if (!form || running.current) return; running.current = true; setBusy(true); setFormError(''); try { await form.save(form.fields, form.booleans); await afterSave(); setForm(null); } catch (e: any) { setFormError(e.message || 'Unable to save.'); } finally { running.current = false; setBusy(false); } }}>Save</Button></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 16 }}>{!!formError && <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{formError}</Text>}{form && Object.entries(form.fields).map(([name, value]) => fieldOptions[name] ? <View key={name} style={{ gap: 8 }}><Text variant="labelLarge">{labels[name] || name}</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{fieldOptions[name].map(option => <Chip key={option} selected={value === option} onPress={() => setForm({ ...form, fields: { ...form.fields, [name]: option } })}>{option.replaceAll('_', ' ')}</Chip>)}</View></View> : <TextInput key={name} mode="outlined" dense label={labels[name] || name} value={value} disabled={busy} keyboardType={name === 'email' ? 'email-address' : ['amount', 'gst_amount', 'unit_price', 'business_use_percent', 'payment_terms_days'].includes(name) ? 'decimal-pad' : 'default'} onChangeText={text => setForm({ ...form, fields: { ...form.fields, [name]: text } })} />)}{form && Object.entries(form.booleans).map(([name, value]) => <Checkbox.Item key={name} label={labels[name] || name} disabled={busy} status={value ? 'checked' : 'unchecked'} onPress={() => setForm({ ...form, booleans: { ...form.booleans, [name]: !value } })} />)}</ScrollView></KeyboardAvoidingView></SafeAreaView></Modal>
+   </SafeAreaView>;
+ }
+diff --git a/frontend_mobile/roles/shared/invoices/InvoiceList.tsx b/frontend_mobile/roles/shared/invoices/InvoiceList.tsx
+index 30f504fa..46a59cb7 100644
+--- a/frontend_mobile/roles/shared/invoices/InvoiceList.tsx
++++ b/frontend_mobile/roles/shared/invoices/InvoiceList.tsx
+@@ -67,10 +67,12 @@ type Props = { basePath?: string };
+ 
+ export default function InvoiceList({ basePath }: Props) {
+   const segments = useSegments();
+-  const managerWorkspace = ['owner', 'organization', 'admin'].includes(String(segments[0] || '').toLowerCase());
++  const persona = String(segments[0] || '').toLowerCase();
++  const managerWorkspace = ['owner', 'organization', 'admin'].includes(persona);
+   return (
+     <FinanceWorkspace
+       receivedMode={managerWorkspace}
++      receivedPersona={managerWorkspace ? persona : undefined}
+       existingTools={(header) => <LegacyInvoiceList basePath={basePath} header={header} />}
+     />
+   );
