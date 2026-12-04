@@ -39,3 +39,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ## Wave 31: a more readable staffed week
 
 [Manager Day by day actual paired visuals](visual/wave-31/roster/PHASE4_WAVE31_DELEGATED_ROSTER_VISUAL.md) and [independent scoped verdict](PHASE4_WAVE31_ROSTER_DAY_VISUAL.md). One exact authorized manager route, both light and dark, with published and Draft roles kept truthful; local Vite fixture, not release proof.
+
+## Wave 32: one unambiguous Staff interaction vocabulary
+
+[Staff Week actual paired visuals](visual/wave-32/roster/PHASE4_WAVE32_STAFF_ROSTER_AFFORDANCES.md) · [Independent verdict and exact integrated proof](PHASE4_WAVE32_STAFF_ROSTER_VISUAL.md). Safe visible actions rather than misleading controls; existing accent vocabulary and permission rules stay. Separate Day view remains pixel-identical in all six matched fixtures.

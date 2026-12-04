@@ -1,0 +1,63 @@
+--- published roster keeps Day planning distinct at 320px light ---
+
+Running 1 test using 1 worker
+
+(node:123) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:128:3 › delegated published roster keeps Day planning distinct at 320px light (3.3s)
+
+  1 passed (4.1s)
+--- published roster keeps Day planning distinct at 390px light ---
+
+Running 1 test using 1 worker
+
+(node:316) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:128:3 › delegated published roster keeps Day planning distinct at 390px light (3.5s)
+
+  1 passed (4.3s)
+--- published roster keeps Day planning distinct at 1440px light ---
+
+Running 1 test using 1 worker
+
+(node:459) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:128:3 › delegated published roster keeps Day planning distinct at 1440px light (3.5s)
+
+  1 passed (4.2s)
+--- published roster keeps Day planning distinct at 320px dark ---
+
+Running 1 test using 1 worker
+
+(node:623) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:128:3 › delegated published roster keeps Day planning distinct at 320px dark (3.2s)
+
+  1 passed (3.9s)
+--- published roster keeps Day planning distinct at 390px dark ---
+
+Running 1 test using 1 worker
+
+(node:809) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:128:3 › delegated published roster keeps Day planning distinct at 390px dark (3.1s)
+
+  1 passed (3.7s)
+--- published roster keeps Day planning distinct at 1440px dark ---
+
+Running 1 test using 1 worker
+
+(node:949) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:128:3 › delegated published roster keeps Day planning distinct at 1440px dark (3.5s)
+
+  1 passed (4.2s)
+--- draft Day plan ---
+
+Running 1 test using 1 worker
+
+(node:1091) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:185:1 › delegated draft Day plan retains its eligible actions and vacancy (2.3s)
+
+  1 passed (2.8s)

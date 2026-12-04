@@ -1,0 +1,36 @@
+
+Running 1 test using 1 worker
+
+(node:59) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+SCOPED_AXE {"width":1440,"mode":"light","draft":true,"passes":["aria-allowed-attr","aria-conditional-attr","aria-hidden-focus","aria-prohibited-attr","aria-valid-attr-value","aria-valid-attr","avoid-inline-spacing","button-name","color-contrast","nested-interactive","target-size"],"incomplete":[],"violations":[]}
+  ✓  1 e2e/w32-axe-local.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px light (3.4s)
+
+  1 passed (4.2s)
+
+Running 1 test using 1 worker
+
+(node:131) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+SCOPED_AXE {"width":1440,"mode":"light","draft":false,"passes":["avoid-inline-spacing","color-contrast"],"incomplete":[],"violations":[]}
+  ✓  1 e2e/w32-axe-local.spec.mjs:203:3 › staff affordances match published eligibility at 1440px light (3.3s)
+
+  1 passed (3.8s)
+
+Running 1 test using 1 worker
+
+(node:202) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+SCOPED_AXE {"width":1440,"mode":"dark","draft":true,"passes":["aria-allowed-attr","aria-conditional-attr","aria-hidden-focus","aria-prohibited-attr","aria-valid-attr-value","aria-valid-attr","avoid-inline-spacing","button-name","color-contrast","nested-interactive","target-size"],"incomplete":[],"violations":[]}
+  ✓  1 e2e/w32-axe-local.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px dark (3.0s)
+
+  1 passed (3.6s)
+
+Running 1 test using 1 worker
+
+(node:274) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+SCOPED_AXE {"width":1440,"mode":"dark","draft":false,"passes":["avoid-inline-spacing","color-contrast"],"incomplete":[],"violations":[]}
+  ✓  1 e2e/w32-axe-local.spec.mjs:203:3 › staff affordances match published eligibility at 1440px dark (2.7s)
+
+  1 passed (3.4s)

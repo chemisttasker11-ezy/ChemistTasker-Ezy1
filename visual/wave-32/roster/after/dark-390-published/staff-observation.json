@@ -1,0 +1,30 @@
+{
+  "width": 390,
+  "mode": "dark",
+  "draft": false,
+  "overflow": 0,
+  "lockedCards": [],
+  "movableCards": [],
+  "assignTargets": [
+    {
+      "label": "Assign",
+      "disabled": true
+    },
+    {
+      "label": "Assign",
+      "disabled": true
+    }
+  ],
+  "unpublishVisible": true,
+  "reads": [
+    {
+      "resource": "legacy-assignments",
+      "site": "155"
+    },
+    {
+      "resource": "period",
+      "site": "155",
+      "week": "2026-11-30"
+    }
+  ]
+}

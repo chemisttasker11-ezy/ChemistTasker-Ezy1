@@ -66,3 +66,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 30](PHASE4_WAVE30_PREMIUM_KIOSK_AND_LEAVE.md) provides independent visual review of the protected manager kiosk state and Expo My Leave task/status hierarchy at exact matched viewports. This adds scoped design evidence to existing route keys, not new route declarations or an installed-device claim. The kiosk staff surface stayed byte-identical in its direct control.
 
 [Wave 31](PHASE4_WAVE31_ROSTER_DAY_VISUAL.md) adds an explicit synthetic delegated-manager roster route to J06. The Day view has a stronger hierarchy, the same role/date/assignment facts and separate Staff filters. It does not sign off all roles, or change the distinct Calendars or approved public boards.
+
+[Wave 32](PHASE4_WAVE32_STAFF_ROSTER_VISUAL.md) adds Staff-only browser evidence on the same J06 route: clear editable versus locked actions, retained published whole-week authority, and six pixel-identical Wave 31 Day controls. It is a separate scoped quality proof, not a newly completed route or release sign-off.

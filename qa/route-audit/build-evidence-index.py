@@ -62,6 +62,7 @@ curated = [
     ('expo', '/my-leave', 'signed-in worker with active pharmacy membership', 'grouped header, status/date and 130% text layout', 'RNW synthetic', 'visual/wave-30/expo/PHASE4_WAVE30_EXPO_LEAVE_VISUAL.md'),
     ('kiosk', '/kiosk.html', 'authorised manager', 'premium queue hierarchy, separate sync feedback and responsive actions', 'Chromium with synthetic bridge', 'visual/wave-30/kiosk/PHASE4_WAVE30_KIOSK_MANAGER_VISUAL.md'),
     ('vite', '/dashboard/admin/:pharmacyId/manage-pharmacies/roster', 'authorised delegated manager', 'populated published Day/Staff modes, scoped Draft and browser keyboard', 'Chromium synthetic', 'visual/wave-31/roster/PHASE4_WAVE31_DELEGATED_ROSTER_VISUAL.md', '/dashboard/admin/155/manage-pharmacies/roster'),
+    ('vite', '/dashboard/admin/:pharmacyId/manage-pharmacies/roster', 'authorised delegated manager', 'Staff mode edit eligibility, published vs draft and keyboard clarity', 'Chromium synthetic', 'visual/wave-32/roster/PHASE4_WAVE32_STAFF_ROSTER_AFFORDANCES.md', '/dashboard/admin/155/manage-pharmacies/roster'),
 ]
 for x in curated:
     add(*x)

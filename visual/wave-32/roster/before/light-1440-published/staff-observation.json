@@ -1,0 +1,141 @@
+{
+  "width": 1440,
+  "mode": "light",
+  "draft": false,
+  "overflow": 0,
+  "lockedCards": [
+    {
+      "text": "TECHNICIAN12:00 - 16:00Assign to...",
+      "buttonCount": 2,
+      "handles": 0
+    },
+    {
+      "text": "INTERN12:30 - 16:30Assign to...",
+      "buttonCount": 2,
+      "handles": 0
+    },
+    {
+      "text": "PHARMACIST09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "PHARMACIST10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "PHARMACIST09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "PHARMACIST10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "TECHNICIAN09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "TECHNICIAN10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "TECHNICIAN09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "TECHNICIAN10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "PHARMACIST09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "PHARMACIST10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "PHARMACIST09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "PHARMACIST10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "INTERN09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "INTERN10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "INTERN09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "INTERN10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "ASSISTANT09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "ASSISTANT10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "ASSISTANT09:00 - 17:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    },
+    {
+      "text": "ASSISTANT10:00 - 18:008.0 hrs",
+      "buttonCount": 0,
+      "handles": 0
+    }
+  ],
+  "movableCards": [],
+  "assignTargets": [
+    {
+      "label": "Assign to...",
+      "disabled": false
+    },
+    {
+      "label": "Assign to...",
+      "disabled": false
+    }
+  ],
+  "unpublishVisible": true,
+  "reads": [
+    {
+      "resource": "legacy-assignments",
+      "site": "155"
+    },
+    {
+      "resource": "period",
+      "site": "155",
+      "week": "2026-11-30"
+    }
+  ]
+}

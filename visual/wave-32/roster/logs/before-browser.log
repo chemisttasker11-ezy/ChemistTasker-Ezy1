@@ -1,0 +1,288 @@
+--- draft 390 light ---
+
+Running 1 test using 1 worker
+
+(node:115) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 390px light (5.5s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 390px light 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Use shift actions to move or reassign editable shifts.', { exact: true })
+    Expected: visible
+    Timeout: 3500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Use shift actions to move or reassign editable shifts.', { exact: true }) with timeout 3500ms
+      - waiting for getByText('Use shift actions to move or reassign editable shifts.', { exact: true })
+
+
+      229 |     await expect(toolbar.getByRole('button', { name: 'Week by staff' })).toHaveAttribute('aria-pressed', 'true');
+      230 |     await expect(page.getByText(draft ? 'Use shift actions to move or reassign editable shifts.' :
+    > 231 |       'Individual shifts are view only while the week is published.', { exact: true })).toBeVisible();
+          |                                                                                         ^
+      232 |     await expect(page.getByRole('textbox', { name: 'Search team members' })).toBeVisible();
+      233 |     if (draft) await expect(unpublish).toHaveCount(0);
+      234 |     else await expect(unpublish).toBeEnabled();
+        at <workspace>/ct-wave32-staff-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:231:89
+
+    Error Context: ../../phase4-readiness/evidence/wave32-staff-impl/before/light-390-draft/frontend-roster-day-planni-748a8--eligibility-at-390px-light/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 390px light 
+--- published 390 light ---
+
+Running 1 test using 1 worker
+
+(node:372) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 390px light (5.3s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 390px light 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Individual shifts are view only while the week is published.', { exact: true })
+    Expected: visible
+    Timeout: 3500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Individual shifts are view only while the week is published.', { exact: true }) with timeout 3500ms
+      - waiting for getByText('Individual shifts are view only while the week is published.', { exact: true })
+
+
+      229 |     await expect(toolbar.getByRole('button', { name: 'Week by staff' })).toHaveAttribute('aria-pressed', 'true');
+      230 |     await expect(page.getByText(draft ? 'Use shift actions to move or reassign editable shifts.' :
+    > 231 |       'Individual shifts are view only while the week is published.', { exact: true })).toBeVisible();
+          |                                                                                         ^
+      232 |     await expect(page.getByRole('textbox', { name: 'Search team members' })).toBeVisible();
+      233 |     if (draft) await expect(unpublish).toHaveCount(0);
+      234 |     else await expect(unpublish).toBeEnabled();
+        at <workspace>/ct-wave32-staff-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:231:89
+
+    Error Context: ../../phase4-readiness/evidence/wave32-staff-impl/before/light-390-published/frontend-roster-day-planni-d956f--eligibility-at-390px-light/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 390px light 
+--- draft 1440 light ---
+
+Running 1 test using 1 worker
+
+(node:536) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px light (5.8s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px light 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Use shift actions to move or reassign editable shifts.', { exact: true })
+    Expected: visible
+    Timeout: 3500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Use shift actions to move or reassign editable shifts.', { exact: true }) with timeout 3500ms
+      - waiting for getByText('Use shift actions to move or reassign editable shifts.', { exact: true })
+
+
+      229 |     await expect(toolbar.getByRole('button', { name: 'Week by staff' })).toHaveAttribute('aria-pressed', 'true');
+      230 |     await expect(page.getByText(draft ? 'Use shift actions to move or reassign editable shifts.' :
+    > 231 |       'Individual shifts are view only while the week is published.', { exact: true })).toBeVisible();
+          |                                                                                         ^
+      232 |     await expect(page.getByRole('textbox', { name: 'Search team members' })).toBeVisible();
+      233 |     if (draft) await expect(unpublish).toHaveCount(0);
+      234 |     else await expect(unpublish).toBeEnabled();
+        at <workspace>/ct-wave32-staff-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:231:89
+
+    Error Context: ../../phase4-readiness/evidence/wave32-staff-impl/before/light-1440-draft/frontend-roster-day-planni-d743a-eligibility-at-1440px-light/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px light 
+--- published 1440 light ---
+
+Running 1 test using 1 worker
+
+(node:791) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 1440px light (5.5s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 1440px light 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Individual shifts are view only while the week is published.', { exact: true })
+    Expected: visible
+    Timeout: 3500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Individual shifts are view only while the week is published.', { exact: true }) with timeout 3500ms
+      - waiting for getByText('Individual shifts are view only while the week is published.', { exact: true })
+
+
+      229 |     await expect(toolbar.getByRole('button', { name: 'Week by staff' })).toHaveAttribute('aria-pressed', 'true');
+      230 |     await expect(page.getByText(draft ? 'Use shift actions to move or reassign editable shifts.' :
+    > 231 |       'Individual shifts are view only while the week is published.', { exact: true })).toBeVisible();
+          |                                                                                         ^
+      232 |     await expect(page.getByRole('textbox', { name: 'Search team members' })).toBeVisible();
+      233 |     if (draft) await expect(unpublish).toHaveCount(0);
+      234 |     else await expect(unpublish).toBeEnabled();
+        at <workspace>/ct-wave32-staff-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:231:89
+
+    Error Context: ../../phase4-readiness/evidence/wave32-staff-impl/before/light-1440-published/frontend-roster-day-planni-fce7b-eligibility-at-1440px-light/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 1440px light 
+--- draft 390 dark ---
+
+Running 1 test using 1 worker
+
+(node:938) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 390px dark (5.4s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 390px dark 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Use shift actions to move or reassign editable shifts.', { exact: true })
+    Expected: visible
+    Timeout: 3500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Use shift actions to move or reassign editable shifts.', { exact: true }) with timeout 3500ms
+      - waiting for getByText('Use shift actions to move or reassign editable shifts.', { exact: true })
+
+
+      229 |     await expect(toolbar.getByRole('button', { name: 'Week by staff' })).toHaveAttribute('aria-pressed', 'true');
+      230 |     await expect(page.getByText(draft ? 'Use shift actions to move or reassign editable shifts.' :
+    > 231 |       'Individual shifts are view only while the week is published.', { exact: true })).toBeVisible();
+          |                                                                                         ^
+      232 |     await expect(page.getByRole('textbox', { name: 'Search team members' })).toBeVisible();
+      233 |     if (draft) await expect(unpublish).toHaveCount(0);
+      234 |     else await expect(unpublish).toBeEnabled();
+        at <workspace>/ct-wave32-staff-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:231:89
+
+    Error Context: ../../phase4-readiness/evidence/wave32-staff-impl/before/dark-390-draft/frontend-roster-day-planni-46856-t-eligibility-at-390px-dark/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 390px dark 
+--- published 390 dark ---
+
+Running 1 test using 1 worker
+
+(node:1007) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 390px dark (5.4s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 390px dark 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Individual shifts are view only while the week is published.', { exact: true })
+    Expected: visible
+    Timeout: 3500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Individual shifts are view only while the week is published.', { exact: true }) with timeout 3500ms
+      - waiting for getByText('Individual shifts are view only while the week is published.', { exact: true })
+
+
+      229 |     await expect(toolbar.getByRole('button', { name: 'Week by staff' })).toHaveAttribute('aria-pressed', 'true');
+      230 |     await expect(page.getByText(draft ? 'Use shift actions to move or reassign editable shifts.' :
+    > 231 |       'Individual shifts are view only while the week is published.', { exact: true })).toBeVisible();
+          |                                                                                         ^
+      232 |     await expect(page.getByRole('textbox', { name: 'Search team members' })).toBeVisible();
+      233 |     if (draft) await expect(unpublish).toHaveCount(0);
+      234 |     else await expect(unpublish).toBeEnabled();
+        at <workspace>/ct-wave32-staff-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:231:89
+
+    Error Context: ../../phase4-readiness/evidence/wave32-staff-impl/before/dark-390-published/frontend-roster-day-planni-da9e3-d-eligibility-at-390px-dark/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 390px dark 
+--- draft 1440 dark ---
+
+Running 1 test using 1 worker
+
+(node:1078) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px dark (5.5s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px dark 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Use shift actions to move or reassign editable shifts.', { exact: true })
+    Expected: visible
+    Timeout: 3500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Use shift actions to move or reassign editable shifts.', { exact: true }) with timeout 3500ms
+      - waiting for getByText('Use shift actions to move or reassign editable shifts.', { exact: true })
+
+
+      229 |     await expect(toolbar.getByRole('button', { name: 'Week by staff' })).toHaveAttribute('aria-pressed', 'true');
+      230 |     await expect(page.getByText(draft ? 'Use shift actions to move or reassign editable shifts.' :
+    > 231 |       'Individual shifts are view only while the week is published.', { exact: true })).toBeVisible();
+          |                                                                                         ^
+      232 |     await expect(page.getByRole('textbox', { name: 'Search team members' })).toBeVisible();
+      233 |     if (draft) await expect(unpublish).toHaveCount(0);
+      234 |     else await expect(unpublish).toBeEnabled();
+        at <workspace>/ct-wave32-staff-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:231:89
+
+    Error Context: ../../phase4-readiness/evidence/wave32-staff-impl/before/dark-1440-draft/frontend-roster-day-planni-69291--eligibility-at-1440px-dark/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px dark 
+--- published 1440 dark ---
+
+Running 1 test using 1 worker
+
+(node:1150) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 1440px dark (5.4s)
+
+
+  1) e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 1440px dark 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('Individual shifts are view only while the week is published.', { exact: true })
+    Expected: visible
+    Timeout: 3500ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('Individual shifts are view only while the week is published.', { exact: true }) with timeout 3500ms
+      - waiting for getByText('Individual shifts are view only while the week is published.', { exact: true })
+
+
+      229 |     await expect(toolbar.getByRole('button', { name: 'Week by staff' })).toHaveAttribute('aria-pressed', 'true');
+      230 |     await expect(page.getByText(draft ? 'Use shift actions to move or reassign editable shifts.' :
+    > 231 |       'Individual shifts are view only while the week is published.', { exact: true })).toBeVisible();
+          |                                                                                         ^
+      232 |     await expect(page.getByRole('textbox', { name: 'Search team members' })).toBeVisible();
+      233 |     if (draft) await expect(unpublish).toHaveCount(0);
+      234 |     else await expect(unpublish).toBeEnabled();
+        at <workspace>/ct-wave32-staff-impl/frontend_web/e2e/frontend-roster-day-planning.spec.mjs:231:89
+
+    Error Context: ../../phase4-readiness/evidence/wave32-staff-impl/before/dark-1440-published/frontend-roster-day-planni-8762a--eligibility-at-1440px-dark/error-context.md
+
+  1 failed
+    e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 1440px dark 

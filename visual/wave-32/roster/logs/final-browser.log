@@ -1,0 +1,72 @@
+--- staff affordances match draft eligibility at 390px light ---
+
+Running 1 test using 1 worker
+
+(node:122) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 390px light (2.2s)
+
+  1 passed (2.9s)
+--- staff affordances match published eligibility at 390px light ---
+
+Running 1 test using 1 worker
+
+(node:247) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 390px light (2.0s)
+
+  1 passed (2.9s)
+--- staff affordances match draft eligibility at 1440px light ---
+
+Running 1 test using 1 worker
+
+(node:387) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px light (3.0s)
+
+  1 passed (3.5s)
+--- staff affordances match published eligibility at 1440px light ---
+
+Running 1 test using 1 worker
+
+(node:526) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 1440px light (2.1s)
+
+  1 passed (2.7s)
+--- staff affordances match draft eligibility at 390px dark ---
+
+Running 1 test using 1 worker
+
+(node:611) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 390px dark (1.9s)
+
+  1 passed (2.5s)
+--- staff affordances match published eligibility at 390px dark ---
+
+Running 1 test using 1 worker
+
+(node:741) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 390px dark (1.9s)
+
+  1 passed (2.5s)
+--- staff affordances match draft eligibility at 1440px dark ---
+
+Running 1 test using 1 worker
+
+(node:877) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match draft eligibility at 1440px dark (3.0s)
+
+  1 passed (3.8s)
+--- staff affordances match published eligibility at 1440px dark ---
+
+Running 1 test using 1 worker
+
+(node:1017) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/frontend-roster-day-planning.spec.mjs:203:3 › staff affordances match published eligibility at 1440px dark (2.2s)
+
+  1 passed (2.8s)

@@ -1,0 +1,1 @@
+tsc --noEmit -p tsconfig.app.json: exit 0, final runtime e57b3d755b3d6d3cbfb540a9810d281e82f9905e (no diagnostics).
