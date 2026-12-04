@@ -1,0 +1,538 @@
+{
+  "states": {
+    "healthy-current": {
+      "text": "How you get paid\nTFN\nABN\nTFN\nTFN\nSuper Fund Name *\nSuper Fund Name *\nUSI *\nUSI *\nMember Number *\nMember Number *\nSave TFN & Super",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        "unchanged TFN method on account"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Save TFN & Super",
+          false
+        ]
+      ]
+    },
+    "healthy-local-choice": {
+      "text": "How you get paid\nTFN\nABN\nABN\nABN\nCheck ABN\nConfirm ABN\nAdd super details\nSuper Fund Name\nSuper Fund Name\nUSI\nUSI\nMember Number\nMember Number\nSave",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        "unchanged TFN method on account"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Check ABN",
+          false
+        ],
+        [
+          "Confirm ABN",
+          false
+        ],
+        [
+          "Save",
+          false
+        ]
+      ]
+    },
+    "outage": {
+      "text": "How you get paid\nYour payment details couldn’t load. Try again before making changes.\nRetry payment details",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        503
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "Retry payment details",
+          true
+        ]
+      ]
+    },
+    "retry-busy": {
+      "text": "How you get paid\nChecking your payment details…\nRetry payment details",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        },
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        503
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "Retry payment details",
+          true
+        ]
+      ]
+    },
+    "retry-recovered": {
+      "text": "How you get paid\nTFN\nABN\nTFN\nTFN\nSuper Fund Name *\nSuper Fund Name *\nUSI *\nUSI *\nMember Number *\nMember Number *\nSave TFN & Super",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        },
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        503,
+        "deferred"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Save TFN & Super",
+          false
+        ]
+      ]
+    },
+    "failed-retry": {
+      "text": "How you get paid\nYour payment details couldn’t load. Try again before making changes.\nRetry payment details",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        },
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        503,
+        503
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "Retry payment details",
+          true
+        ]
+      ]
+    },
+    "initial-loading": {
+      "text": "",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [],
+      "overflow": false,
+      "buttons": []
+    },
+    "malformed": {
+      "text": "How you get paid\nYour payment details couldn’t load. Try again before making changes.\nRetry payment details",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "Retry payment details",
+          true
+        ]
+      ]
+    },
+    "not-found": {
+      "text": "How you get paid\nYour payment details couldn’t load. Try again before making changes.\nRetry payment details",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        404
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "Retry payment details",
+          true
+        ]
+      ]
+    },
+    "denied": {
+      "text": "How you get paid\nThis account cannot view these payment details.",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        403
+      ],
+      "overflow": false,
+      "buttons": []
+    },
+    "expired": {
+      "text": "How you get paid\nSign in again to see your payment details.",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [
+        401
+      ],
+      "overflow": false,
+      "buttons": []
+    },
+    "actual-empty-success": {
+      "text": "How you get paid\nTFN\nABN\nTFN\nTFN\nSuper Fund Name *\nSuper Fund Name *\nUSI *\nUSI *\nMember Number *\nMember Number *\nSave TFN & Super",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Save TFN & Super",
+          false
+        ]
+      ]
+    },
+    "saved-verified": {
+      "text": "How you get paid\nTFN\nABN\nABN\nABN\nCheck ABN\nConfirmed\nEntity: Synthetic Example\nStatus: Active\nGST: -\nABN verified\nAdd super details\nSave",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Check ABN",
+          true
+        ],
+        [
+          "Confirmed",
+          false
+        ],
+        [
+          "ABN verified",
+          false
+        ],
+        [
+          "Save",
+          true
+        ]
+      ]
+    },
+    "edited-not-verified": {
+      "text": "How you get paid\nTFN\nABN\nABN\nABN\nCheck ABN\nConfirm ABN\nThese details are for a different ABN. Check the ABN you entered before confirming its details.\nEntity: Synthetic Example\nStatus: Active\nGST: -\nAdd super details\nSave",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Check ABN",
+          false
+        ],
+        [
+          "Confirm ABN",
+          false
+        ],
+        [
+          "Save",
+          false
+        ]
+      ]
+    },
+    "saved-unverified": {
+      "text": "How you get paid\nTFN\nABN\nABN\nABN\nCheck ABN\nConfirm ABN\nABN not verified\nAdd super details\nSave",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Check ABN",
+          true
+        ],
+        [
+          "Confirm ABN",
+          false
+        ],
+        [
+          "ABN not verified",
+          false
+        ],
+        [
+          "Save",
+          true
+        ]
+      ]
+    },
+    "matched-previous-not-current": {
+      "text": "How you get paid\nTFN\nABN\nABN\nABN\nCheck ABN\nConfirm ABN\nThese details are for a different ABN. Check the ABN you entered before confirming its details.\nEntity: Synthetic Example\nStatus: Active\nGST: -\nABN not verified\nAdd super details\nSave",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        }
+      ],
+      "writes": [],
+      "results": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Check ABN",
+          true
+        ],
+        [
+          "Confirm ABN",
+          false
+        ],
+        [
+          "ABN not verified",
+          false
+        ],
+        [
+          "Save",
+          true
+        ]
+      ]
+    },
+    "late-old-account-ignored": {
+      "text": "How you get paid\nTFN\nABN\nTFN\nTFN\nSuper Fund Name *\nSuper Fund Name *\nUSI *\nUSI *\nMember Number *\nMember Number *\nSave TFN & Super",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        },
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 42
+        }
+      ],
+      "writes": [],
+      "results": [
+        "deferred"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Save TFN & Super",
+          false
+        ]
+      ]
+    },
+    "identity-transition": {
+      "text": "",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        },
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 42
+        }
+      ],
+      "writes": [],
+      "results": [
+        "deferred"
+      ],
+      "overflow": false,
+      "buttons": []
+    },
+    "wrong-role-fenced": {
+      "text": "How you get paid\nThis account cannot view these payment details.",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 41
+        },
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 42
+        },
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist",
+          "id": 42
+        }
+      ],
+      "writes": [],
+      "results": [
+        "deferred"
+      ],
+      "overflow": false,
+      "buttons": []
+    }
+  },
+  "axeFindings": {
+    "healthy": [],
+    "outage": [],
+    "recovered": []
+  },
+  "focusChecks": {
+    "heldDuringRead": true,
+    "restoredToHeading": true,
+    "heldAfterRepeatedFailure": true,
+    "didNotStealMovedFocus": true
+  },
+  "external": [],
+  "pageErrors": []
+}

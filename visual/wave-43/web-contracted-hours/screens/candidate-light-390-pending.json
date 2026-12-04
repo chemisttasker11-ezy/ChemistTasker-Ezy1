@@ -1,0 +1,77 @@
+{
+  "source": "81c2016f99ebeccfff8325539c5128900b604107",
+  "route": "/dashboard/workforce/settings?pharmacy_id=101&workspace=internal",
+  "reads": [
+    {
+      "path": "/api/v1/workforce/coverage-requirements/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 1,
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/work-settings/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 1,
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/payroll-configuration/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 1,
+      "status": 503
+    },
+    {
+      "path": "/api/v1/attendance/manager/kiosk-devices/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 1,
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/payroll-configuration/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 2,
+      "status": 503
+    },
+    {
+      "path": "/api/v1/workforce/payroll-configuration/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 3
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "errors": [],
+  "axe": {
+    "violations": [],
+    "incomplete": []
+  },
+  "focus": {
+    "rect": {
+      "x": 45,
+      "y": 481.703125,
+      "width": 300,
+      "height": 286.59375
+    },
+    "foreground": "rgb(6, 18, 58)",
+    "outlineColor": "rgb(60, 24, 168)",
+    "outlineWidth": "2px"
+  }
+}

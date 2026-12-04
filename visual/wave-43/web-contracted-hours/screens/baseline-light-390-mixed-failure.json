@@ -1,0 +1,153 @@
+{
+  "source": "7b81834734bfb766bcea26c58eca0f654aac313f",
+  "exact": "/dashboard/workforce/settings?pharmacy_id=101&workspace=internal",
+  "actorRole": "OWNER",
+  "width": 390,
+  "theme": "light",
+  "scenario": "mixed-failure",
+  "failure": {
+    "alert": "Request failed with status 503",
+    "actions": [
+      ""
+    ],
+    "canRetry": false,
+    "healthyStaffHidden": true,
+    "scope": [
+      {
+        "path": "/api/v1/workforce/coverage-requirements/",
+        "method": "GET",
+        "q": {
+          "pharmacy_id": "101"
+        },
+        "status": 200
+      },
+      {
+        "path": "/api/v1/workforce/work-settings/",
+        "method": "GET",
+        "q": {
+          "pharmacy_id": "101"
+        },
+        "status": 200,
+        "staffRows": [
+          {
+            "membership_id": 701,
+            "worker_id": 41,
+            "worker_name": "Jordan Sample",
+            "role": "PHARMACIST",
+            "employment_type": "PART_TIME",
+            "contracted_weekly_minutes": 1920,
+            "work_pattern": {}
+          }
+        ]
+      },
+      {
+        "path": "/api/v1/workforce/payroll-configuration/",
+        "method": "GET",
+        "q": {
+          "pharmacy_id": "101"
+        },
+        "status": 503
+      },
+      {
+        "path": "/api/v1/attendance/manager/kiosk-devices/",
+        "method": "GET",
+        "q": {
+          "pharmacy_id": "101"
+        },
+        "status": 200
+      }
+    ]
+  },
+  "reads": [
+    {
+      "path": "/api/v1/workforce/coverage-requirements/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/work-settings/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "status": 200,
+      "staffRows": [
+        {
+          "membership_id": 701,
+          "worker_id": 41,
+          "worker_name": "Jordan Sample",
+          "role": "PHARMACIST",
+          "employment_type": "PART_TIME",
+          "contracted_weekly_minutes": 1920,
+          "work_pattern": {}
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/workforce/payroll-configuration/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "status": 503
+    },
+    {
+      "path": "/api/v1/attendance/manager/kiosk-devices/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/coverage-requirements/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/work-settings/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "status": 200,
+      "staffRows": [
+        {
+          "membership_id": 701,
+          "worker_id": 41,
+          "worker_name": "Jordan Sample",
+          "role": "PHARMACIST",
+          "employment_type": "PART_TIME",
+          "contracted_weekly_minutes": 1920,
+          "work_pattern": {}
+        }
+      ]
+    },
+    {
+      "path": "/api/v1/workforce/payroll-configuration/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/attendance/manager/kiosk-devices/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "status": 200
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "pageErrors": [],
+  "overflow": 0
+}

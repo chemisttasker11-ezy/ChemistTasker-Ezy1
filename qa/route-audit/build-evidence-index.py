@@ -81,6 +81,8 @@ curated = [
     ('expo', '/owner/subscription-seats', 'confirmed owner scope', 'recognized existing checkout return status one GET, validated scope, clean query and no payment inference', 'RNW synthetic', 'PHASE4_WAVE41_OWNER_CALENDAR_AND_SUBSCRIPTION.md', '/owner/subscription-seats?checkout=seat_success'),
     ('vite', '/dashboard/admin/:pharmacyId/manage-pharmacies/my-pharmacies', 'currently assigned delegated administrator', 'matching site profile retry, terminal unavailable and validated-only team reads', 'Chromium synthetic', 'PHASE4_WAVE42_PHARMACY_OVERVIEW_AND_CLOCK.md', '/dashboard/admin/101/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101'),
     ('expo', '/attendance/clock', 'signed-in pharmacist in fixture', 'unknown clock status vs verified idle/active; same-scope read-only retry and preserved independent location route', 'RNW synthetic', 'PHASE4_WAVE42_PHARMACY_OVERVIEW_AND_CLOCK.md'),
+    ('vite', '/dashboard/workforce/settings', 'owner with verified pharmacy scope', 'contracted-hours partial availability, targeted retry, scoped per-row saving and other draft retention', 'Chromium synthetic', 'PHASE4_WAVE43_CONTRACTED_HOURS_AND_PAYMENT_PROFILE.md', '/dashboard/workforce/settings?pharmacy_id=101&workspace=internal'),
+    ('expo', '/pharmacist/profile-payment', 'authenticated pharmacist', 'current profile read, honest verified/unverified status, scoped GET retry, keyboard and account guards', 'RNW synthetic', 'PHASE4_WAVE43_CONTRACTED_HOURS_AND_PAYMENT_PROFILE.md'),
 ]
 for x in curated:
     add(*x)

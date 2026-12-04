@@ -1,0 +1,4 @@
+baseline-light-390-loaded-settled.png vs candidate-light-390-loaded.png: 0 content pixels above 1%; 0 full-frame pixels (bounds None)
+baseline-dark-390-loaded-settled.png vs candidate-dark-390-loaded.png: 0 content pixels above 1%; 22 full-frame pixels (bounds (172, 18, 355, 96))
+baseline-light-1440-loaded-settled.png vs candidate-light-1440-loaded.png: 0 content pixels above 1%; 0 full-frame pixels (bounds None)
+baseline-dark-1440-loaded-settled.png vs candidate-dark-1440-loaded.png: 0 content pixels above 1%; 13 full-frame pixels (bounds (1178, 24, 1222, 60))

@@ -1,0 +1,4 @@
+Exact baseline: 7b81834734bfb766bcea26c58eca0f654aac313f
+Reconstructed tree: b1c7ce00e87266b6c8c1473258ccb680db55eab1
+Expected tree: b1c7ce00e87266b6c8c1473258ccb680db55eab1
+Result: exact match in a fresh index

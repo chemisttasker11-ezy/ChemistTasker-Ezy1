@@ -86,3 +86,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ### Wave 42 · Pharmacy recovery without guessing clock direction
 
 [Actual paired Web and Expo evidence and exact bounds](PHASE4_WAVE42_PHARMACY_OVERVIEW_AND_CLOCK.md).
+
+### Wave 43 · Preserve known hours and do not guess payment-profile status
+
+[Actual paired Web and Expo proof](PHASE4_WAVE43_CONTRACTED_HOURS_AND_PAYMENT_PROFILE.md), including keyboard recovery and unchanged healthy screens.

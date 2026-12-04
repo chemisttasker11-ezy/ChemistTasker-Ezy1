@@ -1,0 +1,3 @@
+Command: frontend_mobile/node_modules/.bin/tsc --noEmit -p /absolute/local-overrides.json
+Temporary config: extends the unchanged candidate frontend_mobile/tsconfig.json; paths only map @/* to candidate frontend_mobile/* and @chemisttasker/shared-core to unchanged Shared Core dist/index.d.ts.
+Isolated Expo TypeScript exit: 0

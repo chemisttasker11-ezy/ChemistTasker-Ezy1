@@ -1,0 +1,126 @@
+{
+  "states": {
+    "healthy-current": {
+      "text": "How you get paid\nTFN\nABN\nTFN\nTFN\nSuper Fund Name *\nSuper Fund Name *\nUSI *\nUSI *\nMember Number *\nMember Number *\nSave TFN & Super",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist"
+        }
+      ],
+      "writes": [],
+      "results": [
+        "unchanged TFN method on account"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Save TFN & Super",
+          false
+        ]
+      ]
+    },
+    "outage-selector": {
+      "text": "How you get paid\nTFN\nABN\nYour payment details are temporarily unavailable.",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist"
+        }
+      ],
+      "writes": [],
+      "results": [
+        "503 unavailable"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ]
+      ]
+    },
+    "outage-local-selection-pending": {
+      "text": "How you get paid\nTFN\nABN\nABN\nABN\nCheck ABN\nConfirm ABN\nABN pending\nAdd super details\nSave\nYour payment details are temporarily unavailable.",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist"
+        }
+      ],
+      "writes": [],
+      "results": [
+        "503 unavailable"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Check ABN",
+          false
+        ],
+        [
+          "Confirm ABN",
+          false
+        ],
+        [
+          "ABN pending",
+          false
+        ],
+        [
+          "Save",
+          false
+        ]
+      ]
+    },
+    "healthy-reentry": {
+      "text": "How you get paid\nTFN\nABN\nTFN\nTFN\nSuper Fund Name *\nSuper Fund Name *\nUSI *\nUSI *\nMember Number *\nMember Number *\nSave TFN & Super",
+      "reads": [
+        {
+          "method": "GET payment profile",
+          "role": "pharmacist"
+        }
+      ],
+      "writes": [],
+      "results": [
+        "unchanged TFN method on account"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "TFN",
+          true
+        ],
+        [
+          "ABN",
+          true
+        ],
+        [
+          "Save TFN & Super",
+          false
+        ]
+      ]
+    }
+  },
+  "external": [],
+  "pageErrors": []
+}

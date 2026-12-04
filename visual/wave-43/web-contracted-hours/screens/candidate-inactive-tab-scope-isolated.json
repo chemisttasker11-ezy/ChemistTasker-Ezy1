@@ -1,0 +1,45 @@
+{
+  "source": "81c2016f99ebeccfff8325539c5128900b604107",
+  "route": "/dashboard/workforce/settings?pharmacy_id=101&workspace=internal",
+  "reads": [
+    {
+      "path": "/api/v1/workforce/coverage-requirements/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 1,
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/work-settings/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 1,
+      "status": 200
+    },
+    {
+      "path": "/api/v1/workforce/payroll-configuration/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 1,
+      "status": 503
+    },
+    {
+      "path": "/api/v1/attendance/manager/kiosk-devices/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101"
+      },
+      "attempt": 1,
+      "status": 200
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "errors": []
+}

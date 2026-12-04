@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:267) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-roster-day-planning.spec.mjs:154:3 › delegated published roster keeps Day planning distinct at 390px dark (3.4s)
+
+  1 passed (4.0s)

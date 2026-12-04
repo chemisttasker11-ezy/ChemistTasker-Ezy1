@@ -88,3 +88,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 41](PHASE4_WAVE41_OWNER_CALENDAR_AND_SUBSCRIPTION.md) adds scoped Owner Calendar civil-date and Expo owner subscription returned-status tests. It does not represent an actual checkout, payment, provider response, native app navigation or final release verification.
 
 [Wave 42](PHASE4_WAVE42_PHARMACY_OVERVIEW_AND_CLOCK.md) adds delegated Pharmacy Overview recovery and Expo clock-status known/unknown states. Existing actual GPS, QR, attendance operations and installed acceptance are not implied.
+
+[Wave 43](PHASE4_WAVE43_CONTRACTED_HOURS_AND_PAYMENT_PROFILE.md) adds exact Contracted hours read recovery and Expo existing profile read/focus/status. No real payroll, user identifiers, verification, provider or installed release acceptance.

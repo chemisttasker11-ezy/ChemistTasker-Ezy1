@@ -1,0 +1,5 @@
+commit 7b81834734bfb766bcea26c58eca0f654aac313f
+tree c7dbbcd7cef58856e31f0c2bb3001f1bb37a3e96
+route /pharmacist/profile-payment
+exact entry frontend_mobile/app/pharmacist/profile-payment.tsx
+runtime frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx
