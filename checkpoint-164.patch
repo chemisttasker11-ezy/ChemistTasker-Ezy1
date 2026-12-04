@@ -1,0 +1,13 @@
+diff --git a/frontend_web/src/features/workforce/RosterCoveragePanel.tsx b/frontend_web/src/features/workforce/RosterCoveragePanel.tsx
+index eb565593..7738e392 100644
+--- a/frontend_web/src/features/workforce/RosterCoveragePanel.tsx
++++ b/frontend_web/src/features/workforce/RosterCoveragePanel.tsx
+@@ -83,7 +83,7 @@ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshK
+           {statusBadge && (
+             <Chip size="small" label={statusBadge.label} sx={{ bgcolor: statusBadge.bgcolor, color: statusBadge.color, fontWeight: 800 }} />
+           )}
+-          <Button onClick={() => setExpanded((value) => !value)} disabled={!data} endIcon={expanded ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
++          <Button disableFocusRipple onClick={() => setExpanded((value) => !value)} disabled={!data} endIcon={expanded ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+             aria-expanded={expanded} aria-controls="roster-coverage-details"
+             sx={{
+               color: 'var(--ct-accent-strong)', textTransform: 'none', fontWeight: 800, minHeight: 44,
