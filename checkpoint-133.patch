@@ -1,0 +1,53 @@
+diff --git a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx
+index 9d735b70..49c50fe0 100644
+--- a/frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx
++++ b/frontend_web/landing_next/migrated/pages/dashboard/sidebar/TalentBoard/index.tsx
+@@ -107,6 +107,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+   const [selectedCalendarCandidate, setSelectedCalendarCandidate] = useState<Candidate | null>(null);
+   const [expandedRoleSkills, setExpandedRoleSkills] = useState<Record<string, boolean>>({});
+   const [page, setPage] = useState(1);
++  const focusedPagination = useRef<{ control: HTMLElement; page: number } | null>(null);
++  const retryButton = useRef<HTMLButtonElement>(null);
+   const pageSize = 10;
+   const [saveError, setSaveError] = useState<string | null>(null);
+   const serverFeed = externalPosts == null;
+@@ -196,6 +198,16 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+     }
+   }, [page, pageCount, loading, serverFeed, feed.retrySamePage]);
+ 
++  useEffect(() => {
++    if (loading || !focusedPagination.current) return;
++    const origin = focusedPagination.current;
++    focusedPagination.current = null;
++    if (feed.retrySamePage && origin.page === page &&
++      !origin.control.isConnected && document.activeElement === document.body) {
++      retryButton.current?.focus();
++    }
++  }, [feed.retrySamePage, loading, page]);
++
+   const pagedCandidates = useMemo(() => {
+     const start = (page - 1) * pageSize;
+     return serverFeed ? processedCandidates : processedCandidates.slice(start, start + pageSize);
+@@ -1089,7 +1101,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+                         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                           {serverFeed ? "Try loading the results again. Your search and filters will stay in place." : "Please check back shortly."}
+                         </Typography>
+-                        {serverFeed && <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => void reload()}>Try again</Button>}
++                        {serverFeed && <Button ref={retryButton} variant="outlined" sx={{ minHeight: 44 }} onClick={() => void reload()}>Try again</Button>}
+                       </>
+                     ) : publicPresentation && activeFilterCount === 0 ? (
+                       <>
+@@ -1116,7 +1128,12 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+             </Stack>
+ 
+             {(!publicPresentation || pageCount > 1) && <Stack alignItems="center" sx={{ mt: 2 }}>
+-              <Pagination count={pageCount} page={page} onChange={(_, value) => setPage(value)} aria-label="Talent results pages" />
++              <Pagination count={pageCount} page={page} onChange={(event, value) => {
++                const control = event.currentTarget;
++                focusedPagination.current = publicPresentation && publicMode &&
++                  control instanceof HTMLElement && document.activeElement === control ? { control, page: value } : null;
++                setPage(value);
++              }} aria-label="Talent results pages" />
+             </Stack>}
+           </Box>
+         </Stack>
