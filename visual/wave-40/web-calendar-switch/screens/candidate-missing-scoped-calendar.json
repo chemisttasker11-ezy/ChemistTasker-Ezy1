@@ -1,0 +1,24 @@
+{
+  "source": "8e9c504c5782a4c658732ca9711c03fb81d627f7",
+  "records": [
+    {
+      "stage": "initial",
+      "kind": "frame",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13",
+      "picker": null,
+      "alpha": false,
+      "beta": false
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13",
+      "resource": "/api/v1/calendar-scope/",
+      "query": {}
+    }
+  ],
+  "reads": [],
+  "writes": [],
+  "external": [],
+  "errors": []
+}

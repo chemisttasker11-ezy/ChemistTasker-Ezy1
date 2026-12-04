@@ -1,0 +1,8 @@
+confirmed-empty-320.png: 0/288000 changed pixels; maximum RGB-channel difference 0
+confirmed-empty-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0
+confirmed-empty-requests-320.png: 0/288000 changed pixels; maximum RGB-channel difference 0
+confirmed-empty-requests-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0
+retry-recovered-320.png: 0/288000 changed pixels; maximum RGB-channel difference 0
+retry-recovered-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0
+retry-recovered-request-320.png: 0/288000 changed pixels; maximum RGB-channel difference 0
+retry-recovered-request-390.png: 0/351000 changed pixels; maximum RGB-channel difference 0

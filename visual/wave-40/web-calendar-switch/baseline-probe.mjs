@@ -1,0 +1,89 @@
+import {mkdirSync,writeFileSync} from 'node:fs';import {resolve} from 'node:path';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
+const d=resolve(process.env.CT_EVIDENCE_DIR??'./calendar-switch');mkdirSync(d,{recursive:true});
+const source=resolve(process.env.CT_SOURCE_ROOT??'.');
+const {chromium}=await import(pathToFileURL(source+'/frontend_web/e2e/node_modules/playwright/index.mjs'));
+const {installApiFixture,json,roleUsers,emptyCalendarDay}=await import(pathToFileURL(source+'/frontend_web/e2e/support/apiFixture.mjs'));
+const [width,theme,kind]=[Number(process.argv[2]),process.argv[3],process.argv[4]];
+const app=process.env.CT_APP_ORIGIN??'http://127.0.0.1:46914';
+const date='2026-12-13',initialSite=kind==='admin-direct'?102:101;
+const suffix='?workspace=internal&pharmacy_id='+initialSite+'&date='+date;
+const route=(kind==='owner-switch'?'/dashboard/owner/calendar':'/dashboard/admin/'+initialSite+'/calendar')+suffix;
+const baseSite=(id,name)=>({id,pharmacy_id:id,name,timezone:'Australia/Brisbane',can_manage:true,can_write_notes:true,can_daily_overview:true,working_dates:null});
+const alpha=baseSite(101,'Synthetic Alpha Pharmacy'),beta=baseSite(102,'Synthetic Beta Pharmacy');
+const sites=[alpha,beta];
+const adminRole={...roleUsers.admin,memberships:[],admin_assignments:sites.map(site=>({id:site.id+400,pharmacy_id:site.id,pharmacy_name:site.name,admin_level:'ROSTER_MANAGER',capabilities:['MANAGE_ROSTER','MANAGE_COMMUNICATIONS'],is_active:true}))};
+const ownerRole={...roleUsers.owner,pharmacies:sites,memberships:sites.map(site=>({id:site.id+500,pharmacy_id:site.id,pharmacy_name:site.name,role:'OWNER',status:'ACCEPTED',is_active:true}))};
+const actor=kind==='owner-switch'?ownerRole:adminRole;
+const getMarker=id=>id===101?'Synthetic Alpha calendar item':'Synthetic Beta calendar item';
+const browser=await chromium.launch({...(process.env.CT_CHROMIUM?{executablePath:process.env.CT_CHROMIUM}:{}),args:['--single-process','--no-sandbox','--disable-setuid-sandbox','--no-zygote']});
+try{
+ const page=await browser.newPage({viewport:{width,height:960},deviceScaleFactor:1,reducedMotion:'reduce',timezoneId:'Australia/Brisbane',locale:'en-AU'});
+ const reads=[],writes=[],external=[],pageErrors=[];
+ page.on('pageerror',e=>pageErrors.push(e.message));
+ await page.clock.setFixedTime(new Date((process.env.CT_TODAY||date)+'T02:00:00Z'));
+ await page.addInitScript(mode=>{
+  localStorage.setItem('ct-theme-mode',mode);
+  const records=[];let phase='initial',previous='';
+  Object.defineProperty(window,'__ctProbe',{value:{phase:(value)=>{phase=value;},records}});
+  const route=()=>location.pathname+location.search;
+  const record=(kind,value)=>{if(records.length<300)records.push({kind,phase,value,route:route()});};
+  for(const name of ['pushState','replaceState']){
+    const native=history[name].bind(history);
+    history[name]=(...args)=>{const before=route();const result=native(...args);const after=route();if(before!==after)record(name,{before,after});return result;};
+  }
+  const check=()=>{
+   if(!document.body)return;
+   const seen=document.body.innerText;
+   const visible={alpha:seen.includes('Synthetic Alpha calendar item'),beta:seen.includes('Synthetic Beta calendar item'),
+      hasCalendar:seen.includes('Pharmacy Calendar'),
+      picker:[...document.querySelectorAll('[role=combobox]')].find(x=>x.getAttribute('aria-labelledby')?.includes('pharmacy-select-label'))?.innerText??null};
+   const view=JSON.stringify(visible);
+   if(view!==previous){previous=view;record('committed-body',visible);}
+  };
+  document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(check).observe(document.body,{subtree:true,childList:true,characterData:true});check();},{once:true});
+ },theme);
+ await page.routeWebSocket('**/*',ws=>ws.close());
+ await installApiFixture(page,actor,(r,{path,method,url})=>{
+  const q=Object.fromEntries(url.searchParams);
+  if(method!=='GET'&&!/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)){writes.push({path,method});return json(r,{detail:'Read-only fixture, writes disabled.'},405);}
+  if(path.endsWith('/pharmacies/'))return json(r,sites);
+  if(path.endsWith('/calendar-scope/')){reads.push({path,method,q,activePath:new URL(page.url()).pathname});return json(r,sites);}
+  if(path.endsWith('/calendar-feed/')||path.endsWith('/calendar-daily/')||path==='/api/v1/memberships/'){
+    const id=Number(q.pharmacy_id);
+    assert.ok([101,102].includes(id));
+    reads.push({path,method,q,activePath:new URL(page.url()).pathname});
+    if(reads.length>75)return json(r,{detail:'Probe loop guard.'},429);
+    if(path.endsWith('/calendar-daily/'))return json(r,emptyCalendarDay(id,q.date));
+    if(path==='/api/v1/memberships/')return json(r,{count:0,results:[],next:null,previous:null});
+    return json(r,{events:[{id:id+500,title:getMarker(id),date,all_day:true,source:'manual',description:'Synthetic fixture only.'}],work_notes:[]});
+  }
+ });
+ await page.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin===app||u.origin==='http://127.0.0.1:8000'&&u.pathname.startsWith('/api/'))return r.fallback();external.push(u.origin);return r.abort('blockedbyclient');});
+ await page.goto(app+route);
+ await page.getByText(getMarker(initialSite),{exact:true}).first().waitFor();
+ await page.evaluate(()=>document.fonts.ready);
+ const key=theme+'-'+width+'-'+kind+(process.env.CT_TODAY ? '-off-current-date' : '');
+ const combo=page.getByRole('combobox',{name:'Pharmacy',exact:true});
+ const screens={before:await combo.innerText()};
+ await page.screenshot({path:resolve(d,key+'-before.png'),animations:'disabled'});
+ if(kind!=='admin-direct'){
+  await page.evaluate(()=>window.__ctProbe.phase('switch'));
+  await combo.click();
+  const option=page.getByRole('option',{name:'Synthetic Beta Pharmacy',exact:true});
+  await option.click();
+  // Observe route reconciliation/rendering including momentary replacements without issuing writes or synthetic focus changes.
+  await page.waitForTimeout(720);
+ }
+ const final=new URL(page.url());
+ screens.after=await combo.innerText({timeout:2000}).catch(()=>null);
+ screens.alphaAfter=await page.getByText(getMarker(101),{exact:true}).first().isVisible();
+ screens.betaAfter=await page.getByText(getMarker(102),{exact:true}).first().isVisible();
+ const records=await page.evaluate(()=>window.__ctProbe.records);
+ await page.screenshot({path:resolve(d,key+'-after.png'),animations:'disabled'});
+ assert.deepEqual(writes,[]);assert.deepEqual(external,[]);
+ if(kind==='owner-switch'||kind==='admin-direct') {
+  assert.equal(final.searchParams.get('pharmacy_id'),'102');assert.equal(screens.betaAfter,true);assert.equal(screens.alphaAfter,false);
+ }
+ assert.equal(final.searchParams.get('workspace'),'internal');
+ writeFileSync(resolve(d,key+'.json'),JSON.stringify({testedSource:'5d8b425388b8520123cf1cd9355369205a7b761c',width,theme,kind,route,final:final.pathname+final.search,screens,records,reads,writes,external,pageErrors,overflow:await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)},null,2));
+}finally{await browser.close();}

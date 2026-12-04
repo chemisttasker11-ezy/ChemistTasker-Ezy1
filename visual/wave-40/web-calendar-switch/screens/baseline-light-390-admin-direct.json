@@ -1,0 +1,100 @@
+{
+  "testedSource": "5d8b425388b8520123cf1cd9355369205a7b761c",
+  "width": 390,
+  "theme": "light",
+  "kind": "admin-direct",
+  "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+  "final": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+  "screens": {
+    "before": "Synthetic Beta Pharmacy",
+    "after": "Synthetic Beta Pharmacy",
+    "alphaAfter": false,
+    "betaAfter": true
+  },
+  "records": [
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": false,
+        "picker": null
+      },
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "picker": null
+      },
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": false,
+        "hasCalendar": true,
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13"
+    },
+    {
+      "kind": "committed-body",
+      "phase": "initial",
+      "value": {
+        "alpha": false,
+        "beta": true,
+        "hasCalendar": true,
+        "picker": "Synthetic Beta Pharmacy"
+      },
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13"
+    }
+  ],
+  "reads": [
+    {
+      "path": "/api/v1/calendar-scope/",
+      "method": "GET",
+      "q": {},
+      "activePath": "/dashboard/admin/102/calendar"
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date": "2026-12-13"
+      },
+      "activePath": "/dashboard/admin/102/calendar"
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "page": "1"
+      },
+      "activePath": "/dashboard/admin/102/calendar"
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      },
+      "activePath": "/dashboard/admin/102/calendar"
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "pageErrors": [],
+  "overflow": 0
+}

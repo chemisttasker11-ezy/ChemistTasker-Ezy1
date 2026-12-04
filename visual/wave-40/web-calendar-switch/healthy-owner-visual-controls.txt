@@ -1,0 +1,4 @@
+baseline-light-390-owner-switch-after.png vs candidate-light-390-owner-switch-after.png: 0 pixels above 1% channel difference
+baseline-dark-390-owner-switch-after.png vs candidate-dark-390-owner-switch-after.png: 0 pixels above 1% channel difference
+baseline-light-1440-owner-switch-after.png vs candidate-light-1440-owner-switch-after.png: 0 pixels above 1% channel difference
+baseline-dark-1440-owner-switch-after.png vs candidate-dark-1440-owner-switch-after.png: 0 pixels above 1% channel difference

@@ -1,0 +1,4 @@
+frontend_web/e2e/frontend-calendar-delegated-scope.spec.mjs
+frontend_web/src/features/calendar/CalendarScopeGate.tsx
+frontend_web/src/main.tsx
+frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx

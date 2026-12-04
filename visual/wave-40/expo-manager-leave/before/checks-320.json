@@ -1,0 +1,325 @@
+{
+  "states": {
+    "confirmed-empty": {
+      "text": "Leave requests\nLeave requests\nReview dated and partial-day leave independently of whether a roster assignment already exists.\nMatching\n0\nPending\n0\nStatus filter\nPending\nApproved\nRejected\nCancelled\nAll\nOne leave record\nLeave can be requested from My Leave or directly from an assigned roster shift. Both paths use the same workforce leave record and approval workflow.\nLeave balances\nRefresh\nBalance unavailable\nAn authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement.\nRequests\nNo leave requests\nNo requests match the selected pharmacy and status.",
+      "reads": [
+        {
+          "name": "requests GET",
+          "pharmacy_id": 9,
+          "status": "PENDING"
+        },
+        {
+          "name": "balances GET",
+          "pharmacy_id": 9
+        }
+      ],
+      "writes": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Pending",
+          true
+        ],
+        [
+          "Approved",
+          true
+        ],
+        [
+          "Rejected",
+          true
+        ],
+        [
+          "Cancelled",
+          true
+        ],
+        [
+          "All",
+          true
+        ],
+        [
+          "Refresh",
+          true
+        ]
+      ]
+    },
+    "confirmed-empty-requests": {
+      "text": "Leave requests\nLeave requests\nReview dated and partial-day leave independently of whether a roster assignment already exists.\nMatching\n0\nPending\n0\nStatus filter\nPending\nApproved\nRejected\nCancelled\nAll\nOne leave record\nLeave can be requested from My Leave or directly from an assigned roster shift. Both paths use the same workforce leave record and approval workflow.\nLeave balances\nRefresh\nBalance unavailable\nAn authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement.\nRequests\nNo leave requests\nNo requests match the selected pharmacy and status.",
+      "reads": [
+        {
+          "name": "requests GET",
+          "pharmacy_id": 9,
+          "status": "PENDING"
+        },
+        {
+          "name": "balances GET",
+          "pharmacy_id": 9
+        }
+      ],
+      "writes": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Pending",
+          true
+        ],
+        [
+          "Approved",
+          true
+        ],
+        [
+          "Rejected",
+          true
+        ],
+        [
+          "Cancelled",
+          true
+        ],
+        [
+          "All",
+          true
+        ],
+        [
+          "Refresh",
+          true
+        ]
+      ]
+    },
+    "balance-outage": {
+      "text": "Leave requests\nLeave requests\nReview dated and partial-day leave independently of whether a roster assignment already exists.\nUnable to load\nLeave balances temporarily unavailable.\nTry again\nMatching\n0\nPending\n0\nStatus filter\nPending\nApproved\nRejected\nCancelled\nAll\nOne leave record\nLeave can be requested from My Leave or directly from an assigned roster shift. Both paths use the same workforce leave record and approval workflow.\nLeave balances\nRefresh\nBalance unavailable\nAn authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement.\nRequests\nNo leave requests\nNo requests match the selected pharmacy and status.",
+      "reads": [
+        {
+          "name": "requests GET",
+          "pharmacy_id": 9,
+          "status": "PENDING"
+        },
+        {
+          "name": "balances GET",
+          "pharmacy_id": 9
+        }
+      ],
+      "writes": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Try again",
+          true
+        ],
+        [
+          "Pending",
+          true
+        ],
+        [
+          "Approved",
+          true
+        ],
+        [
+          "Rejected",
+          true
+        ],
+        [
+          "Cancelled",
+          true
+        ],
+        [
+          "All",
+          true
+        ],
+        [
+          "Refresh",
+          true
+        ]
+      ]
+    },
+    "balance-outage-requests": {
+      "text": "Leave requests\nLeave requests\nReview dated and partial-day leave independently of whether a roster assignment already exists.\nUnable to load\nLeave balances temporarily unavailable.\nTry again\nMatching\n0\nPending\n0\nStatus filter\nPending\nApproved\nRejected\nCancelled\nAll\nOne leave record\nLeave can be requested from My Leave or directly from an assigned roster shift. Both paths use the same workforce leave record and approval workflow.\nLeave balances\nRefresh\nBalance unavailable\nAn authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement.\nRequests\nNo leave requests\nNo requests match the selected pharmacy and status.",
+      "reads": [
+        {
+          "name": "requests GET",
+          "pharmacy_id": 9,
+          "status": "PENDING"
+        },
+        {
+          "name": "balances GET",
+          "pharmacy_id": 9
+        }
+      ],
+      "writes": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Try again",
+          true
+        ],
+        [
+          "Pending",
+          true
+        ],
+        [
+          "Approved",
+          true
+        ],
+        [
+          "Rejected",
+          true
+        ],
+        [
+          "Cancelled",
+          true
+        ],
+        [
+          "All",
+          true
+        ],
+        [
+          "Refresh",
+          true
+        ]
+      ]
+    },
+    "retry-recovered": {
+      "text": "Leave requests\nLeave requests\nReview dated and partial-day leave independently of whether a roster assignment already exists.\nMatching\n1\nPending\n1\nStatus filter\nPending\nApproved\nRejected\nCancelled\nAll\nOne leave record\nLeave can be requested from My Leave or directly from an assigned roster shift. Both paths use the same workforce leave record and approval workflow.\nLeave balances\nRefresh\nJordan Fixture · Banksia Commons Pharmacy · ANNUAL\nPosted: 8 hours\nApproved commitments: 0 hours\nAvailable: 8 hours\nAs of: 7 Jan 2030, 11:00:00 am AEST\nRequests\nJordan Fixture\nANNUAL · 1/10/2031, 7:00:00 AM (Australia/Brisbane) – 1/10/2031, 9:30:00 AM (Australia/Brisbane)\nPENDING\nSynthetic family appointment.\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nApprove\nReject",
+      "reads": [
+        {
+          "name": "requests GET",
+          "pharmacy_id": 9,
+          "status": "PENDING"
+        },
+        {
+          "name": "balances GET",
+          "pharmacy_id": 9
+        },
+        {
+          "name": "requests GET",
+          "pharmacy_id": 9,
+          "status": "PENDING"
+        },
+        {
+          "name": "balances GET",
+          "pharmacy_id": 9
+        }
+      ],
+      "writes": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Pending",
+          true
+        ],
+        [
+          "Approved",
+          true
+        ],
+        [
+          "Rejected",
+          true
+        ],
+        [
+          "Cancelled",
+          true
+        ],
+        [
+          "All",
+          true
+        ],
+        [
+          "Refresh",
+          true
+        ],
+        [
+          "Approve",
+          true
+        ],
+        [
+          "Reject",
+          true
+        ]
+      ]
+    },
+    "retry-recovered-request": {
+      "text": "Leave requests\nLeave requests\nReview dated and partial-day leave independently of whether a roster assignment already exists.\nMatching\n1\nPending\n1\nStatus filter\nPending\nApproved\nRejected\nCancelled\nAll\nOne leave record\nLeave can be requested from My Leave or directly from an assigned roster shift. Both paths use the same workforce leave record and approval workflow.\nLeave balances\nRefresh\nJordan Fixture · Banksia Commons Pharmacy · ANNUAL\nPosted: 8 hours\nApproved commitments: 0 hours\nAvailable: 8 hours\nAs of: 7 Jan 2030, 11:00:00 am AEST\nRequests\nJordan Fixture\nANNUAL · 1/10/2031, 7:00:00 AM (Australia/Brisbane) – 1/10/2031, 9:30:00 AM (Australia/Brisbane)\nPENDING\nSynthetic family appointment.\nRequested amount: Not available\nAn authoritative leave balance is not available yet.\nApprove\nReject",
+      "reads": [
+        {
+          "name": "requests GET",
+          "pharmacy_id": 9,
+          "status": "PENDING"
+        },
+        {
+          "name": "balances GET",
+          "pharmacy_id": 9
+        },
+        {
+          "name": "requests GET",
+          "pharmacy_id": 9,
+          "status": "PENDING"
+        },
+        {
+          "name": "balances GET",
+          "pharmacy_id": 9
+        }
+      ],
+      "writes": [],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Pending",
+          true
+        ],
+        [
+          "Approved",
+          true
+        ],
+        [
+          "Rejected",
+          true
+        ],
+        [
+          "Cancelled",
+          true
+        ],
+        [
+          "All",
+          true
+        ],
+        [
+          "Refresh",
+          true
+        ],
+        [
+          "Approve",
+          true
+        ],
+        [
+          "Reject",
+          true
+        ]
+      ]
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {}
+}

@@ -74,3 +74,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ### Wave 39 · Preserve the draft and distinguish incomplete reads
 
 [Delegated Calendar and Expo saved-contact actual paired evidence](PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md). Settled healthy design retained, same-scope retry only; mounted device behavior is not inferred.
+
+### Wave 40 · Calendar site/date coherence and honest leave counts
+
+[Exact independent Web and Expo before/after reports](PHASE4_WAVE40_DELEGATED_CALENDAR_AND_MANAGER_LEAVE.md). No global/native acceptance implied.

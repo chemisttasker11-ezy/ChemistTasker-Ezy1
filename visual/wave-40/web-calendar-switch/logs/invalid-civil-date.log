@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:344) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-calendar-delegated-scope.spec.mjs:287:1 › invalid civil date is not propagated, and a new day can be selected on the routed site (2.4s)
+
+  1 passed (3.0s)

@@ -1,0 +1,12 @@
+Candidate exact commit
+8e9c504c5782a4c658732ca9711c03fb81d627f7
+Candidate exact tree
+15fd81b05d6633f8c293eb2ab4e348354170224c
+Calendar runtime source before last fixture-only adjustment
+e9bd410819ec199afeef50ce420ad57d1493356b
+Runtime executable package tested (subsequent source differences are explanatory comments and fixtures)
+3f3e3999aefbc29959ae55590cb73cf0298ceb7f
+Web integration starting source (Wave 39)
+1c3f9c7492effd11c10be982b90bbd68b4013cf2
+Original baseline browser source for source-stamped visual comparisons
+5d8b425388b8520123cf1cd9355369205a7b761c

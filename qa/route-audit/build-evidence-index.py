@@ -75,6 +75,8 @@ curated = [
     ('expo', '/pharmacist/notifications', 'signed-in pharmacist', 'passive read alert semantics, real payload-backed action and post-receipt keyboard continuation', 'RNW synthetic', 'PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md'),
     ('vite', '/dashboard/admin/:pharmacyId/calendar', 'delegated same-pharmacy roster manager', 'work-note staff read outage vs confirmed empty, existing unassigned note and draft-preserving same-site retry', 'Chromium synthetic', 'PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md', '/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-04'),
     ('expo', '/share/saved', 'signed-in saved QR contacts', 'checking, genuine empty, account/device partial reads, read-only retry and paused local-dependent mutations', 'RNW synthetic', 'PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md'),
+    ('vite', '/dashboard/admin/:pharmacyId/calendar', 'delegated roster manager, two authorized assignments', 'atomic pharmacy switch preserving non-today date, aligned frames and late-scope reads', 'Chromium synthetic', 'PHASE4_WAVE40_DELEGATED_CALENDAR_AND_MANAGER_LEAVE.md', '/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13'),
+    ('expo', '/workforce/leave-requests', 'authorized owner manager, pharmacy 9', 'paired current request and balance flow, incomplete read vs genuine no results, scoped read-only retry', 'RNW synthetic', 'PHASE4_WAVE40_DELEGATED_CALENDAR_AND_MANAGER_LEAVE.md', '/workforce/leave-requests?pharmacy_id=9'),
 ]
 for x in curated:
     add(*x)

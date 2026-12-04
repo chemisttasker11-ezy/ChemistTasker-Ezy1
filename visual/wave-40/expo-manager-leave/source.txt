@@ -1,0 +1,5 @@
+Exact W39 combined baseline: 37068bc0ff37f5398ffca75d0fdfda18167ecc4b (tree 017616770b6fe90379b8ea861b8e812d99cbdc40)
+Paired-read checkpoint: 4849afc42d7e83ec8615f987db4ea5259ff749e2 (tree bd5288de7ac700cf2b1a3efdd283f39794944c2e)
+W40 runtime including paused stale decision controls: 861daa66a35116cb6b21c112f0fbb7ab61a60699 (tree 6f7fe8fa723ac45fc8c10bbc1c2cfee0e1353295)
+Candidate captured and tested: 24f8a2a5f4114fc1ab19c84bf3008252a8b14279 (tree 2c93030ca1cf4f206e77f718d14a4785f29d5e49)
+Changes since runtime checkpoint: tests only.

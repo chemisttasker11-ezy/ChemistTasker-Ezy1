@@ -82,3 +82,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 38](PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md) adds J04 delegated internal active-shift candidate read recovery and J12 Expo pharmacist notification keyboard/action semantics. Public/non-delegated candidate behavior, live alerts/navigation, native assistive technology and installed acceptance were not exercised.
 
 [Wave 39](PHASE4_WAVE39_CALENDAR_AND_SAVED_CONTACTS.md) adds exact delegated same-site staff assignee recovery and the Expo saved QR read states. Cross-site delegated Calendar picker instability was independently reproduced on the prior baseline with two authorized fictional sites and remains separate; W39 does not claim that navigation or installed QR acceptance.
+
+[Wave 40](PHASE4_WAVE40_DELEGATED_CALENDAR_AND_MANAGER_LEAVE.md) adds delegated atomic Calendar site change at an existing exact key and Expo manager paired leave read. The owner-only non-today issue remains separate; neither approval operations nor installed acceptance is implied.

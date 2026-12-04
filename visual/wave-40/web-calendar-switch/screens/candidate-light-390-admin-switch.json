@@ -1,0 +1,190 @@
+{
+  "source": "8e9c504c5782a4c658732ca9711c03fb81d627f7",
+  "records": [
+    {
+      "stage": "initial",
+      "kind": "frame",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13&note_id=601",
+      "picker": null,
+      "alpha": false,
+      "beta": false
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13&note_id=601",
+      "resource": "/api/v1/calendar-scope/",
+      "query": {}
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13&note_id=601",
+      "resource": "/api/v1/calendar-daily/",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2026-12-13"
+      }
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13&note_id=601",
+      "resource": "/api/v1/memberships/",
+      "query": {
+        "pharmacy_id": "101",
+        "page": "1"
+      }
+    },
+    {
+      "stage": "initial",
+      "kind": "read",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13&note_id=601",
+      "resource": "/api/v1/calendar-feed/",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    },
+    {
+      "stage": "initial",
+      "kind": "frame",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13&note_id=601",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": false,
+      "beta": false
+    },
+    {
+      "stage": "initial",
+      "kind": "frame",
+      "route": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13&note_id=601",
+      "picker": "Synthetic Alpha Pharmacy",
+      "alpha": true,
+      "beta": false
+    },
+    {
+      "stage": "switch",
+      "kind": "pushState",
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+      "before": "/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=2026-12-13&note_id=601"
+    },
+    {
+      "stage": "switch",
+      "kind": "read",
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+      "resource": "/api/v1/calendar-scope/",
+      "query": {}
+    },
+    {
+      "stage": "switch",
+      "kind": "frame",
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+      "picker": null,
+      "alpha": false,
+      "beta": false
+    },
+    {
+      "stage": "switch",
+      "kind": "read",
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+      "resource": "/api/v1/calendar-daily/",
+      "query": {
+        "pharmacy_id": "102",
+        "date": "2026-12-13"
+      }
+    },
+    {
+      "stage": "switch",
+      "kind": "read",
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+      "resource": "/api/v1/memberships/",
+      "query": {
+        "pharmacy_id": "102",
+        "page": "1"
+      }
+    },
+    {
+      "stage": "switch",
+      "kind": "read",
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+      "resource": "/api/v1/calendar-feed/",
+      "query": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    },
+    {
+      "stage": "switch",
+      "kind": "frame",
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+      "picker": "Synthetic Beta Pharmacy",
+      "alpha": false,
+      "beta": false
+    },
+    {
+      "stage": "switch",
+      "kind": "frame",
+      "route": "/dashboard/admin/102/calendar?workspace=internal&pharmacy_id=102&date=2026-12-13",
+      "picker": "Synthetic Beta Pharmacy",
+      "alpha": false,
+      "beta": true
+    }
+  ],
+  "reads": [
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date": "2026-12-13"
+      }
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "page": "1"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "101",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-daily/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "102",
+        "date": "2026-12-13"
+      }
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "102",
+        "page": "1"
+      }
+    },
+    {
+      "path": "/api/v1/calendar-feed/",
+      "method": "GET",
+      "query": {
+        "pharmacy_id": "102",
+        "date_from": "2026-12-01",
+        "date_to": "2026-12-31"
+      }
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "errors": []
+}
