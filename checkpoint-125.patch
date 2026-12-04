@@ -1,0 +1,651 @@
+diff --git a/frontend_web/e2e/frontend-proprietor-status-recovery.spec.mjs b/frontend_web/e2e/frontend-proprietor-status-recovery.spec.mjs
+new file mode 100644
+index 00000000..ad017a2b
+--- /dev/null
++++ b/frontend_web/e2e/frontend-proprietor-status-recovery.spec.mjs
+@@ -0,0 +1,195 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const pharma = { id: 101, name: 'Smoke Pharmacy', street_address: '20 Test Road', suburb: 'Brisbane',
++  state: 'QLD', postcode: '4000', can_edit: true, can_manage_staff: true, proprietor: null,
++  abn: '51824753556', timezone: 'Australia/Brisbane' };
++const other = { ...pharma, id: 102, name: 'Different Pharmacy' };
++const privateRecord = {
++  id: 7, first_name: 'Private synthetic', last_name: 'Nomination', ahpra_number: 'PHA0000000000',
++  mobile_number: '0400000000', ahpra_status: 'pending', confirmed_at: null, verified: false, sms_status: 'pending',
++  retry_after_seconds: 0, locked_until: null, self_nominated: false, ahpra_note: 'Synthetic note',
++};
++const statusError = 'We couldn’t load proprietor status.';
++const denied = 'You no longer have access to this pharmacy’s proprietor details.';
++const path = area => `/dashboard/${area}/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101&view=detail&pharmacyId=101`;
++const panel = page => page.getByRole('region', { name: 'Proprietor confirmation', exact: true });
++
++async function setup(page, { role = roleUsers.owner, width = 390, mode = 'dark', canEdit = true,
++  profiles = [pharma], detail = route => json(route, pharma) } = {}) {
++  const trace = { reads: [], writes: [] };
++  await page.setViewportSize({ width, height: 930 });
++  await page.addInitScript(mode => localStorage.setItem('ct-theme-mode', mode), mode);
++  await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await installApiFixture(page, role, (route, { method, path: routePath }) => {
++    if (!['GET', 'OPTIONS'].includes(method) && routePath.includes('/pharmacies/')) {
++      trace.writes.push({ method, routePath });
++      return json(route, { detail: 'Read-only synthetic scenario' }, 405);
++    }
++    if (method === 'GET' && routePath.endsWith('/pharmacies/')) {
++      return json(route, profiles.map(row => row.id === 101 ? { ...row, can_edit: canEdit } : row));
++    }
++    if (method === 'GET' && /\/pharmacies\/\d+\/$/.test(routePath)) {
++      trace.reads.push(routePath);
++      return detail(route, trace.reads.length);
++    }
++  });
++  return trace;
++}
++
++test('owner opens the exact nomination fields using the selected pharmacy’s direct action without writing', async ({ page }) => {
++  const trace = await setup(page, { profiles: [pharma, other] });
++  await page.goto(path('owner'));
++  await expect(page.locator('html')).toHaveAttribute('data-ct-theme', 'dark');
++  const section = panel(page);
++  const action = section.getByRole('button', { name: 'Add proprietor details', exact: true });
++  await expect(action).toBeVisible();
++  expect((await action.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  await expect(section.getByText(/internal staffing and private drafts remain available/)).toBeVisible();
++  await action.focus();
++  await page.keyboard.press('Enter');
++  const editor = page.getByRole('dialog');
++  await expect(editor.getByRole('heading', { name: 'Edit pharmacy', exact: false })).toBeVisible();
++  await expect(editor.getByRole('textbox', { name: 'Pharmacy Name', exact: true })).toHaveValue(pharma.name);
++  const self = editor.getByRole('checkbox', { name: 'I am the proprietor pharmacist' });
++  await expect(self).toBeFocused();
++  await expect(editor.getByRole('textbox', { name: 'Proprietor first name' })).toBeVisible();
++  await expect(editor.getByText(/Enter the proprietor details above, then save your changes/)).toBeVisible();
++  await expect(editor.getByRole('button', { name: 'Add proprietor details' })).toHaveCount(0);
++  await page.keyboard.press('Escape');
++  await expect(editor).toHaveCount(0);
++  await expect(action).toBeFocused();
++  expect(trace.reads.length).toBeGreaterThanOrEqual(2); // detail and the existing editor’s exact re-check
++  expect([...new Set(trace.reads)]).toEqual([expect.stringContaining('/pharmacies/101/')]);
++  expect(trace.writes).toEqual([]);
++});
++
++test('temporary owner read failure offers one read-only retry at the same site without status internals', async ({ page }) => {
++  let release;
++  const pending = new Promise(resolve => { release = resolve; });
++  const trace = await setup(page, { detail: async (route, attempt) => {
++    if (attempt === 1) return json(route, { detail: 'Synthetic internal diagnostics' }, 503);
++    await pending;
++    return json(route, pharma);
++  } });
++  await page.goto(path('owner'));
++  const section = panel(page);
++  await expect(section.getByRole('alert')).toHaveText(statusError);
++  await expect(section.getByText(/503|Synthetic internal diagnostics/)).toHaveCount(0);
++  await expect(section.getByRole('button', { name: 'Add proprietor details' })).toHaveCount(0);
++  const reload = section.getByRole('button', { name: 'Reload proprietor status' });
++  await reload.focus();
++  await page.keyboard.press('Enter');
++  await expect(section.getByRole('status', { name: 'Loading proprietor confirmation' })).toBeVisible();
++  await expect(section.getByRole('heading', { name: 'Proprietor confirmation' })).toBeFocused();
++  // A late response must not move the user back after they have navigated on.
++  const next = page.getByRole('button', { name: 'Edit details', exact: true });
++  await page.keyboard.press('Tab');
++  await expect(next).toBeFocused();
++  release();
++  await expect(section.getByRole('button', { name: 'Add proprietor details' })).toBeVisible();
++  await expect(next).toBeFocused();
++  expect(trace.reads).toEqual(Array(2).fill(expect.stringContaining('/pharmacies/101/')));
++  expect(trace.writes).toEqual([]);
++});
++
++for (const [kind, profile] of [['wrong pharmacy', { ...other, proprietor: privateRecord }], ['missing capability', { ...pharma, proprietor: privateRecord, can_edit: undefined }]]) {
++  test(`${kind} cannot disclose a nomination, enable edit or expose SMS controls`, async ({ page }) => {
++    const trace = await setup(page, { detail: route => json(route, profile) });
++    await page.goto(path('owner'));
++    const section = panel(page);
++    await expect(section.getByRole('alert')).toHaveText(statusError);
++    await expect(section.getByRole('button', { name: 'Reload proprietor status' })).toBeVisible();
++    await expect(section.getByText(/Private synthetic|PHA0000000000|0400000000/)).toHaveCount(0);
++    await expect(section.getByRole('button', { name: /Add proprietor details|Send confirmation SMS|Confirm code|Recheck AHPRA/ })).toHaveCount(0);
++    expect(trace.reads).toEqual([expect.stringContaining('/pharmacies/101/')]);
++    expect(trace.writes).toEqual([]);
++  });
++}
++
++test('a read-only organisation pharmacy detail neither sees nor reads the proprietor panel', async ({ page }) => {
++  const trace = await setup(page, { role: roleUsers.organization, canEdit: false });
++  await page.goto(path('organization'));
++  await expect(page.getByRole('heading', { name: 'Smoke Pharmacy', exact: true })).toBeVisible();
++  await expect(panel(page)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: /Add proprietor details|Edit details/ })).toHaveCount(0);
++  expect(trace.reads).toEqual([]);
++  expect(trace.writes).toEqual([]);
++});
++
++test('later denial of proprietor details leaves the authorized page visible and suppresses retries and controls', async ({ page }) => {
++  const trace = await setup(page, { role: roleUsers.organization, detail: route => json(route, { detail: 'Private denial diagnostics' }, 403) });
++  await page.goto(path('organization'));
++  await expect(page.getByRole('heading', { name: 'Smoke Pharmacy', exact: true })).toBeVisible();
++  const section = panel(page);
++  await expect(section.getByRole('alert')).toHaveText(denied);
++  await expect(section.getByRole('button')).toHaveCount(0);
++  expect(trace.reads).toEqual([expect.stringContaining('/pharmacies/101/')]);
++  expect(trace.writes).toEqual([]);
++});
++
++test('an existing authorized pending nomination keeps its status and controls without sending anything', async ({ page }) => {
++  const trace = await setup(page, { detail: route => json(route, { ...pharma, proprietor: privateRecord }) });
++  await page.goto(path('owner'));
++  const section = panel(page);
++  await expect(section.getByText('Proprietor checks are incomplete.')).toBeVisible();
++  await expect(section.getByText(/Awaiting SMS confirmation/)).toBeVisible();
++  await expect(section.getByRole('button', { name: 'Send confirmation SMS' })).toBeVisible();
++  await expect(section.getByRole('button', { name: 'Confirm code' })).toBeDisabled();
++  await expect(section.getByRole('button', { name: 'Recheck AHPRA' })).toBeVisible();
++  await expect(section.getByRole('button', { name: 'Add proprietor details' })).toHaveCount(0);
++  expect(trace.reads).toEqual([expect.stringContaining('/pharmacies/101/')]);
++  expect(trace.writes).toEqual([]);
++});
++
++test('the separate delegated route retains its ordinary scoped profile and never enters the proprietor workflow', async ({ page }) => {
++  const trace = await setup(page, { role: roleUsers.admin, detail: route => json(route, { ...pharma, can_edit: false }) });
++  await page.goto(path('admin/101'));
++  await expect(page.getByRole('heading', { name: 'Smoke Pharmacy', exact: true })).toBeVisible();
++  await expect(panel(page)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Add proprietor details' })).toHaveCount(0);
++  expect(trace.reads).toEqual([expect.stringContaining('/pharmacies/101/')]);
++  expect(trace.writes).toEqual([]);
++});
++
++test('320px and 130% text retain unclipped recovery and nomination controls', async ({ page }) => {
++  await setup(page, { width: 320, detail: (route, attempt) => attempt === 1
++    ? json(route, { detail: 'Synthetic outage' }, 503) : json(route, pharma) });
++  await page.goto(path('owner'));
++  await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
++  const section = panel(page);
++  const checkButton = async button => {
++    await expect(button).toBeVisible();
++    const { x, width, height } = await button.boundingBox();
++    expect(height).toBeGreaterThanOrEqual(44);
++    expect(x).toBeGreaterThanOrEqual(0);
++    expect(x + width).toBeLessThanOrEqual(320);
++    const metrics = await button.evaluate(node => ({
++      size: parseFloat(getComputedStyle(node).fontSize), scroll: node.scrollWidth, client: node.clientWidth,
++    }));
++    expect(metrics.size).toBeGreaterThanOrEqual(18);
++    expect(metrics.scroll).toBeLessThanOrEqual(metrics.client + 1);
++  };
++  const reload = section.getByRole('button', { name: 'Reload proprietor status' });
++  await checkButton(reload);
++  await reload.focus();
++  await page.keyboard.press('Enter');
++  await checkButton(section.getByRole('button', { name: 'Add proprietor details' }));
++  await expect(section.getByRole('heading', { name: 'Proprietor confirmation' })).toBeFocused();
++  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
++});
++
++for (const [mode, width] of [['dark', 390], ['light', 1440]]) test(`exact proprietor recovery affordances pass scoped axe at ${width} ${mode}`, async ({ page }) => {
++  test.skip(!process.env.CT_P4_AXE_JS, 'Set CT_P4_AXE_JS for local scoped accessibility.');
++  await setup(page, { mode, width });
++  await page.goto(path('owner'));
++  const section = panel(page);
++  await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
++  await expect(section.getByRole('button', { name: 'Add proprietor details' })).toBeVisible();
++  await page.addScriptTag({ path: process.env.CT_P4_AXE_JS });
++  const violations = await section.evaluate(async element => (await window.axe.run(element, {
++    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
++  })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })));
++  expect(violations).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx b/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
+index a6ebf111..257bb6e2 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
+@@ -170,6 +170,7 @@ export default function OverviewPageStaff() {
+     return (
+       <WorkerOverviewWorkspace
+         context={isInternalWorkspace ? selectedPharmacyName : "Public platform"}
++        firstName={user?.first_name?.trim()}
+         internal={isInternalWorkspace}
+         canChooseWorkspace={canUseInternal}
+         state={state}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx b/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx
+index e09a090d..541bd860 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/WorkerOverviewWorkspace.tsx
+@@ -6,6 +6,32 @@ import ActivityList from "../../../components/ui/ActivityList";
+ import SectionCard, { ViewAllLink } from "../../../components/ui/SectionCard";
+ import { formatShiftDate, formatShiftTimeRange } from "../../../utils/shiftDisplay";
+ 
++// The worker's masthead echoes the original ChemistTasker indigo/blue hero, but
++// keeps the schedule in sight. The drawn contour is not a control or status.
++const workerMasthead = [
++  "radial-gradient(ellipse at 103% 134%, #06658E 0%, transparent 61%)",
++  "linear-gradient(113deg, #111D54 4%, #29217D 61%, #292882 100%)",
++].join(", ");
++
++function WorkerMastheadArt() {
++  return (
++    <Box aria-hidden="true" sx={{
++      position: "absolute", insetBlock: 0, right: 0, width: { xs: 124, md: 234 },
++      pointerEvents: "none", "& svg": { width: "100%", height: "100%", display: "block" },
++    }}>
++      <svg viewBox="0 0 224 112" preserveAspectRatio="xMaxYMid slice" fill="none" focusable="false">
++        <path d="M72 116c9-52 39-87 92-108 30-12 64-15 83-12v120Z" fill="#67DBEC" opacity=".12" />
++        <path d="M20 116C47 59 83 41 127 40c34-1 62-15 98-48" stroke="#B9A5F5" strokeOpacity=".62" strokeWidth="1.1" />
++        <path d="M52 118c35-36 69-50 104-50 35 0 54-9 75-30" stroke="#76E3E9" strokeOpacity=".64" strokeWidth="1.1" />
++        <path d="M140 15h-10v10h-10v10h10v10h10V35h10V25h-10V15Z" fill="#B9A5F5" fillOpacity=".24" stroke="#DDD3FA" strokeOpacity=".62" />
++        <circle cx="185" cy="77" r="4" fill="#76E3E9" />
++        <circle cx="185" cy="77" r="9" stroke="#76E3E9" strokeOpacity=".58" />
++        <circle cx="201" cy="18" r="2" fill="#DDD3FA" />
++      </svg>
++    </Box>
++  );
++}
++
+ function KnownCount({ label, value }: { label: string; value?: number }) {
+   const known = typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+   return (
+@@ -18,10 +44,11 @@ function KnownCount({ label, value }: { label: string; value?: number }) {
+   );
+ }
+ 
+-function WorkRows({ shifts, open, recommendations = false }: {
++function WorkRows({ shifts, open, recommendations = false, featured = false }: {
+   shifts: DashboardShiftPreview[];
+   open: (shift: DashboardShiftPreview) => void;
+   recommendations?: boolean;
++  featured?: boolean;
+ }) {
+   return (
+     <Stack component="ul" sx={{ p: 0, m: 0, listStyle: "none" }}>
+@@ -33,13 +60,14 @@ function WorkRows({ shifts, open, recommendations = false }: {
+           <Box component="li" key={shift.id} sx={{ borderTop: index > 0 ? "1px solid var(--ct-border-color)" : undefined }}>
+             <ButtonBase
+               onClick={() => open(shift)}
+-              sx={{ width: "100%", minHeight: 44, px: 0.5, py: 1.25, gap: 1, display: "flex", justifyContent: "space-between", textAlign: "left", borderRadius: 1,
++              sx={{ width: "100%", minHeight: 44, px: featured ? 1.15 : 0.5, py: 1.25, gap: 1,
++                display: "flex", justifyContent: "space-between", textAlign: "left", borderRadius: 1,
+                 "&:hover": { bgcolor: "var(--ct-hover-bg)" },
+                 "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 } }}
+             >
+               <Box component="span" sx={{ minWidth: 0, display: "block" }}>
+                 <Stack component="span" direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={0.65}>
+-                  <Typography component="span" sx={{ color: "var(--ct-text-primary)", fontWeight: 600, overflowWrap: "anywhere" }}>
++                  <Typography component="span" sx={{ color: "var(--ct-text-primary)", fontWeight: featured ? 680 : 600, overflowWrap: "anywhere" }}>
+                     {shift.pharmacy_name || "Pharmacy shift"}
+                   </Typography>
+                   {!recommendations && <Chip component="span" label={status} size="small" sx={{
+@@ -50,7 +78,7 @@ function WorkRows({ shifts, open, recommendations = false }: {
+                 {when && <Typography component="span" variant="body2" sx={{ display: "block", color: "var(--ct-text-secondary)", mt: 0.3 }}>{when}</Typography>}
+                 {shift.reason && <Typography component="span" variant="body2" sx={{ display: "block", color: "var(--ct-text-secondary)", mt: 0.3 }}>{shift.reason}</Typography>}
+               </Box>
+-              <Box component="span" aria-hidden="true" sx={{ display: "inline-flex", color: "var(--ct-accent-strong)", flexShrink: 0 }}><ArrowRight size={18} /></Box>
++              <Box component="span" aria-hidden="true" sx={{ display: "inline-flex", color: featured ? "var(--ct-tone-cyan-fg)" : "var(--ct-accent-strong)", flexShrink: 0 }}><ArrowRight size={18} /></Box>
+             </ButtonBase>
+           </Box>
+         );
+@@ -62,9 +90,10 @@ function WorkRows({ shifts, open, recommendations = false }: {
+ const muted = { color: "var(--ct-text-secondary)" } as const;
+ 
+ export default function WorkerOverviewWorkspace({
+-  context, internal, canChooseWorkspace, state, data, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
++  context, firstName, internal, canChooseWorkspace, state, data, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
+ }: {
+   context: string;
++  firstName?: string;
+   internal: boolean;
+   canChooseWorkspace: boolean;
+   state: "loading" | "ready" | "error" | "denied";
+@@ -98,11 +127,30 @@ export default function WorkerOverviewWorkspace({
+   const browseLabel = internal ? "Browse community shifts" : "Browse public shifts";
+   return (
+     <Box data-worker-overview sx={{ width: "100%", maxWidth: 1440, mx: "auto", minWidth: 0 }}>
+-      <Box component="header" sx={{ mb: 2 }}>
+-        <Typography ref={heading} tabIndex={-1} component="h1" sx={{ fontFamily: "var(--ct-font-display)", fontSize: { xs: 28, md: 34 }, fontWeight: 600, lineHeight: 1.15, color: "var(--ct-text-primary)" }}>
+-          My work
+-        </Typography>
+-        <Typography variant="body2" sx={{ ...muted, mt: 0.6, overflowWrap: "anywhere" }}>{context}</Typography>
++      <Box
++        component="header"
++        data-worker-masthead
++        sx={{ mb: 2, position: "relative", overflow: "hidden", isolation: "isolate",
++          px: { xs: 1.75, md: 2.4 }, py: { xs: 1.2, md: 1.35 }, pr: { xs: 8.75, md: 20 },
++          bgcolor: "#111D54", backgroundImage: workerMasthead, color: "#FFFFFF",
++          borderRadius: "14px", border: "1px solid #5545A0", boxShadow: "0 7px 18px rgba(20, 23, 72, .22)" }}
++      >
++        <WorkerMastheadArt />
++        <Box sx={{ position: "relative", minWidth: 0 }}>
++          <Typography ref={heading} tabIndex={-1} component="h1" sx={{
++            fontFamily: "var(--ct-font-display)", fontSize: { xs: 29, md: 36 }, fontWeight: 600,
++            letterSpacing: "-.025em", lineHeight: 1.12,
++            "&:focus-visible": { outline: "2px solid #A2EDF2", outlineOffset: 3, borderRadius: 1 },
++          }}>
++            My work
++          </Typography>
++          {state === "ready" && firstName && <Typography variant="body2" sx={{ color: "#E6E0FF", mt: 0.25, overflowWrap: "anywhere" }}>
++            Welcome back, {firstName}.
++          </Typography>}
++          <Typography component="p" sx={{ color: "#D4F5FC", fontSize: 12.5, fontWeight: 600, lineHeight: 1.4, mt: 0.35, mb: 0, overflowWrap: "anywhere" }}>
++            {context}
++          </Typography>
++        </Box>
+       </Box>
+       {state === "loading" ? (
+         <Box role="status" aria-label="Loading your overview">
+@@ -127,11 +175,20 @@ export default function WorkerOverviewWorkspace({
+                 : shifts.length === 0 ? <Typography variant="body2" sx={muted}>You don’t have any upcoming applications, offers or bookings in this workspace.</Typography>
+                   : (
+                     <Stack spacing={0.75}>
+-                      {confirmed.length > 0 && <Box>
+-                        <Typography component="h3" variant="body2" fontWeight={700}>Confirmed work</Typography>
+-                        <WorkRows shifts={confirmed.slice(0, 4)} open={openShift} />
++                      {confirmed.length > 0 && <Box
++                        data-worker-confirmed-tray
++                        sx={{
++                          borderRadius: 1.5, border: "1px solid var(--ct-border-color)", pt: 0.6,
++                          backgroundImage: "linear-gradient(110deg, var(--ct-tone-cyan-bg), var(--ct-soft-primary))",
++                        }}
++                      >
++                        <Stack direction="row" alignItems="center" gap={0.65} sx={{ px: 1.15 }}>
++                          <Box aria-hidden="true" sx={{ display: "inline-flex", color: "var(--ct-tone-cyan-fg)" }}><CalendarDays size={14} /></Box>
++                          <Typography component="h3" variant="body2" fontWeight={700}>Confirmed work</Typography>
++                        </Stack>
++                        <WorkRows shifts={confirmed.slice(0, 4)} open={openShift} featured />
+                       </Box>}
+-                      {inProgress.length > 0 && confirmed.length < 4 && <Box>
++                      {inProgress.length > 0 && confirmed.length < 4 && <Box sx={{ mt: confirmed.length ? 0.5 : 0 }}>
+                         <Typography component="h3" variant="body2" fontWeight={700}>Other shift activity</Typography>
+                         <WorkRows shifts={inProgress.slice(0, 4 - confirmed.length)} open={openShift} />
+                       </Box>}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx b/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
+index f031dc92..f7a570a6 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/hub/HubSpace.tsx
+@@ -67,11 +67,28 @@ const memberSubtitle = (member: HubPerson) =>
+     .filter(Boolean)
+     .join(' · ');
+ 
+-/**
+- * One layout for every hub space (pharmacy, organisation, group, ChemistTasker hub), modelled on
+- * a discussion-first workspace. Keep any configured cover image, but do not use a decorative
+- * stand-in that pushes discussion out of view.
+- */
++// A compact edition of the ChemistTasker orbit. The threads and small conversation
++// marks live inside the cover, not between the visitor and the discussion.
++function CommunityCoverArt() {
++  return (
++    <Box component="svg" aria-hidden="true" focusable="false" viewBox="0 0 296 148" preserveAspectRatio="xMidYMid slice"
++      sx={{ position: 'absolute', inset: '0 0 0 auto', width: { xs: '47%', sm: '45%' }, maxWidth: 320, height: '100%',
++        color: '#BFB0FF', pointerEvents: 'none', opacity: { xs: 0.77, sm: 0.94 },
++        maskImage: 'linear-gradient(to right, transparent, #000 30%)' }}>
++      <path fill="#6965E4" fillOpacity=".48" d="M148-35c90-28 169 29 168 98-1 65-45 109-110 104-50-4-54-43-87-64-33-21-59-29-62-58-3-33 35-63 91-80Z"/>
++      <path fill="#187FC8" fillOpacity=".68" d="M306 65c-32-6-64-15-94-3-30 13-36 48-66 58-34 11-65-12-98 3L33 154h278Z"/>
++      <g fill="none" stroke="currentColor" strokeWidth="1.2" strokeOpacity=".74">
++        <path d="M19 132C95 147 125 92 158 65c47-40 82-43 138-32M51 151c72-13 83-37 120-63 39-28 78-27 125-20M121 6c27-14 58-14 86-5s52 29 89 22"/>
++        <path d="M191 41h24a7 7 0 0 1 7 7v10a7 7 0 0 1-7 7h-13l-9 7v-7h-2a7 7 0 0 1-7-7V48a7 7 0 0 1 7-7Zm51 42h19a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-2v6l-8-6h-9a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6Z"/>
++        <path d="M191 50h18m-18 6h12m45 35h11m-11 5h7"/>
++      </g>
++      <g fill="#AFE9FF"><circle cx="159" cy="65" r="2.8"/><circle cx="171" cy="88" r="2"/><circle cx="82" cy="132" r="2.6"/><circle cx="260" cy="31" r="2.6"/></g>
++      <g fill="none" stroke="#D7C7FF" strokeWidth="1.1" strokeOpacity=".9"><path d="M270 11v9m-4.5-4.5h9M227 114v8m-4-4h8"/></g>
++    </Box>
++  );
++}
++
++/** One discussion-first layout for platform, pharmacy, organisation and group covers. */
+ export default function HubSpace({
+   kind,
+   name,
+@@ -156,36 +173,45 @@ export default function HubSpace({
+           <Box component="img" src={coverImage!} alt="" onError={() => setCoverFailed(true)}
+             sx={{ width: '100%', height: { xs: 72, md: 112 }, objectFit: 'cover', display: 'block' }} />
+         )}
+-        <Box sx={{ px: { xs: 1.75, md: 2.5 }, pt: { xs: 1.75, md: 2.25 } }}>
+-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} alignItems={{ md: 'center' }} justifyContent="space-between">
++        <Box sx={{
++          position: 'relative', isolation: 'isolate', px: { xs: 1.75, md: 2.5 },
++          pt: { xs: 1.75, md: 2.25 }, pb: 1.5, color: showCover ? 'var(--ct-text-primary)' : '#F4F0FF',
++          background: showCover ? 'var(--ct-surface-bg)' : kind === 'platform'
++            ? 'linear-gradient(108deg, #09163E 0%, #221654 61%, #433097 100%)'
++            : 'linear-gradient(108deg, #0C244A 0%, #172753 62%, #343480 100%)',
++        }}>
++          {!showCover && <CommunityCoverArt />}
++          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} alignItems={{ md: 'center' }} justifyContent="space-between" sx={{ position: 'relative' }}>
+             <Stack direction="row" spacing={{ xs: 1.25, md: 1.75 }} alignItems="flex-start" sx={{ minWidth: 0 }}>
+               <Box
+                 aria-hidden
+                 sx={{
+                   width: { xs: 40, md: 48 }, height: { xs: 40, md: 48 }, flexShrink: 0,
+-                  borderRadius: 2, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)',
++                  borderRadius: 2, bgcolor: showCover ? 'var(--ct-tone-violet-bg)' : '#E7DEFF',
++                  color: showCover ? 'var(--ct-tone-violet-fg)' : '#3C18A8',
+                   display: 'grid', placeItems: 'center',
+                 }}
+               >
+                 {KIND_ICON[kind]}
+               </Box>
+               <Box sx={{ minWidth: 0 }}>
+-                <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)', fontSize: 13, overflowWrap: 'anywhere' }}>
++                <Typography variant="body2" sx={{ fontWeight: 600, color: showCover ? 'var(--ct-text-secondary)' : '#E0D5FF', fontSize: 13, overflowWrap: 'anywhere' }}>
+                   {eyebrow}
+                 </Typography>
+                 <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+-                  <Typography component="h1" tabIndex={-1} sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 24, md: 28 }, lineHeight: 1.2, color: 'var(--ct-text-primary)', overflowWrap: 'anywhere', '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 3, borderRadius: 1 } }}>
++                  <Typography component="h1" tabIndex={-1} sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 24, md: 28 }, lineHeight: 1.2, color: 'inherit', overflowWrap: 'anywhere', '&:focus-visible': { outline: showCover ? '2px solid var(--ct-accent-strong)' : '2px solid #BBE7FF', outlineOffset: 3, borderRadius: 1 } }}>
+                     {name}
+                   </Typography>
+                   {badges}
+                 </Stack>
+-                <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.5, color: 'var(--ct-text-secondary)' }}>
++                <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.5, color: showCover ? 'var(--ct-text-secondary)' : '#F2ECFF' }}>
+                   <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
+                     {isPublic ? <Globe size={15} aria-hidden style={{ flexShrink: 0 }} /> : <Lock size={15} aria-hidden style={{ flexShrink: 0 }} />}
+                     <Typography variant="body2" sx={{ color: 'inherit', overflowWrap: 'anywhere' }}>{privacy}</Typography>
+                   </Stack>
+                   {hasMembers && memberCountText && (
+-                    <Button size="small" onClick={() => setMembersOpen(true)} sx={{ minHeight: 44, px: 0.75 }}>
++                    <Button size="small" onClick={() => setMembersOpen(true)} sx={{ minHeight: 44, px: 0.75,
++                      ...(!showCover && { color: '#F7F2FF', textDecoration: 'underline', textUnderlineOffset: '0.17em' }) }}>
+                       {memberCountText}
+                     </Button>
+                   )}
+@@ -193,19 +219,27 @@ export default function HubSpace({
+               </Box>
+             </Stack>
+             {(settingsButton || actions) && (
+-              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
++              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap
++                sx={showCover ? undefined : {
++                  '& .MuiButton-root:not(:disabled), & .MuiIconButton-root:not(:disabled)': {
++                    color: '#fff', borderColor: '#ADA6DC', backgroundColor: '#18214D',
++                    '&:hover': { backgroundColor: '#29366A' },
++                  },
++                }}>
+                 {settingsButton}
+                 {actions}
+               </Stack>
+             )}
+           </Stack>
++        </Box>
++        <Box sx={{ px: { xs: 1.75, md: 2.5 } }}>
+           <Tabs
+             value={tab}
+             onChange={(_, value: TabKey) => setTab(value)}
+             aria-label={`${name} sections`}
+             variant="scrollable"
+             allowScrollButtonsMobile
+-            sx={{ mt: 1.5, minHeight: 48, borderTop: '1px solid var(--ct-border-color)', '& .MuiTab-root': { minHeight: 48, fontWeight: 600 } }}
++            sx={{ minHeight: 48, '& .MuiTab-root': { minHeight: 48, fontWeight: 600 } }}
+           >
+             <Tab id={`${tabId}-discussion-tab`} aria-controls={`${tabId}-discussion`} value="discussion" label="Discussion" />
+             <Tab id={`${tabId}-about-tab`} aria-controls={`${tabId}-about`} value="about" label="About" />
+diff --git a/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewArt.tsx b/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewArt.tsx
+new file mode 100644
+index 00000000..434c73e5
+--- /dev/null
++++ b/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewArt.tsx
+@@ -0,0 +1,44 @@
++import { Box } from "@mui/material";
++
++/** Decorative engraving for the pharmacy operations masthead; no domain state. */
++export default function OwnerOverviewArt() {
++  return (
++    <Box
++      component="svg"
++      viewBox="0 0 300 150"
++      fill="none"
++      aria-hidden="true"
++      focusable="false"
++      sx={{
++        position: "absolute",
++        height: { xs: 88, sm: 118, md: 144 },
++        width: { xs: 176, sm: 236, md: 288 },
++        right: { xs: -14, sm: 112, md: 168 },
++        bottom: { xs: -10, sm: -8, md: -13 },
++        opacity: { xs: 0.46, sm: 0.75, md: 0.88 },
++        pointerEvents: "none",
++      }}
++    >
++      <g stroke="#e7ddff" strokeOpacity=".39" strokeWidth="1.1">
++        <path d="M14 138H292M26 127H284M42 57V127M276 42V127M34 72H284M45 48H275" />
++        <path d="M47 19V137M94 22V137M141 19V137M188 22V137M235 19V137M282 22V137" strokeOpacity=".19" strokeDasharray="1 6" />
++        <rect x="63" y="89" width="31" height="36" rx="3" />
++        <path d="M69 87v-8h19v8M62 105h32m-21 4h11" />
++        <rect x="104" y="97" width="25" height="28" rx="3" />
++        <path d="M108 95v-6h17v6m-18 15h19m-14 4h9" />
++        <path d="M139 125v-22a4 4 0 0 1 4-4h35a4 4 0 0 1 4 4v22m-43-17h43m-36 6h15" />
++        <rect x="68" y="52" width="23" height="19" rx="2" />
++        <rect x="99" y="54" width="33" height="17" rx="2" />
++        <path d="M74 59h10m-10 4h6m25-4h19m-19 4h13m22 10V56a2 2 0 0 1 2-2h32a2 2 0 0 1 2 2v17m-30-14h25" />
++        <rect x="194" y="91" width="49" height="34" rx="3" />
++        <path d="M201 102h32m-32 5h17m-17 5h10m35 13V99m5 26V99m5 26V99" />
++      </g>
++      <g stroke="#91ece4" strokeOpacity=".73" strokeWidth="1.2">
++        <rect x="193" y="43" width="62" height="27" rx="4" fill="#67dacf" fillOpacity=".12" />
++        <path d="M204 56.5h14m-7-7v14m14-10h21m-21 7h14M128 28.5h13m-6.5-6.5v13M267 93h12m-6-6v12" />
++        <circle cx="135" cy="28.5" r="10.5" strokeOpacity=".19" />
++      </g>
++      <path d="M214 140h56" stroke="#a8eae5" strokeWidth="1.2" strokeOpacity=".53" strokeLinecap="round" />
++    </Box>
++  );
++}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx b/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx
+index 6e75b8b3..9d9387cf 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx
+@@ -29,6 +29,7 @@ import IconTile from "../../../../components/ui/IconTile";
+ import MetricStrip, { type MetricItem } from "../../../../components/ui/MetricStrip";
+ import SectionCard, { ViewAllLink } from "../../../../components/ui/SectionCard";
+ import StatList from "../../../../components/ui/StatList";
++import OwnerOverviewArt from "./OwnerOverviewArt";
+ type ShiftRecord = {
+   id: number;
+   pharmacy_name?: string | null;
+@@ -201,15 +202,61 @@ export default function OwnerOverviewHome({
+         alignItems={{ xs: "flex-start", sm: "center" }}
+         justifyContent="space-between"
+         spacing={{ xs: 1.25, sm: 2 }}
+-        sx={{ pt: { xs: 0.5, sm: 0.75 } }}
++        sx={{
++          position: "relative",
++          isolation: "isolate",
++          overflow: "hidden",
++          px: { xs: 2, sm: 2.75, md: 3 },
++          py: { xs: 1.65, sm: 2, md: 2.2 },
++          borderRadius: "var(--ct-card-radius)",
++          border: "1px solid #6054a2",
++          bgcolor: "#172357",
++          backgroundImage: [
++            "radial-gradient(ellipse at 90% 118%, rgb(35 140 167 / 47%), transparent 59%)",
++            "radial-gradient(ellipse at 94% -50%, rgb(152 102 227 / 68%), transparent 64%)",
++            "linear-gradient(108deg, #09214d 0%, #252164 52%, #492b8d 100%)",
++          ].join(", "),
++          boxShadow: "0 9px 22px rgb(17 25 75 / 14%)",
++          "&::before": {
++            content: '""',
++            position: "absolute",
++            top: 0,
++            left: "6%",
++            right: "6%",
++            height: "1px",
++            background: "linear-gradient(90deg, transparent, rgb(155 217 237 / 71%), rgb(180 146 243 / 70%), transparent)",
++            pointerEvents: "none",
++          },
++        }}
+       >
+-        <Box sx={{ minWidth: 0 }}>
+-          <Typography variant="h1" component="h1" ref={titleRef} tabIndex={-1} sx={{ color: ink, fontSize: { xs: 28, md: 34 }, lineHeight: 1.12 }}>
++        <OwnerOverviewArt />
++        <Box sx={{ minWidth: 0, position: "relative" }}>
++          <Typography variant="h1" component="h1" ref={titleRef} tabIndex={-1} sx={{
++            color: "#fff",
++            fontSize: { xs: 28, md: 34 },
++            lineHeight: 1.12,
++            "&:focus-visible": { outline: "2px solid #b3f0e9", outlineOffset: 3, borderRadius: "4px" },
++          }}>
+             {workspace === "platform" ? "Public shift operations" : "Pharmacy operations"}
+           </Typography>
+-          <Typography sx={{ color: muted, fontSize: 14, mt: 0.5, overflowWrap: "anywhere" }}>{scopeName}</Typography>
++          <Typography sx={{
++            color: "#ebe5fa",
++            fontSize: 14,
++            mt: 0.55,
++            overflowWrap: "anywhere",
++            textShadow: "0 1px 3px #10214f",
++          }}>{scopeName}</Typography>
+         </Box>
+-        <Button variant="contained" onClick={onPostShift} startIcon={<SquarePlus size={18} aria-hidden="true" />} sx={{ minHeight: 44, flexShrink: 0 }}>
++        <Button variant="contained" onClick={onPostShift} startIcon={<SquarePlus size={18} aria-hidden="true" />} sx={{
++          position: "relative",
++          minHeight: 44,
++          flexShrink: 0,
++          bgcolor: "#fff",
++          color: "#3c18a8",
++          boxShadow: "0 3px 10px rgb(9 15 52 / 23%)",
++          "&:hover": { bgcolor: "#f1edfd", boxShadow: "0 4px 12px rgb(9 15 52 / 28%)" },
++          "&:focus-visible": { outline: "2px solid #b3f0e9", outlineOffset: 3 },
++        }}>
+           Post a shift
+         </Button>
+       </Stack>
+@@ -227,7 +274,18 @@ export default function OwnerOverviewHome({
+         </Alert>
+       )}
+ 
+-      <MetricStrip label="Operational overview" loading={dashboardLoading} compact items={metrics} />
++      <Box sx={{
++        "& > section": {
++          backgroundImage: [
++            "radial-gradient(ellipse at 0 0, color-mix(in srgb, var(--ct-tone-blue-bg) 62%, transparent), transparent 46%)",
++            "radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--ct-tone-magenta-bg) 54%, transparent), transparent 46%)",
++            "radial-gradient(ellipse at 60% 100%, color-mix(in srgb, var(--ct-tone-cyan-bg) 42%, transparent), transparent 55%)",
++          ].join(", "),
++          boxShadow: "0 4px 12px color-mix(in srgb, var(--ct-text-primary) 5%, transparent)",
++        },
++      }}>
++        <MetricStrip label="Operational overview" loading={dashboardLoading} compact items={metrics} />
++      </Box>
+ 
+       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0,1fr)", lg: "minmax(0,1.45fr) minmax(310px,1fr)" }, gap: 2.5, alignItems: "start" }}>
+         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+@@ -247,7 +305,17 @@ export default function OwnerOverviewHome({
+                   <Box
+                     key={shift.id}
+                     component="li"
+-                    sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1.15, borderTop: "1px solid " + line }}
++                    sx={{
++                      display: "flex",
++                      alignItems: "center",
++                      gap: 1.5,
++                      py: 1.15,
++                      borderTop: "1px solid " + line,
++                      backgroundImage: "linear-gradient(90deg, color-mix(in srgb, var(--ct-tone-violet-bg) 46%, transparent), transparent 78%)",
++                      borderBottomLeftRadius: 8,
++                      borderBottomRightRadius: 8,
++                      px: 0.75,
++                    }}
+                   >
+                     <IconTile icon={<CalendarDays />} tone="violet" size={32} />
+                     <Box sx={{ minWidth: 0, flex: 1 }}>

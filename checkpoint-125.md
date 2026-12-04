@@ -1,0 +1,7 @@
+# Phase 4 checkpoint 125 — premium brand direction, early source backup
+
+Exact parent a8a796a8bab3869ac8c986772e7bdbbf286dc9f5 / tree 91f0a5ab790b027d486c04d5f8282d22e910764b; product a4bacc30fd1fa72ef2e95a5557688256c791cf01 / tree 013fdb2e3ebe2dbb5076162dfd052b98c90ae2b5.
+
+The owner corrected the brand direction: successful functional simplification may not remove distinctive character. Owner Dashboard reuses its compact priority/action header as a branded operational stage with pharmacy-shelf linework and semantic tonal accents (isolated 568daf58). Worker Dashboard adds distinct compact welcome/confirmed time hierarchy in the existing task-first structure (isolated d3397678), with no change to Explorer behavior. Hub adds compact authored community cover for no-photo spaces with original-brand orbit/threads and preserves all configured photos, layout priority, privacy, navigation and composer authority. These are visual refinements, not approved yet across all tested states. Include the final verified Web proprietor regression spec (isolated ceb731a7, 13/13 synthetic Chromium). No changes to business rules, provider actions, Phase 3 or hosted workflows.
+
+Local diff check passed. Restore authenticated chain through 124, then checkpoint-125.patch (SHA-256 afeedd2b18e53e87e8609758e3c0c5c4c2966c17a547c681ede95201b264de94); verify exact tree above. Next match original/current/refined actual screenshots and independently judge utility, sophistication, brand personality and emotional appeal before any visual acceptance.
