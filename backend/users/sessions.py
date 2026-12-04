@@ -37,7 +37,7 @@ def is_web_client(request):
 
 _is_web_client = is_web_client
 TRUSTED_DEVICE_COOKIE = "ct_trusted_device"
-_TRUSTED_DEVICE_COOKIE_PREFIX = "enc1."
+_ENCRYPTED_ENVELOPE_V1 = "enc1."
 
 
 def issue_session_tokens(request, refresh, *, remember_me=False):
@@ -132,10 +132,10 @@ def _trusted_device_cookie_cipher(secret):
 
 def get_trusted_device_cookie(request):
     value = request.COOKIES.get(TRUSTED_DEVICE_COOKIE)
-    if not value or not value.startswith(_TRUSTED_DEVICE_COOKIE_PREFIX):
+    if not value or not value.startswith(_ENCRYPTED_ENVELOPE_V1):
         # Existing signed cookies retain their normal expiry and signature checks.
         return value
-    encrypted = value.removeprefix(_TRUSTED_DEVICE_COOKIE_PREFIX)
+    encrypted = value.removeprefix(_ENCRYPTED_ENVELOPE_V1)
     if not encrypted.isascii():
         return None
     for secret in (settings.SECRET_KEY, *settings.SECRET_KEY_FALLBACKS):
@@ -150,7 +150,7 @@ def set_trusted_device_cookie(response, token, max_age):
     kwargs = _cookie_kwargs()
     encrypted = _trusted_device_cookie_cipher(settings.SECRET_KEY).encrypt(token.encode("utf-8")).decode("ascii")
     response.set_cookie(
-        TRUSTED_DEVICE_COOKIE, _TRUSTED_DEVICE_COOKIE_PREFIX + encrypted,
+        TRUSTED_DEVICE_COOKIE, _ENCRYPTED_ENVELOPE_V1 + encrypted,
         max_age=max_age, secure=True, httponly=True,
         samesite=kwargs["samesite"], path=kwargs["path"], domain=kwargs.get("domain"),
     )

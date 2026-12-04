@@ -807,7 +807,7 @@
       "sources": [
         {
           "path": "invoicing/generation_preview.py",
-          "line": 23,
+          "line": 24,
           "import": "worker_finance.invoice_bridge",
           "kind": "module"
         },
@@ -885,7 +885,7 @@
         },
         {
           "path": "invoicing/services.py",
-          "line": 421,
+          "line": 438,
           "import": "worker_finance.invoice_bridge",
           "kind": "delayed"
         },
@@ -2493,7 +2493,7 @@
         },
         {
           "path": "users/sessions.py",
-          "line": 202,
+          "line": 234,
           "import": "onboarding.services.work_profile",
           "kind": "delayed"
         }

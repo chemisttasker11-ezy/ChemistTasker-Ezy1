@@ -125,7 +125,7 @@ def generate_all_birthday_events():
         except Exception as exc:
             logger.error("Birthday calendar generation failed for pharmacy_id=%s (%s)", pharmacy_id, type(exc).__name__)
 
-    logger.info(f"[generate_all_birthday_events] Completed. Created {total_created} events.")
+    logger.info("Birthday calendar generation finished")
     return total_created
 
 
