@@ -1,0 +1,46 @@
+diff --git a/frontend_web/src/features/workforce/RosterCoveragePanel.tsx b/frontend_web/src/features/workforce/RosterCoveragePanel.tsx
+index 25dc72aa..1c601bb7 100644
+--- a/frontend_web/src/features/workforce/RosterCoveragePanel.tsx
++++ b/frontend_web/src/features/workforce/RosterCoveragePanel.tsx
+@@ -8,6 +8,12 @@ import { fetchRosterWorkspace } from './api';
+ import type { RosterWorkspaceResponse } from './types';
+ import MemberWorkReview from './MemberWorkReview';
+ 
++const statusAppearance = {
++  DRAFT: { label: 'Draft', bgcolor: '#FFF2D8', color: '#7B4800' },
++  PUBLISHED: { label: 'Published', bgcolor: '#E9F7EF', color: '#075B43' },
++  ARCHIVED: { label: 'Archived', bgcolor: '#F4F6FA', color: '#445474' },
++} satisfies Record<RosterWorkspaceResponse['status'], { label: string; bgcolor: string; color: string }>;
++
+ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshKey = 0 }: { pharmacyId: number | null; calendarDate: Date; refreshKey?: number }) {
+   const [data, setData] = useState<RosterWorkspaceResponse | null>(null);
+   const [loading, setLoading] = useState(false);
+@@ -49,6 +55,12 @@ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshK
+   const gaps = data?.summary.coverage_shortfalls ?? 0;
+   const hasRules = Boolean(data?.coverage_view.length);
+   const requiresAttention = errorCount > 0 || warningCount > 0 || gaps > 0;
++  const statusBadge = data && statusAppearance[data.status];
++  const guidance = error ? 'Unable to verify this week.'
++    : !data ? 'Checking the current roster…'
++    : requiresAttention ? (data.status === 'DRAFT' ? 'Review issues before publishing.' : 'Review the flagged coverage checks for this week.')
++    : hasRules ? 'No flagged issues under configured coverage rules.'
++    : 'No coverage rules have been configured.';
+ 
+   return (
+     <Paper component="section" aria-label="Weekly coverage and validation" variant="outlined" sx={{
+@@ -64,12 +76,12 @@ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshK
+             {loading && <CircularProgress size={18} aria-label="Loading coverage checks" />}
+           </Stack>
+           <Typography sx={{ mt: 0.4, fontSize: 13.5, lineHeight: 1.5, color: '#445474' }}>
+-            {error ? 'Unable to verify this week.' : !data ? 'Checking the current roster…' : requiresAttention ? 'Review issues before publishing.' : hasRules ? 'No flagged issues under configured coverage rules.' : 'No coverage rules have been configured.'}
++            {guidance}
+           </Typography>
+         </Box>
+         <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
+-          {data && (
+-            <Chip size="small" label={data.status === 'PUBLISHED' ? 'Published' : 'Draft'} sx={{ bgcolor: data.status === 'PUBLISHED' ? '#E9F7EF' : '#FFF2D8', color: data.status === 'PUBLISHED' ? '#075B43' : '#7B4800', fontWeight: 800 }} />
++          {statusBadge && (
++            <Chip size="small" label={statusBadge.label} sx={{ bgcolor: statusBadge.bgcolor, color: statusBadge.color, fontWeight: 800 }} />
+           )}
+           <Button onClick={() => setExpanded((value) => !value)} disabled={!data} endIcon={expanded ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+             aria-expanded={expanded} aria-controls="roster-coverage-details"

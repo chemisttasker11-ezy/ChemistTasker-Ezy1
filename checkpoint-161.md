@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 161 (coverage status copy, before verification)
+
+Prior checkpoint 160 source 08e96839f8758b3197dfbf7e596ada0b3beb3681 / tree 9a3a5e747ba3e427f074a629fd6c2b588183cc80. Apply checkpoint-161.patch (SHA-256 acd6d478a924c6d9cc43df1822e70e5f440df5f988f3f525bc66538c41100d5f) to restore f37e46be24ff6ef2036e4726ac47fe672b32ae01 / tree 9cead5a299ad07aa42f09eda77c9d082fe725db7.
+
+One Coverage panel display file only. Correct found status and guidance from contract-valid read-only fixtures: real archived week cannot be presented as Draft, and a current permitted warning on a published or archived week no longer suggests publishing. Preserve accurate draft guidance, existing access, revisions, actions and period scope. Unrecognized or missing contract status shows no invented Draft. The earlier published-toolbar/Draft-panel screenshot was an invalid synthetic fixture; no inference/authority workaround. Exact final same-scope browser, baseline-vs-candidate and independent proof pending; no real warnings/mutations, external calls, install/deploy, workflow gates or Phase 3.
