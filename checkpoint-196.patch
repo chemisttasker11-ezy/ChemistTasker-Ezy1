@@ -1,0 +1,202 @@
+diff --git a/frontend_mobile/app/workforce/leave-requests.tsx b/frontend_mobile/app/workforce/leave-requests.tsx
+index 451d6cf5..c6c7e734 100644
+--- a/frontend_mobile/app/workforce/leave-requests.tsx
++++ b/frontend_mobile/app/workforce/leave-requests.tsx
+@@ -195,7 +195,7 @@ function ManagerLeaveScoped({
+   const refresh = () => { if (!terminal && !busyRef.current && !loadPending.current) void load(); };
+ 
+   const openDecision = (row: any, next: 'APPROVED' | 'REJECTED') => {
+-    if (!mounted.current || !reviewReady.current || busyRef.current || session !== getSessionGeneration()) return;
++    if (!mounted.current || loadPending.current || busyRef.current || session !== getSessionGeneration() || !reviewReady.current) return;
+     setDecisionRow(row);
+     setDecision(next);
+     setNote('');
+@@ -302,8 +302,8 @@ function ManagerLeaveScoped({
+               <LeaveCoverActions row={row} onSaved={load} />
+               {String(row.status || '').toUpperCase() === 'PENDING' ? (
+                 <ActionButtons>
+-                  <Button testID={`leave-approve-${row.id}`} mode="contained" disabled={busy || loading} onPress={() => openDecision(row, 'APPROVED')}>Approve</Button>
+-                  <Button mode="outlined" textColor="#C53B47" disabled={busy || loading} onPress={() => openDecision(row, 'REJECTED')}>Reject</Button>
++                  <Button testID={`leave-approve-${row.id}`} mode="contained" disabled={busy || loading || balanceStale} onPress={() => openDecision(row, 'APPROVED')}>Approve</Button>
++                  <Button mode="outlined" textColor="#C53B47" disabled={busy || loading || balanceStale} onPress={() => openDecision(row, 'REJECTED')}>Reject</Button>
+                 </ActionButtons>
+               ) : null}
+             </View>
+diff --git a/frontend_mobile/scripts/leave-balance-presentation.test.cjs b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+index 2a0c8740..d9145b37 100644
+--- a/frontend_mobile/scripts/leave-balance-presentation.test.cjs
++++ b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+@@ -28,7 +28,8 @@ const request = { id: 31, worker_name: 'Current worker', pharmacy_name: 'Current
+ 
+ function harness(platform, manager, options = {}) {
+   const engine = createHookScheduler();
+-  const env = { user: { id: 9, memberships: [] }, pharmacy: 7, rows: [request], accounts: [account], search: '', params: {}, ...options.env };
++  engine.react.useSyncExternalStore = (_subscribe, snapshot) => snapshot();
++  const env = { user: { id: 9, memberships: [] }, pharmacy: 7, rows: [request], accounts: [account], search: '', params: {}, generation: 0, identityGeneration: 0, ...options.env };
+   const hasCapability = (_capability, id) => (env.authorizedIds || [7, 8]).includes(id);
+   const calls = { leave: [], balances: [], decisions: [], focus: [] };
+   const workforce = {
+@@ -75,7 +76,8 @@ function harness(platform, manager, options = {}) {
+       ...common, 'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } }, 'react-native-paper': paper,
+       'lucide-react-native': { CalendarDays: 'CalendarDays' },
+       '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
+-      '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
++      '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability, identityGeneration: env.identityGeneration }) },
++      '@/utils/authSession': { getSessionGeneration: () => env.generation, watchSessionGeneration: () => () => {} },
+       '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy, selectedPharmacyName: 'Current pharmacy' }) },
+       'expo-router': { useLocalSearchParams: () => env.params, useRouter: () => ({ setParams: next => { env.params = { ...env.params, ...next }; } }) }, '@/features/parity/ParityUI': ui,
+       '@/features/parity/utils': { errorMessage: (error, fallback) => error?.message || fallback, replaceUnderscore: value => value.replaceAll('_', ' ') },
+@@ -412,3 +414,99 @@ for (const platform of ['web', 'native']) {
+     h.engine.unmount();
+   });
+ }
++
++test('Expo manager never represents one failed half of the read as zero, and retries only the same authorized pair', async () => {
++  for (const half of ['requests', 'balances']) {
++    let requestReads=0, balanceReads=0;
++    const retryBalances=deferred();
++    const h=harness('native',true,{
++      list:()=>++requestReads===1&&half==='requests' ? Promise.reject({ status:503 }) : Promise.resolve([request]),
++      balances:()=>{
++        balanceReads++;
++        if(balanceReads===1&&half==='balances')return Promise.reject({ status:503 });
++        return balanceReads===1?Promise.resolve([account]):retryBalances.promise;
++      },
++    });
++    let tree=await h.engine.settle(h.Page);
++    const page=tree.find(node=>node.type==='ParityPage');
++    assert.match(page.props.error,/Could not check current leave requests and balances/);
++    assert.equal(tree.some(row=>['MetricGrid','EmptyState','LeaveCoverActions','DataRow'].includes(row.type)),false);
++    assert.equal(tree.some(row=>row.type==='ChoiceChips'&&row.props.value==='PENDING'),true);
++    page.props.onRetry();page.props.onRetry();
++    assert.equal(h.calls.leave.length,2);
++    assert.equal(h.calls.balances.length,2);
++    tree=await h.engine.settle(h.Page);
++    assert.equal(tree.find(node=>node.type==='ParityPage').props.loading,true);
++    assert.equal(tree.some(row=>row.type==='MetricGrid'),false);
++    retryBalances.resolve([account]);
++    tree=await h.engine.settle(h.Page);
++    assert.deepEqual(JSON.parse(JSON.stringify(tree.find(row=>row.type==='MetricGrid').props.items)).map(item=>[item.label,item.value]),[['Matching',1],['Pending',1]]);
++    assert.deepEqual(JSON.parse(JSON.stringify(h.calls.leave)),[{pharmacy_id:7,status:'PENDING'},{pharmacy_id:7,status:'PENDING'}]);
++    assert.deepEqual(JSON.parse(JSON.stringify(h.calls.balances)),[{pharmacy_id:7},{pharmacy_id:7}]);
++    assert.equal(h.calls.decisions.length,0);
++    h.engine.unmount();
++  }
++});
++
++test('Expo manager terminal denial from either half supersedes a temporary failure and withholds all actions', async () => {
++  for (const status of [401,403]) {
++    const access=deferred();
++    const h=harness('native',true,{list:()=>access.promise,balances:()=>Promise.reject({status:503})});
++    let tree=await h.engine.settle(h.Page);
++    assert.equal(tree.find(node=>node.type==='ParityPage').props.loading,true);
++    access.reject({status,message:'internal transport error'});
++    tree=await h.engine.settle(h.Page);
++    const page=tree.find(node=>node.type==='ParityPage');
++    assert.match(page.props.error,status===401?/session expired/:/do not have permission/);
++    assert.equal(page.props.onRetry,undefined);
++    assert.equal(page.props.onRefresh,undefined);
++    assert.equal(tree.some(row=>['MetricGrid','EmptyState','LeaveCoverActions','DataRow'].includes(row.type)),false);
++    assert.equal(h.calls.decisions.length,0);
++    h.engine.unmount();
++  }
++});
++
++test('Expo manager auth epoch rotation hides the former review before the account is recommitted', async () => {
++  const h=harness('native',true);
++  let tree=await h.engine.settle(h.Page);
++  assert.ok(tree.some(row=>row.type==='DataRow'&&row.props.title==='Current worker'));
++  h.openApproval(tree);tree=await h.engine.settle(h.Page);
++  const oldApproval=h.approvalButton(tree);
++  h.env.generation=1;
++  h.click(oldApproval);
++  tree=await h.engine.settle(h.Page);
++  assert.equal(tree.some(row=>row.type==='DataRow'),false);
++  assert.equal(h.calls.decisions.length,0);
++  assert.equal(h.calls.leave.length,1);
++  h.env.rows=[{...request,id:87,worker_name:'New session worker'}];
++  h.env.identityGeneration=1;
++  tree=await h.engine.settle(h.Page);
++  assert.ok(tree.some(row=>row.type==='DataRow'&&row.props.title==='New session worker'));
++  assert.equal(h.calls.leave.length,2);
++  h.engine.unmount();
++});
++
++test('Expo manager visibly pauses both stale row actions even after dismissing a conflict dialog', async () => {
++  const h=harness('native',true,{decide:()=>Promise.reject({status:409,payload:{error:'Conflict, refresh balance.'}})});
++  let tree=await h.engine.settle(h.Page);
++  h.openApproval(tree);tree=await h.engine.settle(h.Page);
++  h.click(h.approvalButton(tree));tree=await h.engine.settle(h.Page);
++  h.click(h.button(tree,'Cancel'));tree=await h.engine.settle(h.Page);
++  const dialog=tree.find(node=>String(node.type)==='Dialog');
++  assert.equal(dialog.props.visible,false);
++  for(const label of ['Approve','Reject']){
++    const rowAction=h.button(tree,label);
++    assert.equal(rowAction.props.disabled,true);
++    h.click(rowAction);
++  }
++  tree=await h.engine.settle(h.Page);
++  assert.equal(tree.find(node=>String(node.type)==='Dialog').props.visible,false);
++  assert.equal(h.calls.decisions.length,1);
++  h.refresh(tree);tree=await h.engine.settle(h.Page);
++  assert.equal(h.calls.leave.length,2);
++  assert.equal(h.calls.balances.length,2);
++  assert.equal(h.calls.decisions.length,1);
++  assert.equal(h.button(tree,'Approve').props.disabled,false);
++  assert.equal(h.button(tree,'Reject').props.disabled,false);
++  h.engine.unmount();
++});
+diff --git a/frontend_mobile/scripts/leave-pay-treatment.test.cjs b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+index 811f46eb..48e6e78d 100644
+--- a/frontend_mobile/scripts/leave-pay-treatment.test.cjs
++++ b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+@@ -31,6 +31,7 @@ function components(engine) {
+ 
+ function leavePage(platform, manager, options = {}) {
+   const engine = createHookScheduler(), env = { user: { id: 9, memberships: options.memberships || [] }, pharmacy: 7 };
++  engine.react.useSyncExternalStore = (_subscribe, snapshot) => snapshot();
+   const calls = [], routes = [], writes = [], view = components(engine);
+   const hasCapability = () => true;
+   const list = options.list || (async params => { calls.push(params); return !manager || params?.status === 'APPROVED' ? rows : []; });
+@@ -67,7 +68,8 @@ function leavePage(platform, manager, options = {}) {
+       '@chemisttasker/shared-core': { ...core, workforce: { listLeave: list, listLeaveBalances: async () => [],
+         createLeave: async () => {}, decideLeave: async (...values) => { writes.push(values); } } },
+       '@/features/workforce/WorkerLeaveReadback': WorkerLeaveReadback, '@/components/ui/Button': componentsUi,
+-      '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability: () => true }) },
++      '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability: () => true, identityGeneration: 0 }) },
++      '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
+       '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy }) },
+       'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push: route => routes.push(route) }) }, '@/features/parity/ParityUI': ui,
+       '@/features/parity/utils': { errorMessage: (_error, fallback) => fallback, replaceUnderscore: value => value.replaceAll('_', ' ') },
+diff --git a/frontend_mobile/scripts/workforce-request-isolation.test.cjs b/frontend_mobile/scripts/workforce-request-isolation.test.cjs
+index c01b8a3f..17b4d9b1 100644
+--- a/frontend_mobile/scripts/workforce-request-isolation.test.cjs
++++ b/frontend_mobile/scripts/workforce-request-isolation.test.cjs
+@@ -379,7 +379,7 @@ test('R: attendance manager capability change remounts scoped content without a
+ // 4. Leave Requests: Keyed scope and decision rules
+ test('manager leave requests keys scoped state and enforces rejection note', () => {
+   const source = fs.readFileSync(path.resolve(__dirname, '../app/workforce/leave-requests.tsx'), 'utf8');
+-  assert.match(source, /key=\{`\$\{accountKey\}:\$\{pharmacyId\}:\$\{status\}`\}/, 'ManagerLeaveScreen must key child component by user/pharmacy/status');
++  assert.match(source, /key=\{`\$\{accountKey\}:\$\{pharmacyId\}:\$\{status\}:\$\{session\}`\}/, 'ManagerLeaveScreen must key child component by user/pharmacy/status/session');
+   assert.match(source, /decision === 'REJECTED' && !note\.trim\(\)/, 'Must require note when rejecting');
+   assert.match(source, /loadSequence\.current \+= 1;\s*mutationSequence\.current \+= 1/, 'unmount must invalidate load and mutation sequence');
+ });
+@@ -408,7 +408,8 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
+       if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
+       if (id === 'expo-router') return { useLocalSearchParams: () => ({}), useRouter: () => ({}) };
+       if (id === '@/context/WorkspaceContext') return { useWorkspace: () => ({ selectedPharmacyId: 1 }) };
+-      if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
++      if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 }, identityGeneration: 0 }) };
++      if (id === '@/utils/authSession') return { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} };
+       if (id === '@chemisttasker/shared-core') return { workforce: workforceMock, ...balanceHelpers };
+       if (id === '@/features/parity/utils') return { errorMessage: e => e.message, replaceUnderscore: s => s };
+       if (id === '@/features/workforce/LeaveCoverActions') return { LeaveCoverActions: 'LeaveCoverActions' };
+@@ -418,7 +419,7 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
+       throw new Error(`Unmocked dependency ${id}`);
+     },
+   });
+-  const render = () => { harness.reset(); const tree = exports.__Scoped({ accountKey: '2', pharmacyId: 1, status: 'PENDING', onStatusChange() {} }); harness.flush(); return tree; };
++  const render = () => { harness.reset(); const tree = exports.__Scoped({ session: 0, accountKey: '2', pharmacyId: 1, status: 'PENDING', onStatusChange() {} }); harness.flush(); return tree; };
+   render(); await new Promise(setImmediate);
+   let tree = render();
+   findNodes(tree, 'Button').find(b => b.children === 'Approve').onPress();
