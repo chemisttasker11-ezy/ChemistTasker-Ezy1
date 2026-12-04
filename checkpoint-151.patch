@@ -1,0 +1,223 @@
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index b209fc9b..737bda2e 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -81,6 +81,31 @@ const counterAction = {
+   "&.Mui-disabled": { color: counter.muted, borderColor: counter.line },
+ } as const;
+ 
++// Manager-only tools keep the counter's navy/teal identity, with color reserved
++// for the current queue, its result and actions that change the terminal.
++const managerSettings = {
++  surface: "#122235",
++  raised: "#192e44",
++  edge: "#38526a",
++  ink: "#f3f8fd",
++  muted: "#c3d2e1",
++  accent: "#79e3ee",
++  caution: "#ffda9a",
++  danger: "#ffc6c2",
++  statusEdge: { error: "#86535a", warning: "#786442", info: "#4a707f", success: "#4c775f" },
++  statusInk: { error: "#ffd4d0", warning: "#ffda9a", info: "#bee9f2", success: "#bfedcc" },
++};
++const managerAction = {
++  minWidth: 0,
++  minHeight: 44,
++  borderRadius: 2,
++  px: { xs: 1, sm: 2 },
++  textTransform: "none",
++  lineHeight: 1.25,
++  fontWeight: 750,
++  "&.Mui-focusVisible": { outline: `2px solid ${managerSettings.accent}`, outlineOffset: 2 },
++};
++
+ type PharmacyClockSource = {
+   pharmacy_id?: number | null;
+   installation_id?: string | null;
+@@ -2144,9 +2169,10 @@ export default function KioskPage() {
+         </DialogActions>
+       </Dialog>
+ 
+-      {/* Protected kiosk settings / disconnect */}
++      {/* Protected kiosk settings / disconnect — presentation only; the existing handlers own authority. */}
+       <Dialog
+         open={showDeactivateDialog}
++        aria-labelledby="kiosk-terminal-settings-title"
+         onClose={() => {
+           if (!settingsBusy) {
+             setShowDeactivateDialog(false);
+@@ -2154,44 +2180,107 @@ export default function KioskPage() {
+             if (desktopRuntime) setSettingsPin("");
+           }
+         }}
++        slotProps={{
++          paper: {
++            sx: {
++              width: { xs: "calc(100% - 24px)", sm: 608 },
++              maxWidth: "none",
++              maxHeight: "calc(100% - 24px)",
++              m: { xs: 1.5, sm: 3 },
++              bgcolor: managerSettings.surface,
++              backgroundImage: "none",
++              color: managerSettings.ink,
++              border: `1px solid ${managerSettings.edge}`,
++              borderRadius: 3,
++              overflow: "hidden",
++            },
++          },
++        }}
+       >
+-        <DialogTitle>Kiosk Terminal Settings</DialogTitle>
+-        <DialogContent>
+-          {settingsError && <Alert severity="error" sx={{ mb: 2 }}>{settingsError}</Alert>}
+-          {settingsMessage && <Alert severity={settingsMessage.severity} sx={{ mb: 2 }}>{settingsMessage.text}</Alert>}
+-          {desktopRuntime && qrRevoked && (
+-            <Alert severity="warning" sx={{ mb: 2 }}>
+-              This kiosk needs to be paired again. Check for unsent attendance before disconnecting it.
+-            </Alert>
+-          )}
+-          {desktopRuntime && (
+-            <Box sx={{ mb: 2 }}>
+-              <Typography variant="overline" fontWeight={900} color="text.secondary">Attendance sync</Typography>
+-              <Alert severity={pendingDisconnectCount > 0 ? "warning" : "info"}>
+-                {pendingDisconnectCount > 0
+-                  ? `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync. Use Sync Now before disconnecting this terminal.`
+-                  : "No attendance events waiting to upload."}
++        <DialogTitle component="div" sx={{
++          display: "flex", alignItems: "center", gap: 1.5,
++          px: { xs: 1.75, sm: 3 }, py: { xs: 1.7, sm: 2.25 },
++          borderBottom: `1px solid ${managerSettings.edge}`,
++          background: "linear-gradient(115deg, #203b52, #16283b 78%)",
++        }}>
++          <Box aria-hidden="true" sx={{
++            width: 42, height: 42, borderRadius: 2, flexShrink: 0, display: "grid", placeItems: "center",
++            color: managerSettings.accent, bgcolor: "#203e52", border: "1px solid #497282",
++          }}><SettingsIcon sx={{ fontSize: 22 }} /></Box>
++          <Box sx={{ minWidth: 0 }}>
++            <Typography component="div" sx={{ fontSize: 11, fontWeight: 800, letterSpacing: ".12em", color: managerSettings.accent, textTransform: "uppercase" }}>
++              ChemistTasker · Manager tools
++            </Typography>
++            <Typography component="h2" id="kiosk-terminal-settings-title" sx={{
++              fontSize: { xs: 21, sm: 26 }, lineHeight: 1.2, mt: .45, fontWeight: 780, letterSpacing: "-.025em",
++            }}>Kiosk Terminal Settings</Typography>
++          </Box>
++        </DialogTitle>
++        <DialogContent sx={{ px: { xs: 1.75, sm: 3 }, py: { xs: 1.75, sm: 2.5 }, "&.MuiDialogContent-root": { pt: { xs: 1.75, sm: 2.5 } } }}>
++          <Stack spacing={{ xs: 1.5, sm: 2 }}>
++            {desktopRuntime && (
++              <Box component="section" aria-labelledby="kiosk-attendance-sync-heading" sx={{
++                p: { xs: 1.5, sm: 2 }, borderRadius: 2.5, border: `1px solid ${managerSettings.edge}`,
++                borderLeft: `3px solid ${pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.accent}`,
++                bgcolor: managerSettings.raised,
++              }}>
++                <Typography component="h3" id="kiosk-attendance-sync-heading" sx={{ fontSize: 13, fontWeight: 800, color: managerSettings.muted, letterSpacing: ".06em", textTransform: "uppercase" }}>
++                  Attendance sync
++                </Typography>
++                <Typography sx={{
++                  mt: .55, fontSize: { xs: "1rem", sm: "1.13rem" }, lineHeight: 1.35, fontWeight: 760,
++                  color: pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.ink,
++                }}>
++                  {pendingDisconnectCount > 0
++                    ? `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync.`
++                    : "No attendance events waiting to upload."}
++                </Typography>
++                {pendingDisconnectCount > 0 && (
++                  <Typography id="kiosk-disconnect-block" variant="body2" sx={{ mt: .55, color: managerSettings.muted, lineHeight: 1.48 }}>
++                    Use Sync Now before disconnecting. This terminal cannot be disconnected until ChemistTasker receives these records.
++                  </Typography>
++                )}
++              </Box>
++            )}
++            {(settingsError || settingsMessage) && (
++              <Alert severity={settingsError ? "error" : settingsMessage!.severity} variant="outlined" sx={{
++                borderRadius: 2, bgcolor: managerSettings.surface, alignItems: "flex-start",
++                borderColor: managerSettings.statusEdge[settingsError ? "error" : settingsMessage!.severity],
++                color: managerSettings.statusInk[settingsError ? "error" : settingsMessage!.severity],
++                "& .MuiAlert-icon": { color: "inherit", opacity: 1 },
++                "& .MuiAlert-message": { overflowWrap: "anywhere", py: .45 },
++              }}>
++                {settingsError || settingsMessage!.text}
+               </Alert>
+-            </Box>
+-          )}
+-          <Typography variant="overline" fontWeight={900} color="text.secondary">Device connection</Typography>
+-          <Typography variant="body2" color="text.secondary">
+-            {desktopRuntime ? (
+-              <>Disconnect this terminal from <strong>{pharmacyName}</strong>. ChemistTasker will revoke the device before local credentials are removed. It must be paired again to record attendance.</>
+-            ) : (
+-              <>Remove this browser kiosk from <strong>{pharmacyName}</strong>. Its registration remains active until an authorized manager revokes it in Workforce settings.</>
+             )}
+-          </Typography>
+-          {desktopRuntime && pendingDisconnectCount > 0 && (
+-            <Alert severity="warning" sx={{ mt: 2 }}>
+-              {pendingDisconnectCount} attendance event{pendingDisconnectCount === 1 ? "" : "s"} still
+-              {pendingDisconnectCount === 1 ? " is" : " are"} waiting to sync. This terminal cannot be
+-              disconnected until that evidence reaches ChemistTasker.
+-            </Alert>
+-          )}
++            <Box component="section" aria-labelledby="kiosk-device-connection-heading" sx={{ px: .15 }}>
++              <Typography component="h3" id="kiosk-device-connection-heading" sx={{ fontSize: 13, fontWeight: 800, color: managerSettings.muted, letterSpacing: ".06em", textTransform: "uppercase" }}>
++                Device connection
++              </Typography>
++              <Typography sx={{ mt: .55, fontWeight: 750, lineHeight: 1.35, overflowWrap: "anywhere" }}>
++                {pharmacyName}
++              </Typography>
++              {desktopRuntime && qrRevoked && (
++                <Stack direction="row" spacing={.7} sx={{ mt: .8, color: managerSettings.caution, alignItems: "flex-start" }}>
++                  <WarningAmberIcon aria-hidden="true" sx={{ fontSize: 17, mt: .17, flexShrink: 0 }} />
++                  <Typography variant="body2" fontWeight={700}>This kiosk needs to be paired again.</Typography>
++                </Stack>
++              )}
++              <Typography variant="body2" sx={{ mt: .8, color: managerSettings.muted, lineHeight: 1.48 }}>
++                {desktopRuntime
++                  ? "Disconnecting revokes the device in ChemistTasker first, then removes its saved credentials. Pair it again before recording attendance."
++                  : "Removing this browser kiosk only clears this browser. Its registration stays active until an authorized manager revokes it in Workforce settings."}
++              </Typography>
++            </Box>
++          </Stack>
+         </DialogContent>
+-        <DialogActions>
++        <DialogActions sx={{
++          p: { xs: 1.75, sm: 2.5 }, borderTop: `1px solid ${managerSettings.edge}`,
++          display: { xs: "grid", sm: "flex" }, gridTemplateColumns: desktopRuntime ? "1fr 1fr" : "1fr",
++          gap: 1, "& > :not(style) ~ :not(style)": { ml: 0 },
++        }}>
+           <Button
++            sx={{ ...managerAction, color: managerSettings.muted, "&.Mui-disabled": { color: "#a0b1c1" } }}
+             disabled={settingsBusy}
+             onClick={() => {
+               setShowDeactivateDialog(false);
+@@ -2204,6 +2293,13 @@ export default function KioskPage() {
+           {desktopRuntime && (
+             <Button
+               startIcon={<RefreshIcon />}
++              variant="contained"
++              disableElevation
++              sx={{
++                ...managerAction, bgcolor: managerSettings.accent, color: "#102437",
++                "&:hover": { bgcolor: "#a4f1f6" },
++                "&.Mui-disabled": { bgcolor: "#2e485c", color: "#c3d2e1" },
++              }}
+               disabled={settingsBusy}
+               onClick={() => void handleSyncNow()}
+             >
+@@ -2212,11 +2308,17 @@ export default function KioskPage() {
+           )}
+           <Button
+             color="error"
+-            variant="contained"
++            variant="outlined"
++            sx={{
++              ...managerAction, gridColumn: "1 / -1", color: managerSettings.danger, borderColor: "#aa6770",
++              "&:hover": { bgcolor: "#372b39", borderColor: managerSettings.danger },
++              "&.Mui-disabled": { bgcolor: "#1c2c3e", color: "#a9bacb", borderColor: managerSettings.edge },
++            }}
++            aria-describedby={desktopRuntime && pendingDisconnectCount > 0 ? "kiosk-disconnect-block" : undefined}
+             disabled={settingsBusy || (desktopRuntime && pendingDisconnectCount > 0)}
+             onClick={() => void handleDeactivate()}
+           >
+-            {settingsBusy ? <CircularProgress size={20} color="inherit" /> : desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
++            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-label="Working" /> : desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
+           </Button>
+         </DialogActions>
+       </Dialog>
