@@ -1,0 +1,447 @@
+From 32d120161b905439b3b5330b0db8d08be4e2d00a Mon Sep 17 00:00:00 2001
+From: Dot <dot@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:31:58 +1000
+Subject: [PATCH] Give replacement invitation reads a safe recovery path
+
+---
+ ...d-replacement-invitation-recovery.spec.mjs | 198 ++++++++++++++++++
+ .../cancellations/ReplacementReferralPage.tsx |  86 ++++++--
+ .../cancellations/cancellations.test.mjs      |  48 ++++-
+ .../features/cancellations/testHarness.mjs    |   1 +
+ 4 files changed, 319 insertions(+), 14 deletions(-)
+ create mode 100644 frontend_web/e2e/frontend-replacement-invitation-recovery.spec.mjs
+
+diff --git a/frontend_web/e2e/frontend-replacement-invitation-recovery.spec.mjs b/frontend_web/e2e/frontend-replacement-invitation-recovery.spec.mjs
+new file mode 100644
+index 00000000..96068427
+--- /dev/null
++++ b/frontend_web/e2e/frontend-replacement-invitation-recovery.spec.mjs
+@@ -0,0 +1,198 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { pharmacyRecord, reviewApi } from './support/reviewFixture.mjs';
++
++const pagePath = '/dashboard/booking-cancellation-referral';
++const casesPath = '/dashboard/booking-cancellations';
++const endpoint = '/api/v1/booking-cancellation-referral/';
++const fixtureToken = 'fixture.payload:abC012:Synthetic-Signature';
++const fixtureRead = { method: 'GET', path: endpoint, exactSyntheticToken: true };
++const referral = { shift_id: 501, application_url: 'https://unused.synthetic.test/path', applied: true, already_suggested: false, can_consent: true };
++const board = { bookings: [], cases: [], reliability: { qualifying_incidents: 0, warning_active: false, pending_reviews: 0 } };
++const pharmacy = 'Harbour Point Community Pharmacy';
++const detail = { id: 501, pharmacy_detail: { ...pharmacyRecord, name: pharmacy, timezone: 'Australia/Brisbane' },
++  role_needed: 'PHARMACIST', rate_type: 'FIXED', fixed_rate: '84.00', owner_adjusted_rate: '84.00',
++  slots: [{ id: 651, date: '2026-12-10', start_time: '09:00:00', end_time: '17:00:00' }],
++  workload_tags: [], support_on_shift: [], published_rates_visible: true,
++};
++const pathFor = token => pagePath + '?token=' + encodeURIComponent(token);
++const region = page => page.getByRole('region', { name: 'Replacement invitation' });
++const retry = p => region(p).getByRole('button', { name: 'Retry invitation check', exact: true });
++const refresh = p => region(p).getByRole('button', { name: 'Refresh invitation', exact: true });
++const application = p => region(p).getByRole('link', { name: 'Review shift and apply', exact: true });
++const appLink = p => region(p).getByRole('link', { name: 'Open this invitation in the app', exact: true });
++const exit = p => region(p).getByRole('link', { name: 'My bookings and cases', exact: true });
++const consent = p => region(p).getByRole('button', { name: 'Confirm replacement consent', exact: true });
++const controlsGone = async p => {
++  await expect(application(p)).toHaveCount(0);
++  await expect(appLink(p)).toHaveCount(0);
++  await expect(consent(p)).toHaveCount(0);
++};
++
++async function mount(page, baseURL, { width, theme, role = 'pharmacist' }, handler) {
++  const facts = { reads: [], writes: [], external: [], pageErrors: [], destinations: [] };
++  const app = new URL(baseURL).origin;
++  const review = reviewApi();
++  await page.setViewportSize({ width, height: width === 390 ? 960 : 900 });
++  await page.clock.setFixedTime(new Date('2026-12-04T01:00:00Z'));
++  await page.addInitScript(mode => localStorage.setItem('ct-theme-mode', mode), theme);
++  page.on('pageerror', error => facts.pageErrors.push(error.message));
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    if (url.origin === app || (url.origin === 'http://127.0.0.1:8000' && url.pathname.startsWith('/api/'))) return route.fallback();
++    facts.external.push(url.origin);
++    return route.abort();
++  });
++  await installApiFixture(page, roleUsers[role], (route, req) => {
++    if (req.method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(req.path)) {
++      facts.writes.push(req.path);
++      return json(route, { detail: 'Fixture permits only reads.' }, 405);
++    }
++    if (req.path === endpoint) {
++      facts.reads.push({ method: req.method, path: req.path, exactSyntheticToken: req.url.searchParams.get('token') === fixtureToken });
++      return handler(route, facts.reads.length);
++    }
++    if (req.path === '/api/v1/booking-cancellations/') {
++      facts.destinations.push(req.path);
++      return json(route, board);
++    }
++    if (req.path === '/api/v1/shifts/501/') {
++      facts.destinations.push(req.path);
++      return json(route, detail);
++    }
++    return review(route, req);
++  });
++  return facts;
++}
++
++async function capture(page, info, name, facts, scan = false) {
++  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
++  expect(facts.writes).toEqual([]);
++  expect(facts.external).toEqual([]);
++  expect(facts.pageErrors).toEqual([]);
++  if (!process.env.CT_REFERRAL_CAPTURE) return;
++  if (scan && process.env.CT_REFERRAL_AXE) {
++    if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: process.env.CT_REFERRAL_AXE });
++    const results = await page.evaluate(async () => (await window.axe.run('[aria-label="Replacement invitation"]', {
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++    })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })));
++    expect(results).toEqual([]);
++    await info.attach(name + '-axe', { body: JSON.stringify(results), contentType: 'application/json' });
++  }
++  // Never serialize the invitation query or the href to an app handoff.
++  await info.attach(name + '-receipt', { body: JSON.stringify({ ...facts, pathname: new URL(page.url()).pathname }), contentType: 'application/json' });
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
++}
++
++async function assertNoFocusRead(page) {
++  const unexpected = page.waitForRequest(req => new URL(req.url()).pathname === endpoint, { timeout: 350 })
++    .catch(error => { if (error.name !== 'TimeoutError') throw error; return null; });
++  await page.evaluate(() => dispatchEvent(new Event('focus')));
++  expect(await unexpected).toBeNull();
++}
++
++for (const [width, theme] of [[390, 'light'], [1280, 'dark']]) {
++  test(`temporary invitation read retries once by keyboard at ${width}px ${theme}`, async ({ page, baseURL }, info) => {
++    let finish;
++    const gate = new Promise(resolve => { finish = resolve; });
++    const facts = await mount(page, baseURL, { width, theme }, async (route, attempt) => {
++      if (attempt === 1) return json(route, { detail: 'Synthetic internal outage detail.' }, 503);
++      await gate;
++      return json(route, referral);
++    });
++    try {
++      await page.goto(pathFor(fixtureToken));
++      await expect(region(page).getByRole('heading', { name: 'Couldn’t check this invitation' })).toBeVisible();
++      await controlsGone(page);
++      await expect(refresh(page)).toHaveCount(0);
++      await expect(region(page).getByText('Synthetic internal outage detail.')).toHaveCount(0);
++      await assertNoFocusRead(page);
++      expect(facts.reads).toEqual([fixtureRead]);
++      await capture(page, info, 'temporary', facts, true);
++      await retry(page).focus();
++      await page.keyboard.press('Tab');
++      await expect(exit(page)).toBeFocused();
++      await page.keyboard.press('Shift+Tab');
++      await expect(retry(page)).toBeFocused();
++      await expect(retry(page)).toHaveCSS('outline-width', '2px');
++      await expect(retry(page).locator('.MuiTouchRipple-ripplePulsate')).toHaveCount(0);
++      await capture(page, info, 'retry-focus', facts, true);
++      await page.keyboard.press('Enter');
++      await expect(region(page)).toBeFocused();
++      await expect(region(page).getByRole('status')).toContainText('Loading the current invitation');
++      await controlsGone(page);
++      finish();
++      await expect(application(page)).toHaveAttribute('href', '/dashboard/pharmacist/shifts/501');
++      await expect(consent(page)).toBeDisabled();
++      expect(facts.reads).toEqual([fixtureRead, fixtureRead]);
++      await capture(page, info, 'ready-after-retry', facts, true);
++    } finally { finish(); }
++  });
++
++  test(`expired invitation only offers the authorized cases route at ${width}px ${theme}`, async ({ page, baseURL }, info) => {
++    const facts = await mount(page, baseURL, { width, theme }, route => json(route, { detail: 'Synthetic private case detail.' }, 404));
++    await page.goto(pathFor(fixtureToken));
++    await expect(region(page).getByRole('alert')).toContainText('This replacement invitation has expired or isn’t available to your account.');
++    await controlsGone(page);
++    await expect(retry(page)).toHaveCount(0);
++    await expect(refresh(page)).toHaveCount(0);
++    await expect(region(page).getByText('Synthetic private case detail.')).toHaveCount(0);
++    await assertNoFocusRead(page);
++    expect(facts.reads).toEqual([fixtureRead]);
++    await capture(page, info, 'expired', facts, true);
++    await expect(exit(page)).toHaveAttribute('href', casesPath);
++    await exit(page).focus();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(url => url.pathname === casesPath && !url.search);
++    await expect(page.getByRole('heading', { name: 'Cancellations and incidents' })).toBeVisible();
++    await expect.poll(() => facts.destinations).toEqual(['/api/v1/booking-cancellations/']);
++    expect(facts.writes).toEqual([]);
++  });
++
++  test(`healthy established invitation remains unchanged and keeps consent off at ${width}px ${theme}`, async ({ page, baseURL }, info) => {
++    const facts = await mount(page, baseURL, { width, theme }, route => json(route, referral));
++    await page.goto(pathFor(fixtureToken));
++    await expect(application(page)).toHaveAttribute('href', '/dashboard/pharmacist/shifts/501');
++    await expect(consent(page)).toBeDisabled();
++    const handoff = new URL(await appLink(page).getAttribute('href'), baseURL);
++    expect(handoff.pathname).toBe('/mobile-checkout-return');
++    expect(handoff.searchParams.get('token') === fixtureToken).toBe(true);
++    await capture(page, info, 'healthy', facts);
++    await application(page).click();
++    await expect(page).toHaveURL(url => url.pathname === '/dashboard/pharmacist/shifts/501' && !url.search);
++    await expect.poll(() => facts.destinations).toEqual(['/api/v1/shifts/501/']);
++    expect(facts.writes).toEqual([]);
++  });
++}
++
++test('revocation after an authorized read removes the invitation and does not recheck on focus', async ({ page, baseURL }, info) => {
++  const facts = await mount(page, baseURL, { width: 390, theme: 'light' }, (route, attempt) => attempt === 1
++    ? json(route, { ...referral, already_suggested: true })
++    : json(route, { detail: 'Synthetic revoked detail' }, 403));
++  await page.goto(pathFor(fixtureToken));
++  await expect(region(page).getByText('The pharmacy already has your replacement suggestion.')).toBeVisible();
++  await expect(application(page)).toBeVisible();
++  await page.evaluate(() => dispatchEvent(new Event('focus')));
++  await expect(region(page).getByRole('alert')).toContainText('This replacement invitation has expired or isn’t available to your account.');
++  await controlsGone(page);
++  await expect(region(page).getByText(/pharmacy already has/)).toHaveCount(0);
++  await expect(retry(page)).toHaveCount(0);
++  await expect(refresh(page)).toHaveCount(0);
++  await assertNoFocusRead(page);
++  expect(facts.reads).toEqual([fixtureRead, fixtureRead]);
++  await capture(page, info, 'revoked', facts, true);
++});
++
++test('an invalid invitation never reaches the API and has a local exit', async ({ page, baseURL }, info) => {
++  const facts = await mount(page, baseURL, { width: 390, theme: 'light' }, route => json(route, {}, 400));
++  await page.goto(pathFor('invalid'));
++  await expect(region(page).getByRole('alert')).toContainText('This replacement invitation is invalid or incomplete.');
++  await controlsGone(page);
++  await expect(retry(page)).toHaveCount(0);
++  await expect(exit(page)).toHaveAttribute('href', casesPath);
++  await assertNoFocusRead(page);
++  expect(facts.reads).toEqual([]);
++  await capture(page, info, 'invalid', facts, true);
++});
+diff --git a/frontend_web/src/features/cancellations/ReplacementReferralPage.tsx b/frontend_web/src/features/cancellations/ReplacementReferralPage.tsx
+index 00f82ac0..81dc9f7a 100644
+--- a/frontend_web/src/features/cancellations/ReplacementReferralPage.tsx
++++ b/frontend_web/src/features/cancellations/ReplacementReferralPage.tsx
+@@ -1,17 +1,46 @@
+-import { useEffect, useRef, useState } from 'react';
++import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, Button, Checkbox, CircularProgress, Container, FormControlLabel, Paper, Stack, Typography } from '@mui/material';
+ import { Link, useSearchParams } from 'react-router-dom';
+ import { bookingCancellations, cancellationErrorMessage, type CancellationReferral } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
+-import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
++import { getSessionGeneration, watchSession } from '../../../landing_next/shared/browser-session';
+ import { publicSiteHomeUrl } from '../../components/PublicRouteBridge';
+ import useConnection from './useConnection';
+ import { appReferralPath, validReferralToken, workerApplicationPath } from './links';
+ 
++const casesPath = '/dashboard/booking-cancellations';
++const recoveryAction = {
++  minHeight: 44,
++  alignSelf: 'flex-start',
++  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 },
++} as const;
++
++function unavailableNotice(invalid = false) {
++  return <>
++    <Alert severity="info">{invalid
++      ? 'This replacement invitation is invalid or incomplete.'
++      : 'This replacement invitation has expired or isn’t available to your account.'}</Alert>
++    <Button component={Link} to={casesPath} sx={recoveryAction}>My bookings and cases</Button>
++  </>;
++}
++
++type ReadProblem = 'retry' | 'unavailable' | null;
++function readProblemFor(error: unknown): ReadProblem {
++  const status = (error as { status?: number } | null)?.status;
++  return status === 401 || status === 403 || status === 404 || status === 410 ? 'unavailable' : 'retry';
++}
++
+ export function ReferralContent({ token, role, generation }: { token: string; role: string; generation: number }) {
+   const [data, setData] = useState<CancellationReferral | null>(null), [loading, setLoading] = useState(true);
+   const [busy, setBusy] = useState(false), [consent, setConsent] = useState(false), [slow, setSlow] = useState(false);
+   const [error, setError] = useState(''), [success, setSuccess] = useState('');
++  const [readProblem, setReadProblem] = useState<ReadProblem>(null);
++  const readProblemRef = useRef<ReadProblem>(null);
++  const invitation = useRef<HTMLElement | null>(null);
++  const publishReadProblem = (next: ReadProblem) => {
++    readProblemRef.current = next;
++    setReadProblem(next);
++  };
+   const { online, connected } = useConnection();
+   const active = useRef(false), pending = useRef(false), requestKey = useRef<string | null>(null);
+   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+@@ -19,16 +48,17 @@ export function ReferralContent({ token, role, generation }: { token: string; ro
+   const startTimer = () => { clearTimeout(timer.current); setSlow(false); timer.current = setTimeout(() => { if (current()) setSlow(true); }, 5000); };
+   const finish = () => { clearTimeout(timer.current); if (current()) setSlow(false); pending.current = false; };
+   const load = async () => {
+-    if (!current() || pending.current) return;
+-    if (!connected.current) { setLoading(false); setError('You are offline. Reconnect to review this invitation.'); return; }
+-    pending.current = true; setLoading(true); setData(null); setConsent(false); setError(''); startTimer();
++    if (!current() || pending.current || readProblemRef.current === 'unavailable') return;
++    if (!connected.current) { publishReadProblem('retry'); setLoading(false); return; }
++    pending.current = true; setLoading(true); setData(null); setConsent(false); setError(''); publishReadProblem(null); startTimer();
+     try { const value = await bookingCancellations.referral(token); if (current()) setData(value); }
+-    catch (failure) { if (current()) setError(cancellationErrorMessage(failure)); }
++    catch (failure) { if (current()) publishReadProblem(readProblemFor(failure)); }
+     finally { finish(); if (current()) setLoading(false); }
+   };
+   useEffect(() => {
+     active.current = true; void load();
+-    const refresh = () => { void load(); };
++    // Focus updates a previously loaded invitation, never loops over denied or failed reads.
++    const refresh = () => { if (!readProblemRef.current) void load(); };
+     window.addEventListener('focus', refresh);
+     return () => { active.current = false; clearTimeout(timer.current); window.removeEventListener('focus', refresh); };
+   }, [token, generation]);
+@@ -51,19 +81,38 @@ export function ReferralContent({ token, role, generation }: { token: string; ro
+     } finally { finish(); if (current()) setBusy(false); }
+   };
+   const application = data ? workerApplicationPath(role, data.shift_id) : null;
+-  return <Container maxWidth="md" sx={{ py: { xs: 2, md: 4 } }}><Paper variant="outlined" sx={{ p: { xs: 2, md: 4 } }}><Stack spacing={2.5}>
++  const recordedNotice = success ? <Alert severity="success" role="status">{success}</Alert> : null;
++  return <Container maxWidth="md" sx={{ py: { xs: 2, md: 4 } }}>
++    <Paper component="section" aria-label="Replacement invitation" tabIndex={-1} ref={invitation}
++      variant="outlined" sx={{ p: { xs: 2, md: 4 }, '&:focus': { outline: 'none' } }}><Stack spacing={2.5}>
+     <Typography component="h1" variant="h4">Replacement invitation</Typography>
++    {readProblem === 'unavailable' ? unavailableNotice() : readProblem === 'retry' ? <>
++      {recordedNotice}
++      <Alert severity={online ? 'error' : 'warning'}>
++        <Typography component="h2" fontWeight={650}>{online ? 'Couldn’t check this invitation' : 'You’re offline'}</Typography>
++        <Typography variant="body2">{online
++          ? 'Checking the invitation won’t submit an application or confirm consent.'
++          : 'Reconnect before checking the invitation.'}</Typography>
++      </Alert>
++      <Stack direction="row" gap={1} useFlexGap flexWrap="wrap">
++        <Button variant="outlined" disableFocusRipple sx={recoveryAction} disabled={!online} onClick={() => {
++          invitation.current?.focus({ preventScroll: true });
++          void load();
++        }}>Retry invitation check</Button>
++        <Button component={Link} to={casesPath} sx={recoveryAction}>My bookings and cases</Button>
++      </Stack>
++    </> : <>
+     <Typography>Review the work and apply through the ordinary shift process. Then choose whether the pharmacy may consider you as the suggested replacement. Consent does not confirm a booking.</Typography>
+     <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
+-      <Button component={Link} to="/dashboard/booking-cancellations">My bookings and cases</Button>
+-      <Button href={new URL(appReferralPath(token), publicSiteHomeUrl()).href}>Open this invitation in the app</Button>
++      <Button component={Link} to={casesPath}>My bookings and cases</Button>
++      {data && <Button href={new URL(appReferralPath(token), publicSiteHomeUrl()).href}>Open this invitation in the app</Button>}
+       <Button disabled={loading || busy || !online} onClick={() => void load()}>Refresh invitation</Button>
+     </Stack>
+     {!online && <Alert severity="warning">You are offline. Reconnect before reviewing or confirming consent.</Alert>}
+     {loading && <Stack direction="row" gap={1}><CircularProgress size={24} /><Typography role="status">Loading the current invitation…</Typography></Stack>}
+     {slow && <Alert severity="info" role="status">This is taking longer than usual. Keep this page open while we confirm the result.</Alert>}
+     {error && <Alert severity="error">{error}</Alert>}
+-    {success && <Alert severity="success" role="status">{success}</Alert>}
++    {recordedNotice}
+     {data && <>
+       {application ? <Button variant="outlined" component={Link} to={application} disabled={busy || !online}>Review shift and apply</Button>
+         : <Alert severity="warning">This opportunity is unavailable to your current account.</Alert>}
+@@ -73,15 +122,26 @@ export function ReferralContent({ token, role, generation }: { token: string; ro
+         <Button variant="contained" disabled={busy || !online || !consent} onClick={() => void submit()}>Confirm replacement consent</Button>
+       </> : data.applied && <Typography>The pharmacy is reviewing another replacement or this invitation is no longer open.</Typography>}
+     </>}
++    </>}
+   </Stack></Paper></Container>;
+ }
+ 
+ export default function ReplacementReferralPage() {
+   const { user } = useAuth();
+   const [params] = useSearchParams();
+-  const tokens = params.getAll('token'), generation = getSessionGeneration();
++  const tokens = params.getAll('token');
++  const generation = useSyncExternalStore(watchSession, getSessionGeneration);
+   if (!user) return <Container sx={{ py: 3 }}><Alert severity="info">Sign in to review this replacement invitation.</Alert></Container>;
+-  if (tokens.length !== 1 || !validReferralToken(tokens[0])) return <Container sx={{ py: 3 }}><Alert severity="error">This replacement invitation is invalid or incomplete.</Alert></Container>;
++  if (tokens.length !== 1 || !validReferralToken(tokens[0])) return (
++    <Container maxWidth="md" sx={{ py: { xs: 2, md: 4 } }}>
++      <Paper component="section" aria-label="Replacement invitation" variant="outlined" sx={{ p: { xs: 2, md: 4 } }}>
++        <Stack spacing={2.5}>
++          <Typography component="h1" variant="h4">Replacement invitation</Typography>
++          {unavailableNotice(true)}
++        </Stack>
++      </Paper>
++    </Container>
++  );
+   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
+   return <ReferralContent key={`${user.id}:${generation}:${tokens[0]}:${authority}`} token={tokens[0]} generation={generation} role={user.role} />;
+ }
+diff --git a/frontend_web/src/features/cancellations/cancellations.test.mjs b/frontend_web/src/features/cancellations/cancellations.test.mjs
+index 9165a156..478a4015 100644
+--- a/frontend_web/src/features/cancellations/cancellations.test.mjs
++++ b/frontend_web/src/features/cancellations/cancellations.test.mjs
+@@ -305,6 +305,13 @@ test('replacement candidate uses ordinary own-worker application, explicit conse
+   await ui.reject(1, new Error('interrupted'));
+   ui.press('Confirm replacement consent'); assert.equal(ui.requests[2].body.request_key, ui.requests[1].body.request_key);
+   await ui.resolve(2, referral({ already_suggested: true })); assert.match(ui.text, /consent is recorded/);
++  ui.press('Refresh invitation');
++  assert.equal(ui.requests[3].path, ui.requests[0].path);
++  assert.notEqual(ui.requests[3].options.method, 'POST');
++  await ui.reject(3, { status: 503 });
++  assert.match(ui.text, /consent is recorded/);
++  assert.match(ui.text, /Couldn’t check this invitation/);
++  assert.equal(ui.requests.filter(item => item.options.method === 'POST').length, 2);
+ });
+ 
+ test('replacement stale account, permission withdrawal and malformed link cannot retain protected content', async () => {
+@@ -321,7 +328,7 @@ test('replacement stale account, permission withdrawal and malformed link cannot
+ 
+ test('replacement offline and slow paths recover by explicit refresh without implying a booking', async () => {
+   const ui = referralUi({ navigator: { onLine: false } }); assert.equal(ui.requests.length, 0); assert.match(ui.text, /offline/);
+-  ui.env.navigator.onLine = true; ui.event('online'); ui.press('Refresh invitation'); ui.slow(); assert.match(ui.text, /taking longer/);
++  ui.env.navigator.onLine = true; ui.event('online'); ui.press('Retry invitation check'); ui.slow(); assert.match(ui.text, /taking longer/);
+   await ui.resolve(0, referral({ applied: false, can_consent: false }));
+   assert.match(ui.text, /After applying, return/); assert.match(ui.text, /Consent does not confirm/);
+   assert.equal(ui.nodes('Checkbox').length, 0);
+@@ -532,3 +539,42 @@ test('a posting-specific no-show board requires explicit booked work and never p
+   await ui.resolve(2, item({ initiator: 'pharmacy', kind: 'no_show', state: 'response_due', snapshot: terms }));
+   assert.match(ui.text, /worker has 48 hours to respond/);
+ });
++
++test('replacement refusal offers only a local cases link and leaves no passive recheck or private actions', async () => {
++  for (const status of [401, 403, 404, 410]) {
++    const ui = referralUi();
++    if (status === 403) {
++      await ui.resolve(0, referral());
++      ui.event('focus');
++    }
++    const deniedAt = ui.requests.length - 1;
++    await ui.reject(deniedAt, { status, payload: { detail: 'Synthetic private refusal' } });
++    assert.match(ui.text, /expired or isn’t available/);
++    assert.doesNotMatch(ui.text, /Synthetic private refusal|Open this invitation in the app|Confirm replacement consent|Refresh invitation|Retry invitation check|Review shift and apply/);
++    assert.equal(ui.button('My bookings and cases').to, '/dashboard/booking-cancellations');
++    ui.event('focus');
++    assert.equal(ui.requests.length, deniedAt + 1);
++    assert.ok(ui.requests.every(read => !read.options.method || read.options.method === 'GET'));
++  }
++  const malformed = page('./ReplacementReferralPage.tsx', { params: new URLSearchParams('token=invalid') });
++  assert.equal(malformed.button('My bookings and cases').to, '/dashboard/booking-cancellations');
++  assert.equal(malformed.requests.length, 0);
++});
++
++test('temporary invitation read offers one explicit same-token retry without consent or app handoff', async () => {
++  const ui = referralUi();
++  await ui.reject(0, { status: 503, payload: { detail: 'Synthetic private outage' } });
++  assert.match(ui.text, /Couldn’t check this invitation/);
++  assert.doesNotMatch(ui.text, /expired|Synthetic private outage|Open this invitation in the app|Confirm replacement consent/);
++  ui.event('focus');
++  assert.equal(ui.requests.length, 1);
++  const retry = ui.button('Retry invitation check').onClick;
++  retry(); retry(); ui.render();
++  assert.equal(ui.requests.length, 2);
++  assert.equal(ui.requests[0].path, ui.requests[1].path);
++  assert.ok(ui.requests.every(read => !read.options.method || read.options.method === 'GET'));
++  await ui.resolve(1, referral({ already_suggested: true }));
++  assert.match(ui.text, /already has your replacement suggestion/);
++  assert.equal(ui.button('Review shift and apply').to, '/dashboard/pharmacist/shifts/20');
++  assert.ok(ui.button('Open this invitation in the app').href);
++});
+diff --git a/frontend_web/src/features/cancellations/testHarness.mjs b/frontend_web/src/features/cancellations/testHarness.mjs
+index ef2f4d96..186ba6ce 100644
+--- a/frontend_web/src/features/cancellations/testHarness.mjs
++++ b/frontend_web/src/features/cancellations/testHarness.mjs
+@@ -28,6 +28,7 @@ export function page(file, { name = 'default', props = {}, ...overrides } = {})
+     copied: [], navigations: [], ...overrides,
+   };
+   const hooks = {
++    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
+     useState(initial) {
+       const i = cursor++;
+       if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial;

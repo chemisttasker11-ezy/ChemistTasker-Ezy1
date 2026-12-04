@@ -1,0 +1,23 @@
+# W51: Give a replacement invitation a safe next step
+
+**J09 Vite signed-in route:** `/dashboard/booking-cancellation-referral` (inventory-only in the prior exact route ledger). This is the invited worker's initial check and return path, not cancellation authoring, consent submission, booking, financial history, or the Expo route.
+
+## Observed baseline and scoped change
+
+At exact W50, in actual built Vite Chromium at 390×960 light and 1280×900 dark, initial 403, expired 404 and a 403 after a previously authorized invitation kept two inappropriate controls enabled: “Refresh invitation” and “Open this invitation in the app.” Browser focus alone would issue another denied GET (the two denied-read stages are logged). An invalid token had no route-local exit. A 503 rendered copy about an unconfirmed action with a handoff that could not help check the current invitation.
+
+W51 gives a temporary check failure a quiet, stable keyboard **Retry invitation check**, wired to the same one read and scoped to the original synthetic token in rehearsal. It does not show the app or consent controls until an authorized read returns. Invalid, expired, or denied reads show just the existing local **My bookings and cases** link; refocusing cannot automatically repeat a failed read. Ordinary focus refresh of a previously ready authorized invitation remains (the revoked test uses it), and the authorized ready experience remains visually unchanged. Session generation remains bound to the invitation and is now observed by the route, so an old response does not carry its controls into the next session. The mutation handler, UUID handling, ordinary application route, settlement, and backend/transport authority are unchanged. A subsequent temporary read does not erase a separately confirmed in-session consent notice or submit anything again.
+
+## Exact source and verification
+
+- Base W50 `70c511b613b3159edddfe9112370408dc4e89afb` / tree `f983c34d02279e1bb34af24ef30eaf1cf6504f5a`.
+- Candidate `32d120161b905439b3b5330b0db8d08be4e2d00a` / tree `1dc87b8208861b00df4f608d9d49486fcbccf575`.
+- `WAVE51_FINAL.patch` SHA256 `8f109221525d8cdf309a79eb7408e6daed44358dabf5ff117b672b6e316d2083`; an alternate index replay on exact W50 yields the exact candidate tree. Clean isolated worktree. Only the Vite referral page, its mounted tests/harness, and targeted browser spec changed.
+- Exact Vite base and candidate builds, candidate TypeScript, 11 targeted mounted tests and 8 built Chromium cases passed. There are 12 baseline and 12 candidate visual states/receipts, 10 scoped axe scans without violations, no horizontal document overflow and two byte-identical healthy controls. The broad adjacent cancellation/route suite installs nothing; with the already present local Next dependency it is 42/43 candidate versus 40/41 exact base; both fail the same unrelated ratings-inbox harness `instanceof` stub. No broad green or release claim.
+- Both target widths: 503 does not imply denial/no application; no passive retry, real Tab/Shift+Tab/Enter focus and one exact second invitation GET. 404 exposes the only local cases exit and it reaches the actual Vite Cases route by keyboard. Revoked 403 removes previously shown details/controls and reaching a new window focus makes zero extra requests. Invalid URL makes zero invitation GETs. Positive control kept the proper application route and deliberately disabled consent until user interaction; click-through reached the actual scoped ordinary shift detail route with a synthetic detail GET, not application submission. The app handoff href is checked only and never opened.
+- Browser fixture used synthetic authorized users and local route interception. It did not carry out consent, native/app launch, refund, cancellation, real booking, external share, or provider calls. Raw real invitation tokens and receipts were not used. Structured evidence records equality of synthetic token scope without storing the value. The existing mounted same-action UUID test uses in-memory synthetic writes only; the new Chromium proof uses none.
+
+
+Independent source and actual visual review: the expired mobile view has one direct local exit, and the desktop dark retry state clearly says checking does not apply or confirm consent. The healthy controls are unchanged. Linked screenshots contain no booking particulars or invitation token. Detailed traffic receipts remain local.
+
+[390px expired invitation and local exit](visual/wave-51/expired-after-390.png) · [1280px keyboard focus](visual/wave-51/retry-focus-after-1280-dark.png) · [exact source checkpoint](checkpoint-218.md).
