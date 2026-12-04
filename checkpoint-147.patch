@@ -1,0 +1,50 @@
+diff --git a/backend/support/test_domain_admin_routes.py b/backend/support/test_domain_admin_routes.py
+index 310d819f..9bec47a2 100644
+--- a/backend/support/test_domain_admin_routes.py
++++ b/backend/support/test_domain_admin_routes.py
+@@ -1,5 +1,6 @@
+ """Resolved OTP-protected admin routes, forms, privacy and response recovery."""
+ import json
++from unittest.mock import patch
+ 
+ from django.contrib.auth import get_user_model
+ from django.contrib.auth.models import Permission
+@@ -8,6 +9,7 @@ from django.urls import reverse
+ from django_otp import DEVICE_ID_SESSION_KEY
+ from django_otp.plugins.otp_totp.models import TOTPDevice
+ 
++from support.case_history import case_choices
+ from support.models import AdminAction, DomainAction
+ from onboarding.models import AhpraCheck, PharmacistOnboarding
+ 
+@@ -70,6 +72,30 @@ class SensitiveAdministrationRouteTests(TestCase):
+         self.assertEqual(client.get(list_url, secure=True).status_code, 200)
+         self.assertFalse(DomainAction.objects.exists())
+ 
++    def test_case_export_get_labels_leave_registry_values_and_order_intact(self):
++        default_choices = case_choices()
++        client = self.client_for()
++        response = client.get(self.export_url, secure=True)
++        self.assertEqual(response.status_code, 200)
++        choices = list(response.context['form'].fields['target_type'].choices)
++        self.assertEqual([value for value, _ in choices], [value for value, _ in default_choices])
++        self.assertTrue(all(value != label for value, label in choices))
++        self.assertContains(response, '<option value="billing.FulfillmentCheckout">Shift booking checkout</option>', html=True)
++        self.assertContains(response, '<option value="shifts.BookingCancellation">Booking cancellation or no-show</option>', html=True)
++        self.assertContains(response, 'name="csrfmiddlewaretoken"')
++        self.assertEqual(case_choices(), default_choices)
++        self.assertFalse(DomainAction.objects.exists())
++
++    def test_case_export_get_retains_the_display_label_for_a_future_case_type(self):
++        client = self.client_for()
++        future_choice = ('example.FutureCase', 'Future case category')
++        choices = [*case_choices(), future_choice]
++        with patch('support.admin.case_choices', return_value=choices):
++            response = client.get(self.export_url, secure=True)
++        self.assertContains(response, '<option value="example.FutureCase">Future case category</option>', html=True)
++        self.assertEqual(list(response.context['form'].fields['target_type'].choices)[-1], future_choice)
++        self.assertFalse(DomainAction.objects.exists())
++
+     def test_real_user_form_has_required_reason_and_preserves_sensitive_states(self):
+         client = self.client_for()
+         data = self.form_data(client)
