@@ -47,3 +47,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ## Wave 33: readable dark Coverage and accurate status
 
 [Matched actual light/dark Coverage panels](visual/wave-33/coverage/PHASE4_WAVE33_COVERAGE_STATE_AND_GUIDANCE.md) · [Scoping and independent verdict](PHASE4_WAVE33_COVERAGE_VISUAL.md). Dates, shortages and keyboard focus can actually be read without flattening semantic status colour. Synthetic Vite only; no installed or real roster action was executed.
+
+## Wave 34: honest past-shifts recovery with readable keyboard focus
+
+[Initial true-empty and read-error before/after](visual/wave-34/history-initial/PHASE4_WAVE34_WORKER_HISTORY.md) · [Final actual focused render and contrast](visual/wave-34/history-focus/PHASE4_WAVE34_KEYBOARD_FOCUS_CORRECTION.md) · [Exact integrated review](PHASE4_WAVE34_HISTORY_RECOVERY_AND_FOCUS.md). Original successful History and independent Booking outcomes remain. Synthetic route and role only.

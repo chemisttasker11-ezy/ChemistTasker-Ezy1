@@ -1,0 +1,15 @@
+product candidate commit/tree:
+bd2ca60fc5a2d62d69c25f62cec49ade6c0abf68
+dec0916c21fff82de418f575920927999aac2042
+branch base commit/tree:
+e9055dd28cda71c1de66ab923087b48f2704a605
+d50b7f7df88c18c86e7b208b7e5c023dc5b35fd2
+replayed baseline commit/tree:
+42727579d791ea5f7745bd5d098d8246d2d4c734
+961aaab89a51745f438d055dfe47182595244381
+baseline Vite/Shared Core changes until branch base:
+frontend_web/src/features/workforce/RosterCoveragePanel.tsx
+candidate tracked diff:
+frontend_web/e2e/frontend-personal-shift-history-recovery.spec.mjs
+frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
+frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx

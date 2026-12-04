@@ -1,0 +1,202 @@
+{
+  "1440-dark": {
+    "olderFocus": {
+      "ink": [
+        255,
+        138,
+        151
+      ],
+      "paintedInkPixels": 102,
+      "paintedButtonBackground": [
+        88,
+        60,
+        77
+      ],
+      "textContrast": 4.305,
+      "outlinePixelColor": null,
+      "outlineColorPixelCount": 0,
+      "adjacentPanelBackground": [
+        16,
+        26,
+        45
+      ],
+      "outlineContrast": null
+    },
+    "fixedFocus": {
+      "ink": [
+        255,
+        138,
+        151
+      ],
+      "paintedInkPixels": 102,
+      "paintedButtonBackground": [
+        16,
+        26,
+        45
+      ],
+      "textContrast": 7.729,
+      "outlinePixelColor": [
+        185,
+        165,
+        245
+      ],
+      "outlineColorPixelCount": 60,
+      "adjacentPanelBackground": [
+        16,
+        26,
+        45
+      ],
+      "outlineContrast": 8.084
+    }
+  },
+  "1440-light": {
+    "olderFocus": {
+      "ink": [
+        201,
+        54,
+        74
+      ],
+      "paintedInkPixels": 3,
+      "paintedButtonBackground": [
+        239,
+        194,
+        200
+      ],
+      "textContrast": 3.217,
+      "outlinePixelColor": null,
+      "outlineColorPixelCount": 0,
+      "adjacentPanelBackground": [
+        255,
+        255,
+        255
+      ],
+      "outlineContrast": null
+    },
+    "fixedFocus": {
+      "ink": [
+        201,
+        54,
+        74
+      ],
+      "paintedInkPixels": 108,
+      "paintedButtonBackground": [
+        255,
+        255,
+        255
+      ],
+      "textContrast": 5.109,
+      "outlinePixelColor": [
+        60,
+        24,
+        168
+      ],
+      "outlineColorPixelCount": 60,
+      "adjacentPanelBackground": [
+        255,
+        255,
+        255
+      ],
+      "outlineContrast": 11.122
+    }
+  },
+  "390-dark": {
+    "olderFocus": {
+      "ink": [
+        255,
+        138,
+        151
+      ],
+      "paintedInkPixels": 102,
+      "paintedButtonBackground": [
+        88,
+        60,
+        77
+      ],
+      "textContrast": 4.305,
+      "outlinePixelColor": null,
+      "outlineColorPixelCount": 0,
+      "adjacentPanelBackground": [
+        16,
+        26,
+        45
+      ],
+      "outlineContrast": null
+    },
+    "fixedFocus": {
+      "ink": [
+        255,
+        138,
+        151
+      ],
+      "paintedInkPixels": 102,
+      "paintedButtonBackground": [
+        16,
+        26,
+        45
+      ],
+      "textContrast": 7.729,
+      "outlinePixelColor": [
+        185,
+        165,
+        245
+      ],
+      "outlineColorPixelCount": 120,
+      "adjacentPanelBackground": [
+        16,
+        26,
+        45
+      ],
+      "outlineContrast": 8.084
+    }
+  },
+  "390-light": {
+    "olderFocus": {
+      "ink": [
+        201,
+        54,
+        74
+      ],
+      "paintedInkPixels": 3,
+      "paintedButtonBackground": [
+        239,
+        194,
+        200
+      ],
+      "textContrast": 3.217,
+      "outlinePixelColor": null,
+      "outlineColorPixelCount": 0,
+      "adjacentPanelBackground": [
+        255,
+        255,
+        255
+      ],
+      "outlineContrast": null
+    },
+    "fixedFocus": {
+      "ink": [
+        201,
+        54,
+        74
+      ],
+      "paintedInkPixels": 108,
+      "paintedButtonBackground": [
+        255,
+        255,
+        255
+      ],
+      "textContrast": 5.109,
+      "outlinePixelColor": [
+        60,
+        24,
+        168
+      ],
+      "outlineColorPixelCount": 120,
+      "adjacentPanelBackground": [
+        255,
+        255,
+        255
+      ],
+      "outlineContrast": 11.122
+    }
+  }
+}

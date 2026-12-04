@@ -1,0 +1,11 @@
+Web TypeScript exit 0
+History and Outcomes test exit 0
+✔ past-shift retry fails closed across account or session invalidation (63.919752ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1347.830351

@@ -1,0 +1,16 @@
+# Wave 34: personal History keyboard focus correction
+
+Exact source: `2aea5b00a4ee37d090f06da58ff57dd8537576d4` (tree `bb307f9740132241eab04165e1549e84681e9bc3`), on `bd2ca60fc5a2d62d69c25f62cec49ade6c0abf68`. See [source record](source.txt). The preceding Wave 34 record holds the general 503→retry proof; this package closes the independent reviewer’s specific keyboard contrast and visible focus finding. It is not full launch acceptance.
+
+The MUI focus pulse visibly painted over the error action and made its label harder to read. The new canonical pharmacist History error/re-auth controls opt out of keyboard focus ripple only, retaining pointer ripple and getting a 2px outlined focus indicator with a 2px offset. The outline uses the product’s existing strong accent token in each theme. No other DashboardContentState consumer opts in. No labels, authorization, requests, layout, brand, dates or prices changed; the temporary loading layout is also unchanged.
+
+| Viewport/theme | Previous text contrast | Fixed text contrast | New focus outline contrast | Actual render |
+| --- | ---: | ---: | ---: | --- |
+| 390 light | 3.217:1 | 5.109:1 | 11.122:1 | [Old](focus-pairs/390-light-before-keyboard.png) / [New](focus-pairs/390-light-after-keyboard.png) |
+| 390 dark | 4.305:1 | 7.729:1 | 8.084:1 | [Old](focus-pairs/390-dark-before-keyboard.png) / [New](focus-pairs/390-dark-after-keyboard.png) |
+| 1440 light | 3.217:1 | 5.109:1 | 11.122:1 | [Old](focus-pairs/1440-light-before-keyboard.png) / [New](focus-pairs/1440-light-after-keyboard.png) |
+| 1440 dark | 4.305:1 | 7.729:1 | 8.084:1 | [Old](focus-pairs/1440-dark-before-keyboard.png) / [New](focus-pairs/1440-dark-after-keyboard.png) |
+
+Observed actual opaque label pixels, dominant background near the label, actual accent outline pixels, and adjacent card background. Playwright supplies the control bounds and computed pigment identities; the [Pillow sampler](sample-focus-pixels.py) locates them on the [actual PNGs](focus-pairs) and verifies normal-text ≥4.5:1 and actual ring ≥3:1 on all four. The [pixel output](focus-pixels.json) keeps the observed RGB and pixel counts. Foreground in the original screenshots has lower coverage under its pulse, especially in light theme; the contrast figures use actual opaque label pixels and the background it is painted against. No ring pixels were detected in the previous treatment. Twelve [unfocused controls](unfocused-visual-controls.txt) (outage, genuine empty and populated at both widths/themes) have zero pixels different above 1% tolerance.
+
+13/13 Chromium, 16 scoped axe checks, 12/12 mounted, production Vite build and Vite TypeScript passed on the exact source. The Chromium case verifies keyboard focus, no focus pulsation, Enter, stable region focus while pending/results, and no changes to independent Outcomes or even a duplicate outcomes GET. No external traffic, test writes, staging/live use, assistive technology certification or remote gates. To replay, follow the route fixture instructions in the earlier W34 report; the exact successor fixture writes the focus observations when `CT_HISTORY_SCREENSHOTS=1`. Re-run the checked PNG analysis with `python3 sample-focus-pixels.py focus-pairs`.

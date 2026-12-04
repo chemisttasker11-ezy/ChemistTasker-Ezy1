@@ -1,0 +1,18 @@
+{
+  "width": 1440,
+  "theme": "dark",
+  "bounds": {
+    "x": 781,
+    "y": 461.265625,
+    "width": 154,
+    "height": 44,
+    "top": 461.265625,
+    "right": 935,
+    "bottom": 505.265625,
+    "left": 781
+  },
+  "foreground": "rgb(255, 138, 151)",
+  "outlineColor": "rgb(185, 165, 245)",
+  "outlineWidth": "2px",
+  "outlineOffset": "2px"
+}

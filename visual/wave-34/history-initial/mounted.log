@@ -1,0 +1,20 @@
+✔ bare Platform History for each worker offers deliberate canonical navigation before the account-wide GET (362.176904ms)
+✔ old or malformed bare History cannot use the optional account-wide action (100.484107ms)
+✔ actual worker History only adds account-wide outcomes on explicit Platform History; labels and case links stay read-only (78.443116ms)
+✔ actual manager History rejects unsettled site scope, ignores late past-site rows, and pages the exact same site (77.74956ms)
+✔ manager History drops previously loaded private details when a later page denies access (103.013042ms)
+✔ delegated Admin must match the verified active assignment; empty, failure and replacement account stay distinct (97.26725ms)
+✔ personal Platform History retries only its past-shift GET; success-empty is independent of booking outcomes (86.786564ms)
+✔ past-shift retry and data cannot cross changed route scope, even if it returns to the same URL (48.264322ms)
+✔ past-shift retry fails closed across account or session invalidation (59.292251ms)
+✔ Confirmed uses frozen civil dates and clocks, joins changes by exact slot and date, and does not use the operational fallback (106.081361ms)
+✔ Confirmed supports an older server but never fills explicit empty occurrences from a recurring template (145.184731ms)
+✔ terminal History keeps its previous slots and actions, regardless of worker-only Confirmed metadata (64.915694ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1362.773661

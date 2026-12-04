@@ -1,0 +1,12 @@
+390-light outage: 1% tolerance differing pixels=0
+390-light empty: 1% tolerance differing pixels=0
+390-light loaded: 1% tolerance differing pixels=0
+390-dark outage: 1% tolerance differing pixels=0
+390-dark empty: 1% tolerance differing pixels=0
+390-dark loaded: 1% tolerance differing pixels=0
+1440-light outage: 1% tolerance differing pixels=0
+1440-light empty: 1% tolerance differing pixels=0
+1440-light loaded: 1% tolerance differing pixels=0
+1440-dark outage: 1% tolerance differing pixels=0
+1440-dark empty: 1% tolerance differing pixels=0
+1440-dark loaded: 1% tolerance differing pixels=0

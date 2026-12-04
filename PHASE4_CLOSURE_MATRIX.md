@@ -70,3 +70,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 32](PHASE4_WAVE32_STAFF_ROSTER_VISUAL.md) adds Staff-only browser evidence on the same J06 route: clear editable versus locked actions, retained published whole-week authority, and six pixel-identical Wave 31 Day controls. It is a separate scoped quality proof, not a newly completed route or release sign-off.
 
 [Wave 33](PHASE4_WAVE33_COVERAGE_VISUAL.md) adds contract-valid Coverage statuses, dark readable facts and genuine rendered keyboard contrast on same J06 concrete route. It distinguishes a stale synthetic badge from two actual status/copy defects. No new role or production/installed sign-off.
+
+[Wave 34](PHASE4_WAVE34_HISTORY_RECOVERY_AND_FOCUS.md) adds the exact personal Platform History route receipt: successful empty versus lost read, persistent scoped read-only retry, isolated Booking outcomes and measured visible keyboard focus. No release or installed native evidence.

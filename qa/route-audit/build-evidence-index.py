@@ -64,6 +64,7 @@ curated = [
     ('vite', '/dashboard/admin/:pharmacyId/manage-pharmacies/roster', 'authorised delegated manager', 'populated published Day/Staff modes, scoped Draft and browser keyboard', 'Chromium synthetic', 'visual/wave-31/roster/PHASE4_WAVE31_DELEGATED_ROSTER_VISUAL.md', '/dashboard/admin/155/manage-pharmacies/roster'),
     ('vite', '/dashboard/admin/:pharmacyId/manage-pharmacies/roster', 'authorised delegated manager', 'Staff mode edit eligibility, published vs draft and keyboard clarity', 'Chromium synthetic', 'visual/wave-32/roster/PHASE4_WAVE32_STAFF_ROSTER_AFFORDANCES.md', '/dashboard/admin/155/manage-pharmacies/roster'),
     ('vite', '/dashboard/admin/:pharmacyId/manage-pharmacies/roster', 'authorised delegated manager', 'Coverage Draft/Published/Archived, scoped read failure, expanded dark and focus contrast', 'Chromium synthetic', 'visual/wave-33/coverage/PHASE4_WAVE33_COVERAGE_STATE_AND_GUIDANCE.md', '/dashboard/admin/155/manage-pharmacies/roster'),
+    ('vite', '/dashboard/pharmacist/shifts/history', 'signed-in pharmacist, personal Platform workflow', 'past-shifts failure, real empty/loaded and same-scope keyboard retry with independent outcomes', 'Chromium synthetic', 'PHASE4_WAVE34_HISTORY_RECOVERY_AND_FOCUS.md', '/dashboard/pharmacist/shifts/history?workspace=platform'),
 ]
 for x in curated:
     add(*x)

@@ -1,0 +1,8 @@
+390 light empty: exact changes=50370 ; changed pixels at 1% fuzz=0
+390 light loaded: exact changes=23 ; changed pixels at 1% fuzz=0
+390 dark empty: exact changes=97074 ; changed pixels at 1% fuzz=25
+390 dark loaded: exact changes=107 ; changed pixels at 1% fuzz=22
+1440 light empty: exact changes=0 ; changed pixels at 1% fuzz=0
+1440 light loaded: exact changes=0 ; changed pixels at 1% fuzz=0
+1440 dark empty: exact changes=91 ; changed pixels at 1% fuzz=29
+1440 dark loaded: exact changes=0 ; changed pixels at 1% fuzz=0

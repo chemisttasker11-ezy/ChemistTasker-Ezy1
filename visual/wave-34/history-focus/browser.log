@@ -1,0 +1,116 @@
+---- 390 light recover using keyboard ----
+
+Running 1 test using 1 worker
+
+(node:94) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:96:3 › past shifts fail independently and recover using keyboard at 390px light (2.3s)
+
+  1 passed (3.1s)
+---- 390 light verified empty ----
+
+Running 1 test using 1 worker
+
+(node:164) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:164:42 › verified empty past shifts stay unchanged at 390px light (1.6s)
+
+  1 passed (2.1s)
+---- 390 light verified populated ----
+
+Running 1 test using 1 worker
+
+(node:232) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:164:42 › verified populated past shifts stay unchanged at 390px light (1.9s)
+
+  1 passed (2.7s)
+---- 390 dark recover using keyboard ----
+
+Running 1 test using 1 worker
+
+(node:304) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:96:3 › past shifts fail independently and recover using keyboard at 390px dark (2.8s)
+
+  1 passed (3.4s)
+---- 390 dark verified empty ----
+
+Running 1 test using 1 worker
+
+(node:372) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:164:42 › verified empty past shifts stay unchanged at 390px dark (1.6s)
+
+  1 passed (2.1s)
+---- 390 dark verified populated ----
+
+Running 1 test using 1 worker
+
+(node:444) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:164:42 › verified populated past shifts stay unchanged at 390px dark (1.7s)
+
+  1 passed (2.3s)
+---- 1440 light recover using keyboard ----
+
+Running 1 test using 1 worker
+
+(node:514) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:96:3 › past shifts fail independently and recover using keyboard at 1440px light (2.6s)
+
+  1 passed (3.1s)
+---- 1440 light verified empty ----
+
+Running 1 test using 1 worker
+
+(node:586) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:164:42 › verified empty past shifts stay unchanged at 1440px light (1.8s)
+
+  1 passed (2.3s)
+---- 1440 light verified populated ----
+
+Running 1 test using 1 worker
+
+(node:658) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:164:42 › verified populated past shifts stay unchanged at 1440px light (2.0s)
+
+  1 passed (2.5s)
+---- 1440 dark recover using keyboard ----
+
+Running 1 test using 1 worker
+
+(node:730) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:96:3 › past shifts fail independently and recover using keyboard at 1440px dark (2.5s)
+
+  1 passed (3.1s)
+---- 1440 dark verified empty ----
+
+Running 1 test using 1 worker
+
+(node:802) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:164:42 › verified empty past shifts stay unchanged at 1440px dark (1.5s)
+
+  1 passed (2.5s)
+---- 1440 dark verified populated ----
+
+Running 1 test using 1 worker
+
+(node:874) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:164:42 › verified populated past shifts stay unchanged at 1440px dark (1.9s)
+
+  1 passed (2.4s)
+
+Running 1 test using 1 worker
+
+(node:946) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-personal-shift-history-recovery.spec.mjs:188:1 › ordinary pharmacist History keeps outcomes opt-in (1.2s)
+
+  1 passed (1.7s)
