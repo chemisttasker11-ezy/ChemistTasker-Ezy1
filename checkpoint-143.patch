@@ -1,0 +1,149 @@
+diff --git a/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx b/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
+index 303cd0d6..90b0b048 100644
+--- a/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
++++ b/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
+@@ -82,7 +82,10 @@ export default function ManageMembershipsScreen() {
+   const [memberships, setMemberships] = useState<Membership[]>([]);
+   const [adminInvitations, setAdminInvitations] = useState<AdminInvitation[]>([]);
+   const [loading, setLoading] = useState(true);
+-  const [loadedOnce, setLoadedOnce] = useState(false);
++  const [readAccount, setReadAccount] = useState<number | null>(null);
++  const [invitationScope, setInvitationScope] = useState<'checking' | 'ready' | 'unavailable'>('checking');
++  const sameAccount = readAccount != null && readAccount === (user?.id ?? null);
++  const invitationDecisionsReady = sameAccount && invitationScope === 'ready';
+   const [refreshing, setRefreshing] = useState(false);
+   const [actingKey, setActingKey] = useState<string | null>(null);
+   const [error, setError] = useState<string | null>(null);
+@@ -99,6 +102,10 @@ export default function ManageMembershipsScreen() {
+     const generation = ++generationRef.current;
+     const requestedAccount = currentAccountRef.current;
+     const current = () => generation === generationRef.current && currentAccountRef.current === requestedAccount;
++    // A pending membership can belong to an admin invitation. Don't offer a
++    // decision until both reads agree for the same account.
++    setInvitationScope('checking');
++    setUpgradeTarget(null);
+     try {
+       const [membershipsResult, invitationsResult] = await Promise.allSettled([
+         getMyMemberships(),
+@@ -108,18 +115,23 @@ export default function ManageMembershipsScreen() {
+       if (membershipsResult.status === 'rejected') throw membershipsResult.reason;
+       const data = membershipsResult.value;
+       setMemberships((Array.isArray(data) ? data : data?.results || []) as unknown as Membership[]);
+-      if (invitationsResult.status === 'fulfilled') {
+-        setAdminInvitations(Array.isArray(invitationsResult.value) ? invitationsResult.value : []);
++      if (invitationsResult.status === 'fulfilled' && Array.isArray(invitationsResult.value)) {
++        setAdminInvitations(invitationsResult.value);
++        setInvitationScope('ready');
+         setError(null);
+       } else {
+         setAdminInvitations([]);
+-        setError('Memberships loaded, but admin invitations could not be refreshed. Pull down to try again.');
++        setInvitationScope('unavailable');
++        setError('We couldn’t check how to respond to your invitations. Retry to check again.');
+       }
+     } catch (err: any) {
+-      if (current()) setError(getMembershipErrorMessage(err, 'Unable to load memberships.'));
++      if (current()) {
++        setInvitationScope('unavailable');
++        setError(getMembershipErrorMessage(err, 'Unable to load memberships.'));
++      }
+     } finally {
+       if (current()) {
+-        setLoadedOnce(true);
++        setReadAccount(requestedAccount);
+         setLoading(false);
+         setRefreshing(false);
+       }
+@@ -130,7 +142,7 @@ export default function ManageMembershipsScreen() {
+     // Never show a previous account's pharmacy invites after an identity switch.
+     setMemberships([]);
+     setAdminInvitations([]);
+-    setLoadedOnce(false);
++    setReadAccount(null);
+     setLoading(true);
+     setError(null);
+     setActingKey(null);
+@@ -219,9 +231,9 @@ export default function ManageMembershipsScreen() {
+           <Text variant="bodyMedium" style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>Review pharmacy invitations and manage the pharmacies you belong to.</Text>
+         </View>
+ 
+-        {error ? <View style={styles.errorPanel}><Text style={styles.error}>{error}</Text><Button mode="outlined" onPress={() => void loadMemberships()}>Retry</Button></View> : null}
+-        {adminInvitations.length ? <Text variant="titleSmall" style={styles.sectionTitle}>Admin invitations</Text> : null}
+-        {adminInvitations.map((invitation) => (
++        {sameAccount && error ? <View style={styles.errorPanel}><Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text><Button mode="outlined" disabled={invitationScope === 'checking'} onPress={() => void loadMemberships()}>Retry</Button></View> : null}
++        {invitationDecisionsReady && adminInvitations.length ? <Text variant="titleSmall" style={styles.sectionTitle}>Admin invitations</Text> : null}
++        {invitationDecisionsReady && adminInvitations.map((invitation) => (
+           <Card key={`admin-${invitation.id}`} style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
+             <Card.Content>
+               <Text variant="titleMedium" style={styles.cardTitle}>{invitation.pharmacy_name}</Text>
+@@ -234,13 +246,13 @@ export default function ManageMembershipsScreen() {
+             </Card.Content>
+           </Card>
+         ))}
+-        {loading ? (
++        {loading || (!sameAccount && user?.id != null) ? (
+           <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+             <BrandActivityIndicator size="small" accessibilityLabel="Loading memberships…" />
+             <Text style={[styles.emptyText, { marginTop: 8 }]}>Loading memberships...</Text>
+           </View>
+         ) : null}
+-        {!loading && loadedOnce && !error && memberships.length === 0 && adminInvitations.length === 0 ? (
++        {!loading && invitationDecisionsReady && !error && memberships.length === 0 && adminInvitations.length === 0 ? (
+           <Card style={[styles.emptyCard, { backgroundColor: theme.colors.surface }]}>
+             <Card.Content>
+               <Text variant="titleMedium" style={styles.cardTitle}>No memberships yet</Text>
+@@ -249,7 +261,7 @@ export default function ManageMembershipsScreen() {
+           </Card>
+         ) : null}
+ 
+-        {memberships.map((membership) => {
++        {sameAccount && memberships.map((membership) => {
+           const pharmacy = membership.pharmacy_detail;
+           const pending = membership.status === 'PENDING';
+           const accepted = membership.status === 'ACCEPTED';
+@@ -287,13 +299,16 @@ export default function ManageMembershipsScreen() {
+                       `/membership/apply/${encodeURIComponent(applicationToken)}` as Href
+                     )}>Apply to join</Button>
+                   ) : null}
+-                  {pending && !applicationToken && !hasAdminInvitation ? (
++                  {pending && !applicationToken && invitationDecisionsReady && !hasAdminInvitation ? (
+                     <>
+                       <Button mode="contained" icon="check-circle-outline" loading={actingKey === `membership-${membership.id}`} disabled={Boolean(actingKey)} onPress={() => runAction(membership, 'accept')} style={styles.primaryButton}>Accept</Button>
+                       <Button mode="outlined" icon="close-circle-outline" disabled={Boolean(actingKey)} onPress={() => runAction(membership, 'reject')} textColor={theme.colors.error} style={styles.dangerOutline}>Reject</Button>
+                     </>
+                   ) : null}
+-                  {pending && hasAdminInvitation ? <Text style={styles.detail}>Respond to the admin invitation above.</Text> : null}
++                  {pending && invitationDecisionsReady && hasAdminInvitation ? <Text style={styles.detail}>Respond to the admin invitation above.</Text> : null}
++                  {pending && !applicationToken && !invitationDecisionsReady ? (
++                    <Text style={styles.detail}>{invitationScope === 'checking' ? 'Checking invitation details…' : 'You can respond once we’ve checked your invitation.'}</Text>
++                  ) : null}
+                   {accepted && !membership.is_pharmacy_owner && membership.role !== 'OWNER' ? (
+                     <Button mode="outlined" icon="logout" disabled={Boolean(actingKey)} onPress={() => setQuitTarget(membership)} textColor={theme.colors.error} style={styles.dangerOutline}>Quit membership</Button>
+                   ) : null}
+@@ -304,7 +319,7 @@ export default function ManageMembershipsScreen() {
+         })}
+       </ScrollView>
+       <Portal>
+-        <Modal visible={Boolean(upgradeTarget)} onDismiss={() => { if (!actingKey) setUpgradeTarget(null); }}
++        <Modal visible={invitationDecisionsReady && Boolean(upgradeTarget)} onDismiss={() => { if (!actingKey) setUpgradeTarget(null); }}
+           contentContainerStyle={[styles.modal, { backgroundColor: theme.colors.surface }]}>
+           <Text variant="titleLarge" style={styles.modalTitle}>Upgrade and join this pharmacy?</Text>
+           <Text style={styles.modalBody}>{upgradeTarget?.explorer_upgrade?.notice}</Text>
+@@ -315,7 +330,7 @@ export default function ManageMembershipsScreen() {
+           </View>
+         </Modal>
+         <Modal
+-          visible={Boolean(quitTarget)}
++          visible={sameAccount && Boolean(quitTarget)}
+           onDismiss={() => {
+             if (!actingKey) setQuitTarget(null);
+           }}
+@@ -342,7 +357,7 @@ export default function ManageMembershipsScreen() {
+           </View>
+         </Modal>
+       </Portal>
+-      <Snackbar visible={Boolean(toast)} onDismiss={() => setToast(null)} duration={3500}>
++      <Snackbar visible={sameAccount && Boolean(toast)} onDismiss={() => setToast(null)} duration={3500}>
+         {toast}
+       </Snackbar>
+     </SafeAreaView>

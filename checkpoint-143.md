@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 143 (Expo invitation presentation, testing underway)
+
+Verified prior product ed3e8712432a3bb8699e0d8b3f0d72420b6e4072 at tree 4e7f31a9ecd8e91a6210c3f63916cef879828216. Apply checkpoint-143.patch (SHA-256 7d819774f5ec3ef79748cca5185642a55e823ccc645c0a1cb0f8a2d18bc7b8e7) to restore early lane e8958a44b9181bb39e224f0d50db673a3e3cc059 at tree b26214b63038dc72b861c258ea39b64c4e2f4f13.
+
+Single modified file frontend_mobile/roles/shared/ManageMembershipsScreen.tsx; no added/deleted product paths. In actual browser fixtures, a failed admin invitation read while memberships loaded offered the wrong class of Accept/Reject on the exact same pending row (both initially and after refresh of prior good data). Candidate keeps the known facts, avoids decisions on unresolved pending scope, and retains the read-only Retry. No changes to server/API, write handlers, or permission authority. Actual RNW before/after and independent review in progress, no installed or live test. Separate support lane is still read-only. No remote gates or deployment.
