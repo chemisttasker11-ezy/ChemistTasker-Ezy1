@@ -1,5 +1,5 @@
 import PrivatePostingDrafts from './PrivatePostingDrafts';
-import { saveFormOnSessionExpiry, takeSessionExpiryForm } from '../../landing_next/shared/browser-session';
+import { saveFormOnSessionExpiry, sessionExpiryFormIdentity, takeSessionExpiryForm } from '../../landing_next/shared/browser-session';
 import PostingPatterns from './PostingPatterns';
 import { formatPharmacyShiftInstant, formatPharmacyWallMinute, remainingWorkStartInstant, regionalEscalationChoices, pharmacistAdvertisingMessage } from '@chemisttasker/shared-core';
 import { isPostingPurchaseId, privatePostingDrafts, capturePrivatePostingDraft, privatePostingAutomaticWidening, PRIVATE_POSTING_FIELDS, createBrowserPostingPurchaseRecoveryStore, getApiConfig, postingPurchaseDraftSignature, postingPurchaseSelection, restorePrivatePostingDraft, type PrivatePostingDraft, type PostingCopySeed, type PostingPatternSettings, type PostingPurchaseSurface } from '@chemisttasker/shared-core';
@@ -248,6 +248,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
 
   // --- UI State ---
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
   const [activeStep, setActiveStep] = useState(0);
   const [prefillAppliedFor, setPrefillAppliedFor] = useState<string | null>(null);
@@ -1037,24 +1038,49 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const expiryOrigin = getApiConfig().baseURL;
   const expiryGeneration = getApiConfig().getSessionGeneration?.();
   const expiryDestination = typeof window === 'undefined' || !window.location ? '' : window.location.pathname + window.location.search + window.location.hash;
-  const expiryScope = expiryOwner && expiryDestination ? JSON.stringify([expiryOwner, expiryOrigin, expiryGeneration, expiryDestination]) : '';
-  const activeExpiry = useRef({ scope: '', site: pharmacyId, recovery: false, manages: false });
+  const expiryScope = expiryOwner && expiryDestination ? JSON.stringify([expiryOwner, expiryOrigin, expiryGeneration, expiryDestination, expiryWorkspace, roleEditScope, user?.role]) : '';
+  // Include editable values not yet represented by a normalized purchase payload.
+  const expiryFingerprint = JSON.stringify([capturePrivatePostingDraft(postingDraft()), activeStep,
+    escalationPlan, escalationDates, pendingManualWidening, authoredManualWidening, legalEditNoticePatch(),
+    slotDate, slotStartTime, slotEndTime, isRecurring, recurringDays, recurringEndDate,
+    selectedDates, selectedDateTimes, calendarView, purchaseDraftRef.current?.id, purchaseDraftRef.current?.revision]);
+  const expiryInputs = useRef({ fingerprint: expiryFingerprint, revision: 0 });
+  if (expiryInputs.current.fingerprint !== expiryFingerprint) {
+    expiryInputs.current = { fingerprint: expiryFingerprint, revision: expiryInputs.current.revision + 1 };
+  }
+  const activeExpiry = useRef({ scope: '', site: pharmacyId, recovery: false, manages: false, busy: false, baseline: currentBaseline });
   const authorityRecoveryPending = purchaseRecovery.view.hasRecovery || purchaseRecovery.view.hasPendingRequest
     || purchaseRecovery.locator.kind !== 'none';
   const managesCurrentExpirySite = Boolean(pharmacyId && patterns?.canManage(pharmacyId));
-  activeExpiry.current = { scope: expiryScope, site: pharmacyId, recovery: authorityRecoveryPending, manages: managesCurrentExpirySite };
+  activeExpiry.current = { scope: expiryScope, site: pharmacyId, recovery: authorityRecoveryPending, manages: managesCurrentExpirySite, busy: submitting || purchaseRecovery.view.busy, baseline: currentBaseline };
   const [expiryRestoreError, setExpiryRestoreError] = useState('');
   const checkingExpiry = useRef('');
+  const [expiryConflict, setExpiryConflict] = useState(false);
+  const [expiryRetry, setExpiryRetry] = useState(0);
+  const expiryAttempt = useRef<{ identity: string; scope: string; revision: number; site: number } | null>(null);
   useEffect(() => {
     setExpiryRestoreError('');
+    setExpiryConflict(false);
     checkingExpiry.current = '';
     if (!expiryScope || !pharmacies.length || (needsBaseline && !currentBaseline) || (copy && copyBlocked)) return;
     if (authorityRecoveryPending) {
       takeSessionExpiryForm(expiryOwner); // The exact retained purchase owns this route.
       return;
     }
-    const draft = takeSessionExpiryForm<InterruptedPosting>(expiryOwner, false);
+    const identity = sessionExpiryFormIdentity(expiryOwner);
+    if (!identity) return;
+    const draft = takeSessionExpiryForm<InterruptedPosting>(expiryOwner, false, identity);
     if (!draft) return;
+    const conflict = () => {
+      setExpiryConflict(true);
+      setExpiryRestoreError('Your newer form edits have been kept. Resume the saved inputs to replace them, or discard the saved inputs.');
+    };
+    const previous = expiryAttempt.current;
+    if (previous?.identity === identity && previous.scope === expiryScope &&
+      (previous.revision !== expiryInputs.current.revision || previous.site !== pharmacyId)) {
+      conflict();
+      return;
+    }
     if (draft.version !== 1 || draft.apiOrigin !== expiryOrigin
       || (draft.workspace === undefined ? !ordinaryOwner : draft.workspace !== expiryWorkspace)
       || !Number.isSafeInteger(draft.pharmacyId)
@@ -1081,17 +1107,29 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       setPharmacyId(site);
       return;
     }
+    const attempt = { identity, scope: expiryScope, revision: expiryInputs.current.revision, site };
+    expiryAttempt.current = attempt;
     let current = true;
     const recoveryStore = editingShiftId || !postingSurface ? null : createBrowserPostingPurchaseRecoveryStore({
       environment: expiryOrigin, userId: expiryOwner, pharmacyId: site, surface: postingSurface, platform: 'web',
     });
     const isCurrent = () => current && activeExpiry.current.scope === expiryScope && activeExpiry.current.site === site
-      && getApiConfig().getSessionGeneration?.() === expiryGeneration && getApiConfig().baseURL === expiryOrigin;
+      && getApiConfig().getSessionGeneration?.() === expiryGeneration && getApiConfig().baseURL === expiryOrigin
+      && expiryAttempt.current === attempt && activeExpiry.current.baseline === currentBaseline
+      && sessionExpiryFormIdentity(expiryOwner) === identity && (!copy || copy.isCurrent());
+    const unchanged = () => {
+      if (!isCurrent()) return false;
+      if (expiryInputs.current.revision !== attempt.revision || submittingRef.current || activeExpiry.current.busy
+        || purchaseRecovery.controller?.getState().busy || freshWriteBlockedRef.current) {
+        conflict(); return false;
+      }
+      return true;
+    };
     const hasRetainedWrite = (record: Awaited<ReturnType<NonNullable<typeof recoveryStore>['load']>> | null) =>
       Boolean(record?.pending || record?.purchaseId || record?.draftWrite);
     void (recoveryStore?.load() ?? Promise.resolve(null)).then(async record => {
       if (!isCurrent()) return;
-      if (!takeSessionExpiryForm<InterruptedPosting>(expiryOwner, false)) {
+      if (!takeSessionExpiryForm<InterruptedPosting>(expiryOwner, false, identity)) {
         checkingExpiry.current = '';
         return;
       }
@@ -1101,6 +1139,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         checkingExpiry.current = '';
         return;
       }
+      let savedDraft: PrivatePostingDraft | null = null;
       if (draft.savedSeed) {
         if (!copy || !isPostingPurchaseId(draft.savedSeed.id) || !Number.isSafeInteger(draft.savedSeed.revision)
           || draft.savedSeed.revision < 1) {
@@ -1114,18 +1153,21 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
           setExpiryRestoreError('The saved private draft changed while you were signed out. Your saved inputs have not been applied.');
           return;
         }
-        const latest = await recoveryStore?.load();
-        if (!isCurrent() || !takeSessionExpiryForm<InterruptedPosting>(expiryOwner, false)
-          || activeExpiry.current.recovery || !activeExpiry.current.manages || !copy.isCurrent()) return;
-        if (latest && hasRetainedWrite(latest)) {
-          takeSessionExpiryForm(expiryOwner);
-          checkingExpiry.current = '';
-          return;
-        }
-        setFreshCopyDraftId(saved.id);
-        purchaseDraftRef.current = saved;
-        setFreshSavedDraft(saved);
-      } else purchaseDraftRef.current = null;
+        savedDraft = saved;
+      }
+      const latest = await recoveryStore?.load();
+      if (!isCurrent() || !activeExpiry.current.manages) return;
+      if (activeExpiry.current.recovery || (latest && hasRetainedWrite(latest))) {
+        takeSessionExpiryForm(expiryOwner, true, identity);
+        checkingExpiry.current = '';
+        return;
+      }
+      if (!unchanged()) return;
+      if (copy && savedDraft) {
+        setFreshCopyDraftId(savedDraft.id);
+        setFreshSavedDraft(savedDraft);
+      }
+      purchaseDraftRef.current = savedDraft;
       if (!copy) setPriorClockWindows([]);
       restorePostingInputs(payload, site);
       if (editingShiftId && draft.editNotices && canUseEditNotices()) {
@@ -1147,7 +1189,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       setCalendarView(timetable.calendarView);
       const calendarFocus = timetable.selectedDates[0] || timetable.slotDate;
       if (calendarFocus) setCalendarDate(dayjs(calendarFocus).toDate());
-      takeSessionExpiryForm(expiryOwner);
+      takeSessionExpiryForm(expiryOwner, true, identity);
+      expiryAttempt.current = null;
       checkingExpiry.current = '';
     }).catch(() => {
       if (isCurrent()) setExpiryRestoreError('Your saved form is still here. Reload this page to retry recovery.');
@@ -1155,7 +1198,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     return () => { current = false; };
     // Re-run only for authoritative owner/route/site changes, not ordinary form renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expiryScope, expiryWorkspace, currentBaseline, copyBlocked, pharmacyId, pharmacies, authorityRecoveryPending, managesCurrentExpirySite]);
+  }, [expiryScope, expiryWorkspace, currentBaseline, copyBlocked, pharmacyId, pharmacies, authorityRecoveryPending, managesCurrentExpirySite, expiryRetry]);
 
   useEffect(() => {
     if (!expiryScope || !pharmacyId || !managesCurrentExpirySite || !pharmacies.some(site => Number(site.id) === pharmacyId)
@@ -1209,6 +1252,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     if (validation) return showSnackbar(validation, 'error');
     if (!ensureManualEscalation() || !ensurePatternReview()) return;
 
+    submittingRef.current = true;
     setSubmitting(true);
     const payload = buildPayload();
 
@@ -1262,6 +1306,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       console.error('Post shift failed', err);
       showSnackbar(formatPostShiftError(err), 'error');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -1536,12 +1581,22 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         >
 
           {expiryRestoreError && <Alert severity="warning" sx={{ mb: 2 }} action={
-            <Button color="inherit" onClick={() => {
-              if (activeExpiry.current.scope !== expiryScope) return;
-              takeSessionExpiryForm(expiryOwner);
-              checkingExpiry.current = '';
-              setExpiryRestoreError('');
-            }}>Discard saved inputs</Button>
+            <Stack direction="row" spacing={1}>
+              {expiryConflict && <Button color="inherit" onClick={() => {
+                if (activeExpiry.current.scope !== expiryScope || submittingRef.current ||
+                  !window.confirm('Replace your newer edits with the saved inputs?')) return;
+                expiryAttempt.current = null;
+                setExpiryRetry(value => value + 1);
+              }}>Resume saved inputs</Button>}
+              <Button color="inherit" onClick={() => {
+                if (activeExpiry.current.scope !== expiryScope) return;
+                takeSessionExpiryForm(expiryOwner);
+                expiryAttempt.current = null;
+                checkingExpiry.current = '';
+                setExpiryConflict(false);
+                setExpiryRestoreError('');
+              }}>Discard saved inputs</Button>
+            </Stack>
           }>{expiryRestoreError}</Alert>}
           {copy && copyBlocked && <Stack spacing={1} sx={{ mb: 2 }}>
             <Alert severity={copyError ? 'warning' : 'info'} role={copyError ? 'alert' : 'status'}>

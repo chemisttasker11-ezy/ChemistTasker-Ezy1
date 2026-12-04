@@ -83,12 +83,22 @@ export function saveFormOnSessionExpiry(owner: string, capture: () => unknown) {
  return () => window.removeEventListener(EXPIRING_EVENT, onExpiry);
 }
 
-export function takeSessionExpiryForm<T>(owner: string, consume = true): T | undefined {
+/** Identity of the exact validated account-bound recovery envelope. */
+export function sessionExpiryFormIdentity(owner: string): string | undefined {
+ const draft = readExpiryDraft();
+ const { pathname, search, hash } = window.location;
+ if (claimedUser !== owner || draft?.owner !== owner || draft.destination !== pathname + search + hash) return;
+ try {
+  if (sessionStorage.getItem(OWNER_KEY) === owner) return JSON.stringify(draft);
+ } catch { /* Storage unavailable. */ }
+}
+export function takeSessionExpiryForm<T>(owner: string, consume = true, expectedIdentity?: string): T | undefined {
  const draft = readExpiryDraft();
  const { pathname, search, hash } = window.location;
  if (claimedUser !== owner || draft?.owner !== owner || draft.destination !== pathname + search + hash) return;
  try {
   if (sessionStorage.getItem(OWNER_KEY) !== owner) return;
+  if (expectedIdentity !== undefined && JSON.stringify(draft) !== expectedIdentity) return;
   if (consume) sessionStorage.removeItem(EXPIRY_DRAFT_KEY);
   return draft.payload as T;
  } catch { /* Storage may be disabled. */ }
