@@ -25,13 +25,8 @@ export function postingPurchaseStorageScope(scope:PostingPurchaseScope):string {
   return `posting.purchase:v1:${JSON.stringify([scope.environment,String(scope.userId),scope.pharmacyId,scope.surface,scope.platform])}`;
 }
 
-/** Exact command bodies survive a lost response; a cached URL or status never becomes payment authority. */
-export function createPostingPurchaseRecoveryStore(options:{
-  scope:PostingPurchaseScope; storage:PitchIntentStorage; lock:PitchIntentLock;
-}) {
-  const {scope,storage,lock}=options, key=postingPurchaseStorageScope(scope);
-  const empty=():PostingPurchaseRecovery=>({version:1,scope:key,purchaseId:null,pending:null,draftWrite:null,savedDraft:null});
-  const validate=(value:unknown):PostingPurchaseRecovery=>{
+export function validatePostingPurchaseRecovery(scope: PostingPurchaseScope, value: unknown): PostingPurchaseRecovery {
+  const key = postingPurchaseStorageScope(scope);
     if (!object(value) || value.version!==1 || value.scope!==key || !(value.purchaseId===null || isPostingPurchaseId(value.purchaseId))) return corrupt();
     if(Object.keys(value).sort().join(',')!==['version','scope','purchaseId','pending','draftWrite','savedDraft'].sort().join(','))return corrupt();
     const pending=value.pending;
@@ -61,7 +56,15 @@ export function createPostingPurchaseRecoveryStore(options:{
           || !integer(row[revision],revision==='expected_revision'?0:1) || !object(row.payload))) return corrupt();
     }
     return value as PostingPurchaseRecovery;
-  };
+}
+
+/** Exact command bodies survive a lost response; a cached URL or status never becomes payment authority. */
+export function createPostingPurchaseRecoveryStore(options:{
+  scope:PostingPurchaseScope; storage:PitchIntentStorage; lock:PitchIntentLock;
+}) {
+  const {scope,storage,lock}=options, key=postingPurchaseStorageScope(scope);
+  const empty=():PostingPurchaseRecovery=>({version:1,scope:key,purchaseId:null,pending:null,draftWrite:null,savedDraft:null});
+  const validate = (value: unknown) => validatePostingPurchaseRecovery(scope, value);
   const read=async()=>{
     const raw=await storage.getItem(key);
     if(raw===null) return empty();
