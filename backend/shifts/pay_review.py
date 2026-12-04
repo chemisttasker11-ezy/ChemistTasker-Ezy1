@@ -51,7 +51,7 @@ def estimate_offer_pay(terms, zone, *, employment_type):
         # recruitment terms. Do not turn an example date into a wage quote.
         return estimate
     rows = terms.get('occurrences')
-    if not rows or terms.get('award_payroll_review_required'):
+    if zone is None or not rows or terms.get('award_payroll_review_required'):
         return estimate
     try:
         estimate['scheduled_base_cents'] = sum(_scheduled_base_cents(row, zone) for row in rows)
