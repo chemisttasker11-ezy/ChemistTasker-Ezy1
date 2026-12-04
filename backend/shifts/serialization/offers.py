@@ -341,7 +341,7 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
                 or request.user.pk != obj.user_id or obj.status != ShiftOffer.Status.PENDING
                 or obj.shift.is_roster_container):
             return preview
-        from organizations.timezone import get_booking_timezone
+        from organizations.timezone import get_known_booking_timezone
         from shifts.cancellation_agreement import cancellation_consent_enabled, worker_cancellation_review
         from shifts.cancellation_policy import worker_offer_compensation_review
         from shifts.pay_review import estimate_offer_pay
@@ -352,7 +352,7 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             if cancellation_consent_enabled():
                 preview.update(worker_cancellation_review(shift=obj.shift, offer_id=obj.pk, terms=terms))
         estimate = estimate_offer_pay(
-            terms, get_booking_timezone(obj.shift.pharmacy, terms), employment_type=obj.shift.employment_type,
+            terms, get_known_booking_timezone(obj.shift.pharmacy, terms), employment_type=obj.shift.employment_type,
         )
         if estimate is not None:
             preview['income_estimate'] = estimate
