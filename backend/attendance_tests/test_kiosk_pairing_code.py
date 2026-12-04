@@ -43,13 +43,15 @@ from attendance.credentials import (
 from client_profile.models import Membership, Organization, OwnerOnboarding, Pharmacy, PharmacyAdmin
 from attendance.models import KioskDevice, KioskPairingAuthorization
 from notifications.models import AlertEvent, Notification, NotificationPushPreference
-from users.models import DeviceToken
+from users.models import DeviceToken, RevokedSession, UserSession
 
 PAIRING_SCHEMA_MODELS = (
     ContentType,
     Permission,
     Group,
     User,
+    UserSession,
+    RevokedSession,
     DeviceToken,
     Organization,
     OwnerOnboarding,
