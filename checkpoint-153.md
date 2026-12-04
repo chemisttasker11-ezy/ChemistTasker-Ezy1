@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 153 (premium kiosk control checks and receipt preservation)
+
+Base checkpoint 152 source bc28208aca77b38ac3aca40dddceab85309599b2 / tree 90cb3ae786fe903f3f876b4b583633e5c765fdb3. Apply checkpoint-153.patch (SHA-256 6460f5d836414170946a2bc65c25aebf63f7c7f9dd6e7bf52c397849f86e2e7a) to restore a35a64c2a5d6188e3bbf2dfdbb08c2ec067318f0 / 90ea173a220d1781ba5526b202a56bc12b6c88d7.
+
+Kiosk-only final narrow refinements: distinct manager dialog name, quieter compact headings, separately classed polite queue status and truthful receipt, preserving a previous receipt next to a later distinct settings error instead of masking one. Browser and mounted regression assertions enlarged only within scoped manager/staff-control views. No permissions, external action, PIN/QR/home or queue-handler rewiring. Initial candidate 9 local Chromium scoped outcomes and staff ready image byte-identical; exact final rerun and independent review in progress at backup time. Expo initial visually paired capture at lower width and 130% available; separate final refinements pending. Backup-only, no workflows, real device, staging, deployment or merge.

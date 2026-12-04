@@ -1,0 +1,227 @@
+diff --git a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+index 1bd30373..59f53f4e 100644
+--- a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
++++ b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+@@ -121,8 +121,9 @@ test('kiosk desktop frontend distinguishes a revoked terminal and opens manager
+   await expect(page.getByRole('dialog', { name: 'Manager Access' })).toBeVisible();
+ });
+ 
+-test('kiosk desktop ready shows the full PIN keypad and keeps every break action selectable', async ({ page }) => {
++test('kiosk desktop ready shows the full PIN keypad and keeps every break action selectable', async ({ page }, testInfo) => {
+   await page.setViewportSize({ width: 1280, height: 800 });
++  await page.clock.setFixedTime('2026-12-04T06:00:00Z');
+   await page.addInitScript((qr) => {
+     window.__TAURI_INTERNALS__ = {
+       invoke: async (command) => {
+@@ -139,6 +140,7 @@ test('kiosk desktop ready shows the full PIN keypad and keeps every break action
+   await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toBeInViewport({ ratio: 1 });
+   await expect(page.getByRole('button', { name: 'Confirm Clock In', exact: true })).toBeInViewport({ ratio: 1 });
+   await expect(page.getByRole('button', { name: 'Delete last digit' })).toBeInViewport({ ratio: 1 });
++  await page.screenshot({ path: testInfo.outputPath('kiosk-staff-ready-1280.png'), animations: 'disabled' });
+   const breaks = page.getByRole('group', { name: 'Staff breaks' });
+   for (const name of ['Paid break (10 min)', 'Unpaid break (30 min)', 'End Break']) {
+     const action = breaks.getByRole('button', { name, exact: true });
+@@ -219,7 +221,7 @@ test('kiosk staff receipt claims a new entry is waiting only when the saved rece
+   }
+ });
+ 
+-for (const [width, height] of [[1280, 800], [390, 960]]) {
++for (const [width, height] of [[1280, 800], [390, 960], [320, 850]]) {
+   test(`manager can safely retry an unconfirmed kiosk upload at ${width}px`, async ({ page }, testInfo) => {
+     await page.setViewportSize({ width, height });
+     await page.clock.setFixedTime('2026-12-04T06:00:00Z');
+@@ -280,6 +282,7 @@ for (const [width, height] of [[1280, 800], [390, 960]]) {
+ 
+     await expect(queue).toBeVisible();
+     await expect(disconnect).toBeDisabled();
++    await page.screenshot({ path: testInfo.outputPath(`manager-sync-queued-${width}.png`), animations: 'disabled' });
+     await sync.press('Enter');
+     await expect(sync).toBeEnabled();
+     await expect(disconnect).toBeDisabled();
+@@ -301,7 +304,35 @@ for (const [width, height] of [[1280, 800], [390, 960]]) {
+     await expect(manager.getByText('No attendance events waiting to upload.')).toBeVisible();
+     await expect(disconnect).toBeEnabled();
+     await page.screenshot({ path: testInfo.outputPath(`manager-sync-confirmed-${width}.png`), animations: 'disabled' });
+-    await manager.getByRole('button', { name: 'Cancel' }).press('Escape');
++    const cancel = manager.getByRole('button', { name: 'Cancel' });
++    if (process.env.CT_KIOSK_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++      const findings = await manager.evaluate(async (dialog) => (await window.axe.run(dialog, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id }) => id));
++      expect(findings).toEqual([]);
++    }
++    await cancel.focus();
++    await page.keyboard.press('Tab');
++    await expect(sync).toBeFocused();
++    await page.keyboard.press('Tab');
++    await expect(disconnect).toBeFocused();
++    await page.keyboard.press('Shift+Tab');
++    await expect(sync).toBeFocused();
++    for (const action of [cancel, sync, disconnect]) {
++      const box = await action.boundingBox();
++      expect(box.height).toBeGreaterThanOrEqual(44);
++      expect(box.width).toBeGreaterThanOrEqual(44);
++      await expect(action).toBeInViewport({ ratio: 1 });
++    }
++    expect(await manager.evaluate((dialog) => {
++      const paper = dialog.getBoundingClientRect();
++      const content = dialog.querySelector('.MuiDialogContent-root');
++      return paper.left >= 0 && paper.right <= innerWidth && paper.top >= 0 && paper.bottom <= innerHeight
++        && dialog.scrollWidth <= dialog.clientWidth && content.scrollWidth <= content.clientWidth;
++    })).toBe(true);
++    await expect(manager).toHaveAccessibleName('Kiosk Terminal Settings');
++    await cancel.press('Escape');
+     await expect(manager).toHaveCount(0);
+     await expect(trigger).toBeFocused();
+     expect(await page.evaluate(() => window.kioskSyncAudit.filter((call) => call === 'sync_now' || call === 'disconnect_device')))
+@@ -309,3 +340,47 @@ for (const [width, height] of [[1280, 800], [390, 960]]) {
+     expect(blocked).toEqual([]);
+   });
+ }
++
++test('browser kiosk settings distinguish local removal without disconnecting', async ({ page }, testInfo) => {
++  await page.setViewportSize({ width: 320, height: 850 });
++  await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++  await page.addInitScript((name) => {
++    localStorage.setItem('ctk_kiosk_device_token', 'synthetic-browser-terminal');
++    localStorage.setItem('ctk_kiosk_pharmacy_id', '101');
++    localStorage.setItem('ctk_kiosk_pharmacy_name', name);
++  }, pharmacy);
++  const { origin } = new URL(testInfo.project.use.baseURL);
++  const blocked = [];
++  const requests = [];
++  await page.route('**/*', (route) => {
++    const url = new URL(route.request().url());
++    if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
++    blocked.push(url.pathname);
++    return route.abort();
++  });
++  await page.route('**/api/v1/**', (route) => {
++    const { pathname } = new URL(route.request().url());
++    requests.push({ method: route.request().method(), pathname });
++    if (pathname.endsWith('/attendance/kiosk/qr/')) return json(route, {
++      ...qrCode, expires_at: '2026-12-04T06:00:45Z',
++    });
++    if (pathname.endsWith('/attendance/kiosk/active-staff/')) return json(route, { staff: [] });
++    return json(route, { csrfToken: 'synthetic-request-token' });
++  });
++  await page.goto(kioskRoute);
++  const trigger = page.getByRole('button', { name: 'Kiosk settings' });
++  await trigger.press('Enter');
++  const manager = page.getByRole('dialog').filter({ hasText: 'Kiosk Terminal Settings' });
++  await expect(manager.getByRole('button', { name: 'Sync Now' })).toHaveCount(0);
++  await expect(manager.getByRole('button', { name: 'Disconnect Device' })).toHaveCount(0);
++  await expect(manager.getByRole('button', { name: 'Remove Browser Kiosk' })).toBeEnabled();
++  await expect(manager).toContainText(/until an authorized manager revokes it in Workforce settings/i);
++  await page.screenshot({ path: testInfo.outputPath('browser-kiosk-settings-320.png'), animations: 'disabled' });
++  await manager.getByRole('button', { name: 'Cancel' }).press('Escape');
++  await expect(manager).toHaveCount(0);
++  await expect(trigger).toBeFocused();
++  expect(requests.filter(({ method }) => method !== 'GET' && method !== 'HEAD'))
++    .toEqual([{ method: 'POST', pathname: '/api/v1/attendance/kiosk/qr/' }]);
++  expect(blocked).toEqual([]);
++  expect(await page.evaluate(() => localStorage.getItem('ctk_kiosk_device_token'))).toBe('synthetic-browser-terminal');
++});
+diff --git a/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs b/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
+index c824b6a1..15484c9e 100644
+--- a/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
++++ b/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
+@@ -273,7 +273,11 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN',
+       await click(/^Sync Now$/);
+       const activeDialog = nodes(tree, 'Dialog').find((props) => /Kiosk Terminal Settings/.test(text(props.children)));
+       assert.ok(activeDialog);
+-      return nodes(activeDialog.children, 'Alert').map((props) => [props.severity, text(props.children)]);
++      const [feedback] = nodes(activeDialog.children, 'Alert');
++      const queue = nodes(activeDialog.children, 'Typography').find((props) => props.role === 'status');
++      assert.ok(feedback, 'sync receipt feedback remains an alert');
++      assert.ok(queue, 'attendance queue is distinct from the last sync result');
++      return { level: feedback.severity, summary: text(feedback.children), queue: text(queue.children) };
+     },
+   };
+   await flush();
+@@ -412,10 +416,11 @@ for (const [name, receipt, pending, severity, lines] of [
+ ]) test(`kiosk reports ${name} sync receipts without treating an empty queue as applied attendance`, async () => {
+   const ui = await kiosk({ desktop: true, desktopSync: () => receipt, pendingAfterSync: pending });
+   await ui.openSettings();
+-  const [[level, summary], ...other] = await ui.sync();
++  const { level, summary, queue } = await ui.sync();
+   assert.equal(level, severity);
+   for (const line of lines) assert.match(summary, line);
+-  if (pending === 0) assert.ok(other.some(([, content]) => /no attendance events waiting to upload/i.test(content)));
++  if (pending === 0) assert.match(queue, /no attendance events waiting to upload/i);
++  else assert.match(queue, new RegExp(`^${pending} attendance events? waiting to sync\\.$`, 'i'));
+   assert.doesNotMatch(ui.text, /Attendance on this kiosk is up to date|Attendance evidence is fully uploaded|INTERNAL SYNTHETIC RECEIPT DETAIL/);
+ });
+ 
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index 737bda2e..3d31c258 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -2183,8 +2183,8 @@ export default function KioskPage() {
+         slotProps={{
+           paper: {
+             sx: {
+-              width: { xs: "calc(100% - 24px)", sm: 608 },
+-              maxWidth: "none",
++              width: 608,
++              maxWidth: { xs: "calc(100% - 24px)", sm: "calc(100% - 48px)" },
+               maxHeight: "calc(100% - 24px)",
+               m: { xs: 1.5, sm: 3 },
+               bgcolor: managerSettings.surface,
+@@ -2197,7 +2197,7 @@ export default function KioskPage() {
+           },
+         }}
+       >
+-        <DialogTitle component="div" sx={{
++        <DialogTitle component="div" id="kiosk-terminal-settings-header" sx={{
+           display: "flex", alignItems: "center", gap: 1.5,
+           px: { xs: 1.75, sm: 3 }, py: { xs: 1.7, sm: 2.25 },
+           borderBottom: `1px solid ${managerSettings.edge}`,
+@@ -2208,7 +2208,7 @@ export default function KioskPage() {
+             color: managerSettings.accent, bgcolor: "#203e52", border: "1px solid #497282",
+           }}><SettingsIcon sx={{ fontSize: 22 }} /></Box>
+           <Box sx={{ minWidth: 0 }}>
+-            <Typography component="div" sx={{ fontSize: 11, fontWeight: 800, letterSpacing: ".12em", color: managerSettings.accent, textTransform: "uppercase" }}>
++            <Typography component="div" sx={{ fontSize: { xs: 10, sm: 11 }, fontWeight: 800, letterSpacing: ".08em", color: managerSettings.accent, textTransform: "uppercase" }}>
+               ChemistTasker · Manager tools
+             </Typography>
+             <Typography component="h2" id="kiosk-terminal-settings-title" sx={{
+@@ -2227,7 +2227,7 @@ export default function KioskPage() {
+                 <Typography component="h3" id="kiosk-attendance-sync-heading" sx={{ fontSize: 13, fontWeight: 800, color: managerSettings.muted, letterSpacing: ".06em", textTransform: "uppercase" }}>
+                   Attendance sync
+                 </Typography>
+-                <Typography sx={{
++                <Typography role="status" sx={{
+                   mt: .55, fontSize: { xs: "1rem", sm: "1.13rem" }, lineHeight: 1.35, fontWeight: 760,
+                   color: pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.ink,
+                 }}>
+@@ -2237,22 +2237,21 @@ export default function KioskPage() {
+                 </Typography>
+                 {pendingDisconnectCount > 0 && (
+                   <Typography id="kiosk-disconnect-block" variant="body2" sx={{ mt: .55, color: managerSettings.muted, lineHeight: 1.48 }}>
+-                    Use Sync Now before disconnecting. This terminal cannot be disconnected until ChemistTasker receives these records.
++                    Use Sync Now. Disconnect stays unavailable until ChemistTasker receives these records.
+                   </Typography>
+                 )}
+               </Box>
+             )}
+-            {(settingsError || settingsMessage) && (
+-              <Alert severity={settingsError ? "error" : settingsMessage!.severity} variant="outlined" sx={{
++            {[settingsError ? { severity: "error" as const, text: settingsError } : null, settingsMessage].map((notice) => notice && (
++              <Alert key={notice.severity} severity={notice.severity} variant="outlined" sx={{
+                 borderRadius: 2, bgcolor: managerSettings.surface, alignItems: "flex-start",
+-                borderColor: managerSettings.statusEdge[settingsError ? "error" : settingsMessage!.severity],
+-                color: managerSettings.statusInk[settingsError ? "error" : settingsMessage!.severity],
++                borderColor: managerSettings.statusEdge[notice.severity], color: managerSettings.statusInk[notice.severity],
+                 "& .MuiAlert-icon": { color: "inherit", opacity: 1 },
+                 "& .MuiAlert-message": { overflowWrap: "anywhere", py: .45 },
+               }}>
+-                {settingsError || settingsMessage!.text}
++                {notice.text}
+               </Alert>
+-            )}
++            ))}
+             <Box component="section" aria-labelledby="kiosk-device-connection-heading" sx={{ px: .15 }}>
+               <Typography component="h3" id="kiosk-device-connection-heading" sx={{ fontSize: 13, fontWeight: 800, color: managerSettings.muted, letterSpacing: ".06em", textTransform: "uppercase" }}>
+                 Device connection
