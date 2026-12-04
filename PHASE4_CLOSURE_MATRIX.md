@@ -111,3 +111,16 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 - J05 [Expo booking requirements entry](PHASE4_WAVE47_OFFER_REQUIREMENTS_LINKS.md): an exact authorized read may be retried, while a denied or invalid link exits to its authorized origin/role fallback without retry or write.
 - J07 [Expo published worker roster](PHASE4_WAVE48_PUBLISHED_WORKER_ROSTER.md): recovery and safe exit verified on the exact route; contradictory acknowledgement remains read-only until reconciled in the mounted screen.
 - The indexed floor is now 66 exact route patterns with some evidence. These cases do not close J05/J06/J07, certify every app role, or replace installed-device runs. The prior worktree/release checks and original final gates are unchanged.
+
+
+## Wave 49–50 linked case evidence
+
+- J04/J05 [Web confirmed worker bookings](PHASE4_WAVE49_WEB_CONFIRMED_BOOKINGS.md): transient failure does not consume the exact document link; an authorized retry opens the verified current booking, while denied and late former-scope results do not. Both Pharmacist and Other Staff entry paths were exercised.
+- J07 [Kiosk terminal startup](PHASE4_WAVE50_KIOSK_STARTUP_RECOVERY.md): pending and failed native status are not treated as unpaired; the current check is the only applicable action until confirmation. Synthetic Tauri proof is not a signed installed Windows run.
+- The linked floor is 68 exact route patterns with some evidence. It is not the product percentage or a final-acceptance count.
+
+
+## Wave 51 linked case evidence
+
+- J09 [Web replacement invitation](PHASE4_WAVE51_REPLACEMENT_INVITATION_RECOVERY.md): one opted-in retry for a temporary read failure, one local bookings-and-cases exit for a terminal link, and no reused or exposed invitation intent after scope failure. The safe exits and authorized ordinary shift handoff were exercised; no consent, cancellation, refund, or real app launch was performed. One pre-existing broad ratings-helper failure was reproduced on both exact sources.
+- The linked floor is 69 scoped route patterns. This does not certify J09 settlement, signed devices, or provider/release readiness.
