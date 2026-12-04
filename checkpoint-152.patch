@@ -1,0 +1,150 @@
+diff --git a/frontend_mobile/app/my-leave.tsx b/frontend_mobile/app/my-leave.tsx
+index 8858c4de..1f95952e 100644
+--- a/frontend_mobile/app/my-leave.tsx
++++ b/frontend_mobile/app/my-leave.tsx
+@@ -1,5 +1,6 @@
+ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+-import { ScrollView } from 'react-native';
++import { ScrollView, StyleSheet, Text, View } from 'react-native';
++import { CalendarDays } from 'lucide-react-native';
+ import { useRouter } from 'expo-router';
+ import { Button, Dialog, Menu, Portal } from 'react-native-paper';
+ import { GuardedDatePickerInput as DatePickerInput, GuardedTimePickerModal as TimePickerModal } from '@/components/security/GuardedModal';
+@@ -7,6 +8,7 @@ import { leaveRequestMemberships, workforce, WORKFORCE_LEAVE_TYPE_OPTIONS, type
+ import { useAuth } from '@/context/AuthContext';
+ import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
+ import { Button as WorkflowButton } from '@/components/ui/Button';
++import { colors, radius, space, type as typography } from '@/constants/tokens';
+ import WorkerLeaveReadback from '@/features/workforce/WorkerLeaveReadback';
+ import { LeaveBalanceAccounts } from '@/features/workforce/LeaveBalanceSummary';
+ import {
+@@ -189,11 +191,24 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+   return (
+     <ParityPage
+       title="My leave"
+-      subtitle="Request full-day or partial-day leave before or after a roster is created."
+       loading={loading}
+       error={error || readError}
+       onRetry={load}
+-      right={memberships.length ? <Button compact mode="contained" onPress={() => setVisible(true)}>Request leave</Button> : undefined}
++      headerContent={
++        <View style={introStyles.panel}>
++          <View style={introStyles.row}>
++            <View style={introStyles.titleGroup}>
++              <View accessible={false} importantForAccessibility="no-hide-descendants">
++                <CalendarDays size={18} color={colors.tone.violet.fg} />
++              </View>
++              <Text accessibilityRole="header" style={introStyles.title}>My leave</Text>
++            </View>
++            {memberships.length ? <WorkflowButton label="Request leave" style={introStyles.action}
++              onPress={() => setVisible(true)} /> : null}
++          </View>
++          <Text style={introStyles.subtitle}>Full or partial days, rostered or not.</Text>
++        </View>
++      }
+       backDisabled={isBusy}
+     >
+       <Section title="Leave requests" description={rows.length ? `${pending} waiting for approval · ${approved} approved` : undefined}>
+@@ -202,9 +217,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+         </InfoNote> : rows.length ? rows.map((row) => (
+           <WorkerLeaveReadback key={row.id} row={row} busy={isBusy} onCancel={() => void cancel(Number(row.id))} />
+         )) : <EmptyState title="No leave requests"
+-          body={memberships.length ? 'Your requests will appear here after you submit one.' : 'You need an active pharmacy membership to request leave.'}
+-          actionLabel={memberships.length ? 'Request leave' : undefined}
+-          onAction={memberships.length ? () => setVisible(true) : undefined} />}
++          body={memberships.length ? 'Your requests will appear here after you submit one.' : 'You need an active pharmacy membership to request leave.'} />}
+       </Section>
+ 
+       {memberships.length ? <>
+@@ -284,3 +297,16 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+     </ParityPage>
+   );
+ }
++
++
++const introStyles = StyleSheet.create({
++  panel: {
++    backgroundColor: colors.tone.violet.bg, borderColor: colors.tone.violet.border, borderWidth: 1,
++    borderRadius: radius.banner, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs,
++  },
++  row: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, alignItems: 'center', justifyContent: 'space-between' },
++  titleGroup: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
++  title: { ...typography.headlineLarge, color: colors.textPrimary, flexShrink: 1 },
++  action: { maxWidth: '100%', paddingHorizontal: space.md },
++  subtitle: { ...typography.bodySmall, color: colors.textSecondary },
++});
+diff --git a/frontend_mobile/features/parity/ParityUI.tsx b/frontend_mobile/features/parity/ParityUI.tsx
+index a7a0a033..fc013fff 100644
+--- a/frontend_mobile/features/parity/ParityUI.tsx
++++ b/frontend_mobile/features/parity/ParityUI.tsx
+@@ -60,6 +60,7 @@ export function ParityPage({
+   onRefresh,
+   refreshing = false,
+   right,
++  headerContent,
+   backDisabled = false,
+ }: {
+   title: string;
+@@ -71,6 +72,8 @@ export function ParityPage({
+   onRefresh?: () => void;
+   refreshing?: boolean;
+   right?: ReactNode;
++  /** Optional in-scroll header; the compact title and Back still belong to the page shell. */
++  headerContent?: ReactNode;
+   backDisabled?: boolean;
+ }) {
+   const scrollY = useSharedValue(0);
+@@ -130,7 +133,7 @@ export function ParityPage({
+           ) : undefined
+         }
+       >
+-        <PageHeader title={title} subtitle={subtitle} actions={inShell ? right : undefined} style={styles.headerCopy} />
++        {headerContent ?? <PageHeader title={title} subtitle={subtitle} actions={inShell ? right : undefined} style={styles.headerCopy} />}
+         {error ? (
+           <ContentState kind="error" compact title="Unable to load" description={error} onAction={onRetry} style={styles.errorCard} />
+         ) : null}
+diff --git a/frontend_mobile/features/workforce/WorkerLeaveReadback.tsx b/frontend_mobile/features/workforce/WorkerLeaveReadback.tsx
+index 5f0cbfbc..9e6b6974 100644
+--- a/frontend_mobile/features/workforce/WorkerLeaveReadback.tsx
++++ b/frontend_mobile/features/workforce/WorkerLeaveReadback.tsx
+@@ -34,16 +34,20 @@ export default function WorkerLeaveReadback({ row, busy, onCancel }: { row: Work
+ 
+   return <View style={styles.request}>
+     <View style={styles.head}>
+-      <Text accessibilityRole="header" style={styles.heading}>{leaveNames[row.leave_type] ?? 'Leave request'}</Text>
+-      <Text style={[styles.badge, { color: outcome?.tone.fg ?? colors.textSecondary, backgroundColor: outcome?.tone.bg ?? colors.subtleBg }]}>
+-        {outcome?.label ?? 'Status unavailable'}
+-      </Text>
++      <View style={styles.summary}>
++        <Text accessibilityRole="header" style={styles.heading}>{leaveNames[row.leave_type] ?? 'Leave request'}</Text>
++        <Text style={[styles.badge, { color: outcome?.tone.fg ?? colors.textSecondary, backgroundColor: outcome?.tone.bg ?? colors.subtleBg }]}>
++          {outcome?.label ?? 'Status unavailable'}
++        </Text>
++      </View>
+       <Text style={styles.pharmacy}>{row.pharmacy_name || 'Pharmacy'}</Text>
+     </View>
+ 
+     <View style={styles.detail}>
+-      <Text style={styles.body}>From: {leaveTime(row.start_at, row.timezone)}</Text>
+-      <Text style={styles.body}>Until: {leaveTime(row.end_at, row.timezone)}</Text>
++      <View style={styles.dates}>
++        <Text style={styles.body}>From: {leaveTime(row.start_at, row.timezone)}</Text>
++        <Text style={styles.body}>Until: {leaveTime(row.end_at, row.timezone)}</Text>
++      </View>
+       {outcome ? <Text style={styles.body}>{outcome.detail}</Text> : null}
+     </View>
+ 
+@@ -69,10 +73,12 @@ export default function WorkerLeaveReadback({ row, busy, onCancel }: { row: Work
+ const styles = StyleSheet.create({
+   request: { gap: space.md, borderBottomColor: colors.border, borderBottomWidth: 1, paddingVertical: space.md },
+   head: { gap: space.xs },
+-  heading: { color: colors.textPrimary, fontFamily: font.outfit.medium, fontSize: type.titleMedium.fontSize, lineHeight: type.titleMedium.lineHeight },
++  summary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', rowGap: space.xs, columnGap: space.sm },
++  heading: { maxWidth: '100%', color: colors.textPrimary, fontFamily: font.outfit.medium, fontSize: type.titleMedium.fontSize, lineHeight: type.titleMedium.lineHeight },
+   pharmacy: { color: colors.textPrimary, fontFamily: font.inter.semiBold, fontSize: type.bodyMedium.fontSize, lineHeight: type.bodyMedium.lineHeight },
+   body: { color: colors.textSecondary, fontFamily: font.inter.regular, fontSize: type.bodyMedium.fontSize, lineHeight: type.bodyMedium.lineHeight },
+   detail: { gap: space.xs },
++  dates: { borderLeftWidth: 1, borderLeftColor: colors.tone.violet.border, paddingLeft: space.sm, gap: space.xxs },
+   overlap: { backgroundColor: colors.subtleBg, borderRadius: radius.control, padding: space.sm, gap: space.xs },
+   badge: {
+     alignSelf: 'flex-start', maxWidth: '100%', paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: radius.control,

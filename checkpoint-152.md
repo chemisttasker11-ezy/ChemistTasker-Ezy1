@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 152 (initial Expo premium leave visual candidate)
+
+Previous checkpoint 151 product fb0a12c0d18686f89de6c93ef19e99d72a696e9b / tree 30bc6c72eee56878c2332851c712ee18317e5c49. Apply checkpoint-152.patch (SHA-256 97e4b8da254deea75567c554cc5bb986556dd91af43bf1c334b472f4a0700472) to restore bc28208aca77b38ac3aca40dddceab85309599b2 / 90cb3ae786fe903f3f876b4b583633e5c765fdb3.
+
+Three modified Expo files; opt-in custom header only for /my-leave, no change to ParityPage default. Original healthy tall narrow composition and true-empty duplicate action were measured from Wave29. Candidate uses the existing violet/Calm Worker Home visual language and one compact calendar intro; request type/status wrap as needed and facts remain distinct. No read/decision, date, roster, account, user permissions or payroll contract changes. Existing protected kiosk visual presentation from checkpoint 151 also present. Actual before/after 320/390, 130% text, reciprocal retrieval failures, keyboard/CTA and independent visual proof pending. RNW not installed; no action external, no hosted gate or deployment.
