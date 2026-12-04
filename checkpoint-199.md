@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 199 (early W41 subscription returns)
+
+Apply checkpoint-199.patch (SHA-256 930e350c9b6d126147dd99ae60ccc4cbc4fcaa4c7dc6268e73a09288d788296d) after checkpoint 198 source 4682139a5098e26bc0677563deca77c9c15ccdf8. Restore 8506402648665c691aca3519902b59afe3682c01 / tree 65392099890912b1cd4ec8f030310490b6b05da4. Expo standalone 3f4af6f55f897a04bcb7f45f0ff115b23a853608 / tree 0aa1eff454500810c05d3e96232b1cecad63c65d: one lifecycle coalesces mount and initial recognized same-scope return status reads; later new recognized return reads fresh, cancel remains neutral; no payment inference, launch, real provider or change to checkout operations. Exact rendered verification pending. Existing W41 Web 4682139a untouched. No deployment, hosted workflows or Phase 3.
