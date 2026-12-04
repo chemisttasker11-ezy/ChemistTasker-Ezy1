@@ -1,0 +1,649 @@
+diff --git a/frontend_mobile/app/organization/pharmacies/index.tsx b/frontend_mobile/app/organization/pharmacies/index.tsx
+index 99ca1411..ef968c31 100644
+--- a/frontend_mobile/app/organization/pharmacies/index.tsx
++++ b/frontend_mobile/app/organization/pharmacies/index.tsx
+@@ -1,66 +1,104 @@
+-import React, { useCallback, useRef, useState } from 'react';
++import React, { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, View } from 'react-native';
+ import { useFocusEffect, useRouter } from 'expo-router';
+-import { fetchPharmaciesService, deletePharmacy, PharmacyDTO } from '@chemisttasker/shared-core';
++import { fetchPharmaciesService, hasOrganizationAccess, deletePharmacy, PharmacyDTO } from '@chemisttasker/shared-core';
+ import { fetchMembershipsForPharmacy } from '@/roles/shared/pharmacies/membershipApi';
+-import PharmaciesListView from '@/roles/shared/pharmacies/PharmaciesListView';
++import PharmaciesListView, { type StaffCount } from '@/roles/shared/pharmacies/PharmaciesListView';
+ import { Button, Snackbar } from 'react-native-paper';
+ import { ContentState } from '@/components/ui';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++
++type ListRequest = { inFlightCounts: Set<string>; pharmacyIds: Set<string> };
+ 
+ export default function OrganizationPharmaciesScreen() {
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (isLoading || (user && identityGeneration !== generation)) {
++    return <PharmaciesListView pharmacies={[]} staffCounts={{}} loading onOpenPharmacy={() => {}} />;
++  }
++  if (!hasOrganizationAccess(user) || !user) {
++    return <ContentState kind="forbidden" title="Pharmacies aren’t available to this account" />;
++  }
++
++  // Permission inputs can change within the same signed-in account. Remount the list
++  // before a previously authorised row can appear in the replacement scope.
++  const scope = JSON.stringify([generation, user.id ?? user.username, user.role, user.memberships, user.admin_assignments]);
++  return <ScopedOrganizationPharmacies key={scope} generation={generation} />;
++}
++
++function ScopedOrganizationPharmacies({ generation }: { generation: number }) {
+   const router = useRouter();
+-  const loadGenRef = useRef(0);
++  const focused = useRef(false);
++  const requestRef = useRef<ListRequest | null>(null);
+   const [pharmacies, setPharmacies] = useState<PharmacyDTO[]>([]);
+-  const [staffCounts, setStaffCounts] = useState<Record<string, number>>({});
++  const [staffCounts, setStaffCounts] = useState<Record<string, StaffCount>>({});
+   const [loading, setLoading] = useState(true);
+   const [loadError, setLoadError] = useState(false);
+   const [deletingId, setDeletingId] = useState<string | null>(null);
+   const [snackbar, setSnackbar] = useState('');
+ 
++  const ownsScope = useCallback(() => focused.current && generation === getSessionGeneration(), [generation]);
++  const current = useCallback((request: ListRequest) => ownsScope() && requestRef.current === request, [ownsScope]);
++  const loadCount = useCallback(async (request: ListRequest, id: string) => {
++    if (!current(request) || !request.pharmacyIds.has(id) || request.inFlightCounts.has(id)) return;
++    request.inFlightCounts.add(id);
++    setStaffCounts(previous => ({ ...previous, [id]: 'pending' }));
++    let count: StaffCount;
++    try {
++      const memberships = await fetchMembershipsForPharmacy(id);
++      count = Array.isArray(memberships) ? memberships.length : 'unavailable';
++    } catch {
++      count = 'unavailable';
++    } finally {
++      request.inFlightCounts.delete(id);
++    }
++    if (current(request)) setStaffCounts(previous => ({ ...previous, [id]: count }));
++  }, [current]);
++
+   const loadPharmacies = useCallback(async () => {
+-    const request = ++loadGenRef.current;
++    if (!ownsScope()) return;
++    const request: ListRequest = { inFlightCounts: new Set(), pharmacyIds: new Set() };
++    requestRef.current = request;
+     setLoading(true);
+     setLoadError(false);
++    setStaffCounts({});
+     try {
+-      const data: any = await fetchPharmaciesService({});
+-      const list = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
+-      const normalized: PharmacyDTO[] = list.map((item: any) => ({ ...item, id: String(item.id ?? item.pharmacy_id ?? ''), can_edit: item.can_edit ?? item.canEdit }));
+-      if (request !== loadGenRef.current) return;
+-      setPharmacies(normalized);
++      const data = await fetchPharmaciesService({});
++      const list = Array.isArray(data) ? data :
++        data && 'results' in data && Array.isArray(data.results) ? data.results : null;
++      if (!current(request)) return;
++      if (!list) throw new Error('Invalid pharmacy list');
++      const rows: PharmacyDTO[] = list.map(item => ({
++        ...item, id: String(item.id ?? item.pharmacy_id ?? ''), can_edit: item.can_edit ?? item.canEdit,
++      }));
++      request.pharmacyIds = new Set(rows.map(row => row.id));
++      setStaffCounts(Object.fromEntries(rows.map(row => [row.id, 'pending'])));
++      setPharmacies(rows);
++      setLoading(false);
+ 
+-      const counts: Record<string, number> = {};
+-      for (let start = 0; start < normalized.length; start += 5) {
+-        await Promise.all(normalized.slice(start, start + 5).map(async (pharmacy) => {
+-          try {
+-            const memberships = await fetchMembershipsForPharmacy(pharmacy.id);
+-            counts[pharmacy.id] = Array.isArray(memberships) ? memberships.length : 0;
+-          } catch {
+-            counts[pharmacy.id] = 0;
+-          }
+-        }));
+-        if (request !== loadGenRef.current) return;
++      // Supplemental counts don't own the loading state or each other's visibility.
++      for (let start = 0; start < rows.length && current(request); start += 5) {
++        await Promise.all(rows.slice(start, start + 5).map(row => loadCount(request, row.id)));
+       }
+-      if (request === loadGenRef.current) setStaffCounts(counts);
+-    } catch (err: any) {
+-      if (request === loadGenRef.current) {
+-        console.error(err);
++    } catch {
++      if (current(request)) {
+         setLoadError(true);
++        setLoading(false);
+         setSnackbar('Failed to load pharmacies');
+       }
+-    } finally {
+-      if (request === loadGenRef.current) setLoading(false);
+     }
+-  }, []);
++  }, [ownsScope, current, loadCount]);
+ 
+-  useFocusEffect(
+-    useCallback(() => {
+-      void loadPharmacies();
+-      return () => { loadGenRef.current += 1; };
+-    }, [loadPharmacies])
+-  );
++  useFocusEffect(useCallback(() => {
++    focused.current = true;
++    void loadPharmacies();
++    return () => { focused.current = false; requestRef.current = null; };
++  }, [loadPharmacies]));
+ 
+   const handleDelete = (id: string) => {
+-    if (deletingId) return;
++    const request = requestRef.current;
++    if (deletingId || !request || !current(request) || !request.pharmacyIds.has(id)) return;
+     const pharmacy = pharmacies.find((item) => String(item.id) === id);
+     Alert.alert(
+       'Delete pharmacy?',
+@@ -70,11 +108,16 @@ export default function OrganizationPharmaciesScreen() {
+         {
+           text: 'Delete pharmacy', style: 'destructive',
+           onPress: () => {
++            if (!current(request)) return;
+             setDeletingId(id);
+             void deletePharmacy(id)
+-              .then(async () => { setSnackbar('Pharmacy deleted'); await loadPharmacies(); })
+-              .catch(() => setSnackbar('Pharmacy could not be deleted.'))
+-              .finally(() => setDeletingId(null));
++              .then(async () => {
++                if (!ownsScope()) return;
++                setSnackbar('Pharmacy deleted');
++                await loadPharmacies();
++              })
++              .catch(() => { if (ownsScope()) setSnackbar('Pharmacy could not be deleted.'); })
++              .finally(() => { if (generation === getSessionGeneration()) setDeletingId(null); });
+           },
+         },
+       ],
+@@ -91,6 +134,10 @@ export default function OrganizationPharmaciesScreen() {
+       ) : <PharmaciesListView
+         pharmacies={pharmacies}
+         staffCounts={staffCounts}
++        onRetryStaffCount={(id) => {
++          const request = requestRef.current;
++          if (request && staffCounts[id] === 'unavailable') void loadCount(request, id);
++        }}
+         loading={loading}
+         onOpenPharmacy={(id) => router.push(`/organization/pharmacies/${id}`)}
+         onEditPharmacy={(p) => router.push(`/organization/pharmacies/${p.id}/edit`)}
+diff --git a/frontend_mobile/roles/shared/pharmacies/PharmaciesListView.tsx b/frontend_mobile/roles/shared/pharmacies/PharmaciesListView.tsx
+index 39e3d33e..ac7a707b 100644
+--- a/frontend_mobile/roles/shared/pharmacies/PharmaciesListView.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/PharmaciesListView.tsx
+@@ -28,9 +28,12 @@ type OwnerClaimRequest = {
+     responded_at: string | null;
+ };
+ 
++export type StaffCount = number | 'pending' | 'unavailable';
++
+ interface PharmaciesListViewProps {
+     pharmacies: PharmacyDTO[];
+-    staffCounts: Record<string, number>;
++    staffCounts: Record<string, StaffCount>;
++    onRetryStaffCount?: (pharmacyId: string) => void;
+     loading?: boolean;
+     showOwnerClaimsSection?: boolean;
+     ownerClaims?: OwnerClaimRequest[];
+@@ -49,6 +52,7 @@ interface PharmaciesListViewProps {
+ export default function PharmaciesListView({
+     pharmacies,
+     staffCounts,
++    onRetryStaffCount,
+     loading = false,
+     showOwnerClaimsSection = false,
+     ownerClaims = [],
+@@ -185,7 +189,7 @@ export default function PharmaciesListView({
+                 const address = [pharmacy.street_address, pharmacy.suburb]
+                     .filter(Boolean)
+                     .join(', ');
+-                const staffCount = staffCounts[pharmacy.id] || 0;
++                const staffCount = staffCounts[pharmacy.id];
+ 
+                 return (
+                     <Card key={pharmacy.id} style={styles.card} mode="outlined">
+@@ -205,9 +209,22 @@ export default function PharmaciesListView({
+                                 <Text style={styles.address}>
+                                     {address}, {pharmacy.state} {pharmacy.postcode}
+                                 </Text>
+-                                {staffCount > 0 && (
++                                {typeof staffCount === 'number' && staffCount > 0 ? (
+                                     <Text style={styles.staffCount}>Staff: {staffCount}</Text>
+-                                )}
++                                ) : staffCount === 'pending' ? (
++                                    <Text style={styles.staffCount}>Checking staff count…</Text>
++                                ) : staffCount === 'unavailable' ? (
++                                    <>
++                                        <Text style={styles.staffCount}>Staff count unavailable</Text>
++                                        {onRetryStaffCount ? (
++                                            <Button mode="text" compact style={styles.retryStaffButton}
++                                                accessibilityLabel={`Retry staff count for ${pharmacy.name}`}
++                                                onPress={() => onRetryStaffCount(pharmacy.id)}>
++                                                Retry count
++                                            </Button>
++                                        ) : null}
++                                    </>
++                                ) : null}
+                             </View>
+ 
+                             {/* Actions */}
+@@ -433,6 +450,9 @@ const styles = StyleSheet.create({
+         color: surfaceTokens.textMuted,
+         fontSize: 12,
+     },
++    retryStaffButton: {
++        alignSelf: 'flex-start',
++    },
+     actionsContainer: {
+         flexDirection: 'column',
+         gap: 8,
+diff --git a/frontend_web/e2e/frontend-ratings-pagination-recovery.spec.mjs b/frontend_web/e2e/frontend-ratings-pagination-recovery.spec.mjs
+new file mode 100644
+index 00000000..8d2b7458
+--- /dev/null
++++ b/frontend_web/e2e/frontend-ratings-pagination-recovery.spec.mjs
+@@ -0,0 +1,250 @@
++import { writeFile } from 'node:fs/promises';
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const route = '/dashboard/ratings';
++const endpoint = '/api/v1/ratings/received/';
++const current = 'Current fictional pharmacy feedback';
++const previous = 'Older fictional pharmacy feedback';
++const scoped = 'A different authorized pharmacy inbox';
++const rated = (id, comment, targetId = 4) => ({ id, direction: 'OWNER_TO_WORKER', stars: 4, comment,
++  rater_user_id: 200 + id, ratee_user_id: targetId, created_at: '2026-11-25T02:00:00Z', updated_at: '2026-11-30T02:00:00Z' });
++const rows = Array.from({ length: 50 }, (_, i) => rated(81 - i, i === 0 ? current : 'Fictional review ' + (i + 1)));
++const receipt = (page, total = 51) => ({ target_type: 'worker', target_id: 4, count: total,
++  next: page === 1 && total > 50 ? endpoint + '?page=2' : null, previous: page === 2 ? endpoint : null,
++  summary: { average: 4, count: total, would_work_again_yes: 18, would_work_again_no: 1,
++    reliability: { completed_bookings: 120, qualifying_incidents: 0, warning_active: false } },
++  results: page === 1 ? rows : [rated(31, previous)] });
++const missing = { status: 404, body: { detail: 'Invalid page.' } };
++const notFound = { status: 404, body: { detail: 'Other resource not found.' } };
++const transient = { status: 503, body: { detail: 'Internal diagnostic must stay hidden' } };
++const denied = { status: 403, body: { detail: 'Not authorized' } };
++const ok = body => ({ status: 200, body });
++const next = page => page.getByRole('button', { name: 'Next', exact: true });
++const prior = page => page.getByRole('button', { name: 'Previous', exact: true });
++const retry = page => page.getByRole('button', { name: 'Retry', exact: true });
++const back = page => page.getByRole('button', { name: 'Back to first page', exact: true });
++const refresh = page => page.getByRole('button', { name: 'Refresh', exact: true });
++const heading = page => page.getByRole('heading', { name: 'My ratings received', exact: true });
++const generic = page => page.getByText('Ratings could not be loaded. Please try again.');
++const unavailable = page => page.getByText('That ratings page is no longer available.');
++const hold = () => { let release; const until = new Promise(resolve => { release = resolve; }); return { release, until }; };
++
++async function mount(page, baseURL, theme, {
++  width = 390, actor = roleUsers.pharmacist, resolve = ({ page: number }) => ok(receipt(number)),
++} = {}) {
++  const origin = new URL(baseURL).origin;
++  const facts = { reads: [], writes: [], external: [], errors: [] };
++  page.on('pageerror', error => facts.errors.push(error.message));
++  await page.setViewportSize({ width, height: 900 });
++  await page.addInitScript(mode => localStorage.setItem('ct-theme-mode', mode), theme);
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', request => {
++    const u = new URL(request.request().url());
++    if (u.origin === origin || (u.origin === 'http://127.0.0.1:8000' && u.pathname.startsWith('/api/'))) return request.fallback();
++    facts.external.push(u.origin);
++    return request.abort('blockedbyclient');
++  });
++  await installApiFixture(page, actor, async (request, { path, method, url }) => {
++    if (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
++      facts.writes.push({ path, method });
++      return json(request, { detail: 'Synthetic ratings fixture blocks domain writes' }, 405);
++    }
++    if (path !== endpoint) return;
++    const query = Object.fromEntries(url.searchParams);
++    expect(Object.keys(query).every(key => key === 'page' || key === 'pharmacy_id')).toBe(true);
++    const entry = { path, method, query, page: Number(query.page) };
++    facts.reads.push(entry);
++    const { status, body } = await resolve(entry);
++    entry.status = status;
++    return json(request, body, status);
++  });
++  await page.goto(route);
++  return facts;
++}
++function assertLocal(facts) {
++  expect(facts.writes).toEqual([]);
++  expect(facts.external).toEqual([]);
++  expect(facts.errors).toEqual([]);
++}
++function auditReads(facts, expected) {
++  expect(facts.reads.map(item => [item.page, item.status])).toEqual(expected);
++  expect(facts.reads.every(item => item.method === 'GET' && JSON.stringify(item.query) === JSON.stringify({ page: String(item.page) }))).toBe(true);
++}
++async function evidence(page, info, key, facts, extras = {}) {
++  if (process.env.CT_RATINGS_PAGINATION_SCREENSHOTS !== '1') return;
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: info.outputPath(key + '.png'), animations: 'disabled' });
++  await writeFile(info.outputPath(key + '.json'), JSON.stringify({
++    source: process.env.CT_RATINGS_PAGINATION_SOURCE, route: new URL(page.url()).pathname + new URL(page.url()).search,
++    overflow: await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
++    ...facts, ...extras,
++  }, null, 2));
++}
++async function inspectFocus(page, element, rules) {
++  const focus = await element.evaluate(el => {
++    const rect = el.getBoundingClientRect(), css = getComputedStyle(el);
++    return { rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
++      foreground: css.color, outlineColor: css.outlineColor, outlineWidth: css.outlineWidth };
++  });
++  const axeFile = process.env.CT_RATINGS_PAGINATION_AXE_FILE;
++  if (axeFile && !await page.evaluate(() => Boolean(window.axe))) await page.addScriptTag({ path: axeFile });
++  const axe = axeFile ? await element.evaluate(async (el, values) => {
++    const result = await window.axe.run(el, { runOnly: { type: 'rule', values } });
++    const issue = ({ id, nodes }) => ({ id, targets: nodes.map(n => n.target) });
++    return { violations: result.violations.map(issue), incomplete: result.incomplete.map(issue) };
++  }, rules) : undefined;
++  if (axe) expect(axe.violations).toEqual([]);
++  return { axe, focus };
++}
++for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
++  test(`missing ratings page recovers without stale retries at ${width}px ${theme} preference`, async ({ page, baseURL }, info) => {
++    const delayedFirst = hold();
++    let shrunk = false;
++    const facts = await mount(page, baseURL, theme, { width, resolve: async item => {
++      if (item.page === 2) return shrunk ? missing : ok(receipt(2));
++      if (shrunk) await delayedFirst.until;
++      return ok(receipt(1, shrunk ? 50 : 51));
++    } });
++    await expect(page.getByText(current, { exact: true })).toBeVisible();
++    await expect(next(page)).toBeEnabled();
++    await next(page).scrollIntoViewIfNeeded();
++    await evidence(page, info, `${theme}-${width}-removed-page-before-next`, facts);
++    shrunk = true;
++    await next(page).press('Enter');
++    await expect(unavailable(page)).toBeVisible();
++    await expect(back(page)).toBeFocused();
++    await expect(back(page)).toHaveCSS('outline-width', '2px');
++    await expect(back(page)).toHaveCSS('min-height', '44px');
++    await expect(page.getByText(current, { exact: true })).toHaveCount(0);
++    await expect(refresh(page)).toBeDisabled();
++    await expect(retry(page)).toHaveCount(0);
++    await expect(prior(page)).toHaveCount(0);
++    await page.evaluate(() => { window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('online')); });
++    auditReads(facts, [[1, 200], [2, 404]]);
++    await evidence(page, info, `${theme}-${width}-focused`, facts, await inspectFocus(page, back(page), ['button-name', 'color-contrast']));
++    await page.keyboard.press('Enter');
++    await expect(heading(page)).toBeFocused();
++    await expect(page.getByRole('status')).toHaveText('Loading ratings…');
++    await expect.poll(() => facts.reads.length).toBe(3);
++    expect(facts.reads[2].query).toEqual({ page: '1' });
++    await evidence(page, info, `${theme}-${width}-pending`, facts, await inspectFocus(page, heading(page), ['aria-valid-attr']));
++    delayedFirst.release();
++    await expect(page.getByText(current, { exact: true })).toBeVisible();
++    await expect(next(page)).toBeDisabled();
++    await expect(back(page)).toHaveCount(0);
++    await expect(page).toHaveURL(route);
++    auditReads(facts, [[1, 200], [2, 404], [1, 200]]);
++    await evidence(page, info, `${theme}-${width}-removed-page-settled`, facts);
++    assertLocal(facts);
++  });
++
++  test(`ratings Next and Previous keep their confirmed navigation at ${width}px ${theme} preference`, async ({ page, baseURL }, info) => {
++    const facts = await mount(page, baseURL, theme, { width });
++    await expect(page.getByText(current, { exact: true })).toBeVisible();
++    await next(page).press('Enter');
++    await expect(page.getByText(previous, { exact: true })).toBeVisible();
++    await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
++    await prior(page).press('Enter');
++    await expect(page.getByText(current, { exact: true })).toBeVisible();
++    await expect(prior(page)).toBeDisabled();
++    await page.evaluate(() => document.activeElement?.blur());
++    await evidence(page, info, `${theme}-${width}-healthy-settled`, facts);
++    auditReads(facts, [[1, 200], [2, 200], [1, 200]]);
++    assertLocal(facts);
++  });
++
++  test(`transient ratings retry remains on requested page at ${width}px ${theme} preference`, async ({ page, baseURL }, info) => {
++    let recovered = false;
++    const facts = await mount(page, baseURL, theme, { width, resolve: item =>
++      item.page === 2 && !recovered ? transient : ok(receipt(item.page)),
++    });
++    await expect(page.getByText(current, { exact: true })).toBeVisible();
++    await next(page).press('Enter');
++    await expect(generic(page)).toBeVisible();
++    await expect(back(page)).toHaveCount(0);
++    await expect(unavailable(page)).toHaveCount(0);
++    await expect(page.getByText(transient.body.detail, { exact: true })).toHaveCount(0);
++    await evidence(page, info, `${theme}-${width}-transient-failure`, facts);
++    recovered = true;
++    await retry(page).press('Enter');
++    await expect(page.getByText(previous, { exact: true })).toBeVisible();
++    await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
++    auditReads(facts, [[1, 200], [2, 503], [2, 200]]);
++    await evidence(page, info, `${theme}-${width}-transient-settled`, facts);
++    assertLocal(facts);
++  });
++}
++
++test('an unrelated or near-match 404 does not claim a missing ratings page', async ({ page, baseURL }, info) => {
++  let attempt = 0;
++  const facts = await mount(page, baseURL, 'light', { resolve: item => {
++    if (item.page === 1) return ok(receipt(1));
++    return ++attempt === 1 ? notFound : { status: 404, body: { detail: 'Service unavailable: Invalid page.' } };
++  } });
++  await next(page).press('Enter');
++  await expect(generic(page)).toBeVisible();
++  await expect(back(page)).toHaveCount(0);
++  await retry(page).press('Enter');
++  await expect(generic(page)).toBeVisible();
++  await expect(back(page)).toHaveCount(0);
++  auditReads(facts, [[1, 200], [2, 404], [2, 404]]);
++  await evidence(page, info, 'unrelated-and-near-match-404', facts);
++  assertLocal(facts);
++});
++
++test('a page-one 404 does not offer a first-page loop and 403 remains blocked', async ({ page, baseURL }, info) => {
++  let status = missing;
++  const facts = await mount(page, baseURL, 'light', { resolve: () => status });
++  await expect(generic(page)).toBeVisible();
++  await expect(back(page)).toHaveCount(0);
++  status = denied;
++  await retry(page).press('Enter');
++  await expect(page.getByRole('heading', { name: 'Access unavailable', exact: true })).toBeVisible();
++  await expect(back(page)).toHaveCount(0);
++  auditReads(facts, [[1, 404], [1, 403]]);
++  await evidence(page, info, 'page-one-404-and-denial', facts);
++  assertLocal(facts);
++});
++
++test('server may advertise the second page again after first-page verification', async ({ page, baseURL }, info) => {
++  let didFail = false;
++  const facts = await mount(page, baseURL, 'dark', { resolve: item => {
++    if (item.page === 2 && !didFail) { didFail = true; return missing; }
++    return ok(receipt(item.page));
++  } });
++  await next(page).press('Enter');
++  await expect(back(page)).toBeVisible();
++  await back(page).press('Enter');
++  await expect(next(page)).toBeEnabled();
++  await next(page).press('Enter');
++  await expect(page.getByText(previous, { exact: true })).toBeVisible();
++  auditReads(facts, [[1, 200], [2, 404], [1, 200], [2, 200]]);
++  await evidence(page, info, 'readvertised-next-after-first-page', facts);
++  assertLocal(facts);
++});
++
++test('late missing-page response cannot control a newly selected, verified pharmacy inbox', async ({ page, baseURL }, info) => {
++  const deferred = hold();
++  const ownerId = roleUsers.owner.id;
++  const facts = await mount(page, baseURL, 'light', { actor: roleUsers.owner, resolve: async item => {
++    if (item.query.pharmacy_id === '101') return ok({ ...receipt(1, 1), target_type: 'pharmacy', target_id: 101,
++      results: [rated(95, scoped, 101)] });
++    if (item.page === 2) { await deferred.until; return missing; }
++    return ok({ ...receipt(1), target_id: ownerId });
++  } });
++  await expect(next(page)).toBeEnabled();
++  await next(page).press('Enter');
++  await expect.poll(() => facts.reads.length).toBe(2);
++  await page.evaluate(() => { history.pushState({}, '', '/dashboard/ratings?pharmacy_id=101'); window.dispatchEvent(new PopStateEvent('popstate')); });
++  await expect(page.getByText(scoped, { exact: true })).toBeVisible();
++  const response = page.waitForResponse(r => new URL(r.url()).pathname === endpoint && r.status() === 404);
++  deferred.release();
++  await response;
++  await expect(page.getByText(scoped, { exact: true })).toBeVisible();
++  await expect(back(page)).toHaveCount(0);
++  await expect(unavailable(page)).toHaveCount(0);
++  expect(facts.reads.map(row => [row.query.pharmacy_id, row.page])).toEqual([[undefined, 1], [undefined, 2], ['101', 1]]);
++  await evidence(page, info, 'stale-other-inbox-missing-page', facts);
++  assertLocal(facts);
++});
+diff --git a/frontend_web/src/features/ratings/ReceivedRatingsPage.tsx b/frontend_web/src/features/ratings/ReceivedRatingsPage.tsx
+index cd384919..3055a97e 100644
+--- a/frontend_web/src/features/ratings/ReceivedRatingsPage.tsx
++++ b/frontend_web/src/features/ratings/ReceivedRatingsPage.tsx
+@@ -1,12 +1,24 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { Alert, Button, CircularProgress, Container, Paper, Rating, Stack, Typography } from '@mui/material';
+ import { Link, useSearchParams } from 'react-router-dom';
+-import { fetchReceivedRatingsService, type ReceivedRatingsPage as ReceivedPage } from '@chemisttasker/shared-core';
++import { ApiError, fetchReceivedRatingsService, type ReceivedRatingsPage as ReceivedPage } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
+-import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
++import { getSessionGeneration, watchSession } from '../../../landing_next/shared/browser-session';
+ import RouteAccessDenied from '../../components/RouteAccessDenied';
+ import { resolveDashboardPath } from '../../utils/dashboardPath';
+ 
++const focusRing = { outline: '2px solid', outlineColor: 'var(--ct-accent-strong, #3c18a8)', outlineOffset: 2 };
++
++function isMissingRatingsPage(failure: unknown, page: number): boolean {
++  // The received endpoint first re-authorizes the inbox (403); the pinned DRF
++  // PageNumberPagination wire response for an invalid page is this exact detail.
++  // Other 404s are not evidence that pagination moved.
++  if (page <= 1 || !(failure instanceof ApiError) || failure.status !== 404) return false;
++  const payload = failure.payload;
++  return !!payload && typeof payload === 'object' && !Array.isArray(payload) &&
++    'detail' in payload && payload.detail === 'Invalid page.';
++}
++
+ export default function ReceivedRatingsPage() {
+   const { user } = useAuth();
+   const [params] = useSearchParams();
+@@ -26,26 +38,42 @@ function RatingsContent({ accountId, pharmacyId, dashboardPath }: { accountId: n
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState('');
+   const [denied, setDenied] = useState(false);
++  const [pageUnavailable, setPageUnavailable] = useState(false);
++  const [sessionEnded, setSessionEnded] = useState(false);
++  const heading = useRef<HTMLHeadingElement>(null);
++  const firstPageAction = useRef<HTMLButtonElement>(null);
++  const blockedPage = useRef<number | null>(null);
++  const pendingPage = useRef<number | null>(null);
+   const generation = useRef(0);
+   const active = useRef(false);
+   const session = useRef(getSessionGeneration()).current;
+   const load = useCallback(async () => {
++    if (!active.current || session !== getSessionGeneration() || blockedPage.current === page || pendingPage.current === page) return;
+     const request = ++generation.current;
++    pendingPage.current = page;
+     const current = () => active.current && request === generation.current && session === getSessionGeneration();
+-    if (!current()) return;
+-    setLoading(true); setData(null); setError(''); setDenied(false);
++    setLoading(true); setData(null); setError(''); setDenied(false); setPageUnavailable(false);
+     try {
+       const result = await fetchReceivedRatingsService({ pharmacyId, page });
+       if (!current()) return;
+       if (result.targetType !== (pharmacyId ? 'pharmacy' : 'worker') || result.targetId !== (pharmacyId ?? accountId)) {
+         throw new Error('The rating inbox could not be verified. Please refresh.');
+       }
++      if (page === 1) blockedPage.current = null;
+       setData(result);
+-    } catch (failure: any) {
++    } catch (failure) {
+       if (!current()) return;
+-      if (failure?.status === 403) setDenied(true);
+-      else setError('Ratings could not be loaded. Please try again.');
+-    } finally { if (current()) setLoading(false); }
++      if (failure instanceof ApiError && failure.status === 403) setDenied(true);
++      else if (isMissingRatingsPage(failure, page)) {
++        blockedPage.current = page;
++        setPageUnavailable(true);
++      } else setError('Ratings could not be loaded. Please try again.');
++    } finally {
++      if (current()) {
++        pendingPage.current = null;
++        setLoading(false);
++      }
++    }
+   }, [accountId, pharmacyId, page, session]);
+   useEffect(() => {
+     active.current = true;
+@@ -53,18 +81,50 @@ function RatingsContent({ accountId, pharmacyId, dashboardPath }: { accountId: n
+     const refresh = () => { void load(); };
+     window.addEventListener('focus', refresh);
+     window.addEventListener('online', refresh);
+-    return () => { active.current = false; generation.current++; window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh); };
++    return () => {
++      active.current = false; generation.current++; pendingPage.current = null;
++      window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh);
++    };
+   }, [load]);
+-  if (denied) return <RouteAccessDenied requestedPath="/dashboard/ratings" dashboardPath={dashboardPath} permissionRequired />;
++  useEffect(() => {
++    const invalidate = () => { if (session !== getSessionGeneration()) setSessionEnded(true); };
++    const unsubscribe = watchSession(invalidate);
++    invalidate();
++    return unsubscribe;
++  }, [session]);
++  useEffect(() => {
++    if (pageUnavailable && document.activeElement === heading.current) firstPageAction.current?.focus();
++  }, [pageUnavailable]);
++
++  const moveToPage = (target: number) => {
++    if (!active.current || session !== getSessionGeneration() || loading || target === page) return;
++    heading.current?.focus();
++    // Do not reload the resolved missing page because focus/online can fire during navigation.
++    setPage(target);
++  };
++
++  if (denied || sessionEnded) return <RouteAccessDenied requestedPath="/dashboard/ratings" dashboardPath={dashboardPath} permissionRequired />;
+   return <Container maxWidth="md" sx={{ py: 3 }}><Stack spacing={2.5}>
+     <Button component={Link} to={dashboardPath} sx={{ alignSelf: 'flex-start' }}>Return to my dashboard</Button>
+     <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+-      <Typography variant="h4" component="h1">{pharmacyId ? 'Pharmacy ratings received' : 'My ratings received'}</Typography>
+-      <Button disabled={loading} onClick={() => void load()}>Refresh</Button>
++      <Typography ref={heading} tabIndex={-1} variant="h4" component="h1" sx={{ '&:focus': focusRing }}>{pharmacyId ? 'Pharmacy ratings received' : 'My ratings received'}</Typography>
++      <Button disabled={loading || pageUnavailable} onClick={() => void load()}>Refresh</Button>
+     </Stack>
+     <Typography color="text.secondary">{pharmacyId ? 'Feedback received for this pharmacy. Access is checked whenever you open or refresh this page.' : 'Feedback received for your work, including updates to earlier reviews.'}</Typography>
+     {loading && <Stack direction="row" spacing={1}><CircularProgress size={22} /><Typography role="status">Loading ratings…</Typography></Stack>}
+     {error && <Alert severity="error" action={<Button onClick={() => void load()}>Retry</Button>}>{error}</Alert>}
++    {pageUnavailable && (
++      <Alert severity="warning" sx={{
++        '& .MuiAlert-message': { minWidth: 0, overflow: 'visible' },
++        '& .MuiAlert-icon': { alignSelf: 'start' },
++      }}>
++        <Typography variant="body2">That ratings page is no longer available.</Typography>
++        <Button ref={firstPageAction} type="button" color="inherit" onClick={() => moveToPage(1)} disableFocusRipple
++          sx={{ mt: 0.5, ml: -1, minHeight: 44, '&.Mui-focusVisible, &:focus-visible': focusRing }}>
++          Back to first page
++        </Button>
++      </Alert>
++    )}
+     {data && <>
+       <Paper variant="outlined" sx={{ p: 2.5 }}><Stack spacing={1}>
+         <Typography variant="h6" component="h2">{data.summary.count ? `${data.summary.average.toFixed(1)} out of 5` : 'No ratings yet'}</Typography>
+@@ -84,9 +144,9 @@ function RatingsContent({ accountId, pharmacyId, dashboardPath }: { accountId: n
+         <Typography variant="caption" color="text.secondary">Updated {new Date(row.updatedAt).toLocaleDateString('en-AU')}</Typography>
+       </Stack></Paper>)}
+       <Stack direction="row" spacing={2} alignItems="center">
+-        <Button disabled={!data.previous || loading} onClick={() => setPage(value => Math.max(1, value - 1))}>Previous</Button>
++        <Button disabled={!data.previous || loading} onClick={() => moveToPage(Math.max(1, page - 1))}>Previous</Button>
+         <Typography>Page {page}</Typography>
+-        <Button disabled={!data.next || loading} onClick={() => setPage(value => value + 1)}>Next</Button>
++        <Button disabled={!data.next || loading} onClick={() => moveToPage(page + 1)}>Next</Button>
+       </Stack>
+     </>}
+   </Stack></Container>;
