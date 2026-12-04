@@ -1,0 +1,57 @@
+diff --git a/backend/support/admin.py b/backend/support/admin.py
+index 7db0af42..381ec8b0 100644
+--- a/backend/support/admin.py
++++ b/backend/support/admin.py
+@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
+ from django.core.serializers.json import DjangoJSONEncoder
+ from django.http import HttpResponse, HttpResponseBadRequest
+ from django.template.response import TemplateResponse
+-from django.urls import path
++from django.urls import path, reverse
+ 
+ from support.models import AdminAction, DomainAction
+ from support.case_history import case_choices, export_case_history, visible_case_types
+@@ -82,7 +82,7 @@ class DomainActionAdmin(admin.ModelAdmin):
+ 
+     def export_case(self, request):
+         from support.admin_history import require_admin_permission
+-        require_admin_permission(request, "support.export_domainaction")
++        actor = require_admin_permission(request, "support.export_domainaction")
+         form = CaseExportForm(request.POST if request.method == "POST" else None)
+         if request.method == "POST" and form.is_valid():
+             try:
+@@ -101,6 +101,8 @@ class DomainActionAdmin(admin.ModelAdmin):
+         response = TemplateResponse(request, "admin/support/domainaction_export.html", {
+             **self.admin_site.each_context(request), "title": "Export affected account case history", "form": form,
+             "opts": self.model._meta,
++            "case_activity_url": reverse(f"{self.admin_site.name}:support_domainaction_changelist")
++            if actor.has_perm("support.view_domainaction") else None,
+         })
+         response["Cache-Control"] = "private, no-store"
+         return response
+diff --git a/backend/templates/admin/support/domainaction_export.html b/backend/templates/admin/support/domainaction_export.html
+index 8960fea5..409374cf 100644
+--- a/backend/templates/admin/support/domainaction_export.html
++++ b/backend/templates/admin/support/domainaction_export.html
+@@ -1,5 +1,8 @@
+ {% extends "admin/base_site.html" %}
+ {% block content %}
++  {% if case_activity_url %}
++    <p><a href="{{ case_activity_url }}" style="display: inline-flex; align-items: center; min-height: 44px;">View the case activity list</a></p>
++  {% endif %}
+   <p>Choose one case and the account that requested its history. The export contains only that account's relevant action facts. Personal documents, staff identities and unrelated accounts are excluded.</p>
+   <form method="post">{% csrf_token %}
+     {{ form.as_p }}
+diff --git a/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx b/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
+index 90b0b048..45f78814 100644
+--- a/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
++++ b/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
+@@ -122,7 +122,7 @@ export default function ManageMembershipsScreen() {
+       } else {
+         setAdminInvitations([]);
+         setInvitationScope('unavailable');
+-        setError('We couldn’t check how to respond to your invitations. Retry to check again.');
++        setError('We couldn’t confirm your invitation details. Retry before responding.');
+       }
+     } catch (err: any) {
+       if (current()) {
