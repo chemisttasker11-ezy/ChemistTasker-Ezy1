@@ -1,0 +1,119 @@
+diff --git a/frontend_mobile/app/offer-requirements/[id].tsx b/frontend_mobile/app/offer-requirements/[id].tsx
+index 8dafc07b..92059a16 100644
+--- a/frontend_mobile/app/offer-requirements/[id].tsx
++++ b/frontend_mobile/app/offer-requirements/[id].tsx
+@@ -1,14 +1,19 @@
+ import React from 'react';
+ import { useLocalSearchParams } from 'expo-router';
+-import { InfoNote, ParityPage } from '@/features/parity/ParityUI';
++import { ParityPage } from '@/features/parity/ParityUI';
++import { ContentState } from '@/components/ui/ContentState';
++import { useRootBackAction } from '@/components/RootPageHeader';
+ import { OfferRequirementsDetail } from '@/features/offers/OfferRequirements';
+ import { positiveOfferId } from '@/features/offers/requirementPresentation';
+ 
+ export default function OfferRequirementsScreen() {
+   const params = useLocalSearchParams<{ id?: string }>();
+   const id = positiveOfferId(params.id);
++  const { handleBack } = useRootBackAction({ active: false });
+   return <ParityPage title="Booking requirements" subtitle="Review the current conditions for this offer.">
+-    {id ? <OfferRequirementsDetail key={id} offerId={id} />
+-      : <InfoNote title="Offer unavailable">Open a current offer or its booking requirements alert.</InfoNote>}
++    {id ? <OfferRequirementsDetail key={id} offerId={id} onUnavailable={handleBack} />
++      : <ContentState kind="forbidden" title="Offer unavailable"
++        description="This link is not valid. Open a current offer or its booking requirements alert."
++        actionLabel="Leave this offer" onAction={handleBack} />}
+   </ParityPage>;
+ }
+diff --git a/frontend_mobile/features/offers/OfferRequirements.tsx b/frontend_mobile/features/offers/OfferRequirements.tsx
+index fa752519..e795ba55 100644
+--- a/frontend_mobile/features/offers/OfferRequirements.tsx
++++ b/frontend_mobile/features/offers/OfferRequirements.tsx
+@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
+ import { ScrollView, View } from 'react-native';
+ import { Button, Card, Checkbox, Chip, Dialog, Portal, RadioButton, Text } from 'react-native-paper';
+ import { useRouter } from 'expo-router';
++import { ContentState } from '@/components/ui/ContentState';
+ import type { OfferRequirementMode } from '@chemisttasker/shared-core';
+ import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
+ import { InfoNote } from '@/features/parity/ParityUI';
+@@ -118,8 +119,22 @@ export const ManagerOfferRequirements = ({ shiftId, onChanged }: { shiftId: numb
+ 
+ export const WorkerOfferRequirementsInbox = () => <RequirementsDialog manager={false} />;
+ 
+-export function OfferRequirementsDetail({ offerId }: { offerId: number }) {
++export function OfferRequirementsDetail({ offerId, onUnavailable }: { offerId: number; onUnavailable: () => void }) {
+   const data = useOfferRequirements({ active: true, offerId });
+   useRequirementsGuard(data, true);
++  if (!data.record) {
++    if (data.readFailure === 'unavailable') return (
++      <ContentState kind="forbidden" title="Offer unavailable"
++        description="This link may be out of date, or the offer may not be available in your current account."
++        actionLabel="Leave this offer" onAction={onUnavailable} />
++    );
++    if (data.readFailure === 'retryable') return (
++      <ContentState kind="error" title="Couldn’t check booking requirements"
++        description={data.pending ? 'The result of your earlier action is not confirmed. Check the current offer before trying that action again.'
++          : 'Try again to check the latest requirements for this offer.'}
++        onAction={data.refresh} />
++    );
++    if (data.busy || (!data.error && !data.notice)) return <ContentState kind="loading" title="Checking the current offer…" />;
++  }
+   return <RequirementContents data={data} />;
+ }
+diff --git a/frontend_mobile/features/offers/useOfferRequirements.ts b/frontend_mobile/features/offers/useOfferRequirements.ts
+index ce7efc0a..b8c9e1a6 100644
+--- a/frontend_mobile/features/offers/useOfferRequirements.ts
++++ b/frontend_mobile/features/offers/useOfferRequirements.ts
+@@ -8,6 +8,7 @@ import { AppState } from 'react-native';
+ import { useFocusEffect } from 'expo-router';
+ import { idempotencyKey } from '@/features/parity/utils';
+ 
++type ReadFailure = 'unavailable' | 'retryable';
+ type Change = { request_id: string; expected_version: number; requirements: OfferRequirementChoice[] };
+ type Pending = { offerId: number; action: 'request'; body: Change }
+   | { offerId: number; action: 'review' | 'decline'; version: number };
+@@ -34,6 +35,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+   const [record, setRecord] = useState<OfferRequirements | null>(null), [rows, setRows] = useState<OfferRequirements[]>([]);
+   const [draft, setDraft] = useState<OfferRequirementChoice[]>([]), [pending, setPending] = useState<Pending | null>(null);
+   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
++  const [readFailure, setReadFailure] = useState<ReadFailure | null>(null);
+   const [visibleScope, setVisibleScope] = useState(scope);
+   const renderOperation = operation.current;
+   const inScope = () => alive.current && activeRef.current && foreground.current
+@@ -58,11 +60,16 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+   const run = async (action: (current: () => boolean) => Promise<void>, freshRead = false) => {
+     if (!inScope() || running.current || (!freshRead && operation.current !== renderOperation)) return;
+     const token = ++operation.current;
+-    running.current = true; setBusy(true); setError('');
++    running.current = true; setBusy(true); setError(''); setReadFailure(null);
+     const current = () => inScope() && operation.current === token;
+     try { await action(current); }
+     catch (cause: any) {
+-      if (current()) { if (denied(cause)) clearPrivate(); setError(cause?.message || 'Booking requirements could not be loaded. Try again.'); }
++      if (current()) {
++        const unavailable = denied(cause);
++        if (unavailable) clearPrivate();
++        if (freshRead) setReadFailure(unavailable || cause?.status === 410 ? 'unavailable' : 'retryable');
++        setError(cause?.message || 'Booking requirements could not be loaded. Try again.');
++      }
+     } finally {
+       if (operation.current === token) running.current = false;
+       if (current()) setBusy(false);
+@@ -93,7 +100,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+   useEffect(() => { alive.current = true; return () => { alive.current = false; operation.current++; }; }, []);
+   useEffect(() => {
+     operation.current++; running.current = false; clearPrivate(); target.current = offerId ?? null;
+-    visibleAccount.current = user; setVisibleScope(scope); setBusy(false); setError(''); setNotice('');
++    visibleAccount.current = user; setVisibleScope(scope); setBusy(false); setError(''); setNotice(''); setReadFailure(null);
+   }, [scope, user]);
+   // Returning from a private profile or another account must re-read authority;
+   // stale closures cannot act on the row that existed before losing focus.
+@@ -187,6 +194,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+     scope, userRole: user?.role, rows: visible ? rows : [], record: visible ? record : null,
+     draft: visible ? draft : [], baseline: visible && record ? choicesFor(record) : [],
+     pending: visible ? pending : null, busy, error: visible ? error : '', notice: visible ? notice : '',
++    readFailure: visible ? readFailure : null,
+     discardDraft: () => {
+       if (!inScope() || running.current || operation.current !== renderOperation) return false;
+       if (!pendingRef.current) { draftRef.current = null; setDraft(recordRef.current ? choicesFor(recordRef.current) : []); }
