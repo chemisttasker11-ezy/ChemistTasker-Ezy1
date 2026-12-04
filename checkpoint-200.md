@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 200 (subscription return route cleanup)
+
+Apply checkpoint-200.patch (SHA-256 4dd6d9d686121e7e8dd2ddfc0925d0f46e3dc87c5bbc4bcd8477669ac3ccbf41) after checkpoint 199 source 8506402648665c691aca3519902b59afe3682c01. Restore f97324c295d64bc9dd44860456e361bcbb09b9af / tree 1f2a37f1a04346d48fedd782e9af3641d3f077e8. Expo standalone d4d3152accd4641ab4c592c8f9ce7aff28b83c7a / tree cd882851a45488acd055e019b38572a343276933 removes handled canonical owner return query in place rather than replacing the same stack route; existing alternate authorized return uses replace. Exact mounted and TS verified, latest actual rendered evidence being replayed. W41 Web 4682139a retained. No payment, real provider, installed or Phase 3 acceptance, hosted gates or deployment.
