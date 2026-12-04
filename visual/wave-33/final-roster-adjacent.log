@@ -1,0 +1,20 @@
+✔ converting existing roster work opens same-shift cover review without creating another post or deleting history (40.522157ms)
+✔ legacy cover requires a reviewed rate and sends one same-shift command during rapid repeat clicks (19.032329ms)
+✔ the optional action binds the displayed publication, fences duplicate clicks, and only confirms a valid receipt (14.138275ms)
+✔ a stale publication reloads changed shifts without making another write (3.649375ms)
+✔ scope denial drops old actions; malformed data is recoverable, and archive has no action (2.860753ms)
+✔ account, site and week have distinct lifecycle keys and unmounted writes cannot update state (4.237742ms)
+✔ the disclosure shows the exact scoped shifts before acknowledgement is offered (2.236334ms)
+✔ a held acknowledgement click from a replaced same-ID browser session cannot write (1.634127ms)
+✔ a held click cannot outlive the review disclosure or component (1.968389ms)
+✔ a late same-ID read from a replaced browser session cannot re-open the scoped roster (1.342468ms)
+✔ a valid receipt cannot claim seen if republish wins the readback (2.52573ms)
+✔ a matching publication without a seen readback remains uncertain and never shows success (2.417561ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 519.512948

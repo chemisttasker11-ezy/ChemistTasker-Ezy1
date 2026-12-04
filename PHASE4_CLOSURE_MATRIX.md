@@ -68,3 +68,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 31](PHASE4_WAVE31_ROSTER_DAY_VISUAL.md) adds an explicit synthetic delegated-manager roster route to J06. The Day view has a stronger hierarchy, the same role/date/assignment facts and separate Staff filters. It does not sign off all roles, or change the distinct Calendars or approved public boards.
 
 [Wave 32](PHASE4_WAVE32_STAFF_ROSTER_VISUAL.md) adds Staff-only browser evidence on the same J06 route: clear editable versus locked actions, retained published whole-week authority, and six pixel-identical Wave 31 Day controls. It is a separate scoped quality proof, not a newly completed route or release sign-off.
+
+[Wave 33](PHASE4_WAVE33_COVERAGE_VISUAL.md) adds contract-valid Coverage statuses, dark readable facts and genuine rendered keyboard contrast on same J06 concrete route. It distinguishes a stale synthetic badge from two actual status/copy defects. No new role or production/installed sign-off.

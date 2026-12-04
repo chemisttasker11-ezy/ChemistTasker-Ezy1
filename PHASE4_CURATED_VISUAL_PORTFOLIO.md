@@ -43,3 +43,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ## Wave 32: one unambiguous Staff interaction vocabulary
 
 [Staff Week actual paired visuals](visual/wave-32/roster/PHASE4_WAVE32_STAFF_ROSTER_AFFORDANCES.md) · [Independent verdict and exact integrated proof](PHASE4_WAVE32_STAFF_ROSTER_VISUAL.md). Safe visible actions rather than misleading controls; existing accent vocabulary and permission rules stay. Separate Day view remains pixel-identical in all six matched fixtures.
+
+## Wave 33: readable dark Coverage and accurate status
+
+[Matched actual light/dark Coverage panels](visual/wave-33/coverage/PHASE4_WAVE33_COVERAGE_STATE_AND_GUIDANCE.md) · [Scoping and independent verdict](PHASE4_WAVE33_COVERAGE_VISUAL.md). Dates, shortages and keyboard focus can actually be read without flattening semantic status colour. Synthetic Vite only; no installed or real roster action was executed.

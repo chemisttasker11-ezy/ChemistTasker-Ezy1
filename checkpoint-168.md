@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 168 (History opt-in keyboard visibility, verification pending)
+
+Previous checkpoint 167 product 0acd64e52ecb9a4144d61410e48eaeae003faccc / tree 26345d6bbba33bbdc172cd5b94bb8bb3964ef62f. Apply checkpoint-168.patch (SHA-256 16eed9933bac487b5fb2a384328180799db8898f785ec4966bbf1efc18ba605f) to restore combined 64030665bc9de1927ee41740128989edc4c73e7d / tree 0a43da02cfcd4b3d6fbcb33223a28f4a3598a664.
+
+Two files: new opt-in canonical DashboardContentState strong 2px focus outline without keyboard-only pulse; only new pharmacist Platform History retry/reload enables it. Earlier independently read actual painted focused Retry contrast 3.23:1 light and 4.30:1 dark despite scoped axe, so exact final paired/focus proof required. Normal pointer ripple, existing screenshot design outside new state, server GET scope/data/actions, Booking outcomes and other consumers unchanged. Source backed before actual final proof. W33 separately pinned complete Coverage proof remains the prior e9055dd/afa6748 lane, not this History candidate. No real records, writes, release gates, install or Phase 3 change.

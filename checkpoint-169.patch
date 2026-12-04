@@ -1,0 +1,27 @@
+diff --git a/frontend_web/e2e/frontend-personal-shift-history-recovery.spec.mjs b/frontend_web/e2e/frontend-personal-shift-history-recovery.spec.mjs
+index dc5f0a59..f6ce789d 100644
+--- a/frontend_web/e2e/frontend-personal-shift-history-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-personal-shift-history-recovery.spec.mjs
+@@ -1,3 +1,4 @@
++import { writeFile } from 'node:fs/promises';
+ import { test, expect } from '@playwright/test';
+ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
+ import { reviewApi, pharmacyRecord } from './support/reviewFixture.mjs';
+@@ -128,6 +129,17 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
+     await page.keyboard.press('Shift+Tab');
+     await page.keyboard.press('Tab');
+     await expect(retry(page)).toBeFocused();
++    await expect(retry(page)).toHaveCSS('outline-style', 'solid');
++    await expect(retry(page)).toHaveCSS('outline-width', '2px');
++    await expect(retry(page).locator('.MuiTouchRipple-ripplePulsate')).toHaveCount(0);
++    if (process.env.CT_HISTORY_SCREENSHOTS === '1') {
++      const focus = await retry(page).evaluate(button => {
++        const style = getComputedStyle(button);
++        return { bounds: button.getBoundingClientRect().toJSON(), foreground: style.color,
++          outlineColor: style.outlineColor, outlineWidth: style.outlineWidth, outlineOffset: style.outlineOffset };
++      });
++      await writeFile(testInfo.outputPath('focus-observation.json'), JSON.stringify({ width, theme, ...focus }, null, 2));
++    }
+     await capture(page, testInfo, 'outage-keyboard', facts, 'section[aria-label="Past shifts"]');
+     await page.keyboard.press('Enter');
+     await expect(scope(page)).toBeFocused();

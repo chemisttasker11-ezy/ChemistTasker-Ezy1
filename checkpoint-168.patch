@@ -1,0 +1,52 @@
+diff --git a/frontend_web/src/components/dashboard/DashboardContentState.tsx b/frontend_web/src/components/dashboard/DashboardContentState.tsx
+index 6707de72..a44f3b80 100644
+--- a/frontend_web/src/components/dashboard/DashboardContentState.tsx
++++ b/frontend_web/src/components/dashboard/DashboardContentState.tsx
+@@ -20,6 +20,8 @@ export type DashboardContentStateProps = {
+   description?: string;
+   actionLabel?: string;
+   onAction?: () => void;
++  /** Opt in to a stable keyboard ring instead of the MUI focus pulse. */
++  stableActionFocus?: boolean;
+   secondaryAction?: { label: string; onAction: () => void };
+   /** Use a different existing MUI icon when appropriate to the state. */
+   icon?: ReactNode;
+@@ -38,6 +40,7 @@ export default function DashboardContentState({
+   description,
+   actionLabel,
+   onAction,
++  stableActionFocus,
+   secondaryAction,
+   icon,
+   compact = false,
+@@ -135,7 +138,13 @@ export default function DashboardContentState({
+             variant={isError ? "outlined" : "contained"}
+             color={isError ? "error" : "primary"}
+             onClick={onAction}
+-            sx={{ mt: 1, minHeight: 44, px: 2.5 }}
++            disableFocusRipple={stableActionFocus}
++            sx={{
++              mt: 1, minHeight: 44, px: 2.5,
++              ...(stableActionFocus && {
++                "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
++              }),
++            }}
+           >
+             {actionLabel}
+           </Button>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
+index 03ac3be1..71d469e1 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
+@@ -190,9 +190,9 @@ export default function MyHistoryShiftsPage() {
+       </PageHeader>
+       {inlinePastShiftFeedback ? (
+         <Box component="section" aria-label="Past shifts" tabIndex={-1} ref={pastShiftRegion}>
+-          {invalidatedSession ? <DashboardContentState kind="error" title="Your sign-in changed"
++          {invalidatedSession ? <DashboardContentState kind="error" stableActionFocus title="Your sign-in changed"
+             description="Reload to see past shifts for your current account." actionLabel="Reload page" onAction={() => window.location.reload()} />
+-            : currentRead?.status === "failed" ? <DashboardContentState kind="error" title="Couldn’t load your past shifts"
++            : currentRead?.status === "failed" ? <DashboardContentState kind="error" stableActionFocus title="Couldn’t load your past shifts"
+               description="Try loading your completed shifts again." actionLabel="Retry past shifts" onAction={retryPastShifts} />
+             : bookedShifts}
+         </Box>
