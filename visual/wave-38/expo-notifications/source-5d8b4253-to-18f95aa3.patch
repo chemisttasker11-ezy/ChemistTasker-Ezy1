@@ -1,0 +1,238 @@
+diff --git a/frontend_mobile/features/notifications/NotificationsScreen.tsx b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+index 56437d2f642091135ac2e8ed268bc6f00e9e6443..fae152df541c82c0b6e4f9e44b1cd182afe5a88f 100644
+--- a/frontend_mobile/features/notifications/NotificationsScreen.tsx
++++ b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+@@ -39,6 +39,7 @@ type Notification = {
+ };
+ 
+ type ReadTarget = number | 'all';
++type NotificationAction = { kind: 'verified' } | { kind: 'route'; route: string } | { kind: 'read' };
+ 
+ export default function NotificationsScreen() {
+   const router = useRouter();
+@@ -276,67 +277,38 @@ export default function NotificationsScreen() {
+     }
+   };
+ 
+-  const handleNotificationPress = (item: Notification) => {
+-    if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
++  // Use the same authorized destination decision for the row semantics and
++  // activation. A missing action URL alone does not make a payload-only alert passive.
++  const notificationAction = (item: Notification): NotificationAction | null => {
+     const marketplaceRoute = resolveVerifiedAccountNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+     if (marketplaceRoute !== undefined) {
+-      if (!marketplaceRoute || !user?.id || !Number.isSafeInteger(item.id) || item.id <= 0) return;
+-      const listRequest = generation.current;
+-      const current = () => notificationMounted.current && currentAccount() && notificationSession === getSessionGeneration()
+-        && listRequest === generation.current && navigationScope.current.user === user && navigationScope.current.pathname === pathname;
+-      const key = `${notificationSession}:${accountId}:${item.id}`;
+-      if (!current() || pendingMarketplace.current.has(key)) return;
+-      pendingMarketplace.current.add(key);
+-      setNavigationError('');
+-      void (async () => {
+-        try {
+-          const alert = await getAlertById(item.id);
+-          if (!current() || alert.id !== item.id) return;
+-          const destination = resolveVerifiedAccountNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload, userRole: user?.role });
+-          const sameFamily = verifiedAccountNotificationFamily(item.payload) === verifiedAccountNotificationFamily(alert.payload);
+-          if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
+-          const navigate = () => {
+-            if (!current()) return;
+-            if (!item.readAt) void submitRead(item.id);
+-            router.push(destination as any);
+-          };
+-          if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
+-          else navigate();
+-        } catch { if (current()) setNavigationError('This alert is no longer available. Refresh alerts and try again.'); }
+-        finally { pendingMarketplace.current.delete(key); }
+-      })();
+-      return;
+-    }
+-    if (!item.readAt) {
+-      void submitRead(item.id);
++      // A denied sensitive receipt must not fall into another route or a row
++      // activation. The separate explicit unread check remains available.
++      return marketplaceRoute && user?.id && Number.isSafeInteger(item.id) && item.id > 0 ? { kind: 'verified' } : null;
+     }
++    const readOnly = item.readAt ? null : { kind: 'read' } as const;
+     const ratingRoute = resolveRatingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+     if (ratingRoute !== undefined) {
+-      if (ratingRoute) router.push(ratingRoute as any);
+-      return;
++      return ratingRoute ? { kind: 'route', route: ratingRoute } : readOnly;
+     }
+     const billingRoute = resolveBillingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload,
+       userRole: user?.role, organizationRole: getOrganizationMembership(user)?.role });
+     if (billingRoute !== undefined) {
+-      if (billingRoute) router.push(billingRoute as any);
+-      return;
++      return billingRoute ? { kind: 'route', route: billingRoute } : readOnly;
+     }
+     if (item.payload?.kind === 'roster_published' || item.payload?.kind === 'roster_republished') {
+-      router.push('/my-roster' as any);
+-      return;
++      return { kind: 'route', route: '/my-roster' };
+     }
+     const kioskRoute = String(item.actionUrl || '');
+     if (kioskRoute === '/kiosk-link?source=kiosk' || /^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(kioskRoute) || kioskRoute === '/attendance-pin?show_setup_code=1') {
+-      router.push(kioskRoute as any);
+-      return;
++      return { kind: 'route', route: kioskRoute };
+     }
+     const roomId = resolveChatNotificationRoomId({
+       actionUrl: item.actionUrl,
+       payload: item.payload,
+     });
+     if (roomId) {
+-      router.push(getMessageDetailRoute(user?.role, roomId, persona) as any);
+-      return;
++      return { kind: 'route', route: getMessageDetailRoute(user?.role, roomId, persona) };
+     }
+     const route = resolveShiftNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -346,8 +318,7 @@ export default function NotificationsScreen() {
+       adminCan,
+     });
+     if (route) {
+-      router.push(route as any);
+-      return;
++      return { kind: 'route', route };
+     }
+     const workforceRoute = resolveWorkforceNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -355,8 +326,7 @@ export default function NotificationsScreen() {
+       canManageRoster: (pharmacyId) => hasCapability('MANAGE_ROSTER', pharmacyId),
+     });
+     if (workforceRoute !== undefined) {
+-      if (workforceRoute) router.push(workforceRoute as any);
+-      return;
++      return workforceRoute ? { kind: 'route', route: workforceRoute } : readOnly;
+     }
+     const calendarRoute = resolveCalendarNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -366,8 +336,7 @@ export default function NotificationsScreen() {
+       adminCan,
+     });
+     if (calendarRoute) {
+-      router.push(calendarRoute as any);
+-      return;
++      return { kind: 'route', route: calendarRoute };
+     }
+     const hubRoute = resolveHubNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -377,8 +346,7 @@ export default function NotificationsScreen() {
+       adminCan,
+     });
+     if (hubRoute) {
+-      router.push(hubRoute as any);
+-      return;
++      return { kind: 'route', route: hubRoute };
+     }
+     const membershipRoute = resolveMembershipNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -388,9 +356,44 @@ export default function NotificationsScreen() {
+       adminCan,
+     });
+     if (membershipRoute) {
+-      router.push(membershipRoute as any);
++      return { kind: 'route', route: membershipRoute };
++    }
++    return readOnly;
++  };
++
++  const handleNotificationPress = (item: Notification) => {
++    if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
++    const action = notificationAction(item);
++    if (!action) return;
++    if (action.kind === 'verified') {
++      const listRequest = generation.current;
++      const current = () => notificationMounted.current && currentAccount() && notificationSession === getSessionGeneration()
++        && listRequest === generation.current && navigationScope.current.user === user && navigationScope.current.pathname === pathname;
++      const key = `${notificationSession}:${accountId}:${item.id}`;
++      if (!current() || pendingMarketplace.current.has(key)) return;
++      pendingMarketplace.current.add(key);
++      setNavigationError('');
++      void (async () => {
++        try {
++          const alert = await getAlertById(item.id);
++          if (!current() || alert.id !== item.id) return;
++          const destination = resolveVerifiedAccountNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload, userRole: user?.role });
++          const sameFamily = verifiedAccountNotificationFamily(item.payload) === verifiedAccountNotificationFamily(alert.payload);
++          if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
++          const navigate = () => {
++            if (!current()) return;
++            if (!item.readAt) void submitRead(item.id);
++            router.push(destination as any);
++          };
++          if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
++          else navigate();
++        } catch { if (current()) setNavigationError('This alert is no longer available. Refresh alerts and try again.'); }
++        finally { pendingMarketplace.current.delete(key); }
++      })();
+       return;
+     }
++    if (!item.readAt) void submitRead(item.id);
++    if (action.kind === 'route') router.push(action.route as any);
+   };
+ 
+   const shownNotifications = currentAccount() ? notifications : [];
+@@ -400,26 +403,32 @@ export default function NotificationsScreen() {
+     const important = item.payload?.important === true;
+     const date = item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '';
+     const description = [unread && 'Unread', important && 'Important', item.title, item.body, date].filter(Boolean).join('. ');
++    const action = notificationAction(item);
++    const contents = <>
++      <View style={styles.iconSurface} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
++        <Icon source={getIconForType(item.type)} size={20} color={colors.primary} />
++      </View>
++      <View style={styles.contentContainer}>
++        {(unread || important) ? <Text variant="labelSmall" style={styles.eyebrow}>
++          {unread && important ? 'Unread · Important' : unread ? 'Unread' : 'Important'}
++        </Text> : null}
++        <Text variant="titleSmall" style={styles.title}>{item.title}</Text>
++        <Text variant="bodyMedium" style={styles.message}>{item.body}</Text>
++        {date ? <Text variant="bodySmall" style={styles.time}>{date}</Text> : null}
++      </View>
++    </>;
+     return (
+       <Surface style={[styles.notificationItem, unread && styles.unreadItem]} elevation={0}>
+-        <Pressable
+-          accessibilityRole="button"
+-          accessibilityLabel={description}
+-          style={({ pressed }) => [styles.notificationAction, pressed && styles.actionPressed]}
+-          onPress={() => handleNotificationPress(item)}
+-        >
+-          <View style={styles.iconSurface} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+-            <Icon source={getIconForType(item.type)} size={20} color={colors.primary} />
+-          </View>
+-          <View style={styles.contentContainer}>
+-            {(unread || important) ? <Text variant="labelSmall" style={styles.eyebrow}>
+-              {unread && important ? 'Unread · Important' : unread ? 'Unread' : 'Important'}
+-            </Text> : null}
+-            <Text variant="titleSmall" style={styles.title}>{item.title}</Text>
+-            <Text variant="bodyMedium" style={styles.message}>{item.body}</Text>
+-            {date ? <Text variant="bodySmall" style={styles.time}>{date}</Text> : null}
+-          </View>
+-        </Pressable>
++        {action ? (
++          <Pressable
++            accessibilityRole="button"
++            accessibilityLabel={description}
++            style={({ pressed }) => [styles.notificationContent, pressed && styles.actionPressed]}
++            onPress={() => handleNotificationPress(item)}
++          >
++            {contents}
++          </Pressable>
++        ) : <View style={styles.notificationContent}>{contents}</View>}
+ 
+         {unread ? (
+           <IconButton
+@@ -719,7 +728,7 @@ const styles = StyleSheet.create({
+     borderColor: colors.border, backgroundColor: colors.surfaceBg, alignItems: 'flex-start', overflow: 'hidden',
+   },
+   unreadItem: { borderColor: colors.tone.violet.border },
+-  notificationAction: { flex: 1, minWidth: 0, minHeight: touch.min, padding: space.lg, flexDirection: 'row', gap: space.md },
++  notificationContent: { flex: 1, minWidth: 0, minHeight: touch.min, padding: space.lg, flexDirection: 'row', gap: space.md },
+   actionPressed: { backgroundColor: colors.pressBg },
+   markRead: { width: touch.min, height: touch.min, margin: space.sm, marginLeft: 0 },
+   iconSurface: {

@@ -1,0 +1,424 @@
+{
+  "states": {
+    "empty": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nNo notifications\nYou’re all caught up. New alerts will appear here.",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": null,
+        "role": null,
+        "tag": "BODY"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": []
+    },
+    "both-notices": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nImportant\nService maintenance complete\nChemistTasker was updated overnight. No action is needed.\n12/4/2026\nYour roster was published\nYour roster is ready to view.\n12/3/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": null,
+        "role": null,
+        "tag": "BODY"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": []
+    },
+    "roster-focused": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nImportant\nService maintenance complete\nChemistTasker was updated overnight. No action is needed.\n12/4/2026\nYour roster was published\nYour roster is ready to view.\n12/3/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "Your roster was published. Your roster is ready to view.. 12/3/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": []
+    },
+    "roster-enter": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nImportant\nService maintenance complete\nChemistTasker was updated overnight. No action is needed.\n12/4/2026\nYour roster was published\nYour roster is ready to view.\n12/3/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "Your roster was published. Your roster is ready to view.. 12/3/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": [
+        "/my-roster"
+      ]
+    },
+    "unread-notices": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nMark all as read\nUnread\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": null,
+        "role": null,
+        "tag": "BODY"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": []
+    },
+    "unread-row-focused": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nMark all as read\nUnread\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "Unread. Newsletter summary. This week’s staff news is available.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": []
+    },
+    "mark-read-focused": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nMark all as read\nUnread\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "Mark notification as read",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": []
+    },
+    "payload-chat-focused": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nMark all as read\nUnread\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": []
+    },
+    "payload-chat-enter": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nMark all as read\nUnread\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": [
+        "/pharmacist/messages/77"
+      ]
+    },
+    "verified-focused": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nYour marketplace exchanges\nAn account alert is available.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "Your marketplace exchanges. An account alert is available.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": []
+    },
+    "verified-enter": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nYour marketplace exchanges\nAn account alert is available.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1",
+        "GET alert 505"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "Your marketplace exchanges. An account alert is available.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [],
+      "overflow": false,
+      "navigation": [
+        "/marketplace/exchanges"
+      ]
+    },
+    "receipt-row-returned": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "inbox-notification-502",
+        "label": null,
+        "role": null,
+        "tag": "DIV"
+      },
+      "receipts": [
+        502
+      ],
+      "overflow": false,
+      "navigation": []
+    },
+    "receipt-row-reread": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1",
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [
+        502
+      ],
+      "overflow": false,
+      "navigation": []
+    },
+    "receipt-check-returned": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "inbox-notification-502",
+        "label": null,
+        "role": null,
+        "tag": "DIV"
+      },
+      "receipts": [
+        502
+      ],
+      "overflow": false,
+      "navigation": []
+    },
+    "receipt-check-reread": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1",
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [
+        502
+      ],
+      "overflow": false,
+      "navigation": []
+    },
+    "receipt-user-moved": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [
+        502
+      ],
+      "overflow": false,
+      "navigation": []
+    },
+    "receipt-remounted": {
+      "text": "Alerts\nUpdates about your shifts, messages and account.\nAlert settings\nNewsletter summary\nThis week’s staff news is available.\n12/4/2026\nBilling workspace unavailable\nThis view needs billing access.\n12/4/2026\nA message about your shift\nOpen your messages to read the reply.\n12/4/2026",
+      "reads": [
+        "GET alerts page 1",
+        "GET alerts page 1"
+      ],
+      "writes": [],
+      "activeElement": {
+        "id": "",
+        "label": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button",
+        "tag": "BUTTON"
+      },
+      "receipts": [
+        502
+      ],
+      "overflow": false,
+      "navigation": []
+    }
+  },
+  "tabOrder": {
+    "read-notices": [
+      {
+        "name": "Alert settings",
+        "role": "button"
+      },
+      {
+        "name": "Your roster was published. Your roster is ready to view.. 12/3/2026",
+        "role": "button"
+      }
+    ],
+    "mixed-notices": [
+      {
+        "name": "Alert settings",
+        "role": "button"
+      },
+      {
+        "name": "Mark all as read",
+        "role": "button"
+      },
+      {
+        "name": "Unread. Newsletter summary. This week’s staff news is available.. 12/4/2026",
+        "role": "button"
+      },
+      {
+        "name": "Mark notification as read",
+        "role": "button"
+      },
+      {
+        "name": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button"
+      }
+    ],
+    "verified-notice": [
+      {
+        "name": "Alert settings",
+        "role": "button"
+      },
+      {
+        "name": "Your marketplace exchanges. An account alert is available.. 12/4/2026",
+        "role": "button"
+      }
+    ],
+    "receipt-row": [
+      {
+        "name": "Alert settings",
+        "role": "button"
+      },
+      {
+        "name": "Mark all as read",
+        "role": "button"
+      },
+      {
+        "name": "Unread. Newsletter summary. This week’s staff news is available.. 12/4/2026",
+        "role": "button"
+      }
+    ],
+    "receipt-check": [
+      {
+        "name": "Alert settings",
+        "role": "button"
+      },
+      {
+        "name": "Mark all as read",
+        "role": "button"
+      },
+      {
+        "name": "Unread. Newsletter summary. This week’s staff news is available.. 12/4/2026",
+        "role": "button"
+      },
+      {
+        "name": "Mark notification as read",
+        "role": "button"
+      }
+    ],
+    "receipt-move-away": [
+      {
+        "name": "Alert settings",
+        "role": "button"
+      },
+      {
+        "name": "Mark all as read",
+        "role": "button"
+      },
+      {
+        "name": "Unread. Newsletter summary. This week’s staff news is available.. 12/4/2026",
+        "role": "button"
+      },
+      {
+        "name": "Mark notification as read",
+        "role": "button"
+      },
+      {
+        "name": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button"
+      }
+    ],
+    "receipt-remount": [
+      {
+        "name": "Alert settings",
+        "role": "button"
+      },
+      {
+        "name": "Mark all as read",
+        "role": "button"
+      },
+      {
+        "name": "Unread. Newsletter summary. This week’s staff news is available.. 12/4/2026",
+        "role": "button"
+      },
+      {
+        "name": "Alert settings",
+        "role": "button"
+      },
+      {
+        "name": "A message about your shift. Open your messages to read the reply.. 12/4/2026",
+        "role": "button"
+      }
+    ]
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {
+    "read-notices": [],
+    "mixed-notices": []
+  }
+}

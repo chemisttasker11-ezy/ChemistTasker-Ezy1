@@ -78,3 +78,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 36](PHASE4_WAVE36_CALENDAR_AND_INVOICE_ACCESSIBILITY.md) adds mini-calendar contrast and pointer/keyboard proofs and true received-invoice recovery focus at the same J10/J08 route keys. The route count remains 48 linked keys; two additional matched state rows are not additional complete screens. Unrelated editor-mode contrast, installed app/AT and final Phase 3-reconciled acceptance remain open.
 
 [Wave 37](PHASE4_WAVE37_MY_HOURS_AND_NEXT_SHIFTS.md) adds J07 Web worker My Hours exact permalink and J04 Expo worker next-shifts freshness on two newly indexed paths. No worker real attendance, real location, Calendar/Maps provider operation, installed testing or cross-role promotion is claimed.
+
+[Wave 38](PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md) adds J04 delegated internal active-shift candidate read recovery and J12 Expo pharmacist notification keyboard/action semantics. Public/non-delegated candidate behavior, live alerts/navigation, native assistive technology and installed acceptance were not exercised.

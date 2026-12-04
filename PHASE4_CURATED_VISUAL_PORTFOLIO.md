@@ -66,3 +66,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 
 - [390px dark original Web history link problem](visual/wave-37/web-my-hours/screens/before-390-dark-transient-blocked.png), [direct recovery with real keyboard focus after](visual/wave-37/web-my-hours/screens/after-390-dark-retry-keyboard.png).
 - [Expo 390px before failed refresh](visual/wave-37/expo-next-shifts/before/failed-refresh-390.png) and [after truthful last-loaded shift and paused location clock](visual/wave-37/expo-next-shifts/after/failed-refresh-390.png). Synthetic RNW only.
+
+### Wave 38 · Honest candidate counts and keyboard-operable notifications
+
+[Delegated internal Web and Expo inbox actual matched evidence](PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md). Healthy presentation retained; only the incomplete candidate read state and actionable keyboard semantics changed.

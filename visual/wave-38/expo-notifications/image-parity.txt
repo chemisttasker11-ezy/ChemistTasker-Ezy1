@@ -1,0 +1,6 @@
+empty-320.png: 28/288000 changed pixels; maximum channel difference 1
+empty-390.png: 28/351000 changed pixels; maximum channel difference 1
+both-notices-320.png: 0/288000 changed pixels; maximum channel difference 0
+both-notices-390.png: 0/351000 changed pixels; maximum channel difference 0
+unread-notices-320.png: 0/288000 changed pixels; maximum channel difference 0
+unread-notices-390.png: 0/351000 changed pixels; maximum channel difference 0

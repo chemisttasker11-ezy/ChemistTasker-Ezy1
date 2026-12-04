@@ -1,0 +1,415 @@
+diff --git a/frontend_mobile/features/notifications/NotificationsScreen.tsx b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+index 56437d2f642091135ac2e8ed268bc6f00e9e6443..4dcae7e210ae275988b34c3dbc7f823bef95807a 100644
+--- a/frontend_mobile/features/notifications/NotificationsScreen.tsx
++++ b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+@@ -1,5 +1,5 @@
+ import React, { useRef, useState, useCallback, useEffect } from 'react';
+-import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitter, AppState } from 'react-native';
++import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitter, AppState, Platform } from 'react-native';
+ import { Text, Surface, Icon, IconButton, Button, Switch } from 'react-native-paper';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+@@ -39,6 +39,16 @@ type Notification = {
+ };
+ 
+ type ReadTarget = number | 'all';
++type NotificationAction = { kind: 'verified' } | { kind: 'route'; route: string } | { kind: 'read' };
++const notificationFocusId = (id: number) => `inbox-notification-${id}`;
++type WebReadFocus = { control: Element; row: HTMLElement };
++const focusedReadControl = (id: number): WebReadFocus | null => {
++  if (Platform.OS !== 'web' || typeof document === 'undefined') return null;
++  const control = document.activeElement;
++  const row = document.getElementById(notificationFocusId(id));
++  // Pointer use must not move focus; keyboard users should continue at their row.
++  return control?.matches(':focus-visible') && row?.contains(control) ? { control, row } : null;
++};
+ 
+ export default function NotificationsScreen() {
+   const router = useRouter();
+@@ -79,6 +89,7 @@ export default function NotificationsScreen() {
+   const [loadingMore, setLoadingMore] = useState(false);
+   const moreLoadingRef = useRef(false);
+   const locallyReadIds = useRef(new Set<number>());
++  const readFocus = useRef<(WebReadFocus & { id: number; scope: string; path: string }) | null>(null);
+ 
+   // Only the newest list response may set rows: an older one would restore rows from before a mark-read.
+   const generation = useRef(0);
+@@ -220,7 +231,7 @@ export default function NotificationsScreen() {
+     return () => { sub.remove(); clearInterval(timer); };
+   }, [inboxScope]);
+ 
+-  const submitRead = async (target: ReadTarget) => {
++  const submitRead = async (target: ReadTarget, focusSource?: WebReadFocus | null) => {
+     const requests = readRequests.current;
+     if (!currentAccount() || requests.has(target)) return;
+     requests.add(target);
+@@ -230,6 +241,9 @@ export default function NotificationsScreen() {
+       await markAlertsRead(target === 'all' ? undefined : [target]);
+       if (!isCurrentRead()) return;
+       if (target !== 'all') {
++        if (focusSource?.control.isConnected && typeof document !== 'undefined' && document.activeElement === focusSource.control) {
++          readFocus.current = { ...focusSource, id: target, scope: inboxScope, path: pathname };
++        }
+         locallyReadIds.current.add(target);
+         setNotifications(previous => previous.map(row =>
+           row.id === target ? { ...row, readAt: row.readAt || new Date().toISOString() } : row
+@@ -248,6 +262,15 @@ export default function NotificationsScreen() {
+       }
+     }
+   };
++  useEffect(() => {
++    const pending = readFocus.current;
++    if (!pending) return;
++    readFocus.current = null;
++    if (!currentAccount() || pending.scope !== inboxScope || pending.path !== pathname
++      || pending.control.isConnected || !pending.row.isConnected || typeof document === 'undefined'
++      || document.activeElement !== document.body || !notifications.some(row => row.id === pending.id && row.readAt)) return;
++    pending.row.focus();
++  }, [notifications, inboxScope, pathname]);
+   const onRefresh = async () => {
+     const token = ++refreshGeneration.current;
+     const owner = accountId;
+@@ -276,67 +299,38 @@ export default function NotificationsScreen() {
+     }
+   };
+ 
+-  const handleNotificationPress = (item: Notification) => {
+-    if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
++  // Use the same authorized destination decision for the row semantics and
++  // activation. A missing action URL alone does not make a payload-only alert passive.
++  const notificationAction = (item: Notification): NotificationAction | null => {
+     const marketplaceRoute = resolveVerifiedAccountNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+     if (marketplaceRoute !== undefined) {
+-      if (!marketplaceRoute || !user?.id || !Number.isSafeInteger(item.id) || item.id <= 0) return;
+-      const listRequest = generation.current;
+-      const current = () => notificationMounted.current && currentAccount() && notificationSession === getSessionGeneration()
+-        && listRequest === generation.current && navigationScope.current.user === user && navigationScope.current.pathname === pathname;
+-      const key = `${notificationSession}:${accountId}:${item.id}`;
+-      if (!current() || pendingMarketplace.current.has(key)) return;
+-      pendingMarketplace.current.add(key);
+-      setNavigationError('');
+-      void (async () => {
+-        try {
+-          const alert = await getAlertById(item.id);
+-          if (!current() || alert.id !== item.id) return;
+-          const destination = resolveVerifiedAccountNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload, userRole: user?.role });
+-          const sameFamily = verifiedAccountNotificationFamily(item.payload) === verifiedAccountNotificationFamily(alert.payload);
+-          if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
+-          const navigate = () => {
+-            if (!current()) return;
+-            if (!item.readAt) void submitRead(item.id);
+-            router.push(destination as any);
+-          };
+-          if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
+-          else navigate();
+-        } catch { if (current()) setNavigationError('This alert is no longer available. Refresh alerts and try again.'); }
+-        finally { pendingMarketplace.current.delete(key); }
+-      })();
+-      return;
+-    }
+-    if (!item.readAt) {
+-      void submitRead(item.id);
++      // A denied sensitive receipt must not fall into another route or a row
++      // activation. The separate explicit unread check remains available.
++      return marketplaceRoute && user?.id && Number.isSafeInteger(item.id) && item.id > 0 ? { kind: 'verified' } : null;
+     }
++    const readOnly = item.readAt ? null : { kind: 'read' } as const;
+     const ratingRoute = resolveRatingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+     if (ratingRoute !== undefined) {
+-      if (ratingRoute) router.push(ratingRoute as any);
+-      return;
++      return ratingRoute ? { kind: 'route', route: ratingRoute } : readOnly;
+     }
+     const billingRoute = resolveBillingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload,
+       userRole: user?.role, organizationRole: getOrganizationMembership(user)?.role });
+     if (billingRoute !== undefined) {
+-      if (billingRoute) router.push(billingRoute as any);
+-      return;
++      return billingRoute ? { kind: 'route', route: billingRoute } : readOnly;
+     }
+     if (item.payload?.kind === 'roster_published' || item.payload?.kind === 'roster_republished') {
+-      router.push('/my-roster' as any);
+-      return;
++      return { kind: 'route', route: '/my-roster' };
+     }
+     const kioskRoute = String(item.actionUrl || '');
+     if (kioskRoute === '/kiosk-link?source=kiosk' || /^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(kioskRoute) || kioskRoute === '/attendance-pin?show_setup_code=1') {
+-      router.push(kioskRoute as any);
+-      return;
++      return { kind: 'route', route: kioskRoute };
+     }
+     const roomId = resolveChatNotificationRoomId({
+       actionUrl: item.actionUrl,
+       payload: item.payload,
+     });
+     if (roomId) {
+-      router.push(getMessageDetailRoute(user?.role, roomId, persona) as any);
+-      return;
++      return { kind: 'route', route: getMessageDetailRoute(user?.role, roomId, persona) };
+     }
+     const route = resolveShiftNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -346,8 +340,7 @@ export default function NotificationsScreen() {
+       adminCan,
+     });
+     if (route) {
+-      router.push(route as any);
+-      return;
++      return { kind: 'route', route };
+     }
+     const workforceRoute = resolveWorkforceNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -355,8 +348,7 @@ export default function NotificationsScreen() {
+       canManageRoster: (pharmacyId) => hasCapability('MANAGE_ROSTER', pharmacyId),
+     });
+     if (workforceRoute !== undefined) {
+-      if (workforceRoute) router.push(workforceRoute as any);
+-      return;
++      return workforceRoute ? { kind: 'route', route: workforceRoute } : readOnly;
+     }
+     const calendarRoute = resolveCalendarNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -366,8 +358,7 @@ export default function NotificationsScreen() {
+       adminCan,
+     });
+     if (calendarRoute) {
+-      router.push(calendarRoute as any);
+-      return;
++      return { kind: 'route', route: calendarRoute };
+     }
+     const hubRoute = resolveHubNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -377,8 +368,7 @@ export default function NotificationsScreen() {
+       adminCan,
+     });
+     if (hubRoute) {
+-      router.push(hubRoute as any);
+-      return;
++      return { kind: 'route', route: hubRoute };
+     }
+     const membershipRoute = resolveMembershipNotificationRoute({
+       actionUrl: item.actionUrl,
+@@ -388,46 +378,94 @@ export default function NotificationsScreen() {
+       adminCan,
+     });
+     if (membershipRoute) {
+-      router.push(membershipRoute as any);
++      return { kind: 'route', route: membershipRoute };
++    }
++    return readOnly;
++  };
++
++  const handleNotificationPress = (item: Notification) => {
++    if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
++    const action = notificationAction(item);
++    if (!action) return;
++    if (action.kind === 'verified') {
++      const listRequest = generation.current;
++      const current = () => notificationMounted.current && currentAccount() && notificationSession === getSessionGeneration()
++        && listRequest === generation.current && navigationScope.current.user === user && navigationScope.current.pathname === pathname;
++      const key = `${notificationSession}:${accountId}:${item.id}`;
++      if (!current() || pendingMarketplace.current.has(key)) return;
++      pendingMarketplace.current.add(key);
++      setNavigationError('');
++      void (async () => {
++        try {
++          const alert = await getAlertById(item.id);
++          if (!current() || alert.id !== item.id) return;
++          const destination = resolveVerifiedAccountNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload, userRole: user?.role });
++          const sameFamily = verifiedAccountNotificationFamily(item.payload) === verifiedAccountNotificationFamily(alert.payload);
++          if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
++          const navigate = () => {
++            if (!current()) return;
++            if (!item.readAt) void submitRead(item.id);
++            router.push(destination as any);
++          };
++          if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
++          else navigate();
++        } catch { if (current()) setNavigationError('This alert is no longer available. Refresh alerts and try again.'); }
++        finally { pendingMarketplace.current.delete(key); }
++      })();
+       return;
+     }
++    if (!item.readAt) void submitRead(item.id, action.kind === 'read' ? focusedReadControl(item.id) : null);
++    if (action.kind === 'route') router.push(action.route as any);
+   };
+ 
+   const shownNotifications = currentAccount() ? notifications : [];
+   const canReturnFromSettings = settingsView && router.canGoBack();
+   const renderItem = ({ item }: { item: Notification }) => {
+     const unread = !item.readAt;
++    const pendingRead = pendingReads.has(item.id);
++    const webPendingRead = Platform.OS === 'web' && pendingRead;
+     const important = item.payload?.important === true;
+     const date = item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '';
+     const description = [unread && 'Unread', important && 'Important', item.title, item.body, date].filter(Boolean).join('. ');
++    const action = notificationAction(item);
++    const contents = <>
++      <View style={styles.iconSurface} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
++        <Icon source={getIconForType(item.type)} size={20} color={colors.primary} />
++      </View>
++      <View style={styles.contentContainer}>
++        {(unread || important) ? <Text variant="labelSmall" style={styles.eyebrow}>
++          {unread && important ? 'Unread · Important' : unread ? 'Unread' : 'Important'}
++        </Text> : null}
++        <Text variant="titleSmall" style={styles.title}>{item.title}</Text>
++        <Text variant="bodyMedium" style={styles.message}>{item.body}</Text>
++        {date ? <Text variant="bodySmall" style={styles.time}>{date}</Text> : null}
++      </View>
++    </>;
+     return (
+-      <Surface style={[styles.notificationItem, unread && styles.unreadItem]} elevation={0}>
+-        <Pressable
+-          accessibilityRole="button"
+-          accessibilityLabel={description}
+-          style={({ pressed }) => [styles.notificationAction, pressed && styles.actionPressed]}
+-          onPress={() => handleNotificationPress(item)}
+-        >
+-          <View style={styles.iconSurface} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+-            <Icon source={getIconForType(item.type)} size={20} color={colors.primary} />
+-          </View>
+-          <View style={styles.contentContainer}>
+-            {(unread || important) ? <Text variant="labelSmall" style={styles.eyebrow}>
+-              {unread && important ? 'Unread · Important' : unread ? 'Unread' : 'Important'}
+-            </Text> : null}
+-            <Text variant="titleSmall" style={styles.title}>{item.title}</Text>
+-            <Text variant="bodyMedium" style={styles.message}>{item.body}</Text>
+-            {date ? <Text variant="bodySmall" style={styles.time}>{date}</Text> : null}
+-          </View>
+-        </Pressable>
++      <Surface nativeID={notificationFocusId(item.id)} tabIndex={Platform.OS === 'web' ? -1 : undefined}
++        style={[styles.notificationItem, unread && styles.unreadItem]} elevation={0}>
++        {action ? (
++          <Pressable
++            accessibilityRole="button"
++            accessibilityLabel={description}
++            style={({ pressed }) => [styles.notificationContent, pressed && styles.actionPressed]}
++            onPress={() => handleNotificationPress(item)}
++          >
++            {contents}
++          </Pressable>
++        ) : <View style={styles.notificationContent}>{contents}</View>}
+ 
+         {unread ? (
+           <IconButton
+             icon="check"
+             size={20}
+             style={styles.markRead}
+-            disabled={pendingReads.has(item.id)}
+-            onPress={() => void submitRead(item.id)}
++            // Native keeps its disabled pending control. On Web a disabled
++            // button drops keyboard focus; busy plus submitRead's pending guard
++            // prevents duplicate commands without losing the active element.
++            disabled={pendingRead && !webPendingRead}
++            {...(webPendingRead ? { loading: true, accessibilityState: { busy: true } } : {})}
++            onPress={() => void submitRead(item.id, focusedReadControl(item.id))}
+             iconColor={colors.textSecondary}
+             accessibilityLabel="Mark notification as read"
+             accessibilityHint={item.title}
+@@ -719,7 +757,7 @@ const styles = StyleSheet.create({
+     borderColor: colors.border, backgroundColor: colors.surfaceBg, alignItems: 'flex-start', overflow: 'hidden',
+   },
+   unreadItem: { borderColor: colors.tone.violet.border },
+-  notificationAction: { flex: 1, minWidth: 0, minHeight: touch.min, padding: space.lg, flexDirection: 'row', gap: space.md },
++  notificationContent: { flex: 1, minWidth: 0, minHeight: touch.min, padding: space.lg, flexDirection: 'row', gap: space.md },
+   actionPressed: { backgroundColor: colors.pressBg },
+   markRead: { width: touch.min, height: touch.min, margin: space.sm, marginLeft: 0 },
+   iconSurface: {
+diff --git a/frontend_mobile/scripts/m4-notification-harness.cjs b/frontend_mobile/scripts/m4-notification-harness.cjs
+index 30998048fb2e2c66ce486ae288fdd189d7f74d37..c3feaacf944e8e8fc34b1e845e427a420fd7327a 100644
+--- a/frontend_mobile/scripts/m4-notification-harness.cjs
++++ b/frontend_mobile/scripts/m4-notification-harness.cjs
+@@ -239,7 +239,7 @@ function createInbox() {
+   };
+   const screen = load('features/notifications/NotificationsScreen.tsx', {
+     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+-    'react-native': {
++    'react-native': { Platform: { OS: 'ios' },
+       View: 'View', FlatList: 'FlatList', Pressable: 'Pressable',
+       RefreshControl: 'RefreshControl', DeviceEventEmitter: {
+         emit: (name, ...args) => events.push([name, ...args]),
+diff --git a/frontend_mobile/scripts/m4-notifications.test.cjs b/frontend_mobile/scripts/m4-notifications.test.cjs
+index 3c72d26acd6a553861af804de625a383efabc690..421ac05256caa66de762c8633a858a02bf255f76 100644
+--- a/frontend_mobile/scripts/m4-notifications.test.cjs
++++ b/frontend_mobile/scripts/m4-notifications.test.cjs
+@@ -558,7 +558,7 @@ test('Expo inbox exposes full notification text and status without relying on co
+   assert.equal(open.props.accessibilityRole, 'button');
+   assert.match(open.props.accessibilityLabel, /^Unread\. Important\. Notification 1\./);
+   assert.ok(open.props.accessibilityLabel.includes(body));
+-  const [, content] = open.props.children;
++  const [, content] = open.props.children.props.children;
+   const [status, , message] = content.props.children;
+   assert.equal(status.props.children, 'Unread · Important');
+   assert.equal(message.props.children, body);
+@@ -618,3 +618,71 @@ test('Expo alert settings can return to the real previous screen or reach alerts
+   nodes.find(node => node.type === 'Button' && node.props.children === 'Go to alerts').props.onPress();
+   assert.deepEqual(h.routes, ['BACK', '/notifications']);
+ });
++
++
++test('already-read informational alerts are ordinary content; not a button or read mutation', async t => {
++  const h = createInbox();
++  t.after(h.unmount);
++  h.waitFor(1, page([notice(101, {
++    title: 'Scheduled maintenance complete', body: 'No action is needed.', type: 'system', payload: { important: true },
++  })]));
++  const nodes = await h.focus();
++  const row = h.list().props.renderItem({ item: h.rows(nodes)[0] });
++  const [content, mark] = row.props.children;
++  assert.equal(content.type, 'View');
++  assert.equal(content.props.onPress, undefined);
++  assert.equal(content.props.accessibilityRole, undefined);
++  const [, body] = content.props.children.props.children;
++  const [status, title, message, date] = body.props.children;
++  assert.equal(status.props.children, 'Important');
++  assert.equal(title.props.children, 'Scheduled maintenance complete');
++  assert.equal(message.props.children, 'No action is needed.');
++  assert.ok(date.props.children);
++  assert.equal(mark, null);
++  assert.deepEqual(h.calls.map(([method]) => method), ['GET']);
++  assert.deepEqual(h.routes, []);
++});
++
++test('shared row action preserves payload-only destinations and sensitive denials', async t => {
++  const h = createInbox();
++  t.after(h.unmount);
++  const records = [
++    notice(201, { type: 'system', payload: { kind: 'roster_published' } }),
++    notice(202, { payload: { conversation_id: 77 } }),
++    notice(203, { payload: { kind: 'subscription_payment_failed', pharmacy_id: 6, conversation_id: 88 } }),
++    notice(204, { payload: { kind: 'marketplace_update', conversation_id: 89 }, actionUrl: '/wrong-place' }),
++    notice(205, { payload: { kind: 'marketplace_update' }, actionUrl: '/marketplace/exchanges' }),
++    notice(206, { unread: true, payload: { kind: 'marketplace_update', conversation_id: 90 }, actionUrl: '/wrong-place' }),
++  ];
++  h.waitFor(1, page(records));
++  const nodes = await h.focus(), byId = id => h.list().props.renderItem({ item: h.rows(nodes).find(row => row.id === id) });
++  for (const id of [201, 202, 205]) assert.equal(byId(id).props.children[0].type, 'Pressable');
++  for (const id of [203, 204, 206]) assert.equal(byId(id).props.children[0].type, 'View');
++  assert.equal(byId(206).props.children[1].props.accessibilityLabel, 'Mark notification as read');
++  assert.deepEqual(h.calls.map(([method]) => method), ['GET']);
++  await h.press(201); await h.press(202);
++  assert.deepEqual(h.routes, ['/my-roster', '/pharmacist/messages/77']);
++  const request = deferred();
++  h.waitForAlert(205, request);
++  await h.press(205);
++  assert.deepEqual(h.routes, ['/my-roster', '/pharmacist/messages/77']);
++  request.resolve(records[4]);
++  await h.settle();
++  assert.deepEqual(h.routes, ['/my-roster', '/pharmacist/messages/77', '/marketplace/exchanges']);
++  assert.deepEqual(h.calls.map(([method]) => method), ['GET', 'GET_ALERT']);
++});
++
++test('an unread informational alert marks read once and then drops the non-action affordance', async t => {
++  const h = createInbox();
++  t.after(h.unmount);
++  h.waitFor(1, page([notice(301, { unread: true, type: 'system', payload: {} })]));
++  let nodes = await h.focus();
++  assert.equal(h.list().props.renderItem({ item: h.rows(nodes)[0] }).props.children[0].type, 'Pressable');
++  nodes = await h.press(301);
++  const row = h.list().props.renderItem({ item: h.rows(nodes)[0] });
++  assert.ok(h.rows(nodes)[0].readAt);
++  assert.equal(row.props.children[0].type, 'View');
++  assert.equal(row.props.children[1], null);
++  assert.deepEqual(JSON.parse(JSON.stringify(h.calls)).filter(([method]) => method === 'POST'), [['POST', [301], 1001]]);
++  assert.deepEqual(h.routes, []);
++});

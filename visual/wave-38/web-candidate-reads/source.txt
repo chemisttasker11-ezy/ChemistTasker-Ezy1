@@ -1,0 +1,18 @@
+Candidate exact commit and tree
+b1f733db65a126383c0fe277ae6b3b2458c993a1
+16b3830479608442d98e34bce85857fc3d159b4d
+Baseline exact commit and tree
+5d8b425388b8520123cf1cd9355369205a7b761c
+a7bfab0a296b6981be880bcd2d00e0d2a4fddf91
+Changed tracked paths
+frontend_web/e2e/frontend-internal-candidate-response-recovery.spec.mjs
+frontend_web/src/pages/dashboard/shiftCenter/ShiftCentreParts.tsx
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftCard.tsx
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/CommunityLevelView.tsx
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/SlotSelector.tsx
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/components/Candidates/StatusCard.tsx
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/memberSlotRecovery.test.mjs
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftSlotAttention.ts
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useTabData.ts
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
+frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/types.ts

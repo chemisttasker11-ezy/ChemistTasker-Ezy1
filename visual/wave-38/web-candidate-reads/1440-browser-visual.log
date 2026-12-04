@@ -1,0 +1,72 @@
+---- 1440 light retry only ----
+
+Running 1 test using 1 worker
+
+(node:188) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-internal-candidate-response-recovery.spec.mjs:120:3 › candidate responses retry only the missing date and audience at 1440px light (4.1s)
+
+  1 passed (4.9s)
+---- 1440 light loaded control ----
+
+Running 1 test using 1 worker
+
+(node:432) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-internal-candidate-response-recovery.spec.mjs:181:60 › candidate responses loaded control at 1440px light (2.1s)
+
+  1 passed (2.8s)
+---- 1440 light true-empty control ----
+
+Running 1 test using 1 worker
+
+(node:575) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-internal-candidate-response-recovery.spec.mjs:181:60 › candidate responses true-empty control at 1440px light (1.8s)
+
+  1 passed (2.7s)
+---- 1440 light denied control ----
+
+Running 1 test using 1 worker
+
+(node:718) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-internal-candidate-response-recovery.spec.mjs:181:60 › candidate responses denied control at 1440px light (2.3s)
+
+  1 passed (2.9s)
+---- 1440 dark retry only ----
+
+Running 1 test using 1 worker
+
+(node:860) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-internal-candidate-response-recovery.spec.mjs:120:3 › candidate responses retry only the missing date and audience at 1440px dark (3.3s)
+
+  1 passed (4.0s)
+---- 1440 dark loaded control ----
+
+Running 1 test using 1 worker
+
+(node:1002) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-internal-candidate-response-recovery.spec.mjs:181:60 › candidate responses loaded control at 1440px dark (2.2s)
+
+  1 passed (3.0s)
+---- 1440 dark true-empty control ----
+
+Running 1 test using 1 worker
+
+(node:1145) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-internal-candidate-response-recovery.spec.mjs:181:60 › candidate responses true-empty control at 1440px dark (2.2s)
+
+  1 passed (2.8s)
+---- 1440 dark denied control ----
+
+Running 1 test using 1 worker
+
+(node:1290) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-internal-candidate-response-recovery.spec.mjs:181:60 › candidate responses denied control at 1440px dark (2.3s)
+
+  1 passed (3.0s)

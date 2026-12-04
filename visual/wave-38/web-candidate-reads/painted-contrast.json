@@ -1,0 +1,162 @@
+{
+  "after-1440-dark-failed-keyboard": {
+    "paintedRing": [
+      185,
+      165,
+      245
+    ],
+    "ringPixels": 90,
+    "adjacentSurface": [
+      16,
+      26,
+      45
+    ],
+    "ringContrast": 8.084,
+    "paintedText": [
+      234,
+      241,
+      255
+    ],
+    "background": [
+      16,
+      26,
+      45
+    ],
+    "textPixels": 115,
+    "textContrast": 15.339
+  },
+  "after-1440-dark-retry-loading": {
+    "paintedRing": [
+      185,
+      165,
+      245
+    ],
+    "ringPixels": 640,
+    "adjacentSurface": [
+      16,
+      26,
+      45
+    ],
+    "ringContrast": 8.084
+  },
+  "after-1440-light-failed-keyboard": {
+    "paintedRing": [
+      60,
+      24,
+      168
+    ],
+    "ringPixels": 90,
+    "adjacentSurface": [
+      255,
+      255,
+      255
+    ],
+    "ringContrast": 11.122,
+    "paintedText": [
+      71,
+      49,
+      22
+    ],
+    "background": [
+      247,
+      241,
+      235
+    ],
+    "textPixels": 125,
+    "textContrast": 10.901
+  },
+  "after-1440-light-retry-loading": {
+    "paintedRing": [
+      60,
+      24,
+      168
+    ],
+    "ringPixels": 640,
+    "adjacentSurface": [
+      255,
+      255,
+      255
+    ],
+    "ringContrast": 11.122
+  },
+  "after-390-dark-failed-keyboard": {
+    "paintedRing": [
+      185,
+      165,
+      245
+    ],
+    "ringPixels": 90,
+    "adjacentSurface": [
+      16,
+      26,
+      45
+    ],
+    "ringContrast": 8.084,
+    "paintedText": [
+      234,
+      241,
+      255
+    ],
+    "background": [
+      16,
+      26,
+      45
+    ],
+    "textPixels": 115,
+    "textContrast": 15.339
+  },
+  "after-390-dark-retry-loading": {
+    "paintedRing": [
+      185,
+      165,
+      245
+    ],
+    "ringPixels": 200,
+    "adjacentSurface": [
+      16,
+      26,
+      45
+    ],
+    "ringContrast": 8.084
+  },
+  "after-390-light-failed-keyboard": {
+    "paintedRing": [
+      60,
+      24,
+      168
+    ],
+    "ringPixels": 90,
+    "adjacentSurface": [
+      247,
+      241,
+      235
+    ],
+    "ringContrast": 9.923,
+    "paintedText": [
+      71,
+      49,
+      22
+    ],
+    "background": [
+      247,
+      241,
+      235
+    ],
+    "textPixels": 125,
+    "textContrast": 10.901
+  },
+  "after-390-light-retry-loading": {
+    "paintedRing": [
+      60,
+      24,
+      168
+    ],
+    "ringPixels": 200,
+    "adjacentSurface": [
+      255,
+      255,
+      255
+    ],
+    "ringContrast": 11.122
+  }
+}

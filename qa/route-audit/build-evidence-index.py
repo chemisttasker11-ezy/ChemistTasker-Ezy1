@@ -71,6 +71,8 @@ curated = [
     ('expo', '/owner/invoice', 'authorised owner receiving invoices', 'scope loading and denial, natural keyboard Reload, retry pending/focus restoration without stealing focus', 'RNW synthetic', 'PHASE4_WAVE36_CALENDAR_AND_INVOICE_ACCESSIBILITY.md'),
     ('vite', '/dashboard/my-hours', 'signed-in pharmacist, exact own-history permalink', 'true absence / 403 vs same-ID read-only link retry and returned drawer focus', 'Chromium synthetic', 'PHASE4_WAVE37_MY_HOURS_AND_NEXT_SHIFTS.md', '/dashboard/my-hours?timesheet=81'),
     ('expo', '/next-shifts', 'signed-in pharmacist', 'cold/true empty, failed current read with unavailable storage, last-loaded controls and current scope recovery', 'RNW synthetic', 'PHASE4_WAVE37_MY_HOURS_AND_NEXT_SHIFTS.md'),
+    ('vite', '/dashboard/admin/:pharmacyId/shifts/active', 'delegated internal roster manager', 'private selected slot and audience read outage/denial vs genuine empty, known adjacent counts, exact read-only keyboard retry', 'Chromium synthetic', 'PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md', '/dashboard/admin/101/shifts/active?workspace=internal&pharmacy_id=101'),
+    ('expo', '/pharmacist/notifications', 'signed-in pharmacist', 'passive read alert semantics, real payload-backed action and post-receipt keyboard continuation', 'RNW synthetic', 'PHASE4_WAVE38_CANDIDATES_AND_NOTIFICATIONS.md'),
 ]
 for x in curated:
     add(*x)

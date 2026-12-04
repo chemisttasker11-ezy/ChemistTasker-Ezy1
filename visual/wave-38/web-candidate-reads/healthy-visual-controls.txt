@@ -1,0 +1,8 @@
+390 light loaded: differing pixels at 1% tolerance=0
+390 light true-empty: differing pixels at 1% tolerance=0
+390 dark loaded: differing pixels at 1% tolerance=0
+390 dark true-empty: differing pixels at 1% tolerance=0
+1440 light loaded: differing pixels at 1% tolerance=0
+1440 light true-empty: differing pixels at 1% tolerance=0
+1440 dark loaded: differing pixels at 1% tolerance=0
+1440 dark true-empty: differing pixels at 1% tolerance=0

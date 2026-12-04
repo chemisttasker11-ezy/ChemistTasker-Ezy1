@@ -1,0 +1,5 @@
+Baseline source: 5d8b425388b8520123cf1cd9355369205a7b761c (tree a7bfab0a296b6981be880bcd2d00e0d2a4fddf91)
+Semantics checkpoint: 18f95aa32242ec11b319d46884b108983df8a251 (tree 81c3335dd54c3ebd9f538f3512c036254d58d99c)
+Focus runtime: c8bb55d164b3f03d92da2ba04795c9b97fce474f (tree de42631be56d7bf3411e6541e2d1a889da48cd7c)
+Candidate captured and tested: 2148f0e130ff9657ba2ab95c83e43bbaf55d63eb (tree 508d17da989eeae58525be1213010eb4a76d1805)
+Changes since runtime focus checkpoint: only mounted test/harness files.

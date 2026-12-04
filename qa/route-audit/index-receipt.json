@@ -1,10 +1,10 @@
 {
   "route_patterns": 546,
   "baseline_exact_route_links": 27,
-  "exact_keys_with_later_links": 26,
-  "additional_later_route_links": 23,
-  "exact_route_links_floor": 50,
-  "indexed_later_state_rows": 39,
+  "exact_keys_with_later_links": 28,
+  "additional_later_route_links": 25,
+  "exact_route_links_floor": 52,
+  "indexed_later_state_rows": 41,
   "counts": {
     "expo": 304,
     "kiosk": 1,

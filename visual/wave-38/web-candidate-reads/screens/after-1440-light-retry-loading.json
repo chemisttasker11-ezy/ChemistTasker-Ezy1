@@ -1,0 +1,82 @@
+{
+  "reads": [
+    {
+      "path": "/api/v1/shifts/active/",
+      "method": "GET",
+      "query": {}
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "61",
+        "visibility": "FULL_PART_TIME"
+      }
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "62",
+        "visibility": "FULL_PART_TIME"
+      }
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "61",
+        "visibility": "LOCUM_CASUAL"
+      }
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "62",
+        "visibility": "LOCUM_CASUAL"
+      }
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "62",
+        "visibility": "LOCUM_CASUAL"
+      }
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "62",
+        "visibility": "LOCUM_CASUAL"
+      }
+    }
+  ],
+  "writes": [],
+  "publicTraffic": [],
+  "external": [],
+  "errors": [],
+  "overflow": 0,
+  "axe": {
+    "violations": [],
+    "incomplete": []
+  },
+  "focus": {
+    "rect": {
+      "x": 325,
+      "y": 855.578125,
+      "width": 1066,
+      "height": 51,
+      "top": 855.578125,
+      "right": 1391,
+      "bottom": 906.578125,
+      "left": 325
+    },
+    "foreground": "rgb(6, 18, 58)",
+    "outlineColor": "rgb(60, 24, 168)",
+    "outlineWidth": "2px",
+    "outlineOffset": "2px"
+  }
+}

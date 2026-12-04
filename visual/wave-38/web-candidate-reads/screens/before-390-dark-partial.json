@@ -1,0 +1,126 @@
+{
+  "source": "5d8b425388b8520123cf1cd9355369205a7b761c",
+  "route": "/dashboard/admin/101/shifts/active?workspace=internal&pharmacy_id=101",
+  "actor": {
+    "id": 201,
+    "pharmacy_id": 101,
+    "pharmacy_name": "Smoke Pharmacy",
+    "admin_level": "ROSTER_MANAGER",
+    "capabilities": [
+      "MANAGE_ROSTER",
+      "MANAGE_COMMUNICATIONS"
+    ],
+    "is_active": true
+  },
+  "width": 390,
+  "theme": "dark",
+  "scenario": "partial",
+  "shiftId": 51,
+  "destinationDate": "2026-12-17",
+  "slots": [
+    61,
+    62
+  ],
+  "captureFacts": {
+    "secondLabel": "Thu 17 Dec, 10:00 – 18:00. No responses yet.",
+    "focused": true,
+    "empty": true,
+    "firstVisibleWhileSecondSelected": false,
+    "secondVisible": false,
+    "scopedRetry": false,
+    "targetReadStatus": [
+      503
+    ]
+  },
+  "reads": [
+    {
+      "path": "/api/v1/shifts/active/",
+      "method": "GET",
+      "query": {},
+      "status": 200
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "61",
+        "visibility": "FULL_PART_TIME"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "62",
+        "visibility": "FULL_PART_TIME"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "61",
+        "visibility": "LOCUM_CASUAL"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "62",
+        "visibility": "LOCUM_CASUAL"
+      },
+      "status": 503
+    },
+    {
+      "path": "/api/v1/shifts/active/",
+      "method": "GET",
+      "query": {},
+      "status": 200
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "61",
+        "visibility": "FULL_PART_TIME"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "62",
+        "visibility": "FULL_PART_TIME"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "61",
+        "visibility": "LOCUM_CASUAL"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/shifts/51/member_status/",
+      "method": "GET",
+      "query": {
+        "slot_id": "62",
+        "visibility": "LOCUM_CASUAL"
+      },
+      "status": 200
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "publicTraffic": [],
+  "pageErrors": [],
+  "overflow": 0
+}
