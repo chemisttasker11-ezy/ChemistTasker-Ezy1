@@ -1,0 +1,241 @@
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx
+index 33417922..c56959d1 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx
+@@ -1,6 +1,7 @@
+-import type { Dispatch, SetStateAction } from "react";
++import { useEffect, useId, useRef, type Dispatch, type SetStateAction } from "react";
+ import {
+   Alert,
++  Box,
+   Button,
+   Dialog,
+   DialogActions,
+@@ -66,7 +67,10 @@ type Props = {
+ 
+   selectedPharmacyId: number | null;
+   pharmacyMembers: any[];
+-  membersLoading: boolean;
++  assigneeStatus: "loading" | "retryable" | "unavailable" | "ready";
++  validAssigneeIds: number[];
++  validAssigneeSelection: boolean;
++  retryAssignees: () => Promise<void>;
+   getMemberLabel: (member: any) => string;
+ };
+ 
+@@ -89,9 +93,24 @@ export default function PharmacyCalendarDialogs({
+   handleCreateOrUpdateNote,
+   selectedPharmacyId,
+   pharmacyMembers,
+-  membersLoading,
++  assigneeStatus,
++  validAssigneeIds,
++  validAssigneeSelection,
++  retryAssignees,
+   getMemberLabel,
+ }: Props) {
++  const assignmentId = useId();
++  const recoveryRef = useRef<HTMLDivElement>(null);
++  const retryRef = useRef<HTMLButtonElement>(null);
++  const showRecovery = !noteForm.isGeneral && assigneeStatus !== "ready";
++  const emptyDirectory = assigneeStatus === "ready" && pharmacyMembers.length === 0;
++  const obsoleteSelection = assigneeStatus === "ready" && noteForm.assigneeIds.length !== validAssigneeIds.length;
++  const stableFocus = { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 };
++  useEffect(() => {
++    if (!noteModalOpen || noteForm.isGeneral || document.activeElement !== recoveryRef.current) return;
++    if (assigneeStatus === "retryable") retryRef.current?.focus();
++    if (assigneeStatus === "ready" && !emptyDirectory) document.getElementById(assignmentId)?.focus();
++  }, [assigneeStatus, assignmentId, emptyDirectory, noteForm.isGeneral, noteModalOpen]);
+   return (
+     <>
+       <Dialog open={eventModalOpen} onClose={() => setEventModalOpen(false)} fullWidth maxWidth="sm">
+@@ -326,12 +345,13 @@ export default function PharmacyCalendarDialogs({
+                 fullWidth
+               />
+             )}
+-            <FormControl fullWidth disabled={noteForm.isGeneral}>
++            <FormControl fullWidth disabled={noteForm.isGeneral || assigneeStatus !== "ready" || emptyDirectory}>
+               <InputLabel id="assignees-label">Assign to</InputLabel>
+               <Select
++                id={assignmentId}
+                 labelId="assignees-label"
+                 multiple
+-                value={noteForm.assigneeIds}
++                value={validAssigneeIds}
+                 label="Assign to"
+                 onChange={(e) => {
+                   const raw = e.target.value as (string | number)[];
+@@ -352,17 +372,53 @@ export default function PharmacyCalendarDialogs({
+                   </MenuItem>
+                 ))}
+               </Select>
+-              {membersLoading && (
+-                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+-                  Loading staff...
+-                </Typography>
+-              )}
+-              {!membersLoading && pharmacyMembers.length === 0 && (
+-                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+-                  No staff found for this pharmacy.
+-                </Typography>
+-              )}
+             </FormControl>
++            {!noteForm.isGeneral && (
++              <Box
++                ref={recoveryRef}
++                tabIndex={-1}
++                sx={{
++                  "&:focus": stableFocus,
++                  display: showRecovery || emptyDirectory || obsoleteSelection ? undefined : "none",
++                }}
++              >
++                {assigneeStatus === "loading" && (
++                  <Typography role="status" variant="body2" color="text.secondary">Loading staff…</Typography>
++                )}
++                {assigneeStatus === "retryable" && (
++                  <Alert severity="warning" sx={{ "& .MuiAlert-message": { width: "100%" } }}>
++                    <Typography variant="body2">Couldn’t load staff for this pharmacy. Your draft is still here.</Typography>
++                    <Button
++                      ref={retryRef}
++                      type="button"
++                      disableFocusRipple
++                      color="inherit"
++                      aria-label="Retry staff directory"
++                      sx={{ mt: 0.5, ml: -1, minHeight: 44, "&.Mui-focusVisible, &:focus-visible": stableFocus }}
++                      onClick={() => {
++                        recoveryRef.current?.focus();
++                        void retryAssignees();
++                      }}
++                    >
++                      Retry staff directory
++                    </Button>
++                  </Alert>
++                )}
++                {assigneeStatus === "unavailable" && (
++                  <Alert severity="info">Staff assignments aren’t available for this pharmacy.</Alert>
++                )}
++                {emptyDirectory && (
++                  <Typography role="status" variant="caption" color="text.secondary">
++                    No staff found for this pharmacy.
++                  </Typography>
++                )}
++                {obsoleteSelection && !emptyDirectory && (
++                  <Typography role="status" variant="body2" color="text.secondary">
++                    Some selected staff aren’t available. Choose who should receive this note again.
++                  </Typography>
++                )}
++              </Box>
++            )}
+             {noteError && <Alert severity="error">{noteError}</Alert>}
+           </Stack>
+         </DialogContent>
+@@ -373,7 +429,7 @@ export default function PharmacyCalendarDialogs({
+           <Button
+             variant="contained"
+             onClick={handleCreateOrUpdateNote}
+-            disabled={noteSaving || !selectedPharmacyId}
++            disabled={noteSaving || !selectedPharmacyId || (!noteForm.isGeneral && !validAssigneeSelection)}
+           >
+             {noteSaving ? "Saving..." : editingNoteId ? "Update Work Note" : "Create Work Note"}
+           </Button>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+index b7fa83e1..d85491f4 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+@@ -45,6 +45,7 @@ import {
+ } from "date-fns";
+ import {
+     actOnWorkNote,
++    ApiError,
+     createCalendarEvent,
+     createWorkNote,
+     deleteCalendarEvent,
+@@ -76,6 +77,10 @@ export default function PharmacyCalendarPage() {
+     return <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>;
+ }
+ 
++type CalendarAssignee = Awaited<ReturnType<typeof fetchMembershipsByPharmacy>>[number];
++type AssigneeDirectory = { status: "loading" | "retryable" | "unavailable" } | { status: "ready"; members: CalendarAssignee[] };
++const NO_ASSIGNEES: CalendarAssignee[] = [];
++
+ function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope }: CalendarScopeProps) {
+     const selectedPharmacyId = scope.pharmacy_id;
+     const canManage = scope.can_manage && !checking;
+@@ -97,8 +102,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     const [currentMonth, setCurrentMonth] = useState(new Date());
+     const [selectedDay, setSelectedDay] = useState<Date>(new Date());
+     const [filterType, setFilterType] = useState<ItemType>("all");
+-    const [pharmacyMembers, setPharmacyMembers] = useState<any[]>([]);
+-    const [membersLoading, setMembersLoading] = useState(false);
++    const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
++    const memberGeneration = useRef(0);
+     const [items, setItems] = useState<CalendarItem[]>([]);
+     const [loading, setLoading] = useState(false);
+     const [error, setError] = useState<string | null>(null);
+@@ -140,17 +145,35 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     },
+   });
+ 
++    const loadAssignees = useCallback(async () => {
++        if (!canWriteNotes || !active.current || !checked.current || session !== getSessionGeneration()) return;
++        const request = ++memberGeneration.current;
++        const current = () => active.current && checked.current && session === getSessionGeneration() && request === memberGeneration.current;
++        setAssignees({ status: "loading" });
++        try {
++            const members = await fetchMembershipsByPharmacy(selectedPharmacyId);
++            if (!current()) return;
++            setAssignees({ status: "ready", members: members.filter(member =>
++                member.isActive && Number(member.pharmacyId) === selectedPharmacyId && Number.isSafeInteger(member.id) && member.id > 0
++            ) });
++        } catch (error) {
++            if (!current()) return;
++            const status = error instanceof ApiError ? error.status : undefined;
++            setAssignees({ status: status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429
++                ? "unavailable" : "retryable" });
++        }
++    }, [canWriteNotes, selectedPharmacyId, session]);
++
+     useEffect(() => {
+-        let current = true;
+-        setPharmacyMembers([]);
+-        if (!canWriteNotes) { setMembersLoading(false); return; }
+-        setMembersLoading(true);
+-        void fetchMembershipsByPharmacy(selectedPharmacyId)
+-            .then(data => { if (current && isCurrent()) setPharmacyMembers(data); })
+-            .catch(() => { if (current && isCurrent()) setPharmacyMembers([]); })
+-            .finally(() => { if (current && isCurrent()) setMembersLoading(false); });
+-        return () => { current = false; };
+-    }, [selectedPharmacyId, canWriteNotes, session]);
++        if (canWriteNotes) void loadAssignees();
++        else setAssignees({ status: "loading" });
++        return () => { memberGeneration.current++; };
++    }, [canWriteNotes, loadAssignees]);
++
++    const pharmacyMembers = assignees.status === "ready" && canWriteNotes ? assignees.members : NO_ASSIGNEES;
++    const validAssigneeIds = noteForm.assigneeIds.filter(id => pharmacyMembers.some(member => member.id === id));
++    const validAssigneeSelection = assignees.status === "ready" && validAssigneeIds.length > 0
++        && validAssigneeIds.length === noteForm.assigneeIds.length;
+ 
+     useEffect(() => {
+         const newDate = format(selectedDay, "yyyy-MM-dd");
+@@ -486,7 +509,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+   };
+ 
+     const handleCreateOrUpdateNote = async () => {
+-        if (!selectedPharmacyId || !canWriteNotes || !isCurrent()) return;
++        if (!selectedPharmacyId || !canWriteNotes || !isCurrent() || noteSaving || (!noteForm.isGeneral && !validAssigneeSelection)) return;
+         if (!noteForm.title.trim()) {
+             setNoteError("Title is required.");
+             return;
+@@ -1291,7 +1314,10 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                 handleCreateOrUpdateNote={handleCreateOrUpdateNote}
+                 selectedPharmacyId={selectedPharmacyId}
+                 pharmacyMembers={pharmacyMembers}
+-                membersLoading={membersLoading}
++                assigneeStatus={assignees.status}
++                validAssigneeIds={validAssigneeIds}
++                validAssigneeSelection={validAssigneeSelection}
++                retryAssignees={loadAssignees}
+                 getMemberLabel={getMemberLabel}
+             />
+         </Box>

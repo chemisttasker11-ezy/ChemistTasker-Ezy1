@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 187 (early W39 Web work-note assignee read)
+
+Apply checkpoint-187.patch (SHA-256 b2989d1b4bca146ff159e51f784a508f6e25d9f2f72522a220e3b3c6b864b87c) after checkpoint 186 source b02f73c50c1a1527220b21c6dd273d3aaca2cb3e. Restore source 207aa303f0e23d58a1677c3ce3536c2ca8d111fe / tree 0083c7889c8f4770090fb14fc2020a7a2751703e. Initial scoped staff directory unavailable/true empty/denied differentiation, same-office authorized read-only retry and staff-only submission guard; existing general notes and drafts retained. Exact visual/functional proof pending; parallel Expo not included. No hosted gates, deploy, or Phase 3 changes.
