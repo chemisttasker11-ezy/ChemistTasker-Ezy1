@@ -4,10 +4,12 @@ import io
 import json
 import pathlib
 import subprocess
+import sys
 from collections import Counter, defaultdict
 
 root = pathlib.Path('ct-phase4-polish-20261203')
-out = pathlib.Path('phase4-readiness/evidence/route-count-audit-20261204')
+out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path('phase4-readiness/evidence/route-count-audit-20261204')
+out.mkdir(parents=True, exist_ok=True)
 archive = 'd2c53eb99858a900ce482b0a91a3260a4a37a5cd'
 base_path = 'acceptance-wave-02/PHASE4_SCREEN_AND_STATE_COVERAGE.csv'
 def read_csv(path):
@@ -83,6 +85,9 @@ curated = [
     ('expo', '/attendance/clock', 'signed-in pharmacist in fixture', 'unknown clock status vs verified idle/active; same-scope read-only retry and preserved independent location route', 'RNW synthetic', 'PHASE4_WAVE42_PHARMACY_OVERVIEW_AND_CLOCK.md'),
     ('vite', '/dashboard/workforce/settings', 'owner with verified pharmacy scope', 'contracted-hours partial availability, targeted retry, scoped per-row saving and other draft retention', 'Chromium synthetic', 'PHASE4_WAVE43_CONTRACTED_HOURS_AND_PAYMENT_PROFILE.md', '/dashboard/workforce/settings?pharmacy_id=101&workspace=internal'),
     ('expo', '/pharmacist/profile-payment', 'authenticated pharmacist', 'current profile read, honest verified/unverified status, scoped GET retry, keyboard and account guards', 'RNW synthetic', 'PHASE4_WAVE43_CONTRACTED_HOURS_AND_PAYMENT_PROFILE.md'),
+    ('vite', '/dashboard/ratings', 'authenticated personal or authorised pharmacy inbox', 'missing server page vs ordinary 503 and scoped navigation recovery', 'Chromium synthetic', 'visual/wave-44/ratings/PHASE4_WAVE44_RATINGS_PAGINATION.md', '/dashboard/ratings', 'visual/wave-44/ratings/screens/baseline-light-390-removed-page-failure.png', 'visual/wave-44/ratings/screens/candidate-light-390-focused.png'),
+    ('expo', '/organization/pharmacies', 'authorised organisation user', 'verified pharmacy list independent of pending or failed supplemental count; same-row Retry', 'RNW synthetic', 'visual/wave-44/expo-org-pharmacies/PHASE4_WAVE44_EXPO_ORGANIZATION_PHARMACY_COUNTS.md', '/organization/pharmacies', 'visual/wave-44/expo-org-pharmacies/glyph-before/slow-enrichment-blocks-cards-390.png', 'visual/wave-44/expo-org-pharmacies/glyph-after/cards-before-slow-count-390.png'),
+    ('expo', '/organization/pharmacies/claims', 'organisation administrator with claim authority', 'history pending, 503, denial, genuine empty, keyboard Retry and late old-scope read', 'RNW synthetic', 'PHASE4_WAVE45_ORGANIZATION_CLAIM_ACTIVITY.md', '/organization/pharmacies/claims', 'visual/wave-45/before-failure-320.png', 'visual/wave-45/after-failure-320.png'),
 ]
 for x in curated:
     add(*x)

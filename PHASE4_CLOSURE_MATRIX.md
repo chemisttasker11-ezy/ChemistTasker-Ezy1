@@ -90,3 +90,16 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 42](PHASE4_WAVE42_PHARMACY_OVERVIEW_AND_CLOCK.md) adds delegated Pharmacy Overview recovery and Expo clock-status known/unknown states. Existing actual GPS, QR, attendance operations and installed acceptance are not implied.
 
 [Wave 43](PHASE4_WAVE43_CONTRACTED_HOURS_AND_PAYMENT_PROFILE.md) adds exact Contracted hours read recovery and Expo existing profile read/focus/status. No real payroll, user identifiers, verification, provider or installed release acceptance.
+
+## Wave 44–45 evidence and the route to final sign-off
+
+- J02: [Expo organisation pharmacy list](visual/wave-44/expo-org-pharmacies/PHASE4_WAVE44_EXPO_ORGANIZATION_PHARMACY_COUNTS.md) can open a verified pharmacy while supplemental staff counts are delayed or unavailable. [Claim activity](PHASE4_WAVE45_ORGANIZATION_CLAIM_ACTIVITY.md) distinguishes loading, failure, denied access and a genuine zero, with one scoped read-only Retry. No invitation submission, provider, installed OS or role-wide sign-off.
+- J08: [Web ratings history](visual/wave-44/ratings/PHASE4_WAVE44_RATINGS_PAGINATION.md) has an exact inbox-scoped recovery from a server-confirmed removed page. That is separate from rating creation in Phase 3 and from the whole ratings journey.
+- [Exact evidence audit](PHASE4_ROUTE_PLAN_AUDIT.md) counts 63 of 546 declared route patterns with some scoped proof as of W45. Counts are for finding evidence, not a completion threshold or a tactic to satisfy by testing aliases. For each J01–J15 lane, close only distinct consequential actor/scope journeys using the original playbook, including no-dead-end action/return checks, and record real residuals in the existing acceptance register.
+
+| Final milestone | Proof needed before it can be closed |
+|---|---|
+| Baseline signed off | Reconcile approved Phase 3 successor and review Phase 4 delta against it. The separately authorised early polish is based on the frozen #287 source; that is not final accepted ancestry. |
+| Product journeys finished | Resolve verified material issues, cover each distinct critical task and relevant failure/permission state, inspect matched visuals, and get independent click-through/visual dispositions. No aesthetic changes to the frozen public Next, Talent or Job boards. |
+| Exact final candidate accepted | Freeze clean exact P4-F, run the agreed Senior Package and visual/native gates against it. Keep Web/RNW, installed iOS/Android, signed Windows, OS/accessibility evidence and actual provider operations distinct. |
+| Owner handback | Deliver exact source/receipt per gate, unresolved items and explicit independent decision. No merge, staging, provider activation or release by inference. |
