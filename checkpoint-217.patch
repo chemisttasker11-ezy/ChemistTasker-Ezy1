@@ -1,0 +1,438 @@
+From 70c511b613b3159edddfe9112370408dc4e89afb Mon Sep 17 00:00:00 2001
+From: Dot <dot@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 00:24:23 +1000
+Subject: [PATCH] Check native kiosk status before offering setup or attendance
+
+---
+ .../frontend-kiosk-startup-recovery.spec.mjs  | 168 ++++++++++++++++++
+ .../attendance/KioskDoubleClock.test.mjs      |  71 +++++++-
+ .../src/pages/attendance/KioskPage.tsx        |  83 +++++++--
+ 3 files changed, 304 insertions(+), 18 deletions(-)
+ create mode 100644 frontend_web/e2e/frontend-kiosk-startup-recovery.spec.mjs
+
+diff --git a/frontend_web/e2e/frontend-kiosk-startup-recovery.spec.mjs b/frontend_web/e2e/frontend-kiosk-startup-recovery.spec.mjs
+new file mode 100644
+index 00000000..47b4b287
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-startup-recovery.spec.mjs
+@@ -0,0 +1,168 @@
++import { test, expect } from '@playwright/test';
++
++const entry = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
++const pharmacy = 'Banksia Commons Community Pharmacy';
++const caseData = {
++  paired: { paired: true, public_signing_key: 'synthetic-key', installation_id: 'synthetic-installation',
++    pharmacy_id: 101, pharmacy_name: pharmacy, pharmacy_timezone: 'Australia/Brisbane' },
++  unpaired: { paired: false, public_signing_key: 'synthetic-key', installation_id: null,
++    pharmacy_id: null, pharmacy_name: null, pharmacy_timezone: null },
++};
++const syntheticError = 'Synthetic terminal-store error: local fixture I/O while checking registration.';
++
++async function mount(page, baseURL, { width, result, recovery = false }) {
++  const origin = new URL(baseURL).origin;
++  const network = [], pageErrors = [];
++  await page.setViewportSize({ width, height: width === 390 ? 960 : 800 });
++  await page.clock.setFixedTime(new Date('2026-12-04T06:00:00Z'));
++  page.on('pageerror', error => pageErrors.push(error.message));
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    if (url.origin === origin && route.request().method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue();
++    network.push({ method: route.request().method(), path: url.pathname, origin: url.origin });
++    return route.abort();
++  });
++  await page.addInitScript(({ recovery, result, terminal, failure }) => {
++    if (recovery) {
++      // This browser-only credential must not stand in for a native status check.
++      localStorage.setItem('ctk_kiosk_device_token', 'fixture-browser-token');
++      localStorage.setItem('ctk_kiosk_pharmacy_id', '999');
++      localStorage.setItem('ctk_kiosk_pharmacy_name', 'Previous browser site');
++    }
++    window.fixtureInvokes = [];
++    window.fixtureStatusAttempts = [];
++    window.__TAURI_INTERNALS__ = { invoke: async command => {
++      window.fixtureInvokes.push(command);
++      if (command === 'kiosk_status') {
++        if (recovery && window.fixtureStatusAttempts.length < 2) {
++          const attempt = window.fixtureStatusAttempts.length;
++          await new Promise(resolve => { window.fixtureStatusAttempts.push(resolve); });
++          if (attempt === 0) throw failure;
++        }
++        return terminal[result];
++      }
++      if (command === 'fetch_online_qr' && result === 'paired') return {
++        qr_token: 'synthetic-kiosk-startup-control',
++        expires_at: new Date(Date.now() + 45000).toISOString(),
++        refresh_interval_seconds: 45, pharmacy_id: terminal.paired.pharmacy_id,
++        pharmacy_name: terminal.paired.pharmacy_name,
++      };
++      throw Error(`Blocked unexpected synthetic native operation: ${command}`);
++    } };
++  }, { recovery, result, terminal: caseData, failure: syntheticError });
++  return { network, pageErrors };
++}
++
++const actions = page => ({
++  setup: page.getByRole('heading', { name: 'Set up your pharmacy terminal' }),
++  pairCode: page.getByRole('textbox', { name: 'Pairing code', exact: true }),
++  pairingQr: page.locator('svg title').filter({ hasText: 'Open terminal linking' }),
++  staffQr: page.locator('svg title').filter({ hasText: 'Attendance QR code' }),
++  staff: page.getByRole('textbox', { name: 'Staff email or ID' }),
++  settings: page.getByRole('button', { name: 'Kiosk settings' }),
++  retry: page.getByRole('button', { name: 'Check terminal status', exact: true }),
++});
++
++async function assertNoAccess(ui) {
++  await expect(ui.setup).toHaveCount(0);
++  await expect(ui.pairCode).toHaveCount(0);
++  await expect(ui.pairingQr).toHaveCount(0);
++  await expect(ui.staffQr).toHaveCount(0);
++  await expect(ui.staff).toHaveCount(0);
++  await expect(ui.settings).toHaveCount(0);
++}
++
++async function capture(page, info, name, facts, scan = false) {
++  const invokes = await page.evaluate(() => window.fixtureInvokes);
++  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
++  expect(overflow).toBeLessThanOrEqual(0);
++  expect(facts.network).toEqual([]);
++  expect(facts.pageErrors).toEqual([]);
++  expect(invokes.every(cmd => cmd === 'kiosk_status' || cmd === 'fetch_online_qr')).toBe(true);
++  if (!process.env.CT_KIOSK_STARTUP_CAPTURE) return;
++  if (scan && process.env.CT_KIOSK_AXE_JS) {
++    if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++    const violations = await page.evaluate(async () => (await window.axe.run('main', {
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++    })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })));
++    await info.attach(name + '-axe', { body: JSON.stringify(violations), contentType: 'application/json' });
++    expect(violations).toEqual([]);
++  }
++  await info.attach(name + '-receipt', { body: JSON.stringify({ ...facts, invokes, overflow }, null, 2), contentType: 'application/json' });
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
++}
++
++for (const width of [390, 1280]) {
++  test(`desktop startup checks status before pairing or staff actions at ${width}px`, async ({ page, baseURL }, info) => {
++    const result = width === 390 ? 'unpaired' : 'paired';
++    const facts = await mount(page, baseURL, { width, result, recovery: true });
++    const ui = actions(page);
++    const invokes = () => page.evaluate(() => window.fixtureInvokes);
++    await page.goto(entry);
++    await expect(page.getByRole('heading', { name: 'Checking this terminal' })).toBeVisible();
++    await expect(ui.retry).toHaveCount(0);
++    await assertNoAccess(ui);
++    await expect.poll(invokes).toEqual(['kiosk_status']);
++    await capture(page, info, 'pending', facts, true);
++
++    await page.evaluate(() => window.fixtureStatusAttempts[0]());
++    await expect(page.getByRole('alert')).toContainText('Terminal status unavailable');
++    await expect(page.getByText(syntheticError)).toHaveCount(0);
++    await expect(page.getByText('Previous browser site')).toHaveCount(0);
++    await assertNoAccess(ui);
++    await expect(ui.retry).toBeVisible();
++    await capture(page, info, 'unavailable', facts, true);
++
++    await page.keyboard.press('Tab');
++    await expect(ui.retry).toBeFocused();
++    await expect(ui.retry).toHaveCSS('outline-width', '2px');
++    await expect(ui.retry.locator('.MuiTouchRipple-ripplePulsate')).toHaveCount(0);
++    await capture(page, info, 'keyboard', facts, true);
++    await page.keyboard.press('Enter');
++    await expect(page.getByRole('main')).toBeFocused();
++    await expect(page.getByRole('heading', { name: 'Checking this terminal' })).toBeVisible();
++    await expect(ui.retry).toHaveCount(0);
++    await assertNoAccess(ui);
++    await expect.poll(invokes).toEqual(['kiosk_status', 'kiosk_status']);
++    await capture(page, info, 'retry-pending', facts);
++
++    await page.evaluate(() => window.fixtureStatusAttempts[1]());
++    if (result === 'unpaired') {
++      await expect(ui.setup).toBeVisible();
++      await expect(ui.pairCode).toBeEditable();
++      await expect(ui.pairingQr).toHaveCount(1);
++      await expect(ui.staff).toHaveCount(0);
++      expect(await invokes()).toEqual(['kiosk_status', 'kiosk_status']);
++      await capture(page, info, 'recovered-setup', facts);
++    } else {
++      await expect(page.getByRole('heading', { level: 1, name: pharmacy })).toBeVisible();
++      await expect(ui.staffQr).toHaveCount(1);
++      await expect(ui.staff).toBeVisible();
++      await expect(ui.setup).toHaveCount(0);
++      // Once verified, the existing staff surface gets its normal mocked QR and pharmacy clock status.
++      await expect.poll(invokes).toEqual(['kiosk_status', 'kiosk_status', 'fetch_online_qr', 'kiosk_status']);
++      await capture(page, info, 'recovered-staff', facts);
++    }
++  });
++
++  for (const result of ['unpaired', 'paired']) {
++    test(`healthy desktop ${result} comparator at ${width}px`, async ({ page, baseURL }, info) => {
++      const facts = await mount(page, baseURL, { width, result });
++      const ui = actions(page);
++      await page.goto(entry);
++      if (result === 'paired') {
++        await expect(page.getByRole('heading', { level: 1, name: pharmacy })).toBeVisible();
++        await expect(ui.staffQr).toHaveCount(1);
++        await expect(ui.staff).toBeVisible();
++        await expect(ui.setup).toHaveCount(0);
++      } else {
++        await expect(ui.setup).toBeVisible();
++        await expect(ui.pairCode).toBeEditable();
++        await expect(ui.staff).toHaveCount(0);
++      }
++      await capture(page, info, 'healthy-' + result, facts);
++    });
++  }
++}
+diff --git a/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs b/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
+index 15484c9e..b0fd90d8 100644
+--- a/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
++++ b/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
+@@ -29,7 +29,7 @@ function text(node) {
+ }
+ 
+ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0,
+-  clockStart = '2026-10-28T00:00:00Z', initialQrZone, initialDesktopZone, pinReceipt, localCapturedAt } = {}) {
++  clockStart = '2026-10-28T00:00:00Z', initialQrZone, initialDesktopZone, pinReceipt, localCapturedAt, desktopStatus } = {}) {
+   let now = Date.parse(clockStart);
+   let qrZone = initialQrZone;
+   let desktopZone = initialDesktopZone;
+@@ -40,14 +40,15 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN',
+     constructor(...args) { super(...(args.length ? args : [now])); }
+     static now() { return now; }
+   }
+-  const state = [], deps = [], memo = [];
+-  let cursor = 0, dirty = true, effects = [], tree;
++  const state = [], deps = [], memo = [], cleanup = [];
++  let cursor = 0, dirty = true, effects = [], tree, unmounted = false, lateStateWrites = 0;
+   const equal = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
+   const hooks = {
+     useState(initial) {
+       const index = cursor++;
+       if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
+       return [state[index], (value) => {
++        if (unmounted) { lateStateWrites++; return; }
+         const next = typeof value === 'function' ? value(state[index]) : value;
+         if (!Object.is(next, state[index])) { state[index] = next; dirty = true; }
+       }];
+@@ -61,7 +62,10 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN',
+     useMemo(fn, next) { return hooks.useCallback(fn, next)(); },
+     useEffect(fn, next) {
+       const index = cursor++;
+-      if (!equal(deps[index], next)) { deps[index] = next; effects.push(fn); }
++      if (!equal(deps[index], next)) {
++        deps[index] = next;
++        effects.push(() => { cleanup[index]?.(); cleanup[index] = fn(); });
++      }
+     },
+   };
+   const calls = [], setupCalls = [], captures = [], prepared = [], receipts = [], networkCalls = [], pairingCalls = [];
+@@ -122,8 +126,8 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN',
+   let syncCount = 0;
+   const bridge = {
+     isDesktopKiosk: () => desktop,
+-    getDesktopKioskStatus: async () => ({ paired, pharmacy_id: 17, installation_id: desktopInstallation, pharmacy_name: 'CLOCK Pharmacy',
+-      ...(desktopZone === undefined ? {} : { pharmacy_timezone: desktopZone }) }),
++    getDesktopKioskStatus: desktopStatus ?? (async () => ({ paired, pharmacy_id: 17, installation_id: desktopInstallation, pharmacy_name: 'CLOCK Pharmacy',
++      ...(desktopZone === undefined ? {} : { pharmacy_timezone: desktopZone }) })),
+     getDesktopOnlineQr: async () => {
+       networkCalls.push('native/qr');
+       if (serverPending) return unresolvedRequest;
+@@ -209,6 +213,9 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN',
+   }
+   const ui = {
+     calls, setupCalls, captures, prepared, receipts, networkCalls, pairingCalls, flush, dialog,
++    retryTerminalStatus() { return button(/^Check terminal status$/).onClick; },
++    unmount() { unmounted = true; cleanup.forEach(fn => fn?.()); },
++    get lateStateWrites() { return lateStateWrites; },
+     get activation() { return nodes(tree, 'KioskActivationView')[0]; },
+     get nativeSetup() { return nodes(tree, 'KioskSetup')[0]; },
+     network, requestQr: bridge.getDesktopOnlineQr,
+@@ -718,3 +725,55 @@ for (const first of ['Clock In', 'Clock Out']) {
+     assert.doesNotMatch(ui.text, /You just clocked/);
+   });
+ }
++
++test('unknown desktop startup blocks browser tokens and retries the same bridge status without credentials or QR', async () => {
++  const attempts = [];
++  const ui = await kiosk({ desktop: true, desktopStatus: () => new Promise((resolve, reject) => attempts.push({ resolve, reject })) });
++  assert.equal(attempts.length, 1);
++  assert.match(ui.text, /Checking this terminal/);
++  assert.equal(ui.nativeSetup, undefined);
++  assert.deepEqual(ui.networkCalls, []); // Harness localStorage has a browser device token.
++
++  attempts[0].reject('Synthetic private terminal-store detail');
++  await ui.flush();
++  assert.match(ui.text, /Terminal status unavailable/);
++  assert.doesNotMatch(ui.text, /Synthetic private terminal-store detail|Pairing code/);
++  assert.equal(ui.nativeSetup, undefined);
++
++  const retry = ui.retryTerminalStatus();
++  retry(); retry();
++  await ui.flush();
++  assert.equal(attempts.length, 2);
++  assert.match(ui.text, /Checking this terminal/);
++  assert.deepEqual(ui.networkCalls, []);
++
++  attempts[1].resolve({ paired: 'false' }); // An unverified reply is not evidence of an unpaired installation.
++  await ui.flush();
++  assert.match(ui.text, /Terminal status unavailable/);
++  assert.equal(ui.nativeSetup, undefined);
++  ui.retryTerminalStatus()();
++  attempts[2].resolve({ paired: false });
++  await ui.flush();
++  assert.equal(attempts.length, 3);
++  assert.ok(ui.nativeSetup);
++  assert.deepEqual(ui.networkCalls, []);
++  assert.deepEqual(ui.pairingCalls, []);
++  assert.deepEqual(ui.captures, []);
++});
++
++test('late desktop startup replies cannot apply or start scanner traffic after kiosk unmount', async () => {
++  for (const settlement of ['resolve', 'reject']) {
++    let attempt;
++    const ui = await kiosk({ desktop: true, desktopStatus: () => new Promise((resolve, reject) => { attempt = { resolve, reject }; }) });
++    assert.match(ui.text, /Checking this terminal/);
++    ui.unmount();
++    if (settlement === 'resolve') {
++      attempt.resolve({ paired: true, pharmacy_name: 'Old terminal pharmacy', pharmacy_id: 17, installation_id: 'old' });
++    } else attempt.reject('Synthetic store I/O error');
++    await ui.flush();
++    assert.equal(ui.lateStateWrites, 0);
++    assert.deepEqual(ui.networkCalls, []);
++    assert.deepEqual(ui.pairingCalls, []);
++    assert.deepEqual(ui.captures, []);
++  }
++});
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index 3d31c258..a98ed7df 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -106,6 +106,8 @@ const managerAction = {
+   "&.Mui-focusVisible": { outline: `2px solid ${managerSettings.accent}`, outlineOffset: 2 },
+ };
+ 
++type DesktopStartup = 'checking' | 'unavailable' | 'unpaired' | 'paired';
++
+ type PharmacyClockSource = {
+   pharmacy_id?: number | null;
+   installation_id?: string | null;
+@@ -162,8 +164,11 @@ export default function KioskPage() {
+   }, []);
+   // Device state
+   const [deviceToken, setDeviceToken] = useState<string | null>(
+-    localStorage.getItem(KIOSK_TOKEN_KEY)
++    () => desktopRuntime ? null : localStorage.getItem(KIOSK_TOKEN_KEY)
+   );
++  const [desktopStartup, setDesktopStartup] = useState<DesktopStartup>('checking');
++  const desktopStatusRequest = useRef<object | null>(null);
++  const desktopStartupRegion = useRef<HTMLElement | null>(null);
+   const [pharmacyName, setPharmacyName] = useState<string>(
+     localStorage.getItem(KIOSK_PHARMACY_NAME_KEY) || "Pharmacy Counter"
+   );
+@@ -309,21 +314,38 @@ export default function KioskPage() {
+ 
+   const fetchingQrScope = useRef<PharmacyClockScope | null>(null);
+ 
+-  useEffect(() => {
+-    if (!desktopRuntime) return;
+-    let mounted = true;
++  const checkDesktopStatus = useCallback(async () => {
++    if (!desktopRuntime || desktopStatusRequest.current) return;
++    const request = {};
+     const scope = clockScope.current;
+-    void getDesktopKioskStatus()
+-      .then((status) => {
+-        if (!mounted || clockScope.current !== scope || !status.paired) return;
++    desktopStatusRequest.current = request;
++    const current = () => desktopStatusRequest.current === request && clockScope.current === scope;
++    setDesktopStartup('checking');
++    try {
++      const status = await getDesktopKioskStatus();
++      if (!current()) return;
++      if (status?.paired === false) {
++        setDesktopStartup('unpaired');
++      } else if (status?.paired === true) {
+         startPharmacyClock(status);
+         setDeviceToken("tauri-secure-device");
+         setPharmacyName(status.pharmacy_name || "Pharmacy Counter");
+-      })
+-      .catch((error) => { if (mounted && clockScope.current === scope) setActivationError(String(error)); });
+-    return () => { mounted = false; };
++        setDesktopStartup('paired');
++      } else {
++        setDesktopStartup('unavailable');
++      }
++    } catch {
++      if (current()) setDesktopStartup('unavailable');
++    } finally {
++      if (desktopStatusRequest.current === request) desktopStatusRequest.current = null;
++    }
+   }, [desktopRuntime, startPharmacyClock]);
+ 
++  useEffect(() => {
++    void checkDesktopStatus();
++    return () => { desktopStatusRequest.current = null; };
++  }, [checkDesktopStatus]);
++
+   // Fetch rotating QR from server (30s TTL)
+   const fetchQR = useCallback(async () => {
+     const scope = clockScope.current;
+@@ -622,6 +644,7 @@ export default function KioskPage() {
+     setSettingsError(null);
+     try {
+       const status = await disconnectDesktopKiosk(settingsPin);
++      setDesktopStartup(status?.paired === false ? 'unpaired' : 'unavailable');
+       startPharmacyClock();
+       setDeviceToken(null);
+       setQrToken(null);
+@@ -1089,11 +1112,47 @@ export default function KioskPage() {
+   // ---------------------------------------------------------------------------
+   // View 1: Device Activation Form (Pairing via Mobile Code or Direct)
+   // ---------------------------------------------------------------------------
+-  if (!deviceToken && desktopRuntime) {
+-    return <KioskSetup initialError={activationError} onPaired={status => {
++  if (desktopRuntime && (desktopStartup === 'checking' || desktopStartup === 'unavailable')) {
++    const checking = desktopStartup === 'checking';
++    return (
++      <Box sx={{ minHeight: '100dvh', bgcolor: counter.backdrop, color: counter.ink, fontFamily: "'Inter', sans-serif" }}>
++        <Box component="header" sx={{ bgcolor: '#102740', color: '#fff', px: { xs: 2, sm: 3 }, py: 2 }}>
++          <Typography sx={{ maxWidth: 1160, mx: 'auto', fontWeight: 650 }}>
++            ChemistTasker <Box component="span" sx={{ color: '#c7d9e9', fontWeight: 400 }}>· Attendance terminal</Box>
++          </Typography>
++        </Box>
++        <Box component="main" tabIndex={-1} ref={desktopStartupRegion} sx={{ px: 2, py: { xs: 3, md: 8 }, outline: 'none' }}>
++          <Stack spacing={2.5} sx={{
++            maxWidth: 560, mx: 'auto', bgcolor: '#fff', border: '1px solid', borderColor: counter.line,
++            borderRadius: 3, p: { xs: 3, md: 4 }, alignItems: 'flex-start',
++          }}>
++            <Stack spacing={1.25} role={checking ? 'status' : 'alert'}>
++              <Typography component="h1" sx={{ fontSize: { xs: 25, md: 30 }, fontWeight: 700, lineHeight: 1.22 }}>
++                {checking ? 'Checking this terminal' : 'Terminal status unavailable'}
++              </Typography>
++              <Typography sx={{ color: counter.muted, lineHeight: 1.55 }}>
++                {checking
++                  ? 'Checking whether this terminal is connected.'
++                  : 'Try checking again. If the terminal still won’t open, tell your manager.'}
++              </Typography>
++            </Stack>
++            {checking ? <CircularProgress size={24} aria-label="Checking terminal status" sx={{ color: counter.accent }} />
++              : <Button variant="outlined" disableFocusRipple sx={counterAction} onClick={() => {
++                desktopStartupRegion.current?.focus({ preventScroll: true });
++                void checkDesktopStatus();
++              }}>Check terminal status</Button>}
++          </Stack>
++        </Box>
++      </Box>
++    );
++  }
++
++  if (desktopRuntime && desktopStartup === 'unpaired') {
++    return <KioskSetup initialError={null} onPaired={status => {
+       startPharmacyClock(status);
+       setDeviceToken('tauri-secure-device');
+       setPharmacyName(status.pharmacy_name || 'Pharmacy Counter');
++      setDesktopStartup('paired');
+     }} />;
+   }
+ 
