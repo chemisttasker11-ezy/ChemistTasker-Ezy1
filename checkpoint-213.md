@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 213: scoped Expo leave-balance and pharmacy-access reads
+
+Apply checkpoint-213.patch (SHA-256 b1a96b416819b69ef277249384243ddcfa0002d1a920d176bd467a67093b0a79) to checkpoint 212 product 5d1f3d360a414b033454a64f62d85ac504d09d8e. Exact integrated successor 04ea9665f2482ff3b0a6697aee5c971606c6cd32 / tree b9901646943cdebd9259cb7a4bd77b09d2d0ac7b. Root replayed against the parent in an alternate Git index and confirmed the changed file is byte-identical to the exact tested one-file candidate 689d5be12df9cc57cddd15ae60d1d045c661e178; the separate W45 claims correction is retained. No workflow.
