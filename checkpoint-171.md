@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 171 (saved availability guard follow-up; not accepted)
+
+Apply checkpoint-171.patch (SHA-256 d519d9d43fc8b64fef899575f516dbd5758753458d93b1af1e40736e98cbfedf) after checkpoint 170 source a3cb9c097be4dc86c4af370dd6ebee44fb805f75 / tree 897461240f7363f57ec56e1131de1f9e4a29c148. Reconstructs source 4772f06cebfcc6c63449698555b28c699216c0e2 / tree 19438123a82d92d5404013c4d61923beada53c2e.
+
+The follow-up disables stale row actions; distinguishes confirmed access denials from uncertain writes; keeps established date-off idempotency for intentional retry of the same uncertain request only; and waits for concurrent regular-slot create outcomes before refreshing after a partial result instead of replaying a write. Source implementation is in review; candidate browser, TypeScript and manual contrast evidence pending. No service or provider calls, remotely run gates, Phase 3, production or public boards changed. Next: validate exact normal/empty/outage/partial/denied and draft preservation, check dark readability, publish evidence separately, and run independent UI review.

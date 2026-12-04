@@ -1,0 +1,240 @@
+diff --git a/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx b/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
+index db529d56..7eb09a79 100644
+--- a/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
++++ b/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
+@@ -5,7 +5,7 @@ import { availabilityDateOffValues, availabilityToday, isSavedDateOff,
+ import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
+ 
+ export default function AvailabilityDatesOffPanel({
+-  entries, readStatus, readRevision, writing, beginWrite, onRefresh,
++  entries, readStatus, readRevision, writing, beginWrite, onRefresh, onManualRefresh, onAccessDenied,
+ }: {
+   entries: UserAvailability[] | null;
+   readStatus: 'reading' | 'ready' | 'failed' | 'denied';
+@@ -13,6 +13,8 @@ export default function AvailabilityDatesOffPanel({
+   writing: boolean;
+   beginWrite: () => (() => void) | null;
+   onRefresh: () => Promise<void>;
++  onManualRefresh: () => void;
++  onAccessDenied: () => void;
+ }) {
+   const rows = entries?.filter(isSavedDateOff) ?? [];
+   const [date, setDate] = useState('');
+@@ -35,7 +37,15 @@ export default function AvailabilityDatesOffPanel({
+     pending.current = null;
+     setDate('');
+     setTarget(null);
++    setError('');
++    setNotice('');
+   }, [readStatus]);
++  useLayoutEffect(() => {
++    if (readStatus === 'ready' && blockedRevision !== null && blockedRevision !== readRevision) {
++      setBlockedRevision(null);
++      setError('');
++    }
++  }, [blockedRevision, readRevision, readStatus]);
+ 
+   const submit = async (change: OfflineAvailabilityChange) => {
+     if (!current() || !ready) return;
+@@ -54,12 +64,14 @@ export default function AvailabilityDatesOffPanel({
+       refresh = true;
+     } catch (failure: any) {
+       if (!current()) return;
+-      if ([400, 401, 403, 404, 409].includes(failure?.status)) {
+-        pending.current = null; setBlockedRevision(readRevision); setTarget(null);
++      if ([401, 403].includes(failure?.status)) {
++        onAccessDenied();
++        return;
+       }
+-      setError([400, 404, 409].includes(failure?.status)
+-        ? 'This date off could not be changed. Refresh your saved dates before trying again.'
+-        : 'The change was not confirmed. Retry the saved change when connected.');
++      if ([400, 404, 409].includes(failure?.status)) {
++        pending.current = null; setBlockedRevision(readRevision); setTarget(null);
++        setError('This date off could not be changed. Refresh saved availability before trying again.');
++      } else setError('The change was not confirmed. Retry the saved change when connected.');
+     } finally {
+       release();
+       if (refresh && current()) void onRefresh();
+@@ -93,15 +105,15 @@ export default function AvailabilityDatesOffPanel({
+     {ready && !rows.length && <Typography>No dates off saved.</Typography>}
+     {blockedRevision !== readRevision && rows.map(row => <Stack key={row.id} direction="row" spacing={1} alignItems="center">
+       <Typography>{row.date}</Typography>
+-      <Button aria-label={`Remove date off ${row.date}`} disabled={busy || !row.updatedAt || Boolean(pending.current)}
++      <Button aria-label={`Remove date off ${row.date}`} disabled={busy || !ready || !row.updatedAt || Boolean(pending.current)}
+         onClick={() => { if (current() && ready && !writing && !pending.current) setTarget(row); }}>Remove</Button>
+     </Stack>)}
+     {target && <Stack spacing={1} role="group" aria-label="Confirm removing date off">
+       <Typography>Remove {target.date} as a date off? Your saved regular hours will apply again.</Typography>
+-      <Button onClick={remove} disabled={busy || Boolean(pending.current)}>Confirm remove date off</Button>
++      <Button onClick={remove} disabled={busy || !ready || Boolean(pending.current)}>Confirm remove date off</Button>
+       <Button onClick={() => setTarget(null)} disabled={busy || Boolean(pending.current)}>Keep date off</Button>
+     </Stack>}
+-    {readStatus !== 'failed' && readStatus !== 'denied' && <Button disableFocusRipple onClick={() => void onRefresh()} disabled={busy}
++    {readStatus !== 'failed' && readStatus !== 'denied' && <Button disableFocusRipple onClick={onManualRefresh} disabled={busy}
+       sx={{ minHeight: 44, '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 } }}>Refresh saved availability</Button>}
+     <Typography variant="caption">Published Talent posts are separate snapshots. Copy saved availability into a Talent draft when you want to update one.</Typography>
+   </Stack></Paper>;
+diff --git a/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx b/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+index 120feedf..3ed80610 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+@@ -41,6 +41,8 @@ import { GoogleMap, Marker, Circle, Autocomplete, useJsApiLoader } from '@react-
+ type AvailabilityEntry = UserAvailability & { notifyNewShifts?: boolean };
+ type AvailabilityDraft = Omit<AvailabilityEntry, 'id'>;
+ type AvailabilityPayload = UserAvailabilityPayload & { notify_new_shifts?: boolean };
++const deniedAvailabilityAccess = (failure: unknown) =>
++  [401, 403].includes((failure as { status?: number } | null)?.status ?? 0);
+ 
+ const GOOGLE_LIBRARIES: ('places')[] = ['places'];
+ 
+@@ -141,6 +143,7 @@ function AvailabilityPage({ role }: { role: string }) {
+   const availabilityEntries = useMemo(() => savedEntries ?? [], [savedEntries]);
+   const [readStatus, setReadStatus] = useState<'reading' | 'ready' | 'failed' | 'denied'>('reading');
+   const [readRevision, setReadRevision] = useState(0);
++  const [unconfirmedWrite, setUnconfirmedWrite] = useState(false);
+   const [sessionChanged, setSessionChanged] = useState(false);
+   const [writing, setWriting] = useState(false);
+   const session = useRef(getSessionGeneration()).current;
+@@ -254,6 +257,15 @@ function AvailabilityPage({ role }: { role: string }) {
+     libraries: GOOGLE_LIBRARIES,
+   });
+ 
++  const clearInaccessibleAvailability = useCallback(() => {
++    mayWrite.current = false;
++    setSavedEntries(null);
++    setNotifyOverride(null);
++    setCurrentEntry(createEmptyEntry());
++    setSelectedDates([]);
++    setUnconfirmedWrite(false);
++    setReadStatus('denied');
++  }, []);
+   const refreshAvailability = useCallback(async () => {
+     if (!current() || readRequest.current || writeRequest.current) return;
+     const request = {};
+@@ -266,22 +278,17 @@ function AvailabilityPage({ role }: { role: string }) {
+       if (!isCurrent()) return;
+       setSavedEntries(entries);
+       setReadRevision(value => value + 1);
++      setUnconfirmedWrite(false);
+       mayWrite.current = true;
+       setReadStatus('ready');
+     } catch (failure) {
+       if (!isCurrent()) return;
+-      const denied = [401, 403].includes((failure as { status?: number } | null)?.status ?? 0);
+-      if (denied) {
+-        setSavedEntries(null);
+-        setNotifyOverride(null);
+-        setCurrentEntry(createEmptyEntry());
+-        setSelectedDates([]);
+-      }
+-      setReadStatus(denied ? 'denied' : 'failed');
++      if (deniedAvailabilityAccess(failure)) clearInaccessibleAvailability();
++      else setReadStatus('failed');
+     } finally {
+       if (isCurrent()) readRequest.current = null;
+     }
+-  }, [current]);
++  }, [clearInaccessibleAvailability, current]);
+ 
+   useLayoutEffect(() => {
+     active.current = true;
+@@ -303,10 +310,15 @@ function AvailabilityPage({ role }: { role: string }) {
+   }, [session]);
+ 
+   useEffect(() => {
+-    void refreshAvailability();
+-    const refresh = () => { void refreshAvailability(); };
++    let subscribed = true;
++    // Do not issue a first read for React StrictMode's discarded setup pass.
++    const refresh = () => { if (subscribed) void refreshAvailability(); };
++    queueMicrotask(refresh);
+     window.addEventListener('focus', refresh);
+-    return () => window.removeEventListener('focus', refresh);
++    return () => {
++      subscribed = false;
++      window.removeEventListener('focus', refresh);
++    };
+   }, [refreshAvailability]);
+ 
+   const beginAvailabilityWrite = () => {
+@@ -320,6 +332,11 @@ function AvailabilityPage({ role }: { role: string }) {
+       setWriting(false);
+     };
+   };
++  const requireReadBeforeAnotherWrite = () => {
++    mayWrite.current = false;
++    setUnconfirmedWrite(true);
++    setReadStatus('failed');
++  };
+   const retryAvailability = () => {
+     if (!current() || readRequest.current || writeRequest.current) return;
+     recoveryRegion.current?.focus({ preventScroll: true });
+@@ -449,14 +466,29 @@ function AvailabilityPage({ role }: { role: string }) {
+         notes: currentEntry.notes,
+       }));
+ 
+-      const createdEntries = await Promise.all(payloads.map(createUserAvailabilityService));
++      // Keep the write lease until every existing request settles. A first failure
++      // must not let an older read replace a later confirmed sibling result.
++      const results = await Promise.allSettled(payloads.map(createUserAvailabilityService));
+       if (!current()) return;
+-      setSavedEntries(prev => [...(prev ?? []), ...createdEntries]);
++      const confirmed = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
++      if (confirmed.length) setSavedEntries(prev => [...(prev ?? []), ...confirmed]);
++      const failures = results.filter(result => result.status === 'rejected');
++      if (failures.length) {
++        if (failures.some(result => deniedAvailabilityAccess(result.reason))) {
++          clearInaccessibleAvailability();
++          return;
++        }
++        const uncertain = confirmed.length > 0 || failures.some(result =>
++          ![400, 422].includes((result.reason as { status?: number } | null)?.status ?? 0));
++        if (uncertain) requireReadBeforeAnotherWrite();
++        else showSnackbar('Failed to save slot', 'error');
++        return;
++      }
+       setCurrentEntry(createEmptyEntry());
+       setSelectedDates([]);
+       showSnackbar('Time slot added', 'success');
+     } catch {
+-      if (current()) showSnackbar('Failed to save slot', 'error');
++      if (current()) requireReadBeforeAnotherWrite();
+     } finally {
+       release();
+       if (current()) setLoading(false);
+@@ -472,8 +504,10 @@ function AvailabilityPage({ role }: { role: string }) {
+       if (!current()) return;
+       setSavedEntries(prev => prev?.filter(entry => entry.id !== id) ?? null);
+       showSnackbar('Slot deleted', 'success');
+-    } catch {
+-      if (current()) showSnackbar('Failed to delete slot', 'error');
++    } catch (failure) {
++      if (!current()) return;
++      if (deniedAvailabilityAccess(failure)) clearInaccessibleAvailability();
++      else requireReadBeforeAnotherWrite();
+     } finally { release(); }
+   };
+ 
+@@ -504,15 +538,17 @@ function AvailabilityPage({ role }: { role: string }) {
+       <PersonalCalendarBusyPanel />
+       <Box component="section" aria-label="Saved availability" tabIndex={-1} ref={recoveryRegion}>
+         {readStatus === 'failed' && <Box sx={{ mb: 2 }}>
+-          <DashboardContentState compact kind="error" stableActionFocus title="Couldn’t load saved availability"
+-            description={savedEntries === null ? 'Refresh to see your time slots, dates off and matching preference.'
+-              : 'Previously loaded availability is shown below. Refresh before saving changes.'}
++          <DashboardContentState compact kind="error" stableActionFocus
++            title={unconfirmedWrite ? 'Your change wasn’t fully confirmed' : 'Couldn’t load saved availability'}
++            description={unconfirmedWrite ? 'Refresh to check what was saved before making another change.'
++              : savedEntries === null ? 'Refresh to see your time slots, dates off and matching preference.'
++                : 'Previously loaded availability is shown below. Refresh before saving changes.'}
+             actionLabel="Refresh saved availability" onAction={retryAvailability} />
+         </Box>}
+         {readStatus === 'denied' && <Alert severity="error" sx={{ mb: 2 }}>Saved availability isn’t accessible for this sign-in.</Alert>}
+         {readStatus === 'reading' && <Typography role="status" sx={{ mb: 1, color: 'text.secondary' }}>Checking saved availability…</Typography>}
+         <AvailabilityDatesOffPanel entries={savedEntries} readStatus={readStatus} readRevision={readRevision}
+-          writing={writing} beginWrite={beginAvailabilityWrite} onRefresh={refreshAvailability} />
++          writing={writing} beginWrite={beginAvailabilityWrite} onRefresh={refreshAvailability} onManualRefresh={retryAvailability} onAccessDenied={clearInaccessibleAvailability} />
+       </Box>
+ 
+       <Paper

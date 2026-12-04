@@ -1,0 +1,462 @@
+diff --git a/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx b/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
+index 844c00fb..db529d56 100644
+--- a/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
++++ b/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
+@@ -1,81 +1,72 @@
+-import { useCallback, useEffect, useRef, useState } from 'react';
++import { useLayoutEffect, useRef, useState } from 'react';
+ import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material';
+-import { availabilityDateOffValues, availabilityToday, fetchUserAvailabilityService, isSavedDateOff,
++import { availabilityDateOffValues, availabilityToday, isSavedDateOff,
+   submitOfflineAvailabilityChange, type OfflineAvailabilityChange, type UserAvailability } from '@chemisttasker/shared-core';
+-import { useAuth } from '../../contexts/AuthContext';
+ import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
+ 
+-export default function AvailabilityDatesOffPanel({ onChanged }: { onChanged: () => void }) {
+-  const { user } = useAuth();
+-  if (!user) return null;
+-  return <DatesOff key={`${user.id}:${getSessionGeneration()}`} onChanged={onChanged} />;
+-}
+-
+-function DatesOff({ onChanged }: { onChanged: () => void }) {
+-  const [rows, setRows] = useState<UserAvailability[]>([]);
++export default function AvailabilityDatesOffPanel({
++  entries, readStatus, readRevision, writing, beginWrite, onRefresh,
++}: {
++  entries: UserAvailability[] | null;
++  readStatus: 'reading' | 'ready' | 'failed' | 'denied';
++  readRevision: number;
++  writing: boolean;
++  beginWrite: () => (() => void) | null;
++  onRefresh: () => Promise<void>;
++}) {
++  const rows = entries?.filter(isSavedDateOff) ?? [];
+   const [date, setDate] = useState('');
+   const [target, setTarget] = useState<UserAvailability | null>(null);
+-  const [ready, setReady] = useState(false);
+-  const [reading, setReading] = useState(false);
+-  const [writing, setWriting] = useState(false);
++  const [blockedRevision, setBlockedRevision] = useState<number | null>(null);
+   const [error, setError] = useState('');
+   const [notice, setNotice] = useState('');
+-  const active = useRef(false), epoch = useRef(0), sequence = useRef(0), flight = useRef(false);
++  const active = useRef(false);
+   const pending = useRef<OfflineAvailabilityChange | null>(null);
+-  const access = useRef(false);
+-  const changed = useRef(onChanged); changed.current = onChanged;
+   const session = useRef(getSessionGeneration()).current;
+   const current = () => active.current && session === getSessionGeneration();
+-  const view = sequence.current;
+-  const mayWrite = () => current() && access.current && view === sequence.current;
+-  const load = useCallback(async () => {
+-    if (!active.current || session !== getSessionGeneration()) return;
+-    const request = ++sequence.current;
+-    access.current = false;
+-    setReady(false); setRows([]); setTarget(null); setReading(true); setError('');
+-    try {
+-      const result = await fetchUserAvailabilityService();
+-      if (!active.current || session !== getSessionGeneration() || request !== sequence.current) return;
+-      access.current = true; setRows(result.filter(isSavedDateOff)); setReady(true);
+-    } catch (failure: any) {
+-      if (!active.current || session !== getSessionGeneration() || request !== sequence.current) return;
+-      if ([401, 403].includes(failure?.status)) { pending.current = null; setDate(''); }
+-      setError('Could not load your dates off. Refresh before making changes.');
+-    } finally {
+-      if (active.current && session === getSessionGeneration() && request === sequence.current) setReading(false);
+-    }
+-  }, [session]);
+-  useEffect(() => {
+-    active.current = true; void load();
+-    const refresh = () => { if (current()) void load(); };
+-    window.addEventListener('focus', refresh);
+-    return () => { active.current = false; epoch.current++; sequence.current++; window.removeEventListener('focus', refresh); };
+-  }, [load]);
++  const ready = readStatus === 'ready' && blockedRevision !== readRevision;
++  useLayoutEffect(() => {
++    active.current = true;
++    return () => { active.current = false; };
++  }, []);
++  useLayoutEffect(() => {
++    if (readStatus === 'reading') setTarget(null);
++    if (readStatus !== 'denied') return;
++    pending.current = null;
++    setDate('');
++    setTarget(null);
++  }, [readStatus]);
+ 
+   const submit = async (change: OfflineAvailabilityChange) => {
+-    if (!mayWrite() || flight.current) return;
++    if (!current() || !ready) return;
++    const release = beginWrite();
++    if (!release) return;
+     pending.current ??= change;
+-    const saved = pending.current, generation = epoch.current;
+-    flight.current = true; setWriting(true); setError(''); setNotice('');
++    const saved = pending.current;
++    let refresh = false;
++    setError(''); setNotice('');
+     try {
+       const result = await submitOfflineAvailabilityChange(saved);
+-      if (!current() || generation !== epoch.current || view !== sequence.current) return;
++      if (!current()) return;
+       if (result.request_id !== saved.request_id || result.operation !== saved.operation) throw new Error('Unconfirmed change');
+       pending.current = null; setDate(''); setTarget(null);
+       setNotice(saved.operation === 'delete' ? 'Date off removed.' : 'Date off saved.');
+-      changed.current(); await load();
++      refresh = true;
+     } catch (failure: any) {
+-      if (!current() || generation !== epoch.current || view !== sequence.current) return;
++      if (!current()) return;
+       if ([400, 401, 403, 404, 409].includes(failure?.status)) {
+-        pending.current = null; access.current = false; setRows([]); setReady(false); setTarget(null);
++        pending.current = null; setBlockedRevision(readRevision); setTarget(null);
+       }
+       setError([400, 404, 409].includes(failure?.status)
+         ? 'This date off could not be changed. Refresh your saved dates before trying again.'
+         : 'The change was not confirmed. Retry the saved change when connected.');
+-    } finally { flight.current = false; if (current()) setWriting(false); }
++    } finally {
++      release();
++      if (refresh && current()) void onRefresh();
++    }
+   };
+   const add = () => {
+-    if (!mayWrite() || flight.current || pending.current) return;
++    if (!current() || !ready || writing || pending.current) return;
+     try {
+       const values = availabilityDateOffValues(date);
+       if (rows.some(row => row.date === date)) { setError('This date is already saved as a day off.'); return; }
+@@ -83,13 +74,13 @@ function DatesOff({ onChanged }: { onChanged: () => void }) {
+     } catch (failure: any) { setError(failure.message); }
+   };
+   const remove = () => {
+-    if (!mayWrite() || !target || flight.current || pending.current) return;
++    if (!current() || !ready || !target || writing || pending.current) return;
+     const row = rows.find(row => row.id === target.id && row.updatedAt === target.updatedAt);
+     if (!row?.updatedAt) { setError('Refresh before removing this date off.'); return; }
+     void submit({ request_id: crypto.randomUUID(), observed_at: new Date().toISOString(), operation: 'delete',
+       id: row.id, expected_updated_at: row.updatedAt });
+   };
+-  const busy = reading || writing;
++  const busy = readStatus === 'reading' || writing;
+   return <Paper variant="outlined" sx={{ p: 2, mb: 3 }}><Stack spacing={1.5}>
+     <Typography variant="h6">Dates off</Typography>
+     <Typography>Add a whole date when you are unavailable. It overrides saved regular hours for matching shifts and alerts. Your regular hours remain saved.</Typography>
+@@ -100,17 +91,18 @@ function DatesOff({ onChanged }: { onChanged: () => void }) {
+     <Button onClick={add} disabled={busy || !ready || !date || Boolean(pending.current)}>Add date off</Button>
+     {pending.current && <Button onClick={() => { if (pending.current) void submit(pending.current); }} disabled={busy || !ready}>Retry saved change</Button>}
+     {ready && !rows.length && <Typography>No dates off saved.</Typography>}
+-    {rows.map(row => <Stack key={row.id} direction="row" spacing={1} alignItems="center">
++    {blockedRevision !== readRevision && rows.map(row => <Stack key={row.id} direction="row" spacing={1} alignItems="center">
+       <Typography>{row.date}</Typography>
+       <Button aria-label={`Remove date off ${row.date}`} disabled={busy || !row.updatedAt || Boolean(pending.current)}
+-        onClick={() => { if (mayWrite() && !flight.current && !pending.current) setTarget(row); }}>Remove</Button>
++        onClick={() => { if (current() && ready && !writing && !pending.current) setTarget(row); }}>Remove</Button>
+     </Stack>)}
+     {target && <Stack spacing={1} role="group" aria-label="Confirm removing date off">
+       <Typography>Remove {target.date} as a date off? Your saved regular hours will apply again.</Typography>
+       <Button onClick={remove} disabled={busy || Boolean(pending.current)}>Confirm remove date off</Button>
+       <Button onClick={() => setTarget(null)} disabled={busy || Boolean(pending.current)}>Keep date off</Button>
+     </Stack>}
+-    <Button onClick={() => void load()} disabled={busy}>Refresh dates off</Button>
++    {readStatus !== 'failed' && readStatus !== 'denied' && <Button disableFocusRipple onClick={() => void onRefresh()} disabled={busy}
++      sx={{ minHeight: 44, '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 } }}>Refresh saved availability</Button>}
+     <Typography variant="caption">Published Talent posts are separate snapshots. Copy saved availability into a Talent draft when you want to update one.</Typography>
+   </Stack></Paper>;
+ }
+diff --git a/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx b/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+index 0985c726..120feedf 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+@@ -1,4 +1,4 @@
+-import { useState, useEffect, useMemo, useRef } from 'react';
++import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+ import {
+   Alert,
+   Box,
+@@ -34,6 +34,8 @@ import AvailabilityReviewPanel from '../../../features/talent/AvailabilityReview
+ import AvailabilityDatesOffPanel from '../../../features/talent/AvailabilityDatesOffPanel';
+ import PersonalCalendarBusyPanel from '../../../features/talent/PersonalCalendarBusyPanel';
+ import { useAuth } from '../../../contexts/AuthContext';
++import DashboardContentState from '../../../components/dashboard/DashboardContentState';
++import { getSessionGeneration, watchSession } from '../../../../landing_next/shared/browser-session';
+ import { GoogleMap, Marker, Circle, Autocomplete, useJsApiLoader } from '@react-google-maps/api';
+ 
+ type AvailabilityEntry = UserAvailability & { notifyNewShifts?: boolean };
+@@ -131,11 +133,28 @@ const buildMonthCells = (anchor: Date) => {
+ 
+ export default function SetAvailabilityPage() {
+   const { user } = useAuth();
+-  const [availabilityEntries, setAvailabilityEntries] = useState<AvailabilityEntry[]>([]);
+-  const [availabilityReloadKey, setAvailabilityReloadKey] = useState(0);
++  return user ? <AvailabilityPage key={`${user.id}:${user.role}`} role={user.role} /> : null;
++}
++
++function AvailabilityPage({ role }: { role: string }) {
++  const [savedEntries, setSavedEntries] = useState<AvailabilityEntry[] | null>(null);
++  const availabilityEntries = useMemo(() => savedEntries ?? [], [savedEntries]);
++  const [readStatus, setReadStatus] = useState<'reading' | 'ready' | 'failed' | 'denied'>('reading');
++  const [readRevision, setReadRevision] = useState(0);
++  const [sessionChanged, setSessionChanged] = useState(false);
++  const [writing, setWriting] = useState(false);
++  const session = useRef(getSessionGeneration()).current;
++  const active = useRef(false);
++  const readRequest = useRef<object | null>(null);
++  const writeRequest = useRef<object | null>(null);
++  const mayWrite = useRef(false);
++  const recoveryRegion = useRef<HTMLElement | null>(null);
++  const current = useCallback(() => active.current && getSessionGeneration() === session, [session]);
+   const regularEntries = availabilityEntries.filter(entry => !entry.isUnavailable);
+   const [currentEntry, setCurrentEntry] = useState<AvailabilityDraft>(createEmptyEntry());
+-  const [notifyNewShifts, setNotifyNewShifts] = useState(false);
++  // This is a draft choice for the next regular slot, not a separate saved preference.
++  const [notifyOverride, setNotifyOverride] = useState<boolean | null>(null);
++  const notifyNewShifts = notifyOverride ?? regularEntries.some(entry => Boolean(entry.notifyNewShifts));
+   const [selectedDates, setSelectedDates] = useState<string[]>([]);
+   const [dragSelecting, setDragSelecting] = useState(false);
+   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
+@@ -235,33 +254,79 @@ export default function SetAvailabilityPage() {
+     libraries: GOOGLE_LIBRARIES,
+   });
+ 
+-  useEffect(() => {
+-    let current = true;
+-    setAvailabilityEntries([]);
+-    const fetchAvailability = async () => {
+-      try {
+-        const entries = await fetchUserAvailabilityService();
+-        if (!current) return;
+-        setAvailabilityEntries(entries as AvailabilityEntry[]);
+-        setNotifyNewShifts(
+-          (entries as any[]).some((entry) => Boolean(entry?.notifyNewShifts ?? entry?.notify_new_shifts))
+-        );
+-      } catch {
+-        if (current) showSnackbar('Failed to load availability', 'error');
++  const refreshAvailability = useCallback(async () => {
++    if (!current() || readRequest.current || writeRequest.current) return;
++    const request = {};
++    readRequest.current = request;
++    const isCurrent = () => current() && readRequest.current === request;
++    mayWrite.current = false;
++    setReadStatus('reading');
++    try {
++      const entries = await fetchUserAvailabilityService();
++      if (!isCurrent()) return;
++      setSavedEntries(entries);
++      setReadRevision(value => value + 1);
++      mayWrite.current = true;
++      setReadStatus('ready');
++    } catch (failure) {
++      if (!isCurrent()) return;
++      const denied = [401, 403].includes((failure as { status?: number } | null)?.status ?? 0);
++      if (denied) {
++        setSavedEntries(null);
++        setNotifyOverride(null);
++        setCurrentEntry(createEmptyEntry());
++        setSelectedDates([]);
++      }
++      setReadStatus(denied ? 'denied' : 'failed');
++    } finally {
++      if (isCurrent()) readRequest.current = null;
++    }
++  }, [current]);
++
++  useLayoutEffect(() => {
++    active.current = true;
++    const invalidate = () => {
++      if (getSessionGeneration() !== session) {
++        mayWrite.current = false;
++        setSessionChanged(true);
+       }
+     };
++    const unsubscribe = watchSession(invalidate);
++    invalidate();
++    return () => {
++      active.current = false;
++      mayWrite.current = false;
++      readRequest.current = null;
++      writeRequest.current = null;
++      unsubscribe();
++    };
++  }, [session]);
+ 
+-    if (user) void fetchAvailability();
+-    return () => { current = false; };
+-  }, [user?.id, availabilityReloadKey]);
++  useEffect(() => {
++    void refreshAvailability();
++    const refresh = () => { void refreshAvailability(); };
++    window.addEventListener('focus', refresh);
++    return () => window.removeEventListener('focus', refresh);
++  }, [refreshAvailability]);
+ 
+-  const onboardingRole = useMemo(() => {
+-    if (!user?.role) return null;
+-    if (user.role === 'PHARMACIST') return 'pharmacist';
+-    if (user.role === 'OTHER_STAFF') return 'other_staff';
+-    if (user.role === 'EXPLORER') return 'explorer';
+-    return null;
+-  }, [user?.role]);
++  const beginAvailabilityWrite = () => {
++    if (!current() || !mayWrite.current || readRequest.current || writeRequest.current) return null;
++    const request = {};
++    writeRequest.current = request;
++    setWriting(true);
++    return () => {
++      if (!current() || writeRequest.current !== request) return;
++      writeRequest.current = null;
++      setWriting(false);
++    };
++  };
++  const retryAvailability = () => {
++    if (!current() || readRequest.current || writeRequest.current) return;
++    recoveryRegion.current?.focus({ preventScroll: true });
++    void refreshAvailability();
++  };
++  const onboardingRole = role === 'PHARMACIST' ? 'pharmacist' : role === 'OTHER_STAFF' ? 'other_staff'
++    : role === 'EXPLORER' ? 'explorer' : null;
+ 
+   useEffect(() => {
+     const fetchLocation = async () => {
+@@ -368,6 +433,8 @@ export default function SetAvailabilityPage() {
+         return showSnackbar('Repeat end must be after date', 'error');
+     }
+ 
++    const release = beginAvailabilityWrite();
++    if (!release) return;
+     setLoading(true);
+     try {
+       const payloads: AvailabilityPayload[] = datesToAdd.map((date) => ({
+@@ -383,27 +450,36 @@ export default function SetAvailabilityPage() {
+       }));
+ 
+       const createdEntries = await Promise.all(payloads.map(createUserAvailabilityService));
+-      setAvailabilityEntries(prev => [...prev, ...(createdEntries as AvailabilityEntry[])]);
++      if (!current()) return;
++      setSavedEntries(prev => [...(prev ?? []), ...createdEntries]);
+       setCurrentEntry(createEmptyEntry());
+       setSelectedDates([]);
+       showSnackbar('Time slot added', 'success');
+     } catch {
+-      showSnackbar('Failed to save slot', 'error');
++      if (current()) showSnackbar('Failed to save slot', 'error');
+     } finally {
+-      setLoading(false);
++      release();
++      if (current()) setLoading(false);
+     }
+   };
+ 
+   const handleDeleteEntry = async (id: number) => {
++    if (!regularEntries.some(entry => entry.id === id)) return;
++    const release = beginAvailabilityWrite();
++    if (!release) return;
+     try {
+       await deleteUserAvailabilityService(id);
+-      setAvailabilityEntries(prev => prev.filter(e => e.id !== id));
++      if (!current()) return;
++      setSavedEntries(prev => prev?.filter(entry => entry.id !== id) ?? null);
+       showSnackbar('Slot deleted', 'success');
+     } catch {
+-      showSnackbar('Failed to delete slot', 'error');
+-    }
++      if (current()) showSnackbar('Failed to delete slot', 'error');
++    } finally { release(); }
+   };
+ 
++  if (sessionChanged) return <DashboardContentState compact kind="error" stableActionFocus title="Your sign-in changed"
++    description="Reload to see availability for your current account." actionLabel="Reload page" onAction={() => window.location.reload()} />;
++
+   return (
+     <Container
+       maxWidth="lg"
+@@ -426,7 +502,18 @@ export default function SetAvailabilityPage() {
+       </Typography>
+       <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+       <PersonalCalendarBusyPanel />
+-      <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
++      <Box component="section" aria-label="Saved availability" tabIndex={-1} ref={recoveryRegion}>
++        {readStatus === 'failed' && <Box sx={{ mb: 2 }}>
++          <DashboardContentState compact kind="error" stableActionFocus title="Couldn’t load saved availability"
++            description={savedEntries === null ? 'Refresh to see your time slots, dates off and matching preference.'
++              : 'Previously loaded availability is shown below. Refresh before saving changes.'}
++            actionLabel="Refresh saved availability" onAction={retryAvailability} />
++        </Box>}
++        {readStatus === 'denied' && <Alert severity="error" sx={{ mb: 2 }}>Saved availability isn’t accessible for this sign-in.</Alert>}
++        {readStatus === 'reading' && <Typography role="status" sx={{ mb: 1, color: 'text.secondary' }}>Checking saved availability…</Typography>}
++        <AvailabilityDatesOffPanel entries={savedEntries} readStatus={readStatus} readRevision={readRevision}
++          writing={writing} beginWrite={beginAvailabilityWrite} onRefresh={refreshAvailability} />
++      </Box>
+ 
+       <Paper
+         sx={{
+@@ -436,23 +523,24 @@ export default function SetAvailabilityPage() {
+           background: DNA.surface,
+         }}
+       >
+-        <FormControlLabel
+-          control={
+-            <Checkbox
+-              checked={notifyNewShifts}
+-              onChange={(e) => setNotifyNewShifts(e.target.checked)}
+-            />
+-          }
+-          label="Notify me when new public shifts match my availability"
+-          sx={{
+-            alignItems: 'flex-start',
+-            m: 0,
+-            '& .MuiFormControlLabel-label': { fontWeight: 900, color: DNA.ink },
+-          }}
+-        />
+-        <Typography variant="body2" sx={{ mt: 0.75, ml: 4, color: DNA.muted, fontWeight: 700 }}>
+-          Turn this on before you save a time slot to hear about matching public shifts.
+-        </Typography>
++        {savedEntries !== null ? <>
++          <FormControlLabel
++            control={
++              <Checkbox checked={notifyNewShifts} onChange={(event) => setNotifyOverride(event.target.checked)} />
++            }
++            label="Notify me when new public shifts match my availability"
++            sx={{
++              alignItems: 'flex-start',
++              m: 0,
++              '& .MuiFormControlLabel-label': { fontWeight: 900, color: DNA.ink },
++            }}
++          />
++          <Typography variant="body2" sx={{ mt: 0.75, ml: 4, color: DNA.muted, fontWeight: 700 }}>
++            Turn this on before you save a time slot to hear about matching public shifts.
++          </Typography>
++        </> : <Typography variant="body2" sx={{ color: DNA.muted, fontWeight: 700 }}>
++          {readStatus === 'reading' ? 'Checking your matching-shifts preference…' : 'Your matching-shifts preference isn’t available yet.'}
++        </Typography>}
+       </Paper>
+ 
+       <Paper sx={cardSx}>
+@@ -844,7 +932,7 @@ export default function SetAvailabilityPage() {
+           <Button
+             variant="contained"
+             onClick={handleAddEntry}
+-            disabled={loading}
++            disabled={writing || readStatus !== 'ready'}
+             sx={{
+               alignSelf: 'flex-start',
+               px: 3,
+@@ -867,7 +955,9 @@ export default function SetAvailabilityPage() {
+         Your Time Slots
+       </Typography>
+       {regularEntries.length === 0 ? (
+-        <Typography sx={{ color: DNA.muted, fontWeight: 700 }}>No time slots added yet.</Typography>
++        <Typography sx={{ color: DNA.muted, fontWeight: 700 }}>
++          {readStatus === 'ready' ? 'No time slots added yet.' : readStatus === 'reading' ? 'Checking saved time slots…' : 'Saved time slots could not be confirmed.'}
++        </Typography>
+       ) : (
+         regularEntries.map((e, index) => (
+           <Paper
+@@ -910,6 +1000,7 @@ export default function SetAvailabilityPage() {
+             <Button
+               color="error"
+               onClick={() => handleDeleteEntry(e.id)}
++              disabled={writing || readStatus !== 'ready'}
+               sx={{ fontWeight: 900 }}
+             >
+               Delete
