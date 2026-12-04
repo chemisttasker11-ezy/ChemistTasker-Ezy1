@@ -1,0 +1,350 @@
+diff --git a/frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx b/frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx
+index 03e10440..fffafa32 100644
+--- a/frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx
++++ b/frontend_mobile/roles/pharmacist/profile-tabs/PaymentScreen.tsx
+@@ -1,4 +1,4 @@
+-import React, { useEffect, useMemo, useState } from 'react';
++import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, Chip, HelperText, Switch, Text, TextInput } from 'react-native-paper';
+@@ -6,9 +6,11 @@ import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared
+ import { roleKey } from './shared';
+ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+ import { BrandLoader } from '@/components/ui';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ 
+ type ApiData = {
+-  payment_preference?: 'ABN' | 'TFN' | string;
++  payment_preference?: string | null;
+   tfn_masked?: string | null;
+   super_fund_name?: string | null;
+   super_usi?: string | null;
+@@ -27,56 +29,122 @@ type ApiData = {
+ 
+ const onlyDigits = (s: string) => (s || '').replace(/\D/g, '');
+ 
++type ProfileRead =
++  | { kind: 'loading' | 'retrying' | 'unavailable' | 'denied' | 'signedOut' }
++  | { kind: 'ready'; data: ApiData };
++
++function parsePaymentProfile(value: unknown): ApiData | null {
++  if (!value || typeof value !== 'object' || Array.isArray(value) || !('payment_preference' in value)) return null;
++  const data = value as ApiData;
++  const preference = data.payment_preference;
++  if (preference !== null && (typeof preference !== 'string' || !['', 'ABN', 'TFN'].includes(preference.toUpperCase()))) {
++    return null;
++  }
++  if ([data.abn, data.abn_details_for, data.tfn_masked].some(field => field != null && typeof field !== 'string')) return null;
++  return { ...data, payment_preference: preference?.toUpperCase() || (data.abn ? 'ABN' : 'TFN') };
++}
++
+ export default function PharmacistPaymentScreen() {
+-  const [loading, setLoading] = useState(true);
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (isLoading || (user && identityGeneration !== generation)) return <PaymentProfileStatus kind="loading" />;
++  if (!user) return <PaymentProfileStatus kind="signedOut" />;
++  if (user.role !== 'PHARMACIST') return <PaymentProfileStatus kind="denied" />;
++  return <ScopedPaymentProfile key={`${generation}:${user.id ?? user.username}`} generation={generation} />;
++}
++
++function ScopedPaymentProfile({ generation }: { generation: number }) {
++  const [read, setRead] = useState<ProfileRead>({ kind: 'loading' });
++  const mounted = useRef(false);
++  const activeRead = useRef<symbol | null>(null);
++  const ownsScope = useCallback(() => mounted.current && getSessionGeneration() === generation, [generation]);
++
++  const load = useCallback(async (retry = false) => {
++    if (!ownsScope() || activeRead.current) return;
++    const request = Symbol();
++    activeRead.current = request;
++    const current = () => ownsScope() && activeRead.current === request;
++    if (retry) setRead({ kind: 'retrying' });
++    try {
++      const data = parsePaymentProfile(await getOnboardingDetail(roleKey));
++      if (current()) setRead(data ? { kind: 'ready', data } : { kind: 'unavailable' });
++    } catch (err: unknown) {
++      if (!current()) return;
++      const status = (err as { status?: number; response?: { status?: number } } | null);
++      const code = status?.status ?? status?.response?.status;
++      setRead({ kind: code === 401 ? 'signedOut' : code === 403 ? 'denied' : 'unavailable' });
++    } finally {
++      if (activeRead.current === request) activeRead.current = null;
++    }
++  }, [ownsScope]);
++
++  useLayoutEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; activeRead.current = null; };
++  }, []);
++  useEffect(() => { void load(); }, [load]);
++
++  return read.kind === 'ready'
++    ? <PaymentProfileEditor initialData={read.data} ownsScope={ownsScope} />
++    : <PaymentProfileStatus kind={read.kind} onRetry={() => void load(true)} />;
++}
++
++function PaymentProfileStatus({ kind, onRetry }: { kind: Exclude<ProfileRead['kind'], 'ready'>; onRetry?: () => void }) {
++  if (kind === 'loading') {
++    return (
++      <SafeAreaView style={styles.container} edges={['left', 'right']}>
++        <View style={styles.loader}>
++          <BrandLoader size={44} accessibilityLabel="Loading payment…" />
++        </View>
++      </SafeAreaView>
++    );
++  }
++
++  const canRetry = kind === 'unavailable' || kind === 'retrying';
++  const message = kind === 'signedOut' ? 'Sign in again to see your payment details.'
++    : kind === 'denied' ? 'This account cannot view these payment details.'
++    : kind === 'retrying' ? 'Checking your payment details…'
++    : 'Your payment details couldn’t load. Try again before making changes.';
++
++  return (
++    <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <ScrollView contentContainerStyle={styles.content}>
++        <Text variant="titleLarge" style={styles.title}>How you get paid</Text>
++        <View style={styles.abnBox}>
++          <Text accessibilityRole="alert" style={styles.abnText}>{message}</Text>
++        </View>
++        {canRetry ? (
++          <Button mode="outlined" onPress={onRetry} loading={kind === 'retrying'} disabled={kind === 'retrying'}>
++            Retry payment details
++          </Button>
++        ) : null}
++      </ScrollView>
++    </SafeAreaView>
++  );
++}
++
++function PaymentProfileEditor({ initialData, ownsScope }: { initialData: ApiData; ownsScope: () => boolean }) {
+   const [saving, setSaving] = useState(false);
+   const [checkingABN, setCheckingABN] = useState(false);
+   const [error, setError] = useState('');
+-  const [data, setData] = useState<ApiData>({});
+-  // After an ABN change the previous ABN's ABR details stay visible until the lookup for the new ABN replaces them.
+-  const detailsForPreviousAbn = !!data.abn_details_for && (data.abn ?? '').trim() !== data.abn_details_for.trim();
++  const [data, setData] = useState(initialData);
+   const [tfnInput, setTfnInput] = useState('');
+-  const [abnInput, setAbnInput] = useState('');
+-  const [showSuperABN, setShowSuperABN] = useState(false);
++  const [abnInput, setAbnInput] = useState(initialData.abn || '');
++  const [showSuperABN, setShowSuperABN] = useState(Boolean(initialData.super_fund_name || initialData.super_usi || initialData.super_member_number));
++  // A lookup result remains tied to the ABN that was checked, not the current draft.
++  const matchesSavedABN = abnInput.trim() === (data.abn ?? '').trim();
++  const detailsForPreviousAbn = !!data.abn_details_for && (
++    !matchesSavedABN || (data.abn ?? '').trim() !== data.abn_details_for.trim()
++  );
++  const showsVerifiedABN = data.abn_verified === true && Boolean(data.abn?.trim()) && matchesSavedABN && !detailsForPreviousAbn;
+   const unsaved = useUnsavedChangesGuard(
+     { data, tfnInput, abnInput },
+-    { enabled: !loading, onSave: () => (isTFN ? saveTFNAndSuper() : saveABN()), saving: saving || checkingABN }
++    { onSave: () => (isTFN ? saveTFNAndSuper() : saveABN()), saving: saving || checkingABN }
+   );
+-
++  const markInitialClean = useRef(unsaved.markClean);
+   useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: ApiData = (await getOnboardingDetail(roleKey)) as any;
+-        if (!mounted) return;
+-        const pref = (res?.payment_preference || '').toUpperCase();
+-        setData({
+-          ...res,
+-          payment_preference: (pref || (res?.abn ? 'ABN' : 'TFN')) as any,
+-        });
+-        setAbnInput(res?.abn || '');
+-        const nextShowSuperABN = Boolean(res?.super_fund_name || res?.super_usi || res?.super_member_number);
+-        setShowSuperABN(nextShowSuperABN);
+-        unsaved.markClean({
+-          data: {
+-            ...res,
+-            payment_preference: (pref || (res?.abn ? 'ABN' : 'TFN')) as any,
+-          },
+-          tfnInput: '',
+-          abnInput: res?.abn || '',
+-        });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load payment.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
+-  }, []);
++    markInitialClean.current({ data: initialData, tfnInput: '', abnInput: initialData.abn || '' });
++  }, [initialData]);
+ 
+   const isTFN = (data.payment_preference || '').toUpperCase() === 'TFN';
+   const isABN = (data.payment_preference || '').toUpperCase() === 'ABN';
+@@ -88,6 +156,7 @@ export default function PharmacistPaymentScreen() {
+   const setField = (k: keyof ApiData, v: any) => setData((p) => ({ ...p, [k]: v }));
+ 
+   const saveTFNAndSuper = async () => {
++    if (!ownsScope()) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -101,11 +170,13 @@ export default function PharmacistPaymentScreen() {
+       fd.append('submitted_for_verification', 'true');
+ 
+       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
++      if (!ownsScope()) return false;
+       setData(res || {});
+       setTfnInput('');
+       unsaved.markClean({ data: res || {}, tfnInput: '', abnInput });
+       Alert.alert('Saved', 'TFN & Super saved.');
+     } catch (err: any) {
++      if (!ownsScope()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -114,11 +185,12 @@ export default function PharmacistPaymentScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (ownsScope()) setSaving(false);
+     }
+   };
+ 
+   const saveABN = async () => {
++    if (!ownsScope()) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -130,10 +202,12 @@ export default function PharmacistPaymentScreen() {
+       if (data.super_usi != null) fd.append('super_usi', String(data.super_usi));
+       if (data.super_member_number != null) fd.append('super_member_number', String(data.super_member_number));
+       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
++      if (!ownsScope()) return false;
+       setData(res || {});
+       unsaved.markClean({ data: res || {}, tfnInput, abnInput });
+       Alert.alert('Saved', 'ABN payment details saved.');
+     } catch (err: any) {
++      if (!ownsScope()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -142,11 +216,12 @@ export default function PharmacistPaymentScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (ownsScope()) setSaving(false);
+     }
+   };
+ 
+   const checkABN = async () => {
++    if (!ownsScope()) return false;
+     setCheckingABN(true);
+     setError('');
+     try {
+@@ -156,10 +231,12 @@ export default function PharmacistPaymentScreen() {
+       fd.append('abn', abnInput.trim());
+       fd.append('submitted_for_verification', 'true');
+       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
++      if (!ownsScope()) return false;
+       setData(res || {});
+       unsaved.markClean({ data: res || {}, tfnInput, abnInput });
+       Alert.alert('ABN', 'ABN check queued.');
+     } catch (err: any) {
++      if (!ownsScope()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -167,11 +244,12 @@ export default function PharmacistPaymentScreen() {
+         setError(err?.message || 'Failed to check ABN.');
+       }
+     } finally {
+-      setCheckingABN(false);
++      if (ownsScope()) setCheckingABN(false);
+     }
+   };
+ 
+   const confirmABN = async () => {
++    if (!ownsScope()) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -180,10 +258,12 @@ export default function PharmacistPaymentScreen() {
+       fd.append('payment_preference', 'ABN');
+       fd.append('abn_entity_confirmed', 'true');
+       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
++      if (!ownsScope()) return false;
+       setData(res || {});
+       unsaved.markClean({ data: res || {}, tfnInput, abnInput });
+       Alert.alert('Saved', 'ABN confirmed.');
+     } catch (err: any) {
++      if (!ownsScope()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -191,20 +271,10 @@ export default function PharmacistPaymentScreen() {
+         setError(err?.message || 'Failed to confirm ABN.');
+       }
+     } finally {
+-      setSaving(false);
++      if (ownsScope()) setSaving(false);
+     }
+   };
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading payment…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+@@ -248,8 +318,8 @@ export default function PharmacistPaymentScreen() {
+               <Button mode="outlined" onPress={checkABN} loading={checkingABN} disabled={checkingABN || !abnInput.trim()} style={styles.flex}>
+                 Check ABN
+               </Button>
+-              <Button mode="contained" onPress={confirmABN} loading={saving} disabled={saving || !data.abn_entity_name || detailsForPreviousAbn || !!data.abn_verified} style={styles.flex}>
+-                {data.abn_verified ? 'Confirmed' : 'Confirm ABN'}
++              <Button mode="contained" onPress={confirmABN} loading={saving} disabled={saving || !data.abn_entity_name || !matchesSavedABN || detailsForPreviousAbn || !!data.abn_verified} style={styles.flex}>
++                {showsVerifiedABN ? 'Confirmed' : 'Confirm ABN'}
+               </Button>
+             </View>
+ 
+@@ -257,8 +327,7 @@ export default function PharmacistPaymentScreen() {
+               <View style={styles.abnBox}>
+                 {detailsForPreviousAbn ? (
+                   <HelperText type="info">
+-                    These details belong to your previous ABN ({data.abn_details_for}). We are checking your new ABN; you
+-                    can confirm once its details appear.
++                    These details are for a different ABN. Check the ABN you entered before confirming its details.
+                   </HelperText>
+                 ) : null}
+                 <Text style={styles.abnText}>Entity: {data.abn_entity_name}</Text>
+@@ -268,8 +337,14 @@ export default function PharmacistPaymentScreen() {
+               </View>
+             ) : null}
+ 
+-            {data.abn_verification_note ? <HelperText type="info">{data.abn_verification_note}</HelperText> : null}
+-            <Chip mode="outlined" icon={data.abn_verified ? 'check-circle-outline' : 'clock-outline'}>{data.abn_verified ? 'ABN verified' : 'ABN pending'}</Chip>
++            {data.abn_verification_note && matchesSavedABN ? (
++              <HelperText type="info">{data.abn_verification_note}</HelperText>
++            ) : null}
++            {abnInput.trim() ? (
++              <Chip mode="outlined" icon={showsVerifiedABN ? 'check-circle-outline' : 'information-outline'}>
++                {showsVerifiedABN ? 'ABN verified' : 'ABN not verified'}
++              </Chip>
++            ) : null}
+ 
+             <View style={styles.switchRow}>
+               <Text>Add super details</Text>

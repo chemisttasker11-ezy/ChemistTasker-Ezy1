@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 203 (early W43 Expo payment preference read)
+
+Apply checkpoint-203.patch (SHA-256 57f076f9ce760910f26fe28615fd60cccfac4c6f5675e5b4c754e61be855926a) after checkpoint 202 source 7b81834734bfb766bcea26c58eca0f654aac313f. Restore 9df68d46d2841ee65c0eebb3a5c32381d3209fa2 / tree a527001509f5ec33e5ee65c0872f2884813d9cee. Only pharmacist PaymentScreen: current authenticated preference read gates form and verified status; one scoped GET Retry, no invented provider pending marker or verification. Existing onboarding GET may initialize its normal default row; no new write, actual identifier, financial/provider call. Independent actual rendering and exact tests pending. W43 Web not included. No hosted gates, release or Phase 3.

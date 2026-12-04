@@ -1,0 +1,8 @@
+Candidate exact commit
+2538c3550b44c18aa3bfc7552bfb88267c0ad9c1
+Candidate exact tree
+8298ed40de687d80e7013b8c0db32d3ea1ddee0d
+Starting combined branch
+f97324c295d64bc9dd44860456e361bcbb09b9af
+Source of original synthesis/visuals (AdminManagePharmaciesPage unchanged at starting branch)
+13a178b9ca40ed162fba54d53c31f7767fedba00

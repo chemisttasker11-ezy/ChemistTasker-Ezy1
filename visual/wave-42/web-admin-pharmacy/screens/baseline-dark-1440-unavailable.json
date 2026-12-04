@@ -1,0 +1,45 @@
+{
+  "source": "13a178b9ca40ed162fba54d53c31f7767fedba00",
+  "exact": "/dashboard/admin/101/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101",
+  "actor": {
+    "id": 201,
+    "pharmacy_id": 101,
+    "pharmacy_name": "Synthetic Orchard Pharmacy",
+    "admin_level": "FULL_ADMIN",
+    "capabilities": [
+      "MANAGE_STAFF",
+      "MANAGE_ROSTER",
+      "MANAGE_ADMINS",
+      "MANAGE_COMMUNICATIONS"
+    ],
+    "is_active": true
+  },
+  "width": 1440,
+  "theme": "dark",
+  "scenario": "unavailable",
+  "failed": {
+    "message": "Unable to load pharmacy details for this admin assignment.",
+    "retry": 0,
+    "reading": [
+      {
+        "path": "/api/v1/pharmacies/101/",
+        "method": "GET",
+        "q": {},
+        "status": 404
+      }
+    ],
+    "mainBodyEmpty": true
+  },
+  "reads": [
+    {
+      "path": "/api/v1/pharmacies/101/",
+      "method": "GET",
+      "q": {},
+      "status": 404
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "pageErrors": [],
+  "overflow": 0
+}

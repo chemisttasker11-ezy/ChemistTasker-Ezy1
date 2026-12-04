@@ -1,0 +1,4 @@
+Exact W41 combined baseline: f97324c295d64bc9dd44860456e361bcbb09b9af (tree 1f2a37f1a04346d48fedd782e9af3641d3f077e8)
+W42 runtime checkpoint: f68e29ba41eadb6d925cc00f7d7655b85e13c3ab (tree e7f1ee861b6a4d6af9c781303674ac90845a41ac)
+Candidate captured and tested: 6d101766398cd92eba87550f32f6e2cc6699f9cd (tree dbcc081f5e06ab4bf80a6dbd8a54180939b73cc4)
+Changes since runtime checkpoint: test-only.

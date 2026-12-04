@@ -1,0 +1,726 @@
+{
+  "states": {
+    "idle": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nNot clocked in\nPharmacy\n—\nStarted\n—\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock in\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock in with token\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "confirmed idle"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock in with token",
+          false
+        ]
+      ]
+    },
+    "idle-direction": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nNot clocked in\nPharmacy\n—\nStarted\n—\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock in\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock in with token\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "confirmed idle"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock in with token",
+          false
+        ]
+      ]
+    },
+    "idle-fallback": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nNot clocked in\nPharmacy\n—\nStarted\n—\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock in\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock in with token\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "confirmed idle"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock in with token",
+          false
+        ]
+      ]
+    },
+    "active": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "active session 50"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    },
+    "active-direction": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "active session 50"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    },
+    "active-fallback": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "active session 50"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    },
+    "active-reentry": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "active session 50"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    },
+    "active-reentry-direction": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "active session 50"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    },
+    "active-reentry-fallback": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "active session 50"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    },
+    "active-break": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nEnd break\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "verified break"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "End break",
+          true
+        ]
+      ]
+    },
+    "active-break-direction": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nEnd break\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "verified break"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "End break",
+          true
+        ]
+      ]
+    },
+    "active-break-fallback": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nEnd break\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "verified break"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "End break",
+          true
+        ]
+      ]
+    },
+    "outage": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nUnable to load\nCould not check your current attendance status. Try again before clocking or using breaks.\nTry again\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "503 unreadable status"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Try again",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ]
+      ]
+    },
+    "retry-pending": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.",
+      "reads": [
+        "GET current worker attendance status",
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "503 unreadable status"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ]
+      ]
+    },
+    "retry-failed": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nUnable to load\nCould not check your current attendance status. Try again before clocking or using breaks.\nTry again\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+      "reads": [
+        "GET current worker attendance status",
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "503 unreadable status",
+        "503 retry still unavailable"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Try again",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ]
+      ]
+    },
+    "retry-ready": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nBanksia Commons Pharmacy\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status",
+        "GET current worker attendance status",
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "503 unreadable status",
+        "503 retry still unavailable",
+        "active session 50"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    },
+    "old-active-not-reused": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nUnable to load\nCould not check your current attendance status. Try again before clocking or using breaks.\nTry again\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+      "reads": [
+        "GET current worker attendance status",
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "active session 50",
+        "503 unreadable status"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Try again",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ]
+      ]
+    },
+    "refocus-fresh-idle": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nNot clocked in\nPharmacy\n—\nStarted\n—\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock in\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock in with token\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status",
+        "GET current worker attendance status",
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "active session 50",
+        "503 unreadable status",
+        "confirmed idle"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock in with token",
+          false
+        ]
+      ]
+    },
+    "malformed-unknown": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nUnable to load\nCould not check your current attendance status. Try again before clocking or using breaks.\nTry again\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "invalid active status"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Try again",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ]
+      ]
+    },
+    "rotation-pending": {
+      "text": "Clock & breaks\nClock & breaks",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "retired test session"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ]
+      ]
+    },
+    "rotation-recovered": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nCurrent verified fixture site\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status",
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "retired test session",
+        "new verified session"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    },
+    "account-switch-pending": {
+      "text": "Clock & breaks\nClock & breaks",
+      "reads": [
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "retired test session"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ]
+      ]
+    },
+    "account-switch-recovered": {
+      "text": "Clock & breaks\nClock & breaks\nScan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session.\nStatus\nClocked in\nPharmacy\nCurrent verified fixture site\nStarted\n10 Jan 2031, 07:00 am\nClock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.\nScan to clock out\nThe kiosk QR changes regularly and is valid only for its pharmacy.\nReady to scan\nHold your phone steady in front of the QR displayed on the kiosk.\nOpen camera\nClock-out note\nOptional. Your manager can see this explanation with the recorded attendance.\nClock-out note (optional)\nClock-out note (optional)\nManual fallback\nUse the token only when the camera cannot scan the displayed code.\nKiosk QR token\nKiosk QR token\nClock out with token\nBreaks\nBreak actions use your current attendance session and do not need another scan.\nPaid break (10 min)\nUnpaid break (30 min)\nAudit trail\nQR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.",
+      "reads": [
+        "GET current worker attendance status",
+        "GET current worker attendance status"
+      ],
+      "writes": [],
+      "results": [
+        "retired test session",
+        "new verified session"
+      ],
+      "overflow": false,
+      "buttons": [
+        [
+          "",
+          true
+        ],
+        [
+          "Clock in or out with location\nOptional mobile attendance for an eligible confirmed locum shift.",
+          true
+        ],
+        [
+          "Open camera",
+          true
+        ],
+        [
+          "Clock out with token",
+          false
+        ],
+        [
+          "Paid break (10 min)",
+          true
+        ],
+        [
+          "Unpaid break (30 min)",
+          true
+        ]
+      ]
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {
+    "outage": [],
+    "malformed-unknown": []
+  }
+}

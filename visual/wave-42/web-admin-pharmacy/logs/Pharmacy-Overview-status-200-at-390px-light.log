@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:339) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-admin-pharmacy-overview-recovery.spec.mjs:154:41 › Pharmacy Overview status 200 at 390px light (1.8s)
+
+  1 passed (3.0s)

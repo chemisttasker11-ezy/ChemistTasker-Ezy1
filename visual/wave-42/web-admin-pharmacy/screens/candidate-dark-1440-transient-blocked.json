@@ -1,0 +1,17 @@
+{
+  "source": "2538c3550b44c18aa3bfc7552bfb88267c0ad9c1",
+  "route": "/dashboard/admin/101/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101",
+  "reads": [
+    {
+      "path": "/api/v1/pharmacies/101/",
+      "method": "GET",
+      "q": {},
+      "attempt": 1,
+      "status": 503
+    }
+  ],
+  "writes": [],
+  "failures": [],
+  "external": [],
+  "errors": []
+}

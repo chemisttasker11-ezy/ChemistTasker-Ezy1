@@ -82,3 +82,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 ### Wave 41 · Owner dates and trustworthy subscription status
 
 [Matched Web and Expo source-scoped before/after evidence](PHASE4_WAVE41_OWNER_CALENDAR_AND_SUBSCRIPTION.md). Existing healthy visuals retained.
+
+### Wave 42 · Pharmacy recovery without guessing clock direction
+
+[Actual paired Web and Expo evidence and exact bounds](PHASE4_WAVE42_PHARMACY_OVERVIEW_AND_CLOCK.md).

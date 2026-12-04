@@ -1,0 +1,4 @@
+baseline-light-390-loaded-settled.png vs candidate-light-390-loaded.png: 0 pixels above 1% channel difference
+baseline-dark-390-loaded-settled.png vs candidate-dark-390-loaded.png: 0 pixels above 1% channel difference
+baseline-light-1440-loaded-settled.png vs candidate-light-1440-loaded.png: 0 pixels above 1% channel difference
+baseline-dark-1440-loaded-settled.png vs candidate-dark-1440-loaded.png: 0 pixels above 1% channel difference

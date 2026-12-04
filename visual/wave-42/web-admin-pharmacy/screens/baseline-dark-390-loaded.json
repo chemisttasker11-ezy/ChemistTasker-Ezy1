@@ -1,0 +1,50 @@
+{
+  "source": "13a178b9ca40ed162fba54d53c31f7767fedba00",
+  "exact": "/dashboard/admin/101/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101",
+  "actor": {
+    "id": 201,
+    "pharmacy_id": 101,
+    "pharmacy_name": "Synthetic Orchard Pharmacy",
+    "admin_level": "FULL_ADMIN",
+    "capabilities": [
+      "MANAGE_STAFF",
+      "MANAGE_ROSTER",
+      "MANAGE_ADMINS",
+      "MANAGE_COMMUNICATIONS"
+    ],
+    "is_active": true
+  },
+  "width": 390,
+  "theme": "dark",
+  "scenario": "loaded",
+  "failed": null,
+  "reads": [
+    {
+      "path": "/api/v1/pharmacies/101/",
+      "method": "GET",
+      "q": {},
+      "status": 200
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "101",
+        "page": "1"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/pharmacy-admins/",
+      "method": "GET",
+      "q": {
+        "pharmacy": "101"
+      },
+      "status": 200
+    }
+  ],
+  "writes": [],
+  "external": [],
+  "pageErrors": [],
+  "overflow": 0
+}

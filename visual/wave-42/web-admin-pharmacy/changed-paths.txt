@@ -1,0 +1,2 @@
+frontend_web/e2e/frontend-admin-pharmacy-overview-recovery.spec.mjs
+frontend_web/src/pages/dashboard/admin/AdminManagePharmaciesPage.tsx

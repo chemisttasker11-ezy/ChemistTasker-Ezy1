@@ -1,0 +1,507 @@
+diff --git a/frontend_mobile/features/parity/attendance.tsx b/frontend_mobile/features/parity/attendance.tsx
+index aff91e33d51f70a2b2352290ae78ccf2a85be57f..5719a00859fc221645da87c0c4f44526206ad585 100644
+--- a/frontend_mobile/features/parity/attendance.tsx
++++ b/frontend_mobile/features/parity/attendance.tsx
+@@ -1,14 +1,14 @@
+-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, Linking, StyleSheet, View } from 'react-native';
+ import { Button, Chip, Icon, Text } from 'react-native-paper';
+ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
+ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+ import { attendance, attendanceWallTime, canManageKioskDevices, correctionTimestamp, formatPharmacyShiftInstant, isValidAttendanceLocal, workforce } from '@chemisttasker/shared-core';
+-import type { AttendanceClockOptions, ShiftOffer, WorkerCoverTerms } from '@chemisttasker/shared-core';
++import type { AttendanceClockOptions, AttendanceWorkerStatus, ShiftOffer, WorkerCoverTerms } from '@chemisttasker/shared-core';
+ import ShiftEngagementTermsDialog from '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog';
+ import { useWorkspace } from '@/context/WorkspaceContext';
+ import { useAuth } from '@/context/AuthContext';
+-import { getSessionGeneration } from '@/utils/authSession';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ import { ActionButtons, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
+ import { asArray, dateLabel, errorMessage, replaceUnderscore, toNumber } from './utils';
+ 
+@@ -54,6 +54,7 @@ export function AttendanceParityScreen({screen}:{screen:AttendanceScreen}) {
+   const detailScope = `${manager ? 'manager' : 'worker'}:${params.id || ''}:${params.sessionId || ''}:${params.eventId || ''}:${params.timesheetId || ''}`;
+   const scopeKey = `${accountKey}:${pharmacyId ?? 'none'}:${screen}:${detailScope}:${reviewSession ?? 'none'}`;
+ 
++  if(screen==='clock') return <WorkerClockRoute key={scopeKey}/>;
+   return (
+     <AttendanceParityContent
+       key={scopeKey}
+@@ -139,7 +140,7 @@ function AttendanceParityContent({
+ 
+     setError('');
+     try{
+-      if(screen==='home'||screen==='clock') {
++      if(screen==='home') {
+         const nextStatus=await attendance.getWorkerStatus();
+         if(!isCurrent()) return;
+         setStatus(nextStatus);
+@@ -244,7 +245,6 @@ function AttendanceParityContent({
+     }
+   }
+ 
+-  if(screen==='clock') return <ClockScreen status={status} loading={loading} error={error} onReload={load}/>;
+   if(screen==='correction') return manager
+     ? <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />
+     : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} />;
+@@ -428,7 +428,74 @@ function ProvisionalNote({status}:{status:any}) {
+   return <InfoNote title="Provisional attendance" tone="warning">{status.cover_type==='UNBOOKED_LOCUM_COVER'?'Unbooked cover: a manager at this pharmacy must approve this session before it is payable.':'This session needs manager review before it is treated as approved roster history.'}</InfoNote>;
+ }
+ 
+-function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean;error:string;onReload:()=>Promise<void>}) {
++function validWorkerClockStatus(data:AttendanceWorkerStatus|null|undefined):data is AttendanceWorkerStatus {
++  if (!data || typeof data.has_active_session!=='boolean' || typeof data.is_on_break!=='boolean') return false;
++  return data.has_active_session
++    ? typeof data.session_id==='number' && Number.isSafeInteger(data.session_id) && data.session_id>0
++    : data.session_id===null && !data.is_on_break;
++}
++
++function WorkerClockRoute() {
++  const {user,isLoading,identityGeneration}=useAuth();
++  const session=useSyncExternalStore(watchSessionGeneration,getSessionGeneration,getSessionGeneration);
++  if(isLoading||(user&&identityGeneration!==session))return <ParityPage title="Clock & breaks" loading>{null}</ParityPage>;
++  if(!user)return <ParityPage title="Clock & breaks" error="Sign in to check your attendance status.">{null}</ParityPage>;
++  return <ScopedWorkerClock key={session} session={session}/>;
++}
++
++function ScopedWorkerClock({session}:{session:number}) {
++  const [read,setRead]=useState<{kind:'checking'|'unavailable'}|{kind:'ready';ticket:number;status:AttendanceWorkerStatus}>({kind:'checking'});
++  const sequence=useRef(0);
++  const activeRead=useRef<number|null>(null);
++  const authority=useRef<number|null>(null);
++  const focused=useRef(false);
++  const ownsScope=useCallback(()=>focused.current&&session===getSessionGeneration(),[session]);
++  const load=useCallback(async(supersede=false)=>{
++    if(!ownsScope()||(!supersede&&activeRead.current!==null))return;
++    const ticket=++sequence.current;
++    const current=()=>ownsScope()&&sequence.current===ticket;
++    activeRead.current=ticket;
++    authority.current=null;
++    setRead({kind:'checking'});
++    try{
++      const status=await attendance.getWorkerStatus();
++      if(!current())return;
++      if(!validWorkerClockStatus(status))throw new Error('Incomplete worker attendance status');
++      authority.current=ticket;
++      setRead({kind:'ready',status,ticket});
++    }catch{
++      if(current())setRead({kind:'unavailable'});
++    }finally{
++      if(activeRead.current===ticket)activeRead.current=null;
++    }
++  },[ownsScope]);
++  useFocusEffect(useCallback(()=>{
++    focused.current=true;
++    void load();
++    return ()=>{
++      focused.current=false;
++      authority.current=null;
++      activeRead.current=null;
++      sequence.current++;
++    };
++  },[load]));
++  const ticket=read.kind==='ready'?read.ticket:null;
++  return <ClockScreen
++    status={read.kind==='ready'?read.status:null}
++    statusTicket={ticket}
++    loading={read.kind==='checking'}
++    error={read.kind==='unavailable'?'Could not check your current attendance status. Try again before clocking or using breaks.':''}
++    onRetry={()=>void load()}
++    onReload={()=>load(true)}
++    ownsScope={ownsScope}
++    ownsStatus={()=>ownsScope()&&ticket!==null&&authority.current===ticket}
++  />;
++}
++
++function ClockScreen({status,statusTicket,loading,error,onRetry,onReload,ownsScope,ownsStatus}:{
++  status:AttendanceWorkerStatus|null;statusTicket:number|null;loading:boolean;error:string;
++  onRetry:()=>void;onReload:()=>Promise<void>;ownsScope:()=>boolean;ownsStatus:()=>boolean;
++}) {
+   const router=useRouter();
+   const [qrToken,setQrToken]=useState('');
+   const [clockOutNote,setClockOutNote]=useState('');
+@@ -443,16 +510,21 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
+   const [scannerOpen,setScannerOpen]=useState(false);
+   const [scanLocked,setScanLocked]=useState(false);
+   const [permission,requestPermission]=useCameraPermissions();
++  useEffect(()=>{
++    // A new observation invalidates an old scanner, permission continuation
++    // or typed token. Never reopen the camera on a status retry or refocus.
++    setScannerOpen(false);setScanLocked(false);setQrToken('');
++  },[statusTicket]);
+   const active=Boolean(status?.has_active_session);
+   const run=async(kind:'in'|'out'|'break-start'|'break-end',scannedToken?:string,confirmation?:AttendanceClockOptions,breakKind?:'PAID'|'UNPAID')=>{
+-    if(!alive.current||clockBusy.current) return;
++    if(!alive.current||!ownsStatus()||clockBusy.current) return;
+     if(confirmation?.observed_session_id!=null&&sessionRef.current!=null
+       &&confirmation.observed_session_id!==sessionRef.current){
+       setLocalError('Your attendance changed. Review the current session before clocking out.');return;
+     }
+     const token=(scannedToken??qrToken).trim();
+     const clockOptions=kind==='out'?{
+-      note:clockOutNote,observed_session_id:status?.session_id,...confirmation,
++      note:clockOutNote,observed_session_id:status?.session_id??undefined,...confirmation,
+     }:confirmation;
+     clockBusy.current=true;
+     setBusy(true);setLocalError('');
+@@ -461,13 +533,13 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
+       if(kind==='out') await attendance.clockOut(token, clockOptions);
+       if(kind==='break-start') await attendance.breakStart(breakKind);
+       if(kind==='break-end') await attendance.breakEnd();
+-      if(!alive.current) return;
++      if(!alive.current||!ownsScope()) return;
+       if(kind==='out') setClockOutNote('');
+       setQrToken('');
+       setScannerOpen(false);
+       await onReload();
+     }catch(e: any){
+-      if(!alive.current) return;
++      if(!alive.current||!ownsStatus()) return;
+       // shared-core ApiError carries the server body in `payload`.
+       const errData = e?.payload;
+       const is409 = e?.status === 409 && errData?.code === 'CONFIRM_OPPOSITE_ACTION';
+@@ -492,13 +564,14 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
+         setScannerOpen(false);
+         setQrToken('');
+         await onReload();
+-        setLocalError(errData.error || errData.message || 'Your attendance changed. Review the current status and try again.');
++        if(alive.current&&ownsScope())setLocalError(errData.error || errData.message || 'Your attendance changed. Review the current status and try again.');
+       } else setLocalError(errorMessage(e,'Attendance action failed.'));
+     }
+     finally{clockBusy.current=false;if(alive.current){setBusy(false);setScanLocked(false);}}
+   };
+ 
+   const openScanner=async()=>{
++    if(!alive.current||!ownsStatus()||clockBusy.current)return;
+     setLocalError('');
+     if(!permission?.granted){
+       if(permission&&!permission.canAskAgain){
+@@ -506,6 +579,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
+         return;
+       }
+       const next=await requestPermission();
++      if(!alive.current||!ownsStatus()||clockBusy.current)return;
+       if(!next.granted){
+         setLocalError(next.canAskAgain
+           ? 'Camera permission is required to scan the pharmacy attendance QR code.'
+@@ -518,7 +592,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
+   };
+ 
+   const handleBarcodeScanned=({data}:BarcodeScanningResult)=>{
+-    if(scanLocked||busy||!data?.trim()) return;
++    if(!ownsStatus()||scanLocked||busy||!data?.trim()) return;
+     const token=data.trim();
+     setScanLocked(true);
+     setQrToken(token);
+@@ -527,61 +601,63 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
+ 
+   const cameraBlocked=permission?.status==='denied'&&!permission.canAskAgain;
+ 
+-  return <ParityPage title="Clock & breaks" subtitle="Scan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session." loading={loading} error={error||localError}>
+-    <MetricGrid minItemWidth={140} items={[{label:'Status',value:active?'Clocked in':'Not clocked in',tone:active?'success':'primary'},{label:'Pharmacy',value:status?.pharmacy_name||'—'},{label:'Started',value:status?.started_at?dateLabel(status.started_at):'—'}]}/>
+-
+-    <ProvisionalNote status={status}/>
+-    <ScreenLink title="Clock in or out with location" subtitle="Optional mobile attendance for an eligible confirmed locum shift." onPress={()=>router.push('/attendance/location' as any)}/>
+-    <Section title={active?'Scan to clock out':'Scan to clock in'} description="The kiosk QR changes regularly and is valid only for its pharmacy.">
+-      {scannerOpen ? <View style={scannerStyles.scannerShell}>
+-        <View style={scannerStyles.cameraFrame}>
+-          <CameraView
+-            accessibilityLabel="Attendance QR camera"
+-            style={StyleSheet.absoluteFill}
+-            facing="back"
+-            barcodeScannerSettings={{barcodeTypes:['qr']}}
+-            onBarcodeScanned={scanLocked||busy?undefined:handleBarcodeScanned}
+-          />
+-          <View pointerEvents="none" style={scannerStyles.scanOverlay}>
+-            <View style={scannerStyles.guideFrame} />
++  return <ParityPage title="Clock & breaks" subtitle="Scan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session."
++    loading={loading} error={error||localError} onRetry={error?onRetry:undefined}>
++    {status?<><MetricGrid minItemWidth={140} items={[{label:'Status',value:active?'Clocked in':'Not clocked in',tone:active?'success':'primary'},{label:'Pharmacy',value:status.pharmacy_name||'—'},{label:'Started',value:status.started_at?dateLabel(status.started_at):'—'}]}/>
++      <ProvisionalNote status={status}/></>:null}
++    <ScreenLink title="Clock in or out with location" subtitle="Optional mobile attendance for an eligible confirmed locum shift." onPress={()=>{if(ownsScope())router.push('/attendance/location' as any);}}/>
++    {status?<>
++      <Section title={active?'Scan to clock out':'Scan to clock in'} description="The kiosk QR changes regularly and is valid only for its pharmacy.">
++        {scannerOpen ? <View style={scannerStyles.scannerShell}>
++          <View style={scannerStyles.cameraFrame}>
++            <CameraView
++              accessibilityLabel="Attendance QR camera"
++              style={StyleSheet.absoluteFill}
++              facing="back"
++              barcodeScannerSettings={{barcodeTypes:['qr']}}
++              onBarcodeScanned={scanLocked||busy?undefined:handleBarcodeScanned}
++            />
++            <View pointerEvents="none" style={scannerStyles.scanOverlay}>
++              <View style={scannerStyles.guideFrame} />
++            </View>
++            <View style={scannerStyles.cameraStatus}>
++              <Icon source={busy?'progress-clock':'qrcode-scan'} size={20} color="#FFFFFF" />
++              <Text style={scannerStyles.cameraStatusText}>{busy?'Verifying attendance…':'Centre the kiosk QR inside the frame'}</Text>
++            </View>
+           </View>
+-          <View style={scannerStyles.cameraStatus}>
+-            <Icon source={busy?'progress-clock':'qrcode-scan'} size={20} color="#FFFFFF" />
+-            <Text style={scannerStyles.cameraStatusText}>{busy?'Verifying attendance…':'Centre the kiosk QR inside the frame'}</Text>
++          <Button mode="outlined" disabled={busy} icon="close" onPress={()=>setScannerOpen(false)}>Cancel scanner</Button>
++        </View> : <View style={scannerStyles.scanStart}>
++          <View style={scannerStyles.scanIcon} accessibilityElementsHidden>
++            <Icon source="qrcode-scan" size={30} color={palette.primary} />
+           </View>
+-        </View>
+-        <Button mode="outlined" disabled={busy} icon="close" onPress={()=>setScannerOpen(false)}>Cancel scanner</Button>
+-      </View> : <View style={scannerStyles.scanStart}>
+-        <View style={scannerStyles.scanIcon} accessibilityElementsHidden>
+-          <Icon source="qrcode-scan" size={30} color={palette.primary} />
+-        </View>
+-        <View style={scannerStyles.scanCopy}>
+-          <Text variant="titleSmall" style={scannerStyles.scanTitle}>Ready to scan</Text>
+-          <Text variant="bodySmall" style={scannerStyles.scanBody}>Hold your phone steady in front of the QR displayed on the kiosk.</Text>
+-        </View>
+-        <Button mode="contained" loading={busy} disabled={busy} icon="camera-outline" onPress={()=>void openScanner()}>
+-          Open camera
+-        </Button>
+-        {cameraBlocked?<Button mode="text" icon="cog-outline" onPress={()=>void Linking.openSettings()}>Open device settings</Button>:null}
+-      </View>}
+-    </Section>
++          <View style={scannerStyles.scanCopy}>
++            <Text variant="titleSmall" style={scannerStyles.scanTitle}>Ready to scan</Text>
++            <Text variant="bodySmall" style={scannerStyles.scanBody}>Hold your phone steady in front of the QR displayed on the kiosk.</Text>
++          </View>
++          <Button mode="contained" loading={busy} disabled={busy} icon="camera-outline" onPress={()=>void openScanner()}>
++            Open camera
++          </Button>
++          {cameraBlocked?<Button mode="text" icon="cog-outline" onPress={()=>{if(ownsStatus())void Linking.openSettings();}}>Open device settings</Button>:null}
++        </View>}
++      </Section>
+ 
+-    {active?<Section title="Clock-out note" description="Optional. Your manager can see this explanation with the recorded attendance.">
+-      <Field label="Clock-out note (optional)" value={clockOutNote} onChangeText={(value)=>setClockOutNote(value.slice(0,1000))} multiline disabled={busy}/>
+-    </Section>:null}
+-    <Section title="Manual fallback" description="Use the token only when the camera cannot scan the displayed code.">
+-      <Field label="Kiosk QR token" value={qrToken} onChangeText={setQrToken} placeholder="Paste or enter the QR token"/>
+-      {!active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('in')}>Clock in with token</Button>:null}
+-      {active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('out')}>Clock out with token</Button>:null}
+-    </Section>
++      {active?<Section title="Clock-out note" description="Optional. Your manager can see this explanation with the recorded attendance.">
++        <Field label="Clock-out note (optional)" value={clockOutNote} onChangeText={(value)=>setClockOutNote(value.slice(0,1000))} multiline disabled={busy}/>
++      </Section>:null}
++      <Section title="Manual fallback" description="Use the token only when the camera cannot scan the displayed code.">
++        <Field label="Kiosk QR token" value={qrToken} onChangeText={setQrToken} placeholder="Paste or enter the QR token"/>
++        {!active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('in')}>Clock in with token</Button>:null}
++        {active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('out')}>Clock out with token</Button>:null}
++      </Section>
+ 
+-    {active?<Section title="Breaks" description="Break actions use your current attendance session and do not need another scan.">
+-      <ActionButtons>
+-        {!status?.is_on_break?<><Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'PAID')}>Paid break (10 min)</Button><Button mode="outlined" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'UNPAID')}>Unpaid break (30 min)</Button></>:null}
+-        {status?.is_on_break?<Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-end')}>End break</Button>:null}
+-      </ActionButtons>
+-    </Section>:null}
+-    <InfoNote title="Audit trail">QR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.</InfoNote>
++      {active?<Section title="Breaks" description="Break actions use your current attendance session and do not need another scan.">
++        <ActionButtons>
++          {!status?.is_on_break?<><Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'PAID')}>Paid break (10 min)</Button><Button mode="outlined" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'UNPAID')}>Unpaid break (30 min)</Button></>:null}
++          {status?.is_on_break?<Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-end')}>End break</Button>:null}
++        </ActionButtons>
++      </Section>:null}
++      <InfoNote title="Audit trail">QR clocking, kiosk PIN clocking, breaks and corrections feed the same attendance history and timesheet workflow.</InfoNote>
++    </>:null}
+   </ParityPage>;
+ }
+ 
+diff --git a/frontend_mobile/scripts/attendance-double-clock.test.cjs b/frontend_mobile/scripts/attendance-double-clock.test.cjs
+index f2e7896f7203de4641b10c5d8fef8bc95439fdc3..ba3d4f13f599efee1aa9f7a8979d718897fcbb95 100644
+--- a/frontend_mobile/scripts/attendance-double-clock.test.cjs
++++ b/frontend_mobile/scripts/attendance-double-clock.test.cjs
+@@ -104,7 +104,8 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
+       if (dirty) {
+         cursor = 0; dirty = false;
+         tree = exports.__ClockScreen({ status: { has_active_session: active, session_id: active ? 41 : null, pharmacy_name: 'CLOCK Pharmacy' },
+-          loading: false, error: '', onReload: async () => { reloads++; } });
++          statusTicket: 1, loading: false, error: '', onRetry() {}, ownsScope:()=>true, ownsStatus:()=>true,
++          onReload: async () => { reloads++; } });
+         const pending = effects; effects = []; pending.forEach(fn => fn());
+       }
+       await new Promise(setImmediate);
+diff --git a/frontend_mobile/scripts/m4-attendance.test.cjs b/frontend_mobile/scripts/m4-attendance.test.cjs
+index 9bc71eb189228f1fd67fd9cb407a8e6df58df7c6..3890a3757521342b8507cb40aeb64b993cf93bbd 100644
+--- a/frontend_mobile/scripts/m4-attendance.test.cjs
++++ b/frontend_mobile/scripts/m4-attendance.test.cjs
+@@ -53,6 +53,7 @@ function hooks() {
+       return slot[i].value;
+     },
+     useCallback(fn, deps) { return react.useMemo(() => fn, deps); },
++    useSyncExternalStore(_subscribe, snapshot) { return snapshot(); },
+     useEffect(fn, deps) {
+       const i = take(), fiber = active, prior = fiber.effects.get(i);
+       if (!prior || depsChanged(prior.deps, deps)) {
+@@ -112,10 +113,10 @@ function hooks() {
+ function screenHarness() {
+   const env = { screen: 'reviews', user: { id: 5, role: 'PHARMACIST', admin_assignments: [
+     { pharmacy_id: 11, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] },
+-  ] }, pharmacy: 11, adminPharmacy: 11, params: {}, pathname: '/attendance/reviews' };
++  ] }, pharmacy: 11, adminPharmacy: 11, params: {}, identityGeneration: 0, pathname: '/attendance/reviews' };
+   const io = { pending: [], pendingRows: [], pendingReplies: [], timeline: [],
+     timelineReplies: [], correct: [], approve: [], reject: [],
+-    approveReply: null, rejectReply: null, missing: [], comments: [], navigations: [] };
++    approveReply: null, rejectReply: null, missing: [], comments: [], navigations: [], workerReads: [], workerReplies: [], workerActions: [], cameraRequests: [] };
+   const engine = hooks();
+   const focusListeners = new Set();
+   let focused = true, sessionGeneration = 0;
+@@ -126,7 +127,7 @@ function screenHarness() {
+   }).hasAdminCapability;
+   const capability = (name, pharmacy) =>
+     capabilityPolicy(env.user, name, { pharmacyId: pharmacy });
+-  const auth = { useAuth: () => ({ user: env.user, hasCapability: capability }) };
++  const auth = { useAuth: () => ({ user: env.user, identityGeneration: env.identityGeneration, hasCapability: capability }) };
+   const router = { push: url => io.navigations.push(url), replace: url => io.navigations.push(url) };
+   const expo = { useRouter: () => router, useLocalSearchParams: () => env.params,
+     usePathname: () => env.pathname,
+@@ -169,7 +170,16 @@ function screenHarness() {
+         io.reject.push(args);
+         return io.rejectReply ? await io.rejectReply.promise : {};
+       },
+-      getWorkerStatus: async () => ({ has_active_session: false }),
++      getWorkerStatus: async () => {
++        io.workerReads.push({account:env.user?.id,generation:sessionGeneration});
++        const reply=io.workerReplies.shift();
++        if(reply instanceof Error)throw reply;
++        return reply?.promise ?? reply ?? { has_active_session:false, session_id:null, is_on_break:false };
++      },
++      clockIn: async () => { io.workerActions.push('clock in'); },
++      clockOut: async () => { io.workerActions.push('clock out'); },
++      breakStart: async () => { io.workerActions.push('start break'); },
++      breakEnd: async () => { io.workerActions.push('end break'); },
+       getWorkerCoverTerms: async () => [], getPinPharmacies: async () => ({ pharmacies: [] }),
+     },
+     workforce: {
+@@ -195,13 +205,13 @@ function screenHarness() {
+     'react-native': { Alert: { alert() {} }, Linking: {}, View: 'View',
+       StyleSheet: { create: x => x } },
+     'react-native-paper': { Button: 'Button', Chip: 'Chip', Icon: 'Icon', Text: 'Text' },
+-    'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [null, async () => ({})] },
++    'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [null, async () => { io.cameraRequests.push('camera permission'); return {}; }] },
+     'expo-router': expo,
+     '@chemisttasker/shared-core': api,
+     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { default: 'TermsDialog' },
+     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy }) },
+     '@/context/AuthContext': auth,
+-    '@/utils/authSession': { getSessionGeneration: () => sessionGeneration },
++    '@/utils/authSession': { getSessionGeneration: () => sessionGeneration, watchSessionGeneration: () => () => {} },
+     '@/context/AdminWorkspaceContext': { useOptionalAdminWorkspace: () =>
+       env.adminPharmacy == null ? null : { activePharmacyId: env.adminPharmacy, isLoading: false } },
+     './ParityUI': widgets,
+@@ -855,3 +865,91 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
+     'the new session starts its own timeline and cannot inherit the former request');
+   h.engine.unmount();
+ });
++
++const activeWorkerClock={has_active_session:true,session_id:41,pharmacy_name:'Fixture pharmacy',started_at:'2030-10-12T23:00:00Z',is_on_break:false};
++function workerClockHarness() {
++  const h=screenHarness();h.env.screen='clock';h.env.pathname='/attendance/clock';
++  return h;
++}
++async function settledClock(h) {
++  await h.render();return h.render();
++}
++const workerButton=(nodes,label)=>nodes.find(node=>node.type==='Button'&&node.props.children===label);
++const gpsLink=nodes=>nodes.find(node=>node.type==='ScreenLink'&&node.props.title==='Clock in or out with location');
++function assertNoClockDirection(nodes) {
++  assert.equal(nodes.some(node=>node.type==='MetricGrid'),false);
++  assert.equal(nodes.some(node=>node.type==='Section'&&/^Scan to clock|Manual fallback|Breaks$/.test(node.props.title)),false);
++  assert.equal(workerButton(nodes,'Open camera'),undefined);
++  assert.equal(workerButton(nodes,'Clock in with token'),undefined);
++  assert.equal(workerButton(nodes,'Clock out with token'),undefined);
++  assert.equal(workerButton(nodes,'Paid break (10 min)'),undefined);
++  assert.equal(nodes.some(node=>node.type==='Field'&&node.props.label==='Kiosk QR token'),false);
++}
++
++test('Expo clock distinguishes unreadable from idle, retries exactly one status GET and keeps the independently scoped GPS link', async()=>{
++  const h=workerClockHarness(), request=deferred(), retry=deferred();
++  h.io.workerReplies.push(request,retry);
++  let nodes=await settledClock(h);
++  assert.equal(h.find(nodes,'ParityPage').props.loading,true);assertNoClockDirection(nodes);
++  request.reject(Object.assign(Error('Private API transport error'),{status:503}));
++  nodes=await settledClock(h);
++  assertNoClockDirection(nodes);
++  assert.match(h.find(nodes,'ParityPage').props.error,/Could not check your current attendance status/);
++  assert.doesNotMatch(h.find(nodes,'ParityPage').props.error,/Private API transport error/);
++  gpsLink(nodes).props.onPress();assert.deepEqual(h.io.navigations,['/attendance/location']);
++  const tryAgain=h.find(nodes,'ParityPage').props.onRetry;
++  tryAgain();tryAgain();assert.equal(h.io.workerReads.length,2);
++  nodes=await settledClock(h);assertNoClockDirection(nodes);
++  retry.resolve(activeWorkerClock);
++  nodes=await settledClock(h);
++  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Clocked in');
++  assert.ok(workerButton(nodes,'Open camera'));assert.ok(workerButton(nodes,'Clock out with token'));
++  assert.ok(workerButton(nodes,'Paid break (10 min)'));
++  assert.equal(h.find(nodes,'ParityPage').props.onRetry,undefined);
++  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
++  h.engine.unmount();
++});
++
++test('Expo clock discards last verified direction on refocus, and old scanner and break callbacks cannot act',async()=>{
++  const h=workerClockHarness(), pending=deferred();
++  h.io.workerReplies.push(activeWorkerClock,pending);
++  let nodes=await settledClock(h);
++  const oldCamera=workerButton(nodes,'Open camera').props.onPress;
++  const oldBreak=workerButton(nodes,'Paid break (10 min)').props.onPress;
++  h.setFocused(false);h.setFocused(true);
++  oldCamera();oldBreak();
++  nodes=await settledClock(h);
++  assertNoClockDirection(nodes);
++  pending.reject(Error('Synthetic outage after focus'));
++  nodes=await settledClock(h);
++  assertNoClockDirection(nodes);
++  oldCamera();oldBreak();
++  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
++  h.find(nodes,'ParityPage').props.onRetry();
++  nodes=await settledClock(h);
++  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Not clocked in');
++  assert.ok(workerButton(nodes,'Clock in with token'));
++  oldCamera();oldBreak();
++  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
++  assert.equal(h.io.workerReads.length,3);
++  h.engine.unmount();
++});
++
++test('Expo clock malformed worker status and late signed-in responses cannot enable a direction',async()=>{
++  const h=workerClockHarness(), previous=deferred();
++  h.io.workerReplies.push(previous);
++  await settledClock(h);
++  h.replaceSession();
++  let nodes=await settledClock(h);assertNoClockDirection(nodes);
++  previous.resolve(activeWorkerClock);
++  nodes=await settledClock(h);assertNoClockDirection(nodes);assert.equal(h.io.workerReads.length,1);
++  h.io.workerReplies.push({has_active_session:true,session_id:null,is_on_break:false});
++  h.env.identityGeneration=1;
++  nodes=await settledClock(h);assertNoClockDirection(nodes);
++  assert.match(h.find(nodes,'ParityPage').props.error,/Could not check your current attendance status/);
++  h.find(nodes,'ParityPage').props.onRetry();
++  nodes=await settledClock(h);
++  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Not clocked in');
++  assert.deepEqual(h.io.workerReads.map(row=>row.generation),[0,1,1]);
++  h.engine.unmount();
++});
+diff --git a/frontend_mobile/scripts/planned-breaks.test.cjs b/frontend_mobile/scripts/planned-breaks.test.cjs
+index 60693d66d5c75def4cb10abb3889ae602519ee5b..3dd694863814f90e0f273c42355aad005c802f54 100644
+--- a/frontend_mobile/scripts/planned-breaks.test.cjs
++++ b/frontend_mobile/scripts/planned-breaks.test.cjs
+@@ -155,13 +155,15 @@ test('Expo edit preserves an untouched legacy or current plan and sends only the
+ function worker(native) {
+   const h=base();
+   const routing=native ? {useLocalSearchParams:()=>({}),useRouter:()=>({}),useFocusEffect:h.scheduler.useFocusEffect} : {useNavigate:()=>()=>{}};
+-  const auth={useAuth:()=>({user:{id:17},hasCapability:()=>false})};
++  const auth={useAuth:()=>({user:{id:17},identityGeneration:0,hasCapability:()=>false})};
+   let Component;
+   if(native) {
++    h.scheduler.react.useSyncExternalStore = (_subscribe,snapshot) => snapshot();
++    h.scheduler.focus();
+     const mod=load('features/parity/attendance.tsx',{...h.common,...h.native,
+       'expo-router':routing,'expo-camera':{CameraView:'CameraView',useCameraPermissions:()=>[{granted:true},async()=>({granted:true})]},
+       '@/context/WorkspaceContext':{useWorkspace:()=>({selectedPharmacyId:42})},'@/context/AuthContext':auth,
+-      '@/utils/authSession':{getSessionGeneration:()=>0},
++      '@/utils/authSession':{getSessionGeneration:()=>0,watchSessionGeneration:()=>()=>{}},
+       './ParityUI':{...ui,palette:{}},'./utils':load('features/parity/utils.ts',{}),
+       '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog':es('Terms')});
+     Component=()=>jsx(mod.AttendanceParityScreen,{screen:'clock'});

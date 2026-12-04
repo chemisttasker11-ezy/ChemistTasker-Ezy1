@@ -1,0 +1,53 @@
+{
+  "source": "2538c3550b44c18aa3bfc7552bfb88267c0ad9c1",
+  "route": "/dashboard/admin/102/manage-pharmacies?workspace=internal&pharmacy_id=102",
+  "reads": [
+    {
+      "path": "/api/v1/pharmacies/101/",
+      "method": "GET",
+      "q": {},
+      "attempt": 1,
+      "status": 503
+    },
+    {
+      "path": "/api/v1/pharmacies/101/",
+      "method": "GET",
+      "q": {},
+      "attempt": 2,
+      "status": 200
+    },
+    {
+      "path": "/api/v1/pharmacies/102/",
+      "method": "GET",
+      "q": {},
+      "attempt": 1,
+      "status": 200
+    },
+    {
+      "path": "/api/v1/memberships/",
+      "method": "GET",
+      "q": {
+        "pharmacy_id": "102",
+        "page": "1"
+      },
+      "status": 200
+    },
+    {
+      "path": "/api/v1/pharmacy-admins/",
+      "method": "GET",
+      "q": {
+        "pharmacy": "102"
+      },
+      "status": 200
+    }
+  ],
+  "writes": [],
+  "failures": [
+    {
+      "path": "/api/v1/pharmacies/101/",
+      "error": "net::ERR_ABORTED"
+    }
+  ],
+  "external": [],
+  "errors": []
+}
