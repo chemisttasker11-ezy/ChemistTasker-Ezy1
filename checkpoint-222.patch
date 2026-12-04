@@ -1,0 +1,598 @@
+From d54f775ebba87c86a590c1c82f2fc38cc2d7bdd3 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 5 Dec 2026 01:02:06 +1000
+Subject: [PATCH] Keep edited shift dates through the private draft checkpoint
+
+---
+ ...ntend-private-draft-date-recovery.spec.mjs | 204 ++++++++++++++++++
+ .../shared/postShift/PostShiftForm.tsx        |  25 ++-
+ .../postShift/PostShiftTimetableStep.tsx      |  44 ++--
+ .../shared/postShift/PrivatePostingDrafts.tsx |  19 +-
+ .../shared/postShift/useShiftTimetable.ts     |  69 ++++--
+ 5 files changed, 324 insertions(+), 37 deletions(-)
+ create mode 100644 frontend_web/e2e/frontend-private-draft-date-recovery.spec.mjs
+
+diff --git a/frontend_web/e2e/frontend-private-draft-date-recovery.spec.mjs b/frontend_web/e2e/frontend-private-draft-date-recovery.spec.mjs
+new file mode 100644
+index 00000000..e4921dc7
+--- /dev/null
++++ b/frontend_web/e2e/frontend-private-draft-date-recovery.spec.mjs
+@@ -0,0 +1,204 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.use({ timezoneId: 'America/Los_Angeles' }); // The pharmacy remains in Australia/Brisbane.
++
++const path = '/dashboard/owner/post-shift?pharmacy_id=101&employment_type=LOCUM&workspace=internal';
++const base = '/api/v1/shift-posting-drafts/';
++const description = 'Check immunisation bookings before lunch and leave a handover note.';
++const step = (page, name) => page.getByRole('region', { name: name + ' step', exact: true });
++const tools = page => page.getByRole('group', { name: 'Draft and shift pattern tools' });
++const dateInput = (page, name) => step(page, 'Dates').getByLabel(name, { exact: true }).first();
++const next = page => page.getByRole('button', { name: 'Next', exact: true });
++const back = page => page.getByRole('button', { name: 'Back', exact: true });
++const save = (page, name = 'Save private draft') => tools(page).getByRole('button', { name, exact: true });
++const saveReceipt = page => tools(page).getByText('Draft saved privately. It stays available until you delete it.', { exact: true });
++const alert = page => tools(page).getByText('Your date edit is still open. Add the edited date or keep the original before saving this draft.', { exact: true });
++
++async function fixture(page, width, theme) {
++  await page.setViewportSize({ width, height: 960 });
++  await page.clock.setFixedTime(new Date('2026-12-04T01:00:00Z'));
++  await page.addInitScript(t => localStorage.setItem('ct-theme-mode', t), theme);
++  const external = [], unexpected = [], writes = [], reads = [], rows = new Map(), errors = [];
++  page.on('pageerror', e => errors.push(e.message));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    if (['127.0.0.1', 'localhost'].includes(url.hostname)) return route.fallback();
++    external.push(url.origin);
++    return route.abort();
++  });
++  await installApiFixture(page, roleUsers.owner, (route, request) => {
++    const { path, method, url } = request;
++    if (method === 'GET' && path.endsWith('/pharmacies/')) {
++      return json(route, [{ id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane', software: [] }]);
++    }
++    if (method === 'POST' && path.endsWith('/shifts/calculate-rates/')) {
++      return json(route, route.request().postDataJSON().slots.map(() => ({ rate: 80 }))); // Pure read/calculation with POST transport.
++    }
++    if (method === 'POST' && path === base) {
++      const body = route.request().postDataJSON();
++      expect(body.pharmacy_id).toBe(101);
++      expect(body.expected_revision).toBe(rows.get(body.id)?.revision ?? 0);
++      writes.push(body);
++      const row = { id: body.id, pharmacy_id: body.pharmacy_id, payload: body.payload,
++        revision: body.expected_revision + 1, created_at: '2026-12-04T01:00:00Z', updated_at: '2026-12-04T01:00:00Z' };
++      rows.set(body.id, row);
++      return json(route, row, 201);
++    }
++    if (method === 'GET' && path.startsWith(base)) {
++      reads.push({ path, pharmacy: url.searchParams.get('pharmacy_id') });
++      if (path === base) return json(route, url.searchParams.get('pharmacy_id') === '101' ? [...rows.values()] : []);
++      const row = rows.get(path.slice(base.length, -1));
++      return json(route, row ?? {}, row ? 200 : 404);
++    }
++    if (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
++      unexpected.push([method, path]);
++      return json(route, {}, 405);
++    }
++  });
++  return { writes, reads, external, unexpected, errors };
++}
++
++async function describePost(page) {
++  await page.goto(path);
++  await page.getByRole('radio', { name: 'Pharmacist', exact: true }).click();
++  await page.getByRole('textbox', { name: 'Description', exact: true }).fill(description);
++}
++async function goDates(page) {
++  for (const name of ['Skills', 'Who sees it', 'Dates']) {
++    await next(page).press('Enter');
++    await expect(step(page, name)).toBeFocused();
++  }
++}
++async function day(page, number) {
++  const input = step(page, 'Dates').getByRole('group', { name: 'Date', exact: true });
++  for (const [label, value] of [['Day', number], ['Month', '12'], ['Year', '2026']]) {
++    await input.getByRole('spinbutton', { name: label, exact: true }).click();
++    await page.keyboard.type(value);
++  }
++  await page.keyboard.press('Tab');
++  await expect(input.getByRole('button', { name: new RegExp('selected date is Dec ' + number + ', 2026') })).toBeVisible();
++}
++const add = page => step(page, 'Dates').getByRole('button', { name: 'Add date', exact: true });
++function slots(payload) {
++  return payload.slots.map(({ date, startTime, endTime }) => [date, startTime, endTime]).sort();
++}
++async function resume(page) {
++  await page.reload();
++  await save(page, 'My saved drafts').press('Enter');
++  await expect(page.getByRole('dialog', { name: 'My saved drafts' })).toBeVisible();
++  page.once('dialog', dialog => dialog.accept());
++  await page.getByRole('button', { name: 'Load draft', exact: true }).press('Enter');
++  await expect(tools(page).getByText('Draft loaded. Review dates, rates and audience before posting.')).toBeVisible();
++  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue(description);
++  await goDates(page);
++}
++function verifyNoSideEffects(state) {
++  expect(state.external).toEqual([]);
++  expect(state.unexpected).toEqual([]);
++  expect(state.errors).toEqual([]);
++}
++
++for (const [width, theme] of [[390, 'dark'], [1440, 'light']]) {
++  test(`edited date survives a private draft checkpoint and real resume at ${width} ${theme}`, async ({ page }) => {
++    const state = await fixture(page, width, theme);
++    await describePost(page);
++    await goDates(page);
++    await day(page, '12');
++    await add(page).press('Enter');
++    await day(page, '13');
++    await add(page).press('Enter');
++    const dates = step(page, 'Dates');
++    await expect(dates.getByRole('button', { name: 'Edit date', exact: true })).toHaveCount(2);
++
++    await next(page).press('Enter');
++    await expect(step(page, 'Pay')).toBeFocused();
++    await step(page, 'Pay').getByRole('spinbutton', { name: 'Saturday', exact: true }).fill('89');
++    await back(page).press('Enter');
++    await dates.getByRole('button', { name: 'Edit date', exact: true }).first().press('Enter');
++    await expect(dates.getByText(/Originally.*12.*9:00 AM.*5:00 PM/i)).toBeVisible();
++    await expect(dates.getByText('Dates picked on the calendar', { exact: true })).toHaveCount(0);
++    await dateInput(page, 'Start').fill('10:15');
++    await dateInput(page, 'End').fill('16:30');
++    await expect(dates.getByRole('button', { name: 'Edit date', exact: true })).toBeDisabled();
++
++    // Save from a different wizard step: the recovery action must navigate and focus the retained, edited field group.
++    await back(page).press('Enter');
++    await expect(step(page, 'Who sees it')).toBeFocused();
++    await save(page).press('Enter');
++    await expect(alert(page)).toBeVisible();
++    await expect(saveReceipt(page)).toHaveCount(0);
++    expect(state.writes).toEqual([]);
++    await save(page, 'Save as new draft').press('Enter');
++    await expect(alert(page)).toBeVisible();
++    expect(state.writes).toEqual([]);
++    await save(page, 'Go to date editor').press('Enter');
++    const editor = dates.getByRole('heading', { name: 'Edit date', exact: true });
++    await expect(editor).toBeFocused();
++    const header = await page.getByRole('banner').first().boundingBox();
++    expect((await editor.boundingBox()).y).toBeGreaterThanOrEqual(header.y + header.height);
++    await expect(dateInput(page, 'Start')).toHaveValue('10:15');
++    await expect(dateInput(page, 'End')).toHaveValue('16:30');
++    await expect(dates.getByRole('button', { name: 'Remove date', exact: true })).toHaveCount(1);
++
++    await add(page).press('Enter');
++    await expect(alert(page)).toHaveCount(0);
++    await expect(dates.getByRole('button', { name: 'Edit date', exact: true })).toHaveCount(2);
++    await expect(dates.getByText('Dates picked on the calendar', { exact: true })).toHaveCount(0);
++    await save(page, width === 390 ? 'Save private draft' : 'Save as new draft').press('Enter');
++    await expect(saveReceipt(page)).toBeVisible();
++    expect(state.writes).toHaveLength(1);
++    const [saved] = state.writes;
++    expect(saved.expected_revision).toBe(0);
++    expect(saved.payload.description).toBe(description);
++    expect(saved.payload.rateSaturday).toBe('89');
++    expect(slots(saved.payload)).toEqual([
++      ['2026-12-12', '10:15', '16:30'], ['2026-12-13', '09:00', '17:00'],
++    ]);
++
++    await resume(page);
++    await expect(dates.getByText('Sat, 12th of December 2026', { exact: true })).toBeVisible();
++    await expect(dates.getByText('10:15 AM – 4:30 PM', { exact: true })).toBeVisible();
++    await expect(dates.getByText('9:00 AM – 5:00 PM', { exact: true })).toBeVisible();
++    await next(page).press('Enter');
++    await expect(step(page, 'Pay').getByRole('spinbutton', { name: 'Saturday', exact: true })).toHaveValue('89');
++    expect(state.reads).toEqual([{ path: base, pharmacy: '101' }, { path: base + saved.id + '/', pharmacy: null }]);
++    expect(state.writes).toHaveLength(1);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++    verifyNoSideEffects(state);
++  });
++}
++
++test('keeping an original date is explicit; a never-added new date still does not become a saved shift', async ({ page }) => {
++  const state = await fixture(page, 390, 'dark');
++  await describePost(page);
++  await goDates(page);
++  await day(page, '12');
++  await add(page).press('Enter');
++  const dates = step(page, 'Dates');
++  await dates.getByRole('button', { name: 'Edit date', exact: true }).press('Enter');
++  await dateInput(page, 'Start').fill('11:15');
++
++  // Independently select another day through a real calendar cell. That is not the edited date.
++  const calendar = dates.locator('.rbc-calendar');
++  const nextDay = calendar.getByRole('row', { name: /^13 14 15 16 17 18 19/ }).getByRole('cell').first();
++  await nextDay.scrollIntoViewIfNeeded();
++  await nextDay.click({ position: { x: 7, y: 5 } });
++  await expect(dates.getByRole('button', { name: 'Add 13/12/2026', exact: true })).toBeVisible();
++  await expect(dateInput(page, 'Start')).toHaveValue('11:15');
++  await save(page).press('Enter');
++  await expect(alert(page)).toBeVisible();
++  expect(state.writes).toEqual([]);
++
++  await dates.getByRole('button', { name: 'Keep original date', exact: true }).press('Enter');
++  await expect(alert(page)).toHaveCount(0);
++  await expect(dates.getByRole('button', { name: 'Add 13/12/2026', exact: true })).toBeVisible();
++  await expect(dates.getByRole('heading', { name: 'Add a date', exact: true })).toBeFocused();
++  await expect(dates.getByText('9:00 AM – 5:00 PM', { exact: true })).toBeVisible();
++  await save(page).press('Enter');
++  await expect(saveReceipt(page)).toBeVisible();
++  expect(state.writes).toHaveLength(1);
++  expect(slots(state.writes[0].payload)).toEqual([['2026-12-12', '09:00', '17:00']]);
++  verifyNoSideEffects(state);
++});
+diff --git a/frontend_web/shared/postShift/PostShiftForm.tsx b/frontend_web/shared/postShift/PostShiftForm.tsx
+index 0a33dff3..2b37dbd8 100644
+--- a/frontend_web/shared/postShift/PostShiftForm.tsx
++++ b/frontend_web/shared/postShift/PostShiftForm.tsx
+@@ -247,7 +247,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+     [pharmacyId, pharmacies]
+   );
+   const showSnackbar = (msg: string, severity: 'success' | 'error' = 'success') => setSnackbar({ open: true, message: msg, severity });
+-  const { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot } = useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackbar });
++  const { slots, setSlots, privateDateEdit, clearPrivateDateEdit, keepOriginalDate, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot } = useShiftTimetable({ selectedPharmacy, editingShiftId, protectPrivateDateEdits: Boolean(postingSurface && !copy && !editingShiftId && !isEmbedded && !isPrivateBooking), showSnackbar });
+ 
+   const { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults, restoreSavedPricing } = useShiftPricing({ employmentType, pharmacyId, roleNeeded, expandedSlots, selectedPharmacy, editingShiftId, setPharmacies, showSnackbar });
+ 
+@@ -992,6 +992,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+   };
+   const restoreSavedDraft = (row: PrivatePostingDraft) => {
+     if (row.pharmacy_id !== pharmacyId || editingShiftId) return;
++    clearPrivateDateEdit();
+     setPriorClockWindows([]);
+     purchaseDraftRef.current = row;
+     restorePostingInputs(row.payload, row.pharmacy_id);
+@@ -1210,6 +1211,22 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+     dateEditorHeading.current?.scrollIntoView({ block: 'start' });
+   };
+ 
++  const focusEditingDateAfterStepChange = useRef(false);
++  const reviewPrivateDateEdit = () => {
++    const dateStep = steps.findIndex(step => step.key === 'timetable');
++    if (dateStep < 0) return;
++    if (dateStep === activeStep) focusDateEditor();
++    else {
++      focusEditingDateAfterStepChange.current = true;
++      setActiveStep(dateStep);
++    }
++  };
++  useEffect(() => {
++    if (!focusEditingDateAfterStepChange.current) return;
++    focusEditingDateAfterStepChange.current = false;
++    focusDateEditor();
++  }, [activeStep]);
++
+   const renderStepContent = (step: number) => {
+     const stepKey = steps[step]?.key;
+     switch (stepKey) {
+@@ -1314,6 +1331,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+           </Alert>}
+           <PostShiftTimetableStep
+             dateEditorHeading={dateEditorHeading}
++            editedOriginal={privateDateEdit?.original}
++            onKeepOriginalDate={() => { keepOriginalDate(); focusDateEditor(); }}
+             isDarkMode={isDarkMode}
+             isEmbedded={isEmbedded}
+             flexibleTiming={flexibleTiming}
+@@ -1485,6 +1504,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
+               key={JSON.stringify([user.id, activePersona, pharmacyId, freshCopyDraftId, getApiConfig().baseURL, getApiConfig().getSessionGeneration?.()])}
+               pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft}
+               freshDraftId={freshCopyDraftId}
++              dateEditRecovery={privateDateEdit ? {
++                onReview: isLocumLike ? reviewPrivateDateEdit : keepOriginalDate,
++                actionLabel: isLocumLike ? 'Go to date editor' : 'Keep original date',
++              } : undefined}
+               automaticWideningHours={!isPrivateBooking && escalationPlan.mode === 'auto' ? escalationPlan.everyHours : undefined}
+               latestFreshDraft={freshSavedDraft}
+               onFreshDraftSaved={trackFreshDraft}
+diff --git a/frontend_web/shared/postShift/PostShiftTimetableStep.tsx b/frontend_web/shared/postShift/PostShiftTimetableStep.tsx
+index e9a4cc7b..9a2c177b 100644
+--- a/frontend_web/shared/postShift/PostShiftTimetableStep.tsx
++++ b/frontend_web/shared/postShift/PostShiftTimetableStep.tsx
+@@ -54,6 +54,8 @@ type Props = {
+   isDarkMode: boolean;
+   isEmbedded: boolean;
+   dateEditorHeading: RefObject<HTMLHeadingElement | null>;
++  editedOriginal?: SlotEntry;
++  onKeepOriginalDate?: () => void;
+   flexibleTiming: boolean;
+   setFlexibleTiming: Setter<boolean>;
+   slotDate: string;
+@@ -111,6 +113,8 @@ export default function PostShiftTimetableStep({
+   isDarkMode,
+   isEmbedded,
+   dateEditorHeading,
++  editedOriginal,
++  onKeepOriginalDate,
+   flexibleTiming,
+   setFlexibleTiming,
+   slotDate,
+@@ -219,8 +223,14 @@ export default function PostShiftTimetableStep({
+                         scrollMarginTop: { xs: '125px', sm: '104px' },
+                         '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 4, borderRadius: 1 },
+                       }}>
+-                      Add a date
++                      {editedOriginal ? 'Edit date' : 'Add a date'}
+                     </Typography>
++                    {editedOriginal && <Stack spacing={0.5} alignItems="flex-start">
++                      <Typography variant="body2" color="text.secondary">
++                        Originally {formatSlotDisplayDate(editedOriginal.date)}, {formatSlotTime(editedOriginal.startTime)}–{formatSlotTime(editedOriginal.endTime)}
++                      </Typography>
++                      <Button size="small" onClick={onKeepOriginalDate} sx={{ minHeight: 44 }}>Keep original date</Button>
++                    </Stack>}
+                     <Grid container rowSpacing={2} columnSpacing={2}>
+                       <Grid size={{ xs: 12 }}>
+                         <LocalizationProvider dateAdapter={AdapterDayjs}>
+@@ -539,7 +549,7 @@ export default function PostShiftTimetableStep({
+                             </Box>
+                             <Stack direction="row" spacing={0.5} alignItems="center">
+                               <Tooltip title="Edit date">
+-                                <IconButton edge="end" aria-label="Edit date" onClick={() => handleEditSlot(index)} color="primary">
++                                <IconButton edge="end" aria-label="Edit date" disabled={Boolean(editedOriginal)} onClick={() => handleEditSlot(index)} color="primary">
+                                   <EditIcon />
+                                 </IconButton>
+                               </Tooltip>
+@@ -668,20 +678,20 @@ export default function PostShiftTimetableStep({
+                           });
+                           return;
+                         }
+-                        setSlotStartTime(startMoment.format('HH:mm'));
+                         let endCandidate = endMoment;
+                         if (!endMoment.isAfter(startMoment)) {
+                           endCandidate = startMoment.add(1, 'hour');
+                         }
+                         const endVal = endCandidate.format('HH:mm');
+-                        setSlotEndTime(endVal);
+                         mergeSelectedDates([dateStr], {
+                           startTime: startMoment.format('HH:mm'),
+                           endTime: endVal,
+                         });
+-                        setIsRecurring(false);
+-                        setRecurringDays([]);
+-                        setRecurringEndDate('');
++                        if (!editedOriginal) {
++                          setIsRecurring(false);
++                          setRecurringDays([]);
++                          setRecurringEndDate('');
++                        }
+                         return;
+                       }
+ 
+@@ -722,21 +732,23 @@ export default function PostShiftTimetableStep({
+                         return next;
+                       });
+                       const latestSelected = uniqueDates.find((date) => !selectedDateSet.has(date));
+-                      if (latestSelected) {
+-                        const hours = getDefaultTimesForDate(latestSelected);
+-                        setSlotDate(latestSelected);
+-                        setSlotStartTime(hours.startTime);
+-                        setSlotEndTime(hours.endTime);
++                      if (!editedOriginal) {
++                        if (latestSelected) {
++                          const hours = getDefaultTimesForDate(latestSelected);
++                          setSlotDate(latestSelected);
++                          setSlotStartTime(hours.startTime);
++                          setSlotEndTime(hours.endTime);
++                        }
++                        setIsRecurring(false);
++                        setRecurringDays([]);
++                        setRecurringEndDate('');
+                       }
+-                      setIsRecurring(false);
+-                      setRecurringDays([]);
+-                      setRecurringEndDate('');
+                     }}
+                     onSelectEvent={(event: CalendarEvent) => {
+                       const resource = event.resource;
+                       if (resource?.slotIndex !== undefined) {
+                         const slot = slots[resource.slotIndex];
+-                        if (slot) {
++                        if (slot && !editedOriginal) {
+                           setSlotDate(slot.date);
+                           setSlotStartTime(slot.startTime);
+                           setSlotEndTime(slot.endTime);
+diff --git a/frontend_web/shared/postShift/PrivatePostingDrafts.tsx b/frontend_web/shared/postShift/PrivatePostingDrafts.tsx
+index 1b517f12..858bac38 100644
+--- a/frontend_web/shared/postShift/PrivatePostingDrafts.tsx
++++ b/frontend_web/shared/postShift/PrivatePostingDrafts.tsx
+@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
+ import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material';
+ import { capturePrivatePostingDraft, getApiConfig, postingPurchaseDraftSignature, privatePostingDrafts, type PrivatePostingDraft, type PrivatePostingDraftWrite, type ShiftPostingDraft } from '@chemisttasker/shared-core';
+ 
+-export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh, automaticWideningHours }: {
++export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, disabled, freshDraftId, latestFreshDraft, onFreshDraftSaved, onFreshWriteBlocked, canSaveFresh, automaticWideningHours, dateEditRecovery }: {
+   pharmacyId: number; draft: () => ShiftPostingDraft; onRestore: (row: PrivatePostingDraft) => void; disabled: boolean;
+   freshDraftId?: string;
+   latestFreshDraft?: PrivatePostingDraft | null;
+@@ -10,6 +10,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+   onFreshWriteBlocked?: (blocked: boolean) => void;
+   canSaveFresh?: () => boolean;
+   automaticWideningHours?: number;
++  dateEditRecovery?: { onReview: () => void; actionLabel: string };
+ }) {
+   const [rows, setRows] = useState<PrivatePostingDraft[]>([]);
+   const [open, setOpen] = useState(false);
+@@ -17,6 +18,8 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+   const [message, setMessage] = useState('');
+   const [laterEdits, setLaterEdits] = useState(false);
+   const [error, setError] = useState('');
++  const [dateEditBlocked, setDateEditBlocked] = useState(false);
++  useLayoutEffect(() => { if (!dateEditRecovery) setDateEditBlocked(false); }, [Boolean(dateEditRecovery)]);
+   const [freshConflict, setFreshConflict] = useState(false);
+   const conflictRef = useRef(false);
+   const selected = useRef<PrivatePostingDraft | null>(null);
+@@ -71,6 +74,10 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+   const save = (asNew = false) => run(async current => {
+     // Resolve an earlier uncertain save before starting any replacement revision.
+     if (asNew && pending.current) return;
++    if (!pending.current && dateEditRecovery) {
++      setDateEditBlocked(true);
++      return;
++    }
+     if (asNew) selected.current = null;
+     const latestFreshDraft = live.current.latestFreshDraft;
+     if (!pending.current && freshDraftId && latestFreshDraft?.id === freshDraftId && latestFreshDraft.pharmacy_id === pharmacyId
+@@ -117,6 +124,16 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, dis
+         <Button disabled={disabled || busy || pending.current !== null} onClick={() => void save(true)}>Save as new draft</Button>
+       </>}
+     {message && <Alert severity={laterEdits ? 'warning' : 'success'}>{message}</Alert>}
++    {dateEditBlocked && dateEditRecovery && <Alert severity="warning"
++      sx={{
++        display: 'grid', alignItems: 'start',
++        gridTemplateColumns: { xs: 'auto minmax(0,1fr)', sm: 'auto minmax(0,1fr) auto' },
++        '& .MuiAlert-icon': { mr: 1 },
++        '& .MuiAlert-action': { pt: 0, mx: 0, gridColumn: { xs: 2, sm: 3 }, justifySelf: 'end' },
++      }}
++      action={<Button color="inherit" onClick={dateEditRecovery.onReview}>{dateEditRecovery.actionLabel}</Button>}>
++      Your date edit is still open. Add the edited date or keep the original before saving this draft.
++    </Alert>}
+     {error && <Alert severity="error">{error}</Alert>}
+     <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
+       <DialogTitle>My saved drafts</DialogTitle>
+diff --git a/frontend_web/shared/postShift/useShiftTimetable.ts b/frontend_web/shared/postShift/useShiftTimetable.ts
+index f8bd1680..10b237ea 100644
+--- a/frontend_web/shared/postShift/useShiftTimetable.ts
++++ b/frontend_web/shared/postShift/useShiftTimetable.ts
+@@ -7,15 +7,19 @@ import { type PharmacyOption, type SlotEntry, type SlotTime, type CalendarEvent,
+ 
+ dayjs.extend(utc);
+ 
++const slotEntryKey = (slot: SlotEntry) => `${slot.date}-${slot.startTime}-${slot.endTime}-${slot.isRecurring}-${slot.recurringDays.join(',')}`;
++
+ interface TimetableOptions {
+   selectedPharmacy: PharmacyOption | undefined;
+   editingShiftId: string | null;
++  protectPrivateDateEdits?: boolean;
+   showSnackbar: (message: string, severity?: 'success' | 'error') => void;
+ }
+ /** Calendar presentation state and edit interactions; recurrence policy belongs to shared-core. */
+-export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackbar }: TimetableOptions) {
++export function useShiftTimetable({ selectedPharmacy, editingShiftId, protectPrivateDateEdits, showSnackbar }: TimetableOptions) {
+   // --- Timetable State ---
+   const [slots, setSlots] = useState<SlotEntry[]>([]);
++  const [privateDateEdit, setPrivateDateEdit] = useState<{ original: SlotEntry; index: number } | null>(null);
+   const [slotDate, setSlotDate] = useState<string>('');
+   const [slotStartTime, setSlotStartTime] = useState<string>('09:00');
+   const [slotEndTime, setSlotEndTime] = useState<string>('17:00');
+@@ -105,11 +109,11 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
+     [getDefaultTimesForDate, selectedDates]
+   );
+   useEffect(() => {
+-    if (editingShiftId || !selectedPharmacy || !slotDate || selectedDates.length > 0 || slots.length > 0) return;
++    if (editingShiftId || privateDateEdit || !selectedPharmacy || !slotDate || selectedDates.length > 0 || slots.length > 0) return;
+     const hours = getDefaultTimesForDate(slotDate);
+     setSlotStartTime(hours.startTime);
+     setSlotEndTime(hours.endTime);
+-  }, [editingShiftId, getDefaultTimesForDate, selectedDates.length, selectedPharmacy, slotDate, slots.length]);
++  }, [editingShiftId, privateDateEdit, getDefaultTimesForDate, selectedDates.length, selectedPharmacy, slotDate, slots.length]);
+   const mergeSelectedDates = useCallback(
+     (incomingDates: string[], timeOverride?: { startTime: string; endTime: string }) => {
+       if (!incomingDates.length) return;
+@@ -137,14 +141,14 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
+       });
+ 
+       const latest = normalizedIncoming[normalizedIncoming.length - 1];
+-      if (latest) {
++      if (latest && !privateDateEdit) {
+         const latestHours = timeOverride ?? getDefaultTimesForDate(latest);
+         setSlotDate(latest);
+         setSlotStartTime(latestHours.startTime);
+         setSlotEndTime(latestHours.endTime);
+       }
+     },
+-    [getDefaultTimesForDate, todayIso]
++    [getDefaultTimesForDate, privateDateEdit, todayIso]
+   );
+ 
+   useEffect(() => {
+@@ -197,10 +201,8 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
+     entries: SlotEntry[],
+     options?: { clearDates?: string[]; clearAllSelected?: boolean; resetRecurring?: boolean }
+   ): boolean => {
+-    const existingKeys = new Set(slots.map((s) => `${s.date}-${s.startTime}-${s.endTime}-${s.isRecurring}-${s.recurringDays.join(',')}`));
+-    const filtered = entries.filter(
+-      (entry) => !existingKeys.has(`${entry.date}-${entry.startTime}-${entry.endTime}-${entry.isRecurring}-${entry.recurringDays.join(',')}`)
+-    );
++    const existingKeys = new Set(slots.map(slotEntryKey));
++    const filtered = entries.filter(entry => !existingKeys.has(slotEntryKey(entry)));
+ 
+     if (!filtered.length) {
+       setTimetableError('Those dates are already in your list.');
+@@ -269,7 +271,9 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
+       recurringEndDate: isRecurring ? recurringEndDate : '',
+     }];
+ 
+-    return addSlotEntries(newEntries, { resetRecurring: true });
++    const added = addSlotEntries(newEntries, { resetRecurring: true });
++    if (added && privateDateEdit) setPrivateDateEdit(null);
++    return added;
+   };
+ 
+   const handleAddSelectedDate = (date: string): boolean => {
+@@ -336,9 +340,29 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
+     return addSlotEntries(newEntries, { clearAllSelected: true });
+   };
+ 
++  const clearPrivateDateEdit = () => {
++    if (!privateDateEdit) return;
++    setPrivateDateEdit(null);
++    setSlotDate('');
++    setSlotStartTime(privateDateEdit.original.startTime);
++    setSlotEndTime(privateDateEdit.original.endTime);
++    setIsRecurring(false);
++    setRecurringDays([]);
++    setRecurringEndDate('');
++    setTimetableError('');
++  };
++
++  const keepOriginalDate = () => {
++    if (!privateDateEdit) return;
++    const { original, index } = privateDateEdit;
++    setSlots(current => current.some(entry => slotEntryKey(entry) === slotEntryKey(original))
++      ? current : [...current.slice(0, index), original, ...current.slice(index)]);
++    clearPrivateDateEdit();
++  };
++
+   const handleEditSlot = (index: number) => {
+     const slot = slots[index];
+-    if (!slot) return;
++    if (!slot || privateDateEdit) return;
+ 
+     setSlotDate(slot.date);
+     setSlotStartTime(slot.startTime);
+@@ -346,16 +370,23 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
+     setIsRecurring(slot.isRecurring);
+     setRecurringDays(slot.recurringDays || []);
+     setRecurringEndDate(slot.recurringEndDate || '');
+-    setSelectedDates((current) =>
+-      current.includes(slot.date) ? current : [...current, slot.date].sort()
+-    );
+-    setSelectedDateTimes((current) => ({
+-      ...current,
+-      [slot.date]: { startTime: slot.startTime, endTime: slot.endTime },
+-    }));
++    // An explicit edit owns the manual editor until Add date or Keep original.
++    // Do not create a second copy in the independent calendar selection.
++    if (protectPrivateDateEdits) {
++      setPrivateDateEdit({ original: slot, index });
++      setTimetableError('');
++    } else {
++      setSelectedDates((current) =>
++        current.includes(slot.date) ? current : [...current, slot.date].sort()
++      );
++      setSelectedDateTimes((current) => ({
++        ...current,
++        [slot.date]: { startTime: slot.startTime, endTime: slot.endTime },
++      }));
++    }
+     setCalendarDate(dayjs.utc(slot.date).toDate());
+     setSlots((current) => current.filter((_, idx) => idx !== index));
+   };
+ 
+-  return { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, calendarDate: safeCalendarDate, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, addSlotEntries, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot };
++  return { slots, setSlots, privateDateEdit, clearPrivateDateEdit, keepOriginalDate, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, calendarDate: safeCalendarDate, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, addSlotEntries, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot };
+ }
+-- 
+2.56.1
+
