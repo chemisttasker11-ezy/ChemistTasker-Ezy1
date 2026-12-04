@@ -1,0 +1,248 @@
+{
+  "list": "/qa-admin/support/domainaction/",
+  "export": "/qa-admin/support/domainaction/export-case/",
+  "rows": [
+    {
+      "viewport": 320,
+      "scrollWidth": 320,
+      "title": "Export affected account case history",
+      "backLinks": [
+        {
+          "name": "Domain actions",
+          "href": "/qa-admin/support/domainaction/",
+          "where": "global model sidebar",
+          "x": 0,
+          "right": 0,
+          "width": 0,
+          "height": 0,
+          "visible": false
+        }
+      ],
+      "trail": [
+        {
+          "name": "Home",
+          "href": "/qa-admin/"
+        }
+      ],
+      "controls": [
+        {
+          "id": "id_target_type",
+          "type": "select",
+          "name": "Case type:",
+          "x": 15,
+          "right": 269,
+          "width": 254,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_target_reference",
+          "type": "text",
+          "name": "Case reference:",
+          "x": 15,
+          "right": 225,
+          "width": 210,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_subject_reference",
+          "type": "text",
+          "name": "Affected account reference:",
+          "x": 15,
+          "right": 225,
+          "width": 210,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_requested_by_account",
+          "type": "checkbox",
+          "name": "The affected account requested this case history:",
+          "x": 114,
+          "right": 127,
+          "width": 13,
+          "height": 13,
+          "visible": true
+        },
+        {
+          "id": "",
+          "type": "submit",
+          "name": "Export requested case history",
+          "x": 15,
+          "right": 207,
+          "width": 192,
+          "height": 32,
+          "visible": true
+        }
+      ],
+      "originalListQuery": true,
+      "entryHref": "/qa-admin/support/domainaction/export-case/",
+      "externalRequests": [],
+      "scopedAxe": [],
+      "browserBackKeepsOriginalQuery": true
+    },
+    {
+      "viewport": 390,
+      "scrollWidth": 390,
+      "title": "Export affected account case history",
+      "backLinks": [
+        {
+          "name": "Domain actions",
+          "href": "/qa-admin/support/domainaction/",
+          "where": "global model sidebar",
+          "x": 0,
+          "right": 0,
+          "width": 0,
+          "height": 0,
+          "visible": false
+        }
+      ],
+      "trail": [
+        {
+          "name": "Home",
+          "href": "/qa-admin/"
+        }
+      ],
+      "controls": [
+        {
+          "id": "id_target_type",
+          "type": "select",
+          "name": "Case type:",
+          "x": 96,
+          "right": 350,
+          "width": 254,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_target_reference",
+          "type": "text",
+          "name": "Case reference:",
+          "x": 137,
+          "right": 347,
+          "width": 210,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_subject_reference",
+          "type": "text",
+          "name": "Affected account reference:",
+          "x": 15,
+          "right": 225,
+          "width": 210,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_requested_by_account",
+          "type": "checkbox",
+          "name": "The affected account requested this case history:",
+          "x": 76,
+          "right": 89,
+          "width": 13,
+          "height": 13,
+          "visible": true
+        },
+        {
+          "id": "",
+          "type": "submit",
+          "name": "Export requested case history",
+          "x": 15,
+          "right": 207,
+          "width": 192,
+          "height": 32,
+          "visible": true
+        }
+      ],
+      "originalListQuery": true,
+      "entryHref": "/qa-admin/support/domainaction/export-case/",
+      "externalRequests": [],
+      "scopedAxe": [],
+      "browserBackKeepsOriginalQuery": true
+    },
+    {
+      "viewport": 1440,
+      "scrollWidth": 1440,
+      "title": "Export affected account case history",
+      "backLinks": [
+        {
+          "name": "Domain actions",
+          "href": "/qa-admin/support/domainaction/",
+          "where": "global model sidebar",
+          "x": 39,
+          "right": 132,
+          "width": 93,
+          "height": 18,
+          "visible": true
+        }
+      ],
+      "trail": [
+        {
+          "name": "Home",
+          "href": "/qa-admin/"
+        }
+      ],
+      "controls": [
+        {
+          "id": "id_target_type",
+          "type": "select",
+          "name": "Case type:",
+          "x": 412,
+          "right": 666,
+          "width": 254,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_target_reference",
+          "type": "text",
+          "name": "Case reference:",
+          "x": 448,
+          "right": 658,
+          "width": 210,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_subject_reference",
+          "type": "text",
+          "name": "Affected account reference:",
+          "x": 529,
+          "right": 739,
+          "width": 210,
+          "height": 30,
+          "visible": true
+        },
+        {
+          "id": "id_requested_by_account",
+          "type": "checkbox",
+          "name": "The affected account requested this case history:",
+          "x": 674,
+          "right": 687,
+          "width": 13,
+          "height": 13,
+          "visible": true
+        },
+        {
+          "id": "",
+          "type": "submit",
+          "name": "Export requested case history",
+          "x": 339,
+          "right": 547,
+          "width": 208,
+          "height": 38,
+          "visible": true
+        }
+      ],
+      "originalListQuery": true,
+      "entryHref": "/qa-admin/support/domainaction/export-case/",
+      "externalRequests": [],
+      "scopedAxe": [],
+      "browserBackKeepsOriginalQuery": true
+    }
+  ],
+  "requests": 138,
+  "nonReads": 0
+}

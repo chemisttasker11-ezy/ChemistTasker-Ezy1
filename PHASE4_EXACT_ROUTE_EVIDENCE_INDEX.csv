@@ -1,4 +1,5 @@
 platform,route,exact_entry,role,state,proof_kind,evidence_ref,before,after
+expo,/admin-invitations,/admin-invitations,signed-in worker,paired invitation read unavailable at startup or refresh and then recovered,RNW synthetic,visual/wave-28/expo/PHASE4_WAVE28_EXPO_INVITATION_SCOPE.md,,
 expo,/my-roster,/my-roster,worker,same-context recovery,RNW synthetic,visual/wave-19/expo/MOBILE_WORKER_ROSTER_EVIDENCE.md,,
 expo,/otherstaff/dashboard,/otherstaff/dashboard,other-staff entry,related Home cases,RNW exact-entry module,visual/wave-11/expo/WAVE11_EXPO_WORKER_HOME.md,,
 expo,/pharmacist/dashboard,/pharmacist/dashboard,worker entry,related Home cases,RNW exact-entry module,visual/wave-11/expo/WAVE11_EXPO_WORKER_HOME.md,,

@@ -57,6 +57,7 @@ curated = [
     ('next', '/talent/public-board', 'anonymous', 'same-page filter recovery', 'Chromium synthetic', 'PHASE4_WAVE24_FUNCTION_AND_MICRO_POLISH.md'),
     ('vite', '/dashboard/owner/invoice', 'authorised owner', 'current received paid, unpaid, revision control', 'Chromium synthetic', 'visual/wave-27/finance/PHASE4_WAVE27_PAID_INVOICE.md'),
     ('kiosk', '/kiosk.html', 'authorised manager', 'unconfirmed sync, explicit retry, confirmed queue', 'Chromium with synthetic bridge', 'visual/wave-27/kiosk/PHASE4_WAVE27_KIOSK_SYNC_RECOVERY.md'),
+    ('expo', '/admin-invitations', 'signed-in worker', 'paired invitation read unavailable at startup or refresh and then recovered', 'RNW synthetic', 'visual/wave-28/expo/PHASE4_WAVE28_EXPO_INVITATION_SCOPE.md'),
 ]
 for x in curated:
     add(*x)

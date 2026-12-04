@@ -1,0 +1,15 @@
+# Phase 4 J14: a visible path to case activity
+
+Baseline source `ed3e8712432a3bb8699e0d8b3f0d72420b6e4072`, tree `4e7f31a9ecd8e91a6210c3f63916cef879828216`. Candidate `3ba28d5bee787862119db0f98cb3c23fe801f800`, tree `b86fb803a32ff65a6c0967d921fe1bd96dca14ee`; runtime commit `4c6a45e14af7d4da064ac70355078d1150f6633c`. Named OTP route `otpadmin:support_domainaction_export_case`, rendered path `/{ADMIN_URL}/support/domainaction/export-case/`. This is navigation from an affected-account case-history form, not an export-behavior or refund change.
+
+At 320 and 390 the case-history form previously had only an out-of-context Home breadcrumb and the hidden desktop model sidebar. The conditional **View the case activity list** link is visible in the main content at all three sizes and uses the same Admin palette and typography. It points to the fixed, unfiltered Domain actions list, not to the prior search or a particular case. The existing browser Back behavior still preserves the previous search. No supplied return URLs, referrers, case/account identifiers, or query strings are forwarded. The link appears only when the freshly reloaded actor who already passed the export gate also has the existing case activity view permission. Export-only operators retain the existing Home breadcrumb. Form, consent, CSRF, OTP, data authority and export contents remain unchanged.
+
+| Viewport | Before | After |
+|---|---|---|
+| 320 | [Actual page](before/case-export-320.png) | [Actual page](after/case-export-320.png) |
+| 390 | [Actual page](before/case-export-390.png) | [Actual page](after/case-export-390.png) |
+| 1440 | [Actual page](before/case-export-1440.png) | [Actual page](after/case-export-1440.png) |
+
+Compared actual images at the three widths. The new textual action is separate from the export action, preserves visual style, does not wrap/clash with the form, and remains easy to find without the sidebar. Chromium exercised focused Enter, a 44px touch target and no horizontal overflow; scoped axe reported no violations at the three widths. [GET tests](GET_TESTS.log) passed for export-only vs also-view permissions, established unverified-staff redirect, and authorized fixture render. Requests were synthetic GET/HEAD only, no product mutations, exports, external requests or real records. Disposable model-schema SQLite was used only for the actual authorized render and GET checks; this does not prove migrations, installed behavior, screen-reader behavior or production readiness.
+
+Reproduce: copy the included fixture settings, Django fixture and browser script to a disposable folder (APP_ENV=test). Use the project's isolated Django tooling to run the named tests in GET_TESTS.log and the included render fixture, with CAPTURE_FIXTURE pointing at that folder. Then run the browser script with PLAYWRIGHT_MODULE, AXE_MODULE and DJANGO_STATIC_ADMIN pointing at local dependencies; it blocks non-local requests and non-read methods. Keep ephemeral source/list/export HTML out of the evidence archive.
