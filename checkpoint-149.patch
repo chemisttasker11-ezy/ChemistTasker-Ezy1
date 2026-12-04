@@ -1,0 +1,81 @@
+diff --git a/frontend_mobile/app/my-leave.tsx b/frontend_mobile/app/my-leave.tsx
+index f2141664..8858c4de 100644
+--- a/frontend_mobile/app/my-leave.tsx
++++ b/frontend_mobile/app/my-leave.tsx
+@@ -105,8 +105,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+     const isCurrent = () => mounted.current && seq === loadSequence.current && accountRef.current === currentAccount;
+     setError(''); setLoading(true);
+     const [requests, balances] = await Promise.allSettled([
+-      workforce.listLeave(),
+-      workforce.listLeaveBalances(),
++      Promise.resolve().then(() => workforce.listLeave()),
++      Promise.resolve().then(() => workforce.listLeaveBalances()),
+     ]);
+     if (!isCurrent()) return;
+     // An unread section is unknown, not an empty result or the last snapshot.
+@@ -182,7 +182,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+ 
+   const { requests, balances } = readback;
+   const rows = requests ?? [];
+-  const readError = requests === null || balances === null ? 'We couldn’t load all your leave details.' : '';
++  const readError = !loading && (requests === null || balances === null) ? 'We couldn’t load all your leave details.' : '';
+   const pending = rows.filter((row) => String(row.status || '').toUpperCase() === 'PENDING').length;
+   const approved = rows.filter((row) => String(row.status || '').toUpperCase() === 'APPROVED').length;
+ 
+diff --git a/frontend_mobile/scripts/leave-balance-presentation.test.cjs b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+index 85922535..e970987f 100644
+--- a/frontend_mobile/scripts/leave-balance-presentation.test.cjs
++++ b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+@@ -89,6 +89,52 @@ function harness(platform, manager, options = {}) {
+   return { engine, env, calls, Page, click, button, openApproval, approvalButton, refresh };
+ }
+ 
++test('actual Expo worker leave preserves confirmed requests when the balance read fails, and retry is read-only', async () => {
++  const retryBalances = deferred();
++  let attempt = 0;
++  const h = harness('native', false, {
++    balances: () => ++attempt === 1 ? Promise.reject(new Error('failed balance read')) : retryBalances.promise,
++  });
++  let tree = await h.engine.settle(h.Page);
++  const page = tree.find(row => row.type === 'ParityPage');
++  assert.match(page.props.error, /couldn’t load all/);
++  assert.ok(tree.some(row => row.type === 'InfoNote' && row.props.title === 'Couldn’t load leave balances'));
++  assert.match(text(tree), /Current pharmacy/);
++  assert.equal(tree.find(row => row.type === 'EmptyState'), undefined);
++  assert.doesNotMatch(text(tree), /Current pharmacy · ANNUAL/);
++  void page.props.onRetry();
++  tree = await h.engine.settle(h.Page);
++  assert.equal(tree.find(row => row.type === 'ParityPage').props.error, '');
++  assert.equal(tree.find(row => row.type === 'ParityPage').props.loading, true);
++  retryBalances.resolve([account]);
++  tree = await h.engine.settle(h.Page);
++  assert.match(text(tree), /Available: 8 hours/);
++  assert.equal(tree.find(row => row.type === 'ParityPage').props.error, '');
++  assert.equal(h.calls.leave.length, 2);
++  assert.equal(h.calls.balances.length, 2);
++  assert.deepEqual(h.calls.decisions, []);
++  h.engine.unmount();
++});
++
++test('actual Expo worker leave preserves a confirmed balance with unread requests, but a confirmed empty read shows empty', async () => {
++  const h = harness('native', false, {
++    list: () => { throw new Error('requests unavailable'); },
++  });
++  let tree = await h.engine.settle(h.Page);
++  assert.ok(tree.some(row => row.type === 'InfoNote' && row.props.title === 'Leave requests unavailable'));
++  assert.match(text(tree), /Available: 8 hours/);
++  assert.equal(tree.find(row => row.type === 'EmptyState'), undefined);
++  assert.deepEqual(h.calls.decisions, []);
++  h.engine.unmount();
++
++  const empty = harness('native', false, { env: { rows: [], accounts: [] } });
++  tree = await empty.engine.settle(empty.Page);
++  assert.equal(tree.find(row => row.type === 'EmptyState').props.title, 'No leave requests');
++  assert.equal(tree.find(row => row.type === 'ParityPage').props.error, '');
++  assert.match(text(tree), /An authoritative leave balance is not available yet/);
++  empty.engine.unmount();
++});
++
+ for (const platform of ['web', 'native']) {
+   for (const manager of [false, true]) test(`actual ${platform} ${manager ? 'manager' : 'worker'} shows exact zero, unknown and history before any leave request`, async () => {
+     const zero = { ...account, posted: '0.000000', available: '0.000000' };
