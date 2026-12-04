@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 163 (measured Coverage dark contrast, candidate)
+
+Previous checkpoint 162 source a1f4b81824cc76b576bb867e092814135ec34b7d / tree be3e2b4d07bd205aaf70f7b48076a04b969e37fe. Apply checkpoint-163.patch (SHA-256 097fae0b920202d88a7238a9da295f79e99a7a7333365369b4eee287dfd478d5) to restore 42727579d791ea5f7745bd5d098d8246d2d4c734 / tree 961aaab89a51745f438d055dfe47182595244381.
+
+Only the Coverage panel: actual independent dark expanded state showed pre-existing contrast around 1.08:1 in warning facts, ~1.9 in View checks and ~2.1 in revisions; canonical theme-aware amber/green foreground/background plus their border, secondary text/border for revisions, and accessible brand accent/focus for checks. No new colors, blanked facts or data changes. The dark legacy surface opt-out is confined to Coverage evidence row cards, preserving the rest of the panel and all other views. Source backed before tests. Exact matched raised contrast and themed behaviors and independent final assessment pending. No live data/write/operations, installed claim, deployment, hosted workflows or Phase 3.
