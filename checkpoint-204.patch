@@ -1,0 +1,333 @@
+diff --git a/frontend_web/src/features/workforce/WorkforceSettingsPage.tsx b/frontend_web/src/features/workforce/WorkforceSettingsPage.tsx
+index 32835319..c4a4fee3 100644
+--- a/frontend_web/src/features/workforce/WorkforceSettingsPage.tsx
++++ b/frontend_web/src/features/workforce/WorkforceSettingsPage.tsx
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useRef, useState } from 'react';
++import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+ import {
+   Alert,
+   Box,
+@@ -23,7 +23,9 @@ import {
+ } from '@mui/material';
+ import { ApiError, STAFF_ROLE_OPTIONS, attendance, canManageKioskDevices, fetchPharmaciesService } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
+-import type { WorkforceCoverageRequirement, WorkforcePayrollConfiguration, WorkforceWorkSettings } from '@chemisttasker/shared-core';
++import { getSessionGeneration, watchSession } from '../../../landing_next/shared/browser-session';
++import { useWorkforceSettingsRead } from './useWorkforceSettingsRead';
++import type { WorkforceCoverageRequirement, WorkforceWorkSettings } from '@chemisttasker/shared-core';
+ import EmploymentEngagementsPanel from './EmploymentEngagementsPanel';
+ import {
+   createCoverageRequirement,
+@@ -41,24 +43,56 @@ type CoverageResult = { scope: string } & (
+   | { status: 'failed' | 'restricted' }
+ );
+ 
++const exactWorkSettings = async (id: number) => {
++  const rows = await listWorkSettings(id);
++  if (!Array.isArray(rows)) throw new Error('Invalid work settings response.');
++  return rows;
++};
++const exactPayroll = async (id: number) => {
++  const config = await getPayrollConfiguration(id);
++  if (Number(config?.pharmacy_id) !== id || typeof config.use_chemisttasker_payroll !== 'boolean') {
++    throw new Error('Invalid payroll configuration response.');
++  }
++  return config;
++};
++const loadKioskDevices = async (id: number) => {
++  const response = await attendance.getManagerKioskDevices(id);
++  if (!Array.isArray(response?.devices)) throw new Error('Invalid kiosk list response.');
++  return response.devices;
++};
++const focusStyle = { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 };
++
++function ReadRecovery({ message, action, onRetry }: { message: string; action?: string; onRetry?: () => void }) {
++  return <Alert severity="warning" sx={{
++    '& .MuiAlert-message': { minWidth: 0, overflow: 'visible' },
++    '& .MuiAlert-icon': { color: 'var(--ct-status-amber-fg)', alignSelf: 'start' },
++  }}>
++    <Typography variant="body2">{message}</Typography>
++    {action && onRetry && <Button color="inherit" type="button" disableFocusRipple
++      sx={{ mt: 0.5, ml: -1, minHeight: 44, '&.Mui-focusVisible, &:focus-visible': focusStyle }}
++      onClick={onRetry}>{action}</Button>}
++  </Alert>;
++}
++
+ export default function WorkforceSettingsPage() {
+   const { hasCapability, user } = useAuth();
+   const initialPharmacy = Number(new URLSearchParams(window.location.search).get('pharmacy_id') || '') || null;
+-  const [pharmacies, setPharmacies] = useState<Array<{ id: number; name: string }>>([]);
++  const [session] = useState(getSessionGeneration);
++  const [sessionInvalidated, setSessionInvalidated] = useState(false);
++  const identity = JSON.stringify([user?.id, session]);
++  const [pharmacyDirectory, setPharmacyDirectory] = useState<{ identity: string; rows: Array<{ id: number; name: string }> }>();
++  const pharmacies = !sessionInvalidated && pharmacyDirectory?.identity === identity ? pharmacyDirectory.rows : [];
+   const [pharmacyId, setPharmacyId] = useState<number | null>(initialPharmacy);
+   const [tab, setTab] = useState(new URLSearchParams(window.location.search).get('tab') === 'employment' ? 2 : 0);
+   const [coverageResult, setCoverageResult] = useState<CoverageResult | null>(null);
+   const [coverageRevision, setCoverageRevision] = useState(0);
+   const coverageHeading = useRef<HTMLHeadingElement>(null);
+-  const [staff, setStaff] = useState<WorkforceWorkSettings[]>([]);
+-  const [payrollConfig, setPayrollConfig] = useState<WorkforcePayrollConfiguration | null>(null);
+-  const [kioskDevices, setKioskDevices] = useState<any[]>([]);
++  const staffPanel = useRef<HTMLDivElement>(null);
+   const [revokeDevice, setRevokeDevice] = useState<any | null>(null);
+   const [revokeBusy, setRevokeBusy] = useState(false);
+   const [kioskMessage, setKioskMessage] = useState('');
+   const [payrollSaving, setPayrollSaving] = useState(false);
+   const [error, setError] = useState('');
+-  const loadSequence = useRef(0);
+   const [coverageOpen, setCoverageOpen] = useState(false);
+   const [coverageForm, setCoverageForm] = useState({ weekday: 0, start_time: '08:00', end_time: '18:00', role: 'PHARMACIST', minimum_staff: 1 });
+ 
+@@ -71,6 +105,15 @@ export default function WorkforceSettingsPage() {
+       : hasCapability('MANAGE_STAFF')
+   );
+   const canManageKiosk = pharmacyId != null && canManageKioskDevices(user, pharmacyId);
++  const verifiedPharmacy = !sessionInvalidated && pharmacies.some(row => row.id === pharmacyId);
++  const verifiedStaffPharmacy = verifiedPharmacy && canManageStaff ? pharmacyId : null;
++  const staffRead = useWorkforceSettingsRead(verifiedStaffPharmacy, identity, session, exactWorkSettings);
++  const payrollRead = useWorkforceSettingsRead(verifiedStaffPharmacy, identity, session, exactPayroll);
++  const kioskRead = useWorkforceSettingsRead(verifiedPharmacy && canManageKiosk ? pharmacyId : null, identity, session, loadKioskDevices);
++  const staff = staffRead.result?.status === 'ready' ? staffRead.result.value : [];
++  const payrollConfig = payrollRead.result?.status === 'ready' ? payrollRead.result.value : null;
++  const kioskDevices = kioskRead.result?.status === 'ready' ? kioskRead.result.value : [];
++  const canEditHours = canManageStaff && Boolean(payrollConfig) && staffRead.result?.status === 'ready';
+   const coverageScope = JSON.stringify([user?.id, pharmacyId, coverageRevision]);
+   const coverage = canManageRoster && coverageResult?.scope === coverageScope ? coverageResult : null;
+   const reloadCoverage = () => setCoverageRevision(revision => revision + 1);
+@@ -92,55 +135,69 @@ export default function WorkforceSettingsPage() {
+     return () => { current = false; };
+   }, [canManageRoster, coverageScope, pharmacyId]);
+ 
++  useLayoutEffect(() => {
++    const invalidate = () => { if (getSessionGeneration() !== session) setSessionInvalidated(true); };
++    const unsubscribe = watchSession(invalidate);
++    invalidate();
++    return unsubscribe;
++  }, [session]);
++
+   useEffect(() => {
+-    fetchPharmaciesService({}).then((rows: any[]) => {
+-      const next = (rows || []).map((row: any) => ({ id: Number(row.id), name: row.name || `Pharmacy #${row.id}` }));
+-      setPharmacies(next);
++    if (!user || sessionInvalidated || getSessionGeneration() !== session) return;
++    let current = true;
++    fetchPharmaciesService({}).then((rows) => {
++      if (!current || getSessionGeneration() !== session) return;
++      const next = (rows || []).map(row => ({ id: Number(row.id), name: row.name || `Pharmacy #${row.id}` }));
++      setPharmacyDirectory({ identity, rows: next });
+       if (next.length) setPharmacyId((id) => id && next.some((row) => row.id === id) ? id : next[0].id);
+-    }).catch((err: any) => setError(err?.message || 'Unable to load pharmacies.'));
+-  }, []);
++    }).catch((err: unknown) => {
++      if (current && getSessionGeneration() === session) setError(err instanceof Error ? err.message : 'Unable to load pharmacies.');
++    });
++    return () => { current = false; };
++  }, [identity, session, sessionInvalidated, user?.id]);
+ 
+-  const load = useCallback(async () => {
+-    const sequence = ++loadSequence.current;
+-    if (!pharmacyId) {
+-      setKioskDevices([]);
+-      return;
+-    }
+-    setError('');
+-    try {
+-      const [staffRows, payroll, kiosks] = await Promise.all([
+-        canManageStaff ? listWorkSettings(pharmacyId) : Promise.resolve([]),
+-        canManageStaff ? getPayrollConfiguration(pharmacyId) : Promise.resolve(null),
+-        canManageKiosk ? attendance.getManagerKioskDevices(pharmacyId) : Promise.resolve({ devices: [] }),
+-      ]);
+-      if (sequence !== loadSequence.current) return;
+-      setStaff(staffRows);
+-      setPayrollConfig(payroll);
+-      setKioskDevices(Array.isArray((kiosks as any)?.devices) ? (kiosks as any).devices : []);
+-    } catch (err: any) {
+-      if (sequence === loadSequence.current) {
+-        setError(err?.response?.data?.error || err?.message || 'Unable to load workforce settings.');
+-      }
+-    }
+-  }, [canManageStaff, canManageKiosk, pharmacyId]);
+-  useEffect(() => { void load(); }, [load]);
+   useEffect(() => {
+     if (!canManageRoster && tab === 0) setTab(1);
+     if (!canManageKiosk && tab === 3) setTab(canManageRoster ? 0 : 1);
+   }, [canManageRoster, canManageKiosk, tab]);
+ 
+-  const saveHours = async (membershipId: number, raw: string) => {
++  const saveHours = async (row: WorkforceWorkSettings, raw: string) => {
++    if (!canEditHours || !staffRead.current() || !payrollRead.current()) return;
+     const hours = raw.trim() === '' ? null : Number(raw);
+     if (hours != null && (!Number.isFinite(hours) || hours < 0 || hours > 168)) {
+       setError('Contracted hours must be between 0 and 168 per week.');
+       return;
+     }
++    const minutes = hours == null ? null : Math.round(hours * 60);
++    if (minutes === row.contracted_weekly_minutes) return;
++    setError('');
+     try {
+-      await saveWorkSettings({ membership_id: membershipId, contracted_weekly_minutes: hours == null ? null : Math.round(hours * 60) });
+-      await load();
+-    } catch (err: any) { setError(err?.response?.data?.error || err?.message || 'Unable to save contracted hours.'); }
++      await saveWorkSettings({ membership_id: row.membership_id, contracted_weekly_minutes: minutes,
++        effective_from: row.effective_from, work_pattern: row.work_pattern });
++      staffRead.reload();
++    } catch (err: any) {
++      if (staffRead.current()) setError(err?.response?.data?.error || err?.message || 'Unable to save contracted hours.');
++    }
+   };
+ 
++  const staffReadNotice = staffRead.result?.status === 'failed' ? (
++    <ReadRecovery message="Couldn’t load contracted hours for this pharmacy." action="Retry contracted hours"
++      onRetry={() => { staffPanel.current?.focus(); staffRead.reload(); }} />
++  ) : staffRead.result?.status === 'unavailable' ? (
++    <ReadRecovery message="Contracted hours aren’t available for this pharmacy." />
++  ) : staffRead.result?.status === 'loading' ? (
++    <Typography role="status" color="text.secondary">Loading contracted hours…</Typography>
++  ) : null;
++
++  const payrollReadNotice = payrollRead.result?.status === 'failed' ? (
++    <ReadRecovery message="Couldn’t verify payroll settings for this pharmacy. Editing is paused." action="Retry payroll settings"
++      onRetry={() => { staffPanel.current?.focus(); payrollRead.reload(); }} />
++  ) : payrollRead.result?.status === 'unavailable' ? (
++    <ReadRecovery message="Payroll settings aren’t available for this pharmacy. Editing is paused." />
++  ) : payrollRead.result?.status === 'loading' ? (
++    <Typography role="status" color="text.secondary">Checking payroll settings…</Typography>
++  ) : null;
++
+   return (
+     <Container maxWidth="lg" sx={{ py: 3 }}>
+       <Stack spacing={2.5}>
+@@ -148,7 +205,7 @@ export default function WorkforceSettingsPage() {
+           <Typography component="h1" variant="h4" fontWeight={800} color="text.primary">Workforce settings</Typography>
+           <Typography color="text.secondary">Set staffing minimums, contracted hours and employment terms for each pharmacy.</Typography>
+         </Box>
+-        <FormControl size="small" sx={{ maxWidth: 320 }}><InputLabel id="workforce-pharmacy">Pharmacy</InputLabel><Select labelId="workforce-pharmacy" value={pharmacyId ?? ''} label="Pharmacy" onChange={(e) => { setCoverageResult(null); setCoverageOpen(false); setPharmacyId(Number(e.target.value)); }}>{pharmacies.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}</Select></FormControl>
++        <FormControl size="small" sx={{ maxWidth: 320 }}><InputLabel id="workforce-pharmacy">Pharmacy</InputLabel><Select labelId="workforce-pharmacy" value={pharmacyId ?? ''} label="Pharmacy" onChange={(e) => { setError(''); setCoverageResult(null); setCoverageOpen(false); setPharmacyId(Number(e.target.value)); }}>{pharmacies.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}</Select></FormControl>
+         {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
+         {kioskMessage && <Alert severity="success" onClose={() => setKioskMessage('')}>{kioskMessage}</Alert>}
+ 
+@@ -208,18 +265,29 @@ export default function WorkforceSettingsPage() {
+                 )}
+               </Stack>
+             )}
+-            {tab === 1 && <Stack spacing={1.5}>
+-              <Alert severity="info">Contracted hours are displayed for comparison in timesheets. Leave blank when unknown rather than inventing a value.</Alert>
+-              {staff.map((row) => <Paper key={row.membership_id} variant="outlined" sx={{ p: 1.5 }}><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}><Box flex={1}><Typography fontWeight={800}>{row.worker_name}</Typography><Typography variant="body2" color="text.secondary">{row.role} · {row.employment_type}</Typography></Box><TextField size="small" label="Contracted h/week" defaultValue={row.contracted_weekly_minutes == null ? '' : (row.contracted_weekly_minutes / 60).toFixed(2)} onBlur={(e) => saveHours(row.membership_id, e.target.value)} sx={{ width: 190 }} /></Stack></Paper>)}
+-            </Stack>}
++            {tab === 1 && canManageStaff && (
++              <Stack ref={staffPanel} component="section" aria-label="Contracted hours" tabIndex={-1}
++                sx={{ '&:focus': focusStyle }} spacing={1.5}>
++                <Alert severity="info">Contracted hours are displayed for comparison in timesheets. Leave blank when unknown rather than inventing a value.</Alert>
++                {staffReadNotice}
++                {payrollReadNotice}
++                {staffRead.result?.status === 'ready' && !staff.length && (
++                  <Typography color="text.secondary">No staff to show for this pharmacy.</Typography>
++                )}
++                {staff.map((row) => <Paper key={`${pharmacyId}:${row.membership_id}:${row.contracted_weekly_minutes}`} variant="outlined" sx={{ p: 1.5 }}><Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}><Box flex={1}><Typography fontWeight={800}>{row.worker_name}</Typography><Typography variant="body2" color="text.secondary">{row.role} · {row.employment_type}</Typography></Box><TextField size="small" label="Contracted h/week" defaultValue={row.contracted_weekly_minutes == null ? '' : (row.contracted_weekly_minutes / 60).toFixed(2)} slotProps={{ input: { readOnly: !canEditHours } }} onBlur={(e) => { void saveHours(row, e.target.value); }} sx={{ width: 190 }} /></Stack></Paper>)}
++              </Stack>
++            )}
+             {tab === 2 && pharmacyId && canManageStaff && (
+-              <Stack spacing={1.5}>
+-                {!payrollConfig?.use_chemisttasker_payroll && (
++              <Stack ref={staffPanel} component="section" aria-label="Employment and pay" tabIndex={-1}
++                sx={{ '&:focus': focusStyle }} spacing={1.5}>
++                {staffReadNotice}
++                {payrollReadNotice}
++                {payrollConfig && !payrollConfig.use_chemisttasker_payroll && (
+                   <Alert severity="info">
+                     Dated employment terms are optional in timesheet-only mode. When recorded, their dates must cover new rostered work. Renew expiring terms here; existing assignments keep their agreed pay.
+                   </Alert>
+                 )}
+-                <EmploymentEngagementsPanel pharmacyId={pharmacyId} staff={staff} />
++                {payrollConfig && staffRead.result?.status === 'ready' && <EmploymentEngagementsPanel pharmacyId={pharmacyId} staff={staff} />}
+               </Stack>
+             )}
+             {tab === 3 && pharmacyId && canManageKiosk && (
+@@ -227,7 +295,10 @@ export default function WorkforceSettingsPage() {
+                 <Alert severity="info">
+                   Revoking a kiosk blocks QR and new online authorization immediately. A native terminal may drain already-signed offline evidence, but revoked-device evidence cannot silently create attendance.
+                 </Alert>
+-                {!kioskDevices.length && <Alert severity="info">No kiosk terminals are registered for this pharmacy.</Alert>}
++                {kioskRead.result?.status === 'loading' && <Typography role="status">Loading kiosk terminals…</Typography>}
++                {kioskRead.result?.status === 'failed' && <Alert severity="error">Unable to load kiosk terminals.</Alert>}
++                {kioskRead.result?.status === 'unavailable' && <Alert severity="warning">Kiosk terminals aren’t available for this pharmacy.</Alert>}
++                {kioskRead.result?.status === 'ready' && !kioskDevices.length && <Alert severity="info">No kiosk terminals are registered for this pharmacy.</Alert>}
+                 {kioskDevices.map((device) => (
+                   <Paper key={device.id} variant="outlined" sx={{ p: 2, borderRadius: 3 }}>
+                     <Stack spacing={1.5}>
+@@ -292,7 +363,7 @@ export default function WorkforceSettingsPage() {
+                         setError('');
+                         try {
+                           const next = await updatePayrollConfiguration(pharmacyId, checked);
+-                          setPayrollConfig(next);
++                          if (Number(next.pharmacy_id) === pharmacyId) payrollRead.replaceReadyValue(next);
+                         } catch (err: any) {
+                           setError(err?.message || 'Unable to update payroll configuration.');
+                         } finally {
+@@ -338,7 +409,7 @@ export default function WorkforceSettingsPage() {
+                 await attendance.revokeManagerKioskDevice(Number(revokeDevice.id));
+                 setKioskMessage(`${revokeDevice.device_name || 'Kiosk terminal'} was revoked.`);
+                 setRevokeDevice(null);
+-                await load();
++                kioskRead.reload();
+               } catch (err: any) {
+                 setError(err?.response?.data?.error || err?.message || 'Unable to revoke kiosk.');
+               } finally {
+diff --git a/frontend_web/src/features/workforce/useWorkforceSettingsRead.ts b/frontend_web/src/features/workforce/useWorkforceSettingsRead.ts
+new file mode 100644
+index 00000000..289610a9
+--- /dev/null
++++ b/frontend_web/src/features/workforce/useWorkforceSettingsRead.ts
+@@ -0,0 +1,49 @@
++import { useEffect, useMemo, useRef, useState } from 'react';
++import { ApiError } from '@chemisttasker/shared-core';
++import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
++
++type SettingsRead<T> = { status: 'loading' | 'failed' | 'unavailable' } | { status: 'ready'; value: T };
++
++function readFailure(error: unknown) {
++  const status = error instanceof ApiError ? error.status : undefined;
++  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429
++    ? 'unavailable' : 'failed';
++}
++
++/** Resource-owned read state. Scope/load changes invalidate retained responses before rendering. */
++export function useWorkforceSettingsRead<T>(
++  pharmacyId: number | null,
++  scope: string,
++  session: number,
++  source: (pharmacyId: number) => Promise<T>,
++) {
++  const [revision, setRevision] = useState(0);
++  const identity = useMemo(() => ({ pharmacyId, scope, session, revision }), [pharmacyId, scope, session, revision]);
++  const currentIdentity = useRef(identity);
++  currentIdentity.current = identity;
++  const [response, setResponse] = useState<{ identity: typeof identity; value: SettingsRead<T> } | null>(null);
++  const current = () => pharmacyId != null && identity === currentIdentity.current && getSessionGeneration() === session;
++  useEffect(() => {
++    if (pharmacyId == null || getSessionGeneration() !== session) return;
++    let active = true;
++    void source(pharmacyId).then(value => {
++      if (active && identity === currentIdentity.current && getSessionGeneration() === session) {
++        setResponse({ identity, value: { status: 'ready', value } });
++      }
++    }, error => {
++      if (active && identity === currentIdentity.current && getSessionGeneration() === session) {
++        setResponse({ identity, value: { status: readFailure(error) } });
++      }
++    });
++    return () => { active = false; };
++  }, [identity, pharmacyId, session, source]);
++
++  const result = pharmacyId == null ? null
++    : response?.identity === identity ? response.value : { status: 'loading' as const };
++  return {
++    result,
++    current,
++    reload: () => { if (current()) setRevision(n => n + 1); },
++    replaceReadyValue: (value: T) => { if (current()) setResponse({ identity, value: { status: 'ready', value } }); },
++  };
++}

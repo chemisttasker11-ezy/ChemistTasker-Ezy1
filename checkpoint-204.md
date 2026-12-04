@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 204 (W43 early Web hours settings)
+
+Apply checkpoint-204.patch (SHA-256 9b108523bdc0ddc5573f9ee61f937f6424b79b76ad913829f183f350a240a9f5) after checkpoint 203 source 9df68d46d2841ee65c0eebb3a5c32381d3209fa2. Restore combined 849ed9c9b4cadee662b91aacec1d18ab78996d9b / tree 5d5e3a1fce4019b73da710b9f4e4e1b698163171. Web standalone 6062b6b257ad164e3848bd44d100807442c3043e: current scoped independently verified contracted hours remain visible and read-only if payroll config is unknown; Retry reads only failed relevant resource, no fake empty, no unchanged blur write. Exact mocked metadata preservation, eligibility and rendered tests pending. Expo W43 early source from 203 retained. No real payroll, hosted action, deployment or Phase 3 work.
