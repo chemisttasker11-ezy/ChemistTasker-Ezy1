@@ -1,0 +1,333 @@
+diff --git a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+index 431dbf47..1bd30373 100644
+--- a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
++++ b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+@@ -218,3 +218,94 @@ test('kiosk staff receipt claims a new entry is waiting only when the saved rece
+     if (!queued) await expect(receipt).not.toContainText('waiting to be sent');
+   }
+ });
++
++for (const [width, height] of [[1280, 800], [390, 960]]) {
++  test(`manager can safely retry an unconfirmed kiosk upload at ${width}px`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height });
++    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++    const { origin } = new URL(testInfo.project.use.baseURL);
++    const blocked = [];
++    await page.route('**/*', (route) => {
++      const url = new URL(route.request().url());
++      if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
++      blocked.push(url.pathname);
++      return route.abort();
++    });
++    await page.addInitScript((qr) => {
++      let queued = 2;
++      const calls = [];
++      window.kioskSyncAudit = calls;
++      window.__TAURI_INTERNALS__ = {
++        invoke: async (command, args) => {
++          calls.push(command);
++          if (command === 'kiosk_status') return {
++            paired: true, installation_id: 'synthetic-desktop-terminal',
++            pharmacy_id: qr.pharmacy_id, pharmacy_name: qr.pharmacy_name, pharmacy_timezone: qr.pharmacy_timezone,
++          };
++          if (command === 'fetch_online_qr') throw 'KIOSK_REVOKED: This synthetic terminal was disconnected.';
++          if (command === 'verify_dashboard_pin') return args.pin === '123456';
++          if (command === 'pending_count') return queued;
++          if (command === 'sync_now') {
++            if (calls.filter((call) => call === 'sync_now').length === 1) {
++              throw 'error sending request for url (http://127.0.0.1:8000/api/v1/attendance/kiosk/sync/batch/)';
++            }
++            return new Promise((resolve) => {
++              window.confirmSyntheticKioskUpload = () => {
++                queued = 0;
++                resolve({ results: [{ result: 'accepted' }, { result: 'accepted' }] });
++              };
++            });
++          }
++          throw new Error(`Unexpected synthetic bridge command: ${command}`);
++        },
++      };
++    }, qrCode);
++
++    await page.goto(kioskRoute);
++    const trigger = page.getByRole('button', { name: 'Open manager settings' });
++    await trigger.press('Enter');
++    const gate = page.getByRole('dialog', { name: 'Manager Access' });
++    const pin = gate.getByLabel('Dashboard PIN');
++    await pin.fill('111111');
++    await gate.getByRole('button', { name: 'Unlock Settings' }).click();
++    await expect(gate.getByText('Dashboard PIN is incorrect.')).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Sync Now' })).toHaveCount(0);
++    await pin.fill('123456');
++    await pin.press('Enter');
++    const manager = page.getByRole('dialog').filter({ hasText: 'Kiosk Terminal Settings' });
++    const sync = manager.getByRole('button', { name: 'Sync Now' });
++    const disconnect = manager.getByRole('button', { name: 'Disconnect Device' });
++    const queue = manager.getByText('2 attendance events waiting to sync.', { exact: false });
++    const uncertain = manager.getByRole('alert').filter({ hasText: 'Attendance upload couldn’t be confirmed.' });
++
++    await expect(queue).toBeVisible();
++    await expect(disconnect).toBeDisabled();
++    await sync.press('Enter');
++    await expect(sync).toBeEnabled();
++    await expect(disconnect).toBeDisabled();
++    await expect(queue).toBeVisible();
++    await expect(manager.getByRole('alert').first()).toContainText(/attendance upload couldn’t be confirmed|error sending request for url/i);
++    await page.screenshot({ path: testInfo.outputPath(`manager-sync-unconfirmed-${width}.png`), animations: 'disabled' });
++    await expect(uncertain).toContainText('Check the connection, then try Sync Now again.');
++    await expect(manager).not.toContainText(/error sending request|\/api\/v1\/|accepted by ChemistTasker|no attendance events waiting/i);
++    expect(await manager.evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
++    expect(await page.evaluate(() => window.kioskSyncAudit.filter((call) => call === 'sync_now'))).toEqual(['sync_now']);
++
++    await sync.press('Enter');
++    await expect(sync).toBeDisabled();
++    await expect(queue).toBeVisible();
++    await expect(uncertain).toHaveCount(0);
++    await page.waitForFunction(() => typeof window.confirmSyntheticKioskUpload === 'function');
++    await page.evaluate(() => window.confirmSyntheticKioskUpload());
++    await expect(manager.getByText('2 attendance events accepted by ChemistTasker in this sync.')).toBeVisible();
++    await expect(manager.getByText('No attendance events waiting to upload.')).toBeVisible();
++    await expect(disconnect).toBeEnabled();
++    await page.screenshot({ path: testInfo.outputPath(`manager-sync-confirmed-${width}.png`), animations: 'disabled' });
++    await manager.getByRole('button', { name: 'Cancel' }).press('Escape');
++    await expect(manager).toHaveCount(0);
++    await expect(trigger).toBeFocused();
++    expect(await page.evaluate(() => window.kioskSyncAudit.filter((call) => call === 'sync_now' || call === 'disconnect_device')))
++      .toEqual(['sync_now', 'sync_now']);
++    expect(blocked).toEqual([]);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-received-paid-invoice.spec.mjs b/frontend_web/e2e/frontend-received-paid-invoice.spec.mjs
+new file mode 100644
+index 00000000..46b0078e
+--- /dev/null
++++ b/frontend_web/e2e/frontend-received-paid-invoice.spec.mjs
+@@ -0,0 +1,175 @@
++import { expect, test } from '@playwright/test';
++import { join } from 'node:path';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { reviewApi, reviewInvoice } from './support/reviewFixture.mjs';
++
++const fixtureSite = { id: 101, name: 'Synthetic Pharmacy' };
++const received = '/api/v1/finance/received-invoices/';
++const scene = '/dashboard/owner/invoice?workspace=internal&pharmacy_id=101&invoice=41';
++const approved = {
++  ...reviewInvoice, version: 2, status: 'sent', review_status: 'APPROVED_FOR_PAYMENT',
++  payload: {
++    ...reviewInvoice.payload, issuer_name: 'Synthetic Invoice Worker', bank_account_name: 'Fixture account, not a real payee',
++    bsb: '000-000', account_number: '00000000', invoice_date: '2026-10-11', due_date: '2027-10-25',
++  },
++  calculation: { ...reviewInvoice.calculation, subtotal: '812.34', payable: '812.34', sales_gross: '812.34' },
++  paid: '0.00', balance: '812.34',
++};
++const paid = { ...approved, status: 'paid', paid: '812.34', balance: '0.00' };
++
++async function open(page, bill, { width = 390, revision } = {}) {
++  const owner = {
++    ...roleUsers.owner, pharmacies: [fixtureSite],
++    memberships: [{ ...roleUsers.owner.memberships[0], pharmacy_name: fixtureSite.name }],
++  };
++  const reads = [], writes = [], external = [];
++  await page.setViewportSize({ width, height: 900 });
++  await page.emulateMedia({ reducedMotion: 'reduce' });
++  await page.addInitScript(() => localStorage.setItem('ct-theme-mode', 'light'));
++  await page.route('**/*', route => {
++    const { hostname } = new URL(route.request().url());
++    if (hostname === '127.0.0.1' || hostname === 'localhost') return route.continue();
++    external.push(hostname);
++    return route.abort();
++  });
++  const fallback = reviewApi();
++  await installApiFixture(page, owner, async (route, ctx) => {
++    if (ctx.path.endsWith('/pharmacies/')) return json(route, [fixtureSite]);
++    if (ctx.path.includes('/finance/') && ctx.method !== 'GET') {
++      writes.push(ctx.path);
++      return route.abort();
++    }
++    if (ctx.path === received) {
++      reads.push(ctx.path);
++      return json(route, { results: [bill], count: 1, next: null, previous: null });
++    }
++    if (revision && ctx.path === received + '41/revisions/1/') {
++      reads.push(ctx.path);
++      return json(route, revision);
++    }
++    return fallback(route, ctx);
++  });
++  await page.goto(scene);
++  const drawer = page.getByRole('dialog', { name: 'INV-0041', exact: true });
++  await expect(drawer).toBeVisible();
++  return {
++    drawer,
++    assertReads(expected = [received]) {
++      expect(reads).toEqual(expected);
++      expect(writes).toEqual([]);
++      expect(external).toEqual([]);
++    },
++  };
++}
++
++async function record(page, drawer, name, bounds) {
++  const out = process.env.CT_PAID_INVOICE_SCREENSHOTS;
++  if (!out) return;
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: join(out, name + '-top.png'), animations: 'disabled' });
++  await bounds.scrollIntoViewIfNeeded();
++  await page.screenshot({ path: join(out, name + '-bank.png'), animations: 'disabled' });
++  expect(await drawer.evaluate(node => node.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
++}
++
++async function assertPaid(drawer, balance = '0.00') {
++  await expect(drawer.getByText('Paid', { exact: true })).toBeVisible();
++  await expect(drawer.getByText('Invoice total', { exact: true })).toBeVisible();
++  await expect(drawer.getByText(/From Synthetic Invoice Worker/)).not.toContainText('Due');
++  await expect(drawer.getByText('Original due date', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText('25 Oct 2027');
++  await expect(drawer.getByText('Total payable', { exact: true })).toHaveCount(0);
++  const payment = drawer.getByRole('region', { name: 'Payment recorded' });
++  await expect(payment.getByText('Amount paid', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText('$812.34');
++  await expect(payment.getByText('Remaining balance', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText('$' + balance);
++  await expect(payment.getByRole('heading', { name: 'Bank details for your records' })).toBeVisible();
++  await expect(payment.getByText('Fixture account, not a real payee', { exact: true })).toBeVisible();
++  await expect(drawer.getByRole('region', { name: 'Pay to' })).toHaveCount(0);
++  await expect(drawer.getByText('Amount due', { exact: true })).toHaveCount(0);
++  await expect(drawer.getByRole('button', { name: /^Copy (account|bsb)/i })).toHaveCount(0);
++  await expect(drawer.getByRole('button', { name: 'Mark as paid', exact: true })).toBeDisabled();
++  await expect(drawer.getByRole('button', { name: 'Approve for payment', exact: true })).toBeDisabled();
++  await expect(drawer.getByRole('button', { name: 'Ask for changes', exact: true })).toBeEnabled();
++  return payment;
++}
++
++for (const width of [320, 390, 1440]) {
++  test(`current paid received invoice records rather than requests payment at ${width}px`, async ({ page }) => {
++    const { drawer, assertReads } = await open(page, paid, { width });
++    const payment = await assertPaid(drawer);
++    await record(page, drawer, 'paid-' + width, payment);
++    if (process.env.CT_AXE_PATH) {
++      await page.addScriptTag({ path: process.env.CT_AXE_PATH });
++      const ids = await payment.evaluate(el => window.axe.run(el, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      }).then(res => res.violations.map(item => item.id)));
++      expect(ids).toEqual([]);
++    }
++    assertReads();
++  });
++}
++
++for (const width of [390, 1440]) {
++  test(`approved but unpaid received invoice still provides payment details at ${width}px`, async ({ page }) => {
++    const { drawer, assertReads } = await open(page, approved, { width });
++    const payTo = drawer.getByRole('region', { name: 'Pay to' });
++    await expect(payTo.getByText('$812.34', { exact: true })).toBeVisible();
++    await expect(payTo.getByRole('button', { name: 'Copy account number' })).toBeEnabled();
++    await expect(drawer.getByRole('button', { name: 'Mark as paid', exact: true })).toBeEnabled();
++    await record(page, drawer, 'approved-' + width, payTo.getByRole('button', { name: 'Copy account number' }));
++    assertReads();
++  });
++}
++
++test('outstanding part-paid received invoices keep their recorded amount due', async ({ page }) => {
++  const partial = { ...approved, paid: '100.00', balance: '712.34' };
++  const first = await open(page, partial);
++  const payTo = first.drawer.getByRole('region', { name: 'Pay to' });
++  await expect(payTo.getByText('$712.34', { exact: true })).toBeVisible();
++  await expect(payTo.getByRole('button', { name: 'Copy account number' })).toBeEnabled();
++  first.assertReads();
++});
++
++test('approval alone and a zero balance do not show Payment recorded', async ({ page }) => {
++  const noAmount = {
++    ...approved, calculation: { ...approved.calculation, subtotal: '0.00', payable: '0.00', sales_gross: '0.00' },
++    balance: '0.00',
++  };
++  const { drawer, assertReads } = await open(page, noAmount);
++  await expect(drawer.getByText('Approved', { exact: true })).toBeVisible();
++  await expect(drawer.getByRole('region', { name: 'Payment recorded' })).toHaveCount(0);
++  await expect(drawer.getByRole('region', { name: 'Pay to' }).getByText('$0.00', { exact: true })).toBeVisible();
++  assertReads();
++});
++
++test('a paid displayed document uses the supplied balance rather than inventing zero', async ({ page }) => {
++  const { drawer, assertReads } = await open(page, { ...paid, balance: '12.34' });
++  await assertPaid(drawer, '12.34');
++  assertReads();
++});
++
++test('a selected historical paid revision stays archived and returns to the current paid document', async ({ page }) => {
++  const older = { ...paid, version: 1, is_current: false, payload: { ...paid.payload, bank_account_name: 'Earlier fixture account' } };
++  const current = {
++    ...paid, revisions: [{ version: 1, invoice_status: 'paid', created_at: '2026-10-10T04:00:00Z', calculation: older.calculation }],
++  };
++  const { drawer, assertReads } = await open(page, current, { revision: older });
++  await assertPaid(drawer);
++  await drawer.getByRole('button', { name: 'View revision 1' }).press('Enter');
++  await expect(drawer.getByText('Revision 1 is read-only.', { exact: false })).toBeVisible();
++  await expect(drawer.getByRole('region', { name: 'Bank details on this revision' }).getByText('Earlier fixture account')).toBeVisible();
++  await expect(drawer.getByRole('region', { name: 'Payment recorded' })).toHaveCount(0);
++  await expect(drawer.getByRole('button', { name: /^Copy (account|bsb)/i })).toHaveCount(0);
++  await expect(drawer.getByRole('button', { name: 'Download this revision', exact: true })).toBeEnabled();
++  await drawer.getByRole('button', { name: 'Show current invoice', exact: true }).press('Enter');
++  await assertPaid(drawer);
++  assertReads([received, received + '41/revisions/1/']);
++});
++
++test('the last sent paid revision stays archived while a newer unsent version exists', async ({ page }) => {
++  const { drawer, assertReads } = await open(page, { ...paid, is_current: false, current_version: 3, has_unsent_revision: true });
++  await expect(drawer.getByText("The contractor saved a newer version but hasn't sent it yet.", { exact: false })).toBeVisible();
++  await expect(drawer.getByRole('region', { name: 'Bank details on this revision' })).toBeVisible();
++  await expect(drawer.getByRole('region', { name: 'Payment recorded' })).toHaveCount(0);
++  await expect(drawer.getByRole('button', { name: 'Ask for changes', exact: true })).toBeDisabled();
++  assertReads();
++});
+diff --git a/frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx b/frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx
+index a0642229..f526ee77 100644
+--- a/frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx
++++ b/frontend_web/src/pages/finance/InvoiceReviewDrawer.tsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useRef } from 'react';
+ import { rowTitle, rowMeta, amountSx } from './InvoiceRows';
+-import { type FinanceInvoice } from '@chemisttasker/shared-core';
++import { financeStatus, type FinanceInvoice } from '@chemisttasker/shared-core';
+ import {
+   Alert, Box, Button,
+   Drawer,
+@@ -36,6 +36,8 @@ export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument: se
+   const reviewKey = reviewInvoice ? receivedKey(reviewInvoice) : null;
+   const historicalReview = reviewInvoice?.is_current === false;
+   const archivedDocument = Boolean(historyDocument) || historicalReview;
++  const paymentRecorded = Boolean(shown && receivedMode && !archivedDocument && financeStatus(shown) === 'Paid');
++  const headerDue = shown && !paymentRecorded ? dueText(shown, archivedDocument) : '';
+   const paper = useRef<HTMLDivElement>(null);
+   const title = useRef<HTMLHeadingElement>(null);
+   const historyAnchor = useRef<HTMLDivElement>(null);
+@@ -69,7 +71,7 @@ export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument: se
+             <Typography sx={{ ...rowMeta, mt: 0.5, overflowWrap: 'anywhere' }}>
+               {receivedMode ? `From ${shown.payload.issuer_name}` : `To ${shown.payload.customer?.name || 'customer'}`} · {' '}
+               <Box component="span" sx={{ ...amountSx, fontFamily: 'inherit', fontSize: 'inherit', fontWeight: 700 }}>{dollars(shown.calculation.payable)}</Box>
+-              {dueText(shown, archivedDocument) ? ` · ${dueText(shown, archivedDocument)}` : ''}
++              {headerDue ? ` · ${headerDue}` : ''}
+             </Typography>
+           </Box>
+           <IconButton aria-label="Close" onClick={onClose} disabled={busy} sx={{ width: 44, height: 44 }}><X size={20} /></IconButton>
+@@ -89,7 +91,7 @@ export default function InvoiceReviewDrawer({ reviewInvoice, historyDocument: se
+             sx={{ alignSelf: 'flex-start', minHeight: 44 }}>
+             Go to revision history
+           </Button> : null}
+-          <InvoiceDocument invoice={shown} archived={archivedDocument} receivedMode={receivedMode} onCopy={copy} />
++          <InvoiceDocument invoice={shown} archived={archivedDocument} paymentRecorded={paymentRecorded} onCopy={copy} />
+           <Box role="region" aria-label="Invoice revision history" tabIndex={-1} ref={historyAnchor}
+             sx={{ '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 3, borderRadius: 2 } }}>
+             <SectionCard dense title="History">
+diff --git a/frontend_web/src/pages/finance/financeParts.tsx b/frontend_web/src/pages/finance/financeParts.tsx
+index 6245d39c..77466e5e 100644
+--- a/frontend_web/src/pages/finance/financeParts.tsx
++++ b/frontend_web/src/pages/finance/financeParts.tsx
+@@ -45,8 +45,7 @@ const label = { color: 'var(--ct-text-secondary)', fontSize: 12.5, mb: 0.5 } as
+ const muted = { color: 'var(--ct-text-secondary)', fontSize: 14 } as const;
+ 
+ /** Invoice details for the selected version, with payment directions only when applicable. */
+-export function InvoiceDocument({ invoice, archived = false, receivedMode, onCopy }: { invoice: FinanceInvoice; archived?: boolean; receivedMode: boolean; onCopy: (label: string, value: string) => void }) {
+-  const paymentRecorded = receivedMode && !archived && financeStatus(invoice) === 'Paid';
++export function InvoiceDocument({ invoice, archived = false, paymentRecorded, onCopy }: { invoice: FinanceInvoice; archived?: boolean; paymentRecorded: boolean; onCopy: (label: string, value: string) => void }) {
+   const p = invoice.payload;
+   const calc = invoice.calculation;
+   const owed = Number(invoice.paid) > 0 ? invoice.balance : calc.payable;
