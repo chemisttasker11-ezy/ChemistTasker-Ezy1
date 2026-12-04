@@ -1,0 +1,18 @@
+# Expo Hub post author details at enlarged text
+
+Candidate `73fd8a554e0c202a8ea8a41fa39f4ff3b571926a` / tree `ec9e03c89330606972a8bcbfe666bb9989e1d9c9`, compared with `c4f72c167e85aeb4e31900974278cc0cd67a8073` / tree `a10786c073b241785cc993d0d54e70507d7de7c4`. One shared Expo authenticated Hub presentation file changed. No public board or Web changes.
+
+| Actual RNW at the same viewport, account, photo and state | Before to after |
+| --- | --- |
+| Fallback cover, 320 CSS px / simulated 130%, short name | Role was clipped at 291 px of content in 242 px; after, name and role fit on two lines with the original timestamp and avatar treatment. |
+| Existing photographic cover and authorized avatar, 320 / 130%, long name | 536 px of one-line content clipped in 242 px; after, all name and role fragments fit on three lines. Existing timestamp and full-width body remain visible. |
+| Same cover and long name with existing management capability, 320 / 130% | 536 px clipped in 194 px; after, all fragments fit on three lines and existing Edit/Delete menu is named “Post options” and reachable by keyboard. No management menu is rendered for the non-manager/non-author fixture. |
+| Normal populated fallback Hub, 390 / 100% | Before and after full screenshots byte-identical, SHA-256 `7df7648e7ce6edd66e2c28afad45090249349e0245cd6accb22ce836206a8c7a`. |
+
+Visual evidence is the actual mounted HubScreen / HubFeed / PostCard in Chromium via React Native Web, not a concept mockup. No product palette, imagery, cover, avatars, navigation, backend permissions or Shared Core destinations changed. The fixture's authorized cover/avatar pretend URI supplies the same existing repository marketing image for both; it is not a new application default or a real customer record. The supplemental early wire-format-only mock scope chip was not a real normalized-path finding; final comparisons use mapped camelCase scope data and do not change its display contract.
+
+**Verification:** four exact matched RNW candidate journeys, three scoped WCAG AA tag–based axe checks with no violations, 50 adjacent Expo mounted tests, Expo TypeScript clean. Existing exact-post Comments action returns a read for post 31 in the authorized fixture; posts and polls were loaded for the same synthetic scope. Authorized options were exercised by keyboard without selecting writes; unauthorized audience does not receive a menu. No outside requests or mutations, and no horizontal page overflow. Photographic cases resolve the actual local cover and two avatar image elements. Browser fixture reproduces text enlargement, not installed iOS Dynamic Type or Android system text/accessibility behavior. Those installed tests are not claimed. Screenshot pairs and exact per-case JSON carry the visible and measured proof. Vertical height increases only to disclose previously hidden metadata (normal-size comparison unchanged).
+
+Expo Native UI informed native-safe intrinsic wrapping rather than a device-specific breakpoint. Vercel React Native and the project's design-system and brand guidance kept the change inside the existing card/text components and tokens. Impeccable craft floor informed actual 320/390 inspection, matched media verification and readable action naming rather than a reskin.
+
+Implementer visual review: usability measurably improved; sophistication, brand character and emotional warmth preserved by leaving the strong community cover and real profile photography intact. An independent reviewer should challenge the containing layout at narrow text and whether the now-readable author row warrants its additional vertical lines; see the paired rendered evidence, not just this description.

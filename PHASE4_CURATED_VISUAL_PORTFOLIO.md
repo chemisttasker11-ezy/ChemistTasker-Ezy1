@@ -26,3 +26,8 @@ These are matched, synthetic captures of implemented screens, not design concept
 [The three revised surfaces](PHASE4_BRAND_VISUAL_COMPARISONS.md) compare the same Owner Dashboard, Worker Dashboard and Pharmacy Hub across all three rendered stages. [The visual acceptance rule](PHASE4_VISUAL_DIRECTION_AND_REVIEW.md) now applies to all remaining route clusters.
 
 [Expo Worker Home, Owner Home and Pharmacy Hub visual comparisons](PHASE4_EXPO_VISUAL_COMPARISONS.md) are actual RNW evidence, not installed devices.
+
+## Wave 25: polish without removing character
+
+- **Expo Hub, photographic community cover, long name, 320 CSS px and simulated 130%:** [matched RNW pair](visual/wave-25/expo-hub/visual/long-320x130-pair.png). The cover and avatar stay. The whole name and professional role now fit, with an extra two lines in this extreme case. [Ordinary 390](visual/wave-25/expo-hub/after/default-390.png) is byte-identical to the baseline. Browser proxy, not installed Android or iOS.
+- **Public Next, individual shared shift requiring sign-in, anonymous at 390px:** [before](visual/wave-25/public-share/before/sign-in-needed-390.png) and [after](visual/wave-25/public-share/after/sign-in-needed-390.png). The recovery panel still belongs to the same brand and hierarchy but no longer asks the visitor to try a request that cannot succeed before sign-in. This is not a board redesign. [Exact scope and tests](PHASE4_WAVE25_SHARED_LINK_AND_HUB_AUTHOR.md).

@@ -1,0 +1,88 @@
+
+Running 1 test using 1 worker
+
+(node:313) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:59:3 › healthy shared shift at 390 preserves the exact sign-in and registration return (1.5s)
+
+  1 passed (2.2s)
+
+Running 1 test using 1 worker
+
+(node:381) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:59:3 › healthy shared shift at 1440 preserves the exact sign-in and registration return (1.7s)
+
+  1 passed (2.3s)
+
+Running 1 test using 1 worker
+
+(node:448) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:78:1 › a restricted anonymous link asks for sign-in, preserves its return, and offers no futile retry (1.3s)
+
+  1 passed (2.0s)
+
+Running 1 test using 1 worker
+
+(node:517) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:102:3 › missing or expired: the response offers the public board instead of an impossible retry (1.2s)
+
+  1 passed (1.9s)
+
+Running 1 test using 1 worker
+
+(node:584) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:102:3 › invalid: the response offers the public board instead of an impossible retry (1.4s)
+
+  1 passed (2.0s)
+
+Running 1 test using 1 worker
+
+(node:650) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:102:3 › denied without a sign-in instruction: the response offers the public board instead of an impossible retry (1.4s)
+
+  1 passed (1.9s)
+
+Running 1 test using 1 worker
+
+(node:717) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:102:3 › payload-less failure: the response offers the public board instead of an impossible retry (1.4s)
+
+  1 passed (2.0s)
+
+Running 1 test using 1 worker
+
+(node:786) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:116:1 › a missing token gives a route to other shifts without making a request (768ms)
+
+  1 passed (1.3s)
+
+Running 1 test using 1 worker
+
+(node:851) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:127:3 › a temporary 503 read retries the same link without a write (1.3s)
+
+  1 passed (1.9s)
+
+Running 1 test using 1 worker
+
+(node:920) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:127:3 › a temporary 429 read retries the same link without a write (1.3s)
+
+  1 passed (1.9s)
+
+Running 1 test using 1 worker
+
+(node:989) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../e2e/frontend-next-shared-shift-recovery.spec.mjs:127:3 › a temporary offline read retries the same link without a write (1.4s)
+
+  1 passed (2.2s)

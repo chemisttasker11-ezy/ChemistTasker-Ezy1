@@ -1,0 +1,9 @@
+{"width":320,"name":"needs-sign-in","scrollWidth":320,"violations":[],"actions":[{"label":"Sign in","height":44},{"label":"Explore other shifts","height":44}]}
+{"width":320,"name":"unavailable","scrollWidth":320,"violations":[],"actions":[{"label":"Explore other shifts","height":44}]}
+{"width":320,"name":"temporary","scrollWidth":320,"violations":[],"actions":[{"label":"Try again","height":44},{"label":"Explore other shifts","height":44}]}
+{"width":390,"name":"needs-sign-in","scrollWidth":390,"violations":[],"actions":[{"label":"Sign in","height":44},{"label":"Explore other shifts","height":44}]}
+{"width":390,"name":"unavailable","scrollWidth":390,"violations":[],"actions":[{"label":"Explore other shifts","height":44}]}
+{"width":390,"name":"temporary","scrollWidth":390,"violations":[],"actions":[{"label":"Try again","height":44},{"label":"Explore other shifts","height":44}]}
+{"width":1440,"name":"needs-sign-in","scrollWidth":1440,"violations":[],"actions":[{"label":"Sign in","height":44},{"label":"Explore other shifts","height":44}]}
+{"width":1440,"name":"unavailable","scrollWidth":1440,"violations":[],"actions":[{"label":"Explore other shifts","height":44}]}
+{"width":1440,"name":"temporary","scrollWidth":1440,"violations":[],"actions":[{"label":"Try again","height":44},{"label":"Explore other shifts","height":44}]}

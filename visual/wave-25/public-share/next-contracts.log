@@ -1,0 +1,22 @@
+✔ marketplace gate offers mobile verification and keeps the eight steps in view (1.327746ms)
+✔ ethical routes have distinct titles and retain private indexing rules (0.531703ms)
+✔ emailed referee decline URLs have a single signed-token route in both web clients (6.546171ms)
+✔ canonical public route registry keeps production destinations (0.317387ms)
+✔ public header and landing use the canonical route registry and account wiring (0.425327ms)
+✔ public landing keeps production app-store destinations and one app promo (0.213955ms)
+✔ public landing keeps the current nine-persona model (1.051078ms)
+✔ public landing does not inherit unapproved comparison-copy claims (1.660716ms)
+✔ public shift search and advanced filters update the server query contract (0.473006ms)
+✔ public shift cards group qualifications instead of repeating Required on every skill (0.495971ms)
+✔ public shift filters occupy natural page height without a nested desktop scrollbar (0.334312ms)
+✔ filter controls use legible icons, real toggle states and responsive time labels (0.26489ms)
+✔ job-card chip outlines do not clip the labels or icons (0.230439ms)
+✔ public talent filters use the same natural-height collapsible sidebar pattern as the shift board (0.473868ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 119.383094
