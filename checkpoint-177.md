@@ -1,0 +1,7 @@
+# Phase 4 checkpoint 177 (W36 scoped work; archive separate from W35 acceptance)
+
+Apply checkpoint-177.patch (SHA-256 fe7aaa6b698010803aac383e2752eeac1a719c0186d8929c30a132b48495ca64) after W35 checkpoint 176 source 7c0aa812c8c40cf7c7c10601d5e1f0ebe0100681 / tree 1768b5f9f7bd1ea889242129aad28bf0180d4bc2. Reconstructs staged W36 f47cdaa51454f6ef2bf51bff047399c31c854976 / tree 1b8076f24340921c96af7a22bb826c7b810d631f. The respective three changed files are byte-identical with each standalone lane.
+
+Web ba5fa348c3cf6c9c66584fe6fbe387466ce8ca3c / tree e5fb732ea493b1692beff098181c030c115fb423 repairs real mini-calendar contrast and keyboard date selection; preserves violet/green semantic accents, pointer drag, the familiar 42-day geometry, and authority. Independent 320/390/1440 exact rendered critique passed scoped. Unrelated editor mode switch contrast still open. Expo bc40ea37b24ead1b1c9ba54e80ddc4b27aca58ff / tree 8e8692672a27121dc69aad97bffe434a8c7a991f incorporates runtime 05dfc569: explicit status during authorized-subject changes, no useless search on denial, stable read-only retry/focus across failure/success, one read with no replay. Matching 320/390 RNW results, 111 tests and TS verified by implementation lane; independent exact rendered review pending at checkpoint preparation.
+
+Both are synthetic evidence, not installed acceptance or a release. Next verify exact integrated contracts and independents, publish rendered evidence separately, and continue the planned register. No hosted gates, provider/live writes, production or Phase 3 change.
