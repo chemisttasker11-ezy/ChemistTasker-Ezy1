@@ -1,0 +1,277 @@
+diff --git a/frontend_web/src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx b/frontend_web/src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx
+index 8e8ce7e0..8f8b20a7 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx
+@@ -1,5 +1,7 @@
+ import { CircularProgress, Container } from '@mui/material';
+ import { useLocation } from 'react-router-dom';
++import { getSessionGeneration } from '../../../../../landing_next/shared/browser-session';
++import { useWorkspace } from '../../../../contexts/WorkspaceContext';
+ import { useAuth } from '../../../../contexts/AuthContext';
+ import FinanceWorkspace from '../../../finance/FinanceWorkspace';
+ import FinanceTheme from '../../../finance/FinanceTheme';
+@@ -8,13 +10,16 @@ import { isIssuerWorkspace } from '../../../../utils/invoiceIssuer';
+ export default function InvoiceManagePage() {
+   const auth = useAuth();
+   const { pathname } = useLocation();
++  const { workspace, selectedPharmacyId } = useWorkspace();
+   if (!auth?.user) return <Container sx={{ py: 6, textAlign: 'center' }}><CircularProgress /></Container>;
++  const receivedMode = !isIssuerWorkspace(pathname, auth.user.role);
+   return (
+     <FinanceTheme>
+       <FinanceWorkspace
+         // Persona, not base role: only a worker dashboard issues invoices. Owner, organisation and
+         // pharmacy-admin dashboards receive them, as in the Expo InvoiceList (owner/organization/admin).
+-        receivedMode={!isIssuerWorkspace(pathname, auth.user.role)}
++        key={receivedMode ? `received:${auth.user.id}:${getSessionGeneration()}:${workspace}:${selectedPharmacyId ?? 'all'}` : 'issued'}
++        receivedMode={receivedMode}
+       />
+     </FinanceTheme>
+   );
+diff --git a/frontend_web/src/pages/finance/FinanceWorkspace.tsx b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+index 225dd80d..d688d47e 100644
+--- a/frontend_web/src/pages/finance/FinanceWorkspace.tsx
++++ b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+@@ -54,9 +54,13 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   const linkNew = params.get('new');
+   // Explicit invoice deep links still take precedence. A plain worksheet does not need finance lists.
+   const worksheetSelected = tool === 'bas' && !linkInvoice && !linkShift && !linkNew;
+-  const { customers, items, invoices, receivedInvoices, expenses, loading, loadFailed, reload, retry } = useFinanceData(receivedMode, !worksheetSelected);
++  const { customers, items, invoices, receivedInvoices, receivedFailure, expenses, loading, loadFailed, reload, retry } = useFinanceData(receivedMode, !worksheetSelected);
+   const [busy, setBusy] = useState(false);
+   const running = useRef(false);
++  const receivedFeedback = useRef<HTMLElement>(null);
++  const receivedPanel = useRef<HTMLDivElement>(null);
++  const reloadOrigin = useRef<HTMLElement | null>(null);
++  const receivedBlocked = Boolean(receivedMode && receivedFailure);
+   const [invoiceStatus, setInvoiceStatus] = useState<StatusKey>('all');
+   const receivedSearch = useRef<HTMLInputElement>(null);
+   const [receivedFilter, setReceivedFilter] = useState<ReceivedKey>('all');
+@@ -80,9 +84,25 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+     if (running.current) return; running.current = true; setBusy(true); setError(''); setNotice('');
+     try { await action(); if (success) setNotice(success); } catch (failure) { setError(errorMessage(failure)); } finally { running.current = false; setBusy(false); }
+   };
++  const reloadReceived = (trigger: HTMLElement) => {
++    if (running.current || loading || receivedFailure === 'denied') return;
++    reloadOrigin.current = document.activeElement === trigger ? trigger : null;
++    void run(async () => {
++      try { await reload(); setNotice('Received invoices are up to date.'); }
++      catch { /* The received read state owns feedback, including cached and denied states. */ }
++    });
++  };
++  useEffect(() => {
++    if (busy || loading) return;
++    const trigger = reloadOrigin.current;
++    reloadOrigin.current = null;
++    if (!trigger || (document.activeElement !== trigger && (trigger.isConnected || document.activeElement !== document.body))) return;
++    if (receivedBlocked) receivedFeedback.current?.focus();
++    else if (!trigger.isConnected) receivedPanel.current?.focus();
++  }, [busy, loading, receivedBlocked]);
+   const refreshAfterMutation = async (success = 'Saved.') => {
+     setNotice(success);
+-    try { await reload(); } catch (failure) { setError(`The change was saved, but the list didn't refresh. Use Refresh. ${errorMessage(failure)}`); }
++    try { await reload(); } catch (failure) { if (!receivedMode) setError(`The change was saved, but the list didn't refresh. Use Refresh. ${errorMessage(failure)}`); }
+   };
+   const refreshAfterSave = () => refreshAfterMutation();
+   const copy = (label: string, value: string) => {
+@@ -93,7 +113,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   // first load and while the page is open; a link that arrives during a failed load opens after Try again.
+   const linkKey = `${linkInvoice ?? ''}|${linkShift ?? ''}|${linkNew ?? ''}`;
+   const linkRequest = useRef(0);
+-  const historyKey = `${receivedMode ? linkKey : 'issued'}:${historyInvoice?.id ?? ''}`;
++  const historyKey = `${receivedMode ? linkKey : 'issued'}:${historyInvoice?.id ?? ''}:${receivedBlocked}`;
+   const historyScope = useRef({ key: historyKey });
+   if (historyScope.current.key !== historyKey) historyScope.current = { key: historyKey };
+   useEffect(() => () => {
+@@ -119,7 +139,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+       if (receivedMode) { setHistoryInvoice(null); setHistoryDocument(null); }
+       return;
+     }
+-    if (loading || loadFailed) return; // Kept in the URL; handled once the list has loaded.
++    if (loading || loadFailed || receivedBlocked) return; // Kept in the URL; handled once the list has loaded.
+     const matches = (invoice: FinanceInvoice) => String(invoice.id) === linkInvoice || String(invoice.invoice_id) === linkInvoice;
+     if (receivedMode) {
+       if (!linkInvoice) return;
+@@ -139,7 +159,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+     setEditor({ kind: 'invoice', prefillShiftId: linkShift ? Number(linkShift) : undefined });
+     // Re-runs when the link or the loaded lists change; the editor and review state follow the URL.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [linkKey, loading, loadFailed, invoices, receivedInvoices]);
++  }, [linkKey, loading, loadFailed, invoices, receivedInvoices, receivedBlocked]);
+   const changeTool = (value: string) => { const next = new URLSearchParams(params); next.set('tool', value); setParams(next); setSearch(''); };
+   const ask = (confirm: Confirmation) => { setError(''); setMenu(null); setConfirmation(confirm); };
+   // Pharmacy side: the review panel follows ?invoice= like the issuer's composer. The issuer's history panel is local.
+@@ -211,18 +231,18 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   if (editor?.kind === 'invoice') return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}><InvoiceComposer key={linkKey} initial={editor.value} prefillShiftId={editor.prefillShiftId} previous={serviceInvoices[0]} customers={customers} items={items} onClose={() => setLink(null)} onSaved={refreshAfterSave} /></Box>;
+ 
+   const headerPills = receivedMode
+-    ? (toReview ? <Pill tone="amber" label={`${toReview} to review`} title="Invoices waiting for you to approve or ask for changes" /> : null)
++    ? (!receivedBlocked && toReview ? <Pill tone="amber" label={`${toReview} to review`} title="Invoices waiting for you to approve or ask for changes" /> : null)
+     : <>{overdueCount ? <Pill tone="red" label={`${overdueCount} overdue`} title="Past their due date and not paid" /> : null}{needsChanges ? <Pill tone="amber" label={`${needsChanges} need changes`} title="The pharmacy asked for a corrected invoice" /> : null}</>;
+ 
+   return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}>
+     <PageHeader
+       title={worksheetSelected ? "GST worksheet" : "Invoices"}
+       subtitle={worksheetSelected ? "Estimate GST from your recorded sales and expenses." : receivedMode
+-        ? 'Review and track invoices from locums and contractors at your pharmacy.'
++        ? 'Review and track the invoices you’ve received from locums and contractors.'
+         : 'Create, send and track invoices for your shifts. Your customers, expenses and GST worksheet are here too.'}
+       actions={worksheetSelected ? undefined : <>
+         {headerPills}
+-        <Button variant="outlined" disabled={busy || loading} startIcon={busy ? <CircularProgress size={15} color="inherit" /> : <RefreshCw size={15} />} onClick={() => void run(reload, 'Up to date.')} sx={{ minHeight: 44 }}>Refresh</Button>
++        {(!receivedMode || (!loading && !receivedBlocked)) && <Button variant="outlined" disabled={!receivedMode && (busy || loading)} aria-disabled={receivedMode && busy ? true : undefined} startIcon={busy ? <CircularProgress size={15} color="inherit" /> : <RefreshCw size={15} />} onClick={event => receivedMode ? reloadReceived(event.currentTarget) : void run(reload, 'Up to date.')} sx={{ minHeight: 44 }}>Refresh</Button>}
+         {!receivedMode && <Button variant="contained" disabled={loading || busy} startIcon={<Plus size={16} />} onClick={() => setLink({ new: true })} sx={{ minHeight: 44 }}>New invoice</Button>}
+       </>}
+     >
+@@ -235,9 +255,29 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+       {!worksheetSelected && error && <Alert severity="error" onClose={() => setError('')} role="alert">{error}</Alert>}
+       {!worksheetSelected && notice && <Alert severity="success" onClose={() => setNotice('')} role="status">{notice}</Alert>}
+ 
++      {receivedBlocked && <Box component="section" ref={receivedFeedback} tabIndex={-1} aria-label="Received invoice update">
++        <Alert severity={receivedFailure === 'stale' ? 'warning' : 'error'} sx={{ '& .MuiAlert-message': { width: '100%', minWidth: 0 } }}>
++          <Stack spacing={1} alignItems="flex-start">
++            <Typography component="h3" sx={{ fontSize: 15, fontWeight: 700 }}>
++              {receivedFailure === 'stale' ? 'Couldn’t refresh received invoices' : receivedFailure === 'denied' ? 'You can’t access these invoices' : "Received invoices didn't load"}
++            </Typography>
++            <Typography variant="body2">
++              {receivedFailure === 'stale'
++                ? 'These are the last invoices we loaded. Reload before reviewing an invoice or downloading a copy.'
++                : receivedFailure === 'denied'
++                  ? 'Check that you’re signed in to the account with access. If you need access, ask the pharmacy owner or your organisation administrator.'
++                  : 'We couldn’t check the current list. Reload received invoices to try again.'}
++            </Typography>
++            {receivedFailure !== 'denied' && <Button variant="outlined" aria-disabled={busy} onClick={event => reloadReceived(event.currentTarget)} sx={{ minHeight: 44 }}>
++              {busy ? 'Reloading received invoices…' : 'Reload received invoices'}
++            </Button>}
++          </Stack>
++        </Alert>
++      </Box>}
++
+       {worksheetSelected ? <GstWorksheet /> : loading ? <DashboardContentState kind="loading" title={receivedMode ? 'Loading received invoices' : 'Loading your invoices'} /> : loadFailed ? (
+         <DashboardContentState kind="error" title={receivedMode ? "Received invoices didn't load" : "Your invoices didn't load"} description={`Nothing has changed. Check your connection and try again. (${loadFailed})`} actionLabel="Try again" onAction={retry} />
+-      ) : <>
++      ) : receivedBlocked && receivedFailure !== 'stale' ? null : <>
+         {tool === 'invoices' && <>
+           {invoices.length ? <Stack spacing={1.25}>
+             <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+@@ -276,7 +316,8 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+           </SectionCard>
+         </>}
+ 
+-        {tool === 'received' && <SectionCard dense title="Received invoices">
++        {tool === 'received' && <Box ref={receivedPanel} component="section" tabIndex={-1} aria-label={receivedBlocked ? 'Last loaded received invoices' : 'Received invoices'}>
++          <SectionCard dense title={receivedBlocked ? 'Last loaded invoices' : 'Received invoices'}>
+           {receivedInvoices.length ? <>
+             <TextField size="small" label="Search" placeholder="Contractor, number or reference" value={search} inputRef={receivedSearch}
+               onChange={event => setSearch(event.target.value)} sx={{ my: 0.75, maxWidth: { md: 420 } }} />
+@@ -289,7 +330,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+               {receivedTabs.map(([key, label, hint]) => <Tab key={key} value={key} title={hint || undefined} label={`${label} ${key === 'all' ? searchedReceived.length : searchedReceived.filter(invoice => receivedKey(invoice) === key).length}`} />)}
+             </Tabs>
+             {visibleReceived.length
+-              ? <Box component="ul" aria-label="Received invoices" aria-busy={busy} sx={{ listStyle: 'none', m: 0, p: 0 }}>{visibleReceived.map(invoice => <ReceivedInvoiceRow key={invoice.id} invoice={invoice} busy={busy} openHistory={openHistory}
++              ? <Box component="ul" aria-label="Received invoices" aria-busy={busy} sx={{ listStyle: 'none', m: 0, p: 0 }}>{visibleReceived.map(invoice => <ReceivedInvoiceRow key={invoice.id} invoice={invoice} busy={busy || receivedBlocked} openHistory={openHistory}
+                   onPdf={value => void run(async () => download(await finance.receivedPdf(value.id), `${value.number}-v${value.version}.pdf`))} />)}</Box>
+               : <Empty title={search ? 'No invoices match' : 'No invoices in this group'}
+                   detail={search ? 'Try a different contractor, invoice number or reference.' : 'Choose another status to see more invoices.'}
+@@ -299,7 +340,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+                     else { setReceivedFilter('all'); }
+                   }} />}
+           </> : <Empty title="No invoices yet" detail="When a locum or contractor sends an invoice for a shift at your pharmacy, it appears here for you to check and approve." />}
+-        </SectionCard>}
++        </SectionCard></Box>}
+ 
+         {tool === 'customers' && <SectionCard dense title="Customers" action={<Button variant="outlined" startIcon={<Plus size={15} />} onClick={() => setEditor({ kind: 'customer' })}>Add customer</Button>}>
+           {customers.length ? <>
+@@ -377,7 +418,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+       })()}
+     </Menu>
+ 
+-    <InvoiceReviewDrawer reviewInvoice={historyInvoice} historyDocument={historyDocument} receivedMode={receivedMode} busy={busy} error={error} notice={notice}
++    <InvoiceReviewDrawer reviewInvoice={receivedBlocked ? null : historyInvoice} historyDocument={historyDocument} receivedMode={receivedMode} busy={busy} error={error} notice={notice}
+       onClose={closeHistory} clearError={() => setError('')} clearNotice={() => setNotice('')} clearDocument={() => setHistoryDocument(null)}
+       copy={copy} openRevision={openRevision} downloadRevision={downloadRevision} onReview={setReviewAction}
+       onReminder={setReminderInvoice}
+@@ -390,10 +431,11 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+     {editor?.kind === 'expense' && <ExpenseEditor initial={editor.value} onClose={() => setEditor(null)} onSaved={refreshAfterSave} />}
+     {editor?.kind === 'payment' && <PaymentEditor invoice={editor.value} markPaid={editor.markPaid} onClose={() => setEditor(null)} onSaved={refreshAfterSave} />}
+ 
+-    <InvoiceReviewDialog action={reviewAction} busy={busy} error={error} onClose={() => { if (!busy) setReviewAction(null); }}
++    <InvoiceReviewDialog action={receivedBlocked ? null : reviewAction} busy={busy} error={error} onClose={() => { if (!busy) setReviewAction(null); }}
+       onNote={note => setReviewAction(current => current ? { ...current, note } : null)}
+       onFundConfirmation={confirmed => setReviewAction(current => current ? { ...current, fundPaymentConfirmed: confirmed } : null)}
+       onConfirm={(action, success) => void run(async () => {
++        if (receivedBlocked) return;
+         const { invoice, kind, note } = action;
+         if (kind === 'revise') await finance.requestRevision(invoice.id, invoice.version, note.trim());
+         else if (kind === 'paid') await finance.markReceivedPaid(invoice.id, invoice.version, note.trim(), action.fundPaymentConfirmed);
+diff --git a/frontend_web/src/pages/finance/useFinanceData.ts b/frontend_web/src/pages/finance/useFinanceData.ts
+index 6f2a92f0..653611a1 100644
+--- a/frontend_web/src/pages/finance/useFinanceData.ts
++++ b/frontend_web/src/pages/finance/useFinanceData.ts
+@@ -1,6 +1,10 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+-import { finance, type FinanceCustomer, type FinanceExpense, type FinanceInvoice, type FinanceItem } from '@chemisttasker/shared-core';
++import { ApiError, finance, type FinanceCustomer, type FinanceExpense, type FinanceInvoice, type FinanceItem } from '@chemisttasker/shared-core';
+ import { errorMessage } from './helpers';
++import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
++
++type ReceivedFailure = 'stale' | 'unavailable' | 'denied';
++const statusOf = (error: unknown) => error instanceof ApiError ? error.status : undefined;
+ 
+ /** One owner for list requests. Mode changes, retries and refreshes invalidate older replies. */
+ export function useFinanceData(receivedMode: boolean, enabled = true) {
+@@ -9,6 +13,8 @@ export function useFinanceData(receivedMode: boolean, enabled = true) {
+   const [items, setItems] = useState<FinanceItem[]>([]);
+   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]);
+   const [receivedInvoices, setReceivedInvoices] = useState<FinanceInvoice[]>([]);
++  const receivedSnapshot = useRef(false);
++  const [receivedFailure, setReceivedFailure] = useState<ReceivedFailure | null>(null);
+   const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
+   const [loading, setLoading] = useState(true);
+   const [loadFailed, setLoadFailed] = useState('');
+@@ -17,8 +23,29 @@ export function useFinanceData(receivedMode: boolean, enabled = true) {
+   const reload = useCallback(async () => {
+     const request = ++generation.current;
+     if (receivedMode) {
+-      const next = await finance.receivedInvoices();
+-      if (request === generation.current) setReceivedInvoices(next);
++      const session = getSessionGeneration();
++      const current = () => request === generation.current && getSessionGeneration() === session;
++      try {
++        const next = await finance.receivedInvoices();
++        if (!current()) return;
++        receivedSnapshot.current = next.length > 0;
++        setReceivedInvoices(next);
++        setReceivedFailure(null);
++        setLoadFailed('');
++      } catch (error) {
++        if (!current()) return;
++        const status = statusOf(error);
++        const denied = status === 401 || status === 403;
++        // Only keep a previous, same-scope read for an interrupted check, never a definite denial.
++        const recoverable = status == null || status === 429 || status >= 500;
++        if (recoverable && receivedSnapshot.current) setReceivedFailure('stale');
++        else {
++          receivedSnapshot.current = false;
++          setReceivedInvoices([]);
++          setReceivedFailure(denied ? 'denied' : 'unavailable');
++        }
++        throw error;
++      }
+     } else {
+       const [nextCustomers, nextItems, nextInvoices, nextExpenses] = await Promise.all([
+         finance.customers(), finance.items(), finance.invoices(), finance.expenses(),
+@@ -32,10 +59,10 @@ export function useFinanceData(receivedMode: boolean, enabled = true) {
+     if (!enabled) return;
+     let active = true;
+     setLoading(true); setLoadFailed('');
+-    reload().catch(error => { if (active) setLoadFailed(errorMessage(error)); })
++    reload().catch(error => { if (active && !receivedMode) setLoadFailed(errorMessage(error)); })
+       .finally(() => { if (active) setLoading(false); });
+     return () => { active = false; generation.current += 1; };
+-  }, [reload, attempt, enabled]);
++  }, [reload, attempt, enabled, receivedMode]);
+ 
+-  return { customers, items, invoices, receivedInvoices, expenses, loading, loadFailed, reload, retry: () => setAttempt(n => n + 1) };
++  return { customers, items, invoices, receivedInvoices, receivedFailure, expenses, loading, loadFailed, reload, retry: () => setAttempt(n => n + 1) };
+ }
