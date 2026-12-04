@@ -58,5 +58,23 @@ def estimate_offer_pay(terms, zone, *, employment_type):
     except (DecimalException, KeyError, TypeError, ValueError, OverflowError):
         # One unknown date makes the whole offer total unavailable, never partial.
         return estimate
+    base = estimate['scheduled_base_cents']
+    if payment == 'ABN' and terms.get('gst_registered') is True:
+        gst = int((Decimal(base) / 10).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+        estimate.update(gst_status='INCLUDED_IN_TOTAL', gst_cents=gst, scheduled_payment_cents=base + gst)
+    elif payment == 'TFN':
+        estimate['scheduled_payment_cents'] = base
+
+    if payment == 'ABN' and terms.get('super_payable_confirmed') is True:
+        try:
+            percent = Decimal(terms['agreed_super_percent'])
+            if percent.is_finite() and 0 < percent <= 100:
+                super_cents = int((base * percent / 100).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
+                estimate.update(super_status='AGREED_ON_TOP', super_cents=super_cents,
+                                agreed_super_percent=str(percent))
+        except (DecimalException, KeyError, TypeError, ValueError):
+            # Legacy terms may flag payable super without a recorded rate.
+            pass
+
     estimate['status'] = 'ESTIMATED'
     return estimate

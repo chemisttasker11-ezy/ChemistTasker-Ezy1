@@ -882,8 +882,11 @@ def build_shift_engagement_terms(*, shift, user, offer=None, agreed_occurrences=
             ),
         }
 
+    agreed_super = shift.super_percent
+    has_agreed_super = agreed_super is not None and 0 < agreed_super <= 100
     return {
         **base,
+        **({"agreed_super_percent": str(agreed_super)} if has_agreed_super else {}),
         "engagement_kind": KIND_INDEPENDENT_CONTRACTOR,
         "settlement_channel": SETTLEMENT_INVOICE,
         "payment_preference": PAYMENT_ABN,
@@ -891,7 +894,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None, agreed_occurrences=
         "provider_entity_name": getattr(onboarding, "abn_entity_name", None),
         "gst_registered": bool(getattr(onboarding, "gst_registered", False) or getattr(onboarding, "abn_gst_registered", False)),
         "super_review_required": True,
-        "super_payable_confirmed": False,
+        "super_payable_confirmed": has_agreed_super,
         "facilitator_notice": "ChemistTasker provides the technology that facilitates the connection and records the agreed shift terms. The services engagement is between the pharmacy/principal and the assignee/provider; ChemistTasker is not the employer or engaging principal for the shift.",
         "relationship_notice": "The parties confirm they intend an independent services engagement. An ABN or invoice does not by itself determine legal contractor status, and these terms do not waive workplace rights that apply by law.",
         "super_notice": "Invoice settlement does not by itself remove superannuation obligations. The pharmacy/principal must review whether super is payable for a labour-only contractor.",

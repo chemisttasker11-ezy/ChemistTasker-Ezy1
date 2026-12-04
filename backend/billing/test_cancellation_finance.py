@@ -64,7 +64,7 @@ class CancellationBundleRepricingTests(SimpleTestCase):
 
 
 class StandardBundleFixture(CancellationFixture):
-    def bundle(self, *, duplicate_date=False, cancel_extra=False, notice=timedelta(hours=24)):
+    def bundle(self, *, duplicate_date=False, cancel_extra=False, notice=timedelta(hours=24), automatic=False):
         from billing.checkout_reservations import BOOKING_POLICY
         from billing.locum_fees import LOCUM_FEE_POLICY
         from shifts.booking_cancellation import cancellation_preview, request_cancellation
@@ -107,9 +107,10 @@ class StandardBundleFixture(CancellationFixture):
                 occurrence_key=f'{row.shift_id}:{row.slot_id}:{row.slot_date}')
         change = [first.pk, extra.pk] if duplicate_date and cancel_extra else [first.pk]
         preview = cancellation_preview(self.owner, shift_id=self.shift.pk, assignment_ids=change, now=effective_cancel)
-        case = request_cancellation(self.owner, shift_id=self.shift.pk, assignment_ids=change,
-            preview_token=preview['preview_token'], reason='Synthetic pharmacy cancellation',
-            request_key=uuid4(), now=effective_cancel)
+        with override_settings(BILLING_BUNDLE_CANCELLATION_REFUNDS_ENABLED=automatic):
+            case = request_cancellation(self.owner, shift_id=self.shift.pk, assignment_ids=change,
+                preview_token=preview['preview_token'], reason='Synthetic pharmacy cancellation',
+                request_key=uuid4(), now=effective_cancel)
         return case, attempt, payment
 
 
@@ -194,6 +195,25 @@ class BundleRefundCommandTests(StandardBundleFixture, TransactionTestCase):
         queue_email = patch('notifications.alerts.queue_alert_email')
         queue_email.start()
         self.addCleanup(queue_email.stop)
+
+    def test_eligible_cancellation_queues_the_original_refund_without_provider_io(self):
+        with patch('billing.cancellation_bundle_refunds.stripe.Refund.create') as provider:
+            case, checkout, payment = self.bundle(automatic=True)
+            command = BookingCancellationRefund.objects.get(case=case)
+            self.assertEqual((command.checkout_id, command.amount_cents), (checkout.pk, 2000))
+            self.assertEqual(case.platform_remedy, 'refund_pending')
+            payment.refresh_from_db()
+            self.assertEqual(payment.refunded_amount_aud, 0)
+            self.assertEqual(choose_platform_remedy(
+                self.owner, case_id=case.pk, remedy='refund', request_key=uuid4()).platform_remedy,
+                'refund_pending')
+            self.assertEqual(BookingCancellationRefund.objects.filter(case=case).count(), 1)
+            provider.assert_not_called()
+
+    def test_automatic_path_leaves_late_cancellation_without_a_refund(self):
+        case, _, _ = self.bundle(automatic=True, notice=timedelta(hours=23))
+        self.assertEqual(case.platform_remedy, 'not_requested')
+        self.assertFalse(BookingCancellationRefund.objects.filter(case=case).exists())
 
     def prepare(self):
         case, attempt, payment = self.bundle()

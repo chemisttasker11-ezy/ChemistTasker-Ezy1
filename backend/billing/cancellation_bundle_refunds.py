@@ -60,8 +60,10 @@ def _case_state(case, remedy):
     case.save(update_fields=fields)
 
 
-def prepare_pharmacy_bundle_refund(case):
+def prepare_pharmacy_bundle_refund(case, *, automatic=False):
     """Caller holds canonical shift/case locks and has verified payer authority."""
+    if automatic and (not enabled() or case.platform_remedy != 'not_requested'):
+        return case.platform_remedy
     if not enabled():
         raise ValidationError({'remedy': 'The pharmacy platform refund is not available.'})
     if case.platform_remedy != 'not_requested':
@@ -69,6 +71,8 @@ def prepare_pharmacy_bundle_refund(case):
             return case.platform_remedy
         raise ValidationError({'remedy': 'A remedy is already recorded and requires review.'})
     quote = confirmed_standard_bundle_refund_quote(case)
+    if automatic and (not quote or not quote['amount_cents']):
+        return case.platform_remedy
     if quote is None:
         _case_state(case, 'refund_review')
         return case.platform_remedy
@@ -76,6 +80,8 @@ def prepare_pharmacy_bundle_refund(case):
         raise ValidationError({'remedy': 'There is no platform booking-fee refund within the final 24 hours.'})
     mode = available_mode()
     if not mode:
+        if automatic:
+            return case.platform_remedy
         raise ValidationError({'remedy': 'The booking-fee refund provider is unavailable.'})
     attempt = quote['checkout']
     BookingCancellationRefund.objects.create(case=case, checkout=attempt,

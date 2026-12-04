@@ -405,6 +405,7 @@ docker run --rm \
     shifts.test_booking_cancellation_postgres \
     shifts.test_cancellation_admin \
     shifts.test_cancellation_admin_routes \
+    shifts.test_offer_pay_review \
     shifts.test_cancellation_referrals \
     shifts.test_public_sitemap \
     shifts.test_public_newcomer_board \

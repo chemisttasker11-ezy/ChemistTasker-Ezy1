@@ -83,7 +83,14 @@ class CancellationOccurrence(models.Model):
                                                name='cancel_active_assignment')]
 
 
+RELIABILITY_REVIEW_ACTIONS = ('reliability_review_referred', 'reliability_review_closed',
+                              'reliability_review_recommended')
+
+
 class CancellationActionQuerySet(models.QuerySet):
+    def participant_history(self):
+        return self.exclude(kind__in=RELIABILITY_REVIEW_ACTIONS)
+
     def update(self, **kwargs):
         # Django's deletion collector clears a nullable actor FK. It must not
         # change the retained original identity, reason or decision snapshots.

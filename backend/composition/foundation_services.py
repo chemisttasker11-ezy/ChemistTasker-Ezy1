@@ -112,6 +112,7 @@ def configure_foundation_services():
     configure_cancellation_services(CancellationServices(
         qualifies_public_reliability=_live(rating_policy, 'qualifies_public_reliability'),
         request_platform_remedy=_live(cancellation_finance, 'request_platform_remedy'),
+        auto_prepare_pharmacy_bundle_refund=_live(cancellation_finance, 'auto_prepare_pharmacy_bundle_refund'),
         pharmacy_bundle_refund_preview=_live(cancellation_finance, 'pharmacy_bundle_refund_preview'),
         whole_post_checkout_review_scope=_live(cancellation_finance, 'whole_post_checkout_review_scope'),
         prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),

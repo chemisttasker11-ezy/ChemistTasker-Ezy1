@@ -251,9 +251,22 @@ class CancellationTests(CancellationFixture, TestCase):
             with self.assertRaisesMessage(Exception, 'history'):
                 mutate()
         with self.assertRaises(PermissionDenied):
-            redact_case_evidence(self.worker, case_id=case.pk, reason='Retention policy', request_key=uuid4())
+            redact_case_evidence(self.worker, case_id=case.pk, retention_cleared=True, request_key=uuid4())
+        case = resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold', summary='Reviewed',
+                                         request_key=uuid4(), now=self.now)
+        key = uuid4()
+        with self.assertRaisesMessage(ValidationError, 'allow its appeal window to close'):
+            redact_case_evidence(self.support, case_id=case.pk, retention_cleared=True, request_key=key,
+                                 now=case.appeal_until)
+        after_appeal = case.appeal_until + timedelta(seconds=1)
+        with self.assertRaisesMessage(ValidationError, 'no active hold'):
+            redact_case_evidence(self.support, case_id=case.pk, retention_cleared=False, request_key=key,
+                                 now=after_appeal)
         before = list(actions.values('id', 'summary', 'before', 'after'))
-        redact_case_evidence(self.support, case_id=case.pk, reason='Retention policy', request_key=uuid4())
+        for _ in range(2):
+            redact_case_evidence(self.support, case_id=case.pk, retention_cleared=True, request_key=key,
+                                 now=after_appeal)
+        self.assertEqual(case.actions.filter(kind='evidence_redacted').count(), 1)
         self.assertFalse(case.actions.exclude(private_evidence='').exists())
         self.assertEqual(list(case.actions.exclude(kind='evidence_redacted').values('id', 'summary', 'before', 'after')), before)
 

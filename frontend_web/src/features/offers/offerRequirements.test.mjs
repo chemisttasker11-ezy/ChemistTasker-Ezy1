@@ -363,6 +363,18 @@ for (const platform of ['web', 'mobile']) {
     assert.equal(h.button('Accept & confirm').disabled, true);
     h.unmount();
   });
+  test(`${platform}: agreed pay shows GST in the shift total and super on top`, async () => {
+    const h = app(platform, { terms: true });
+    h.state.offers[1].engagementTermsPreview.incomeEstimate = {
+      currency: 'AUD', scheduledBaseCents: 64000, gstStatus: 'INCLUDED_IN_TOTAL', gstCents: 6400,
+      scheduledPaymentCents: 70400, superStatus: 'AGREED_ON_TOP', superCents: 7680,
+      agreedSuperPercent: '12.00', status: 'ESTIMATED',
+    };
+    await h.mount();
+    const shown = h.display().replace(/\s+/g, ' ');
+    assert.match(shown, /Estimated scheduled base pay \(AUD\): \$640\.00.*GST: \$64\.00.*Estimated shift payment: \$704\.00.*Super: \$76\.80 on top \(12\.00%\)/);
+    h.unmount();
+  });
   test(`${platform}: permanent vacancy terms show employment and advertised pay before explicit consent`, async () => {
     const h = app(platform, { terms: true });
     h.state.offers[1].engagementTermsPreview = {

@@ -45,7 +45,8 @@ class OfferPayReviewTests(ShiftActionFixture):
             canonical = build_shift_engagement_terms(shift=self.post, user=self.candidate, offer=self.offer)
             self.assertEqual(terms['terms_version'], shift_engagement_terms_version(canonical))
             self.assertEqual(terms['income_estimate'], {
-                'currency': 'AUD', 'scheduled_base_cents': 68508, 'gst_status': 'UNCONFIRMED',
+                'currency': 'AUD', 'scheduled_base_cents': 68508, 'gst_status': 'INCLUDED_IN_TOTAL',
+                'gst_cents': 6851, 'scheduled_payment_cents': 75359,
                 'super_status': 'UNCONFIRMED', 'status': 'ESTIMATED',
             })
             self.assertNotIn('income_estimate', self.preview(self.owner) or {})
@@ -56,6 +57,18 @@ class OfferPayReviewTests(ShiftActionFixture):
             self.offer.status = ShiftOffer.Status.DECLINED
             self.offer.save(update_fields=['status'])
             self.assertNotIn('income_estimate', self.preview())
+
+    def test_agreed_contractor_super_is_versioned_and_separate_from_payment(self):
+        self.add_slot(date(2026, 12, 15), time(9), time(17), '80.00')
+        without_super = self.preview()
+        self.post.super_percent = '12.00'
+        self.post.save(update_fields=['super_percent'])
+        terms = self.preview()
+        self.assertNotEqual(terms['terms_version'], without_super['terms_version'])
+        self.assertTrue(terms['super_payable_confirmed'])
+        self.assertEqual(terms['income_estimate']['scheduled_payment_cents'], 70400)
+        self.assertEqual(terms['income_estimate']['super_status'], 'AGREED_ON_TOP')
+        self.assertEqual(terms['income_estimate']['super_cents'], 7680)
 
     def test_tfn_review_never_guesses_super_and_gst_is_not_applicable(self):
         self.profile.payment_preference = 'TFN'
@@ -69,7 +82,7 @@ class OfferPayReviewTests(ShiftActionFixture):
         with patch('django.utils.timezone.now', return_value=datetime(2026, 12, 2, tzinfo=timezone.utc)):
             self.assertEqual(self.preview()['income_estimate'], {
                 'currency': 'AUD', 'scheduled_base_cents': 72000, 'gst_status': 'NOT_APPLICABLE',
-                'super_status': 'UNCONFIRMED', 'status': 'ESTIMATED',
+                'scheduled_payment_cents': 72000, 'super_status': 'UNCONFIRMED', 'status': 'ESTIMATED',
             })
 
     def test_legacy_dated_permanent_offer_is_not_a_scheduled_income_quote(self):

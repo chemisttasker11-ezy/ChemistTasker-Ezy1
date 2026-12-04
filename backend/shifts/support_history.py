@@ -36,7 +36,7 @@ def cancellation_case_history(reference, subject, limit):
     case = BookingCancellation.objects.filter(pk=reference).first()
     if case is None or str(subject) not in {str(value) for value in cancellation_history_subjects(case)}:
         return []
-    rows = case.actions.order_by('created_at', 'pk')[:limit]
+    rows = case.actions.participant_history().order_by('created_at', 'pk')[:limit]
     return [{
         'reference': cancellation_action_reference(row), 'occurred_at': row.created_at.isoformat(),
         'actor': ('platform_support' if _support_action(row.kind)
@@ -49,4 +49,4 @@ def cancellation_case_history(reference, subject, limit):
 
 
 def _support_action(kind):
-    return kind.startswith('resolution_') or kind in ('support_request_response', 'support_first_review')
+    return kind.startswith('resolution_') or kind in ('support_request_response', 'support_first_review', 'evidence_redacted')

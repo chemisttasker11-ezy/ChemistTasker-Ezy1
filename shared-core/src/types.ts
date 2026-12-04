@@ -1067,8 +1067,12 @@ export interface ShiftEngagementTermsApi {
     income_estimate?: {
         currency: 'AUD';
         scheduled_base_cents: number | null;
-        gst_status: 'UNCONFIRMED' | 'NOT_APPLICABLE';
-        super_status: 'UNCONFIRMED' | 'ADVERTISED_RATE';
+        gst_status: 'UNCONFIRMED' | 'NOT_APPLICABLE' | 'INCLUDED_IN_TOTAL';
+        gst_cents?: number;
+        scheduled_payment_cents?: number;
+        super_status: 'UNCONFIRMED' | 'ADVERTISED_RATE' | 'AGREED_ON_TOP';
+        super_cents?: number;
+        agreed_super_percent?: string;
         status: 'ESTIMATED' | 'UNAVAILABLE' | 'NOT_SCHEDULED';
     };
     /** Current outside-work cancellation information, not frozen terms or a fee quote. */

@@ -16,6 +16,7 @@ from rest_framework.exceptions import APIException
 
 from shifts.booking_cancellation import (
     audit_state, record_first_support_review, require_independent_support_reviewer,
+    closed_evidence_review_scope, record_reliability_review, redact_case_evidence,
     resolve_cancellation_case, respond_to_pending_worker_request,
 )
 from shifts.cancellation_models import BookingCancellation, CancellationAction
@@ -38,21 +39,42 @@ class ResolutionForm(forms.Form):
     outcome = forms.ChoiceField(choices=(('uphold', 'Uphold after review'), ('waive', 'Waive after reviewing evidence'),
                                         ('reject_no_show', 'Reject the no-show report'),
                                         ('reply_pending', 'Respond to an unanswered worker request'),
-                                        ('first_review', 'Record first support review without deciding the case')))
-    summary = forms.CharField(max_length=4000, widget=forms.Textarea(attrs={'rows': 5}),
+                                        ('first_review', 'Record first support review without deciding the case'),
+                                        ('reliability_close', 'Close reliability review without a restriction'),
+                                        ('reliability_recommend', 'Recommend a restriction for separate decision'),
+                                        ('evidence_remove', 'Remove private evidence after retention review')))
+    summary = forms.CharField(required=False, max_length=4000, widget=forms.Textarea(attrs={'rows': 5}),
         help_text='First review: internal rationale, visible only to authorized support. For a decision or worker-request reply, '
                   'the explanation is shared with both booking parties. Keep private evidence out of it.')
     request_key = forms.UUIDField(widget=forms.HiddenInput)
     reason_code = forms.ChoiceField(choices=(("", "Choose a reason"), *REASONS), label='Administration reason')
 
-    def __init__(self, *args, pending_request=False, pending_review=False, **kwargs):
+    retention_cleared = forms.BooleanField(required=False,
+        label='Retention and legal hold checks are complete and permit removal')
+
+    def __init__(self, *args, pending_request=False, pending_review=False,
+                 reliability_review=False, evidence_review=False, **kwargs):
         super().__init__(*args, **kwargs)
         if not self.is_bound:
             # Bound retries still reach the canonical idempotency check if a
             # manager decided the booking after a support response committed.
+            allowed = {'reply_pending'} if pending_request else {'uphold', 'waive', 'reject_no_show'}
+            if pending_review:
+                allowed.add('first_review')
+            if reliability_review:
+                allowed.update({'reliability_close', 'reliability_recommend'})
+            if evidence_review:
+                allowed.add('evidence_remove')
             self.fields['outcome'].choices = [choice for choice in self.fields['outcome'].choices
-                if (pending_review if choice[0] == 'first_review' else
-                    (choice[0] == 'reply_pending') == pending_request)]
+                                              if choice[0] in allowed]
+        if not evidence_review:
+            self.fields['retention_cleared'].widget = forms.HiddenInput()
+
+    def clean(self):
+        data = super().clean()
+        if data.get('outcome') in {'uphold', 'waive', 'reject_no_show', 'first_review', 'reply_pending'} and not data.get('summary'):
+            self.add_error('summary', 'Enter the explanation for this support action.')
+        return data
 
 
 class SupportDueFilter(admin.SimpleListFilter):
@@ -104,6 +126,38 @@ class AppealAnswerDueFilter(admin.SimpleListFilter):
         return queryset
 
 
+def pending_reliability_reviews(queryset):
+    return queryset.filter(actions__kind='reliability_review_referred').exclude(
+        actions__kind__in=('reliability_review_closed', 'reliability_review_recommended'))
+
+
+class CancellationReviewFilter(admin.SimpleListFilter):
+    title = 'follow-up review'
+    parameter_name = 'follow_up_review'
+
+    def lookups(self, request, model_admin):
+        choices = [('reliability', 'Fourth incident')]
+        if permitted_reviewer(request, 'shifts.view_cancellationaction'):
+            choices.append(('evidence', 'Private evidence after appeal'))
+        return choices
+
+    def queryset(self, request, queryset):
+        if self.value() == 'reliability':
+            candidates = pending_reliability_reviews(queryset)
+            permission = 'shifts.view_bookingcancellation'
+        elif self.value() == 'evidence' and permitted_reviewer(request, 'shifts.view_cancellationaction'):
+            candidates = queryset.filter(closed_evidence_review_scope(timezone.now())).filter(
+                actions__private_evidence__gt='').distinct()
+            permission = 'shifts.view_cancellationaction'
+        else:
+            return queryset
+        return queryset.filter(pk__in=[
+            case.pk for case in candidates.select_related('pharmacy', 'pharmacy__owner')
+            if permitted_reviewer(request, permission, case) or (
+                self.value() == 'reliability' and permitted_reviewer(request, 'shifts.change_bookingcancellation', case))
+        ])
+
+
 class CancellationActionInline(admin.TabularInline):
     model = CancellationAction
     extra = 0
@@ -130,7 +184,7 @@ class BookingCancellationAdmin(admin.ModelAdmin):
     list_display = ('id', 'created_at', 'kind', 'state', 'worker_id', 'pharmacy_id',
                     'fee_amount', 'fee_state', 'incident_state', 'support_first_review_due_at',
                     'appeal_response_due_at', 'support_due_at')
-    list_filter = (FirstReviewDueFilter, AppealAnswerDueFilter, SupportDueFilter, 'kind', 'state', 'fee_state', 'incident_state', 'public_origin')
+    list_filter = (CancellationReviewFilter, FirstReviewDueFilter, AppealAnswerDueFilter, SupportDueFilter, 'kind', 'state', 'fee_state', 'incident_state', 'public_origin')
     search_fields = ('id', 'worker_id', 'pharmacy_id')
     readonly_fields = tuple(field.name for field in BookingCancellation._meta.fields) + ('review_actions',)
     inlines = (CancellationActionInline,)
@@ -176,15 +230,29 @@ class BookingCancellationAdmin(admin.ModelAdmin):
             raise PermissionDenied
         pending_review = (case.support_first_review_opened_at is not None and case.support_first_reviewed_at is None
                           and case.state not in ('declined', 'withdrawn', 'resolved'))
+        cases = BookingCancellation.objects.filter(pk=case.pk)
+        reliability_review = pending_reliability_reviews(cases).exists()
+        evidence_review = (permitted_reviewer(request, 'shifts.view_cancellationaction', case) is not None
+                           and cases.filter(closed_evidence_review_scope(timezone.now())).exists()
+                           and case.actions.exclude(private_evidence='').exists())
         form = ResolutionForm(request.POST if request.method == 'POST' else None,
                               initial={'request_key': uuid4()}, pending_request=case.state == 'awaiting_approval',
-                              pending_review=pending_review)
+                              pending_review=pending_review, reliability_review=reliability_review,
+                              evidence_review=evidence_review)
         if request.method == 'POST' and form.is_valid():
             try:
                 with transaction.atomic():
                     data = dict(form.cleaned_data)
                     reason_code = data.pop('reason_code')
-                    if data['outcome'] == 'reply_pending':
+                    retention_cleared = data.pop('retention_cleared')
+                    internal_review = data['outcome'] in {'reliability_close', 'reliability_recommend'}
+                    if internal_review:
+                        case = record_reliability_review(actor, case_id=case.pk, request_key=data['request_key'],
+                            recommend_restriction=data['outcome'] == 'reliability_recommend')
+                    elif data['outcome'] == 'evidence_remove':
+                        case = redact_case_evidence(actor, case_id=case.pk, request_key=data['request_key'],
+                                                    retention_cleared=retention_cleared)
+                    elif data['outcome'] == 'reply_pending':
                         data.pop('outcome')
                         case = respond_to_pending_worker_request(actor, case_id=case.pk, **data)
                     elif data['outcome'] == 'first_review':
@@ -195,7 +263,7 @@ class BookingCancellationAdmin(admin.ModelAdmin):
                     action = case.actions.get(original_actor_id=actor.pk, request_key=data['request_key'])
                     record_domain_action(actor=actor, category='sanction', operation=action.kind,
                         reason_code=reason_code, target_type=case._meta.label, target_reference=case.pk,
-                        subject_references=cancellation_history_subjects(case),
+                        subject_references=() if internal_review else cancellation_history_subjects(case),
                         before=cancellation_history_facts(action.before), after=cancellation_history_facts(action.after),
                         event_key=cancellation_action_reference(action))
             except (APIException, ValidationError) as error:

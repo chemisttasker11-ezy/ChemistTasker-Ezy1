@@ -8,6 +8,22 @@ Approved source behavior remains unchanged unless the owner gives later explicit
 | No-show | Owner confirmed explicit report from the shift card at shift start; no inference from a missing punch. | Preserve the approved escalation, review and appeal; verify exact entry points before declaring implementation complete. |
 | Financial retention | Owner selected creation of each applicable financial record as the start of the seven-year period. | Separate from government identity-photo deletion. Confirm compliance by record category before changing the retention or deletion implementation. |
 
+## Owner confirmations, 4 December 2026
+
+These confirmations supersede open-policy labels in older handovers where they
+cover the same question. The 3 December decisions below remain the source of the
+earlier approvals and their existing boundaries.
+
+| Item | Owner direction | Remaining evidence or implementation |
+| --- | --- | --- |
+| GM17-Q09 pay before acceptance | For the agreed contractor shift, apply GST for a GST-registered contractor where the agreed supply attracts GST. Pay agreed “+ super” under the shift agreement. Ask for confirmation and let the worker proceed while inputs are unconfirmed. | Web and Expo use the versioned ABN terms for GST and agreed super. Show unresolved amounts as unconfirmed. Preserve independently applicable statutory obligations. |
+| GM17-Q15 flagged payments | Route to ChemistTasker Admin alongside Reports and Reviews. This reconfirms the existing Platform Support queue and its two-business-day decision deadline. | The local decision workflow passed. Configured coverage and timed operational evidence remain open. |
+| Partial bundled booking refunds | Automate eligible refunds under the agreed pricing scheme. In the standard two-date card example, retain A$30 of A$50 and refund the marginal A$20 for the removed second date. Preserve the final-24-hours exception and the separate worker cancellation-pay calculation. | The narrow standard card path now queues the existing command automatically behind its refund gates. Prove the frozen allocation and settlement for any wider case. Apply the independent original-debit rules for Pills. The cash example supplies no Pills amount or allocator for a shared historical debit. |
+| No-show | Contractor and locum clock-in is optional. A pharmacy owner or authorized manager reports a no-show from the shift card under the existing scope. | Preserve existing review and response protections. Missing clock-in supplies no automatic classification or new numeric threshold. |
+| Reliability escalation | Keep the existing public warning at three qualifying incidents in six months. Route a fourth upheld qualifying incident in that window to ChemistTasker Admin for a recorded Support decision before any restriction. | Admin now queues the fourth reviewed incident and records the follow-up. Preserve notice, response, appeal, existing warning expiry and public-only scoring. No restriction is applied by the queue. |
+| Financial retention | Start the seven-year period at creation of each applicable financial record. | Existing read-only age reporting covers two payment record types. Confirm record-specific obligations, holds and disposal safeguards before enabling expiry. |
+| Private dispute evidence | Review raw evidence for deletion or de-identification after the appeal window and any applicable retention period, subject to active holds and legal requirements. Preserve the minimal decision record separately. | Admin now exposes closed cases for an independent, audited retention review. Removal requires a specific case clearance. No fixed interval or automatic deletion schedule was approved. |
+
 **Watch, not an owner blocker:** undated talent confirmations and 30-day listing renewal have separate clocks. Preserve them unless further operational evidence and an explicit decision require different behavior.
 
 ## Owner decisions recorded on 3 December 2026 (policy, not new implementation)

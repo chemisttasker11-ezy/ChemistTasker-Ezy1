@@ -69,6 +69,15 @@ def pharmacy_bundle_refund_preview(case, *, actor):
     return confirmed_standard_bundle_refund_cents(case) or None
 
 
+def auto_prepare_pharmacy_bundle_refund(case, *, actor):
+    """Queue only an eligible original card refund under the cancellation locks."""
+    from billing.cancellation_bundle_refunds import prepare_pharmacy_bundle_refund
+
+    if (case.pharmacy_id and actor.pk != case.worker_id
+            and user_can_pay_shift_charge_for_pharmacy(actor, case.pharmacy)):
+        prepare_pharmacy_bundle_refund(case, automatic=True)
+
+
 def request_platform_remedy(case, *, actor, remedy):
     """Caller holds the shift/case locks; canonical checkout owns the money."""
     if not case.pharmacy_id or not user_can_pay_shift_charge_for_pharmacy(actor, case.pharmacy):

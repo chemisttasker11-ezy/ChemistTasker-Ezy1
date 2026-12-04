@@ -344,6 +344,8 @@ def request_cancellation(actor, *, shift_id, assignment_ids, request_key, previe
     ) for row, facts in zip(rows, preview['occurrences'])])
     if kind == 'cancel' and not preview['manager_approval_required']:
         _release(case, rows, now=now)
+        if acting_party == 'pharmacy':
+            cancellation_services().auto_prepare_pharmacy_bundle_refund(case, actor=actor)
     elif kind == 'no_show':
         _open_first_support_review(case, now)
         case.save(update_fields=[*SUPPORT_CLOCK_FIELDS, 'updated_at'])
@@ -700,6 +702,12 @@ def resolve_cancellation_case(actor, *, case_id, outcome, summary, request_key, 
         case.appeal_responded_at = now
     case.save()
     _action(case, actor, action_kind, summary, key=request_key, before=before)
+    if (case.worker_id and case.public_origin and case.incident_state == 'counted'
+            and before['incident_state'] != 'counted'
+            and cancellation_services().reliability_summary(case.worker_id, now=now)['qualifying_incidents'] == 4
+            and not case.actions.filter(kind='reliability_review_referred').exists()):
+        _action(case, actor, 'reliability_review_referred', 'Fourth qualifying public incident referred for Support review.',
+                notify=False)
     if releasing:
         cancellation_services().release_paid_reservations(case.shift_id)
     if case.worker_id:
@@ -802,21 +810,52 @@ def prepare_cancellation_invoice(actor, *, case_id, request_key):
 
 
 @transaction.atomic
-def redact_case_evidence(actor, *, case_id, reason, request_key):
-    """Approved privacy/retention removal preserves permanent decision facts.
-
-    There is deliberately no participant endpoint for evidence erasure. The
-    audited support retention workflow must supply its reviewed reason.
-    """
+def record_reliability_review(actor, *, case_id, recommend_restriction, request_key, now=None):
+    now = now or timezone.now()
     case = lock_cancellation_case(case_id, actor)
     actor = type(actor).objects.get(pk=actor.pk)
     require_independent_support_reviewer(actor, case)
-    reason = str(reason or '').strip()
-    if not reason or len(reason) > 1000:
-        raise ValidationError({'reason': 'Record the approved retention reason.'})
-    summary = f'Private evidence removed under the approved retention policy: {reason}'
+    kind, summary = (
+        ('reliability_review_recommended', 'Support recommends a restriction after review.')
+        if recommend_restriction else ('reliability_review_closed', 'Support closed the review without a restriction.')
+    )
+    if _repeat_action(case, actor, request_key, kind, summary):
+        return case
+    if (not case.actions.filter(kind='reliability_review_referred').exists()
+            or case.actions.filter(kind__in=('reliability_review_closed',
+                                             'reliability_review_recommended')).exists()):
+        raise ValidationError({'detail': 'This case has no pending reliability review.'})
+    if recommend_restriction and (
+            not case.worker_id or case.state != 'resolved' or case.incident_state != 'counted'
+            or cancellation_services().reliability_summary(case.worker_id, now=now)['qualifying_incidents'] < 4):
+        raise ValidationError({'detail': 'The qualifying incidents must still be upheld and in the review window.'})
+    _action(case, actor, kind, summary, key=request_key, before=audit_state(case), notify=False)
+    return case
+
+
+def closed_evidence_review_scope(now):
+    from django.db.models import Q
+
+    return Q(state='resolved', appeal_until__lt=now) & (
+        Q(appeal_response_due_at__isnull=True) | Q(appeal_responded_at__isnull=False))
+
+
+@transaction.atomic
+def redact_case_evidence(actor, *, case_id, retention_cleared, request_key, now=None):
+    """Remove private evidence after a case-specific, cleared retention review."""
+    now = now or timezone.now()
+    case = lock_cancellation_case(case_id, actor)
+    actor = type(actor).objects.get(pk=actor.pk)
+    require_independent_support_reviewer(actor, case)
+    require_independent_support_reviewer(actor, case, permission='shifts.view_cancellationaction')
+    summary = 'Private evidence was removed after a retention review.'
     if _repeat_action(case, actor, request_key, 'evidence_redacted', summary):
         return case
-    case.actions.exclude(private_evidence='')._redact_private_evidence()
-    _action(case, actor, 'evidence_redacted', summary, key=request_key, before=audit_state(case))
+    if retention_cleared is not True:
+        raise ValidationError({'detail': 'Confirm that retention requirements are satisfied and there is no active hold.'})
+    if not BookingCancellation.objects.filter(closed_evidence_review_scope(now), pk=case.pk).exists():
+        raise ValidationError({'detail': 'Resolve the case and allow its appeal window to close before removing evidence.'})
+    if not case.actions.exclude(private_evidence='')._redact_private_evidence():
+        raise ValidationError({'detail': 'There is no private evidence to remove.'})
+    _action(case, actor, 'evidence_redacted', summary, key=request_key, before=audit_state(case), notify=False)
     return case

@@ -76,6 +76,56 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         self.assertEqual(self.case.actions.filter(kind='support_first_review').count(), 1)
         self.assertEqual(DomainAction.objects.filter(operation='support_first_review').count(), 1)
 
+    def test_fourth_public_incident_enters_admin_and_stays_out_of_participant_history(self):
+        from ratings.reliability import reliability_summary
+        from shifts.booking_cancellation import resolve_cancellation_case
+        from shifts.cancellation_views import case_projection
+
+        cases = []
+        for days in (20, 15, 10, 5, 0):
+            moment = self.now - timedelta(days=days)
+            row = self.book(moment + timedelta(hours=20))
+            case = self.cancel(assignment=row, now=moment)
+            resolve_cancellation_case(self.support, case_id=case.pk, outcome='uphold', summary='Reviewed',
+                                      request_key=uuid4(), now=moment)
+            cases.append(case)
+        self.assertEqual([case.actions.filter(kind='reliability_review_referred').count() for case in cases],
+                         [0, 0, 0, 1, 0])
+        self.case = cases[3]
+        self.case.refresh_from_db()
+        self.url = reverse('otpadmin:shifts_bookingcancellation_resolve', args=[self.case.pk])
+        client = self.client_for()
+        queue = reverse('otpadmin:shifts_bookingcancellation_changelist') + '?follow_up_review=reliability'
+        self.assertContains(client.get(queue), str(self.case.pk))
+        self.assertContains(client.get(self.url), 'Close reliability review without a restriction')
+        self.assertNotIn('reliability_review_referred', str(case_projection(self.case, self.worker)['actions']))
+        data = {**self.data(client), 'outcome': 'reliability_close', 'summary': ''}
+        self.assertEqual(client.post(self.url, data).status_code, 302)
+        self.assertEqual(client.post(self.url, data).status_code, 302)
+        self.assertNotContains(client.get(queue), str(self.case.pk))
+        action = DomainAction.objects.get(operation='reliability_review_closed')
+        self.assertEqual(action.subject_references, [])
+        self.assertIsNone(reliability_summary(self.worker.pk, now=self.now)['restriction'])
+
+    def test_private_evidence_review_requires_appeal_expiry_and_clearance(self):
+        from shifts.booking_cancellation import resolve_cancellation_case
+
+        submit_case_response(self.owner, case_id=self.case.pk, kind='dispute', message='Review this case',
+                             evidence='PRIVATE objection', request_key=uuid4(), now=self.now)
+        self.case = resolve_cancellation_case(self.support, case_id=self.case.pk, outcome='uphold', summary='Reviewed',
+                                              request_key=uuid4(), now=self.now)
+        client = self.client_for()
+        data = {**self.data(client), 'outcome': 'evidence_remove', 'summary': ''}
+        self.assertNotContains(client.get(self.url), 'Remove private evidence after retention review')
+        self.case.appeal_until = self.now - timedelta(seconds=1)
+        self.case.save(update_fields=['appeal_until'])
+        self.assertContains(client.get(self.url), 'Remove private evidence after retention review')
+        self.assertContains(client.post(self.url, data), 'no active hold')
+        self.assertEqual(client.post(self.url, {**data, 'retention_cleared': 'on'}).status_code, 302)
+        self.assertFalse(self.case.actions.exclude(private_evidence='').exists())
+        self.assertEqual(self.case.actions.filter(kind='resolution_uphold').count(), 1)
+        self.assertEqual(DomainAction.objects.filter(operation='evidence_redacted').count(), 1)
+
     def test_domain_history_failure_rolls_back_case_and_canonical_action(self):
         client = self.client_for(); data = self.data(client)
         with patch('shifts.cancellation_admin.record_domain_action', side_effect=RuntimeError('Synthetic domain ledger outage')):

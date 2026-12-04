@@ -86,7 +86,7 @@ def case_projection(case, actor):
             'actions': [{'id': action.pk, 'kind': action.kind,
                          'summary': 'Support recorded an initial review.' if action.kind == 'support_first_review' else action.summary,
                          'before': action.before, 'after': action.after,
-                         'created_at': action.created_at} for action in case.actions.all()]}
+                         'created_at': action.created_at} for action in case.actions.participant_history()]}
 
 
 def controlled_pharmacy_ids(actor):

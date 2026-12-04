@@ -166,6 +166,13 @@ export default function ShiftEngagementTermsDialog({
                 const item = termsFor(offer);
                 const review = item?.incomeEstimate;
                 if (!review) return null;
+                const gst = review.gstCents != null ? aud.format(review.gstCents / 100)
+                  : review.gstStatus === 'NOT_APPLICABLE' ? 'Not applicable' : 'Not confirmed';
+                const superPay = review.superCents != null && review.agreedSuperPercent != null
+                  ? `${aud.format(review.superCents / 100)} on top (${review.agreedSuperPercent}%)`
+                  : review.superStatus === 'ADVERTISED_RATE' && item?.recruitmentTerms?.superPercent != null
+                    ? `${item.recruitmentTerms.superPercent}% advertised` : 'Amount not confirmed';
+                const payDetailsUnconfirmed = review.gstStatus === 'UNCONFIRMED' || review.superStatus === 'UNCONFIRMED';
                 return <Box key={`pay-review-${offer.id}`}>
                   <Typography component="h3" fontWeight={800}>{offers.length > 1 ? `Offer #${offer.id} · Pay summary` : 'Pay summary'}</Typography>
                   <Typography variant="body2">
@@ -174,10 +181,12 @@ export default function ShiftEngagementTermsDialog({
                         ? `Estimated scheduled base pay (AUD): ${aud.format(review.scheduledBaseCents / 100)}`
                         : 'Estimated scheduled base pay is unavailable.'}
                   </Typography>
-                  <Typography variant="body2">GST: {review.gstStatus === 'NOT_APPLICABLE' ? 'Not applicable' : 'Not confirmed'}</Typography>
-                  <Typography variant="body2">Super: {review.superStatus === 'ADVERTISED_RATE' && item?.recruitmentTerms?.superPercent != null ? `${item.recruitmentTerms.superPercent}% advertised` : 'Amount not confirmed'}</Typography>
+                  <Typography variant="body2">GST: {gst}</Typography>
+                  {review.scheduledPaymentCents != null && <Typography variant="body2">Estimated shift payment: {aud.format(review.scheduledPaymentCents / 100)}</Typography>}
+                  <Typography variant="body2">Super: {superPay}</Typography>
                   {review.status === 'ESTIMATED' && <Typography variant="caption" color="text.secondary">
-                    Uses the quoted rates and scheduled time less unpaid breaks. It does not calculate GST, super or final pay.
+                    Estimates use the quoted rates and scheduled time less unpaid breaks.
+                    {payDetailsUnconfirmed && ' You can accept while confirming outstanding GST or super details with the pharmacy.'}
                   </Typography>}
                 </Box>;
               })}
