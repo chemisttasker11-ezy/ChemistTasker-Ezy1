@@ -1,0 +1,498 @@
+diff --git a/frontend_mobile/app/share/saved.tsx b/frontend_mobile/app/share/saved.tsx
+index 0a7428a0..f37d03fd 100644
+--- a/frontend_mobile/app/share/saved.tsx
++++ b/frontend_mobile/app/share/saved.tsx
+@@ -35,6 +35,7 @@ function ScopedSavedContacts({id,session}:{id:number;session:number}) {
+   const [error, setError] = useState('');
+   const [working, setWorking] = useState<'sync'|'remove'|null>(null);
+   const operation = useRef(false);
++  const deviceReady = useRef(false);
+   const generation = useRef(0);
+   const activeRead = useRef<number|null>(null);
+   const initialized = useRef(false);
+@@ -55,14 +56,18 @@ function ScopedSavedContacts({id,session}:{id:number;session:number}) {
+     try {
+       const result = await readSavedContacts(id,{initialize});
+       if (!current()) return;
++      deviceReady.current=result.deviceAvailable;
+       if (focusSource?.isConnected && document.activeElement===focusSource &&
+         result.accountAvailable && result.deviceAvailable) focusAfterRead.current=focusSource;
+       setSnapshot(result);
+     } catch {
+-      if (current()) setSnapshot(previous=>({
+-        contacts:previous?.contacts??[], accountAvailable:false, deviceAvailable:false,
+-        legacyInvitePending:previous?.legacyInvitePending??false,
+-      }));
++      if (current()) {
++        deviceReady.current=false;
++        setSnapshot(previous=>({
++          contacts:previous?.contacts??[], accountAvailable:false, deviceAvailable:false,
++          legacyInvitePending:previous?.legacyInvitePending??false,
++        }));
++      }
+     } finally {
+       if (activeRead.current===ticket) activeRead.current=null;
+       if (current()) setLoading(false);
+@@ -90,7 +95,7 @@ function ScopedSavedContacts({id,session}:{id:number;session:number}) {
+     catch { if(ticket===generation.current&&session===getSessionGeneration())setError('Could not open this contact.'); }
+   };
+   const runMutation = async (kind:'remove'|'sync', work:(current:()=>boolean)=>Promise<void>, failed:string) => {
+-    if (session!==getSessionGeneration() || operation.current || activeRead.current!==null) return;
++    if (session!==getSessionGeneration() || !deviceReady.current || operation.current || activeRead.current!==null) return;
+     const ticket=++generation.current;
+     const current=()=>ticket===generation.current&&session===getSessionGeneration();
+     operation.current=true;
+@@ -115,6 +120,7 @@ function ScopedSavedContacts({id,session}:{id:number;session:number}) {
+     if(!current())return;
+     const result=await readSavedContacts(id);
+     if(!current())return;
++    deviceReady.current=result.deviceAvailable;
+     setSnapshot(result);
+     if(result.contacts.some(row=>row.kind!=='pharmacy-invitation'&&!row.synced)){
+       setError('Some saved contacts remain local. Check your connection and retry.');
+@@ -123,14 +129,15 @@ function ScopedSavedContacts({id,session}:{id:number;session:number}) {
+ 
+   const incomplete = snapshot && (!snapshot.accountAvailable || !snapshot.deviceAvailable);
+   const disabled = loading || working !== null;
++  const mutationsDisabled = disabled || snapshot?.deviceAvailable !== true;
+   const title = snapshot?.accountAvailable === false
+     ? snapshot.deviceAvailable ? 'Couldn’t check your account contacts' : 'Couldn’t load all saved contacts'
+     : 'Couldn’t read contacts from this device';
+   const detail = snapshot?.accountAvailable === false
+     ? snapshot.deviceAvailable
+       ? contacts.length ? 'Showing contacts saved on this device. Account changes couldn’t be checked.' : 'We couldn’t check whether your account has saved contacts.'
+-      : 'Contacts from your account or this device may be missing.'
+-    : 'Contacts saved only on this device may be missing.';
++      : 'Some contacts may be missing. Retry before removing or syncing.'
++    : 'Contacts saved only on this device may be missing. Retry before removing or syncing.';
+   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
+     <ScrollView contentContainerStyle={styles.content}>
+       <Button icon="arrow-left" onPress={() => router.back()}>Back</Button>
+@@ -153,12 +160,12 @@ function ScopedSavedContacts({id,session}:{id:number;session:number}) {
+           : 'Local draft · not synced'}</Text>
+         <View style={styles.actions}>
+           <Button mode="contained" disabled={disabled} onPress={() => void open(contact)}>Open</Button>
+-          <Button mode="outlined" disabled={disabled} onPress={() => void remove(contact.url)}>Remove</Button>
++          <Button mode="outlined" disabled={mutationsDisabled} onPress={() => void remove(contact.url)}>Remove</Button>
+         </View>
+       </Card.Content></Card>)}
+       {!loading&&!incomplete&&snapshot&&!snapshot.legacyInvitePending&&!contacts.length ? <Text style={styles.muted}>No saved QR contacts yet.</Text> : null}
+       {contacts.some(contact => contact.kind !== 'pharmacy-invitation' && !contact.synced) ?
+-        <Button mode="contained" onPress={() => void syncDrafts()} disabled={disabled} loading={working==='sync'}>Sync local drafts to my account</Button> : null}
++        <Button mode="contained" onPress={() => void syncDrafts()} disabled={mutationsDisabled} loading={working==='sync'}>Sync local drafts to my account</Button> : null}
+       <Button mode="outlined" onPress={() => router.push('/share/scan' as any)}>Scan another code</Button>
+       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+     </ScrollView>
+diff --git a/frontend_mobile/features/share/savedContacts.ts b/frontend_mobile/features/share/savedContacts.ts
+index b8beb26d..d90151f7 100644
+--- a/frontend_mobile/features/share/savedContacts.ts
++++ b/frontend_mobile/features/share/savedContacts.ts
+@@ -8,6 +8,7 @@ import { parseChemistTaskerShareCode } from './shareCode';
+ import { publicContactKey as key, secureKey, serializeContactStorage } from './privateInviteStorage';
+ 
+ export type SavedContact = ShareCode & { savedAt: string; synced?: boolean; expiresAt?: string };
++type PrivateInviteContact = Extract<SavedContact, { kind: 'pharmacy-invitation' }>;
+ const isLiveInvite=(row:SavedContact)=>row.kind==='pharmacy-invitation'&&typeof row.expiresAt==='string'&&Date.parse(row.expiresAt)>Date.now();
+ const guard=(generation:number)=>{if(generation!==getSessionGeneration())throw new Error('Session changed during contact storage');};
+ 
+@@ -45,8 +46,8 @@ function cloudIdentity(code:ShareCode):Pick<SavedProfessionalContact,'kind'|'ref
+ 
+ async function migratePrivateInvites(
+  accountId:number|string, generation:number, invitations:SavedContact[], stored:SavedContact[], publicLocal:SavedContact[],
+-):Promise<SavedContact[]>{
+- const verified:SavedContact[]=[];
++):Promise<PrivateInviteContact[]>{
++ const verified:PrivateInviteContact[]=[];
+  // Revalidate legacy links without an expiry. Do not invent an expiry or keep
+  // unverified bearer links available offline.
+  for(const row of [...invitations,...stored]){
+diff --git a/frontend_mobile/features/share/shareCode.test.mjs b/frontend_mobile/features/share/shareCode.test.mjs
+index 597657e0..00649401 100644
+--- a/frontend_mobile/features/share/shareCode.test.mjs
++++ b/frontend_mobile/features/share/shareCode.test.mjs
+@@ -187,3 +187,89 @@ test('private invitation logout purge retains public contacts',async()=>{
+  assert.equal(JSON.parse(h.plain.get('ct.mobile.qr.saved.v1.7'))[0].url,publicUrl);
+  assert.doesNotMatch(h.plain.get('ct.mobile.qr.saved.v1.7'),/abcdefghijk/);
+ });
++
++test('saved screen reads contact completeness without treating faults as an empty list',async()=>{
++ const local='https://chemisttasker.com.au/organization/fixture-local-team';
++ const h=savedContactHarness({plainRows:[{url:local,synced:true}]});
++ h.setRemote(null);
++ let result=await h.api.readSavedContacts(7);
++ assert.equal(result.accountAvailable,false);
++ assert.equal(result.deviceAvailable,true);
++ assert.equal(result.contacts[0].url,local);
++ assert.deepEqual(h.mutations,[]);
++ h.setRemote([]);
++ result=await h.api.readSavedContacts(7);
++ assert.equal(result.accountAvailable,true);
++ assert.equal(result.deviceAvailable,true);
++ assert.equal(result.contacts.length,0,'known online deletion must not resurrect a formerly synced bookmark');
++ assert.deepEqual(h.mutations,[]);
++});
++
++test('failed and malformed device sources cannot hide confirmed account contacts or create a false empty',async()=>{
++ const h=savedContactHarness();
++ const secure=h.modules['expo-secure-store'];
++ h.setRemote([{id:8,kind:'ORGANIZATION',reference:'fixture-account-team',saved_at:'2026-12-03T15:25:00Z'}]);
++ for(const malformed of [false,true]){
++  secure.getItemAsync=async()=>{if(!malformed)throw Error('secure storage failed'); return '{}';};
++  const result=await h.api.readSavedContacts(7);
++  assert.equal(result.accountAvailable,true);
++  assert.equal(result.deviceAvailable,false);
++  assert.equal(result.contacts[0].url,'https://chemisttasker.com.au/organization/fixture-account-team');
++ }
++ assert.deepEqual(h.mutations,[]);
++});
++
++test('first screen load preserves existing secure migration; retry preserves valid secure history without provider or writes',async()=>{
++ const invite='https://chemisttasker.com.au/membership/apply/abcdlegacymock';
++ const h=savedContactHarness({plainRows:[{url:invite}]});
++ let verify=0;
++ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
++ const first=await h.api.readSavedContacts(7,{initialize:true});
++ assert.equal(first.contacts[0].url,invite);
++ assert.equal(first.legacyInvitePending,false);
++ assert.match(h.protectedStore.get('ct.mobile.qr.invites.v1.7'),/abcdlegacymock/);
++ assert.doesNotMatch(h.plain.get('ct.mobile.qr.saved.v1.7'),/abcdlegacymock/);
++ assert.deepEqual(h.mutations,['secure','plain']);
++ assert.equal(verify,1);
++ const retry=await h.api.readSavedContacts(7);
++ assert.equal(retry.contacts[0].url,invite);
++ assert.deepEqual(h.mutations,['secure','plain']);
++ assert.equal(verify,1);
++});
++
++test('after failed device initialization, a pure retry exposes only nonsecret legacy recovery metadata',async()=>{
++ const old='https://chemisttasker.com.au/membership/apply/abcdlegacyretry';
++ const known='https://chemisttasker.com.au/membership/apply/abcdsafeexpiry';
++ const h=savedContactHarness({plainRows:[{url:old}],protectedRows:[{url:known,expiresAt:'2099-12-31T00:00:00Z'}]});
++ let verify=0;
++ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
++ const secure=h.modules['expo-secure-store'];
++ const original=secure.getItemAsync;
++ secure.getItemAsync=async()=>{throw Error('locked storage');};
++ const incomplete=await h.api.readSavedContacts(7,{initialize:true});
++ assert.equal(incomplete.deviceAvailable,false);
++ assert.equal(incomplete.legacyInvitePending,true);
++ assert.equal(incomplete.contacts.length,0);
++ secure.getItemAsync=original;
++ const pure=await h.api.readSavedContacts(7);
++ assert.equal(pure.deviceAvailable,true);
++ assert.equal(pure.legacyInvitePending,true);
++ assert.equal(pure.contacts[0].url,known);
++ assert.doesNotMatch(JSON.stringify(pure),/abcdlegacyretry/);
++ assert.equal(verify,0);
++ assert.deepEqual(h.mutations,[]);
++});
++
++test('changed session aborts detailed initialization before the old account legacy verification',async()=>{
++ const invite='https://chemisttasker.com.au/membership/apply/abcdoldsession';
++ const h=savedContactHarness({plainRows:[{url:invite}]});
++ let verify=0,finish;
++ const pending=new Promise(resolve=>{finish=resolve;});
++ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
++ h.modules['@chemisttasker/shared-core'].listSavedProfessionalContacts=()=>pending;
++ const report=h.api.readSavedContacts(7,{initialize:true});
++ h.switchSession(); finish([]);
++ await assert.rejects(report,/Session changed/);
++ assert.equal(verify,0);
++ assert.deepEqual(h.mutations,[]);
++});
+diff --git a/frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs b/frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs
+index 0f73a163..b5aa44fc 100644
+--- a/frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs
+@@ -22,12 +22,12 @@ const dialog = page => page.getByRole('dialog', { name: 'Create Work Note' });
+ const retry = page => dialog(page).getByRole('button', { name: 'Retry staff directory' });
+ const assign = page => dialog(page).getByRole('combobox', { name: 'Assign to' });
+ const create = page => dialog(page).getByRole('button', { name: 'Create Work Note' });
+-const empty = page => dialog(page).getByText('No staff found for this pharmacy.', { exact: true });
++const empty = page => dialog(page).getByText('No staff available to assign at this pharmacy.', { exact: true });
+ const directoryReads = facts => facts.reads.filter(read => read.path === memberPath);
+ const getDraft = page => dialog(page).getByRole('textbox', { name: 'Title', exact: true });
+ const getDetails = page => dialog(page).getByRole('textbox', { name: 'Details', exact: true });
+ 
+-async function mount(page, baseURL, theme, resolveDirectory, { recordWrite = false, twoSites = false } = {}) {
++async function mount(page, baseURL, theme, resolveDirectory, { recordWrite = false, twoSites = false, feedNotes = [], openNew = true } = {}) {
+   const origin = new URL(baseURL).origin;
+   const facts = { reads: [], writes: [], external: [], errors: [] };
+   const pharms = twoSites ? [pharmacy, secondPharmacy] : [pharmacy];
+@@ -46,7 +46,7 @@ async function mount(page, baseURL, theme, resolveDirectory, { recordWrite = fal
+   await installApiFixture(page, actor, async (request, { path, method, url }) => {
+     const query = Object.fromEntries(url.searchParams);
+     if (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
+-      if (recordWrite && method === 'POST' && path.endsWith('/work-notes/')) {
++      if (recordWrite && /^(POST|PATCH)$/.test(method) && /\/work-notes\/(?:\d+\/)?$/.test(path)) {
+         const payload = request.request().postDataJSON();
+         facts.writes.push({ path, method, payload });
+         return json(request, { id: 601, ...payload }, 201);
+@@ -62,7 +62,7 @@ async function mount(page, baseURL, theme, resolveDirectory, { recordWrite = fal
+     if (path.endsWith('/calendar-feed/')) {
+       facts.reads.push({ path, method, query });
+       expect(pharms.map(p => String(p.id))).toContain(query.pharmacy_id);
+-      return json(request, { events: [{ id: 313, title: 'Synthetic counter handover', date, all_day: true, source: 'manual', description: 'Fixture only' }], work_notes: [] });
++      return json(request, { events: [{ id: 313, title: 'Synthetic counter handover', date, all_day: true, source: 'manual', description: 'Fixture only' }], work_notes: feedNotes });
+     }
+     if (path.endsWith('/calendar-daily/')) return json(request, emptyCalendarDay(101, date));
+     if (path === memberPath) {
+@@ -81,14 +81,36 @@ async function mount(page, baseURL, theme, resolveDirectory, { recordWrite = fal
+   });
+   await page.goto(route);
+   await page.getByText('Synthetic counter handover', { exact: true }).first().waitFor();
+-  await page.getByRole('button', { name: 'Add Work Note', exact: true }).click();
+-  await expect(dialog(page)).toBeVisible();
++  if (openNew) {
++    await page.getByRole('button', { name: 'Add Work Note', exact: true }).click();
++    await expect(dialog(page)).toBeVisible();
++  }
+   return facts;
+ }
+ async function fillDraft(page) {
+   await getDraft(page).fill(title);
+   await getDetails(page).fill(details);
+ }
++async function focusEvidence(page, locator, testContrast = false) {
++  const focus = await locator.evaluate(el => {
++    const rect = el.getBoundingClientRect();
++    const css = getComputedStyle(el);
++    return { rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
++      foreground: css.color, outlineColor: css.outlineColor, outlineWidth: css.outlineWidth };
++  });
++  const axeFile = process.env.CT_CALENDAR_AXE_FILE;
++  if (axeFile && !await page.evaluate(() => Boolean(window.axe))) {
++    await page.addScriptTag({ path: axeFile });
++  }
++  const audit = axeFile ? await locator.evaluate(async (el, checkContrast) => {
++    const conformance = await window.axe.run(el, { runOnly: { type: 'rule',
++      values: checkContrast ? ['button-name', 'color-contrast'] : ['aria-valid-attr'] } });
++    const details = ({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) });
++    return { violations: conformance.violations.map(details), incomplete: conformance.incomplete.map(details) };
++  }, testContrast) : undefined;
++  if (audit) expect(audit.violations).toEqual([]);
++  return { focus, axe: audit };
++}
+ async function saveEvidence(page, testInfo, key, facts, extra = {}) {
+   if (process.env.CT_CALENDAR_SCREENSHOTS !== '1') return;
+   await dialog(page).screenshot({ path: testInfo.outputPath(key + '-dialog.png'), animations: 'disabled' });
+@@ -124,22 +146,38 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
+     await expect(retry(page)).toBeFocused();
+     await expect(retry(page)).toHaveCSS('outline-width', '2px');
+     await expect(retry(page)).toHaveCSS('min-height', '44px');
+-    await saveEvidence(page, info, `${theme}-${width}-focused`, facts);
++    await saveEvidence(page, info, `${theme}-${width}-focused`, facts, await focusEvidence(page, retry(page), true));
+     const previous = facts.reads.length;
++    if (width === 1440 && theme === 'light') {
++      await dialog(page).getByLabel('Notify assignees at shift start').check();
++      await dialog(page).getByRole('combobox', { name: 'Repeats' }).click();
++      await page.getByRole('option', { name: 'Weekly' }).click();
++      await dialog(page).getByRole('spinbutton', { name: 'Interval' }).fill('2');
++      await dialog(page).getByLabel('Repeat until (optional)').fill('2026-12-29');
++      await retry(page).focus();
++    }
+     await page.keyboard.press('Enter');
+     await expect(dialog(page).getByText('Couldn’t load staff for this pharmacy. Your draft is still here.')).toBeVisible();
+     await expect(retry(page)).toBeFocused();
+     await page.keyboard.press('Enter');
+     await expect(dialog(page).getByRole('status')).toHaveText('Loading staff…');
+     await expect(create(page)).toBeDisabled();
+-    await saveEvidence(page, info, `${theme}-${width}-pending`, facts);
++    const pendingFocus = dialog(page).locator(':focus');
++    await expect(pendingFocus).toHaveText('Loading staff…');
++    await saveEvidence(page, info, `${theme}-${width}-pending`, facts, await focusEvidence(page, pendingFocus));
+     hold.release();
+     await expect(assign(page)).toBeFocused();
+-    await expect(create(page)).toBeDisabled();
++    await expect(create(page)).toBeEnabled(); // successful read permits an intentionally unassigned note
+     await expect(getDraft(page)).toHaveValue(title);
+     await expect(getDetails(page)).toHaveValue(details);
+     await expect(dialog(page).getByLabel('Date', { exact: true })).toHaveValue(date);
+     await expect(retry(page)).toHaveCount(0);
++    if (width === 1440 && theme === 'light') {
++      await expect(dialog(page).getByLabel('Notify assignees at shift start')).toBeChecked();
++      await expect(dialog(page).getByRole('combobox', { name: 'Repeats' })).toHaveText('Weekly');
++      await expect(dialog(page).getByRole('spinbutton', { name: 'Interval' })).toHaveValue('2');
++      await expect(dialog(page).getByLabel('Repeat until (optional)')).toHaveValue('2026-12-29');
++    }
+     await page.keyboard.press('Enter');
+     await expect(page.getByRole('option', { name: /Pending invite/ })).toHaveCount(0);
+     await page.getByRole('option', { name: /Jordan Sample/ }).click();
+@@ -162,11 +200,12 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
+       await expect(assign(page)).toBeEnabled();
+       await expect(empty(page)).toHaveCount(0);
+     } else {
+-      await expect(dialog(page).getByText(situation === 'denied' ? 'Staff assignments aren’t available for this pharmacy.' : 'No staff found for this pharmacy.')).toBeVisible();
++      await expect(dialog(page).getByText(situation === 'denied' ? 'Staff assignments aren’t available for this pharmacy.' : 'No staff available to assign at this pharmacy.')).toBeVisible();
+       await expect(assign(page)).toBeDisabled();
+     }
+     await expect(retry(page)).toHaveCount(0);
+-    await expect(create(page)).toBeDisabled();
++    if (situation === 'denied') await expect(create(page)).toBeDisabled();
++    else await expect(create(page)).toBeEnabled();
+     await saveEvidence(page, info, `${theme}-${width}-${situation}`, facts);
+     assertLocal(facts);
+   });
+@@ -177,7 +216,7 @@ test('general note remains an explicit option during directory outage and keeps
+   await fillDraft(page);
+   await expect(retry(page)).toBeVisible();
+   await expect(create(page)).toBeDisabled();
+-  await dialog(page).getByRole('switch', { name: 'Applies to all staff (general note)' }).click();
++  await dialog(page).getByLabel('Applies to all staff (general note)').click();
+   await expect(retry(page)).toHaveCount(0);
+   await expect(create(page)).toBeEnabled();
+   await create(page).click();
+@@ -213,3 +252,38 @@ test('a pending retry from the original pharmacy cannot populate the newly selec
+   expect(directoryReads(facts).map(r => r.query.pharmacy_id)).toEqual(['101', '101', '102']);
+   assertLocal(facts);
+ });
++
++test('verified empty directory still permits an intentionally unassigned note', async ({ page, baseURL }) => {
++  const facts = await mount(page, baseURL, 'light', () => [], { recordWrite: true });
++  await fillDraft(page);
++  await expect(empty(page)).toBeVisible();
++  await create(page).click();
++  await expect(dialog(page)).toHaveCount(0);
++  expect(facts.writes[0].payload).toMatchObject({ pharmacy: 101, date, is_general: false, assignee_membership_ids: [] });
++  assertLocal(facts, 1);
++});
++
++for (const removed of [false, true]) test(`existing ${removed ? 'removed assignee' : 'unassigned'} work note keeps its policy`, async ({ page, baseURL }) => {
++  const original = { id: 601, title: 'Existing private work note', body: 'Stored instructions.', date, is_general: false,
++    status: 'OPEN', assignees: removed ? [{ membership_id: primary.id, user_name: 'Jordan Sample' }] : [] };
++  const facts = await mount(page, baseURL, 'dark', () => [], { recordWrite: true, openNew: false, feedNotes: [original] });
++  await page.getByText(original.title, { exact: true }).click();
++  await page.getByRole('button', { name: 'Edit', exact: true }).click();
++  await expect(dialog(page)).toBeVisible();
++  const update = dialog(page).getByRole('button', { name: 'Update Work Note' });
++  await expect(getDraft(page)).toHaveValue(original.title);
++  await expect(empty(page)).toBeVisible();
++  if (removed) {
++    await expect(update).toBeDisabled();
++    await dialog(page).getByRole('button', { name: 'Remove unavailable staff' }).click();
++    expect(facts.writes).toEqual([]);
++  }
++  await expect(update).toBeEnabled();
++  await update.click();
++  await expect(dialog(page)).toHaveCount(0);
++  expect(facts.writes[0]).toMatchObject({
++    path: '/api/v1/work-notes/601/', method: 'PATCH',
++    payload: { pharmacy: 101, date, is_general: false, assignee_membership_ids: [] },
++  });
++  assertLocal(facts, 1);
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx
+index 9784fcc5..54df367f 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarDialogs.tsx
+@@ -69,7 +69,7 @@ type Props = {
+   pharmacyMembers: any[];
+   assigneeStatus: "loading" | "retryable" | "unavailable" | "ready";
+   validAssigneeIds: number[];
+-  validAssigneeSelection: boolean;
++  assigneeSelectionVerified: boolean;
+   retryAssignees: () => Promise<void>;
+   getMemberLabel: (member: any) => string;
+ };
+@@ -95,7 +95,7 @@ export default function PharmacyCalendarDialogs({
+   pharmacyMembers,
+   assigneeStatus,
+   validAssigneeIds,
+-  validAssigneeSelection,
++  assigneeSelectionVerified,
+   retryAssignees,
+   getMemberLabel,
+ }: Props) {
+@@ -110,7 +110,7 @@ export default function PharmacyCalendarDialogs({
+     if (!noteModalOpen || noteForm.isGeneral || document.activeElement !== recoveryRef.current) return;
+     if (assigneeStatus === "retryable") retryRef.current?.focus();
+     if (assigneeStatus === "ready" && !emptyDirectory) document.getElementById(assignmentId)?.focus();
+-  }, [assigneeStatus, assignmentId, emptyDirectory, noteForm.isGeneral, noteModalOpen]);
++  }, [assigneeStatus, assignmentId, emptyDirectory, noteForm.isGeneral, noteModalOpen, obsoleteSelection]);
+   return (
+     <>
+       <Dialog open={eventModalOpen} onClose={() => setEventModalOpen(false)} fullWidth maxWidth="sm">
+@@ -386,7 +386,10 @@ export default function PharmacyCalendarDialogs({
+                   <Typography role="status" variant="body2" color="text.secondary">Loading staff…</Typography>
+                 )}
+                 {assigneeStatus === "retryable" && (
+-                  <Alert severity="warning" sx={{ "& .MuiAlert-message": { width: "100%" } }}>
++                  <Alert severity="warning" sx={{
++                    "& .MuiAlert-message": { width: "100%", overflow: "visible" },
++                    "& .MuiAlert-icon": { color: "var(--ct-status-amber-fg)", alignSelf: "start" },
++                  }}>
+                     <Typography variant="body2">Couldn’t load staff for this pharmacy. Your draft is still here.</Typography>
+                     <Button
+                       ref={retryRef}
+@@ -409,13 +412,26 @@ export default function PharmacyCalendarDialogs({
+                 )}
+                 {emptyDirectory && (
+                   <Typography role="status" variant="caption" color="text.secondary">
+-                    No staff found for this pharmacy.
++                    No staff available to assign at this pharmacy.
+                   </Typography>
+                 )}
+-                {obsoleteSelection && !emptyDirectory && (
+-                  <Typography role="status" variant="body2" color="text.secondary">
+-                    Some selected staff aren’t available. Choose who should receive this note again.
+-                  </Typography>
++                {obsoleteSelection && (
++                  <Stack alignItems="flex-start">
++                    <Typography role="status" variant="body2" color="text.secondary">
++                      Some selected staff aren’t available. Remove them before saving.
++                    </Typography>
++                    <Button
++                      type="button"
++                      disableFocusRipple
++                      sx={{ minHeight: 44, "&.Mui-focusVisible, &:focus-visible": stableFocus }}
++                      onClick={() => {
++                        recoveryRef.current?.focus();
++                        setNoteForm(prev => ({ ...prev, assigneeIds: validAssigneeIds }));
++                      }}
++                    >
++                      Remove unavailable staff
++                    </Button>
++                  </Stack>
+                 )}
+               </Box>
+             )}
+@@ -429,7 +445,7 @@ export default function PharmacyCalendarDialogs({
+           <Button
+             variant="contained"
+             onClick={handleCreateOrUpdateNote}
+-            disabled={noteSaving || !selectedPharmacyId || (!noteForm.isGeneral && !validAssigneeSelection)}
++            disabled={noteSaving || !selectedPharmacyId || (!noteForm.isGeneral && !assigneeSelectionVerified)}
+           >
+             {noteSaving ? "Saving..." : editingNoteId ? "Update Work Note" : "Create Work Note"}
+           </Button>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+index d85491f4..6d76cd65 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+@@ -172,7 +172,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+ 
+     const pharmacyMembers = assignees.status === "ready" && canWriteNotes ? assignees.members : NO_ASSIGNEES;
+     const validAssigneeIds = noteForm.assigneeIds.filter(id => pharmacyMembers.some(member => member.id === id));
+-    const validAssigneeSelection = assignees.status === "ready" && validAssigneeIds.length > 0
++    const assigneeSelectionVerified = assignees.status === "ready"
+         && validAssigneeIds.length === noteForm.assigneeIds.length;
+ 
+     useEffect(() => {
+@@ -509,7 +509,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+   };
+ 
+     const handleCreateOrUpdateNote = async () => {
+-        if (!selectedPharmacyId || !canWriteNotes || !isCurrent() || noteSaving || (!noteForm.isGeneral && !validAssigneeSelection)) return;
++        if (!selectedPharmacyId || !canWriteNotes || !isCurrent() || noteSaving || (!noteForm.isGeneral && !assigneeSelectionVerified)) return;
+         if (!noteForm.title.trim()) {
+             setNoteError("Title is required.");
+             return;
+@@ -1316,7 +1316,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                 pharmacyMembers={pharmacyMembers}
+                 assigneeStatus={assignees.status}
+                 validAssigneeIds={validAssigneeIds}
+-                validAssigneeSelection={validAssigneeSelection}
++                assigneeSelectionVerified={assigneeSelectionVerified}
+                 retryAssignees={loadAssignees}
+                 getMemberLabel={getMemberLabel}
+             />
