@@ -22,7 +22,7 @@ function execute(file, imports, globals = {}) {
       jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(transpiled, {
-    module, exports: module.exports, console, URLSearchParams, Date, Map, Set,
+    module, exports: module.exports, console, URLSearchParams, Date, Map, Set, Error,
     setTimeout, clearTimeout, ...globals,
     require(name) {
       if (!Object.prototype.hasOwnProperty.call(imports, name)) throw new Error('Unmocked import: ' + name + ' in ' + file);
@@ -453,7 +453,13 @@ function realPostShiftHost(persona, options = {}) {
     './PrivatePostingDrafts': display('PrivatePostingDrafts'),
     '../../landing_next/shared/browser-session': {
       saveFormOnSessionExpiry: options.ownerExpiry?.capture ?? (() => () => {}),
-      takeSessionExpiryForm: options.ownerExpiry?.read ?? (() => undefined),
+      sessionExpiryFormIdentity(owner) {
+        return JSON.stringify(options.ownerExpiry?.read(owner, false));
+      },
+      takeSessionExpiryForm(owner, consume = true, expectedIdentity) {
+        if (expectedIdentity !== undefined && JSON.stringify(options.ownerExpiry?.read(owner, false)) !== expectedIdentity) return;
+        return options.ownerExpiry?.read(owner, consume);
+      },
     },
     './PostingPatterns': display('PostingPatterns'),
     './helpers': helpers,
@@ -1976,7 +1982,7 @@ test('GM01-Q08 resumes live edits after an unchanged reload and holds edits when
 });
 
 for (const persona of ['admin', 'organization']) test(`GM01-Q08 restores ${persona} posting only with current authority and no retained purchase`, async () => {
-  for (const scenario of ['allowed', 'revoked', 'purchase']) {
+  for (const scenario of ['allowed', 'revoked', 'purchase', 'late purchase']) {
     const expiry = expiryFixture();
     const seen = [];
     const first = realPostShiftHost(persona, { ownerExpiry: expiry, copyRecovery: async () => cleanCopyRecord() });
@@ -1988,13 +1994,15 @@ for (const persona of ['admin', 'organization']) test(`GM01-Q08 restores ${perso
     expiry.save();
     const reopened = realPostShiftHost(persona, { ownerExpiry: expiry, manages: scenario !== 'revoked', copyRecovery: async scope => {
       seen.push(scope.surface);
-      return { ...cleanCopyRecord(), purchaseId: scenario === 'purchase' ? 'issued' : null };
+      const retainedPurchase = scenario === 'purchase' || (scenario === 'late purchase' && seen.length === 2);
+      return { ...cleanCopyRecord(), purchaseId: retainedPurchase ? 'issued' : null };
     } });
     const result = await reopened.settle();
     const description = nodeType(result, 'PostShiftDetailsStep').props.description;
     assert.equal(description === 'Unsaved delegated edit', scenario === 'allowed');
     assert.equal(reopened.submitted.length, 0);
-    assert.deepEqual(seen, scenario === 'revoked' ? [] : [persona]);
+    const checks = scenario === 'revoked' ? 0 : scenario === 'purchase' ? 1 : 2;
+    assert.deepEqual(seen, Array(checks).fill(persona));
   }
 });
 
@@ -2046,7 +2054,9 @@ test('GM01-Q08 resumes a named pattern with the same saved draft revision and re
     if (actualRevision !== 3) {
       const warning = result.find(row => row.type === 'Alert' && String(row.props.children).includes('private draft changed'));
       assert.ok(warning);
-      warning.props.action.props.onClick();
+      const discard = warning.props.action.props.children.find(button => button?.props?.children === 'Discard saved inputs');
+      assert.ok(discard);
+      discard.props.onClick();
       assert.equal(expiry.read('22', false), undefined);
     }
   }

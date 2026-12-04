@@ -84,9 +84,10 @@ export async function claimExpiredPosting(owner: number | undefined, generation 
 }
 
 export function getExpiredPostingDestination(owner: number | undefined): string | null {
-  if (!expiryClaimed || expiredForm?.owner !== owner || expiredForm.environment !== resolveApiBaseUrl()
-    || expiredForm.expiresAt <= Date.now() || (inMemorySession?.user as { id?: number } | undefined)?.id !== owner) return null;
-  return expiredForm.returnTo ?? null;
+  const form = expiredForm;
+  if (!expiryClaimed || !form || form.owner !== owner || form.environment !== resolveApiBaseUrl()
+    || form.expiresAt <= Date.now() || (inMemorySession?.user as { id?: number } | undefined)?.id !== owner) return null;
+  return form.returnTo ?? null;
 }
 
 export function watchExpiredForm(capture: NonNullable<typeof expiryFormCapture>): () => void {
