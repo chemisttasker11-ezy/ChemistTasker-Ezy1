@@ -275,7 +275,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const showSnackbar = (msg: string, severity: 'success' | 'error' = 'success') => setSnackbar({ open: true, message: msg, severity });
   const { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot } = useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackbar });
 
-  const { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults, restoreSavedPricing } = useShiftPricing({ employmentType, pharmacyId, roleNeeded, expandedSlots, selectedPharmacy, editingShiftId, setPharmacies, showSnackbar });
+  const { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults, restoreSavedPricing, pricingDefaultsReady } = useShiftPricing({ employmentType, pharmacyId, roleNeeded, expandedSlots, selectedPharmacy, editingShiftId, setPharmacies, showSnackbar });
 
   const { descriptionTemplate, descriptionTemplateLoading, descriptionTemplateError, descriptionTemplateSaving, descriptionTemplateDeleting, retryDescriptionTemplate, handleUseDescriptionTemplate, handleSaveDescriptionTemplate, handleDeleteDescriptionTemplate, setDescriptionTemplateAutoAppliedKey } = useShiftDescriptionTemplate({ scopeKey: roleEditScope, pharmacyId, roleNeeded, editingShiftId, description, setDescription, showSnackbar });
 
@@ -1056,8 +1056,10 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const expiryGeneration = getApiConfig().getSessionGeneration?.();
   const expiryDestination = typeof window === 'undefined' || !window.location ? '' : window.location.pathname + window.location.search + window.location.hash;
   const expiryScope = expiryOwner && expiryDestination ? JSON.stringify([expiryOwner, expiryOrigin, expiryGeneration, expiryDestination, expiryWorkspace, roleEditScope, user?.role]) : '';
-  // Include editable values not yet represented by a normalized purchase payload.
-  const expiryFingerprint = JSON.stringify([capturePrivatePostingDraft(postingDraft()), activeStep,
+  const expiryDraft = capturePrivatePostingDraft(postingDraft());
+  // Derived quotes can refresh while the saved draft is being checked.
+  const editedRateRows = slotRateRows.flatMap((row, index) => row.dirty ? [[index, row.rate]] : []);
+  const expiryFingerprint = JSON.stringify([{ ...expiryDraft, slotRateRows: editedRateRows }, activeStep,
     escalationPlan, escalationDates, pendingManualWidening, authoredManualWidening, legalEditNoticePatch(),
     slotDate, slotStartTime, slotEndTime, isRecurring, recurringDays, recurringEndDate,
     selectedDates, selectedDateTimes, calendarView, purchaseDraftRef.current?.id, purchaseDraftRef.current?.revision, privateDraftWriteRef.current]);
@@ -1126,6 +1128,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       setExpiryRestoreError('Saved inputs belong to another authorized pharmacy. Resume to select it, or discard the saved inputs.');
       return;
     }
+    // The confirmed pharmacy change loads its rate defaults before an edit can conflict with recovery.
+    if (!pricingDefaultsReady) return;
     const attempt = { identity, scope: expiryScope, revision: expiryInputs.current.revision, site };
     expiryAttempt.current = attempt;
     let current = true;
@@ -1220,7 +1224,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     return () => { current = false; };
     // Re-run only for authoritative owner/route/site changes, not ordinary form renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expiryScope, expiryWorkspace, currentBaseline, copyBlocked, pharmacyId, pharmacies, authorityRecoveryPending, managesCurrentExpirySite, expiryRetry]);
+  }, [expiryScope, expiryWorkspace, currentBaseline, copyBlocked, pharmacyId, pharmacies, authorityRecoveryPending, managesCurrentExpirySite, pricingDefaultsReady, expiryRetry]);
 
   useEffect(() => {
     if (!expiryScope || !pharmacyId || !managesCurrentExpirySite || !pharmacies.some(site => Number(site.id) === pharmacyId)

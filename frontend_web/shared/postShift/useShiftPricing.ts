@@ -29,8 +29,12 @@ export function useShiftPricing({ employmentType, pharmacyId, roleNeeded, expand
   const [locumSuperIncluded, setLocumSuperIncluded] = useState(true);
   const isLocumLike = employmentType === "LOCUM" || employmentType === "CASUAL";
   const restoredPricingPharmacy = useRef<number | '' | null>(null);
+  const [appliedPricingDefaults, setAppliedPricingDefaults] = useState<PharmacyOption>();
+  const pricingDefaultsReady = Boolean(editingShiftId || (selectedPharmacy && appliedPricingDefaults === selectedPharmacy));
   useEffect(() => {
-    if (!selectedPharmacy || editingShiftId || restoredPricingPharmacy.current === pharmacyId) return;
+    if (!selectedPharmacy || editingShiftId) return;
+    setAppliedPricingDefaults(selectedPharmacy);
+    if (restoredPricingPharmacy.current === pharmacyId) return;
     const normalize = (val: any) =>
       val === undefined || val === null || val === '' ? '' : String(val);
 
@@ -194,5 +198,5 @@ export function useShiftPricing({ employmentType, pharmacyId, roleNeeded, expand
     previousRateOccurrences.current = expandShiftDraftSlots(slots);
     setSlotRateRows(rows.map(row => ({ rate: row.rate, dirty: Boolean(row.dirty), status: 'idle' as const })));
   };
-  return { restoreSavedPricing, rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, setSavingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults };
+  return { restoreSavedPricing, pricingDefaultsReady, rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, setSavingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults };
 }
