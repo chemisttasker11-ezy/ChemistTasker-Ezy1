@@ -1,0 +1,8 @@
+# Phase 4 checkpoint 136 (source combined, verification underway)
+
+- Parent recovery is checkpoint 135, tree 10c9718b1959d40d84bee71675f06a6c87f810b0.
+- Apply checkpoint-136.patch (SHA-256 7af895cc033cf4f796905d869aa60a13494f128be6ecbf812b59d18121601360) to reconstruct local source eeb3fc01711b3518fd7d346591cd12d7be444bfe, tree 51f211dc8d54497464b9bbd50fe29037dbb6fb4d. Git diff check clean.
+- Expo change narrows the interim layout: only author name/role/date wrapping and icon's accessible Post options label remain, preserving the cover, avatar, and optional scope UI. Real shared data did not reproduce experimental chip overflow; therefore no chip redesign.
+- Next /shifts/link separates explicitly anonymous sign-in-required, permanent unavailable, and transient read errors using the existing server response. Sign-in preserves the original query. Transient recovery is another read only. Healthy presentation and boards are untouched by the patch. No backend, permission, payment, live provider, deployment, or PR changes.
+- Updated files: frontend_mobile/roles/shared/hub/PostCard.tsx and frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx. Added frontend_web/e2e/frontend-next-shared-shift-recovery.spec.mjs. No removals.
+- Focused candidate tests, equivalent healthy pixels, independent visual review and integrated builds pending at checkpoint construction. Baseline RNW truncation and baseline Chromium futile Retry on 403 and 404 reproduced. Native configuration evidence published separately is for pre-Wave25 exact source, not this candidate; no installed acceptance.

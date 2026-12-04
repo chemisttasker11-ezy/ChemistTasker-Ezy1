@@ -1,0 +1,279 @@
+diff --git a/frontend_mobile/roles/shared/hub/PostCard.tsx b/frontend_mobile/roles/shared/hub/PostCard.tsx
+index d51da2f6..18bffb14 100644
+--- a/frontend_mobile/roles/shared/hub/PostCard.tsx
++++ b/frontend_mobile/roles/shared/hub/PostCard.tsx
+@@ -8,10 +8,8 @@ import {
+   ScrollView,
+   NativeScrollEvent,
+   NativeSyntheticEvent,
+-  useWindowDimensions,
+ } from 'react-native';
+ import { Card, Text, Button, IconButton, Chip, Divider, Avatar, Menu } from 'react-native-paper';
+-import { colors } from '@/constants/tokens';
+ import { deleteHubPost, reactToHubPost, removeHubReaction } from './api';
+ import type { HubPost, HubAttachment, HubReactionType } from './types';
+ import {
+@@ -31,8 +29,6 @@ type Props = {
+ };
+ 
+ export function PostCard({ post, onEdit, onComment, onRefresh, highlighted = false }: Props) {
+-  const { width, fontScale } = useWindowDimensions();
+-  const stackScope = width < 360 || fontScale > 1.2;
+   const [working, setWorking] = useState(false);
+   const [reactionMenuVisible, setReactionMenuVisible] = useState(false);
+   const [menuVisible, setMenuVisible] = useState(false);
+@@ -260,8 +256,8 @@ export function PostCard({ post, onEdit, onComment, onRefresh, highlighted = fal
+               </Text>
+             </View>
+           </View>
+-          <View style={styles.headerActions}>
+-            {scopeLabel && !stackScope ? <Chip compact style={[styles.scopeChip, styles.inlineScope]}>{scopeLabel}</Chip> : null}
++          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
++            {scopeLabel ? <Chip compact style={styles.scopeChip}>{scopeLabel}</Chip> : null}
+             {isAuthor ? (
+               <Menu
+                 visible={menuVisible}
+@@ -295,9 +291,6 @@ export function PostCard({ post, onEdit, onComment, onRefresh, highlighted = fal
+             ) : null}
+           </View>
+         </View>
+-        {scopeLabel && stackScope ? (
+-          <Text variant="labelLarge" style={[styles.scopeChip, styles.stackedScope]}>{scopeLabel}</Text>
+-        ) : null}
+         <Text style={styles.body}>{post.body}</Text>
+         {renderTags()}
+         {renderAttachments()}
+@@ -373,9 +366,6 @@ const styles = StyleSheet.create({
+   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+   author: { flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, gap: 8 },
+   authorDetails: { flex: 1, minWidth: 0 },
+-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '48%' },
+-  inlineScope: { flexShrink: 1 },
+-  stackedScope: { alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 8, color: colors.primary, paddingHorizontal: 8, paddingVertical: 4, marginBottom: 6 },
+   muted: { color: '#6B7280' },
+   body: { fontSize: 15, color: '#111827' },
+   actions: { flexDirection: 'row', gap: 8, marginTop: 4, flexWrap: 'wrap' },
+diff --git a/frontend_web/e2e/frontend-next-shared-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-next-shared-shift-recovery.spec.mjs
+new file mode 100644
+index 00000000..31328581
+--- /dev/null
++++ b/frontend_web/e2e/frontend-next-shared-shift-recovery.spec.mjs
+@@ -0,0 +1,131 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json } from './support/apiFixture.mjs';
++
++const origin = process.env.CT_PUBLIC_SHARE_ORIGIN;
++const noToken = '/shifts/link';
++const token = '4ea9a386-f087-452a-a120-d968f55ac431';
++const shared = `${noToken}?token=${token}&referral_code=demo&referral_event_id=602`;
++const shift = {
++  id: 9701, role_label: 'Pharmacist', role_needed: 'PHARMACIST', employment_type: 'LOCUM',
++  rate_type: 'FIXED', fixed_rate: 65, visibility: 'PLATFORM', can_apply: true, is_public_share: true,
++  pharmacy_detail: { id: 9741, name: 'Fictional Bayside Pharmacy', suburb: 'Redcliffe', state: 'QLD' },
++  slots: [{ id: 9711, date: '2099-02-15', start_time: '09:00:00', end_time: '17:00:00', rate: 65 }],
++};
++
++test.skip(!origin, 'Run against the exact local Next standalone build');
++
++async function open(page, responses = [], url = shared) {
++  const reads = [], mutations = [];
++  await page.route('**/*', route =>
++    new URL(route.request().url()).origin === new URL(origin).origin ? route.fallback() : route.abort());
++  await installApiFixture(page, null, async (route, { path, method, url }) => {
++    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
++      return json(route, { detail: 'No active account' }, 401);
++    }
++    if (method !== 'GET' && method !== 'HEAD') {
++      mutations.push({ method, path });
++      return route.abort();
++    }
++    if (path.endsWith('/view-shared-shift/')) {
++      reads.push(url.searchParams.get('token'));
++      const [status, data] = responses[reads.length - 1] ?? [200, shift];
++      if (status === 'offline') return route.abort('internetdisconnected');
++      return json(route, data, status);
++    }
++  });
++  await page.goto(origin + url, { waitUntil: 'domcontentloaded' });
++  return { reads, mutations };
++}
++
++async function capture(page, state) {
++  if (!process.env.CT_PUBLIC_SHARE_SCREENSHOTS) return;
++  await page.evaluate(() => document.fonts.ready);
++  const { width } = page.viewportSize();
++  await page.screenshot({
++    path: `${process.env.CT_PUBLIC_SHARE_SCREENSHOTS}/${state}-${width}.png`,
++    animations: 'disabled',
++    fullPage: true,
++  });
++}
++
++for (const width of [390, 1440]) {
++  test(`healthy shared shift at ${width} preserves the exact sign-in and registration return`, async ({ page }) => {
++    await page.setViewportSize({ width, height: 900 });
++    const audit = await open(page);
++    await expect(page.getByText('Fictional Bayside Pharmacy', { exact: true })).toBeVisible();
++    await capture(page, 'healthy');
++    await page.getByRole('button', { name: 'Apply Now', exact: true }).first().click();
++    const dialog = page.getByRole('dialog', { name: 'Log in to apply' });
++    await expect(dialog.getByRole('link', { name: 'Log in', exact: true }))
++      .toHaveAttribute('href', '/login?next=' + encodeURIComponent(shared));
++    const signUp = new URL(await dialog.getByRole('link', { name: 'Create account' }).getAttribute('href'), origin);
++    expect(signUp.searchParams.get('next')).toBe(shared);
++    expect(signUp.searchParams.get('referral_code')).toBe('demo');
++    expect(signUp.searchParams.get('referral_event_id')).toBe('602');
++    expect(signUp.searchParams.get('referral_shift_id')).toBe(String(shift.id));
++    expect(audit.reads).toEqual([token]);
++    expect(audit.mutations).toEqual([]);
++  });
++}
++
++test('a restricted anonymous link asks for sign-in, preserves its return, and offers no futile retry', async ({ page }) => {
++  const audit = await open(page, [[403, {
++    code: 'shared_shift_login_required',
++    detail: 'Sign in to check whether this shift is available to your account.',
++  }]]);
++  const alert = page.getByRole('alert');
++  const signIn = alert.getByRole('link', { name: 'Sign in to view' });
++  await expect(signIn).toBeVisible();
++  await capture(page, 'sign-in-needed');
++  await expect(signIn).toHaveAttribute('href', '/login?next=' + encodeURIComponent(shared));
++  await expect(alert.getByRole('button', { name: 'Try again' })).toHaveCount(0);
++  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,follow');
++  await expect(page.getByText('Fictional Bayside Pharmacy')).toHaveCount(0);
++  expect(audit.reads).toEqual([token]);
++  expect(audit.mutations).toEqual([]);
++});
++
++for (const [name, status, body] of [
++  ['missing or expired', 404, { detail: 'This share link is invalid or has expired.' }],
++  ['invalid', 400, { error: 'Invalid share token.' }],
++  ['denied without a sign-in instruction', 403, { detail: 'This share link is unavailable to your account.' }],
++]) {
++  test(`a ${name} response offers the public board instead of an impossible retry`, async ({ page }) => {
++    const audit = await open(page, [[status, body]]);
++    const alert = page.getByRole('alert');
++    await expect(alert.getByRole('link', { name: 'Explore other shifts' })).toHaveAttribute('href', '/shifts/public-board');
++    await capture(page, name.replaceAll(' ', '-'));
++    await expect(alert.getByRole('button', { name: 'Try again' })).toHaveCount(0);
++    await expect(alert.getByRole('link', { name: 'Sign in to view' })).toHaveCount(0);
++    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,follow');
++    expect(audit.reads).toEqual([token]);
++    expect(audit.mutations).toEqual([]);
++  });
++}
++
++test('a missing token gives a route to other shifts without making a request', async ({ page }) => {
++  const audit = await open(page, [], noToken);
++  const alert = page.getByRole('alert');
++  await expect(alert.getByRole('link', { name: 'Explore other shifts' })).toHaveAttribute('href', '/shifts/public-board');
++  await expect(alert.getByRole('button', { name: 'Try again' })).toHaveCount(0);
++  expect(audit.reads).toEqual([]);
++  expect(audit.mutations).toEqual([]);
++});
++
++for (const status of [503, 429, 'offline']) {
++  test(`a temporary ${status} read retries the same link without a write`, async ({ page }) => {
++    const audit = await open(page, [[status, { detail: 'Synthetic server diagnostic' }], [200, shift]]);
++    const alert = page.getByRole('alert');
++    const retry = alert.getByRole('button', { name: 'Try again' });
++    await expect(retry).toBeVisible();
++    await capture(page, 'temporary-' + status);
++    await expect(alert).toContainText('We couldn’t load this shared shift');
++    await expect(alert).not.toContainText(/503|429|Failed to fetch|Synthetic server diagnostic/);
++    await expect(alert.getByRole('link', { name: 'Sign in to view' })).toHaveCount(0);
++    await retry.press('Enter');
++    await expect(page.getByText('Fictional Bayside Pharmacy', { exact: true })).toBeVisible();
++    await expect(page).toHaveURL(origin + shared);
++    expect(audit.reads).toEqual([token, token]);
++    expect(audit.mutations).toEqual([]);
++  });
++}
+diff --git a/frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx b/frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx
+index 0b53ffb0..904c71d1 100644
+--- a/frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/SharedShiftLandingPage.tsx
+@@ -15,7 +15,7 @@ import {
+ } from '@mui/material';
+ import { useAuth } from '../contexts/AuthContext';
+ import dayjs from 'dayjs';
+-import { getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, Shift } from '@chemisttasker/shared-core';
++import { ApiError, getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, Shift } from '@chemisttasker/shared-core';
+ import AuthLayout from '../layouts/AuthLayout';
+ import { setCanonical, setJsonLd, setPageMeta, setSocialMeta, setRobotsMeta } from '../utils/seo';
+ import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
+@@ -31,6 +31,8 @@ const formatClockTime = (value?: string | null) => {
+   return `${hour}:${minutes} ${suffix}`;
+ };
+ 
++type LinkLoadError = { kind: 'sign-in' | 'unavailable' | 'temporary'; message: string };
++
+ const SharedShiftLandingPage: React.FC = () => {
+   const [searchParams] = useSearchParams();
+   const navigate = useNavigate();
+@@ -39,9 +41,8 @@ const SharedShiftLandingPage: React.FC = () => {
+ 
+   const [shift, setShift] = useState<Shift | null>(null);
+   const [loading, setLoading] = useState(true); // This is for the local API call loading state
+-  const [error, setError] = useState('');
++  const [error, setError] = useState<LinkLoadError | null>(null);
+   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
+-  const [requiresLogin, setRequiresLogin] = useState(false);
+   const [loadedScope, setLoadedScope] = useState('');
+   const requestGeneration = useRef(0);
+ 
+@@ -240,8 +241,7 @@ const SharedShiftLandingPage: React.FC = () => {
+   const loadSharedShift = useCallback(async () => {
+     const generation = ++requestGeneration.current;
+     setShift(null);
+-    setError('');
+-    setRequiresLogin(false);
++    setError(null);
+     setLoading(true);
+     try {
+       if (!token) throw new Error('No shift specified. A link must contain a share token.');
+@@ -255,11 +255,20 @@ const SharedShiftLandingPage: React.FC = () => {
+           targetPharmacyId: management?.pharmacyId, canManageShift: Boolean(management), managementPersona: management?.persona });
+         if (destination) navigate(sharedShiftDestinationPath(destination, 'web'), { replace: true });
+       }
+-    } catch (err: any) {
++    } catch (err: unknown) {
+       if (generation !== requestGeneration.current) return;
+-      const detail = err?.payload ?? err?.response?.data;
+-      setRequiresLogin(detail?.code === 'shared_shift_login_required');
+-      setError(detail?.detail || err?.message || 'Could not load this shift.');
++      const status = err instanceof ApiError ? err.status : undefined;
++      const payload = err instanceof ApiError ? err.payload : null;
++      const code = payload && typeof payload === 'object' && 'code' in payload ? payload.code : undefined;
++      const kind = !user && status === 403 && code === 'shared_shift_login_required'
++        ? 'sign-in'
++        : !token || (status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429)
++          ? 'unavailable'
++          : 'temporary';
++      const message = kind === 'temporary'
++        ? 'Try again in a moment, or explore other shifts.'
++        : err instanceof Error ? err.message : 'Could not load this shift.';
++      setError({ kind, message });
+     } finally {
+       if (generation === requestGeneration.current) {
+         setLoading(false);
+@@ -297,11 +306,14 @@ const SharedShiftLandingPage: React.FC = () => {
+       return (
+         <Box sx={{ maxWidth: 760, mx: 'auto', py: { xs: 2, md: 4 } }}>
+           <Alert severity="error" sx={{ alignItems: 'flex-start', p: 2.5 }}>
+-            <Typography variant="h5" sx={{ mb: .75 }}>This shared shift is unavailable</Typography>
+-            <Typography variant="body2" sx={{ mb: 2 }}>{error}</Typography>
++            <Typography variant="h5" sx={{ mb: .75 }}>
++              {error.kind === 'temporary' ? 'We couldn’t load this shared shift'
++                : error.kind === 'sign-in' ? 'Sign in to check access' : 'This shared shift is unavailable'}
++            </Typography>
++            <Typography variant="body2" sx={{ mb: 2 }}>{error.message}</Typography>
+             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+-              {requiresLogin && !user && <Button variant="contained" component={RouterLink} to={loginTo}>Sign in to view</Button>}
+-              {token && <Button variant="contained" onClick={loadSharedShift}>Try again</Button>}
++              {error.kind === 'sign-in' && <Button variant="contained" component={RouterLink} to={loginTo}>Sign in to view</Button>}
++              {error.kind === 'temporary' && <Button variant="contained" onClick={loadSharedShift}>Try again</Button>}
+               <Button variant="outlined" component={RouterLink} to="/shifts/public-board">Explore other shifts</Button>
+             </Stack>
+           </Alert>
