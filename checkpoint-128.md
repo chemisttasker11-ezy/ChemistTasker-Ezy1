@@ -1,0 +1,9 @@
+# Phase 4 checkpoint 128 — Expo Worker, Owner and Hub brand refinements
+
+Exact parent fa51781b3f5a5da51c1a4a60327712132ae4b370 / tree c7661fc202b1f8b8db617ae07093e9f9eba978bb; local source 03243af5c7e582103cb3831099a859962281e967 / tree bdbdb48ddeb084698e65a557b8287c193ca72f0e.
+
+- Expo Worker exact isolated 18394cc39d1435d51a39ff4a0c849cfb18323347: compact role-only planning art, stronger mark in the same footprint, and narrow Shifts for you and Money header opt-in. Keeps confirmed and attendance/pay precedence, actions and rules; untouched failure controls. 39 synthetic RNW matched runs, 11 scoped axe, 30 focused Node/VM, Expo types. Independent scoped GO; installed and separate My next shifts keyboard fixture boundary not inferred.
+- Expo Owner exact isolated 6805f0b63757a74a6092f7d7c2e6c064ac80a04e: existing lead action and team photo, restrained branded pharmacy-shelf illustration, no changed scopes or finance. At 320 CSS/130%, weekly content starts about 60px earlier. 7 candidate RNW, 6 clean scoped axe, 26 focused existing tests and Expo types. Independent render review pending for this exact final.
+- Expo Hub exact isolated ea0321e2321cefbe122ae6494e6067990f96cd9b: no remote placeholder; real photos retained and gain scrim for title/actions, local fallback and larger text spacing. Ten paired browser-fixture scenarios, 49 mounted and Expo types. Navigation, audience, and write authority untouched. Independent visual verdict pending. Earlier baseline export for Android/iOS locally bundled, not installed; final exact integrated exports and tests next.
+
+Restore chain through 127 and checkpoint-128.patch (SHA-256 9fe7204b46bd8e859fbfb08ec61910dfeca97d465bc2ccd3bcd5a667608fcbfb), verify exact tree above. Diff check passed; no overlapping production paths between lanes, backend changes, hosted CI, installs, real user writes or Phase 3 changes.

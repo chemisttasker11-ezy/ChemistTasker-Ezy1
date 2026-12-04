@@ -1,0 +1,471 @@
+diff --git a/frontend_mobile/roles/owner/OwnerNextAction.tsx b/frontend_mobile/roles/owner/OwnerNextAction.tsx
+new file mode 100644
+index 00000000..e4022869
+--- /dev/null
++++ b/frontend_mobile/roles/owner/OwnerNextAction.tsx
+@@ -0,0 +1,118 @@
++import React from 'react';
++import { StyleSheet, Text, View } from 'react-native';
++import { LinearGradient } from 'expo-linear-gradient';
++import Svg, { Path, Rect } from 'react-native-svg';
++import { ScalePressable } from '@/components/ui';
++import { sizeIcon } from '@/components/ui/icon';
++import { colors, font, radius, space, touch, type } from '@/constants/tokens';
++import type { NextStep } from '@/roles/shared/dashboard/ManagerHome';
++
++/**
++ * Owner's lead action, not another dashboard header. content, priority and
++ * destinations belong to the caller. Keep the engraving decorative.
++ */
++export default function OwnerNextAction({ step }: { step: NextStep }) {
++  return (
++    <View testID="owner-home-next-action" style={styles.frame}>
++      <LinearGradient
++        colors={[colors.brandNavy, '#29245d', '#492e86']}
++        locations={[0, 0.53, 1]}
++        start={{ x: 0, y: 0.18 }}
++        end={{ x: 1, y: 0.84 }}
++        style={styles.stage}
++      >
++        <View
++          aria-hidden
++          accessibilityElementsHidden
++          importantForAccessibility="no-hide-descendants"
++          pointerEvents="none"
++          style={styles.engraving}
++        >
++          <Svg width="100%" height="100%" viewBox="0 0 152 91" accessible={false} fill="none">
++            <Path d="M5 83h144M11 76h135M16 38v38M140 31v45M12 42h132M18 30h122" stroke="#e2d4ff" strokeWidth={1} opacity={0.45} />
++            <Path d="M25 14v72M54 14v72M83 14v72M112 14v72M141 14v72" stroke="#e2d4ff" strokeWidth={1} opacity={0.18} strokeDasharray="1 5" />
++            <Rect x={29} y={55} width={20} height={20} rx={2} fill="#9e77e5" fillOpacity={0.13} stroke="#cab6f7" strokeOpacity={0.6} />
++            <Path d="M32 54v-6h14v6m-17 10h20m-14 4h8m10 7V60a2 2 0 0 1 2-2h20a2 2 0 0 1 2 2v15M53 65h24m-19 4h11" stroke="#cab6f7" strokeWidth={1} opacity={0.6} />
++            <Rect x={89} y={55} width={39} height={20} rx={2} stroke="#cab6f7" strokeOpacity={0.54} />
++            <Path d="M94 61h17m-17 4h10m15 10V55m4 20V55M23 40V34h18v6m6 0v-6h24v6" stroke="#cab6f7" strokeWidth={1} opacity={0.54} />
++            <Rect x={84} y={24} width={42} height={15} rx={2.5} fill="#7de2d8" fillOpacity={0.14} stroke="#8ce4da" strokeOpacity={0.72} />
++            <Path d="M88.5 31.5h8m-4-4v8m9-6h18m-18 4h12M65 19h9m-4.5-4.5v9M132 51h9m-4.5-4.5v9" stroke="#8ce4da" strokeWidth={1} opacity={0.6} />
++          </Svg>
++        </View>
++        <Text accessibilityRole="header" style={styles.title}>{step.title}</Text>
++        <Text style={styles.context}>{step.body}</Text>
++        <View style={styles.actions}>
++          <ScalePressable
++            onPress={step.onPress}
++            accessibilityLabel={step.action}
++            haptic="medium"
++            pressBg={colors.tone.violet.bg}
++            style={[styles.action, styles.primary]}
++          >
++            {sizeIcon(step.icon, 17, colors.accentStrong, 2)}
++            <Text style={[styles.actionLabel, styles.primaryLabel]}>{step.action}</Text>
++          </ScalePressable>
++          {step.secondary && (
++            <ScalePressable
++              onPress={step.secondary.onPress}
++              accessibilityLabel={step.secondary.label}
++              pressBg="rgba(255,255,255,0.18)"
++              style={[styles.action, styles.secondary]}
++            >
++              {sizeIcon(step.secondary.icon, 17, colors.surfaceBg, 2)}
++              <Text style={[styles.actionLabel, styles.secondaryLabel]}>{step.secondary.label}</Text>
++            </ScalePressable>
++          )}
++        </View>
++      </LinearGradient>
++    </View>
++  );
++}
++
++const styles = StyleSheet.create({
++  frame: {
++    borderRadius: radius.banner,
++    overflow: 'hidden',
++    borderWidth: 1,
++    borderColor: '#6754a3',
++    backgroundColor: colors.brandNavy,
++  },
++  stage: { paddingHorizontal: space.lg, paddingVertical: space.md, gap: space.sm },
++  engraving: { position: 'absolute', width: 144, height: 84, right: -2, bottom: 0, opacity: 0.68 },
++  title: {
++    fontFamily: font.outfit.medium,
++    color: colors.surfaceBg,
++    fontSize: type.headlineMedium.fontSize,
++    lineHeight: type.headlineMedium.lineHeight,
++    letterSpacing: type.headlineMedium.letterSpacing,
++  },
++  context: {
++    fontFamily: font.inter.regular,
++    color: '#eee7fa',
++    fontSize: type.bodyMedium.fontSize,
++    lineHeight: type.bodyMedium.lineHeight,
++    maxWidth: 530,
++  },
++  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
++  action: {
++    minHeight: touch.min,
++    maxWidth: '100%',
++    borderRadius: radius.control,
++    flexDirection: 'row',
++    alignItems: 'center',
++    justifyContent: 'center',
++    paddingVertical: space.sm,
++    paddingHorizontal: space.md,
++    gap: space.sm,
++  },
++  primary: { backgroundColor: colors.surfaceBg },
++  secondary: { backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.42)' },
++  actionLabel: {
++    fontFamily: font.inter.semiBold,
++    fontSize: type.labelLarge.fontSize,
++    lineHeight: type.labelLarge.lineHeight,
++    flexShrink: 1,
++  },
++  primaryLabel: { color: colors.accentStrong },
++  secondaryLabel: { color: colors.surfaceBg },
++});
+diff --git a/frontend_mobile/roles/owner/dashboard.tsx b/frontend_mobile/roles/owner/dashboard.tsx
+index cba208f3..165e14a9 100644
+--- a/frontend_mobile/roles/owner/dashboard.tsx
++++ b/frontend_mobile/roles/owner/dashboard.tsx
+@@ -48,6 +48,7 @@ import {
+   weekCover,
+ } from '@/roles/shared/dashboard/managerHomeLogic';
+ import { ownerSetupPaths } from '@/utils/ownerSetup';
++import OwnerNextAction from './OwnerNextAction';
+ 
+ type Invitation = { id: number; pharmacy_name?: string };
+ type AwaitingOffer = {
+@@ -258,7 +259,7 @@ export default function OwnerDashboard() {
+ 
+   return (
+     <HomeScroll refreshing={refreshing} onRefresh={refresh}>
+-      <NextStepCard step={step} loading={loading} />
++      {step ? <OwnerNextAction step={step} /> : <NextStepCard step={null} loading={loading} />}
+ 
+       <SectionCard
+         title="This week"
+diff --git a/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx b/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+index 5eb8bbee..285fe061 100644
+--- a/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
++++ b/frontend_mobile/roles/shared/dashboard/WorkerHome.tsx
+@@ -498,7 +498,7 @@ function ShiftsForYou({ data, loading, now, persona, go, onRetry }: BlockProps &
+   const browse = () => go(`/${persona}/shifts?section=public`);
+   const hasRecommendations = Array.isArray(shifts) && shifts.length > 0;
+   return (
+-    <SectionCard title="Shifts for you" icon={<Search />} flush
++    <SectionCard title="Shifts for you" icon={<Search />} flush wrapHeaderAction
+       action={hasRecommendations ? <ViewAllLink onPress={browse}>Browse public shifts</ViewAllLink> : undefined}>
+       {loading ? (
+         <BlockLoading rows={3} />
+@@ -532,7 +532,7 @@ function Money({ data, loading, persona, go, onRetry }: BlockProps & { persona:
+   const unpaid = Number(summary?.unpaid_count ?? 0) || 0;
+   const billed = summary?.total_billed ?? data?.dashboard?.bills_summary?.total_billed;
+   return (
+-    <SectionCard title="Money" icon={<CreditCard />} flush action={<ViewAllLink onPress={() => go(`/${persona}/invoice`)}>Invoices</ViewAllLink>}>
++    <SectionCard title="Money" icon={<CreditCard />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go(`/${persona}/invoice`)}>Invoices</ViewAllLink>}>
+       {loading ? (
+         <BlockLoading />
+       ) : !data?.dashboard ? (
+diff --git a/frontend_mobile/roles/shared/dashboard/WorkerNextAction.tsx b/frontend_mobile/roles/shared/dashboard/WorkerNextAction.tsx
+index c09643cb..44e8221e 100644
+--- a/frontend_mobile/roles/shared/dashboard/WorkerNextAction.tsx
++++ b/frontend_mobile/roles/shared/dashboard/WorkerNextAction.tsx
+@@ -8,10 +8,10 @@ import { colors, font, radius, space, type } from '@/constants/tokens';
+ import { type NextStep } from './ManagerHome';
+ 
+ const palettes = {
+-  commitment: { ink: colors.accentStrong, wash: colors.tone.violet.bg, edge: colors.tone.violet.border },
+-  attendance: { ink: colors.tone.cyan.fg, wash: colors.tone.cyan.bg, edge: alpha(colors.tone.cyan.fg, 0.23) },
+-  payment: { ink: colors.status.amber.fg, wash: colors.status.amber.bg, edge: alpha(colors.status.amber.fg, 0.25) },
+-  readiness: { ink: colors.tone.blue.fg, wash: colors.tone.blue.bg, edge: alpha(colors.tone.blue.fg, 0.24) },
++  commitment: { ink: colors.accentStrong, wash: colors.tone.violet.bg, edge: colors.tone.violet.border, paper: colors.tone.blue.bg },
++  attendance: { ink: colors.tone.cyan.fg, wash: colors.tone.cyan.bg, edge: alpha(colors.tone.cyan.fg, 0.23), paper: colors.tone.blue.bg },
++  payment: { ink: colors.status.amber.fg, wash: colors.status.amber.bg, edge: alpha(colors.status.amber.fg, 0.25), paper: colors.status.amber.bg },
++  readiness: { ink: colors.tone.blue.fg, wash: colors.tone.blue.bg, edge: alpha(colors.tone.blue.fg, 0.24), paper: colors.tone.violet.bg },
+ };
+ 
+ function appearance(key: string): keyof typeof palettes {
+@@ -29,9 +29,11 @@ function appearance(key: string): keyof typeof palettes {
+  * Decorative — no numbers or status only communicated by the drawing.
+  */
+ const PlannerArt = memo(function PlannerArt({ kind }: { kind: keyof typeof palettes }) {
+-  const { ink, wash, edge } = palettes[kind];
++  const { ink, wash, edge, paper } = palettes[kind];
+   return (
+     <Svg width="100%" height="100%" viewBox="0 0 98 83" accessible={false}>
++      <Path d="M62 8c18 2 33 21 30 39-3 17-19 28-35 27-20-1-41-14-40-33C18 23 42 5 62 8Z" fill={paper} />
++      <Path d="M43 73c17 6 39-2 46-14" fill="none" stroke={edge} strokeWidth="1.7" strokeLinecap="round" />
+       <Path d="M9 59C15 37 23 25 48 24c23-1 29-16 40-15" stroke={edge} strokeWidth={1.1} fill="none" />
+       <Path d="M13 66c17 8 34 11 50 3 10-5 16-16 23-20" stroke={edge} strokeWidth={1.1} fill="none" />
+       <G transform="rotate(-12 46 40)">
+@@ -40,7 +42,7 @@ const PlannerArt = memo(function PlannerArt({ kind }: { kind: keyof typeof palet
+       <G transform="rotate(9 52 41)">
+         <Rect x="32" y="19" width="42" height="46" rx="9" fill={colors.surfaceBg} stroke={edge} strokeWidth="1.3" />
+         <Path d="M32 32h42M43 16v8m20-8v8" stroke={ink} strokeWidth="1.6" strokeLinecap="round" />
+-        <Path d="M41 40h5m6 0h5m6 0h3m-25 8h5m6 0h5m-16 8h5" stroke={edge} strokeWidth="1.3" strokeLinecap="round" />
++        <Path d="M41 40h5m6 0h5m6 0h3m-25 8h5m6 0h5m-16 8h5" stroke={alpha(ink, 0.32)} strokeWidth="1.3" strokeLinecap="round" />
+       </G>
+       <Circle cx="75" cy="59" r="13" fill={ink} />
+       {kind === 'commitment' ? (
+diff --git a/frontend_mobile/roles/shared/dashboard/managerHomeLogic.test.mjs b/frontend_mobile/roles/shared/dashboard/managerHomeLogic.test.mjs
+index 425b8358..c5fa179a 100644
+--- a/frontend_mobile/roles/shared/dashboard/managerHomeLogic.test.mjs
++++ b/frontend_mobile/roles/shared/dashboard/managerHomeLogic.test.mjs
+@@ -544,18 +544,22 @@ test('owner and organization render only the current pharmacy snapshot before ef
+         workspace: 'internal', selectedPharmacyId: pharmacyId, pharmacies: [{ id: 1 }, { id: 2 }], isLoading,
+       }) },
+       '@/roles/shared/dashboard/managerHomeLogic': exports, '@/utils/ownerSetup': { ownerSetupPaths: {} },
++      './OwnerNextAction': { __esModule: true, default: 'OwnerNextAction' },
+       '@/roles/shared/dashboard/ManagerHome': {
+         NextStepCard: 'NextStepCard', attendanceStep: (queue) => ({ key: 'attendance', count: queue.count }),
+         namesLine: (names) => names.join(', '), orgCapabilities: () => fullAccess,
+       },
+     });
+-    return home.default().props.children[0].props;
++    return home.default().props.children[0];
+   }
+   for (const persona of ['owner', 'organization']) {
+-    assert.equal(render(persona, 1).step.key, 'attendance');
+-    for (const props of [render(persona, 2), render(persona, 1, true)]) {
+-      assert.equal(props.step, null);
+-      assert.equal(props.loading, true);
++    const current = render(persona, 1);
++    assert.equal(current.type, persona === 'owner' ? 'OwnerNextAction' : 'NextStepCard');
++    assert.equal(current.props.step.key, 'attendance');
++    for (const placeholder of [render(persona, 2), render(persona, 1, true)]) {
++      assert.equal(placeholder.type, 'NextStepCard');
++      assert.equal(placeholder.props.step, null);
++      assert.equal(placeholder.props.loading, true);
+     }
+   }
+ });
+@@ -605,6 +609,7 @@ test('manager Home initial load and refresh each fetch the dashboard once withou
+       '@/components/ChooseAccountTypeCard': {},
+       '@/roles/shared/dashboard/dashboardScope': { useScopedDashboard: () => ({ ...scope }) },
+       '@/roles/shared/dashboard/managerHomeLogic': exports, '@/utils/ownerSetup': { ownerSetupPaths: {} },
++      './OwnerNextAction': { __esModule: true, default: 'OwnerNextAction' },
+       '@/roles/shared/dashboard/ManagerHome': { loadManagerInbox: async () => ({}), orgCapabilities: () => ({}) },
+     });
+     const router = { push: () => {} };
+diff --git a/frontend_mobile/roles/shared/hub/HubFeed.tsx b/frontend_mobile/roles/shared/hub/HubFeed.tsx
+index 20f71c06..af1402a0 100644
+--- a/frontend_mobile/roles/shared/hub/HubFeed.tsx
++++ b/frontend_mobile/roles/shared/hub/HubFeed.tsx
+@@ -1,5 +1,7 @@
+ ﻿import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+-import { Animated, FlatList, Image, RefreshControl, View, StyleSheet, TouchableOpacity, Alert, ScrollView } from 'react-native';
++import { Animated, FlatList, Image, RefreshControl, View, StyleSheet, TouchableOpacity, Alert, ScrollView, useWindowDimensions } from 'react-native';
++import { LinearGradient } from 'expo-linear-gradient';
++import { colors, font, gradient, radius, touch } from '@/constants/tokens';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { useAuth } from '@/context/AuthContext';
+ import { getSessionGeneration } from '@/utils/authSession';
+@@ -40,6 +42,48 @@ type Props = {
+   };
+ };
+ 
++// Covers say which team you're in; a visual fallback never needs a network request.
++function HubCover({ cover }: { cover?: string | null }) {
++  const [photoVisible, setPhotoVisible] = useState(false);
++  const [photoFailed, setPhotoFailed] = useState(false);
++  return (
++    <View
++      pointerEvents="none"
++      accessibilityElementsHidden
++      importantForAccessibility="no-hide-descendants"
++      style={StyleSheet.absoluteFill}
++    >
++      <LinearGradient
++        colors={gradient.brand.colors}
++        locations={gradient.brand.locations}
++        start={{ x: 0, y: 0.15 }}
++        end={{ x: 1, y: 0.95 }}
++        style={StyleSheet.absoluteFill}
++      />
++      <View style={feedStyles.coverOrbit} />
++      <View style={feedStyles.coverArc} />
++      <View style={feedStyles.coverDot} />
++      {cover && !photoFailed ? (
++        <Image
++          accessibilityIgnoresInvertColors
++          source={{ uri: cover }}
++          resizeMode="cover"
++          onLoad={() => setPhotoVisible(true)}
++          onError={() => { setPhotoVisible(false); setPhotoFailed(true); }}
++          style={[feedStyles.headerImage, { opacity: photoVisible ? 1 : 0 }]}
++        />
++      ) : null}
++      {photoVisible ? (
++        <LinearGradient
++          colors={['rgba(6,18,58,0.04)', 'rgba(6,18,58,0.76)', 'rgba(6,18,58,0.95)']}
++          locations={[0, 0.40, 1]}
++          style={StyleSheet.absoluteFill}
++        />
++      ) : null}
++    </View>
++  );
++}
++
+ type FeedItem =
+   | { kind: 'post'; sortAt: number; item: HubPost }
+   | { kind: 'poll'; sortAt: number; item: HubPoll };
+@@ -291,8 +335,13 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
+ 
+   const scopeValid = Boolean(stableScope);
+ 
+-  const HEADER_EXPANDED = 220;
+-  const HEADER_COLLAPSED = 72;
++  const { fontScale } = useWindowDimensions();
++  const [coverCopyHeight, setCoverCopyHeight] = useState(0);
++  // Keep large-type and longer real names below the back/settings controls.
++  // Normal team photos retain their space; the default cover is more compact.
++  const minimumCoverHeight = (header?.cover ? 220 : 196) + Math.max(0, Math.ceil((fontScale - 1) * 180));
++  const HEADER_EXPANDED = Math.max(minimumCoverHeight, coverCopyHeight + touch.min + 40);
++  const HEADER_COLLAPSED = fontScale > 1.2 ? 82 : 72;
+   const scrollY = React.useRef(new Animated.Value(0)).current;
+   const headerHeight = scrollY.interpolate({
+     inputRange: [0, HEADER_EXPANDED - HEADER_COLLAPSED],
+@@ -711,15 +760,16 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
+       {scope?.type === "platform" && <Text accessibilityRole="text" style={{ padding: 16, backgroundColor: "#F5F8FC", color: "#06214A", borderLeftWidth: 3, borderLeftColor: "#5222B8" }}>Posts and discussions in this hub are publicly readable. Share only information intended for a public audience.</Text>}
+       {header ? (
+         <Animated.View style={[feedStyles.headerContainer, { height: headerHeight }]}>
+-          {header.cover ? <Image source={{ uri: header.cover }} style={feedStyles.headerImage} /> : null}
++          <HubCover key={header.cover ?? 'brand'} cover={header.cover} />
+           <View style={feedStyles.headerTopRow}>
+             {onBack ? (
+               <IconButton
+                 icon="arrow-left"
++                accessibilityLabel="Back to hubs"
+                 mode="contained-tonal"
+                 size={22}
+                 onPress={onBack}
+-                style={{ margin: 0 }}
++                style={feedStyles.headerControl}
+               />
+             ) : null}
+             {(header.canEditProfile && header.onEditProfile) || header.actions?.length ? (
+@@ -730,8 +780,10 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
+                   anchor={
+                     <IconButton
+                       icon="dots-vertical"
++                      accessibilityLabel="Hub settings"
+                       mode="contained-tonal"
+                       size={20}
++                      style={feedStyles.headerControl}
+                       onPress={() => setProfileMenuVisible(true)}
+                     />
+                   }
+@@ -762,11 +814,12 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
+               </Animated.View>
+             ) : null}
+           </View>
+-          <Animated.View style={[feedStyles.heroOverlay, { opacity: heroOpacity }]}>
+-            <Text style={feedStyles.heroTitle}>{header.title}</Text>
++          <Animated.View pointerEvents="none" style={[feedStyles.heroOverlay, { opacity: heroOpacity }]}
++            onLayout={({ nativeEvent }) => setCoverCopyHeight(Math.ceil(nativeEvent.layout.height))}>
++            <Text accessibilityRole="header" style={feedStyles.heroTitle}>{header.title}</Text>
+             {header.subtitle ? <Text style={feedStyles.heroSubtitle}>{header.subtitle}</Text> : null}
+           </Animated.View>
+-          <Animated.View style={[feedStyles.barTitleContainer, { opacity: barOpacity }]}>
++          <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[feedStyles.barTitleContainer, { opacity: barOpacity }]}>
+             <Text numberOfLines={1} style={feedStyles.barTitle}>{header.title}</Text>
+           </Animated.View>
+         </Animated.View>
+@@ -988,7 +1041,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
+ const feedStyles = StyleSheet.create({
+   headerContainer: {
+     width: '100%',
+-    backgroundColor: '#111827',
++    backgroundColor: colors.brandNavy,
+     overflow: 'hidden',
+     position: 'absolute',
+     top: 0,
+@@ -997,6 +1050,19 @@ const feedStyles = StyleSheet.create({
+     zIndex: 10,
+   },
+   headerImage: { width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 },
++  coverOrbit: {
++    width: 270, height: 174, borderRadius: 150, position: 'absolute', top: -98, right: -62,
++    backgroundColor: 'rgba(181,154,247,0.25)', transform: [{ rotate: '-24deg' }],
++  },
++  coverArc: {
++    width: 306, height: 198, borderRadius: 160, position: 'absolute', top: -97, right: -54,
++    borderWidth: 1, borderColor: 'rgba(148,232,240,0.48)', transform: [{ rotate: '-28deg' }],
++  },
++  coverDot: {
++    width: 10, height: 10, borderRadius: radius.pill, position: 'absolute', top: 61, right: 69,
++    borderWidth: 2, borderColor: '#9DE8F0', backgroundColor: '#007486',
++  },
++  headerControl: { margin: 0, minWidth: touch.min, minHeight: touch.min },
+   headerTopRow: {
+     position: 'absolute',
+     top: 8,
+@@ -1013,8 +1079,8 @@ const feedStyles = StyleSheet.create({
+     right: 16,
+     gap: 6,
+   },
+-  heroTitle: { color: 'white', fontSize: 22, fontWeight: '800' },
+-  heroSubtitle: { color: 'rgba(255,255,255,0.9)', fontSize: 14 },
++  heroTitle: { color: '#FFFFFF', fontSize: 25, fontFamily: font.outfit.semiBold, letterSpacing: -0.25 },
++  heroSubtitle: { color: '#EBE7FC', fontSize: 14, lineHeight: 20 },
+   barTitleContainer: {
+     position: 'absolute',
+     bottom: 10,
+diff --git a/frontend_mobile/roles/shared/hub/HubScreen.tsx b/frontend_mobile/roles/shared/hub/HubScreen.tsx
+index 65dde63f..89306f6a 100644
+--- a/frontend_mobile/roles/shared/hub/HubScreen.tsx
++++ b/frontend_mobile/roles/shared/hub/HubScreen.tsx
+@@ -136,9 +136,6 @@ export default function HubScreen() {
+   const [profileSaving, setProfileSaving] = useState(false);
+   const [profileError, setProfileError] = useState<string | null>(null);
+   const [profileMenuVisible, setProfileMenuVisible] = useState(false);
+-  const defaultPharmacyCover = 'https://placehold.co/1200x400/4F46E5/FFFFFF?text=Pharmacy+Hub';
+-  const defaultOrgCover = 'https://placehold.co/1200x400/0EA5E9/FFFFFF?text=Organization+Hub';
+-  const defaultPlatformCover = 'https://placehold.co/1200x400/111827/FFFFFF?text=ChemistTasker+Hub';
+   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
+   const targetPostId = useMemo(() => {
+     const raw = searchParams.post;
+@@ -763,11 +760,9 @@ export default function HubScreen() {
+ 
+     const cover =
+       selection.type === 'pharmacy'
+-        ? (selectedPharmacy as any)?.coverImageUrl || defaultPharmacyCover
++        ? selectedPharmacy?.coverImageUrl ?? null
+         : selection.type === 'organization'
+-          ? (selectedOrganization as any)?.coverImageUrl || defaultOrgCover
+-          : selection.type === 'platform'
+-            ? defaultPlatformCover
++          ? selectedOrganization?.coverImageUrl ?? null
+           : null;
+ 
+     const canEditProfile =
+diff --git a/frontend_mobile/scripts/hub-feed-test-harness.cjs b/frontend_mobile/scripts/hub-feed-test-harness.cjs
+index 49d29aee..0f0d55cd 100644
+--- a/frontend_mobile/scripts/hub-feed-test-harness.cjs
++++ b/frontend_mobile/scripts/hub-feed-test-harness.cjs
+@@ -30,9 +30,14 @@ function mount(firstPosts, firstPolls, initialScope = { type: 'orgGroup', id: 42
+     'react-native': {
+       Animated: { Value: AnimatedValue, View: 'AnimatedView', FlatList: List, event() {} },
+       View: 'View', FlatList: 'FlatList', Image: 'Image', ScrollView: 'ScrollView',
++      useWindowDimensions: () => ({fontScale: 1}),
+       StyleSheet: { create: styles => styles, absoluteFillObject: {} },
+       TouchableOpacity: 'TouchableOpacity', RefreshControl: 'RefreshControl', Alert: {},
+     },
++    'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
++    '@/constants/tokens': { colors: { brandNavy: '#06214A' }, font: { outfit: { semiBold: 'Outfit' } },
++      gradient: { brand: { colors: ['#061B54', '#361E82', '#60146D'], locations: [0, 0.67, 1] } },
++      radius: { pill: 999 }, touch: { min: 44 } },
+     'react-native-paper': paper, '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+     '@/context/AuthContext': { useAuth: () => ({ user }) },
+     '@/utils/authSession': { getSessionGeneration: () => session },
+diff --git a/frontend_mobile/scripts/premium-native-worker-discovery.test.cjs b/frontend_mobile/scripts/premium-native-worker-discovery.test.cjs
+index 4c96cf95..c2c3e121 100644
+--- a/frontend_mobile/scripts/premium-native-worker-discovery.test.cjs
++++ b/frontend_mobile/scripts/premium-native-worker-discovery.test.cjs
+@@ -41,6 +41,7 @@ function fixture(role = 'PHARMACIST') {
+         selectedPharmacyId: state.workspace === 'internal' ? 71 : null,
+       }),
+     },
++    './WorkerNextAction': { WorkerNextAction: 'WorkerNextAction' },
+     './ManagerHome': {
+       HomeScroll: 'HomeScroll', NextStepCard: 'NextStepCard', BlockLoading: 'BlockLoading',
+       BlockNote: 'BlockNote', ItemRow: 'ItemRow', Rows: 'Rows',
