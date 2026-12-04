@@ -1,0 +1,6 @@
+# Phase 4 checkpoint 167 (verified History source; focus readability unresolved)
+
+Previous checkpoint 166 product f82c023e8e8b31c31fa0105c3a06922daaf920c7 / tree 5ddd4aac22f6d110912ad2356d276360045af0e7. Apply checkpoint-167.patch (SHA-256 21aa1969428ebb62b77ca41b6570c2178c59a68e303d5cc2086dab969a56d275) to restore combined 0acd64e52ecb9a4144d61410e48eaeae003faccc / tree 26345d6bbba33bbdc172cd5b94bb8bb3964ef62f.
+
+Personal pharmacist Platform History local read failure retains a contextual same-session/scope retry rather than misleading success-empty. Session rotation or context change discards stale responses; no Booking outcomes changes. Exact isolated bd2ca60fc5a2d62d69c25f62cec49ade6c0abf68 with render+behavior 13 candidate and 13 baseline matched Chromium, 12 mounted, 16 scoped axe, local build/TS; independently actual before/after showed state/data/focus improvements. Independent final visual sign-off remains open: animated MUI focus pulse collapses actual painted Retry contrast in both themes despite static axe. Narrow opt-in outline/pulse update assigned; retain normal visuals, histories/roles/pay/invoice and no duplicate fetched Outcomes. No live operations, new permission, remote gate, deployment or installed claims.
+

@@ -1,0 +1,123 @@
+diff --git a/frontend_web/e2e/frontend-roster-day-planning.spec.mjs b/frontend_web/e2e/frontend-roster-day-planning.spec.mjs
+index 45d7eb08..dbf14fe3 100644
+--- a/frontend_web/e2e/frontend-roster-day-planning.spec.mjs
++++ b/frontend_web/e2e/frontend-roster-day-planning.spec.mjs
+@@ -304,6 +304,26 @@ for (const mode of ['light', 'dark']) for (const width of [390, 1440]) for (cons
+   });
+ }
+ 
++async function sampleCoverageContrast(locator) {
++  return locator.evaluate(el => {
++    const channels = (color) => color.match(/[0-9.]+/g).map(Number);
++    const over = (front, back) => front.slice(0, 3).map((value, i) =>
++      value * (front[3] ?? 1) + back[i] * (1 - (front[3] ?? 1)));
++    const backdrop = (node) => {
++      if (!node) return [255, 255, 255];
++      const color = channels(getComputedStyle(node).backgroundColor);
++      return (color[3] ?? 1) === 1 ? color.slice(0, 3) : over(color, backdrop(node.parentElement));
++    };
++    const linear = (v) => v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
++    const luminance = (rgb) => rgb.reduce((sum, v, i) => sum + linear(v) * [0.2126, 0.7152, 0.0722][i], 0);
++    const style = getComputedStyle(el);
++    const background = backdrop(el);
++    const foreground = over(channels(style.color), background);
++    const [high, low] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
++    return { foreground, background, ratio: (high + 0.05) / (low + 0.05), outlineWidth: style.outlineWidth, outlineStyle: style.outlineStyle };
++  });
++}
++
+ for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
+   for (const status of ['DRAFT', 'PUBLISHED', 'ARCHIVED']) for (const flagged of [false, true]) {
+     test(`coverage shows ${status.toLowerCase()} ${flagged ? 'flagged' : 'clean'} at ${width}px ${mode}`, async ({ page }, info) => {
+@@ -320,6 +340,7 @@ for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
+       await panel.screenshot({ path: info.outputPath('coverage-collapsed.png'), animations: 'disabled' });
+       const toggle = panel.getByRole('button', { name: 'View checks' });
+       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
++      const contrast = { action: await sampleCoverageContrast(toggle) };
+       await toggle.press('Enter');
+       const opened = panel.getByRole('button', { name: 'Hide details' });
+       await expect(opened).toBeFocused();
+@@ -330,6 +351,28 @@ for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
+       if (flagged) await expect(panel.getByRole('alert').filter({ hasText: 'Pharmacist staffing shortfall' })).toBeVisible();
+       else await expect(panel.getByRole('alert')).toHaveCount(0);
+       await panel.screenshot({ path: info.outputPath('coverage-open.png'), animations: 'disabled' });
++      contrast.focusedAction = await sampleCoverageContrast(opened);
++      const panelBounds = await panel.boundingBox();
++      const actionBounds = await opened.boundingBox();
++      const focusBounds = {
++        x: actionBounds.x - panelBounds.x, y: actionBounds.y - panelBounds.y,
++        width: actionBounds.width, height: actionBounds.height,
++      };
++      contrast.revision = await sampleCoverageContrast(panel.getByText(revision, { exact: true }));
++      contrast.date = await sampleCoverageContrast(panel.getByText('Mon 30 Nov · 09:00–17:00', { exact: true }));
++      contrast.role = await sampleCoverageContrast(panel.getByText('PHARMACIST', { exact: true }));
++      contrast.requirement = await sampleCoverageContrast(panel.getByText(requirement, { exact: true }));
++      let axe = null;
++      if (process.env.CT_COVERAGE_AXE_FILE) {
++        await page.addScriptTag({ path: process.env.CT_COVERAGE_AXE_FILE });
++        axe = await page.evaluate(async () => {
++          const scan = await window.axe.run('section[aria-label="Weekly coverage and validation"]', {
++            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
++          });
++          return { violations: scan.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => ({ html: n.html, summary: n.failureSummary })) })),
++            incomplete: scan.incomplete.map(i => i.id), passes: scan.passes.map(p => p.id) };
++        });
++      }
+       const observation = await panel.evaluate(el => ({
+         badge: el.querySelector('.MuiChip-label')?.textContent,
+         subtitle: el.querySelector('p')?.textContent,
+@@ -337,7 +380,7 @@ for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
+         outcomes: [...el.querySelectorAll('[aria-label="Validation outcomes"] .MuiChip-label')].map(n => n.textContent),
+       }));
+       await writeFile(info.outputPath('coverage-observation.json'), JSON.stringify({
+-        width, mode, status, flagged, ...observation, reads: result.reads, writes: result.writes, external: result.external, errors: result.errors,
++        width, mode, status, flagged, ...observation, contrast, focusBounds, axe, reads: result.reads, writes: result.writes, external: result.external, errors: result.errors,
+       }, null, 2));
+       const expectedBadge = status[0] + status.slice(1).toLowerCase();
+       await expect(panel.getByText(expectedBadge, { exact: true })).toBeVisible();
+@@ -350,6 +393,11 @@ for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
+         '0 validation errors', (flagged ? 1 : 0) + ' warnings', (flagged ? 1 : 0) + ' coverage shortfalls', revision,
+       ]);
+       expect(observation.overflow).toBe(0);
++      for (const [target, sample] of Object.entries(contrast)) expect(sample.ratio, target).toBeGreaterThanOrEqual(4.5);
++      expect(contrast.focusedAction.outlineStyle).toBe('solid');
++      expect(parseFloat(contrast.focusedAction.outlineWidth)).toBeGreaterThanOrEqual(2);
++      await expect(opened.locator('.MuiTouchRipple-ripplePulsate')).toHaveCount(0);
++      if (axe) expect(axe.violations).toEqual([]);
+       await opened.press('Enter');
+       await expect(toggle).toBeFocused();
+       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+@@ -362,13 +410,23 @@ for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
+   }
+ }
+ 
+-test('coverage 403 remains an explicit read failure with no roster state label', async ({ page }, info) => {
+-  const result = await openRoster(page, info, { width: 390, mode: 'light', workspaceCase: { status: 'PUBLISHED', flagged: false, error: 403 } });
+-  const panel = page.getByRole('region', { name: 'Weekly coverage and validation' });
+-  await expect(panel.getByText('Unable to verify this week.', { exact: true })).toBeVisible();
+-  await expect(panel.getByRole('alert').filter({ hasText: 'Coverage checks are not available with this access.' })).toBeVisible();
+-  await expect(panel.getByRole('button', { name: 'View checks', exact: true })).toBeDisabled();
+-  for (const label of ['Draft', 'Published', 'Archived']) await expect(panel.getByText(label, { exact: true })).toHaveCount(0);
+-  expect(result.reads.some(r => r.resource === 'workspace' && r.site === '155' && r.week === week)).toBe(true);
+-  assertScoped(page, result);
+-});
++for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
++  test(`coverage 403 remains an explicit read failure at ${width}px ${mode}`, async ({ page }, info) => {
++    const result = await openRoster(page, info, { width, mode, workspaceCase: { status: 'PUBLISHED', flagged: false, error: 403 } });
++    const panel = page.getByRole('region', { name: 'Weekly coverage and validation' });
++    await expect(panel.getByText('Unable to verify this week.', { exact: true })).toBeVisible();
++    await expect(panel.getByRole('alert').filter({ hasText: 'Coverage checks are not available with this access.' })).toBeVisible();
++    await expect(panel.getByRole('button', { name: 'View checks', exact: true })).toBeDisabled();
++    for (const label of ['Draft', 'Published', 'Archived']) await expect(panel.getByText(label, { exact: true })).toHaveCount(0);
++    expect(result.reads.some(r => r.resource === 'workspace' && r.site === '155' && r.week === week)).toBe(true);
++    const absoluteTop = await panel.evaluate(el => el.getBoundingClientRect().top + scrollY);
++    await page.evaluate(y => scrollTo(0, Math.max(0, y - 110)), absoluteTop);
++    await page.screenshot({ path: info.outputPath('coverage-context.png'), animations: 'disabled' });
++    await panel.screenshot({ path: info.outputPath('coverage-collapsed.png'), animations: 'disabled' });
++    await writeFile(info.outputPath('coverage-failure.json'), JSON.stringify({
++      width, mode, status: 403, disabledChecks: true, noStateBadge: true,
++      reads: result.reads, writes: result.writes, external: result.external, errors: result.errors,
++    }, null, 2));
++    assertScoped(page, result);
++  });
++}

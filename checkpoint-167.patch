@@ -1,0 +1,439 @@
+diff --git a/frontend_web/e2e/frontend-personal-shift-history-recovery.spec.mjs b/frontend_web/e2e/frontend-personal-shift-history-recovery.spec.mjs
+new file mode 100644
+index 00000000..dc5f0a59
+--- /dev/null
++++ b/frontend_web/e2e/frontend-personal-shift-history-recovery.spec.mjs
+@@ -0,0 +1,189 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { reviewApi, pharmacyRecord } from './support/reviewFixture.mjs';
++
++const routePath = '/dashboard/pharmacist/shifts/history';
++const appPath = routePath + '?workspace=platform';
++const caseId = '5b79f010-963d-4baa-a56c-af1470622e8c';
++const shift = {
++  id: 1611, pharmacy_detail: { ...pharmacyRecord, name: 'Harbour Crest Community Pharmacy', timezone: 'Australia/Brisbane' },
++  role_needed: 'PHARMACIST', rate_type: 'FIXED', fixed_rate: '84.00', owner_adjusted_rate: '84.00',
++  workload_tags: [], support_on_shift: [], published_rates_visible: true,
++  slots: [{ id: 6621, date: '2026-11-18', start_time: '09:00:00', end_time: '17:00:00' }],
++  assigned_occurrences: [], booking_changes: [], line_items: [],
++};
++const outcomes = [
++  { key: 'offer:1', outcome: 'offer_expired', state: null, work_dates: ['2026-11-21'], pharmacy_name: null, worker_name: null, case_id: null },
++  { key: 'case:1', outcome: 'no_show_reviewed', state: 'resolved', work_dates: ['2026-11-23'], pharmacy_name: 'Smoke Pharmacy', worker_name: null, case_id: caseId },
++];
++const collection = results => ({ count: results.length, next: null, previous: null, results });
++
++async function mount(page, baseURL, theme, handleHistory) {
++  const reads = [], writes = [], external = [], pageErrors = [];
++  const app = new URL(baseURL).origin;
++  const read = reviewApi();
++  page.on('pageerror', error => pageErrors.push(error.message));
++  await page.clock.setFixedTime(new Date('2026-12-04T01:00:00Z'));
++  await page.addInitScript(mode => localStorage.setItem('ct-theme-mode', mode), theme);
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    if (url.origin === app || (url.origin === 'http://127.0.0.1:8000' && url.pathname.startsWith('/api/'))) return route.fallback();
++    external.push(url.origin);
++    return route.abort();
++  });
++  await installApiFixture(page, roleUsers.pharmacist, (route, request) => {
++    const { path, method, url } = request;
++    if (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
++      writes.push({ method, path });
++      return json(route, { detail: 'Fixture permits only reads.' }, 405);
++    }
++    if (path === '/api/v1/my-history-shifts/' || path === '/api/v1/booking-history-outcomes/') {
++      reads.push({ method, path, query: Object.fromEntries(url.searchParams) });
++      return path.endsWith('/my-history-shifts/')
++        ? handleHistory(route, reads.filter(read => read.path === path).length)
++        : json(route, { next: null, results: outcomes });
++    }
++    if (path.endsWith('/ratings/summary/')) return json(route, { target_type: 'pharmacy', target_id: 101, count: 0, average: 0 });
++    return read(route, request);
++  });
++  return { reads, writes, external, pageErrors };
++}
++
++const readPast = { method: 'GET', path: '/api/v1/my-history-shifts/', query: { page: '1' } };
++const readOutcomes = { method: 'GET', path: '/api/v1/booking-history-outcomes/', query: { side: 'worker' } };
++const onlyPast = ({ reads }) => reads.filter(read => read.path === readPast.path);
++const onlyOutcomes = ({ reads }) => reads.filter(read => read.path === readOutcomes.path);
++const assertNoSideEffects = ({ writes, external, pageErrors }) => {
++  expect(writes).toEqual([]);
++  expect(external).toEqual([]);
++  expect(pageErrors).toEqual([]);
++};
++async function assertOutcomes(page) {
++  const panel = page.getByRole('region', { name: 'Booking outcomes' });
++  await expect(panel.getByRole('heading', { name: 'Offer expired · No booking confirmed' })).toBeVisible();
++  await expect(panel.getByRole('heading', { name: 'No-show report reviewed' })).toBeVisible();
++  await expect(panel.getByRole('link', { name: 'View case details' })).toHaveAttribute('href', '/dashboard/booking-cancellations/' + caseId);
++}
++const scope = page => page.getByRole('region', { name: 'Past shifts' });
++const empty = page => page.getByText('No past shifts yet', { exact: true });
++const error = page => page.getByRole('heading', { name: 'Couldn’t load your past shifts' });
++const retry = page => page.getByRole('button', { name: 'Retry past shifts' });
++
++async function capture(page, testInfo, name, facts, axeSelector) {
++  await page.evaluate(() => document.fonts.ready);
++  const viewportOverflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
++  expect(viewportOverflow).toBeLessThanOrEqual(0);
++  if (process.env.CT_HISTORY_SCREENSHOTS !== '1') return;
++  const axeFile = process.env.CT_HISTORY_AXE_FILE;
++  let axe;
++  if (axeFile && axeSelector) {
++    await page.addScriptTag({ path: axeFile });
++    axe = await page.evaluate(async selector => {
++      const scan = await globalThis.axe.run(selector, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } });
++      return { violations: scan.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) })),
++        incomplete: scan.incomplete.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })) })) };
++    }, axeSelector);
++  }
++  await testInfo.attach(name + '-metrics', { body: JSON.stringify({ ...facts, viewportOverflow, axe }, null, 2), contentType: 'application/json' });
++  await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
++  if (axe) expect(axe.violations).toEqual([]);
++}
++
++const baseline = process.env.CT_HISTORY_BEFORE === '1';
++for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
++  test(`past shifts fail independently and recover using keyboard at ${width}px ${theme}`, async ({ page, baseURL }, testInfo) => {
++    let completeRetry;
++    const retryGate = new Promise(resolve => { completeRetry = resolve; });
++    await page.setViewportSize({ width, height: 960 });
++    const facts = await mount(page, baseURL, theme, async (route, n) => {
++      if (n === 1 || baseline) return json(route, { detail: 'Temporarily unavailable.' }, 503);
++      await retryGate;
++      return json(route, collection([shift]));
++    });
++    await page.goto(appPath);
++    const snackbar = page.getByText('We could not load your past shifts. Try again in a moment.', { exact: true });
++    await assertOutcomes(page);
++    if (baseline) {
++      await expect(snackbar).toBeVisible();
++      await expect(empty(page)).toBeVisible();
++      await capture(page, testInfo, 'outage-transient', facts);
++      await expect(snackbar).toBeHidden({ timeout: 7000 });
++      await expect(empty(page)).toBeVisible();
++      await expect(retry(page)).toHaveCount(0);
++      await capture(page, testInfo, 'outage', facts);
++      expect(onlyPast(facts)).toEqual([readPast]);
++      expect(onlyOutcomes(facts)).toEqual([readOutcomes]);
++      return assertNoSideEffects(facts);
++    }
++    await expect(scope(page).getByRole('alert')).toContainText('Couldn’t load your past shifts');
++    await expect(error(page)).toBeVisible();
++    await expect(empty(page)).toHaveCount(0);
++    await expect(snackbar).toHaveCount(0);
++    await expect(retry(page)).toBeInViewport({ ratio: 1 });
++    expect((await retry(page).boundingBox()).height).toBeGreaterThanOrEqual(44);
++    await capture(page, testInfo, 'outage', facts, 'section[aria-label="Past shifts"]');
++    // The action remains discoverable by real keyboard navigation through its tab position.
++    await retry(page).focus();
++    await page.keyboard.press('Shift+Tab');
++    await page.keyboard.press('Tab');
++    await expect(retry(page)).toBeFocused();
++    await capture(page, testInfo, 'outage-keyboard', facts, 'section[aria-label="Past shifts"]');
++    await page.keyboard.press('Enter');
++    await expect(scope(page)).toBeFocused();
++    await expect(scope(page).getByRole('status', { name: 'Loading shifts' })).toBeVisible();
++    await expect(error(page)).toHaveCount(0);
++    await expect(empty(page)).toHaveCount(0);
++    await assertOutcomes(page);
++    await capture(page, testInfo, 'retry-loading', facts);
++    completeRetry();
++    const card = scope(page).getByRole('article', { name: 'Harbour Crest Community Pharmacy' });
++    await expect(card.getByText('18 Nov 2026', { exact: true })).toBeVisible();
++    await expect(card.getByText('09:00 – 17:00', { exact: true })).toBeVisible();
++    await expect(card.getByRole('button', { name: 'Create invoice' })).toBeVisible();
++    await expect(scope(page)).toBeFocused();
++    await expect(page).toHaveURL(appPath);
++    await assertOutcomes(page);
++    expect(onlyPast(facts)).toEqual([readPast, readPast]);
++    expect(onlyOutcomes(facts)).toEqual([readOutcomes]);
++    assertNoSideEffects(facts);
++    await capture(page, testInfo, 'recovered', facts);
++  });
++  for (const populated of [false, true]) test(`verified ${populated ? 'populated' : 'empty'} past shifts stay unchanged at ${width}px ${theme}`, async ({ page, baseURL }, testInfo) => {
++    await page.setViewportSize({ width, height: 960 });
++    const facts = await mount(page, baseURL, theme, route => json(route, collection(populated ? [shift] : [])));
++    await page.goto(appPath);
++    await assertOutcomes(page);
++    if (populated) {
++      const card = page.getByRole('article', { name: 'Harbour Crest Community Pharmacy' });
++      await expect(card.getByText('18 Nov 2026', { exact: true })).toBeVisible();
++      await expect(card.getByText('09:00 – 17:00', { exact: true })).toBeVisible();
++      await expect(card.getByRole('button', { name: 'Create invoice' })).toBeVisible();
++      await expect(empty(page)).toHaveCount(0);
++    } else {
++      await expect(empty(page)).toBeVisible();
++      await expect(page.getByRole('button', { name: 'Create invoice' })).toHaveCount(0);
++    }
++    await expect(retry(page)).toHaveCount(0);
++    expect(onlyPast(facts)).toEqual([readPast]);
++    expect(onlyOutcomes(facts)).toEqual([readOutcomes]);
++    assertNoSideEffects(facts);
++    await capture(page, testInfo, populated ? 'loaded' : 'empty', facts,
++      baseline ? undefined : 'section[aria-label="Past shifts"]');
++  });
++}
++
++test('ordinary pharmacist History keeps outcomes opt-in', async ({ page, baseURL }) => {
++  const facts = await mount(page, baseURL, 'light', route => json(route, collection([])));
++  await page.goto(routePath);
++  const panel = page.getByRole('region', { name: 'Booking outcomes' });
++  const open = panel.getByRole('button', { name: 'Show my booking outcomes' });
++  await expect(open).toBeVisible();
++  await expect(empty(page)).toBeVisible();
++  expect(onlyOutcomes(facts)).toEqual([]);
++  await open.click();
++  await expect(page).toHaveURL(appPath);
++  await assertOutcomes(page);
++  expect(onlyOutcomes(facts)).toEqual([readOutcomes]);
++  assertNoSideEffects(facts);
++});
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs b/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
+index a4ec6f34..b544ebf4 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
++++ b/frontend_web/src/pages/dashboard/shiftCenter/BookingOutcomes.test.mjs
+@@ -35,7 +35,7 @@ function mount(initial = {}) {
+   h.react.useLayoutEffect = h.react.useEffect;
+   const state = { account: 11, generation: 1, site: null, canManage: true, adminSite: 31, activeAdminSite: 31,
+     persona: 'staff', role: 'PHARMACIST', workspace: 'platform', search: '?workspace=platform', ...initial };
+-  const reads = [], nav = [], sessions = new Set();
++  const reads = [], shiftReads = [], nav = [], sessions = new Set();
+   const session = {
+     getSessionGeneration: () => state.generation,
+     watchSession(fn) { sessions.add(fn); return () => sessions.delete(fn); },
+@@ -54,7 +54,14 @@ function mount(initial = {}) {
+   const workspace = { useWorkspace: () => ({ selectedPharmacyId: state.site, workspace: state.workspace }) };
+   const core = {
+     fetchBookingHistoryOutcomes(options) { const req = deferred(); reads.push({ ...req, options: JSON.parse(JSON.stringify(options)), owner: state.account }); return req.promise; },
+-    fetchMyHistoryShifts: async () => [], fetchHistoryShifts: async () => [],
++    fetchMyHistoryShifts() {
++      if (!state.controlPastShifts) return Promise.resolve([]);
++      const request = deferred();
++      shiftReads.push({ ...request, search: state.search, owner: state.account });
++      return request.promise;
++    },
++    fetchRatingsSummaryService: async () => ({ count: 0 }),
++    fetchHistoryShifts: async () => [],
+   };
+   const mocks = {
+     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+@@ -70,6 +77,7 @@ function mount(initial = {}) {
+   const sharedHost = { ...mocks, '../shiftCenter/BookingOutcomes': panel };
+   const worker = run('../sidebar/MyHistoryShiftsPage.tsx', {
+     ...sharedHost, '../../../components/ui/PageHeader': 'PageHeader',
++    '../../../components/dashboard/DashboardContentState': 'Feedback',
+     '../shiftCenter/StaffShiftCentreTabs': { STAFF_SECTION_COPY: { history: 'History' }, StaffShiftCentreTabs: 'StaffShiftCentreTabs' },
+     '../shiftCenter/WorkerBookedShifts': { ACTION_ICONS: {}, PharmacyDetailsDialog: 'DetailsDialog', WorkerBookedShiftBoard: 'WorkerBoard' },
+     '../shiftCenter/ShiftCentreParts': { RowAction: 'RowAction' },
+@@ -85,7 +93,7 @@ function mount(initial = {}) {
+     '../sidebar/HistoryShiftsPage': manager,
+   });
+   const screens = { worker, manager, admin };
+-  return { state, reads, nav, h, render(screen = 'worker') { return h.settle(() => jsx(screens[screen].default, {})); },
++  return { state, reads, shiftReads, nav, h, render(screen = 'worker') { return h.settle(() => jsx(screens[screen].default, {})); },
+     rotate() { state.generation++; for (const listener of sessions) listener('login', true); } };
+ }
+ 
+@@ -255,3 +263,76 @@ test('delegated Admin must match the verified active assignment; empty, failure
+   ]);
+   a.h.unmount();
+ });
++
++const pastShiftFailure = tree => tree.find(node => node.type === 'Feedback' && node.props.title === 'Couldn’t load your past shifts');
++const workerBoard = tree => tree.find(node => node.type === 'WorkerBoard');
++
++test('personal Platform History retries only its past-shift GET; success-empty is independent of booking outcomes', async () => {
++  const a = mount({ controlPastShifts: true });
++  assert.equal(workerBoard(await a.render()).props.loading, true);
++  a.reads[0].resolve(page([fixture('expired', 'offer_expired')]));
++  a.shiftReads[0].reject(new Error('503'));
++  let tree = await a.render();
++  assert.ok(pastShiftFailure(tree));
++  assert.match(plain(tree), /Offer expired · No booking confirmed/);
++  assert.equal(workerBoard(tree), undefined);
++  const staleRetry = pastShiftFailure(tree).props.onAction;
++  staleRetry();
++  staleRetry();
++  tree = await a.render();
++  assert.equal(workerBoard(tree).props.loading, true);
++  assert.equal(a.reads.length, 1, 'the independent worker Outcomes GET was not repeated');
++  assert.deepEqual(a.shiftReads.map(read => [read.owner, read.search]), [[11, '?workspace=platform'], [11, '?workspace=platform']]);
++  a.shiftReads[1].resolve([]);
++  tree = await a.render();
++  assert.equal(workerBoard(tree).props.loading, false);
++  assert.equal(workerBoard(tree).props.shifts.length, 0);
++  assert.equal(pastShiftFailure(tree), undefined);
++  assert.match(plain(tree), /Offer expired · No booking confirmed/);
++  a.h.unmount();
++});
++
++test('past-shift retry and data cannot cross changed route scope, even if it returns to the same URL', async () => {
++  const a = mount({ controlPastShifts: true });
++  await a.render();
++  a.shiftReads[0].reject(new Error('503'));
++  const retry = pastShiftFailure(await a.render()).props.onAction;
++  retry();
++  await a.render();
++  a.state.search = '?workspace=internal&pharmacy_id=31';
++  a.state.workspace = 'internal'; a.state.site = 31;
++  await a.render();
++  a.state.search = '?workspace=platform';
++  a.state.workspace = 'platform'; a.state.site = null;
++  await a.render();
++  const reads = a.shiftReads.length;
++  retry();
++  a.shiftReads[1].resolve([{ id: 500, pharmacyDetail: { name: 'STALE CARD' } }]);
++  a.shiftReads[2].reject(new Error('STALE SCOPE ERROR'));
++  let tree = await a.render();
++  assert.equal(a.shiftReads.length, reads);
++  assert.equal(workerBoard(tree).props.loading, true);
++  assert.doesNotMatch(plain(tree), /STALE CARD|STALE SCOPE ERROR|Couldn’t load your past shifts/);
++  a.shiftReads.at(-1).resolve([{ id: 501, pharmacyDetail: { name: 'CURRENT CARD' } }]);
++  tree = await a.render();
++  assert.equal(workerBoard(tree).props.shifts[0].id, 501);
++  a.h.unmount();
++});
++
++test('past-shift retry fails closed across account or session invalidation', async () => {
++  const a = mount({ controlPastShifts: true });
++  await a.render();
++  a.shiftReads[0].reject(new Error('503'));
++  const retry = pastShiftFailure(await a.render()).props.onAction;
++  retry();
++  await a.render();
++  a.rotate();
++  retry();
++  a.shiftReads[1].resolve([{ id: 500, pharmacyDetail: { name: 'PREVIOUS SIGN-IN CARD' } }]);
++  const tree = await a.render();
++  assert.equal(a.shiftReads.length, 2);
++  assert.ok(tree.some(node => node.type === 'Feedback' && node.props.title === 'Your sign-in changed'));
++  assert.equal(pastShiftFailure(tree), undefined);
++  assert.doesNotMatch(plain(tree), /PREVIOUS SIGN-IN CARD/);
++  a.h.unmount();
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
+index 60c24ffe..03ac3be1 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/MyHistoryShiftsPage.tsx
+@@ -1,5 +1,5 @@
+ // The worker's Shift Centre: History. Shifts the worker has done, with an invoice and a pharmacy rating for each.
+-import { useEffect, useRef, useState } from "react";
++import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+ import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Rating, Skeleton, Snackbar, Stack, TextField, Typography } from "@mui/material";
+ import { useLocation, useNavigate } from "react-router-dom";
+ import { useAuth } from "../../../contexts/AuthContext";
+@@ -23,8 +23,7 @@ import BookingOutcomes from "../shiftCenter/BookingOutcomes";
+ import { getSessionGeneration, watchSession } from "../../../../landing_next/shared/browser-session";
+ 
+ type PastShiftRead = {
+-  scope: string;
+-  attempt: number;
++  identity: object;
+ } & ({ status: "ready"; shifts: Shift[] } | { status: "failed" });
+ 
+ const STAR_WORDS = ["", "Poor", "Below expectations", "Good", "Very good", "Excellent"];
+@@ -59,7 +58,10 @@ export default function MyHistoryShiftsPage() {
+   const [attempt, setAttempt] = useState(0);
+   const [invalidatedSession, setInvalidatedSession] = useState(false);
+   const pastShiftRegion = useRef<HTMLElement | null>(null);
+-  const currentRead = pastShiftRead?.scope === historyScope && pastShiftRead.attempt === attempt ? pastShiftRead : null;
++  const readIdentity = useMemo(() => ({}), [historyScope, attempt]);
++  const currentReadIdentity = useRef(readIdentity);
++  currentReadIdentity.current = readIdentity;
++  const currentRead = pastShiftRead?.identity === readIdentity ? pastShiftRead : null;
+   const [message, setMessage] = useState("");
+   const [ratings, setRatings] = useState<Record<number, ShiftRatingSummary>>({});
+   const [pharmacy, setPharmacy] = useState<Shift["pharmacyDetail"] | null>(null);
+@@ -80,36 +82,36 @@ export default function MyHistoryShiftsPage() {
+       .then(summary => { if (isCurrent()) setRatings(prev => ({ ...prev, [id]: summary })); })
+       .catch(() => undefined);
+ 
+-  useEffect(() => {
+-    const unsubscribe = watchSession(() => {
+-      if (getSessionGeneration() !== historySession) setInvalidatedSession(true);
+-    });
++  useLayoutEffect(() => {
++    const invalidate = () => { if (getSessionGeneration() !== historySession) setInvalidatedSession(true); };
++    const unsubscribe = watchSession(invalidate);
++    invalidate();
+     return unsubscribe;
+   }, [historySession]);
+ 
+   useEffect(() => {
+     if (user?.id == null || invalidatedSession) return;
+     let active = true;
+-    const isCurrent = () => active && currentHistoryScope.current === historyScope && getSessionGeneration() === historySession;
++    const isCurrent = () => active && currentReadIdentity.current === readIdentity && getSessionGeneration() === historySession;
+     setRatings({});
+     if (isCurrent()) void fetchMyHistoryShifts()
+       .then(shifts => {
+         if (!isCurrent()) return;
+-        setPastShiftRead({ scope: historyScope, attempt, status: "ready", shifts });
++        setPastShiftRead({ identity: readIdentity, status: "ready", shifts });
+         new Set(shifts.map(shift => shift.pharmacyDetail?.id).filter((id): id is number => typeof id === "number"))
+           .forEach(id => void loadRating(id, isCurrent));
+       })
+       .catch(() => {
+         if (!isCurrent()) return;
+-        setPastShiftRead({ scope: historyScope, attempt, status: "failed" });
++        setPastShiftRead({ identity: readIdentity, status: "failed" });
+         if (!inlinePastShiftFeedback) setMessage("We could not load your past shifts. Try again in a moment.");
+       });
+     return () => { active = false; };
+-  }, [attempt, historyScope, historySession, inlinePastShiftFeedback, invalidatedSession, user?.id]);
++  }, [readIdentity, historySession, inlinePastShiftFeedback, invalidatedSession, user?.id]);
+ 
+   const retryPastShifts = () => {
+     if (invalidatedSession || !inlinePastShiftFeedback || currentRead?.status !== "failed"
+-      || currentHistoryScope.current !== historyScope || getSessionGeneration() !== historySession) return;
++      || currentReadIdentity.current !== readIdentity || getSessionGeneration() !== historySession) return;
+     // Keep keyboard focus in the booked History section while the Retry button is replaced.
+     pastShiftRegion.current?.focus({ preventScroll: true });
+     setAttempt(attempt + 1);
+@@ -161,24 +163,24 @@ export default function MyHistoryShiftsPage() {
+   };
+ 
+   const bookedShifts = (
+-      <WorkerBookedShiftBoard mode="history" shifts={currentRead?.status === "ready" && !invalidatedSession ? currentRead.shifts : []}
+-        loading={!currentRead || invalidatedSession} ratings={ratings}
++    <WorkerBookedShiftBoard mode="history" shifts={currentRead?.status === "ready" && !invalidatedSession ? currentRead.shifts : []}
++      loading={!currentRead || invalidatedSession} ratings={ratings}
+ 
+-        actions={shift => {
+-          const p = shift.pharmacyDetail;
+-          return (
+-            <>
+-              <RowAction kind="primary" startIcon={ACTION_ICONS.invoice}
+-                onClick={() => navigate(`${base}/invoice/new?shiftId=${shift.id}&pharmacyId=${p?.id ?? ""}`)}>
+-                Create invoice
+-              </RowAction>
+-              <RowAction startIcon={ACTION_ICONS.rate} disabled={!p?.id} onClick={() => p?.id && void openRating(p.id, p.name ?? "Pharmacy")}>
+-                Rate pharmacy
+-              </RowAction>
+-              <RowAction startIcon={ACTION_ICONS.details} disabled={!p} onClick={() => setPharmacy(p)}>Details</RowAction>
+-            </>
+-          );
+-        }} />
++      actions={shift => {
++        const p = shift.pharmacyDetail;
++        return (
++          <>
++            <RowAction kind="primary" startIcon={ACTION_ICONS.invoice}
++              onClick={() => navigate(`${base}/invoice/new?shiftId=${shift.id}&pharmacyId=${p?.id ?? ""}`)}>
++              Create invoice
++            </RowAction>
++            <RowAction startIcon={ACTION_ICONS.rate} disabled={!p?.id} onClick={() => p?.id && void openRating(p.id, p.name ?? "Pharmacy")}>
++              Rate pharmacy
++            </RowAction>
++            <RowAction startIcon={ACTION_ICONS.details} disabled={!p} onClick={() => setPharmacy(p)}>Details</RowAction>
++          </>
++        );
++      }} />
+   );
+ 
+   return (
