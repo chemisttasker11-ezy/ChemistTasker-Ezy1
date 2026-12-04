@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 191 (W39 exact same-site verification tests)
+
+Apply checkpoint-191.patch (SHA-256 e0650c92f7442b92580508660874af658dc13de48ffeede40a9ca9050b140deb) after checkpoint 190 source a1e4e3c6f0872909cd79a683371ed99240849054. Restore 37068bc0ff37f5398ffca75d0fdfda18167ecc4b / tree 017616770b6fe90379b8ea861b8e812d99cbdc40. Web standalone 1c3f9c7492effd11c10be982b90bbd68b4013cf2 updates only the actual browser fixture for same-site revoke/regrant; reviewed production Web behavior 9f8a7417 unchanged. Expo final tested 3f97178b unchanged. Cross-site in-page picker is a separately observed baseline navigation conflict, not fixed, accepted or part of W39 scope. No release, hosted CI, live writes or Phase 3 changes.

@@ -1,0 +1,104 @@
+diff --git a/frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs b/frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs
+index b5aa44fc..59c87ddb 100644
+--- a/frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-calendar-assignee-recovery.spec.mjs
+@@ -5,7 +5,6 @@ const date = '2026-12-04';
+ const route = '/dashboard/admin/101/calendar?workspace=internal&pharmacy_id=101&date=' + date;
+ const memberPath = '/api/v1/memberships/';
+ const pharmacy = { id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane' };
+-const secondPharmacy = { ...pharmacy, id: 102, name: 'Riverside Pharmacy' };
+ const scope = ({ id, ...rest }) => ({ ...rest, id, pharmacy_id: id, can_manage: true, can_write_notes: true, can_daily_overview: true, working_dates: null });
+ const assignment = (id, site) => ({
+   id, pharmacy_id: site.id, pharmacy_name: site.name, admin_level: 'ROSTER_MANAGER',
+@@ -13,7 +12,7 @@ const assignment = (id, site) => ({
+ });
+ const primary = { id: 702, pharmacy_id: 101, role: 'PHARMACIST', employment_type: 'PART_TIME', is_active: true, status: 'ACCEPTED',
+   user: 51, user_details: { id: 51, first_name: 'Jordan', last_name: 'Sample' } };
+-const foreign = { ...primary, id: 703, pharmacy_id: 102, user: 52, user_details: { id: 52, first_name: 'River', last_name: 'Sample' } };
++const successor = { ...primary, id: 703, user: 52, user_details: { id: 52, first_name: 'River', last_name: 'Sample' } };
+ const pending = { ...primary, id: 704, is_active: false, status: 'PENDING', user: null, invited_name: 'Pending invite' };
+ const delay = () => { let release; const promise = new Promise(resolve => { release = resolve; }); return { release, promise }; };
+ const title = 'Synthetic cold-chain handover';
+@@ -27,10 +26,10 @@ const directoryReads = facts => facts.reads.filter(read => read.path === memberP
+ const getDraft = page => dialog(page).getByRole('textbox', { name: 'Title', exact: true });
+ const getDetails = page => dialog(page).getByRole('textbox', { name: 'Details', exact: true });
+ 
+-async function mount(page, baseURL, theme, resolveDirectory, { recordWrite = false, twoSites = false, feedNotes = [], openNew = true } = {}) {
++async function mount(page, baseURL, theme, resolveDirectory, { recordWrite = false, feedNotes = [], openNew = true, verifyScope = () => true } = {}) {
+   const origin = new URL(baseURL).origin;
+   const facts = { reads: [], writes: [], external: [], errors: [] };
+-  const pharms = twoSites ? [pharmacy, secondPharmacy] : [pharmacy];
++  const pharms = [pharmacy];
+   const actor = { ...roleUsers.admin, memberships: [], admin_assignments: pharms.map((p, index) => assignment(201 + index, p)) };
+   page.on('pageerror', error => facts.errors.push(error.message));
+   await page.clock.setFixedTime(new Date('2026-12-04T02:00:00Z'));
+@@ -57,14 +56,14 @@ async function mount(page, baseURL, theme, resolveDirectory, { recordWrite = fal
+     if (path.endsWith('/pharmacies/')) return json(request, pharms);
+     if (path.endsWith('/calendar-scope/')) {
+       facts.reads.push({ path, method, query });
+-      return json(request, pharms.map(scope));
++      return json(request, pharms.map(site => ({ ...scope(site), can_write_notes: verifyScope() })));
+     }
+     if (path.endsWith('/calendar-feed/')) {
+       facts.reads.push({ path, method, query });
+       expect(pharms.map(p => String(p.id))).toContain(query.pharmacy_id);
+       return json(request, { events: [{ id: 313, title: 'Synthetic counter handover', date, all_day: true, source: 'manual', description: 'Fixture only' }], work_notes: feedNotes });
+     }
+-    if (path.endsWith('/calendar-daily/')) return json(request, emptyCalendarDay(101, date));
++    if (path.endsWith('/calendar-daily/')) return json(request, emptyCalendarDay(Number(query.pharmacy_id), date));
+     if (path === memberPath) {
+       expect(query.page).toBe('1');
+       expect(pharms.map(p => String(p.id))).toContain(query.pharmacy_id);
+@@ -228,28 +227,35 @@ test('general note remains an explicit option during directory outage and keeps
+   assertLocal(facts, 1);
+ });
+ 
+-test('a pending retry from the original pharmacy cannot populate the newly selected pharmacy', async ({ page, baseURL }) => {
++test('a pending retry cannot survive revocation of note authority at the same pharmacy', async ({ page, baseURL }) => {
+   const hold = delay();
+-  const facts = await mount(page, baseURL, 'light', async (id, attempt) => {
+-    if (id === 102) return [foreign];
++  let canWriteNotes = true;
++  const facts = await mount(page, baseURL, 'light', async (_, attempt) => {
+     if (attempt === 1) return 503;
++    if (attempt === 3) return [successor];
+     await hold.promise;
+     return [primary];
+-  }, { twoSites: true });
++  }, { verifyScope: () => canWriteNotes });
+   await retry(page).click();
+   await expect(dialog(page).getByRole('status')).toHaveText('Loading staff…');
+-  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+-  await page.getByRole('combobox', { name: 'Pharmacy' }).click();
+-  await page.getByRole('option', { name: 'Riverside Pharmacy' }).click();
++  await expect.poll(() => directoryReads(facts).length).toBe(2);
++  canWriteNotes = false;
++  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++  await expect(dialog(page)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Add Work Note' })).toBeDisabled();
++  expect(directoryReads(facts)).toHaveLength(2);
++  canWriteNotes = true;
++  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++  await expect.poll(() => directoryReads(facts).at(-1)?.status).toBe(200);
+   await page.getByRole('button', { name: 'Add Work Note' }).click();
+   await expect(assign(page)).toBeEnabled();
+-  const response = page.waitForResponse(r => r.url().includes(memberPath + '?pharmacy_id=101') && r.status() === 200);
++  const response = page.waitForResponse(r => new URL(r.url()).pathname === memberPath && r.status() === 200);
+   hold.release();
+   await response;
+   await assign(page).click();
+   await expect(page.getByRole('option', { name: /River Sample/ })).toBeVisible();
+   await expect(page.getByRole('option', { name: /Jordan Sample/ })).toHaveCount(0);
+-  expect(directoryReads(facts).map(r => r.query.pharmacy_id)).toEqual(['101', '101', '102']);
++  expect(directoryReads(facts).map(r => [r.query.pharmacy_id, r.status])).toEqual([['101', 503], ['101', 200], ['101', 200]]);
+   assertLocal(facts);
+ });
+ 
+@@ -267,6 +273,7 @@ for (const removed of [false, true]) test(`existing ${removed ? 'removed assigne
+   const original = { id: 601, title: 'Existing private work note', body: 'Stored instructions.', date, is_general: false,
+     status: 'OPEN', assignees: removed ? [{ membership_id: primary.id, user_name: 'Jordan Sample' }] : [] };
+   const facts = await mount(page, baseURL, 'dark', () => [], { recordWrite: true, openNew: false, feedNotes: [original] });
++  await page.getByRole('tab', { name: 'Notes', exact: true }).click();
+   await page.getByText(original.title, { exact: true }).click();
+   await page.getByRole('button', { name: 'Edit', exact: true }).click();
+   await expect(dialog(page)).toBeVisible();
