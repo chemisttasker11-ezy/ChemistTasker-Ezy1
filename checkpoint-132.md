@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 132 — exact Talent Board behavior regression
+
+Exact parent 2e884bcdb96dbbc43fda100331a2ae90b086b5fd / 0f4a18ee3c123c3d163a4457ef0898ca9b3d5fe4; integrated product d78259fcee852ba45774fec45c5bf61918973a1f / tree 67a57b3e0560f16b07dd17c1b6ebeaf3330baedf. This child includes isolated test-only 254f888e16e602cf199e1c08f8b994a2a8125bbf preserving same-filter page-two flows on 503, 429 and network failure and keeping permission and unavailable-reference behavior distinct.
+
+The underlying Next Talent design stays fixed. Earlier separate public shifts candidate retained all six healthy before/after PNGs byte-identically and exact same-scope browse, pagination and sign-in return, with only the obsolete GET removed. Owner roster and editor accessibility scopes cleared actual review. All exact integrated source is recoverable; final screenshots and comprehensive shared gates remain distinct. Diff check. Restore authenticated patch chain through 131 then checkpoint-132.patch (SHA-256 f1d26211b5839784b99f336b2894f6e27a7bf1329eac5273e55ed18747487714). No Phase 3 or deployment.
