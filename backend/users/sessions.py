@@ -1,11 +1,15 @@
 """Authenticated sessions: browser vs native clients, the httpOnly JWT cookies and the signed-in user
 payload."""
+from base64 import urlsafe_b64encode
+
+from cryptography.fernet import Fernet, InvalidToken
 from users.feature_port import user_features
 from users.membership_port import membership_services
 from users.organization_port import organization_reads
 from users.models import OrganizationMembership
 from django.conf import settings
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.state import token_backend
 from users.tokens import RefreshToken
@@ -33,6 +37,7 @@ def is_web_client(request):
 
 _is_web_client = is_web_client
 TRUSTED_DEVICE_COOKIE = "ct_trusted_device"
+_TRUSTED_DEVICE_COOKIE_PREFIX = "enc1."
 
 
 def issue_session_tokens(request, refresh, *, remember_me=False):
@@ -120,10 +125,33 @@ def set_auth_cookies(response, *, access_token, refresh_token):
     )
 
 
+def _trusted_device_cookie_cipher(secret):
+    key = salted_hmac("users.trusted-device-cookie.v1", "", secret=secret, algorithm="sha256").digest()
+    return Fernet(urlsafe_b64encode(key))
+
+
+def get_trusted_device_cookie(request):
+    value = request.COOKIES.get(TRUSTED_DEVICE_COOKIE)
+    if not value or not value.startswith(_TRUSTED_DEVICE_COOKIE_PREFIX):
+        # Existing signed cookies retain their normal expiry and signature checks.
+        return value
+    encrypted = value.removeprefix(_TRUSTED_DEVICE_COOKIE_PREFIX)
+    if not encrypted.isascii():
+        return None
+    for secret in (settings.SECRET_KEY, *settings.SECRET_KEY_FALLBACKS):
+        try:
+            return _trusted_device_cookie_cipher(secret).decrypt(encrypted).decode("utf-8")
+        except InvalidToken:
+            continue
+    return None
+
+
 def set_trusted_device_cookie(response, token, max_age):
     kwargs = _cookie_kwargs()
+    encrypted = _trusted_device_cookie_cipher(settings.SECRET_KEY).encrypt(token.encode("utf-8")).decode("ascii")
     response.set_cookie(
-        TRUSTED_DEVICE_COOKIE, token, max_age=max_age, secure=True, httponly=True,
+        TRUSTED_DEVICE_COOKIE, _TRUSTED_DEVICE_COOKIE_PREFIX + encrypted,
+        max_age=max_age, secure=True, httponly=True,
         samesite=kwargs["samesite"], path=kwargs["path"], domain=kwargs.get("domain"),
     )
 

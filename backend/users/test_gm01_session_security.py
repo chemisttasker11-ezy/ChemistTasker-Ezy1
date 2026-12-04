@@ -2,7 +2,9 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from axes.models import AccessAttempt
+from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
+from django.core import signing
 from django.core.cache import cache, caches
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -19,7 +21,8 @@ from core.admin_site import otp_admin_site
 from core.two_factor_views import AdminAwareLoginView
 from organizations.models import Organization
 from users.models import OrganizationMembership, RevokedSession, User, UserSession
-from users.sessions import TRUSTED_DEVICE_COOKIE
+from users.sessions import TRUSTED_DEVICE_COOKIE, get_trusted_device_cookie
+from users.two_factor import TRUSTED_DEVICE_SALT
 
 
 ROOT = "/api/v1/users/"
@@ -281,9 +284,19 @@ class SessionSecurityTests(TestCase):
         trusted = result.cookies[TRUSTED_DEVICE_COOKIE]
         self.assertTrue(trusted["httponly"])
         self.assertTrue(trusted["secure"])
+        self.assertTrue(trusted.value.startswith("enc1."))
         self.assertEqual(int(trusted["max-age"]), 30 * 86400)
         refresh = UntypedToken(result.cookies["ct_refresh"].value)
         self.assertEqual(refresh["exp"] - refresh["iat"], 90 * 86400)
+        self.assertEqual(self.login(client=web).status_code, 200)
+        request = web.get(ROOT + "csrf/").wsgi_request
+        previous_key = settings.SECRET_KEY
+        with override_settings(SECRET_KEY="rotated-for-this-test-only", SECRET_KEY_FALLBACKS=[previous_key]):
+            previous_token = get_trusted_device_cookie(request)
+        self.assertEqual(signing.loads(previous_token, salt=TRUSTED_DEVICE_SALT)["uid"], self.user.pk)
+        web.cookies[TRUSTED_DEVICE_COOKIE] = "enc1.invalid"
+        self.assertEqual(self.login(client=web).data["code"], "two_factor_required")
+        web.cookies[TRUSTED_DEVICE_COOKIE] = previous_token
         self.assertEqual(self.login(client=web).status_code, 200)
         backup = self.post("2fa/backup-codes/regenerate/", access=access).data["backup_codes"][0]
         payload = {"method": "backup", "code": backup}

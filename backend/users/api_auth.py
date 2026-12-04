@@ -23,7 +23,7 @@ from users.recaptcha import verify_recaptcha
 from users.authentication import enforce_browser_csrf
 from users.device_sessions import logout_device_session, refresh_device_session
 from users.sessions import (
-    TRUSTED_DEVICE_COOKIE, build_authenticated_user_payload, clear_auth_cookies, is_web_client,
+    build_authenticated_user_payload, clear_auth_cookies, get_trusted_device_cookie, is_web_client,
     set_auth_cookies, set_trusted_device_cookie,
 )
 from users.sign_in import complete_two_factor_login, send_two_factor_login_code, sign_in
@@ -97,7 +97,7 @@ class CustomLoginView(TokenViewBase):
         native_token = fields.pop("trusted_device_token", None)
         response = sign_in(
             request, client_kind="web" if web else "native",
-            trusted_token=request.COOKIES.get(TRUSTED_DEVICE_COOKIE) if web else native_token,
+            trusted_token=get_trusted_device_cookie(request) if web else native_token,
             captcha_token=request.data.get("captcha_token"), recovery_code=request.data.get("recovery_code"),
             verify_captcha=verify_recaptcha, **fields,
         )
