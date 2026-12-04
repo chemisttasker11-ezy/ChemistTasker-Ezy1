@@ -1,0 +1,9 @@
+# Phase 4 checkpoint 117 — all three Wave 19 source lanes in review
+
+Exact product parent b1e6eec2808631992977181216482c879213f9d6 (tree 4204eb22e0afebf627cff47e2c2ee87fa1d92d6b); product 02af761024e8f88e4bf3b738a5ab290ff795d0ad (tree d9b7e565826e0979f696958d9603fa3e443b53a4). Isolated commits integrated: Vite shift detail 175456f37782a28e823d2c97dfaf88f54726be68; Expo follow-ups 980d7b8e581cf8defb870bdfa181546251cb260f and 8e06756f3b53f574d19fa7ff7a90b46063adbf72; Next follow-ups e982a2a4 and 3dab0f8bcb8f107fa6e15e8b6ca728dae09f5f3f.
+
+- Employer shift detail: separates denied/unavailable from transient read failures rather than suggesting the connection always failed. Preserves a validated destination back to the same Shift Centre. Baseline compiled owner synthetic 403 reproduced the no-exit loop.
+- Expo: retains independent roster actions when this week's request fails, adds a read-only check for a genuine lack of pharmacies, and tightens the recovery layout and guards displayed weekly data by exact pharmacy and week. Initial implementation passed 6 synthetic RNW and 31 adjacent mounted/Node checks; latest exact version has not inherited that test claim.
+- Next: fixes the duplicate main landmark on listing detail and records targeted Chromium coverage, keeping existing fallback photo copy.
+- Six modified paths and one new focused test are recorded in the patch headers. No deletions, conflicts or changes to business policy, provider operations or Phase 3. Exact focused reruns and image review remain pending; do not treat this as candidate acceptance.
+- Diff check passed. Patch SHA-256 4749c4d9666e74f9b424f4d904149b6f4c56e6a7259298de33188fc6c8a650c2. Restore authenticated chain through checkpoint 116, then 117; the written index tree must match the exact product above. Continue same-role before/after, relevant axe, keyboard, production/types and independent review before acceptance.

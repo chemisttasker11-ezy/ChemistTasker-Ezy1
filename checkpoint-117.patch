@@ -1,0 +1,581 @@
+diff --git a/frontend_mobile/app/my-roster.tsx b/frontend_mobile/app/my-roster.tsx
+index ac913644..dc0344b8 100644
+--- a/frontend_mobile/app/my-roster.tsx
++++ b/frontend_mobile/app/my-roster.tsx
+@@ -124,7 +124,10 @@ function MyRosterScreenInner({
+   const [assignments, setAssignments] = useState<any[]>([]);
+   const [openShifts, setOpenShifts] = useState<any[]>([]);
+   const [requests, setRequests] = useState<WorkerShiftRequest[]>([]);
+-  const [rosterLoad, setRosterLoad] = useState<'loading' | 'failed' | 'ready'>('loading');
++  const rosterScope = `${pharmacyId}:${weekStart}`;
++  const [rosterRead, setRosterRead] = useState<{ scope: string; status: 'failed' | 'ready' } | null>(null);
++  // Do not paint the last pharmacy or week's snapshot during a selection change.
++  const rosterLoad = rosterRead?.scope === rosterScope ? rosterRead.status : 'loading';
+   const [refreshing, setRefreshing] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const busyRef = useRef(false);
+@@ -171,8 +174,6 @@ function MyRosterScreenInner({
+     } catch {
+       // In the shell, a failed name lookup must not mask the selected pharmacy's roster.
+       if (isCurrent()) setPharmacyLoad('failed');
+-    } finally {
+-      if (isCurrent()) setRefreshing(false);
+     }
+   }, [scopedPharmacyId, preferredPharmacyId, accountKey]);
+ 
+@@ -193,7 +194,7 @@ function MyRosterScreenInner({
+       setOpenShifts([]);
+       setRequests([]);
+       setEdit(null);
+-      setRosterLoad('loading');
++      setRosterRead(null);
+       setRefreshing(false);
+       return;
+     }
+@@ -210,13 +211,13 @@ function MyRosterScreenInner({
+       setAssignments(ownRosterAssignments(asArray<any>(assignmentRows), currentUserId));
+       setOpenShifts(asArray<any>((openRows as any)?.results ?? openRows));
+       setRequests(asArray<WorkerShiftRequest>(requestRows));
+-      setRosterLoad('ready');
++      setRosterRead({ scope: rosterScope, status: 'ready' });
+     } catch {
+-      if (isCurrent()) setRosterLoad('failed');
++      if (isCurrent()) setRosterRead({ scope: rosterScope, status: 'failed' });
+     } finally {
+       if (isCurrent()) setRefreshing(false);
+     }
+-  }, [accountKey, currentUserId, pharmacyId, weekEnd, weekStart]);
++  }, [accountKey, currentUserId, pharmacyId, rosterScope, weekEnd, weekStart]);
+ 
+   useEffect(() => {
+     pharmacyRef.current = pharmacyId;
+@@ -245,14 +246,14 @@ function MyRosterScreenInner({
+   }, []);
+ 
+   const reloadWeek = () => {
+-    setRosterLoad('loading');
++    setRosterRead(null);
+     void loadRoster();
+   };
+ 
+   const refresh = () => {
+     if (workspaceLoading) return;
+-    if (scopedPharmacyId === undefined && pharmacyLoad !== 'ready') {
+-      if (pharmacyLoad === 'failed') void loadPharmacies();
++    if (scopedPharmacyId === undefined && (pharmacyLoad !== 'ready' || !pharmacyId)) {
++      if (pharmacyLoad !== 'loading') void loadPharmacies();
+       return;
+     }
+     if (!pharmacyId || rosterLoad === 'loading' || busyRef.current) return;
+@@ -270,7 +271,7 @@ function MyRosterScreenInner({
+     setOpenShifts([]);
+     setRequests([]);
+     setEdit(null);
+-    setRosterLoad('loading');
++    setRosterRead(null);
+     setPharmacyId(id);
+   };
+ 
+@@ -286,7 +287,7 @@ function MyRosterScreenInner({
+     setOpenShifts([]);
+     setRequests([]);
+     setEdit(null);
+-    setRosterLoad('loading');
++    setRosterRead(null);
+     setWeekStart(nextWeek);
+   };
+ 
+@@ -505,13 +506,21 @@ function MyRosterScreenInner({
+         <ContentState
+           kind="error"
+           title="Couldn’t load your pharmacies"
+-          description="Reload your pharmacies to open your roster."
++          description="Reload to check which pharmacies you can view."
+           actionLabel="Reload pharmacies"
+           onAction={loadPharmacies}
++          compact
+         />
+       ) : !pharmacyId ? (
+         scopedPharmacyId === undefined ? (
+-          <ContentState kind="empty" title="No pharmacies on your roster" description="If you expected a pharmacy here, check with your manager." />
++          <ContentState
++            kind="empty"
++            title="No pharmacies on your roster"
++            description="If a manager has just added you to a roster, check again."
++            actionLabel="Check for pharmacies"
++            onAction={loadPharmacies}
++            compact
++          />
+         ) : (
+           <InfoNote title="Choose a pharmacy">Select a pharmacy in the workspace header to see your roster.</InfoNote>
+         )
+@@ -531,33 +540,41 @@ function MyRosterScreenInner({
+       ) : null}
+ 
+       {showWeek ? (
+-      <Section title="Week">
+-        <DatePickerInput
+-          locale="en-AU"
+-          label="Week starting"
+-          value={dateFromIso(weekStart)}
+-          onChange={handleWeekChange}
+-          inputMode="start"
+-          disabled={busy}
++        <Section title="Week">
++          <DatePickerInput
++            locale="en-AU"
++            label="Week starting"
++            value={dateFromIso(weekStart)}
++            onChange={handleWeekChange}
++            inputMode="start"
++            disabled={busy}
++          />
++        </Section>
++      ) : null}
++
++      {showWeek && rosterLoad === 'failed' ? (
++        <ContentState
++          kind="error"
++          title="Couldn’t load this week"
++          description="Reload to check shifts and cover requests for this week."
++          actionLabel="Reload this week"
++          onAction={reloadWeek}
++          compact
+         />
+-      </Section>
+       ) : null}
++      {showWeek && rosterLoad === 'loading' ? <ContentState kind="loading" title="Loading your roster…" /> : null}
+ 
+       {pharmacyId && showWeek ? (
+-        rosterLoad === 'failed' ? (
+-          <ContentState
+-            kind="error"
+-            title="Couldn’t load this week"
+-            description="Reload the roster for the selected week before making changes."
+-            actionLabel="Reload this week"
+-            onAction={reloadWeek}
+-          />
+-        ) : rosterLoad === 'loading' ? <ContentState kind="loading" title="Loading your roster…" /> : (
+-      <>
+-      <PublishedRosterNotice />
+-      {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
+-      <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} />
+-      <TeamCover pharmacyId={pharmacyId} />
++        <>
++          <PublishedRosterNotice />
++          {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
++          <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} />
++          <TeamCover pharmacyId={pharmacyId} />
++        </>
++      ) : null}
++
++      {showWeek && rosterLoad === 'ready' ? <>
++
+       <MetricGrid items={[
+         { label: 'Assigned', value: assignments.length },
+         { label: 'Open slots', value: openShifts.reduce((sum, shift) => sum + openShiftSlots(shift).length, 0), tone: openShifts.length ? 'warning' : 'success' },
+@@ -681,9 +698,7 @@ function MyRosterScreenInner({
+           </Dialog.Actions>
+         </Dialog>
+       </Portal>
+-      </>
+-        )
+-      ) : null}
++      </> : null}
+     </ParityPage>
+   );
+ }
+diff --git a/frontend_web/e2e/frontend-marketplace-buyer-appearance.spec.mjs b/frontend_web/e2e/frontend-marketplace-buyer-appearance.spec.mjs
+new file mode 100644
+index 00000000..bb3acfce
+--- /dev/null
++++ b/frontend_web/e2e/frontend-marketplace-buyer-appearance.spec.mjs
+@@ -0,0 +1,139 @@
++import {expect,test} from '@playwright/test';
++
++const origin=process.env.CT_MARKETPLACE_BUYER_ORIGIN;
++const axeScript=process.env.CT_MARKETPLACE_BUYER_AXE;
++const directory='/marketplace';
++const fixture={
++ id:17,slug:'dispensing-reference-guide',title:'Australian dispensing reference guide',category:{name:'Books & study',slug:'books-study'},
++ description:'Well looked after. Includes the original index cards and a soft cover.',mode:'SELL',item_amount:'45.00',currency:'AUD',
++ condition:'Good',seller_role_label:'Pharmacist',coarse_location:'Gold Coast, QLD',delivery_options:['Pickup','Postage'],
++ postage_payer:'Buyer',postage_organiser:'Seller',permitted_buyer_labels:['Pharmacist','Intern'],
++};
++const photo='/assets/marketplace/pharmacy-workwear-reference.jpg';
++const photographed={...fixture,title:'Purple pharmacy scrub top',category:{name:'Workwear',slug:'workwear'},images:[{url:photo,alt:'Purple pharmacy scrub top'}]};
++
++test.skip(process.env.CT_RUN_MARKETPLACE_BUYER!=='1','Requires exact local Next production build.');
++
++async function wire(page, listing=fixture, {codes=[200]}={}){
++ const detail=[], collection=[], writes=[];
++ await page.route('**/*', async route=>{
++  const request=route.request(), u=new URL(request.url()), method=request.method();
++  if(u.origin!==origin)return route.abort();
++  if(u.pathname.startsWith('/api/')&&method!=='GET'){
++   writes.push(u.pathname);
++   return route.abort();
++  }
++  if(u.pathname==='/api/platform/marketplace/listings/17/'){
++   detail.push(method);
++   const status=codes[Math.min(detail.length-1,codes.length-1)];
++   return route.fulfill({status,json:status===200?listing:{detail:'Synthetic backend detail'}});
++  }
++  if(u.pathname==='/api/platform/marketplace/listings/'){
++   collection.push(method);
++   return route.fulfill({json:{results:[listing],count:1,next:null}});
++  }
++  if(u.pathname.startsWith('/api/')) return route.fulfill({status:401,json:{detail:'No active account'}});
++  return route.continue();
++ });
++ return {detail,collection,writes};
++}
++const item=page=>page.locator('.marketplace-item-page');
++const contact=page=>item(page).getByRole('link',{name:'Sign in to contact seller'});
++const report=page=>item(page).getByRole('button',{name:'Report listing'});
++
++async function enterFromBrowse(page,listing){
++ await page.goto(origin+directory+'#browse');
++ await page.locator('#browse').getByRole('link',{name:listing.title,exact:true}).click();
++ await expect(item(page).getByRole('heading',{level:1,name:listing.title})).toBeVisible();
++ await page.evaluate(()=>document.fonts.ready);
++}
++
++async function checkReadableActions(page,width){
++ // Real pointer actionability at the original position catches an on-top Report button.
++ const intent=contact(page);
++ await expect(intent).toBeVisible();
++ await intent.click({trial:true});
++ const target=await intent.boundingBox(), secondary=await report(page).boundingBox();
++ expect(target.height).toBeGreaterThanOrEqual(44);
++ expect(secondary.height).toBeGreaterThanOrEqual(44);
++ expect(target.y+target.height).toBeLessThanOrEqual(secondary.y);
++ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++ await expect(page.locator('main')).toHaveCount(1);
++ if(axeScript){
++  await page.addScriptTag({path:axeScript});
++  const findings=await page.evaluate(()=>window.axe.run('.marketplace-item-page'));
++  expect(findings.violations.map(({id,nodes})=>[id,nodes.map(n=>n.target)])).toEqual([]);
++ } else throw new Error('Set CT_MARKETPLACE_BUYER_AXE for this suite');
++}
++
++for(const width of [320,390,768,1440]){
++ test(`read the no-photo listing and contact independently of safety actions at ${width}px`,async({page})=>{
++  await page.setViewportSize({width,height:844});
++  const audit=await wire(page);
++  await enterFromBrowse(page,fixture);
++  await expect(item(page).getByText('No photo available',{exact:true})).toBeVisible();
++  await expect(item(page).locator('.marketplace-item-gallery')).toHaveCount(0);
++  await expect(item(page).getByText('$45',{exact:true})).toBeVisible();
++  await expect(item(page).getByText('Gold Coast, QLD')).toBeVisible();
++  await expect(item(page).getByText('Pickup, Postage')).toBeVisible();
++  await expect(item(page).getByText('Pharmacist, Intern')).toBeVisible();
++  const h=await item(page).getByRole('heading',{level:1}).boundingBox();
++  expect(h.y).toBeLessThan(280);
++  await checkReadableActions(page,width);
++  expect(audit).toEqual({detail:['GET'],collection:['GET'],writes:[]});
++ });
++}
++
++test('a real photo does not push Report over sign-in; keyboard tab and direct catalogue return still work',async({page})=>{
++ await page.setViewportSize({width:390,height:844});
++ const audit=await wire(page,photographed);
++ await enterFromBrowse(page,photographed);
++ const image=item(page).getByRole('img',{name:'Purple pharmacy scrub top'});
++ await expect(image).toBeVisible();
++ expect(await image.evaluate(el=>el.decode().then(()=>el.naturalWidth))).toBeGreaterThan(0);
++ await expect(item(page).getByText('No photo available')).toHaveCount(0);
++ await checkReadableActions(page,390);
++ const login=new URL(await contact(page).getAttribute('href'),origin);
++ expect(login.origin).toBe(origin);
++ expect(login.pathname).toBe('/login');
++ expect([...login.searchParams.values()]).toContain('/marketplace/items/17/listing');
++ await contact(page).focus();
++ await page.keyboard.press('Tab');
++ await expect(report(page)).toBeFocused();
++ await page.keyboard.press('Enter');
++ const reason=item(page).getByRole('textbox',{name:'Why are you reporting this listing?'});
++ await expect(reason).toBeFocused();
++ await page.keyboard.press('Escape');
++ await expect(report(page)).toBeFocused();
++ await expect(reason).toHaveCount(0);
++ await expect(report(page)).toHaveAttribute('aria-expanded','false');
++ await item(page).getByRole('link',{name:'Back to marketplace'}).click();
++ await expect(page).toHaveURL(origin+directory);
++ expect(audit.writes).toEqual([]);
++});
++
++test('a 503 stays distinct from withdrawal and keyboard retry reads exactly the same listing',async({page})=>{
++ const audit=await wire(page,fixture,{codes:[503,200]});
++ await page.goto(origin+directory+'/items/17/'+fixture.slug);
++ await expect(item(page).getByRole('alert')).toContainText("The listing can't load right now.");
++ await expect(item(page).getByText('Synthetic backend detail')).toHaveCount(0);
++ await expect(contact(page)).toHaveCount(0);
++ const retry=item(page).getByRole('button',{name:'Try again'});
++ await retry.focus();
++ await page.keyboard.press('Enter');
++ await expect(item(page).getByRole('heading',{name:fixture.title})).toBeVisible();
++ expect(audit).toEqual({detail:['GET','GET'],collection:[],writes:[]});
++});
++
++test('withdrawal offers catalogue return with no contact or futile retry',async({page})=>{
++ const audit=await wire(page,fixture,{codes:[404]});
++ await page.goto(origin+directory+'/items/17/'+fixture.slug);
++ await expect(item(page).getByRole('heading',{name:'This listing is no longer public.'})).toBeVisible();
++ await expect(contact(page)).toHaveCount(0);
++ await expect(report(page)).toHaveCount(0);
++ await expect(item(page).getByRole('button')).toHaveCount(0);
++ await item(page).getByRole('link',{name:'Browse marketplace'}).click();
++ await expect(page).toHaveURL(origin+directory);
++ expect(audit.detail).toEqual(['GET']);
++ expect(audit.writes).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx b/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
+index d2e3432d..19392476 100644
+--- a/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
++++ b/frontend_web/landing_next/app/(public)/marketplace/items/[id]/[slug]/marketplace-item.tsx
+@@ -140,11 +140,11 @@ export default function MarketplaceItem({id}:{id:string}){
+  const [state,setState]=useState<'loading'|'ready'|'missing'|'error'>('loading');
+  const [retry,setRetry]=useState(0);
+  useEffect(()=>{let active=true;setState('loading');void chemistTaskerApi.marketplace.getListing(id).then(value=>{if(active){setListing(value as Listing);setState('ready');}}).catch(error=>{if(active)setState(error instanceof ApiError&&error.status===404?'missing':'error');});return()=>{active=false;};},[id,retry]);
+- if(state==='loading')return <main className="container marketplace-item-page"><div className="marketplace-item-loading" role="status">Loading approved listing</div></main>;
+- if(state==='missing')return <main className="container marketplace-item-page"><div className="marketplace-state"><PackageOpen size={32}/><h1>This listing is no longer public.</h1><p>It may have been withdrawn, completed or removed during review.</p><Link className="button primary" href="/marketplace">Browse marketplace</Link></div></main>;
+- if(state==='error'||!listing)return <main className="container marketplace-item-page"><div className="marketplace-state marketplace-error" role="alert"><RefreshCw size={31}/><h1>The listing can&apos;t load right now.</h1><p>This is a service problem. Please retry or return to the public catalogue.</p><div className="marketplace-actions"><button className="button secondary" onClick={()=>setRetry(value=>value+1)}>Try again</button><Link className="marketplace-text-link" href="/marketplace">Back to marketplace</Link></div></div></main>;
++ if(state==='loading')return <div className="container marketplace-item-page"><div className="marketplace-item-loading" role="status">Loading approved listing</div></div>;
++ if(state==='missing')return <div className="container marketplace-item-page"><div className="marketplace-state"><PackageOpen size={32}/><h1>This listing is no longer public.</h1><p>It may have been withdrawn, completed or removed during review.</p><Link className="button primary" href="/marketplace">Browse marketplace</Link></div></div>;
++ if(state==='error'||!listing)return <div className="container marketplace-item-page"><div className="marketplace-state marketplace-error" role="alert"><RefreshCw size={31}/><h1>The listing can&apos;t load right now.</h1><p>This is a service problem. Please retry or return to the public catalogue.</p><div className="marketplace-actions"><button className="button secondary" onClick={()=>setRetry(value=>value+1)}>Try again</button><Link className="marketplace-text-link" href="/marketplace">Back to marketplace</Link></div></div></div>;
+  const images=[...(listing.image_url?[{url:listing.image_url,alt:listing.title}]:[]),...(listing.images||[])].filter(image=>image.derivative_url||image.url);
+- return <main className={images.length?"container marketplace-item-page":"container marketplace-item-page marketplace-item-page--text-only"}>
++ return <article className={images.length?"container marketplace-item-page":"container marketplace-item-page marketplace-item-page--text-only"}>
+   <Link className="marketplace-back-link" href="/marketplace"><ArrowLeft size={17}/> Back to marketplace</Link>
+   <div className="marketplace-item-grid">
+    {images.length>0&&<div className="marketplace-item-gallery">{images.slice(0,4).map((image,index)=><figure className={index===0?'marketplace-item-primary':''} key={(image.derivative_url||image.url)+String(index)}><img src={marketplaceImageUrl(image.derivative_url||image.url)} alt={image.alt||listing.title}/></figure>)}</div>}
+@@ -154,12 +154,12 @@ export default function MarketplaceItem({id}:{id:string}){
+     <strong className="marketplace-item-price">{price(listing)}</strong>
+     <p>{listing.description||listing.summary||'Full listing details are available to browse here. Contact remains permission-gated.'}</p>
+     <dl><div><dt>Condition</dt><dd>{listing.condition||'See description'}</dd></div><div><dt>Listed by</dt><dd>{listing.seller_role_label||'Verified member'}</dd></div>{listing.coarse_location&&<div><dt>Area</dt><dd><MapPin size={15}/>{listing.coarse_location}</dd></div>}</dl>
+-    {images.length===0&&<p className="marketplace-item-photo-note"><PackageOpen size={16} aria-hidden="true"/> No photo provided</p>}
++    {images.length===0&&<p className="marketplace-item-photo-note"><PackageOpen size={16} aria-hidden="true"/> No photo available</p>}
+     <MarketplaceEnquiry key={`${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
+     <MarketplaceReport key={`report:${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
+     <p className="marketplace-item-assurance"><ShieldCheck size={17}/> Trading actions require current identity, mobile and role checks.</p>
+    </section>
+   </div>
+   <section className="marketplace-item-details" aria-labelledby="listing-details-title"><h2 id="listing-details-title">Listing details</h2><div>{listing.delivery_options?.length?<article><Truck/><h3>Delivery</h3><p>{listing.delivery_options.join(', ')}</p>{(listing.postage_payer||listing.postage_organiser)&&<small>Postage payer: {listing.postage_payer||'See agreement'}. Organiser: {listing.postage_organiser||'See agreement'}.</small>}</article>:<article><Truck/><h3>Delivery</h3><p>Pickup or postage terms appear when supplied by the seller.</p></article>}<article><ShieldCheck/><h3>Who can trade</h3><p>{listing.permitted_buyer_labels?.length?listing.permitted_buyer_labels.join(', '):'Eligibility is checked before contact.'}</p></article></div></section>
+- </main>;
++ </article>;
+ }
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftsList.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftsList.tsx
+index 89c53662..94cab551 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftsList.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/ActiveShiftsList.tsx
+@@ -6,10 +6,24 @@ import DashboardContentState from '../../../../components/dashboard/DashboardCon
+ import ActiveShiftCard from './ActiveShiftCard';
+ 
+ type CardProps = ComponentProps<typeof ActiveShiftCard>;
+-export default function ActiveShiftsList({ shifts, shiftsLoading, shiftsError, loadShifts, handlePostShift, isDarkMode, data, state, actions }: {
++
++export function UnavailableShiftDetail() {
++    return (
++        <DashboardContentState
++            kind="empty"
++            compact
++            icon={<CalendarDays />}
++            title="This shift isn’t available"
++            description="It may no longer be active, or you may not have access in this workspace."
++        />
++    );
++}
++
++export default function ActiveShiftsList({ shifts, shiftsLoading, shiftsError, loadShifts, handlePostShift, isDarkMode, detailMode, data, state, actions }: {
+     shifts: Shift[];
+     shiftsLoading: boolean;
+-    shiftsError: string | null;
++    shiftsError: 'unavailable' | 'retryable' | null;
++    detailMode: boolean;
+     loadShifts: () => Promise<void>;
+     handlePostShift: () => void;
+     isDarkMode: boolean;
+@@ -48,19 +62,23 @@ export default function ActiveShiftsList({ shifts, shiftsLoading, shiftsError, l
+ 
+     return (<>
+                 {shiftsLoading && shifts.length === 0 ? (
+-                    <Stack spacing={2.5} role="status" aria-label="Loading active shifts">
+-                        {[0, 1, 2].map((index) => (
++                    <Stack spacing={2.5} role="status" aria-label={detailMode ? "Loading shift details" : "Loading active shifts"}>
++                        {(detailMode ? [0] : [0, 1, 2]).map((index) => (
+                             <Skeleton key={index} variant="rounded" height={196} sx={{ borderRadius: 'var(--ct-card-radius)' }} />
+                         ))}
+                     </Stack>
++                ) : detailMode && shiftsError === 'unavailable' ? (
++                    <UnavailableShiftDetail />
+                 ) : shiftsError ? (
+                     <DashboardContentState
+                         kind="error"
+-                        title="Active shifts did not load"
+-                        description={`${shiftsError} Check your connection and try again.`}
+-                        actionLabel="Try again"
++                        title={detailMode ? "Shift details didn’t load" : "Active shifts did not load"}
++                        description={detailMode ? "Reload this shift to see the latest details." : "We could not load your active shifts. Check your connection and try again."}
++                        actionLabel={detailMode ? "Reload shift details" : "Try again"}
+                         onAction={() => { void loadShifts(); }}
+                     />
++                ) : detailMode && shifts.length === 0 ? (
++                    <UnavailableShiftDetail />
+                 ) : shifts.length === 0 ? (
+                     <DashboardContentState
+                         kind="empty"
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftsData.ts b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftsData.ts
+index 9356356c..1270dd9c 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftsData.ts
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/hooks/useShiftsData.ts
+@@ -1,5 +1,5 @@
+-import { useState, useEffect, useCallback } from 'react';
+-import { Shift, fetchActiveShifts, fetchPosterShiftDetailService } from '@chemisttasker/shared-core';
++import { useState, useEffect, useCallback, useRef } from 'react';
++import { ApiError, type Shift, fetchActiveShifts, fetchPosterShiftDetailService } from '@chemisttasker/shared-core';
+ 
+ interface UseShiftsDataParams {
+     shiftId?: number | null;
+@@ -7,31 +7,39 @@ interface UseShiftsDataParams {
+ 
+ export function useShiftsData({ shiftId }: UseShiftsDataParams) {
+     const [shifts, setShifts] = useState<Shift[]>([]);
+-    const [loading, setLoading] = useState(false);
+-    const [error, setError] = useState<string | null>(null);
++    const [loading, setLoading] = useState(true);
++    const [error, setError] = useState<'unavailable' | 'retryable' | null>(null);
++    const readVersion = useRef(0);
+ 
+     const loadShifts = useCallback(async () => {
++        const version = ++readVersion.current;
+         setLoading(true);
+         setError(null);
+         try {
+             if (shiftId != null) {
+                 const detail = await fetchPosterShiftDetailService(shiftId);
+-                setShifts(detail ? [detail] : []);
++                if (version !== readVersion.current) return;
++                // Do not substitute a different posting for the one in the URL.
++                if (detail?.id !== shiftId) throw new Error('Unexpected shift details');
++                setShifts([detail]);
+             } else {
+                 const data = await fetchActiveShifts();
+-                setShifts(data || []);
++                if (version === readVersion.current) setShifts(data || []);
+             }
+         } catch (error) {
+-            console.error('Failed to load active shifts', error);
++            if (version !== readVersion.current) return;
+             setShifts([]);
+-            setError('We could not load your active shifts.');
++            // 404 can also conceal a protected record. Give both responses the same exit.
++            const unavailable = shiftId != null && error instanceof ApiError && (error.status === 403 || error.status === 404);
++            setError(unavailable ? 'unavailable' : 'retryable');
+         } finally {
+-            setLoading(false);
++            if (version === readVersion.current) setLoading(false);
+         }
+     }, [shiftId]);
+ 
+     useEffect(() => {
+-        loadShifts();
++        void loadShifts();
++        return () => { readVersion.current++; };
+     }, [loadShifts]);
+ 
+     return {
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
+index 8e0d286d..f36efc83 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
+@@ -108,7 +108,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+             ? activeAdminPharmacyId
+             : null;
+     const routeParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+-    const routeShiftId = toFiniteNumber(routeParams.get('shift_id')) ?? shiftId;
++    const routeShiftId = shiftId ?? toFiniteNumber(routeParams.get('shift_id'));
+     const checkoutId = routeParams.get('checkout_id');
+     const checkoutReturn = ['success', 'cancel', 'cancelled'].includes(routeParams.get('payment') ?? '');
+     const routeSlotId = toFiniteNumber(routeParams.get('slot_id'));
+@@ -178,6 +178,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+             }
+         }
+ 
++        if (shiftId != null) return; // Standalone details already start at the posting.
+         const timeout = window.setTimeout(() => {
+             document.getElementById(`active-shift-card-${routeShiftId}`)?.scrollIntoView({
+                 behavior: 'smooth',
+@@ -185,7 +186,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+             });
+         }, 120);
+         return () => window.clearTimeout(timeout);
+-    }, [routeShiftId, routeSlotId, shifts]);
++    }, [routeShiftId, routeSlotId, shiftId, shifts]);
+     const { pillPayingShiftId, paymentSlotSelection, setPaymentSlotSelection,
+         handlePayWithPills, handlePayWithStripe, checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout,
+         bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation, paymentSessionChanged } = useShiftPaymentActions(
+@@ -297,7 +298,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+                 </Alert>}
+ 
+                 <ActiveShiftsList shifts={shifts} shiftsLoading={shiftsLoading} shiftsError={shiftsError}
+-                    loadShifts={loadShifts} handlePostShift={handlePostShift} isDarkMode={isDarkMode}
++                    loadShifts={loadShifts} handlePostShift={handlePostShift} isDarkMode={isDarkMode} detailMode={shiftId != null}
+                                     data={{
+                                         tabData,
+                                         counterOffersByShift,
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PosterShiftDetailPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PosterShiftDetailPage.tsx
+index 73aab0d3..43115bce 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PosterShiftDetailPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PosterShiftDetailPage.tsx
+@@ -1,21 +1,33 @@
+-import React from 'react';
+-import { useParams } from 'react-router-dom';
+-import { Box, Typography } from '@mui/material';
++import { Link as RouterLink, useParams, useResolvedPath } from 'react-router-dom';
++import { Button } from '@mui/material';
++import { ArrowLeft } from 'lucide-react';
++import PageHeader from '../../../components/ui/PageHeader';
++import { useWorkspace } from '../../../contexts/WorkspaceContext';
+ import ActiveShiftsPage from './ActiveShiftsPage';
++import { UnavailableShiftDetail } from './ActiveShiftsPage/ActiveShiftsList';
+ 
+-const PosterShiftDetailPage: React.FC = () => {
+-  const { id } = useParams<{ id: string }>();
+-  const shiftId = id ? Number(id) : null;
+-
+-  if (!shiftId || Number.isNaN(shiftId)) {
+-    return (
+-      <Box sx={{ px: { xs: 1.5, md: 3 }, py: 3 }}>
+-        <Typography color="text.secondary">Shift not found.</Typography>
+-      </Box>
+-    );
++export default function PosterShiftDetailPage() {
++  const { id, pharmacyId } = useParams<{ id: string; pharmacyId: string }>();
++  const shiftId = id && /^[1-9]\d*$/.test(id) ? Number(id) : NaN;
++  const { workspace, selectedPharmacyId } = useWorkspace();
++  const centre = useResolvedPath('../../shift-center/active', { relative: 'path' });
++  const search = new URLSearchParams();
++  if (workspace === 'internal') {
++    search.set('workspace', workspace);
++    if (selectedPharmacyId != null) search.set('pharmacy_id', String(selectedPharmacyId));
+   }
+ 
+-  return <ActiveShiftsPage shiftId={shiftId} title="Shift Details" />;
+-};
+-
+-export default PosterShiftDetailPage;
++  return (
++    <>
++      <PageHeader title="Shift details" actions={
++        <Button component={RouterLink} to={{ pathname: centre.pathname, search: search.toString() }}
++          startIcon={<ArrowLeft size={18} />} sx={{ minHeight: 44 }}>
++          Back to Shift Centre
++        </Button>
++      } />
++      {Number.isSafeInteger(shiftId)
++        ? <ActiveShiftsPage key={`${pharmacyId ?? 'own'}:${shiftId}`} shiftId={shiftId} title="Shift management" />
++        : <UnavailableShiftDetail />}
++    </>
++  );
++}
