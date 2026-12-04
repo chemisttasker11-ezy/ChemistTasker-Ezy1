@@ -1,0 +1,5 @@
+# Phase 4 checkpoint 140 (candidate plus regression evidence in progress)
+
+Checkpoint 139 product tree 395e4e294134a06fee4bf2feec289f2329219444. Apply checkpoint-140.patch (SHA-256 c3b8eed2c744b2cf3bdf8d995989ece27d888384402fbebe1f421e69c91e7292) to reconstruct a2cffa4825e593a58ecba34ada8a28a47015fa79 exact tree 3e1855a136c3c0c73824a5c39f4e9c65e0eb8119. New Vite recovery browser spec; expanded cross-client audience test using actual Shared Core classifier; three recovery actions in Vite on exceptional detail only receive 44px targets, scoped to the existing card and palette. No deletes, healthy/board layout change, authorization or deployment.
+
+Expo scoped 20 RNW journeys, six axe, nine route cases, TypeScript; 320/390 healthy matched. Next production/TypeScript, 41 contracts, 11 exact-route Chromium and five byte-identical matched healthy/recovery images from earlier W25 after the source reused Common Core. Vite production/types, 15 scoped Chromium and 25 adjacent audience checks; paired healthy images match. The final independent Vite reinspection and integrated exact receipts are in progress. No installed acceptance or remote gate.
