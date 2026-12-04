@@ -298,6 +298,8 @@ jobs:
       - run: pip install -r backend/requirements.txt
       - name: Django checks
         run: python backend/manage.py check --settings=core.contract_test_settings
+      - name: ASGI context shutdown regression
+        run: python backend/manage.py test core.test_asgi_deadlock --settings=core.contract_test_settings
       - name: Staging deployment safety contracts
         run: python -m unittest discover -s scripts -p test_deploy_staging.py -v
       - name: Staging runtime resource and log contracts
