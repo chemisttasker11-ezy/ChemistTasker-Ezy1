@@ -1,0 +1,2 @@
+Shared Core isolated declaration build: PASS
+Expo TypeScript against candidate declarations: PASS

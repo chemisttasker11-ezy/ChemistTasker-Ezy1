@@ -1,0 +1,14 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @chemisttasker/shared-core@1.1.1 test:ci
+> vitest run src/domains/shifts/sharedShiftReadRecovery.test.ts src/domains/shifts/sharedHandoff.test.ts src/domains/shifts/api.test.ts
+
+
+ RUN  v4.1.11 <checkout>/shared-core
+
+
+ Test Files  3 passed (3)
+      Tests  46 passed (46)
+   Start at  15:54:34
+   Duration  1.30s (transform 1.08s, setup 0ms, import 1.42s, tests 63ms, environment 1ms)
+

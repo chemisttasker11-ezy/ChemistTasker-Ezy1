@@ -1,0 +1,81 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> chemisttasker-landing@1.0.0 build
+> next build --webpack
+
+▲ Next.js 16.4.6 (webpack)
+✓ Running next.config.ts took 106ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 15.5s
+  Running TypeScript ...
+  Finished TypeScript in 11.3s ...
+  Collecting page data using 8 workers ...
+  Generating static pages using 8 workers (0/40) ...
+  Generating static pages using 8 workers (10/40) 
+  Generating static pages using 8 workers (20/40) 
+  Generating static pages using 8 workers (30/40) 
+✓ Generating static pages using 8 workers (40/40) in 569ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ○ /account-deletion
+├ ƒ /api/[...path]
+├ ƒ /api/hub/[...path]
+├ ƒ /api/platform/[...path]
+├ ƒ /blog
+├ ƒ /blog/[slug]
+├ ○ /calculator
+├ ƒ /community/sign-in
+├ ○ /contact
+├ ○ /contact-us
+├ ○ /content
+├ ƒ /content/invite/[token]
+├ ○ /dashboard
+├ ƒ /hubs
+├ ƒ /hubs/[hub]
+├ ƒ /hubs/posts/[id]
+├ ○ /learning
+├ ○ /login
+├ ƒ /marketplace
+├ ○ /marketplace/catalogue
+├ ○ /marketplace/ethical
+├ ○ /marketplace/ethical/access
+├ ○ /marketplace/ethical/inventory
+├ ○ /marketplace/ethical/listings
+├ ○ /marketplace/ethical/listings/new
+├ ○ /marketplace/ethical/transfers
+├ ○ /marketplace/exchanges
+├ ƒ /marketplace/items/[id]/[slug]
+├ ○ /marketplace/medicines
+├ ○ /marketplace/mine
+├ ○ /marketplace/new
+├ ○ /marketplace/transfers
+├ ○ /mobile-checkout-return
+├ ○ /mobile-verify
+├ ƒ /news
+├ ƒ /news/[slug]
+├ ƒ /onboarding/referee-reject/[token]
+├ ƒ /organization/[slug]
+├ ○ /otp-verify
+├ ○ /password-reset
+├ ○ /pricing
+├ ○ /pricing/organization
+├ ○ /privacy-policy
+├ ƒ /referee/questionnaire/[token]
+├ ○ /register
+├ ƒ /reset-password/[uid]/[token]
+├ ○ /robots.txt
+├ ○ /shifts/link
+├ ○ /shifts/public-board
+├ ƒ /sitemap.xml
+├ ○ /talent/public-board
+└ ○ /terms-of-service
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

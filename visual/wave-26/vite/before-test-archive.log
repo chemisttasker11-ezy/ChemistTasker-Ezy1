@@ -1,0 +1,100 @@
+
+Running 5 tests using 1 worker
+
+(node:82) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-vite-shared-shift-recovery.spec.mjs:61:3 › healthy shared shift at 390 preserves the exact sign-in and registration return (1.4s)
+  ✓  2 frontend-vite-shared-shift-recovery.spec.mjs:61:3 › healthy shared shift at 1440 preserves the exact sign-in and registration return (1.4s)
+  ✘  3 frontend-vite-shared-shift-recovery.spec.mjs:80:1 › a restricted anonymous link asks for sign-in, preserves its return, and offers no futile retry (6.2s)
+(node:193) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  4 frontend-vite-shared-shift-recovery.spec.mjs:105:3 › missing or expired: the response offers the public board instead of an impossible retry (6.2s)
+(node:272) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  5 frontend-vite-shared-shift-recovery.spec.mjs:130:3 › a temporary 503 read retries the same link without a write (6.3s)
+
+
+  1) frontend-vite-shared-shift-recovery.spec.mjs:80:1 › a restricted anonymous link asks for sign-in, preserves its return, and offers no futile retry 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) }).getByRole('link', { name: 'Sign in', exact: true })
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) }).getByRole('link', { name: 'Sign in', exact: true }) with timeout 5000ms
+      - waiting for locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) }).getByRole('link', { name: 'Sign in', exact: true })
+
+
+      87 |   await capture(page, 'sign-in-needed');
+      88 |   const signIn = alert.getByRole('link', { name: 'Sign in', exact: true });
+    > 89 |   await expect(signIn).toBeVisible();
+         |                        ^
+      90 |   await expect(alert).toContainText('We’ll check whether your account can open this shift.');
+      91 |   await expect(signIn).toHaveAttribute('href', '/login?next=' + encodeURIComponent(shared));
+      92 |   await expect(alert.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+        at <checkout>/frontend_web/e2e/frontend-vite-shared-shift-recovery.spec.mjs:89:24
+
+    Error Context: ../../../phase4-readiness/evidence/wave26-vite/results-before/frontend-vite-shared-shift-55bb9--and-offers-no-futile-retry/error-context.md
+
+  2) frontend-vite-shared-shift-recovery.spec.mjs:105:3 › missing or expired: the response offers the public board instead of an impossible retry 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) }).getByRole('button', { name: 'Try again' })
+    Expected: 0
+    Received: 1
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) }).getByRole('button', { name: 'Try again' }) with timeout 5000ms
+      - waiting for locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) }).getByRole('button', { name: 'Try again' })
+        14 × locator resolved to 1 element
+           - unexpected value "1"
+
+
+      108 |     await expect(alert.getByRole('link', { name: /explore other shifts/i })).toHaveAttribute('href', '/shifts/public-board');
+      109 |     await capture(page, name.replaceAll(' ', '-'));
+    > 110 |     await expect(alert.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+          |                                                                    ^
+      111 |     await expect(alert).not.toContainText(/share token|Request failed with status/);
+      112 |     await expect(alert.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
+      113 |     await expect(page.locator('script[type="application/ld+json"]').filter({ hasText: 'JobPosting' })).toHaveCount(0);
+        at <checkout>/frontend_web/e2e/frontend-vite-shared-shift-recovery.spec.mjs:110:68
+
+    Error Context: ../../../phase4-readiness/evidence/wave26-vite/results-before/frontend-vite-shared-shift-4e9a7-tead-of-an-impossible-retry/error-context.md
+
+  3) frontend-vite-shared-shift-recovery.spec.mjs:130:3 › a temporary 503 read retries the same link without a write 
+
+    Error: expect(locator).toContainText(expected) failed
+
+    Locator: locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) })
+    Expected substring: "We couldn’t load this shared shift"
+    Received string:    "Request failed with status 503Try againExplore Other Shifts"
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toContainText" locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) }) with timeout 5000ms
+      - waiting for locator('.MuiCardContent-root').filter({ has: getByRole('link', { name: /explore other shifts/i }) })
+        14 × locator resolved to <div class="MuiCardContent-root css-1opg10b">…</div>
+           - unexpected value "Request failed with status 503Try againExplore Other Shifts"
+
+
+      134 |     await expect(retry).toBeVisible();
+      135 |     await capture(page, 'temporary-' + status);
+    > 136 |     await expect(alert).toContainText('We couldn’t load this shared shift');
+          |                         ^
+      137 |     await expect(alert).not.toContainText(/503|429|Failed to fetch|Synthetic server diagnostic/);
+      138 |     await expect(alert.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
+      139 |     await retry.press('Enter');
+        at <checkout>/frontend_web/e2e/frontend-vite-shared-shift-recovery.spec.mjs:136:25
+
+    Error Context: ../../../phase4-readiness/evidence/wave26-vite/results-before/frontend-vite-shared-shift-2086c-e-same-link-without-a-write/error-context.md
+
+  3 failed
+    frontend-vite-shared-shift-recovery.spec.mjs:80:1 › a restricted anonymous link asks for sign-in, preserves its return, and offers no futile retry 
+    frontend-vite-shared-shift-recovery.spec.mjs:105:3 › missing or expired: the response offers the public board instead of an impossible retry 
+    frontend-vite-shared-shift-recovery.spec.mjs:130:3 › a temporary 503 read retries the same link without a write 
+  2 passed (23.6s)

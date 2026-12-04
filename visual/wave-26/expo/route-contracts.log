@@ -1,0 +1,17 @@
+✔ SharedShiftLandingScreen re-exports publicShiftRoute functions (0.832076ms)
+✔ isPublicShiftRoute exact two-segment allowlist rejects nested routes (0.155779ms)
+✔ route decision: signed-out, signed-in gated, nested rejection, and every persona allowed (3.715372ms)
+✔ resolvePostAuthShiftRoute targets persona shift detail route (0.304749ms)
+✔ resolvePostAuthShiftRoute respects active persona with capability guard (0.156881ms)
+✔ buildReferralAuthParams preserves referral parameters and mapPublicShift normalizes (0.391808ms)
+✔ target-aware native handoff waits for hydration and selects only the exact current assignment (0.810083ms)
+✔ public native handoff preserves reader context for unrelated owners/managers and personal routes for workers (0.405618ms)
+✔ native target assignment selection cannot navigate after account scope changes (0.360901ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1073.049518

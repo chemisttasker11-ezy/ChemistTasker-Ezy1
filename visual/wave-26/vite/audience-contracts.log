@@ -1,0 +1,33 @@
+✔ Vite limited share prompts sign-in and preserves the exact link (52.892669ms)
+✔ Vite signed-in missing share exits loading without opening details (31.106635ms)
+✔ Vite signed-in temporary failure retries the read and follows the authorized result (35.868694ms)
+✔ Vite account switch discards a delayed private share and never redirects for it (27.804365ms)
+✔ Next limited share prompts sign-in and preserves the exact link (40.498302ms)
+✔ Next signed-in missing share exits loading without opening details (34.011117ms)
+✔ Next signed-in temporary failure retries the read and follows the authorized result (29.579089ms)
+✔ Next account switch discards a delayed private share and never redirects for it (28.488172ms)
+✔ Expo limited share prompts sign-in and preserves the exact link (36.435849ms)
+✔ Expo signed-in missing share exits loading without opening details (26.201949ms)
+✔ Expo signed-in temporary failure retries the read and follows the authorized result (18.550063ms)
+✔ Expo account switch discards a delayed private share and never redirects for it (18.102374ms)
+✔ Vite unrelated OWNER keeps shared details without a misleading sign-in prompt (19.716692ms)
+✔ Vite unrelated ORG_ADMIN keeps shared details without a misleading sign-in prompt (20.429792ms)
+✔ Vite unrelated PHARMACY_MANAGER keeps shared details without a misleading sign-in prompt (36.503979ms)
+✔ Vite current manager opens the linked pharmacy instead of the first assignment (16.792425ms)
+✔ Next unrelated OWNER keeps shared details without a misleading sign-in prompt (22.067896ms)
+✔ Next unrelated ORG_ADMIN keeps shared details without a misleading sign-in prompt (31.989539ms)
+✔ Next unrelated PHARMACY_MANAGER keeps shared details without a misleading sign-in prompt (37.365659ms)
+✔ Next current manager opens the linked pharmacy instead of the first assignment (17.034451ms)
+✔ Expo unrelated OWNER keeps shared details without a misleading sign-in prompt (11.582981ms)
+✔ Expo unrelated ORG_ADMIN keeps shared details without a misleading sign-in prompt (18.538827ms)
+✔ Expo unrelated PHARMACY_MANAGER keeps shared details without a misleading sign-in prompt (14.690259ms)
+✔ Expo current manager opens the linked pharmacy instead of the first assignment (28.223803ms)
+✔ Expo ineligible worker can read a public shared shift without opening an application (20.223238ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1350.178831

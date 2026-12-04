@@ -1,0 +1,22 @@
+
+Running 15 tests using 1 worker
+
+(node:135) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 frontend-vite-shared-shift-recovery.spec.mjs:61:3 › healthy shared shift at 390 preserves the exact sign-in and registration return (1.4s)
+  ✓   2 frontend-vite-shared-shift-recovery.spec.mjs:61:3 › healthy shared shift at 1440 preserves the exact sign-in and registration return (1.4s)
+  ✓   3 frontend-vite-shared-shift-recovery.spec.mjs:80:1 › a restricted anonymous link asks for sign-in, preserves its return, and offers no futile retry (1.2s)
+  ✓   4 frontend-vite-shared-shift-recovery.spec.mjs:106:3 › missing or expired: the response offers the public board instead of an impossible retry (1.2s)
+  ✓   5 frontend-vite-shared-shift-recovery.spec.mjs:106:3 › invalid: the response offers the public board instead of an impossible retry (1.1s)
+  ✓   6 frontend-vite-shared-shift-recovery.spec.mjs:106:3 › denied without a sign-in instruction: the response offers the public board instead of an impossible retry (1.2s)
+  ✓   7 frontend-vite-shared-shift-recovery.spec.mjs:106:3 › payload-less failure: the response offers the public board instead of an impossible retry (1.1s)
+  ✓   8 frontend-vite-shared-shift-recovery.spec.mjs:120:1 › a missing token gives a route to other shifts without making a request (1.0s)
+  ✓   9 frontend-vite-shared-shift-recovery.spec.mjs:131:3 › a temporary 503 read retries the same link without a write (1.3s)
+  ✓  10 frontend-vite-shared-shift-recovery.spec.mjs:131:3 › a temporary 429 read retries the same link without a write (1.2s)
+  ✓  11 frontend-vite-shared-shift-recovery.spec.mjs:131:3 › a temporary offline read retries the same link without a write (1.2s)
+  ✓  12 frontend-vite-shared-shift-recovery.spec.mjs:149:1 › an existing session does not get a sign-in offer on a restricted response (1.1s)
+  ✓  13 frontend-vite-shared-shift-recovery.spec.mjs:163:3 › shared-link error controls fit and remain accessible at 320px (1.2s)
+  ✓  14 frontend-vite-shared-shift-recovery.spec.mjs:163:3 › shared-link error controls fit and remain accessible at 390px (1.3s)
+  ✓  15 frontend-vite-shared-shift-recovery.spec.mjs:163:3 › shared-link error controls fit and remain accessible at 1440px (1.4s)
+
+  15 passed (19.5s)
