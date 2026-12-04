@@ -1,4 +1,4 @@
-import {browserCsrfToken,browserLogoutQueue,browserRefreshSession,browserSessionIsSignedOut,isSessionRejection,LOGOUT_QUEUED_MESSAGE,markBrowserSessionSignedOut,isPostingPurchaseId,postingPurchaseStorageScope} from '@chemisttasker/shared-core';
+import {browserCsrfToken,browserLogoutQueue,browserRefreshSession,browserSessionIsSignedOut,isSessionRejection,LOGOUT_QUEUED_MESSAGE,markBrowserSessionSignedOut,postingPurchaseStorageScope,validatePostingPurchaseRecovery} from '@chemisttasker/shared-core';
 
 // Shared by the public Next.js site and the Vite dashboard. No tokens in storage.
 export type SessionUser={id:number;email:string;first_name?:string;last_name?:string;role:string;admin_assignments?:{id?:number|null;pharmacy_id?:number|null;admin_level?:string|null}[];content_capabilities?:{administrator:boolean;areas:Record<string,string>}};
@@ -25,7 +25,7 @@ const clearStore=(store:Storage, keepExpiryDraft=false, keep: ReadonlySet<string
  for(const key of Object.keys(store))if(!DEVICE_KEY.test(key)&&!keep.has(key)&&!(keepExpiryDraft&&(key===EXPIRY_DRAFT_KEY||key===EXPIRED_DESTINATION_KEY)))store.removeItem(key);
 };
 
-function pendingPurchaseKeys(store: Storage, owner: string): Set<string> {
+function recoverablePurchaseKeys(store: Storage, owner: string): Set<string> {
  const keys = new Set<string>();
  for (const key of Object.keys(store)) {
   if (!key.startsWith(PURCHASE_SCOPE_PREFIX)) continue;
@@ -36,9 +36,8 @@ function pendingPurchaseKeys(store: Storage, owner: string): Set<string> {
        || postingPurchaseStorageScope({ environment, userId, pharmacyId, surface, platform }) !== key) continue;
    const raw = store.getItem(key);
    if (!raw || raw.length > 1024 * 1024) continue;
-   const record = JSON.parse(raw);
-   if (record?.version === 1 && record.scope === key && isPostingPurchaseId(record.pending?.body?.request_key)
-       && ['create', 'replacement'].includes(record.pending.kind)) keys.add(key);
+   const record = validatePostingPurchaseRecovery({ environment, userId, pharmacyId, surface, platform }, JSON.parse(raw));
+   if (record.pending || record.purchaseId || record.draftWrite || record.savedDraft) keys.add(key);
   } catch { /* Invalid records never survive sign-out. */ }
  }
  return keys;
@@ -49,7 +48,7 @@ function retainedPurchaseKeys(store: Storage, owner: string): Set<string> {
   const record = JSON.parse(store.getItem(EXPIRY_PURCHASE_KEY) ?? 'null');
   const now = Date.now();
   if (record?.owner === owner && Number.isSafeInteger(record.expiresAt) && record.expiresAt > now
-      && record.expiresAt <= now + EXPIRY_DRAFT_LIFETIME) return pendingPurchaseKeys(store, owner);
+      && record.expiresAt <= now + EXPIRY_DRAFT_LIFETIME) return recoverablePurchaseKeys(store, owner);
  } catch { /* Missing or invalid expiry state cannot retain commands. */ }
  return new Set();
 }
@@ -98,7 +97,7 @@ export function takeSessionExpiryForm<T>(owner: string, consume = true): T | und
 export function clearUserBrowserStorage(keepExpiryDraft=false, expiredOwner?: string) {
  try {
   const keep = expiredOwner && localStorage.getItem(OWNER_KEY) === expiredOwner
-    ? pendingPurchaseKeys(localStorage, expiredOwner) : new Set<string>();
+    ? recoverablePurchaseKeys(localStorage, expiredOwner) : new Set<string>();
   if (keep.size) {
    localStorage.setItem(EXPIRY_PURCHASE_KEY, JSON.stringify({ owner: expiredOwner, expiresAt: Date.now() + EXPIRY_DRAFT_LIFETIME }));
    keep.add(EXPIRY_PURCHASE_KEY);
