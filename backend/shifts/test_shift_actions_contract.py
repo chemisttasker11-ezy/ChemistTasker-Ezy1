@@ -1965,7 +1965,9 @@ class BookingSafetyTests(ShiftActionFixture):
             self.assertEqual(preview['income_estimate'], baseline)
             terms.update(payment_preference='TFN', engagement_kind='SHIFT_EMPLOYMENT')
             preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
-            self.assertEqual(preview['income_estimate'], {**baseline, 'gst_status': 'NOT_APPLICABLE'})
+            self.assertEqual(preview['income_estimate'], {
+                **baseline, 'gst_status': 'NOT_APPLICABLE', 'scheduled_payment_cents': 84500,
+            })
             terms['occurrences'][0]['agreed_rate'] = None
             preview = client.get(f'{API}shift-offers/{offer.pk}/').data['engagement_terms_preview']
             self.assertEqual(preview['income_estimate'], {

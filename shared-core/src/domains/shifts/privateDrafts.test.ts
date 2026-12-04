@@ -75,7 +75,7 @@ describe('private saved posting drafts', () => {
   });
   it.each(['web', 'mobile'])('%s labels newer typing while the original save is in flight', async platform => {
     let complete: () => void = () => {};
-    const app = client(platform, { save: (body: any) => new Promise(resolve => { complete = () => resolve({ id: body.id, revision: 1, payload: body.payload }); }) });
+    const app = client(platform, { save: (body: any) => new Promise(resolve => { complete = () => resolve({ id: body.id, pharmacy_id: body.pharmacy_id, revision: body.expected_revision + 1, payload: body.payload }); }) });
     app.press('Save private draft'); app.edit('Typed while saving'); app.render(); complete(); await tick();
     expect(nodes(app.render(), platform === 'web' ? 'Alert' : 'Text').some(row => String(row.children).includes('newer edits are still unsaved'))).toBe(true);
   });

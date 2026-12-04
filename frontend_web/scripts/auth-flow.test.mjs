@@ -252,7 +252,27 @@ test('forced sign-in retains all validated purchase recovery states for their or
       const other = keyFor(17);
       localStorage.setItem(other, command.replace(key, other));
       const retained = new Map();
+      const firstCheckoutKey = '03f25356-9bad-4380-b82e-d0aa0435dd2d';
+      const postingPayload = { pharmacy: 23, employment_type: 'FULL_TIME', role_needed: 'PHARMACIST' };
+      const quote = {
+        quote_token: 'signed-synthetic-token', expires_at: '2099-01-01T00:00:00Z',
+        pharmacy_id: 23, draft_id: requestKey, draft_revision: 1,
+        payload_hash: 'a'.repeat(64), posting_payload: postingPayload,
+        billing_account: { billing_scope: 'owner', owner_id: 13, organization_id: null },
+        policy: {
+          version: 'synthetic-reviewed-v1', amount_cents: 3000, currency: 'aud',
+          charging_unit: 'One posting', entitlement: { postings: 1 },
+          later_fee_terms: 'Later fee terms', publication_terms: 'Publication terms',
+          refund_resolution_terms: 'Refund terms', lifecycle_terms: 'Lifecycle terms',
+          subscriber_trial_terms: 'Subscriber terms',
+        },
+      };
       for (const [pharmacyId, change] of [
+        [23, { pending: { kind: 'create', quote, body: {
+          pharmacy_id: quote.pharmacy_id, draft_id: quote.draft_id, draft_revision: quote.draft_revision,
+          posting_payload: postingPayload, quote_token: quote.quote_token, request_key: firstCheckoutKey,
+          platform: 'web', surface: 'owner',
+        } } }],
         [18, { purchaseId: requestKey }],
         [19, { draftWrite: { id: requestKey, pharmacy_id: 19, expected_revision: 0, payload: {} } }],
         [20, { savedDraft: { id: requestKey, pharmacy_id: 20, revision: 1, payload: {} } }],

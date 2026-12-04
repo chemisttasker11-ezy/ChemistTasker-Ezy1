@@ -26,6 +26,11 @@ function mobileSession(os = 'ios') {
     if (!response.ok) throw Object.assign(new Error('Refresh failed'), { status: response.status });
     return response.json();
   };
+  const recoveryExports: any = {};
+  const recoverySource = readFileSync(new URL('../../frontend_mobile/utils/expiredPostingRecovery.ts', import.meta.url), 'utf8');
+  runInNewContext(ts.transpileModule(recoverySource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, {
+    exports: recoveryExports, URLSearchParams,
+  });
   const exports: any = {};
   const source = readFileSync(new URL('../../frontend_mobile/utils/authSession.ts', import.meta.url), 'utf8');
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
@@ -44,6 +49,8 @@ function mobileSession(os = 'ios') {
       };
       if (name === '../features/profileQr/pending') return { stopProfileQrSession: stopProfileQr };
       if (name === '../features/workforce/leavePending') return { stopLeavePendingSession: stopLeavePending };
+      if (name === './apiUrl') return { resolveApiBaseUrl: () => 'https://example.test/api/v1' };
+      if (name === './expiredPostingRecovery') return recoveryExports;
       if (name === './browserAuth') return { getBrowserCsrfToken: async () => 'csrf' };
       if (name === './secureStorage') return { secureGet: storage.getItem, secureSet: storage.setItem, secureRemove: storage.removeItem };
       throw new Error(name);

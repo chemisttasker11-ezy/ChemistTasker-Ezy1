@@ -882,7 +882,7 @@ def build_shift_engagement_terms(*, shift, user, offer=None, agreed_occurrences=
             ),
         }
 
-    agreed_super = shift.super_percent
+    agreed_super = getattr(shift, "super_percent", None)
     has_agreed_super = agreed_super is not None and 0 < agreed_super <= 100
     return {
         **base,
