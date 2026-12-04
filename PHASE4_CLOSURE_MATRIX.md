@@ -103,3 +103,11 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 | Product journeys finished | Resolve verified material issues, cover each distinct critical task and relevant failure/permission state, inspect matched visuals, and get independent click-through/visual dispositions. No aesthetic changes to the frozen public Next, Talent or Job boards. |
 | Exact final candidate accepted | Freeze clean exact P4-F, run the agreed Senior Package and visual/native gates against it. Keep Web/RNW, installed iOS/Android, signed Windows, OS/accessibility evidence and actual provider operations distinct. |
 | Owner handback | Deliver exact source/receipt per gate, unresolved items and explicit independent decision. No merge, staging, provider activation or release by inference. |
+
+
+## Wave 46–48 linked case evidence
+
+- J06 [Expo leave balances and scoped pharmacy access](PHASE4_WAVE46_LEAVE_BALANCE_READ_STATES.md): a read outage is not a zero or a grant, and an uncertain existing operation is not replayed.
+- J05 [Expo booking requirements entry](PHASE4_WAVE47_OFFER_REQUIREMENTS_LINKS.md): an exact authorized read may be retried, while a denied or invalid link exits to its authorized origin/role fallback without retry or write.
+- J07 [Expo published worker roster](PHASE4_WAVE48_PUBLISHED_WORKER_ROSTER.md): recovery and safe exit verified on the exact route; contradictory acknowledgement remains read-only until reconciled in the mounted screen.
+- The indexed floor is now 66 exact route patterns with some evidence. These cases do not close J05/J06/J07, certify every app role, or replace installed-device runs. The prior worktree/release checks and original final gates are unchanged.
