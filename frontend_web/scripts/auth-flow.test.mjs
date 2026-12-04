@@ -218,7 +218,7 @@ test('expiry forms are short-lived, route-bound and cleared by signing out', () 
   }
 });
 
-test('forced sign-in keeps the exact pending posting command for its original account only', () => {
+test('forced sign-in retains all validated purchase recovery states for their original account only', () => {
   const previous = { window: globalThis.window, localStorage: globalThis.localStorage, sessionStorage: globalThis.sessionStorage };
   const storage = () => Object.defineProperties({}, {
     getItem: { value(key) { return this[key] ?? null; } },
@@ -238,24 +238,41 @@ test('forced sign-in keeps the exact pending posting command for its original ac
     const stop = watchSession(() => {});
     try {
       claimUserBrowserStorage(13);
-      const command = JSON.stringify({ version: 1, scope: key, purchaseId: null,
-        pending: { kind: 'create', body: { request_key: requestKey }, quote: {} }, draftWrite: null, savedDraft: null });
+      const blank = scope => ({ version: 1, scope, purchaseId: null, pending: null, draftWrite: null, savedDraft: null });
+      const command = JSON.stringify({ ...blank(key), pending: { kind: 'replacement', purchaseId: requestKey,
+        body: { request_key: requestKey, expired_attempt_id: requestKey, reviewed_policy_hash: 'a'.repeat(64) } } });
       localStorage.setItem(key, command);
       const other = keyFor(17);
       localStorage.setItem(other, command.replace(key, other));
-      const readOnly = postingPurchaseStorageScope({ environment: '/api/v1', userId: 13, pharmacyId: 18, surface: 'owner', platform: 'web' });
-      localStorage.setItem(readOnly, JSON.stringify({ version: 1, scope: readOnly, purchaseId: requestKey, pending: null }));
+      const retained = new Map();
+      for (const [pharmacyId, change] of [
+        [18, { purchaseId: requestKey }],
+        [19, { draftWrite: { id: requestKey, pharmacy_id: 19, expected_revision: 0, payload: {} } }],
+        [20, { savedDraft: { id: requestKey, pharmacy_id: 20, revision: 1, payload: {} } }],
+      ]) {
+        const scope = postingPurchaseStorageScope({ environment: '/api/v1', userId: 13, pharmacyId, surface: 'owner', platform: 'web' });
+        const raw = JSON.stringify({ ...blank(scope), ...change });
+        retained.set(scope, raw);
+        localStorage.setItem(scope, raw);
+      }
+      const invalid = postingPurchaseStorageScope({ environment: '/api/v1', userId: 13, pharmacyId: 21, surface: 'owner', platform: 'web' });
+      localStorage.setItem(invalid, JSON.stringify({ ...blank(invalid), draftWrite: { id: requestKey, pharmacy_id: 99, expected_revision: 0, payload: {} } }));
+      const empty = postingPurchaseStorageScope({ environment: '/api/v1', userId: 13, pharmacyId: 22, surface: 'owner', platform: 'web' });
+      localStorage.setItem(empty, JSON.stringify(blank(empty)));
       if (ending === 'explicit logout') {
         announceSession('logout');
         assert.equal(localStorage.getItem(key), null);
         assert.equal(localStorage.getItem(marker), null);
+        for (const scope of retained.keys()) assert.equal(localStorage.getItem(scope), null);
         continue;
       }
 
       expireBrowserSession();
       assert.equal(localStorage.getItem(key), command);
       assert.equal(localStorage.getItem(other), null);
-      assert.equal(localStorage.getItem(readOnly), null);
+      for (const [scope, raw] of retained) assert.equal(localStorage.getItem(scope), raw);
+      assert.equal(localStorage.getItem(invalid), null);
+      assert.equal(localStorage.getItem(empty), null);
       window.dispatchEvent(Object.assign(new Event('storage'), {
         key: 'ct:session-event', newValue: JSON.stringify({ action: 'logout', expired: true }),
       }));
@@ -263,6 +280,7 @@ test('forced sign-in keeps the exact pending posting command for its original ac
       if (ending === 'timed out') localStorage.setItem(marker, JSON.stringify({ owner: '13', expiresAt: Date.now() - 1 }));
       claimUserBrowserStorage(ending === 'different account' ? 17 : 13);
       assert.equal(localStorage.getItem(key), ending === 'same account' ? command : null);
+      for (const [scope, raw] of retained) assert.equal(localStorage.getItem(scope), ending === 'same account' ? raw : null);
       assert.equal(localStorage.getItem(marker), null);
     } finally {
       stop();
