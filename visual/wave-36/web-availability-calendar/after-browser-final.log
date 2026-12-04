@@ -1,0 +1,54 @@
+---- 320 light ----
+
+Running 1 test using 1 worker
+
+(node:219) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-availability-mini-calendar.spec.mjs:87:3 › availability calendar geometry and controls at 320px light (5.1s)
+
+  1 passed (5.7s)
+---- 320 dark ----
+
+Running 1 test using 1 worker
+
+(node:546) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-availability-mini-calendar.spec.mjs:87:3 › availability calendar geometry and controls at 320px dark (4.9s)
+
+  1 passed (5.6s)
+---- 390 light ----
+
+Running 1 test using 1 worker
+
+(node:888) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-availability-mini-calendar.spec.mjs:87:3 › availability calendar geometry and controls at 390px light (5.0s)
+
+  1 passed (6.0s)
+---- 390 dark ----
+
+Running 1 test using 1 worker
+
+(node:1044) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-availability-mini-calendar.spec.mjs:87:3 › availability calendar geometry and controls at 390px dark (5.0s)
+
+  1 passed (5.9s)
+---- 1440 light ----
+
+Running 1 test using 1 worker
+
+(node:1188) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-availability-mini-calendar.spec.mjs:87:3 › availability calendar geometry and controls at 1440px light (5.4s)
+
+  1 passed (7.0s)
+---- 1440 dark ----
+
+Running 1 test using 1 worker
+
+(node:1260) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-availability-mini-calendar.spec.mjs:87:3 › availability calendar geometry and controls at 1440px dark (5.7s)
+
+  1 passed (6.3s)

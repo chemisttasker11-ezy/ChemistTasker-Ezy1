@@ -56,3 +56,8 @@ These are matched, synthetic captures of implemented screens, not design concept
 
 - [390px dark Web availability read failure with keyboard focus](visual/wave-35/web-availability/screens/after-390-dark-outage-keyboard.png), paired with [original false empty](visual/wave-35/web-availability/screens/before-390-dark-outage-settled-bottom.png).
 - [390px Expo old invoice list after a failed read](visual/wave-35/expo-invoices/before/failed-refresh-390.png), [clearly last-loaded list after](visual/wave-35/expo-invoices/after/failed-refresh-390.png), then [authoritative current paid invoice after reload](visual/wave-35/expo-invoices/after/recovered-390.png). Synthetic RNW only, no installed assurance.
+
+### Wave 36 · Usable dark calendar and humane focus
+
+- [Three matched dark mini-calendar frames](visual/wave-36/web-availability-calendar/dark-paired-portfolio.png), paired left/right at 320, 390, and 1440. [Light mode](visual/wave-36/web-availability-calendar/light-paired-portfolio.png) preserves the selected violet identity.
+- [Expo 320px safe scope loading](visual/wave-36/expo-invoice-focus/after/rotation-pending-320.png) and [390px after the keyboard retry](visual/wave-36/expo-invoice-focus/after/retry-recovered-390.png). Real RNW screenshots, not installed.

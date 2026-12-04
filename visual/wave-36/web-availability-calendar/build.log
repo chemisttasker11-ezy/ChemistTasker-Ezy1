@@ -1,0 +1,340 @@
+vite v8.1.0 building client environment for production...
+[2Ktransforming...[38;5;147m[LARGE_BARREL_MODULES] [0m../../ct-phase4-polish-20261203/frontend_web/node_modules/@mui/icons-material/esm/index.js has 10773 re-exports. Eagerly resolving every entry can significantly slow down the build. Consider using `@rolldown/plugin-transform-imports` to rewrite imports at the source level so the barrel file is never loaded.
+ [38;5;240m │[0m 
+ [38;5;240m │[0m [38;5;115mHelp[0m: See https://github.com/rolldown/plugins/tree/main/packages/transform-imports for usage.
+
+✓ 2874 modules transformed.
+rendering chunks...
+computing gzip size...
+../../../../../tmp/ct-wave36-availability-calendar-dist/index.html                                                       1.91 kB │ gzip:   0.75 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-vietnamese-400-normal.DMkecbls.woff2      4.97 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-vietnamese-600-normal.Cc8MFFhd.woff2      5.10 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-vietnamese-500-normal.DOriooB6.woff2      5.11 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-ext-400-normal.DGGRlc-M.woff2       5.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-ext-500-normal.C4iEst2y.woff2       5.42 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-ext-600-normal.DRtmH8MT.woff2       5.43 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/mypak.pmQgnB1X.png                              5.63 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/zsoftware.DLEud3J-.png                          5.86 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/outfit-latin-ext-500-normal.zeox_O30.woff2      6.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/minfos.H6b-jhRo.png                             6.31 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/medimap.KVPvOuox.png                            6.45 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-vietnamese-400-normal.Bbgyi5SW.woff       6.50 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/outfit-latin-ext-600-normal.B85nYjL1.woff2      6.52 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-vietnamese-500-normal.mJboJaSs.woff       6.59 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-vietnamese-600-normal.BuLX-rYi.woff       6.64 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-ext-400-normal.KugGGMne.woff        7.06 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/google-play-badge.DVbUjTfg.svg                  7.14 kB │ gzip:   2.97 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-ext-500-normal.2j5mBUwD.woff        7.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-ext-600-normal.B8X0CLgF.woff        7.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-400-normal.obahsSVq.woff2        7.71 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-400-normal.B4URO6DV.woff2           7.77 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-500-normal.BasfLYem.woff2        7.90 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-500-normal.BIZE56-Y.woff2           7.92 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-600-normal.plRanbMR.woff2           7.94 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-600-normal.CWCymEST.woff2        7.97 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/outfit-latin-ext-500-normal.DrCvqoFD.woff       8.49 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/outfit-latin-ext-600-normal.CWJcPgd7.woff       8.75 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/dispenseworks.CELvqBT0.png                      9.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-400-normal.HOLc17fK.woff         9.78 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/mpsconnect.BFbTHq4e.png                         9.82 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-400-normal.q2sYcFCs.woff            9.92 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-600-normal.4D_pXhcN.woff         9.93 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-500-normal.CxZf_p3X.woff         9.94 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-500-normal.Xzm54t5V.woff            9.98 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-greek-600-normal.BZpKdvQh.woff           10.03 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/app-store-badge.2bf5rA7d.svg                   10.17 kB │ gzip:   3.89 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-ext-400-normal.BQZuk6qB.woff2   10.23 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-ext-500-normal.B0yAr1jD.woff2   10.43 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-ext-600-normal.Dfes3d0z.woff2   10.48 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/strongroom.CM1iRMbT.png                        11.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-ext-400-normal.DQukG94-.woff    13.33 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-ext-500-normal.BmqWE9Dz.woff    13.45 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-cyrillic-ext-600-normal.Bcila6Z-.woff    13.46 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/outfit-latin-500-normal.DKnIMDSk.woff2         13.52 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/outfit-latin-600-normal.B7SfZ07L.woff2         14.14 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/outfit-latin-500-normal.ClnHRwRh.woff          17.68 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/outfit-latin-600-normal.BEfTtDA7.woff          18.41 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-400-normal.C38fXH4l.woff2          23.66 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-500-normal.Cerq10X2.woff2          24.27 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-600-normal.LgqL8muc.woff2          24.45 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-400-normal.CyCys3Eg.woff           30.69 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-600-normal.CiBQ2DWP.woff           31.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-500-normal.BL9OpVg8.woff           31.28 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-ext-400-normal.C1nco2VV.woff2      35.00 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-ext-500-normal.CV4jyFjo.woff2      36.02 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-ext-600-normal.D2bJ5OIk.woff2      36.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-ext-400-normal.77YHD8bZ.woff       47.56 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-ext-500-normal.BxGbmqWO.woff       48.49 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/inter-latin-ext-600-normal.CIVaiw4L.woff       48.66 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/clipsnap-edit-6-1-2026.BvZ6s-dV.png           295.85 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/ChatPage.C0jt6PLV.css                           8.58 kB │ gzip:   2.28 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/react-big-calendar.BbcRF4Q1.css                10.56 kB │ gzip:   2.38 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/dashboard-assets/app.Cgx4YgjD.css                               17.76 kB │ gzip:   4.06 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/roles.P7N1_orV.js                                             0.02 kB │ gzip:   0.04 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/SkillGlyph.Ceo7X2Jh.js                                        0.03 kB │ gzip:   0.05 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/minus.DnlWJEOd.js                                             0.11 kB │ gzip:   0.13 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/check.C6-7cWgw.js                                             0.12 kB │ gzip:   0.14 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/chevron-down.DKrcZAor.js                                      0.12 kB │ gzip:   0.14 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/plus.Bu0zV2sr.js                                              0.15 kB │ gzip:   0.15 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/x.BjcCgA0L.js                                                 0.15 kB │ gzip:   0.15 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/visuallyHidden.CBLLL9bM.js                                    0.16 kB │ gzip:   0.14 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/arrow-left.ChpMQ8kI.js                                        0.16 kB │ gzip:   0.16 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/arrow-up-right.dNeukdDN.js                                    0.16 kB │ gzip:   0.16 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Add.CQXSUONK.js                                               0.16 kB │ gzip:   0.16 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/search.DeE72vSf.js                                            0.17 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/user-round.DhdEBqaX.js                                        0.18 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/isMuiElement.C5dLeD2o.js                                      0.18 kB │ gzip:   0.16 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ExpandMore.6byDgZvP.js                                        0.18 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ExpandLess.DsVUil0x.js                                        0.18 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ChevronLeft.DcVpY3Xn.js                                       0.18 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/invoiceIssuer.gWTnFwBE.js                                     0.18 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ChevronRight.GlrewLmm.js                                      0.19 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/api.IfXPJAvk.js                                               0.19 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminPostShiftPage.CoDPoffZ.js                                0.20 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/rotate-ccw.xI-GBXJj.js                                        0.20 kB │ gzip:   0.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminActiveShiftsPage.J4lY3lZe.js                             0.20 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/info.C2CIXjrw.js                                              0.20 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/lock.B7DWSSIu.js                                              0.20 kB │ gzip:   0.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminRosterPage.DWk6reHX.js                                   0.20 kB │ gzip:   0.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/credit-card.t6ChaleS.js                                       0.20 kB │ gzip:   0.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminConfirmedShiftsPage.DkOQNe7O.js                          0.21 kB │ gzip:   0.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Delete.SfjlMHQb.js                                            0.21 kB │ gzip:   0.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminPosterShiftDetailPage.CDqEVsD1.js                        0.21 kB │ gzip:   0.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/mail.BRxsO1B3.js                                              0.21 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/RtlProvider.CxUXD7-x.js                                       0.22 kB │ gzip:   0.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/labels.BOTqifw8.js                                            0.22 kB │ gzip:   0.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ellipsis.BG6Cco9r.js                                          0.22 kB │ gzip:   0.16 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/DeleteOutline.DRk1y2AF.js                                     0.22 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/download.B2IUtd9P.js                                          0.23 kB │ gzip:   0.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ChatBubbleOutline.BhBz2aVT.js                                 0.23 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/copy.BwqkFj96.js                                              0.23 kB │ gzip:   0.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/useControlled.DZFb8yWR.js                                     0.24 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Tune.Cy9yQi6K.js                                              0.24 kB │ gzip:   0.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/user-check.DjK-3QBM.js                                        0.24 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Person.CdzLBFLV.js                                            0.24 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/WarningAmber.BuRuU2Fj.js                                      0.24 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/circle-alert.DesvZTvc.js                                      0.25 kB │ gzip:   0.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminHistoryShiftsPage.bJKaU2kK.js                            0.25 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/flag.r_auqUbN.js                                              0.25 kB │ gzip:   0.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/heart.nAchxO5N.js                                             0.25 kB │ gzip:   0.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/map-pin.qYbzkQQ2.js                                           0.25 kB │ gzip:   0.22 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/monitor.ffRLcPzZ.js                                           0.25 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CreditCard.C3ki7UJ3.js                                        0.26 kB │ gzip:   0.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Edit.DHR8uccw.js                                              0.26 kB │ gzip:   0.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CalendarTodayOutlined.DVi7_vyl.js                             0.27 kB │ gzip:   0.23 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/pencil.COCPVdwU.js                                            0.27 kB │ gzip:   0.22 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/list-checks.C58VVbig.js                                       0.27 kB │ gzip:   0.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/MoreVert.CuZ88Aou.js                                          0.28 kB │ gzip:   0.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/SharedDashboardWrapper.CupkA6MA.js                            0.28 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/explorerDashboard.CupkA6MA.js                                 0.28 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/otherStaffDashboard.CupkA6MA.js                               0.28 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ownerDashboard.CupkA6MA.js                                    0.28 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/pharmacistDashboard.CupkA6MA.js                               0.28 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/wallet.DNgcFpmb.js                                            0.28 kB │ gzip:   0.20 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/send.BsFA1nup.js                                              0.29 kB │ gzip:   0.23 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AddCircleOutline.DE4elO2x.js                                  0.30 kB │ gzip:   0.23 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ExpandMoreRounded.DoGsA85H.js                                 0.31 kB │ gzip:   0.23 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/badge-check.DbmOZXLi.js                                       0.31 kB │ gzip:   0.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LeavePayTreatment.DaeuqZ9b.js                                 0.31 kB │ gzip:   0.25 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CheckCircleOutline.DYrJT-F2.js                                0.31 kB │ gzip:   0.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/shield-check.CuWSju-0.js                                      0.32 kB │ gzip:   0.25 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/refresh-cw.D5t-r_p-.js                                        0.32 kB │ gzip:   0.22 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/tag.DO5S01OT.js                                               0.32 kB │ gzip:   0.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/trash-2.DGgjYpF8.js                                           0.32 kB │ gzip:   0.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/EditOutlined.CC3Yo0wc.js                                      0.33 kB │ gzip:   0.25 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Refresh.De3YSyNl.js                                           0.33 kB │ gzip:   0.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LogoutPage.DPgKE5p4.js                                        0.33 kB │ gzip:   0.27 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CalendarMonth.BKq7-A_A.js                                     0.34 kB │ gzip:   0.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/megaphone.sUQlytzj.js                                         0.34 kB │ gzip:   0.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LockOutlined.bIZSwsUl.js                                      0.35 kB │ gzip:   0.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AccessTime.DvUWPHxp.js                                        0.36 kB │ gzip:   0.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Search.Bz00Y9hS.js                                            0.36 kB │ gzip:   0.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/messages-square.BXb6IuEv.js                                   0.36 kB │ gzip:   0.25 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PlannedBreakSummary.BwvkA2QJ.js                               0.36 kB │ gzip:   0.29 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/submitCounterOffer.C_sJtrHx.js                                0.37 kB │ gzip:   0.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/file-text.xwss0Wdm.js                                         0.38 kB │ gzip:   0.25 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Store.BwTrMU62.js                                             0.40 kB │ gzip:   0.29 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminScopeContext.BlyGDY7p.js                                 0.40 kB │ gzip:   0.28 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/pharmacyProfile.DZpI2rxL.js                                   0.40 kB │ gzip:   0.27 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/clipboard-list.Dvy4UGQm.js                                    0.41 kB │ gzip:   0.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/shiftDisplay.Blq61zRh.js                                      0.41 kB │ gzip:   0.30 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AccessTimeRounded.p5age26R.js                                 0.43 kB │ gzip:   0.30 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/useConnection.BD-CnvQE.js                                     0.44 kB │ gzip:   0.25 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LegalAgreementsPage.B3bjgzrw.js                               0.44 kB │ gzip:   0.31 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/RefereeRejectPage.DriQ3SSQ.js                                 0.46 kB │ gzip:   0.31 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Description.kXfwjM9l.js                                       0.46 kB │ gzip:   0.29 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/DarkModeOutlined.mq1UuSFk.js                                  0.47 kB │ gzip:   0.32 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/star.9rdsglV6.js                                              0.47 kB │ gzip:   0.29 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/RefereeQuestionnairePage.BHyoUXuQ.js                          0.47 kB │ gzip:   0.32 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/settings.DmYXqwNn.js                                          0.48 kB │ gzip:   0.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/calendar-days.B0gENGgY.js                                     0.49 kB │ gzip:   0.26 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/IconTile.oWI11KjO.js                                          0.49 kB │ gzip:   0.37 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/TableContainer.SGu4-hE5.js                                    0.55 kB │ gzip:   0.35 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/requirementPresentation.D7TchT21.js                           0.61 kB │ gzip:   0.41 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CancellationLink.CuvJa9C3.js                                  0.62 kB │ gzip:   0.38 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/DialogContentText.Bi36BIQh.js                                 0.64 kB │ gzip:   0.40 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/KioskNoticeCode.D3jPBSg1.js                                   0.76 kB │ gzip:   0.49 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/InvoiceManagePage.DgTywip9.js                                 0.76 kB │ gzip:   0.46 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/smile.BMwmUrDW.js                                             0.80 kB │ gzip:   0.44 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OwnerSetupReadBoundary.DMqup1_b.js                            0.81 kB │ gzip:   0.51 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OrganizationDashboardWrapper.fl6IoHlb.js                      0.82 kB │ gzip:   0.49 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ListItemIcon.ClNHjcgX.js                                      0.83 kB │ gzip:   0.49 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/FormGroup.D913brvq.js                                         0.84 kB │ gzip:   0.49 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/HubDashboardWrapper.BbO0BHa-.js                               0.86 kB │ gzip:   0.43 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/TeamCoverPage.sJdcTPbN.js                                     0.86 kB │ gzip:   0.53 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/qr-code.BToKPLAY.js                                           0.90 kB │ gzip:   0.40 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PosterShiftDetailPage.C1ogR3zA.js                             0.90 kB │ gzip:   0.58 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/StorefrontOutlined.B60OPzU8.js                                0.93 kB │ gzip:   0.55 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/roleLabels.DrcYktQ1.js                                        0.95 kB │ gzip:   0.51 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/InitialsAvatar.tYNxYn_y.js                                    1.00 kB │ gzip:   0.66 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Hint.uxEndnw3.js                                              1.03 kB │ gzip:   0.58 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/createLucideIcon.BRygdEa3.js                                  1.18 kB │ gzip:   0.68 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CancellationInvoicePage.YGqN8FVc.js                           1.19 kB │ gzip:   0.62 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OwnerSetupOnboardingPage.Bio-w9wh.js                          1.22 kB │ gzip:   0.68 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/useFormControl.gFw9WrcU.js                                    1.24 kB │ gzip:   0.60 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Pill.jfJt8bZ1.js                                              1.26 kB │ gzip:   0.67 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OwnerSetupPharmaciesPage.CrwyAvpZ.js                          1.32 kB │ gzip:   0.72 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/StaffShiftCentreTabs.BVKy75_C.js                              1.41 kB │ gzip:   0.85 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ConfirmDialog.CHlA1B5R.js                                     1.50 kB │ gzip:   0.80 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/MyConfirmedShiftsPage.C9W7XA2g.js                             1.53 kB │ gzip:   0.84 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/SchoolOutlined.BSy3XvoL.js                                    1.55 kB │ gzip:   0.84 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/WorkerSkills.BveoBcav.js                                      1.61 kB │ gzip:   0.88 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/SkillSymbolButton.B0UiJQO7.js                                 1.71 kB │ gzip:   0.91 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/BookingReminderPage.DfX51wFW.js                               1.72 kB │ gzip:   0.91 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CssBaseline.Cx_dH9Oa.js                                       1.76 kB │ gzip:   0.84 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/api.1YvK1reP.js                                               1.82 kB │ gzip:   0.78 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/links.Zr-0yEq8.js                                             1.87 kB │ gzip:   0.89 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PublicTalentBoardPage.DsQKuHqU.js                             1.93 kB │ gzip:   0.96 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ListItemText.DAQ7U5n0.js                                      1.94 kB │ gzip:   0.93 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Container.Diz7mVJv.js                                         2.00 kB │ gzip:   0.84 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/SegmentTabs.C1Zvze73.js                                       2.15 kB │ gzip:   1.02 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/BrandBanner.BmAiSMK1.js                                       2.16 kB │ gzip:   1.01 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/MetricStrip.Z3qi5MOV.js                                       2.19 kB │ gzip:   1.01 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/correctionTimestamp.DdHBPhG0.js                               2.20 kB │ gzip:   1.14 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/utc.Dmpw8Ooc.js                                               2.27 kB │ gzip:   1.01 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/BookingAgreements.Dk2rttE9.js                                 2.28 kB │ gzip:   1.15 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ShiftCenterPage.C-lOz3ry.js                                   2.39 kB │ gzip:   1.03 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/StatList.BwTCBGIU.js                                          2.41 kB │ gzip:   1.08 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminManagePharmaciesPage.tJpeBZEg.js                         2.41 kB │ gzip:   1.18 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/adminDashboard.B2nXlY9t.js                                    2.71 kB │ gzip:   1.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ReportButton.BmfQCTxI.js                                      2.81 kB │ gzip:   1.47 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Avatar.1YcHnQIN.js                                            2.84 kB │ gzip:   1.40 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ListItemButton.CNGruHaO.js                                    3.08 kB │ gzip:   1.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Skeleton.Dj0s4Axg.js                                          3.10 kB │ gzip:   1.35 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/BookingChanges.BfAIG_wu.js                                    3.30 kB │ gzip:   1.47 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/activeShiftRuntime.BNxZL2JR.js                                3.49 kB │ gzip:   1.43 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ConfirmedShiftsPage.D4GQ4Coh.js                               3.68 kB │ gzip:   1.81 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/useUnsavedChangesGuard.DokQBXg_.js                            3.68 kB │ gzip:   1.56 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/filterParts.BvNMy2yM.js                                       3.70 kB │ gzip:   1.74 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/IndemnityCover.BmLLBVua.js                                    3.74 kB │ gzip:   1.71 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/socialFormat.B3P-_qKC.js                                      3.78 kB │ gzip:   1.87 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Collapse.CdkF80WC.js                                          3.96 kB │ gzip:   1.55 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LegalAgreementsPanel.z5-5XQ2z.js                              3.99 kB │ gzip:   1.69 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/TopBar.DOM_C4CJ.js                                            4.16 kB │ gzip:   1.79 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/BookingOutcomes.DXn0FDl8.js                                   4.42 kB │ gzip:   2.04 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LeaveBalanceSummary.D1dNtri_.js                               4.48 kB │ gzip:   1.83 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/MemberWorkReview.CyGyaPXj.js                                  4.49 kB │ gzip:   2.01 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PublicOrganizationPage.DlEpWRCO.js                            4.56 kB │ gzip:   1.78 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PharmacyProfileFields.CSMui46D.js                             4.56 kB │ gzip:   1.91 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Switch.ZPhn3oBp.js                                            4.66 kB │ gzip:   1.77 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/WorkerShiftDetailPage.D7xi9yxW.js                             4.73 kB │ gzip:   1.91 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ReplacementReferralPage.CmNg9m54.js                           4.73 kB │ gzip:   2.00 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/RadioGroup.yT9pmTDU.js                                        4.84 kB │ gzip:   2.05 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ReceivedRatingsPage.Dtn4cLNA.js                               4.99 kB │ gzip:   2.09 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/MyLeavePage.pEsYaqxq.js                                       5.18 kB │ gzip:   2.03 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/MyHoursPage.DKix0q08.js                                       5.21 kB │ gzip:   2.16 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PostShiftWizardShell.C82lba73.js                              5.45 kB │ gzip:   2.37 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ShiftCompletionReviewsPage.9EaG9n-W.js                        5.93 kB │ gzip:   2.45 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/TableRow.DVa1F3cg.js                                          6.07 kB │ gzip:   2.04 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ToggleButtonGroup.-TWB2Avb.js                                 6.13 kB │ gzip:   1.97 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AccordionSummary.r93fGSNa.js                                  6.36 kB │ gzip:   2.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/TeamCover.C7Lt09c6.js                                         6.43 kB │ gzip:   2.39 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Drawer.DRW_dxJZ.js                                            7.10 kB │ gzip:   2.67 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/MyHistoryShiftsPage.CH8IHx8a.js                               7.25 kB │ gzip:   3.23 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/VerificationBadges.CEsI_3Sd.js                                7.68 kB │ gzip:   2.97 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PillsPage.DX9f-BLd.js                                         7.86 kB │ gzip:   2.56 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PublicJobBoardPage.DmLnQpU4.js                                7.87 kB │ gzip:   3.24 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Rating.DJvDjrKY.js                                            7.99 kB │ gzip:   3.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ShiftEngagementTermsDialog.BwtlANO2.js                        8.26 kB │ gzip:   3.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/SharedShiftLandingPage.DDrterzu.js                            8.48 kB │ gzip:   3.58 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OrganizationOverviewPage.kBckEY98.js                          8.87 kB │ gzip:   3.27 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ManageMembershipsPage.DU6QxymL.js                             9.25 kB │ gzip:   3.39 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/AdminOverview.DRWBakQk.js                                     9.49 kB │ gzip:   3.73 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Pagination.BDYaPp1A.js                                        9.61 kB │ gzip:   3.13 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/HistoryShiftsPage.DHKkqIMS.js                                 9.63 kB │ gzip:   3.98 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ChainPage.CJ5QcpWJ.js                                        10.12 kB │ gzip:   3.62 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/RefereeRequest.C1XmbvW4.js                                   10.38 kB │ gzip:   4.05 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/IdentityV2.3-B0oX7G.js                                       10.51 kB │ gzip:   3.59 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CandidateProfile.D5P5eOFP.js                                 10.60 kB │ gzip:   4.23 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/DatedWorkerOffers.UwSYfYL7.js                                10.67 kB │ gzip:   4.22 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/WorkerBookedShifts.CMHR744O.js                               11.13 kB │ gzip:   3.89 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/sleekTheme.BEVDNzue.js                                       11.31 kB │ gzip:   3.59 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ThemeProvider.DaufvnVz.js                                    11.43 kB │ gzip:   4.13 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/useDashboardWorkspaceScope.NajPqsPH.js                       11.55 kB │ gzip:   4.29 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/MembershipApplyPage.BdF-A6kk.js                              11.67 kB │ gzip:   4.11 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LearningMaterialsPage.XqzYG309.js                            11.70 kB │ gzip:   4.55 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Alert.B7K4sePS.js                                            12.21 kB │ gzip:   4.23 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LeaveAdministrationPage.CWx6Gx_D.js                          12.35 kB │ gzip:   4.43 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/DashboardOverviewTemplate.BATt9OJO.js                        13.28 kB │ gzip:   4.50 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OfferRequirements.BN94PUhu.js                                13.95 kB │ gzip:   4.86 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/invoiceParts.Cmegelvc.js                                     14.21 kB │ gzip:   4.45 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/CommunityShiftsPage.B63u8Cj0.js                              14.36 kB │ gzip:   5.19 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ShiftCentreParts.CcNBxpRk.js                                 14.54 kB │ gzip:   5.28 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/WorkerProfileDialog.ChTsM2db.js                              15.30 kB │ gzip:   5.34 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Tabs.sNuW0b4L.js                                             15.76 kB │ gzip:   5.43 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OwnerOnboarding.CecdlNCe.js                                  16.02 kB │ gzip:   5.66 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OwnerOverviewContainer.BekTi4Nm.js                           16.26 kB │ gzip:   6.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/TimesheetsPage.rDbe1BJx.js                                   16.79 kB │ gzip:   5.84 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/InvoiceGeneratePage.Ce7R4l5O.js                              17.47 kB │ gzip:   4.95 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OnboardingShell.CvTb97gg.js                                  17.87 kB │ gzip:   6.59 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OverviewPageStaff.CfjLR185.js                                18.44 kB │ gzip:   6.29 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Slider.BWXKta1B.js                                           19.32 kB │ gzip:   6.64 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ManagerLeavePage.C4f3JJrN.js                                 19.52 kB │ gzip:   6.55 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/InvoiceDetailPage.BsCHNu0C.js                                19.59 kB │ gzip:   6.30 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PublicShiftsPage.BvvS7HT7.js                                 19.90 kB │ gzip:   6.89 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/InviteStaffPage.BjarQNNx.js                                  20.12 kB │ gzip:   6.14 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OwnerBillingPage.BaBjkB6U.js                                 20.35 kB │ gzip:   6.33 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Modal.DwgpoFJJ.js                                            21.20 kB │ gzip:   7.66 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/WorkerAttendancePage.Brw148cI.js                             24.09 kB │ gzip:   7.82 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ShiftList.BL_6ZkKQ.js                                        24.28 kB │ gzip:   8.54 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Autocomplete.B-g9T1nx.js                                     25.43 kB │ gzip:   8.86 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/SkillGlyph.B4gEazfa.js                                       26.06 kB │ gzip:  11.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/BookingCancellationsPage.DhuSWYN8.js                         26.20 kB │ gzip:   8.30 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ManagerAttendanceReviewPage.8WNK5bX5.js                      27.47 kB │ gzip:   8.33 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Stack.PsGmiG4R.js                                            29.04 kB │ gzip:   9.31 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/cropImage.DglUO-FY.js                                        32.91 kB │ gzip:  10.16 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/WorkforceSettingsPage.CaZCS2_O.js                            33.14 kB │ gzip:   9.42 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/SetAvailabilityPage.C646NcDq.js                              33.34 kB │ gzip:  10.87 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/TimesheetDetailDrawer.CWBMVShU.js                            34.53 kB │ gzip:  10.34 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ExplorerOnboardingV2Layout.JANsWizK.js                       34.59 kB │ gzip:   9.89 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PharmacistOnboardingV2Layout.CCsKYk3W.js                     43.89 kB │ gzip:  11.33 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/RosterWorkerPage.CjSclEhG.js                                 44.43 kB │ gzip:  13.64 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ShiftsBoard.DoAH1lEG.js                                      46.58 kB │ gzip:  14.81 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PharmacyCalendarPage.CGiNaKuF.js                             54.60 kB │ gzip:  15.75 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/OtherStaffOnboardingV2Layout.BE1cB_j2.js                     57.97 kB │ gzip:  15.44 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/DashboardTopShell.DYrWaEao.js                                58.20 kB │ gzip:  17.34 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/moment.QLBRgVLw.js                                           62.28 kB │ gzip:  20.21 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/KioskPage.BVUJt3xA.js                                        69.87 kB │ gzip:  19.61 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/browser-session.D2MWBO90.js                                  79.55 kB │ gzip:  22.70 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PharmacyPage.C-IkRgC6.js                                     81.55 kB │ gzip:  24.63 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/TalentBoard.CJnG1rWT.js                                      84.15 kB │ gzip:  29.27 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/FinanceTheme.COXyzfNZ.js                                     91.14 kB │ gzip:  26.67 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ChatPage.DazLIkND.js                                         96.18 kB │ gzip:  29.12 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ArrowForwardRounded.Dyw7XC5b.js                              96.38 kB │ gzip:  25.77 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/HubPage.DfvUsIUQ.js                                          96.45 kB │ gzip:  27.57 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/membershipApi.SOMCrcgo.js                                    98.91 kB │ gzip:  27.33 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/ActiveShiftsPage.oshDSkwd.js                                101.29 kB │ gzip:  31.03 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/RosterOwnerPage.CGzdOG7A.js                                 148.85 kB │ gzip:  39.38 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/esm.CFcWP9hk.js                                             151.33 kB │ gzip:  32.61 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/react-big-calendar.hqskHYUi.js                              169.54 kB │ gzip:  49.82 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/PostShiftPage.CliDluLg.js                                   275.54 kB │ gzip:  84.17 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/Box.C-voHyd-.js                                             432.64 kB │ gzip: 130.93 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/LandingPage.Cz92RNs3.js                                     515.45 kB │ gzip: 131.09 kB
+../../../../../tmp/ct-wave36-availability-calendar-dist/js/app.WOMsJutC.js                                             713.57 kB │ gzip: 220.85 kB
+
+✓ built in 2.98s
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

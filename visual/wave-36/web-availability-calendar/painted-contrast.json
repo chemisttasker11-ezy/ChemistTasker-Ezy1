@@ -1,0 +1,2510 @@
+{
+  "after-1440-dark-base": {
+    "header": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 152,
+      "contrast": 15.955,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 23,
+      "contrast": 9.03,
+      "width": 71.140625,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        185,
+        165,
+        245
+      ],
+      "nominalCompositeInk": [
+        185,
+        165,
+        245
+      ],
+      "inkPixels": 8,
+      "contrast": 8.409,
+      "width": 44,
+      "height": 44
+    },
+    "normal": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 10,
+      "contrast": 15.955,
+      "width": 71.140625,
+      "height": 44
+    },
+    "previous": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 19,
+      "contrast": 9.03,
+      "width": 71.140625,
+      "height": 44
+    },
+    "next": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 25,
+      "contrast": 9.03,
+      "width": 71.15625,
+      "height": 44
+    },
+    "saved": {
+      "background": [
+        34,
+        37,
+        75
+      ],
+      "observedInk": [
+        198,
+        182,
+        247
+      ],
+      "nominalCompositeInk": [
+        198,
+        182,
+        247
+      ],
+      "inkPixels": 23,
+      "contrast": 7.973,
+      "width": 71.140625,
+      "height": 44
+    }
+  },
+  "after-1440-dark-recurring": {
+    "preview": {
+      "background": [
+        18,
+        53,
+        54
+      ],
+      "observedInk": [
+        142,
+        224,
+        179
+      ],
+      "nominalCompositeInk": [
+        142,
+        224,
+        179
+      ],
+      "inkPixels": 24,
+      "contrast": 8.477,
+      "width": 71.140625,
+      "height": 44
+    }
+  },
+  "after-1440-dark-selected-focus": {
+    "normal": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 10,
+      "contrast": 15.955,
+      "width": 71.140625,
+      "height": 44,
+      "focus": {
+        "paintedRing": [
+          185,
+          165,
+          245
+        ],
+        "observedPixels": 98,
+        "ringContrast": 8.409
+      }
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 71.140625,
+      "height": 44
+    }
+  },
+  "after-1440-light-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        6,
+        18,
+        58
+      ],
+      "nominalCompositeInk": [
+        6,
+        18,
+        58
+      ],
+      "inkPixels": 152,
+      "contrast": 18.176,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 23,
+      "contrast": 5.298,
+      "width": 71.140625,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 8,
+      "contrast": 11.122,
+      "width": 44,
+      "height": 44
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 71.140625,
+      "height": 44
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 20,
+      "contrast": 5.298,
+      "width": 71.140625,
+      "height": 44
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 26,
+      "contrast": 5.298,
+      "width": 71.15625,
+      "height": 44
+    },
+    "saved": {
+      "background": [
+        239,
+        233,
+        253
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 23,
+      "contrast": 9.397,
+      "width": 71.140625,
+      "height": 44
+    }
+  },
+  "after-1440-light-recurring": {
+    "preview": {
+      "background": [
+        228,
+        245,
+        234
+      ],
+      "observedInk": [
+        23,
+        102,
+        58
+      ],
+      "nominalCompositeInk": [
+        23,
+        102,
+        58
+      ],
+      "inkPixels": 25,
+      "contrast": 6.187,
+      "width": 71.140625,
+      "height": 44
+    }
+  },
+  "after-1440-light-selected-focus": {
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 71.140625,
+      "height": 44,
+      "focus": {
+        "paintedRing": [
+          60,
+          24,
+          168
+        ],
+        "observedPixels": 98,
+        "ringContrast": 11.122
+      }
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 71.140625,
+      "height": 44
+    }
+  },
+  "after-320-dark-base": {
+    "header": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 152,
+      "contrast": 15.955,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 23,
+      "contrast": 9.03,
+      "width": 24.5625,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        185,
+        165,
+        245
+      ],
+      "nominalCompositeInk": [
+        185,
+        165,
+        245
+      ],
+      "inkPixels": 8,
+      "contrast": 8.409,
+      "width": 44,
+      "height": 44
+    },
+    "normal": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 10,
+      "contrast": 15.955,
+      "width": 24.5625,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 19,
+      "contrast": 9.03,
+      "width": 24.5625,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 25,
+      "contrast": 9.03,
+      "width": 24.5625,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        34,
+        37,
+        75
+      ],
+      "observedInk": [
+        198,
+        182,
+        247
+      ],
+      "nominalCompositeInk": [
+        198,
+        182,
+        247
+      ],
+      "inkPixels": 23,
+      "contrast": 7.973,
+      "width": 24.5625,
+      "height": 38
+    }
+  },
+  "after-320-dark-recurring": {
+    "preview": {
+      "background": [
+        18,
+        53,
+        54
+      ],
+      "observedInk": [
+        142,
+        224,
+        179
+      ],
+      "nominalCompositeInk": [
+        142,
+        224,
+        179
+      ],
+      "inkPixels": 24,
+      "contrast": 8.477,
+      "width": 24.5625,
+      "height": 38
+    }
+  },
+  "after-320-dark-selected-focus": {
+    "normal": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 10,
+      "contrast": 15.955,
+      "width": 24.5625,
+      "height": 38,
+      "focus": {
+        "paintedRing": [
+          185,
+          165,
+          245
+        ],
+        "observedPixels": 53,
+        "ringContrast": 8.409
+      }
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 24.578125,
+      "height": 38
+    }
+  },
+  "after-320-light-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        6,
+        18,
+        58
+      ],
+      "nominalCompositeInk": [
+        6,
+        18,
+        58
+      ],
+      "inkPixels": 152,
+      "contrast": 18.176,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 23,
+      "contrast": 5.298,
+      "width": 24.5625,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 8,
+      "contrast": 11.122,
+      "width": 44,
+      "height": 44
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 24.5625,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 20,
+      "contrast": 5.298,
+      "width": 24.5625,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 26,
+      "contrast": 5.298,
+      "width": 24.5625,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        239,
+        233,
+        253
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 23,
+      "contrast": 9.397,
+      "width": 24.5625,
+      "height": 38
+    }
+  },
+  "after-320-light-recurring": {
+    "preview": {
+      "background": [
+        228,
+        245,
+        234
+      ],
+      "observedInk": [
+        23,
+        102,
+        58
+      ],
+      "nominalCompositeInk": [
+        23,
+        102,
+        58
+      ],
+      "inkPixels": 25,
+      "contrast": 6.187,
+      "width": 24.5625,
+      "height": 38
+    }
+  },
+  "after-320-light-selected-focus": {
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 24.5625,
+      "height": 38,
+      "focus": {
+        "paintedRing": [
+          60,
+          24,
+          168
+        ],
+        "observedPixels": 53,
+        "ringContrast": 11.122
+      }
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 24.578125,
+      "height": 38
+    }
+  },
+  "after-390-dark-base": {
+    "header": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 152,
+      "contrast": 15.955,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 23,
+      "contrast": 9.03,
+      "width": 31.703125,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        185,
+        165,
+        245
+      ],
+      "nominalCompositeInk": [
+        185,
+        165,
+        245
+      ],
+      "inkPixels": 8,
+      "contrast": 8.409,
+      "width": 44,
+      "height": 44
+    },
+    "normal": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 10,
+      "contrast": 15.955,
+      "width": 31.71875,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 19,
+      "contrast": 9.03,
+      "width": 31.703125,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        169,
+        184,
+        211
+      ],
+      "nominalCompositeInk": [
+        169,
+        184,
+        211
+      ],
+      "inkPixels": 25,
+      "contrast": 9.03,
+      "width": 31.703125,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        34,
+        37,
+        75
+      ],
+      "observedInk": [
+        198,
+        182,
+        247
+      ],
+      "nominalCompositeInk": [
+        198,
+        182,
+        247
+      ],
+      "inkPixels": 23,
+      "contrast": 7.973,
+      "width": 31.71875,
+      "height": 38
+    }
+  },
+  "after-390-dark-recurring": {
+    "preview": {
+      "background": [
+        18,
+        53,
+        54
+      ],
+      "observedInk": [
+        142,
+        224,
+        179
+      ],
+      "nominalCompositeInk": [
+        142,
+        224,
+        179
+      ],
+      "inkPixels": 24,
+      "contrast": 8.477,
+      "width": 31.703125,
+      "height": 38
+    }
+  },
+  "after-390-dark-selected-focus": {
+    "normal": {
+      "background": [
+        12,
+        22,
+        40
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 10,
+      "contrast": 15.955,
+      "width": 31.71875,
+      "height": 38,
+      "focus": {
+        "paintedRing": [
+          185,
+          165,
+          245
+        ],
+        "observedPixels": 62,
+        "ringContrast": 8.409
+      }
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 31.71875,
+      "height": 38
+    }
+  },
+  "after-390-light-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        6,
+        18,
+        58
+      ],
+      "nominalCompositeInk": [
+        6,
+        18,
+        58
+      ],
+      "inkPixels": 152,
+      "contrast": 18.176,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 23,
+      "contrast": 5.298,
+      "width": 31.703125,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 8,
+      "contrast": 11.122,
+      "width": 44,
+      "height": 44
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 31.71875,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 20,
+      "contrast": 5.298,
+      "width": 31.703125,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 26,
+      "contrast": 5.298,
+      "width": 31.703125,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        239,
+        233,
+        253
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 23,
+      "contrast": 9.397,
+      "width": 31.71875,
+      "height": 38
+    }
+  },
+  "after-390-light-recurring": {
+    "preview": {
+      "background": [
+        228,
+        245,
+        234
+      ],
+      "observedInk": [
+        23,
+        102,
+        58
+      ],
+      "nominalCompositeInk": [
+        23,
+        102,
+        58
+      ],
+      "inkPixels": 25,
+      "contrast": 6.187,
+      "width": 31.703125,
+      "height": 38
+    }
+  },
+  "after-390-light-selected-focus": {
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 31.71875,
+      "height": 38,
+      "focus": {
+        "paintedRing": [
+          60,
+          24,
+          168
+        ],
+        "observedPixels": 62,
+        "ringContrast": 11.122
+      }
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 31.71875,
+      "height": 38
+    }
+  },
+  "before-1440-dark-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 208,
+      "contrast": 1.134,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 28,
+      "contrast": 1.134,
+      "width": 71.140625,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 324,
+      "contrast": 1.0,
+      "width": 30,
+      "height": 30
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        204,
+        182,
+        245
+      ],
+      "nominalCompositeInk": [
+        204,
+        182,
+        245
+      ],
+      "inkPixels": 11,
+      "contrast": 1.814,
+      "width": 71.140625,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        237,
+        229,
+        252
+      ],
+      "nominalCompositeInk": [
+        237,
+        229,
+        252
+      ],
+      "inkPixels": 4,
+      "contrast": 1.22,
+      "width": 71.140625,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        237,
+        229,
+        252
+      ],
+      "nominalCompositeInk": [
+        237,
+        229,
+        252
+      ],
+      "inkPixels": 2,
+      "contrast": 1.22,
+      "width": 71.15625,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        237,
+        232,
+        248
+      ],
+      "observedInk": [
+        82,
+        34,
+        184
+      ],
+      "nominalCompositeInk": [
+        82,
+        34,
+        184
+      ],
+      "inkPixels": 19,
+      "contrast": 7.676,
+      "width": 71.140625,
+      "height": 38
+    }
+  },
+  "before-1440-dark-selected-focus": {
+    "normal": {
+      "background": [
+        240,
+        233,
+        252
+      ],
+      "observedInk": [
+        204,
+        182,
+        245
+      ],
+      "nominalCompositeInk": [
+        204,
+        182,
+        245
+      ],
+      "inkPixels": 12,
+      "contrast": 1.535,
+      "width": 71.140625,
+      "height": 38
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 71.140625,
+      "height": 38
+    }
+  },
+  "before-1440-light-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        6,
+        18,
+        58
+      ],
+      "nominalCompositeInk": [
+        6,
+        18,
+        58
+      ],
+      "inkPixels": 152,
+      "contrast": 18.176,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 23,
+      "contrast": 5.298,
+      "width": 71.140625,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        117,
+        117,
+        117
+      ],
+      "nominalCompositeInk": [
+        0,
+        0,
+        0
+      ],
+      "inkPixels": 8,
+      "contrast": 4.608,
+      "width": 30,
+      "height": 30
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 71.140625,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        187,
+        174,
+        224
+      ],
+      "nominalCompositeInk": [
+        187,
+        174,
+        225
+      ],
+      "inkPixels": 4,
+      "contrast": 2.05,
+      "width": 71.140625,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        187,
+        174,
+        224
+      ],
+      "nominalCompositeInk": [
+        187,
+        174,
+        225
+      ],
+      "inkPixels": 2,
+      "contrast": 2.05,
+      "width": 71.15625,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        237,
+        232,
+        248
+      ],
+      "observedInk": [
+        82,
+        34,
+        184
+      ],
+      "nominalCompositeInk": [
+        82,
+        34,
+        184
+      ],
+      "inkPixels": 19,
+      "contrast": 7.676,
+      "width": 71.140625,
+      "height": 38
+    }
+  },
+  "before-1440-light-selected-focus": {
+    "normal": {
+      "background": [
+        196,
+        185,
+        229
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 1,
+      "contrast": 6.047,
+      "width": 71.140625,
+      "height": 38
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 71.140625,
+      "height": 38
+    }
+  },
+  "before-320-dark-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 208,
+      "contrast": 1.134,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 28,
+      "contrast": 1.134,
+      "width": 21.703125,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 324,
+      "contrast": 1.0,
+      "width": 30,
+      "height": 30
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        204,
+        182,
+        245
+      ],
+      "nominalCompositeInk": [
+        204,
+        182,
+        245
+      ],
+      "inkPixels": 11,
+      "contrast": 1.814,
+      "width": 21.71875,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        237,
+        229,
+        252
+      ],
+      "nominalCompositeInk": [
+        237,
+        229,
+        252
+      ],
+      "inkPixels": 4,
+      "contrast": 1.22,
+      "width": 21.703125,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        237,
+        229,
+        252
+      ],
+      "nominalCompositeInk": [
+        237,
+        229,
+        252
+      ],
+      "inkPixels": 2,
+      "contrast": 1.22,
+      "width": 21.703125,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        237,
+        232,
+        248
+      ],
+      "observedInk": [
+        82,
+        34,
+        184
+      ],
+      "nominalCompositeInk": [
+        82,
+        34,
+        184
+      ],
+      "inkPixels": 19,
+      "contrast": 7.676,
+      "width": 21.71875,
+      "height": 38
+    }
+  },
+  "before-320-dark-selected-focus": {
+    "normal": {
+      "background": [
+        240,
+        233,
+        252
+      ],
+      "observedInk": [
+        204,
+        182,
+        245
+      ],
+      "nominalCompositeInk": [
+        204,
+        182,
+        245
+      ],
+      "inkPixels": 12,
+      "contrast": 1.535,
+      "width": 21.71875,
+      "height": 38
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 21.71875,
+      "height": 38
+    }
+  },
+  "before-320-light-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        6,
+        18,
+        58
+      ],
+      "nominalCompositeInk": [
+        6,
+        18,
+        58
+      ],
+      "inkPixels": 152,
+      "contrast": 18.176,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 23,
+      "contrast": 5.298,
+      "width": 21.703125,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        117,
+        117,
+        117
+      ],
+      "nominalCompositeInk": [
+        0,
+        0,
+        0
+      ],
+      "inkPixels": 8,
+      "contrast": 4.608,
+      "width": 30,
+      "height": 30
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 21.71875,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        187,
+        174,
+        224
+      ],
+      "nominalCompositeInk": [
+        187,
+        174,
+        225
+      ],
+      "inkPixels": 4,
+      "contrast": 2.05,
+      "width": 21.703125,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        187,
+        174,
+        224
+      ],
+      "nominalCompositeInk": [
+        187,
+        174,
+        225
+      ],
+      "inkPixels": 2,
+      "contrast": 2.05,
+      "width": 21.703125,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        237,
+        232,
+        248
+      ],
+      "observedInk": [
+        82,
+        34,
+        184
+      ],
+      "nominalCompositeInk": [
+        82,
+        34,
+        184
+      ],
+      "inkPixels": 19,
+      "contrast": 7.676,
+      "width": 21.71875,
+      "height": 38
+    }
+  },
+  "before-320-light-selected-focus": {
+    "normal": {
+      "background": [
+        196,
+        185,
+        229
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 1,
+      "contrast": 6.047,
+      "width": 21.71875,
+      "height": 38
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 21.71875,
+      "height": 38
+    }
+  },
+  "before-390-dark-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 208,
+      "contrast": 1.134,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        234,
+        241,
+        255
+      ],
+      "nominalCompositeInk": [
+        234,
+        241,
+        255
+      ],
+      "inkPixels": 28,
+      "contrast": 1.134,
+      "width": 31.703125,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 324,
+      "contrast": 1.0,
+      "width": 30,
+      "height": 30
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        204,
+        182,
+        245
+      ],
+      "nominalCompositeInk": [
+        204,
+        182,
+        245
+      ],
+      "inkPixels": 11,
+      "contrast": 1.814,
+      "width": 31.71875,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        237,
+        229,
+        252
+      ],
+      "nominalCompositeInk": [
+        237,
+        229,
+        252
+      ],
+      "inkPixels": 4,
+      "contrast": 1.22,
+      "width": 31.703125,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        237,
+        229,
+        252
+      ],
+      "nominalCompositeInk": [
+        237,
+        229,
+        252
+      ],
+      "inkPixels": 2,
+      "contrast": 1.22,
+      "width": 31.703125,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        237,
+        232,
+        248
+      ],
+      "observedInk": [
+        82,
+        34,
+        184
+      ],
+      "nominalCompositeInk": [
+        82,
+        34,
+        184
+      ],
+      "inkPixels": 19,
+      "contrast": 7.676,
+      "width": 31.71875,
+      "height": 38
+    }
+  },
+  "before-390-dark-selected-focus": {
+    "normal": {
+      "background": [
+        240,
+        233,
+        252
+      ],
+      "observedInk": [
+        204,
+        182,
+        245
+      ],
+      "nominalCompositeInk": [
+        204,
+        182,
+        245
+      ],
+      "inkPixels": 12,
+      "contrast": 1.535,
+      "width": 31.71875,
+      "height": 38
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 31.71875,
+      "height": 38
+    }
+  },
+  "before-390-light-base": {
+    "header": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        6,
+        18,
+        58
+      ],
+      "nominalCompositeInk": [
+        6,
+        18,
+        58
+      ],
+      "inkPixels": 152,
+      "contrast": 18.176,
+      "width": 105.453125,
+      "height": 21.96875
+    },
+    "weekday": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        94,
+        107,
+        141
+      ],
+      "nominalCompositeInk": [
+        94,
+        107,
+        141
+      ],
+      "inkPixels": 23,
+      "contrast": 5.298,
+      "width": 31.703125,
+      "height": 17.390625
+    },
+    "nav": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        117,
+        117,
+        117
+      ],
+      "nominalCompositeInk": [
+        0,
+        0,
+        0
+      ],
+      "inkPixels": 8,
+      "contrast": 4.608,
+      "width": 30,
+      "height": 30
+    },
+    "normal": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 10,
+      "contrast": 11.122,
+      "width": 31.71875,
+      "height": 38
+    },
+    "previous": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        187,
+        174,
+        224
+      ],
+      "nominalCompositeInk": [
+        187,
+        174,
+        225
+      ],
+      "inkPixels": 4,
+      "contrast": 2.05,
+      "width": 31.703125,
+      "height": 38
+    },
+    "next": {
+      "background": [
+        255,
+        255,
+        255
+      ],
+      "observedInk": [
+        187,
+        174,
+        224
+      ],
+      "nominalCompositeInk": [
+        187,
+        174,
+        225
+      ],
+      "inkPixels": 2,
+      "contrast": 2.05,
+      "width": 31.703125,
+      "height": 38
+    },
+    "saved": {
+      "background": [
+        237,
+        232,
+        248
+      ],
+      "observedInk": [
+        82,
+        34,
+        184
+      ],
+      "nominalCompositeInk": [
+        82,
+        34,
+        184
+      ],
+      "inkPixels": 19,
+      "contrast": 7.676,
+      "width": 31.71875,
+      "height": 38
+    }
+  },
+  "before-390-light-selected-focus": {
+    "normal": {
+      "background": [
+        196,
+        185,
+        229
+      ],
+      "observedInk": [
+        60,
+        24,
+        168
+      ],
+      "nominalCompositeInk": [
+        60,
+        24,
+        168
+      ],
+      "inkPixels": 1,
+      "contrast": 6.047,
+      "width": 31.71875,
+      "height": 38
+    },
+    "selected": {
+      "background": [
+        82,
+        34,
+        184
+      ],
+      "observedInk": [
+        255,
+        255,
+        255
+      ],
+      "nominalCompositeInk": [
+        255,
+        255,
+        255
+      ],
+      "inkPixels": 9,
+      "contrast": 9.212,
+      "width": 31.71875,
+      "height": 38
+    }
+  }
+}

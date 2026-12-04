@@ -1,0 +1,32 @@
+
+Running 1 test using 1 worker
+
+(node:227) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:323:1 › uncertain recurrence disarms its original nonoccurrence end bound (2.4s)
+
+  1 passed (3.1s)
+
+Running 1 test using 1 worker
+
+(node:422) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:277:1 › partly confirmed regular save never resubmits already-confirmed dates after reread (2.9s)
+
+  1 passed (3.8s)
+
+Running 1 test using 1 worker
+
+(node:632) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:115:3 › availability outage and keyboard retry at 390px dark (1.9s)
+
+  1 passed (2.6s)
+
+Running 1 test using 1 worker
+
+(node:758) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-saved-availability-recovery.spec.mjs:228:1 › Dates off explicit retry keeps the request ID and refreshes both lists after confirmation (2.9s)
+
+  1 passed (3.6s)

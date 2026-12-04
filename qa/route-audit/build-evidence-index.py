@@ -67,6 +67,8 @@ curated = [
     ('vite', '/dashboard/pharmacist/shifts/history', 'signed-in pharmacist, personal Platform workflow', 'past-shifts failure, real empty/loaded and same-scope keyboard retry with independent outcomes', 'Chromium synthetic', 'PHASE4_WAVE34_HISTORY_RECOVERY_AND_FOCUS.md', '/dashboard/pharmacist/shifts/history?workspace=platform'),
     ('vite', '/dashboard/pharmacist/availability', 'signed-in pharmacist, personal availability', 'read error vs true empty, single read-only recovery, held explicit slot preference and safe partial-save reselect', 'Chromium synthetic', 'PHASE4_WAVE35_AVAILABILITY_AND_INVOICES.md'),
     ('expo', '/owner/invoice', 'authorised owner receiving invoices', 'first error vs empty, stale last-loaded facts, no stale actions, current paid recovery, denial/session change', 'RNW synthetic', 'PHASE4_WAVE35_AVAILABILITY_AND_INVOICES.md'),
+    ('vite', '/dashboard/pharmacist/availability', 'signed-in pharmacist, personal availability', '42-day mini-calendar, light and dark adjacent dates, native button activation, keyboard focus and pointer drag', 'Chromium synthetic', 'PHASE4_WAVE36_CALENDAR_AND_INVOICE_ACCESSIBILITY.md'),
+    ('expo', '/owner/invoice', 'authorised owner receiving invoices', 'scope loading and denial, natural keyboard Reload, retry pending/focus restoration without stealing focus', 'RNW synthetic', 'PHASE4_WAVE36_CALENDAR_AND_INVOICE_ACCESSIBILITY.md'),
 ]
 for x in curated:
     add(*x)

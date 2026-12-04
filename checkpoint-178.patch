@@ -1,0 +1,348 @@
+diff --git a/frontend_mobile/app/next-shifts.tsx b/frontend_mobile/app/next-shifts.tsx
+index 9b3d0c77..f42b3385 100644
+--- a/frontend_mobile/app/next-shifts.tsx
++++ b/frontend_mobile/app/next-shifts.tsx
+@@ -1,4 +1,4 @@
+-import React, { useCallback, useEffect, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Link, Redirect } from 'expo-router';
+@@ -12,7 +12,7 @@ import { colors, radius, space } from '@/constants/tokens';
+ import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type ConfirmedShiftDisplayRow } from '@/features/nextShift/nextShiftModel';
+ import { unavailablePharmacyTimezone } from '@/features/nextShift/confirmedShiftTimezone';
+ import { readConfirmedShiftSnapshot, saveConfirmedShiftSnapshot } from '@/features/nextShift/offlineConfirmedShifts';
+-import { getSessionGeneration } from '@/utils/authSession';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
+ import { ShiftEvidenceActions, PrivateShiftEvidenceHistory } from '@/features/nextShift/ShiftEvidenceActions';
+ 
+@@ -50,7 +50,7 @@ export async function loadNextShiftsSequence({
+   void saveSnapshot(userId, current).catch(() => undefined);
+  } catch {
+   if (isCurrent()) {
+-   onError('Live shifts could not be verified. Saved details may have changed or been cancelled.');
++   onError('Live shifts could not be verified. Refresh to check your confirmed shifts again.');
+   }
+  }
+ }
+@@ -94,7 +94,8 @@ export async function openVerifiedShiftLink({
+ }
+ 
+ export default function NextShiftScreen() {
+- const { user, isLoading } = useAuth();
++ const { user, identityGeneration, isLoading } = useAuth();
++ const session = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  // Redirect effects are too late: guard against worker API calls before the
+  // child is mounted, using the same persona policy as the Shifts surface.
+  const surface = resolveShiftSurface({ pathname: '/next-shifts', role: user?.role, userId: user?.id });
+@@ -102,37 +103,50 @@ export default function NextShiftScreen() {
+  if (!user || !isWorkerPersona(surface.persona) || surface.publicOnly) {
+   return <Redirect href={surface.persona === 'explorer' ? '/explorer/shifts?section=public' : '/'} />;
+  }
+- // A persona switch must remount all state, not show another account's cached shifts.
+- return <ScopedNextShifts key={user.id ?? 'signed-out'} userId={user.id} />;
++ // A signed-in identity must belong to the current authenticated generation
++ // before a personal snapshot or booking read is allowed to mount.
++ if (identityGeneration !== session) return <ActivityIndicator accessibilityLabel="Checking shift access" />;
++ return <ScopedNextShifts key={`${user.id}:${surface.persona}:${session}`} userId={user.id} session={session} />;
+ }
+ 
+-function ScopedNextShifts({userId}:{userId?:number}) {
++function ScopedNextShifts({userId,session}:{userId?:number;session:number}) {
+  const generation=useRef(0);
+  const [rows,setRows]=useState<ConfirmedShiftDisplayRow[]>([]);
+  const [cachedAt,setCachedAt]=useState('');
++ const hasSnapshot=useRef(false);
+  const [offline,setOffline]=useState(true);
+  const [loading,setLoading]=useState(true);
++ const [loadIssue,setLoadIssue]=useState('');
+  const [message,setMessage]=useState('');
+  const [opening,setOpening]=useState(false);
+  const openingRef=useRef(false);
+ 
+  const load=useCallback(async()=>{
++  if(session!==getSessionGeneration())return;
+   const gen=++generation.current;
+-  const session=getSessionGeneration();
++  const isCurrent=()=>gen===generation.current && session===getSessionGeneration();
+   if(userId==null){setRows([]);setLoading(false);return;}
+   setLoading(true);setMessage('');
+   try{
+    await loadNextShiftsSequence({
+     userId,
+-    isCurrent:()=>gen===generation.current && session===getSessionGeneration(),
+-    onCached:(saved)=>{setRows(saved.rows);setCachedAt(saved.savedAt);setOffline(true);},
+-    onLive:(liveRows)=>{setRows(liveRows);setCachedAt(new Date().toISOString());setOffline(false);},
+-    onError:(msg)=>setMessage(msg),
++    isCurrent,
++    onCached:(saved)=>{
++     // A disk fallback must not replace a more recently loaded in-memory list.
++     if(hasSnapshot.current)return;
++     hasSnapshot.current=true;
++     setRows(saved.rows);setCachedAt(saved.savedAt);setOffline(true);
++    },
++    onLive:(liveRows)=>{
++     hasSnapshot.current=true;
++     setRows(liveRows);setCachedAt(new Date().toISOString());setOffline(false);setLoadIssue('');
++    },
++    onError:(msg)=>{setOffline(true);setLoadIssue(msg);},
+    });
+   }finally{
+-   if(gen===generation.current)setLoading(false);
++   if(isCurrent())setLoading(false);
+   }
+- },[userId]);
++ },[userId,session]);
+ 
+  useEffect(()=>{
+   void load();
+@@ -140,9 +154,8 @@ function ScopedNextShifts({userId}:{userId?:number}) {
+  },[load]);
+ 
+  const open=async(row:ConfirmedShiftDisplayRow, kind:'calendar'|'directions')=>{
+-  if(userId==null || openingRef.current)return;
++  if(userId==null || openingRef.current || session!==getSessionGeneration())return;
+   openingRef.current=true;
+-  const session=getSessionGeneration();
+   const gen=generation.current;
+   const isCurrent=()=>gen===generation.current && session===getSessionGeneration();
+   setOpening(true);setMessage('');
+@@ -160,6 +173,8 @@ function ScopedNextShifts({userId}:{userId?:number}) {
+    if(session===getSessionGeneration())setOpening(false);
+   }
+  };
++ const refresh=<Button mode="contained" onPress={()=>void load()} disabled={loading || opening} loading={loading}>Refresh confirmed shifts</Button>;
++ const needsRecovery=Boolean(loadIssue || (offline && message));
+  const upcoming=upcomingShifts(rows);
+  const withoutZone=rows.filter(row=>row.timeZone===null);
+  const dates=(row:ConfirmedShiftDisplayRow)=>{
+@@ -178,17 +193,20 @@ function ScopedNextShifts({userId}:{userId?:number}) {
+    <Text variant="headlineMedium" style={styles.title}>My next shifts</Text>
+    <Text style={styles.muted}>Confirmed dates only. Refresh against ChemistTasker before travelling.</Text>
+    {cachedAt?<Text accessibilityRole="alert" style={offline?styles.warning:styles.muted}>
+-     {offline?'Saved copy only — not a live booking confirmation':'Live shift list refreshed'} · {new Date(cachedAt).toLocaleString('en-AU')}
++     {loading ? 'Checking your confirmed shifts…' : offline ? (rows.length ? 'Last loaded shift details, not a live confirmation' : 'Last checked, not a live confirmation') : 'Live shift list refreshed'}
++     {loading ? null : <> · {new Date(cachedAt).toLocaleString('en-AU')}</>}
+    </Text>:null}
++   {loadIssue&&!loading?<Text accessibilityRole="alert" style={styles.warning}>{loadIssue}</Text>:null}
+    {message?<Text accessibilityRole="alert" style={styles.warning}>{message}</Text>:null}
++   {needsRecovery?refresh:null}
+    {loading&&!rows.length?<ActivityIndicator accessibilityLabel="Loading confirmed shifts"/>:null}
+-   {upcoming.length===0&&withoutZone.length===0&&!loading&&!message?<Card mode="outlined"><Card.Content>
++   {upcoming.length===0&&withoutZone.length===0&&!loading&&!offline&&!message?<Card mode="outlined"><Card.Content>
+      <Text variant="titleMedium">No upcoming confirmed shifts</Text>
+      <Text style={styles.muted}>Shifts will appear here once confirmed.</Text>
+    </Card.Content></Card>:null}
+    {[...upcoming,...withoutZone].map((row,index)=><Card key={offlineShiftKey(row)} mode="outlined" style={styles.card}>
+      <Card.Content style={styles.group}>
+-      {index===0&&row.timeZone!==null?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
++      {index===0&&row.timeZone!==null&&!offline&&!loading?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
+       <Text variant="titleMedium" style={styles.title}>{row.pharmacy} · {row.role}</Text>
+       <Text>{dates(row)}</Text>
+       <Text style={row.timeZone===null?styles.warning:styles.muted}>
+@@ -210,7 +228,7 @@ function ScopedNextShifts({userId}:{userId?:number}) {
+       {row.timeZone!==null?<ShiftEvidenceActions row={row} />:null}
+      </Card.Content>
+    </Card>)}
+-   <Button mode="contained" onPress={()=>void load()} disabled={loading || opening} loading={loading}>Refresh confirmed shifts</Button>
++   {!needsRecovery?refresh:null}
+    <OfflineActionsPanel />
+    <PrivateShiftEvidenceHistory />
+   </ScrollView>
+diff --git a/frontend_web/src/features/workforce/MyHoursPage.tsx b/frontend_web/src/features/workforce/MyHoursPage.tsx
+index 8e390f10..0aa6294e 100644
+--- a/frontend_web/src/features/workforce/MyHoursPage.tsx
++++ b/frontend_web/src/features/workforce/MyHoursPage.tsx
+@@ -1,4 +1,4 @@
+-import { useCallback, useEffect, useRef, useState } from 'react';
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { useSearchParams } from 'react-router-dom';
+ import { createAsyncScope, getApiConfig } from '@chemisttasker/shared-core';
+ import {
+@@ -19,6 +19,18 @@ import type { TimesheetRow } from './types';
+ import { useAuth } from '../../contexts/AuthContext';
+ 
+ type MyHoursRow = TimesheetRow & { pharmacy: { id: number; name: string }; start_date: string; end_date: string };
++type LinkFeedback = { identity: object } & (
++  { status: 'checking' | 'failed' | 'unavailable' | 'dismissed' } | { status: 'recovered'; id: number }
++);
++const linkButtonSx = {
++  minHeight: 44,
++  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 },
++};
++function retryableLinkError(error: unknown) {
++  const problem = error as { status?: number; response?: { status?: number } } | null;
++  const status = problem?.status ?? problem?.response?.status;
++  return !status || status === 408 || status === 429 || status >= 500;
++}
+ 
+ export default function MyHoursPage() {
+   const { user } = useAuth();
+@@ -29,10 +41,17 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+   const [params] = useSearchParams();
+   const deepLink = params.get('timesheet');
+   const linkCount = params.getAll('timesheet').length;
+-  const consumedLink = useRef<string | null>(null);
+   const scope = useRef(createAsyncScope()).current;
+   const session = getApiConfig().getSessionGeneration?.() ?? 0;
+-  const current = () => signedIn && (getApiConfig().getSessionGeneration?.() ?? 0) === session;
++  const current = useCallback(() => signedIn && (getApiConfig().getSessionGeneration?.() ?? 0) === session, [session, signedIn]);
++  const linkIdentity = useMemo(() => ({}), [deepLink, linkCount, session, signedIn]);
++  const currentLink = useRef(linkIdentity);
++  currentLink.current = linkIdentity;
++  const startedLink = useRef<object | null>(null);
++  const pendingLink = useRef<{ identity: object } | null>(null);
++  const linkRegion = useRef<HTMLElement | null>(null);
++  const [linkFeedback, setLinkFeedback] = useState<LinkFeedback | null>(null);
++  const feedback = linkFeedback?.identity === linkIdentity ? linkFeedback : null;
+   const [rows, setRows] = useState<MyHoursRow[]>([]);
+   const [nextCursor, setNextCursor] = useState<string | null>(null);
+   const pagePending = useRef(false);
+@@ -40,7 +59,10 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+   const [loaded, setLoaded] = useState(false);
+   const [error, setError] = useState('');
+   const [failedFirstPage, setFailedFirstPage] = useState(false);
+-  const [selectedId, setSelectedId] = useState<number | null>(null);
++  const [selection, setSelection] = useState<{ id: number; link?: object } | null>(null);
++  const selectedId = selection && (!selection.link || selection.link === linkIdentity) ? selection.id : null;
++  const currentRows = useRef(rows);
++  currentRows.current = rows;
+ 
+   const load = useCallback(async (cursor?: string) => {
+     if (!current() || (cursor && pagePending.current)) return;
+@@ -58,32 +80,71 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+       }
+     } catch {
+       if (ticket.isCurrent() && current()) {
+-        if (!cursor) { setSelectedId(null); setFailedFirstPage(true); }
++        if (!cursor) { setSelection(null); setFailedFirstPage(true); }
+         setError(cursor ? 'Could not load earlier timesheets. Try again.' : 'Could not load your timesheets.');
+       }
+     } finally {
+       if (ticket.isCurrent() && current()) { pagePending.current = false; setLoading(false); }
+     }
+-  }, [scope, session, signedIn]);
+-  useEffect(() => { scope.activate(); void load(); return () => { pagePending.current = false; scope.dispose(); }; }, [load, scope]);
++  }, [current, scope]);
+   useEffect(() => {
+-    const valid = Boolean(deepLink && linkCount === 1 && /^[1-9]\d*$/.test(deepLink));
+-    if (!loaded || !deepLink || consumedLink.current === deepLink || !current()) return;
+-    const id = Number(deepLink);
+-    const unavailable = () => { setSelectedId(null); setError('That timesheet is not available in your own history.'); };
+-    if (!valid || !Number.isSafeInteger(id) || String(id) !== deepLink) { consumedLink.current = deepLink; unavailable(); return; }
+-    if (rows.some(row => row.id === id)) { consumedLink.current = deepLink; setSelectedId(id); return; }
+-    setSelectedId(null);
++    scope.activate();
++    void load();
++    return () => {
++      pagePending.current = false;
++      startedLink.current = null;
++      pendingLink.current = null;
++      scope.dispose();
++    };
++  }, [load, scope]);
++
++  const checkLinkedTimesheet = useCallback(async (id: number, recoveredByRetry = false) => {
++    if (!current() || currentLink.current !== linkIdentity || pendingLink.current?.identity === linkIdentity) return;
++    const request = { identity: linkIdentity };
++    pendingLink.current = request;
+     const ticket = scope.begin('history-link');
+-    let active = true;
+-    void ticket.run(() => fetchMyHoursHistory({ timesheet_id: id })).then(page => {
+-      if (!active || !ticket.isCurrent() || !current()) return;
+-      consumedLink.current = deepLink;
+-      if (page.items.some(row => row.id === id)) setSelectedId(id);
+-      else unavailable();
+-    }).catch(() => { if (active && ticket.isCurrent() && current()) setError('Unable to check this timesheet link. Try again later.'); });
+-    return () => { active = false; };
+-  }, [deepLink, linkCount, loaded, rows, scope, session, signedIn]);
++    const isCurrent = () => ticket.isCurrent() && current() && currentLink.current === linkIdentity && pendingLink.current === request;
++    setLinkFeedback({ identity: linkIdentity, status: 'checking' });
++    try {
++      const response = await ticket.run(() => fetchMyHoursHistory({ timesheet_id: id }));
++      if (!isCurrent()) return;
++      if (response.items.some(row => row.id === id)) {
++        setSelection({ id, link: linkIdentity });
++        setLinkFeedback(recoveredByRetry ? { id, identity: linkIdentity, status: 'recovered' } : null);
++      } else setLinkFeedback({ identity: linkIdentity, status: 'unavailable' });
++    } catch (error) {
++      if (isCurrent()) setLinkFeedback({ identity: linkIdentity, status: retryableLinkError(error) ? 'failed' : 'unavailable' });
++    } finally {
++      if (pendingLink.current === request) pendingLink.current = null;
++    }
++  }, [current, linkIdentity, scope]);
++
++  useEffect(() => {
++    if (!loaded || !deepLink || startedLink.current === linkIdentity || !current()) return;
++    startedLink.current = linkIdentity;
++    const id = Number(deepLink);
++    if (linkCount !== 1 || !/^[1-9]\d*$/.test(deepLink) || !Number.isSafeInteger(id) || String(id) !== deepLink) {
++      setLinkFeedback({ identity: linkIdentity, status: 'unavailable' });
++      return;
++    }
++    if (currentRows.current.some(row => row.id === id)) { setSelection({ id, link: linkIdentity }); return; }
++    void checkLinkedTimesheet(id);
++  }, [checkLinkedTimesheet, current, deepLink, linkCount, linkIdentity, loaded]);
++
++  const retryLink = () => {
++    if (feedback?.status !== 'failed' || !current() || currentLink.current !== linkIdentity
++      || pendingLink.current?.identity === linkIdentity) return;
++    linkRegion.current?.focus({ preventScroll: true });
++    void checkLinkedTimesheet(Number(deepLink), true);
++  };
++  const chooseRow = (id: number) => {
++    if (pendingLink.current?.identity === linkIdentity) {
++      scope.cancel('history-link');
++      pendingLink.current = null;
++      setLinkFeedback({ identity: linkIdentity, status: 'dismissed' });
++    }
++    setSelection({ id });
++  };
+ 
+   const submit = async (row: MyHoursRow) => {
+     if (!row.revision_number || !current() || loading) return;
+@@ -110,6 +171,25 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+         {error && <Alert severity="error"
+           action={failedFirstPage ? <Button color="inherit" size="small" sx={{ whiteSpace: 'nowrap' }} disabled={loading} onClick={() => void load()}>Try again</Button> : undefined}
+           onClose={failedFirstPage ? undefined : () => setError('')}>{error}</Alert>}
++        {feedback && feedback.status !== 'dismissed' && <Box component="section" aria-label="Timesheet link" tabIndex={-1} ref={linkRegion}>
++          {feedback.status === 'failed' && <Alert severity="error"
++            sx={{ flexWrap: 'wrap', '& .MuiAlert-action': { alignItems: 'center', py: 0 } }}
++            action={<Button color="inherit" disableFocusRipple onClick={retryLink} sx={linkButtonSx}>Retry timesheet link</Button>}>
++            Unable to check this timesheet link.
++          </Alert>}
++          {feedback.status === 'checking' && <Alert severity="info" role="status">Checking this timesheet link…</Alert>}
++          {feedback.status === 'unavailable' && <Alert severity="error"
++            onClose={() => setLinkFeedback({ identity: linkIdentity, status: 'dismissed' })}>
++            That timesheet is not available in your own history.
++          </Alert>}
++          {feedback.status === 'recovered' && <Alert severity="success" role="status"
++            sx={{ flexWrap: 'wrap', '& .MuiAlert-action': { alignItems: 'center', py: 0 } }}
++            action={<Button color="inherit" disableFocusRipple sx={linkButtonSx} onClick={() => {
++              if (current() && currentLink.current === linkIdentity) setSelection({ id: feedback.id, link: linkIdentity });
++            }}>Review linked timesheet</Button>}>
++            This timesheet link is available.
++          </Alert>}
++        </Box>}
+         {loading && <CircularProgress size={28} />}
+         {loaded && !loading && rows.length === 0 && <Alert severity="info">No timesheet periods are available yet. If an invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</Alert>}
+         {rows.map((row) => (
+@@ -130,7 +210,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+                 <Box><Typography variant="caption" color="text.secondary">Reviewed</Typography><Typography fontWeight={900}>{formatHours(row.reviewed_minutes)}</Typography></Box>
+               </Stack>
+               <Stack direction="row" spacing={1}>
+-                <Button variant="outlined" onClick={() => setSelectedId(row.id)}>Review details</Button>
++                <Button variant="outlined" onClick={() => chooseRow(row.id)}>Review details</Button>
+                 <Button variant="contained" disabled={!row.revision_number || row.needs_rebuild || row.status === 'SUBMITTED' || row.status === 'APPROVED'} onClick={() => submit(row)}>Submit reviewed hours</Button>
+               </Stack>
+             </Stack>
+@@ -138,7 +218,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
+         ))}
+         {nextCursor && <Button variant="outlined" disabled={loading} onClick={() => void load(nextCursor)}>Load earlier timesheets</Button>}
+       </Stack>
+-      <TimesheetDetailDrawer open={selectedId != null} timesheetId={selectedId} managerMode={false} onClose={() => setSelectedId(null)} onChanged={() => { void load(); }} />
++      <TimesheetDetailDrawer open={selectedId != null} timesheetId={selectedId} managerMode={false} onClose={() => setSelection(null)} onChanged={() => { void load(); }} />
+     </Container>
+   );
+ }

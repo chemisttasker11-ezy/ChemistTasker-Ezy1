@@ -1,0 +1,4 @@
+healthy-320.png: 0/288000 changed; maximum RGB channel difference 0
+healthy-390.png: 0/351000 changed; maximum RGB channel difference 0
+rotation-ready-320.png: 0/288000 changed; maximum RGB channel difference 0
+rotation-ready-390.png: 0/351000 changed; maximum RGB channel difference 0

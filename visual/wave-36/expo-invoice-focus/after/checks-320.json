@@ -1,0 +1,129 @@
+{
+  "states": {
+    "healthy": {
+      "reads": [
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 1\nSent\nPayable\n$100.00\nReview invoice",
+      "focused": "<body><div id=\"root\"><div class=\"css-view-g5y9jx r-flex-13awgt0\"><div class=\"css-view-g5y9jx r-flex-13awgt0 r-pointerEvents-12vffkv\"><div class=\"css-view-g5y9jx\" style=\"min-height: 100dvh; flex: 1 1 0%; background-color: rgb(247, 249, 252);\"><div class=\"css-view-g5y9jx\" style=\"padding: 16px; flex-direction: row; align-items: center;\"><div class=\"css-view-g5y9jx\" style=\"flex: 1 1 0%;\"><h1 role=\"heading\" tabindex=\"-1\" ",
+      "search": true,
+      "live": []
+    },
+    "rotation-pending": {
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nLoading received invoices\nGetting the invoices this account can view.",
+      "focused": "<body><div id=\"root\"><div class=\"css-view-g5y9jx r-flex-13awgt0\"><div class=\"css-view-g5y9jx r-flex-13awgt0 r-pointerEvents-12vffkv\"><div class=\"css-view-g5y9jx\" style=\"min-height: 100dvh; flex: 1 1 0%; background-color: rgb(247, 249, 252);\"><div class=\"css-view-g5y9jx\" style=\"padding: 16px; flex-direction: row; align-items: center;\"><div class=\"css-view-g5y9jx\" style=\"flex: 1 1 0%;\"><h1 role=\"heading\" tabindex=\"-1\" ",
+      "search": false,
+      "live": [
+        "Getting the invoices this account can view."
+      ]
+    },
+    "rotation-ready": {
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nNEW-SCOPE-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 2\nPaid\nPayable\n$100.00\nReview invoice",
+      "focused": "<body><div id=\"root\"><div class=\"css-view-g5y9jx r-flex-13awgt0\"><div class=\"css-view-g5y9jx r-flex-13awgt0 r-pointerEvents-12vffkv\"><div class=\"css-view-g5y9jx\" style=\"min-height: 100dvh; flex: 1 1 0%; background-color: rgb(247, 249, 252);\"><div class=\"css-view-g5y9jx\" style=\"padding: 16px; flex-direction: row; align-items: center;\"><div class=\"css-view-g5y9jx\" style=\"flex: 1 1 0%;\"><h1 role=\"heading\" tabindex=\"-1\" ",
+      "search": true,
+      "live": []
+    },
+    "retry-origin": {
+      "reads": [
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not load received invoices\nWe couldn’t check your invoices. Reload to try again.\nReload received invoices",
+      "focused": "<button role=\"button\" tabindex=\"0\" class=\"css-view-g5y9jx r-touchAction-1otgn73 r-cursor-1loqt21 r-position-bnwqim r-transition-ctqt5z r-overflow-1udh08x\" data-testid=\"button\" type=\"button\" style=\"border-radius: 59px;\"><div class=\"css-view-g5y9jx r-alignItems-1awozwy r-flexDirection-18u37iz r-justifyContent-1777fci\" style=\"min-height: 44px;\"><div dir=\"auto\" class=\"css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x",
+      "search": false,
+      "live": [
+        "We couldn’t check your invoices. Reload to try again."
+      ]
+    },
+    "retry-pending": {
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nLoading received invoices\nGetting the invoices this account can view.\nReload received invoices",
+      "focused": "<button role=\"button\" tabindex=\"0\" class=\"css-view-g5y9jx r-touchAction-1otgn73 r-cursor-1loqt21 r-position-bnwqim r-transition-ctqt5z r-overflow-1udh08x\" data-testid=\"button\" type=\"button\" style=\"border-radius: 59px;\"><div class=\"css-view-g5y9jx r-alignItems-1awozwy r-flexDirection-18u37iz r-justifyContent-1777fci\" style=\"min-height: 44px;\"><div dir=\"auto\" class=\"css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x",
+      "search": false,
+      "live": [
+        "Getting the invoices this account can view."
+      ]
+    },
+    "retry-repeat-failure": {
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nCould not load received invoices\nWe couldn’t check your invoices. Reload to try again.\nReload received invoices",
+      "focused": "<button role=\"button\" tabindex=\"0\" class=\"css-view-g5y9jx r-touchAction-1otgn73 r-cursor-1loqt21 r-position-bnwqim r-transition-ctqt5z r-overflow-1udh08x\" data-testid=\"button\" type=\"button\" style=\"border-radius: 59px;\"><div class=\"css-view-g5y9jx r-alignItems-1awozwy r-flexDirection-18u37iz r-justifyContent-1777fci\" style=\"min-height: 44px;\"><div dir=\"auto\" class=\"css-text-146c3p1 r-maxWidth-dnmrzs r-overflow-1udh08x",
+      "search": false,
+      "live": [
+        "We couldn’t check your invoices. Reload to try again."
+      ]
+    },
+    "retry-recovered": {
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 2\nPaid\nPayable\n$100.00\nReview invoice",
+      "focused": "<h1 role=\"heading\" tabindex=\"-1\" class=\"css-view-g5y9jx\"><div dir=\"auto\" class=\"css-text-146c3p1 r-textAlign-fdjqy7\" style=\"direction: ltr; letter-spacing: -0.3px; font-weight: 500; line-height: 25px; font-size: 20px; font-family: Outfit_500Medium; color: rgb(6, 18, 58);\">Received invoices</div></h1>",
+      "search": true,
+      "live": []
+    },
+    "denied": {
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nReceived invoices aren’t available to this account\nInvoice details have been hidden because this account cannot view the list.",
+      "focused": "<h1 role=\"heading\" class=\"css-view-g5y9jx\" tabindex=\"-1\"><div dir=\"auto\" class=\"css-text-146c3p1 r-textAlign-fdjqy7\" style=\"direction: ltr; color: rgb(6, 18, 58); font-family: Outfit_500Medium; letter-spacing: -0.27px; font-weight: 500; line-height: 23px; font-size: 18px;\">Received invoices aren’t available to this account</div></h1>",
+      "search": false,
+      "live": [
+        "Invoice details have been hidden because this account cannot view the list."
+      ]
+    },
+    "moved-focus": {
+      "reads": [
+        "GET receivedInvoices",
+        "GET receivedInvoices",
+        "GET receivedInvoices"
+      ],
+      "writes": [],
+      "overflow": false,
+      "text": "Received invoices\nReview contractor invoices, request corrections and record payment status.\nReceived\nExisting tools\nReceived\nExisting tools\nSent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.\nCT-FIX-0501\nFixture Contractor\nFixture Pharmacy · revision 2\nPaid\nPayable\n$100.00\nReview invoice",
+      "focused": "<div aria-label=\"Existing tools\" role=\"tab\" tabindex=\"0\" class=\"css-view-g5y9jx r-cursor-1loqt21 r-touchAction-1otgn73 r-alignItems-1awozwy r-backgroundColor-14lw9ot r-borderColor-fd4o4z r-borderRadius-t23y2h r-borderWidth-rs99b7 r-flexDirection-18u37iz r-gap-9aw3ui r-justifyContent-1777fci r-minHeight-1pl7oy7 r-minWidth-1v6e3re r-paddingInline-c6ipad r-flex-13awgt0 r-flexBasis-1iusvr4\" id=\"finance-sections-tab-Exist",
+      "search": true,
+      "live": []
+    }
+  },
+  "external": [],
+  "pageErrors": [],
+  "axe": {
+    "rotation-pending": [],
+    "denied": []
+  }
+}

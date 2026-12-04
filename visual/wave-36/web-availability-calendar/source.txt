@@ -1,0 +1,10 @@
+Candidate commit and complete tree
+ba5fa348c3cf6c9c66584fe6fbe387466ce8ca3c
+e5fb732ea493b1692beff098181c030c115fb423
+Scoped W35 baseline commit and complete tree
+87800f5b9d1ed1dc3524131e512bc2c02dea44f4
+970f9506636f48148540a2f3a6b759f90cb36f06
+Changed tracked paths
+frontend_web/e2e/frontend-availability-mini-calendar.spec.mjs
+frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx

@@ -74,3 +74,5 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 34](PHASE4_WAVE34_HISTORY_RECOVERY_AND_FOCUS.md) adds the exact personal Platform History route receipt: successful empty versus lost read, persistent scoped read-only retry, isolated Booking outcomes and measured visible keyboard focus. No release or installed native evidence.
 
 [Wave 35](PHASE4_WAVE35_AVAILABILITY_AND_INVOICES.md) adds exact J10 Web pharmacist saved availability and J08 Expo owner received invoice recovery. Known failure, true empty and scope fences are evidenced; matched rendered keyboard, financial copy and visual continuity checks are scoped to the named states. Installed, payment-provider and combined release acceptance are still separate.
+
+[Wave 36](PHASE4_WAVE36_CALENDAR_AND_INVOICE_ACCESSIBILITY.md) adds mini-calendar contrast and pointer/keyboard proofs and true received-invoice recovery focus at the same J10/J08 route keys. The route count remains 48 linked keys; two additional matched state rows are not additional complete screens. Unrelated editor-mode contrast, installed app/AT and final Phase 3-reconciled acceptance remain open.
