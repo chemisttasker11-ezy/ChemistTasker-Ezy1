@@ -43,7 +43,7 @@ def _manage_detail_url_for_role(recipient_role: str, pharmacy_id: int | str) -> 
 
 def _worker_membership_url(user):
     base = _frontend_base_url_for_notifications()
-    role = "pharmacist" if getattr(user, "role", "") == "PHARMACIST" else "otherstaff"
+    role = {"PHARMACIST": "pharmacist", "EXPLORER": "explorer"}.get(getattr(user, "role", ""), "otherstaff")
     return f"{base}/dashboard/{role}/memberships"
 
 

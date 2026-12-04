@@ -2,6 +2,7 @@
 // 409 payload mismatch includes existing shift_id; replay rechecks current authorization.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import ts from 'typescript';
 import { world, offerHook, boardHandler, savedIntents, deferred, flush } from '../../submissionReplay.test-support.mjs';
 
 for (const file of ['PublicShiftsView.tsx', 'CommunityShiftsView.tsx']) test(`${file} preserves refusal status through the board handler`, async () => {
@@ -152,10 +153,53 @@ test('user can clear a corrupt offer intent after review', async () => {
   w.env.alertButtons.find(button => button.text === 'Confirm').onPress(); await flush();
   assert.equal(w.data.has(key), false);
 });
+// Inspect the complete JSX attributes: a self-closing component nested inside
+// a footer prop must not terminate the outer ShiftsBoard opening element.
+function publicBoardGuards(source) {
+  const parsed = ts.createSourceFile('PublicShiftsView.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  assert.equal(parsed.parseDiagnostics.length, 0);
+  const boards = [];
+  function visit(node) {
+    if ((ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+        node.tagName.getText(parsed) === 'ShiftsBoard') boards.push(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(parsed);
+  return boards.map(board => board.attributes.properties.some(prop =>
+    ts.isJsxAttribute(prop) && prop.name.getText(parsed) === 'counterOfferGuard' &&
+    prop.initializer && ts.isJsxExpression(prop.initializer) &&
+    prop.initializer.expression?.getText(parsed) === 'guardVerified'));
+}
+
+test('nested JSX does not hide the guard, and an absent guard is still detected', () => {
+  const source = '<><ShiftsBoard footer={<Review />} counterOfferGuard={guardVerified}/><ShiftsBoard counterOfferGuard={guardVerified}/></>';
+  assert.deepEqual(publicBoardGuards(source), [true, true]);
+  assert.deepEqual(publicBoardGuards(source.replace(' counterOfferGuard={guardVerified}', '')), [false, true]);
+});
+
 test('both public shift boards pass the verified counter-offer guard', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../../PublicShiftsView.tsx', import.meta.url), 'utf8');
-  const boards = [...source.matchAll(/<ShiftsBoard\b[\s\S]*?\/>/g)];
-  assert.equal(boards.length, 2);
-  for (const [board] of boards) assert.match(board, /counterOfferGuard=\{guardVerified\}/);
+  assert.deepEqual(publicBoardGuards(source), [true, true]);
+});
+
+
+test('an explicit role mismatch prevents opening a counter offer and stops a stale open form before saving a request', async () => {
+  const w = world(), hook = await offerHook(w);
+  const reason = 'Your account is not eligible for this role.';
+  let blocked = true;
+  hook.params.applicationUnavailableReason = () => blocked ? reason : undefined;
+  hook.render();
+  await hook.open();
+  assert.equal(hook.current.counterOfferOpen, false);
+  blocked = false;
+  await hook.open();
+  assert.equal(hook.current.counterOfferOpen, true);
+  blocked = true;
+  await hook.current.handleSubmitCounterOffer();
+  hook.render();
+  assert.equal(hook.current.counterOfferError, reason);
+  assert.equal(w.calls.length, 0);
+  assert.equal(savedIntents([...w.data.entries()]).length, 0);
+  hook.unmount();
 });

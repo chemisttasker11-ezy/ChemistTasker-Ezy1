@@ -4,6 +4,9 @@ from rest_framework import serializers
 from shifts.models import ShiftCounterOffer, ShiftCounterOfferSlot, ShiftOffer
 from decimal import Decimal
 from organizations.access import CAPABILITY_MANAGE_ROSTER, has_admin_capability
+from shifts.rate_visibility import published_rates_visible
+from shifts.reduced_dates import active_reduced_date_proposal
+from shifts.pharmacy_visibility import should_mask_shift_pharmacy
 from users.presentation import _get_user_short_bio
 from shifts.travel import extract_suburb_from_travel_origin, extract_travel_origin_from_message, TRAVEL_ORIGIN_PREFIX
 from .shifts import ShiftSerializer
@@ -116,6 +119,8 @@ class ShiftCounterOfferSerializer(serializers.ModelSerializer):
             proposed_start = entry.get('proposed_start_time')
             proposed_end = entry.get('proposed_end_time')
             proposed_rate = entry.get('proposed_rate')
+            from shifts.commercial_rates import validate_commercial_rate
+            validate_commercial_rate(proposed_rate, shift=shift, field='slots')
             if slot_id is None:
                 # slotless case already validated above
                 continue
@@ -227,6 +232,89 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
     shift_detail = ShiftSerializer(source='shift', read_only=True)
     slot_detail = ShiftSlotSerializer(source='slot', read_only=True)
     engagement_terms_preview = serializers.SerializerMethodField()
+    reduced_date_proposal = serializers.SerializerMethodField()
+    booked_occurrences = serializers.SerializerMethodField()
+    booking_requirements = serializers.SerializerMethodField()
+
+    def get_booking_requirements(self, obj):
+        from shifts.offer_requirements import can_read_requirements, requirement_summary
+        viewer = getattr(self.context.get('request'), 'user', None)
+        if not getattr(viewer, 'is_authenticated', False) or not can_read_requirements(obj, viewer):
+            return None
+        return requirement_summary(obj, viewer)
+
+    def get_booked_occurrences(self, obj):
+        from shifts.booking_amendments import amendment_terms
+        from shifts.occurrences import uses_posted_booking_policy
+
+        viewer = getattr(self.context.get('request'), 'user', None)
+        if not uses_posted_booking_policy(obj) or not (
+            getattr(viewer, 'pk', None) == obj.user_id
+            or has_admin_capability(viewer, obj.shift.pharmacy, CAPABILITY_MANAGE_ROSTER)
+        ):
+            return []
+        return [
+            {'assignment_id': assignment.pk, **amendment_terms(assignment)}
+            for assignment in obj.slot_assignments.select_related('slot', 'source_offer').order_by('slot_date', 'pk')
+        ]
+
+    def get_reduced_date_proposal(self, obj):
+        proposal = active_reduced_date_proposal(obj)
+        if not proposal:
+            return None
+        data = {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
+        user = getattr(self.context.get('request'), 'user', None)
+        action = getattr(self.context.get('view'), 'action', None)
+        if (getattr(user, 'is_authenticated', False) and user.pk == obj.user_id
+                and action in ('retrieve', 'list')):
+            from shifts.cancellation_agreement import (
+                cancellation_consent_enabled, manager_review_required, worker_cancellation_review,
+            )
+
+            if cancellation_consent_enabled():
+                if action == 'retrieve':
+                    from shifts.reduced_dates import reduced_date_terms
+
+                    data.update(worker_cancellation_review(
+                        shift=obj.shift, offer_id=obj.pk,
+                        terms=reduced_date_terms(obj.engagement_terms_snapshot, proposal),
+                    ))
+                elif manager_review_required(obj.shift, obj, has_dated_selection=bool(proposal['occurrence_ids'])):
+                    # Only a discovery hint; the exact own detail is authoritative.
+                    data['cancellation_policy_review_may_be_required'] = True
+        return data
+
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        terms_snapshot = data.get('engagement_terms_snapshot')
+        if isinstance(terms_snapshot, dict) and 'cancellation_policy_worker_consent' in terms_snapshot:
+            # Both parties can read the agreed policy, not its internal proof.
+            data['engagement_terms_snapshot'] = {
+                key: value for key, value in terms_snapshot.items() if key != 'cancellation_policy_worker_consent'
+            }
+        user = getattr(self.context.get('request'), 'user', None)
+        if should_mask_shift_pharmacy(instance.shift, user):
+            masked_name = data['shift_detail']['pharmacy_detail']['name']
+            for field in ('engagement_terms_preview', 'engagement_terms_snapshot'):
+                terms = data[field]
+                if isinstance(terms, dict) and 'pharmacy_name' in terms:
+                    terms = {**terms, 'pharmacy_name': masked_name}
+                    for field_name in ('pharmacy_abn', 'pharmacy_id', 'booking_site'):
+                        if field_name in terms:
+                            terms[field_name] = None
+                    data[field] = terms
+        if not published_rates_visible(user, instance.shift.pharmacy):
+            if data['slot_detail']:
+                data['slot_detail'].pop('rate', None)
+            terms = data.get('engagement_terms_snapshot') or data.get('engagement_terms_preview') or {}
+            if terms.get('booking_source') == 'STAFF':
+                data['offered_rate'] = None
+            else:
+                # The worker's agreed counter-offer is distinct from the advertised rate.
+                if not instance.counter_offer_id:
+                    data['offered_rate'] = None
+        return data
 
     def get_engagement_terms_preview(self, obj):
         request = self.context.get('request')
@@ -241,7 +329,7 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
         from shifts.engagement import build_shift_engagement_terms, shift_engagement_terms_version
         try:
             terms = build_shift_engagement_terms(shift=obj.shift, user=obj.user, offer=obj)
-            return {**terms, "terms_version": shift_engagement_terms_version(terms)}
+            preview = {**terms, "terms_version": shift_engagement_terms_version(terms)}
         except (DjangoValidationError, serializers.ValidationError) as exc:
             # the terms are blocked by a rule the worker or the pharmacy can fix: show which one
             detail = getattr(exc, 'message_dict', None) or getattr(exc, 'detail', None) or str(exc)
@@ -249,6 +337,35 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
         except Exception:
             logger.exception("Engagement terms preview failed: offer_id=%s", obj.pk)
             return {'blocked': True, 'error': 'Engagement terms are unavailable.'}
+        if (getattr(self.context.get('view'), 'action', None) != 'retrieve'
+                or request.user.pk != obj.user_id or obj.status != ShiftOffer.Status.PENDING
+                or obj.shift.is_roster_container):
+            return preview
+        from organizations.timezone import get_known_booking_timezone
+        from shifts.cancellation_agreement import cancellation_consent_enabled, worker_cancellation_review
+        from shifts.cancellation_policy import worker_offer_compensation_review
+        from shifts.pay_review import estimate_offer_pay
+
+        compensation = worker_offer_compensation_review(terms, obj.shift.employment_type)
+        if compensation is not None:
+            preview['cancellation_compensation'] = compensation
+            if cancellation_consent_enabled():
+                preview.update(worker_cancellation_review(shift=obj.shift, offer_id=obj.pk, terms=terms))
+        estimate = estimate_offer_pay(
+            terms, get_known_booking_timezone(obj.shift.pharmacy, terms), employment_type=obj.shift.employment_type,
+        )
+        if estimate is not None:
+            preview['income_estimate'] = estimate
+        if terms.get('occurrences'):
+            from shifts.booking import has_worker_schedule_overlap
+
+            try:
+                preview['schedule_overlap_warning'] = has_worker_schedule_overlap(obj, terms)
+            except (KeyError, TypeError, ValueError):
+                # An unusable legacy interval cannot block otherwise valid
+                # contractual terms; the confirmation guard remains binding.
+                logger.warning("Schedule advisory unavailable: offer_id=%s", obj.pk)
+        return preview
 
     class Meta:
         model = ShiftOffer
@@ -265,6 +382,9 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'offered_end_time',
             'offered_rate',
             'engagement_terms_preview',
+            'reduced_date_proposal',
+            'booked_occurrences',
+            'booking_requirements',
             'payment_preference_snapshot',
             'settlement_channel',
             'engagement_kind',
@@ -272,6 +392,8 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'engagement_terms_accepted_at',
             'payroll_activated_at',
             'expires_at',
+            'pay_by_at',
+            'payment_due_at',
             'created_at',
             'updated_at',
         ]
@@ -288,6 +410,9 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'offered_end_time',
             'offered_rate',
             'engagement_terms_preview',
+            'reduced_date_proposal',
+            'booked_occurrences',
+            'booking_requirements',
             'payment_preference_snapshot',
             'settlement_channel',
             'engagement_kind',
@@ -295,6 +420,8 @@ class ShiftOfferSerializer(serializers.ModelSerializer):
             'engagement_terms_accepted_at',
             'payroll_activated_at',
             'expires_at',
+            'pay_by_at',
+            'payment_due_at',
             'created_at',
             'updated_at',
         ]

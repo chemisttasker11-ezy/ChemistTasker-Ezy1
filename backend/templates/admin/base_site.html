@@ -10,7 +10,24 @@
 {% endif %}
 {% endblock %}
 
-{% block nav-global %}{% endblock %}
+{% block nav-global %}
+{% url 'otpadmin:payment_review_queue' as flagged_payments_url %}
+{% url 'otpadmin:shifts_bookingcancellation_changelist' as booking_reviews_url %}
+{% if has_permission %}
+{% if perms.billing.view_shiftpayment or perms.shifts.view_bookingcancellation or perms.shifts.change_bookingcancellation %}
+<nav aria-label="Reports and reviews" style="padding:0 1em">
+  <span>Reports and reviews:</span>
+  {% if perms.billing.view_shiftpayment and flagged_payments_url %}<a href="{{ flagged_payments_url }}">Flagged payments</a>{% endif %}
+  {% if booking_reviews_url %}
+    {% if perms.shifts.view_bookingcancellation or perms.shifts.change_bookingcancellation %}
+      <a href="{{ booking_reviews_url }}?follow_up_review=reliability">Reliability reviews</a>
+      {% if perms.shifts.view_cancellationaction %}<a href="{{ booking_reviews_url }}?follow_up_review=evidence">Private evidence reviews</a>{% endif %}
+    {% endif %}
+  {% endif %}
+</nav>
+{% endif %}
+{% endif %}
+{% endblock %}
 
 {% block extrahead %}
 {{ block.super }}

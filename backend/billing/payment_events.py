@@ -1,4 +1,5 @@
 """Payment and refund handlers invoked within the webhook delivery transaction."""
+from datetime import datetime, timezone as datetime_timezone
 from decimal import Decimal
 import logging
 
@@ -9,13 +10,54 @@ from .fulfillment import _finalize_pending_offers_for_shift
 from .paid_fulfillment import finalize_paid_selection, PAYROLL_CORRECTION_PENDING
 from .models import ShiftPayment
 from .stripe_support import _stripe_object_value, stripe
-from .checkout_reservations import bind_paid_checkout
+from .checkout_reservations import BOOKING_POLICY, bind_paid_checkout
+from .platform_invoices import record_checkout_invoice
+from .money_alerts import record_payment_notice, record_refund_notice
+from .utils import user_can_pay_shift_charge_for_pharmacy
 
 
 logger = logging.getLogger(__name__)
 
+REFUND_RETRY_PENDING = 'refund_retry_pending'
+AUTOMATIC_REFUND_REASONS = {
+    'duplicate_paid_checkout_intent', 'paid_work_unavailable', 'payment_deadline_passed',
+    'checkout_actor_no_longer_authorized',
+}
 
-def handle_payment_checkout(session, metadata):
+
+def request_booking_refund(payment):
+    """A failed submission keeps the ledger and asks Stripe to retry this delivery."""
+    if payment.stripe_refund_id or payment.status == 'refunded':
+        return None
+    try:
+        result = stripe.Refund.create(
+            payment_intent=payment.stripe_payment_intent_id,
+            idempotency_key=f'shift-booking-refund:{payment.stripe_payment_intent_id}',
+        )
+        refund_id = _stripe_object_value(result, 'id')
+        if not refund_id or _stripe_object_value(result, 'status') in ('failed', 'canceled'):
+            raise ValueError('Provider did not accept the refund.')
+    except Exception:
+        logger.exception('Could not submit the booking refund for payment %s.', payment.pk)
+        return REFUND_RETRY_PENDING
+    payment.stripe_refund_id = refund_id
+    payment.save(update_fields=['stripe_refund_id'])
+    return None
+
+
+
+def handle_payment_checkout(session, metadata, *, completed_at=None):
+    result = _handle_payment_checkout(session, metadata, completed_at=completed_at)
+    # The webhook transaction commits the financial fact and its durable notice
+    # together. Retry also recovers a receipt from an earlier supported handler.
+    if session.get('payment_intent'):
+        payment = ShiftPayment.objects.filter(stripe_payment_intent_id=session.payment_intent).first()
+        if payment:
+            record_payment_notice(payment)
+    return result
+
+
+def _handle_payment_checkout(session, metadata, *, completed_at=None):
     shift_id = metadata.get('shift_id')
     payment_type = metadata.get('type')
     if shift_id and payment_type in ('fulfillment', 'cancellation'):
@@ -32,7 +74,7 @@ def handle_payment_checkout(session, metadata):
         shift_obj = ShiftModel.objects.select_for_update().filter(id=shift_id).first()
         # Distinct Stripe webhook event IDs may describe the same
         # payment intent. Never create a second local paid ledger debit.
-        payment, created = ShiftPayment.objects.get_or_create(
+        payment, created = ShiftPayment.objects.select_for_update().get_or_create(
             stripe_payment_intent_id=session.payment_intent,
             defaults={
                 'owner_id': owner_id,
@@ -44,6 +86,11 @@ def handle_payment_checkout(session, metadata):
                 'paid_at': timezone.now(),
             },
         )
+        if not created:
+            record_checkout_invoice(payment, session)
+        if (not created and payment.reconciliation_required and metadata.get('booking_policy') == BOOKING_POLICY
+                and payment.reconciliation_reason in AUTOMATIC_REFUND_REASONS):
+            return request_booking_refund(payment)
         if not created and not (
             payment.status == 'paid' and payment.reconciliation_required
             and payment.reconciliation_reason == 'locked_payroll_period'
@@ -57,9 +104,9 @@ def handle_payment_checkout(session, metadata):
         if binding_error:
             if not created:
                 return PAYROLL_CORRECTION_PENDING
-            payment.reconciliation_required = True
-            payment.reconciliation_reason = binding_error
-            payment.save(update_fields=["reconciliation_required", "reconciliation_reason"])
+            payment.flag_for_reconciliation(binding_error)
+            if binding_error == 'duplicate_paid_checkout_intent' and metadata.get('booking_policy') == BOOKING_POLICY:
+                return request_booking_refund(payment)
             from notifications.services import notify_users
             notify_users(
                 [payment.owner_id], title="Shift payment needs reconciliation",
@@ -69,10 +116,10 @@ def handle_payment_checkout(session, metadata):
             )
             return
 
+        record_checkout_invoice(payment, session)
+
         if shift_obj is None:
-            payment.reconciliation_required = True
-            payment.reconciliation_reason = "deleted_shift"
-            payment.save(update_fields=["reconciliation_required", "reconciliation_reason"])
+            payment.flag_for_reconciliation("deleted_shift")
             from notifications.services import notify_users
             logger.error('Paid shift checkout %s refers to deleted shift %s: refund required.', payment.pk, shift_id)
             notify_users(
@@ -89,10 +136,25 @@ def handle_payment_checkout(session, metadata):
         if payment_type != 'fulfillment':
             return
 
-        # Mark shift paid, then finalize pending offers waiting on payment.
+        posted_attempt = attempt is not None and metadata.get('booking_policy') == BOOKING_POLICY
+        if posted_attempt and (
+            not attempt.actor or not attempt.actor.is_active
+            or not user_can_pay_shift_charge_for_pharmacy(attempt.actor, shift_obj.pharmacy)
+        ):
+            payment.flag_for_reconciliation('checkout_actor_no_longer_authorized')
+            attempt.reservations.filter(active=True).update(active=False)
+            return request_booking_refund(payment)
+
+        # Finalize pending offers before updating the shift's payment state.
         try:
+            # Use the signed completion event time so late delivery does not invalidate a timely checkout.
+            payment_completed_at = (
+                datetime.fromtimestamp(completed_at, tz=datetime_timezone.utc)
+                if completed_at is not None else timezone.now()
+            )
             finalized_count, finalized_offers, correction_pending = finalize_paid_selection(
                 shift_obj, payment, attempt, metadata, created=created, finalize=_finalize_pending_offers_for_shift, log=logger,
+                payment_completed_at=payment_completed_at,
             )
             from shifts.emails import (
                 send_shift_payment_finalized_notifications,
@@ -111,10 +173,15 @@ def handle_payment_checkout(session, metadata):
                 shift=shift_obj,
                 status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
             ).exists()
-            shift_obj.payment_status = 'PENDING' if has_pending_payment else 'PAID'
+            has_booking = shift_obj.offers.filter(status=ShiftOffer.Status.ACCEPTED).exists()
+            shift_obj.payment_status = ('PENDING' if has_pending_payment else
+                                        'PAID' if has_booking or not posted_attempt else 'NOT_REQUIRED')
             shift_obj.save(update_fields=['payment_status'])
             if correction_pending:
                 return PAYROLL_CORRECTION_PENDING
+            if posted_attempt and payment.reconciliation_reason in AUTOMATIC_REFUND_REASONS:
+                attempt.reservations.filter(active=True).update(active=False)
+                return request_booking_refund(payment)
         except Exception as e:
             logger.warning('Could not finalize paid shift offers: %s', e)
             # Roll back payment and offer changes together so Stripe can
@@ -123,6 +190,7 @@ def handle_payment_checkout(session, metadata):
 
 
 def handle_charge_refunded(event):
+    from shifts.models import Shift
     charge = event.data.object
     payment_intent_id = charge.get('payment_intent')
     if not payment_intent_id:
@@ -138,6 +206,11 @@ def handle_charge_refunded(event):
         return
     if refunded_cents < 0:
         return
+    # Confirmation takes Shift before Payment. Serialize refunds in the same
+    # order so a remaining-window credit cannot race a provider reversal.
+    shift_ids = list(ShiftPayment.objects.filter(stripe_payment_intent_id=payment_intent_id,
+        payment_method='card').exclude(shift_id=None).values_list('shift_id', flat=True))
+    list(Shift.objects.select_for_update().filter(pk__in=shift_ids).order_by('pk'))
     payments = list(ShiftPayment.objects.select_for_update().filter(
         stripe_payment_intent_id=payment_intent_id, payment_method='card'
     ))
@@ -145,7 +218,7 @@ def handle_charge_refunded(event):
         # Retry only shift checkout refunds that beat checkout; other charges (e.g. invoices) are not ours.
         sessions = stripe.checkout.Session.list(payment_intent=payment_intent_id, limit=1)
         session = next(iter(_stripe_object_value(sessions, 'data', None) or []), None)
-        if _stripe_object_value(_stripe_object_value(session, 'metadata', None) or {}, 'type') in ('fulfillment', 'cancellation'):
+        if _stripe_object_value(_stripe_object_value(session, 'metadata', None) or {}, 'type') in ('fulfillment', 'cancellation', 'posting_purchase'):
             raise ValueError('Stripe refund payment is not recorded yet.')
         logger.info('Ignoring refund for a charge without a shift payment.')
         return
@@ -161,3 +234,7 @@ def handle_charge_refunded(event):
         if payment.status == 'refunded':
             payment.reconciliation_required = False
         payment.save(update_fields=['refunded_amount_aud', 'status', 'reconciliation_required'])
+        from billing.cancellation_bundle_refunds import record_bundle_charge
+        from billing.cancellation_eligibility import record_cancellation_reversal
+        record_cancellation_reversal(payment, record_bundle_charge=record_bundle_charge)
+        record_refund_notice(payment)

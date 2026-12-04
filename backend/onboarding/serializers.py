@@ -2,6 +2,8 @@
 
 
 from rest_framework import serializers
+
+from onboarding.services.indemnity import indemnity_status
 from onboarding.models import (
     ExplorerOnboarding,
     OtherStaffOnboarding,
@@ -54,20 +56,29 @@ class AhpraSummaryMixin:
         return fields
 
     def save(self, **kwargs):
-        from django.conf import settings
         from onboarding.models import AhpraCheck
         from onboarding.verification.ahpra_numbers import full_registration_number
+        from onboarding.verification.configuration import configured_ahpra_source
         from onboarding.verification.desktop import enqueue_check
+        source = configured_ahpra_source()
         previous = full_registration_number(getattr(self.instance, 'ahpra_number', None))
         instance = super().save(**kwargs)
         tab = str(self.initial_data.get('tab') or 'basic').lower().strip()
         number = full_registration_number(getattr(instance, 'ahpra_number', None))
         number_tab = 'regulatory' if isinstance(instance, OtherStaffOnboarding) else 'basic'
-        if settings.AHPRA_SOURCE == 'desktop' and submit_requested(self.initial_data) and tab == number_tab and number:
-            checks = AhpraCheck.objects.filter(model_name=instance._meta.object_name,
-                                               object_pk=instance.pk, registration_number=number)
-            if previous != number or not checks.exists():
-                enqueue_check(instance, number, 'onboarding')
+        if submit_requested(self.initial_data) and tab == number_tab and number:
+            if source == 'desktop':
+                checks = AhpraCheck.objects.filter(model_name=instance._meta.object_name,
+                                                   object_pk=instance.pk, registration_number=number)
+                active_server = checks.filter(status__in=['pending', 'sent'],
+                                              stage__in=['scrapingbee', 'scrapling']).exists()
+                if previous != number or not checks.exists() or active_server:
+                    enqueue_check(instance, number, 'onboarding')
+            else:
+                from onboarding.tasks import _has_successful_lookup
+                from onboarding.verification.server import enqueue_server_check
+                if not _has_successful_lookup(instance):
+                    enqueue_server_check(instance, number, 'onboarding')
         return instance
 
 
@@ -242,6 +253,10 @@ class PharmacistOnboardingV2Serializer(RefreshVerifiedMixin, UploadValidationMix
 
     skills = serializers.ListField(child=serializers.CharField(), required=False)
     skill_certificates = serializers.SerializerMethodField(read_only=True)
+    indemnity_status = serializers.SerializerMethodField()
+
+    def get_indemnity_status(self, obj):
+        return indemnity_status(obj)
    
     # write-only control flags
     tab = serializers.CharField(write_only=True, required=False)
@@ -255,6 +270,7 @@ class PharmacistOnboardingV2Serializer(RefreshVerifiedMixin, UploadValidationMix
         "government_id": DOCUMENT_UPLOAD_POLICY,
         "identity_secondary_file": DOCUMENT_UPLOAD_POLICY,
         "resume": DOCUMENT_UPLOAD_POLICY,
+        "indemnity_certificate": DOCUMENT_UPLOAD_POLICY,
     }
 
     class Meta:
@@ -301,6 +317,7 @@ class PharmacistOnboardingV2Serializer(RefreshVerifiedMixin, UploadValidationMix
             'rate_preference',
 
             # ---------- Profile preferences ----------
+            'indemnity_insurer', 'indemnity_expiry', 'indemnity_certificate', 'indemnity_status',
             'short_bio', 'resume',
 
             'verified','progress_percent','verification',
@@ -537,6 +554,17 @@ class OtherStaffOnboardingV2Serializer(RefreshVerifiedMixin, UploadValidationMix
     # Skills
     skills = serializers.ListField(child=serializers.CharField(), required=False)
     skill_certificates = serializers.SerializerMethodField(read_only=True)
+    indemnity_status = serializers.SerializerMethodField()
+
+    def get_indemnity_status(self, obj):
+        return indemnity_status(obj)
+
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        if result['indemnity_status'] is None:
+            for field in ('indemnity_insurer', 'indemnity_expiry', 'indemnity_certificate'):
+                result.pop(field, None)
+        return result
 
     # write-only control flags
     tab = serializers.CharField(write_only=True, required=False)
@@ -556,6 +584,7 @@ class OtherStaffOnboardingV2Serializer(RefreshVerifiedMixin, UploadValidationMix
         "cpr_certificate": DOCUMENT_UPLOAD_POLICY,
         "s8_certificate": DOCUMENT_UPLOAD_POLICY,
         "resume": DOCUMENT_UPLOAD_POLICY,
+        "indemnity_certificate": DOCUMENT_UPLOAD_POLICY,
     }
 
     class Meta:
@@ -604,6 +633,7 @@ class OtherStaffOnboardingV2Serializer(RefreshVerifiedMixin, UploadValidationMix
             'years_experience',  
 
             # ---------- PROFILE ----------
+            'indemnity_insurer', 'indemnity_expiry', 'indemnity_certificate', 'indemnity_status',
             'short_bio','resume',
 
             'verified','progress_percent','verification',

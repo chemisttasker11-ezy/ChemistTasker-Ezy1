@@ -13,7 +13,7 @@ Provides the secure credential and physical-presence verification layer:
    - Owner/manager-authorized PIN creation and toggling.
    - Kiosk-only verification looking up worker by email or ID without prefixes.
    - Cross-site PIN resolution for eligible staff under same owner or organization.
-   - Atomic row-locked attempt counting, 15-minute lockout on 5 failed attempts,
+   - Atomic row-locked attempt counting, 5-minute lockout on 5 failed attempts,
      and safe attempt resets on success.
 """
 
@@ -26,13 +26,17 @@ import uuid
 from typing import Optional, Tuple
 
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.core import signing
 from django.core.cache import cache, caches
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.utils.crypto import salted_hmac
+from django.utils.module_loading import import_string
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
@@ -294,18 +298,49 @@ def _verify_pairing_recovery_proof(public_signing_key: str, code: str, client_at
         raise ValidationError("Native kiosk pairing proof is invalid.") from exc
 
 
+def _send_kiosk_credential_email(*, recipient: str, subject: str, message: str) -> bool:
+    # A non-delivery backend can print or persist a live code, or report a
+    # dummy success without delivering mail. Never pass it the secret.
+    from django.core.mail import send_mail
+    from django.core.mail.backends.console import EmailBackend as ConsoleBackend
+    from django.core.mail.backends.dummy import EmailBackend as DummyBackend
+    from django.core.mail.backends.filebased import EmailBackend as FileBackend
+
+    try:
+        backend = import_string(settings.EMAIL_BACKEND)
+        if not recipient or issubclass(backend, (ConsoleBackend, DummyBackend, FileBackend)):
+            return False
+        return bool(send_mail(
+            subject=subject, message=message, from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[recipient], fail_silently=False,
+        ))
+    except Exception:
+        # Transport errors can include the full message. Do not log or chain them.
+        return False
+
+
 def generate_kiosk_pairing_code(
     user,
     pharmacy: Pharmacy,
     device_name: str = "Counter Terminal",
     ttl_seconds: int = KIOSK_PAIR_TTL_SECONDS,
+    *,
+    client_kind: str = KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE,
 ) -> str:
-    """Generate a single-use 6-digit numeric pairing code for an authorized pharmacy owner/manager.
+    """Reserve a code without delivery, for existing terminal setup fixtures."""
+    code, _, _ = _reserve_kiosk_pairing_code(user, pharmacy, device_name, ttl_seconds, client_kind)
+    return code
 
-    Dispatches push notification to the owner's mobile device and stores pairing metadata in cache.
-    """
-    if not is_authorized_kiosk_manager(user, pharmacy):
+
+def _reserve_kiosk_pairing_code(user, pharmacy, device_name, ttl_seconds, client_kind):
+    issuer = get_user_model().objects.filter(pk=getattr(user, 'pk', None)).first()
+    current_pharmacy = Pharmacy.objects.select_related('owner').filter(pk=pharmacy.pk).first()
+    if not is_authorized_kiosk_manager(issuer, current_pharmacy):
         raise PermissionDenied("Only the pharmacy owner or manager can request a kiosk pairing code.")
+    user, pharmacy = issuer, current_pharmacy
+
+    if client_kind not in KioskPairingAuthorization.ClientKind.values:
+        raise ValidationError("Choose a web terminal or an offline desktop terminal.")
 
     payload = {
         "pharmacy_id": pharmacy.id,
@@ -316,22 +351,23 @@ def generate_kiosk_pairing_code(
     }
 
     expires_at = timezone.now() + timedelta(seconds=ttl_seconds)
+    authorization = None
     # The database uniqueness constraint is the authoritative collision boundary.
     for _ in range(20):
         code = f"{secrets.randbelow(900000) + 100000}"
         try:
-            KioskPairingAuthorization.objects.create(
+            authorization = KioskPairingAuthorization.objects.create(
                 pharmacy=pharmacy,
                 authorized_by=user,
                 code_digest=_pairing_code_digest(code),
                 device_name=payload["device_name"],
-                allowed_client_kind=KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE,
+                allowed_client_kind=client_kind,
                 expires_at=expires_at,
             )
             break
         except IntegrityError:
             continue
-    else:
+    if authorization is None:
         raise ValidationError("Unable to reserve a pairing code. Please try again.")
     # Retain the cache entry only as a compatibility hint for older nodes/tests.
     try:
@@ -341,31 +377,63 @@ def generate_kiosk_pairing_code(
         # only for a controlled mixed-version transition.
         pass
 
-    # Dispatch notification to the user (triggers Expo push + WebSocket + DB in-app notification)
+    try:
+        security_cache.set(f"kiosk_pair_display:{authorization.pk}", code, timeout=ttl_seconds)
+    except Exception:
+        pass
+    return code, user, pharmacy
+
+
+def issue_kiosk_pairing_code(
+    user, pharmacy: Pharmacy, device_name: str = "Counter Terminal",
+    ttl_seconds: int = KIOSK_PAIR_TTL_SECONDS, *,
+    client_kind: str = KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE,
+) -> tuple[str, bool]:
+    """Issue a code and report whether the registered issuer email accepted delivery."""
+    code, user, pharmacy = _reserve_kiosk_pairing_code(user, pharmacy, device_name, ttl_seconds, client_kind)
+    # The explicit setup screen still works if mail is unavailable. Only nudge
+    # the issuer to check email once the mail backend accepted the message.
+    delivered = _send_kiosk_credential_email(
+        recipient=user.email,
+        subject="ChemistTasker kiosk terminal pairing code",
+        message=(
+            f"Your single-use pairing code for {pharmacy.name} is {code}.\n"
+            f"It expires in {ttl_seconds // 60} minutes. Enter it on the terminal you are connecting.\n"
+            "If you didn't request this code, report it to ChemistTasker Support. Do not share the code."
+        ),
+    )
+    if not delivered:
+        return code, False
+
     try:
         from notifications.services import Notification, notify_users
         notify_users(
             user_ids=[user.id],
             title="Kiosk Terminal Pairing Code",
-            body=f"Your single-use pairing code for {pharmacy.name} is {code}. Valid for 15 minutes.",
+            body="Check your email for your kiosk pairing code.",
             notification_type=Notification.Type.SECURITY if hasattr(Notification.Type, "SECURITY") else Notification.Type.TASK,
-            action_url="/kiosk",
-            payload={
-                "pairing_code": code,
-                "pharmacy_id": pharmacy.id,
-                "pharmacy_name": pharmacy.name,
-                "expires_in_seconds": ttl_seconds,
-                "kiosk_link_route": (
-                    f"/kiosk-link?source=kiosk&pharmacy_id={pharmacy.id}"
-                    f"&pairing_code={code}"
-                ),
-            },
         )
     except Exception:
         # Non-critical: code is still generated and valid
         pass
 
-    return code
+    return code, True
+
+
+def get_pairing_notice_code(user, authorization_id):
+    """Return a valid pairing code only to its still-authorized issuer."""
+    authorization = KioskPairingAuthorization.objects.select_related("pharmacy").filter(
+        pk=authorization_id, authorized_by=user,
+        consumed_at__isnull=True, expires_at__gt=timezone.now(),
+    ).first()
+    if not authorization or not is_authorized_kiosk_manager(user, authorization.pharmacy):
+        return None
+    code = security_cache.get(f"kiosk_pair_display:{authorization.pk}")
+    if not code or _pairing_code_digest(code) != authorization.code_digest:
+        return None
+    return {"code": code, "pharmacy_id": authorization.pharmacy_id,
+            "device_name": authorization.device_name, "expires_at": authorization.expires_at,
+            "client_kind": authorization.allowed_client_kind}
 
 
 def redeem_kiosk_pairing_code(
@@ -393,7 +461,10 @@ def redeem_kiosk_pairing_code(
     _count_security_attempt("kiosk-pair:redeem:minute", limit=300, window=60)
     _count_security_attempt("kiosk-pair:redeem:day", limit=3000, window=86400)
 
-    native = str(platform or "").lower() in {"windows", "macos", "linux"}
+    platform = str(platform or "").strip().lower()
+    if platform not in {"", "web", "windows", "macos", "linux"}:
+        raise ValidationError("This kiosk platform is not supported.")
+    native = platform in {"windows", "macos", "linux"}
     public_signing_key = _validate_kiosk_public_key(public_signing_key, required=native)
     attempt_uuid = None
     if native:
@@ -416,6 +487,11 @@ def redeem_kiosk_pairing_code(
             raise ValidationError(
                 "Invalid or expired pairing code. Please request a new code from the owner's mobile app."
             )
+
+        expected_kind = (KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE if native
+                         else KioskPairingAuthorization.ClientKind.WEB_ONLINE)
+        if authorization.allowed_client_kind != expected_kind:
+            raise ValidationError("This code was authorized for a different terminal type. Request a new code for this terminal.")
 
         if authorization.consumed_at is not None:
             if (
@@ -443,8 +519,6 @@ def redeem_kiosk_pairing_code(
             device.save(update_fields=["device_token", "last_seen_at"])
             recovered = True
         else:
-            if native and authorization.allowed_client_kind != KioskPairingAuthorization.ClientKind.NATIVE_OFFLINE:
-                raise ValidationError("This pairing authorization does not allow an offline native kiosk.")
             if native:
                 if authorization.client_attempt_id and authorization.client_attempt_id != attempt_uuid:
                     raise ValidationError("Pairing authorization is already bound to another native attempt.")
@@ -601,6 +675,19 @@ def _require_pin_eligible(membership: Membership) -> None:
         raise ValidationError("Only active, accepted staff memberships can use an attendance PIN.")
 
 
+def validate_worker_pin(raw_pin, worker):
+    """Apply the same worker PIN rules to manager, kiosk and self-service setup."""
+    pin = str(raw_pin).strip() if raw_pin is not None else ""
+    if not (4 <= len(pin) <= 6) or not pin.isascii() or not pin.isdigit():
+        raise ValidationError("PIN must be 4 to 6 numeric digits.")
+    for profile_name in ("pharmacistonboarding", "otherstaffonboarding", "exploreronboarding"):
+        profile = getattr(worker, profile_name, None)
+        dob = getattr(profile, "date_of_birth", None)
+        if dob and pin == str(dob.year):
+            raise ValidationError("PIN cannot be your birth year.")
+    return pin
+
+
 def set_worker_personal_code(
     user,
     membership: Membership,
@@ -611,10 +698,28 @@ def set_worker_personal_code(
         raise PermissionDenied("Only the pharmacy owner or manager can set a worker's personal code.")
     _require_pin_eligible(membership)
 
+    cleaned_pin = validate_worker_pin(raw_pin, membership.user)
     worker_pin, _ = WorkerPIN.objects.get_or_create(membership=membership)
-    worker_pin.set_pin(raw_pin)
+    worker_pin.set_pin(cleaned_pin)
     worker_pin.save()
     return worker_pin
+
+
+def manage_worker_pin(user, membership, action):
+    """Unlock or invalidate a PIN within the manager's pharmacy authority."""
+    if not is_authorized_kiosk_manager(user, membership.pharmacy):
+        raise PermissionDenied("Only the pharmacy owner or manager can manage a worker's PIN.")
+    _require_pin_eligible(membership)
+    if action not in ("unlock", "reset"):
+        raise ValidationError("Choose unlock or reset.")
+    with transaction.atomic():
+        pin = WorkerPIN.objects.select_for_update().get(membership=membership)
+        if action == "reset":
+            pin.pin_hash = make_password(None)
+        pin.failed_attempts = 0
+        pin.locked_until = None
+        pin.save(update_fields=["pin_hash", "failed_attempts", "locked_until", "updated_at"])
+    return pin
 
 
 def toggle_worker_personal_code(
@@ -851,7 +956,6 @@ def send_worker_pin_setup_code(
     # Email delivery is part of this security workflow. Do not claim that a
     # verification code was sent if the mail provider rejected it.
     try:
-        from users.tasks import send_async_email
         pharmacy_name = kiosk_device.pharmacy.name
         first_name = worker.first_name or worker.username
         subject = f"ChemistTasker Kiosk - Your Attendance PIN Verification Code ({pharmacy_name})"
@@ -864,18 +968,18 @@ def send_worker_pin_setup_code(
             f"Best regards,\n"
             f"ChemistTasker Team"
         )
-        delivery_result = send_async_email(
+        delivery_result = _send_kiosk_credential_email(
+            recipient=worker.email,
             subject=subject,
             message=message,
-            recipient_list=[worker.email],
         )
         if not delivery_result:
             raise RuntimeError("mail backend did not accept the verification email")
-    except Exception as exc:
+    except Exception:
         security_cache.delete(cache_key)
         raise ValidationError(
             "Verification email could not be sent. Please retry; no active setup code was created."
-        ) from exc
+        ) from None
 
     # Send in-app notification / push as well
     try:
@@ -883,9 +987,8 @@ def send_worker_pin_setup_code(
         notify_users(
             user_ids=[worker.id],
             title="Kiosk PIN Setup Code",
-            body=f"Your verification code to set your counter PIN is {otp_code}.",
+            body="Check your email for your kiosk PIN verification code.",
             notification_type=Notification.Type.SECURITY if hasattr(Notification.Type, "SECURITY") else Notification.Type.TASK,
-            payload={"otp": otp_code, "pharmacy_id": kiosk_device.pharmacy_id},
         )
     except Exception:
         pass
@@ -898,6 +1001,29 @@ def send_worker_pin_setup_code(
         "delivery_channel": "EMAIL",
         "email_delivery": "SENT",
     }
+
+
+def get_pin_notice_code(user):
+    """Return the recipient's unspent, unexpired PIN setup code."""
+    key = f"{WORKER_PIN_OTP_CACHE_PREFIX}{user.pk}"
+    cached = security_cache.get(key)
+    if not isinstance(cached, dict) or cached.get("worker_id") != user.pk or not cached.get("otp"):
+        return None
+    claim = security_cache.get(f"{key}:claim")
+    if claim is not None:
+        if not isinstance(claim, dict) or not {"pin_id", "pin_hash"} <= claim.keys():
+            return None
+        if WorkerPIN.objects.filter(pk=claim["pin_id"], pin_hash=claim["pin_hash"]).exists():
+            return None
+    if security_cache.get(f"{key}:locked") or not pin_eligible_memberships().filter(
+        pk=cached.get("membership_id"), user=user,
+    ).exists():
+        return None
+    created_at = parse_datetime(cached.get("created_at", ""))
+    expires_at = created_at + timedelta(seconds=WORKER_PIN_OTP_TTL) if created_at else None
+    if not expires_at or expires_at <= timezone.now():
+        return None
+    return {"code": cached["otp"], "pharmacy_id": cached.get("pharmacy_id"), "expires_at": expires_at}
 
 
 def consume_worker_pin_otp(worker_id) -> None:
@@ -936,6 +1062,8 @@ def setup_worker_kiosk_pin(
     # A claim whose PIN hash is committed means an earlier setup committed before its on_commit consumption ran;
     # an uncommitted (rolled-back) claim is stale, since the User lock means that setup has finished.
     claim = security_cache.get(f"{cache_key}:claim")
+    if claim is not None and (not isinstance(claim, dict) or not {"pin_id", "pin_hash"} <= claim.keys()):
+        raise ValidationError("Verification code is unavailable. Please request a new code.")
     if claim and WorkerPIN.objects.filter(pk=claim["pin_id"], pin_hash=claim["pin_hash"]).exists():
         consume_worker_pin_otp(worker.id)
         raise ValidationError("Verification code expired or not requested. Please request a new code.")
@@ -958,9 +1086,7 @@ def setup_worker_kiosk_pin(
             raise ValidationError("Too many verification attempts. Please retry later.")
         raise ValidationError("Invalid verification code. Please check your email and try again.")
 
-    cleaned_pin = str(new_pin).strip()
-    if not (4 <= len(cleaned_pin) <= 6) or not cleaned_pin.isdigit():
-        raise ValidationError("PIN must be 4 to 6 numeric digits.")
+    cleaned_pin = validate_worker_pin(new_pin, worker)
 
     if consume_otp:
         consume_worker_pin_otp(worker.id)
@@ -1022,9 +1148,7 @@ def worker_update_own_pin(user, new_pin: str, pharmacy_id=None) -> WorkerPIN:
     if not user or not user.is_authenticated:
         raise PermissionDenied("Authentication required.")
 
-    cleaned_pin = str(new_pin).strip()
-    if not (4 <= len(cleaned_pin) <= 6) or not cleaned_pin.isdigit():
-        raise ValidationError("PIN must be 4 to 6 numeric digits.")
+    cleaned_pin = validate_worker_pin(new_pin, user)
 
     memberships = pin_eligible_memberships().filter(user=user)
     if pharmacy_id is not None:

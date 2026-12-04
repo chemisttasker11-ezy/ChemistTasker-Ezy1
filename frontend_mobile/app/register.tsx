@@ -1,4 +1,4 @@
-import React, { type ReactElement, useMemo, useRef, useState } from 'react';
+import React, { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { GuardedModal as Modal } from '@/components/security/GuardedModal';
 import {
   View,
@@ -22,9 +22,10 @@ import {
   X,
 } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { sanitizeReturnTo } from '@/utils/authReturnRoute';
 import { WebView } from 'react-native-webview';
 import { GuardedDatePickerModal as DatePickerModal } from '@/components/security/GuardedModal';
-import { NEWCOMER_MINIMUM_AGE, NEWCOMER_TYPES, ageFromBirthDate } from '@chemisttasker/shared-core';
+import { NEWCOMER_MINIMUM_AGE, NEWCOMER_TYPES, ageFromBirthDate, getLegalDocuments, versionsFromLegalDocuments, legalDocumentPath, type LegalVersions } from '@chemisttasker/shared-core';
 import { useAuth } from '../context/AuthContext';
 import { openWebPage } from '@/features/explore/webLinks';
 import AuthLayout, { AuthLink, AuthNotice, AuthPrompt } from '../components/AuthLayout';
@@ -95,9 +96,11 @@ export default function RegisterScreen() {
     referral_shift_id?: string | string[];
     referral_event_id?: string | string[];
     role?: string | string[];
+    returnTo?: string | string[];
   }>();
 
   const referralParams: Record<string, string> = {};
+  const returnTo = sanitizeReturnTo(params.returnTo);
   const refCode = Array.isArray(params.referral_code) ? params.referral_code[0] : params.referral_code;
   const refEventId = Array.isArray(params.referral_event_id) ? params.referral_event_id[0] : params.referral_event_id;
   const refShiftId = Array.isArray(params.referral_shift_id) ? params.referral_shift_id[0] : params.referral_shift_id;
@@ -105,6 +108,18 @@ export default function RegisterScreen() {
   if (refEventId) referralParams.referral_event_id = refEventId;
   if (refShiftId) referralParams.referral_shift_id = refShiftId;
   const { register } = useAuth();
+  const [legalVersions, setLegalVersions] = useState<LegalVersions | null>(null);
+  const [legalError, setLegalError] = useState('');
+  const [legalAttempt, retryLegal] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setLegalVersions(null); setLegalError('');
+    getLegalDocuments().then(value => {
+      const versions = versionsFromLegalDocuments(value);
+      if (current) setLegalVersions(versions);
+    }).catch(() => { if (current) setLegalError('Legal documents could not be loaded. Please try again.'); });
+    return () => { current = false; };
+  }, [legalAttempt]);
   const recaptchaSiteKey = process.env.EXPO_PUBLIC_RECAPTCHA_SITE_KEY?.trim() || '';
   // Welcome's persona chips preselect a role; the cards below stay changeable.
   const roleParam = registerRoleFromParam(params.role);
@@ -223,6 +238,8 @@ export default function RegisterScreen() {
       }
     }
 
+    if (!legalVersions) { setError('Please load and review the legal documents before registering.'); return; }
+
     if (!formData.accepted_terms) {
       setError('You must accept the Terms of Service to register.');
       return;
@@ -245,6 +262,7 @@ export default function RegisterScreen() {
         role: formData.role,
         ...(formData.role === 'EXPLORER' ? { newcomer_type: newcomerType, date_of_birth: dateOfBirth } : {}),
         accepted_terms: formData.accepted_terms,
+        legal_versions: legalVersions,
         captcha_token: captchaToken,
         referral_code: referralCode || undefined,
         referral_shift_id: Number.isFinite(parsedReferralShiftId) && parsedReferralShiftId
@@ -254,7 +272,7 @@ export default function RegisterScreen() {
           ? parsedReferralEventId
           : undefined,
       });
-      router.replace({ pathname: '/verify-otp', params: { email: formData.email, ...referralParams } } as any);
+      router.replace({ pathname: '/verify-otp', params: { email: formData.email, ...referralParams, ...(returnTo ? { returnTo } : {}) } } as any);
     } catch (err: any) {
       setError(err.message);
       // A reCAPTCHA token is single-use; the next attempt needs a fresh check.
@@ -264,7 +282,7 @@ export default function RegisterScreen() {
     }
   };
 
-  const toggleTerms = () => setFormData({ ...formData, accepted_terms: !formData.accepted_terms });
+  const toggleTerms = () => { if (legalVersions) setFormData({ ...formData, accepted_terms: !formData.accepted_terms }); };
   const dobLabel = dateOfBirth ? dateOfBirth.split('-').reverse().join('/') : '';
 
   return (
@@ -411,9 +429,11 @@ export default function RegisterScreen() {
 
       <View style={styles.divider} />
 
+      {legalError ? <><AuthNotice tone="error" message={legalError} /><Button label="Retry legal documents" onPress={() => { setFormData(value => ({ ...value, accepted_terms: false })); retryLegal(value => value + 1); }} /></> : !legalVersions ? <Text>Loading legal documents…</Text> : null}
       <View style={styles.termsRow}>
         <ScalePressable
           static
+          disabled={!legalVersions || loading}
           onPress={toggleTerms}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: formData.accepted_terms }}
@@ -430,8 +450,8 @@ export default function RegisterScreen() {
       </View>
       {/* 44pt AuthLinks: inline Text links inside the checkbox label were too small to tap. */}
       <View style={styles.legalLinks}>
-        <AuthLink label="Terms of Service" onPress={() => void openLink('/terms-of-service')} disabled={loading} />
-        <AuthLink label="Privacy Policy" onPress={() => void openLink('/privacy-policy')} disabled={loading} />
+        <AuthLink label="Terms of Service" onPress={() => void openLink(legalDocumentPath('terms-of-service', legalVersions?.['terms-of-service']))} disabled={loading || !legalVersions} />
+        <AuthLink label="Privacy Policy" onPress={() => void openLink(legalDocumentPath('privacy-policy', legalVersions?.['privacy-policy']))} disabled={loading || !legalVersions} />
       </View>
 
       {!recaptchaSiteKey ? (

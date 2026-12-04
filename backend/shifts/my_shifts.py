@@ -24,7 +24,7 @@ class MyConfirmedShiftsViewSet(BaseShiftViewSet):
         qs = super().get_queryset().exclude(
             slots__unpublished_at__isnull=False
         ).filter(
-            slot_assignments__user=user
+            slot_assignments__user=user, slot_assignments__cover_released_at__isnull=True
         )
         qs = qs.annotate(
             has_confirmed_slot=_matching_shift_slot_exists(
@@ -55,7 +55,7 @@ class MyHistoryShiftsViewSet(BaseShiftViewSet):
         qs = super().get_queryset().exclude(
             slots__unpublished_at__isnull=False
         ).filter(
-            slot_assignments__user=user
+            slot_assignments__user=user, slot_assignments__cover_released_at__isnull=True
         )
         payment_pref = self.request.query_params.get('payment_preference')
         if payment_pref:

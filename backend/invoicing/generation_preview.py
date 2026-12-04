@@ -18,6 +18,7 @@ from invoicing.services import (
     _invoice_routed_assignments,
     _legacy_invoice_amounts,
     _validate_unbilled_assignments,
+    resolve_generation_gst_ids,
     validate_internal_invoice_shifts,
 )
 from worker_finance.invoice_bridge import preview_generated_internal_invoice
@@ -130,7 +131,7 @@ def _line_response(row, source):
 def preview_invoice_generation(user, data):
     if not isinstance(data, Mapping):
         raise ValidationError({"error": "Expected an invoice object."})
-    _invoice_issuer_profile(user)
+    issuer = _invoice_issuer_profile(user)
     external = _header_boolean(data, "external")
     gst_registered = _header_boolean(data, "gst_registered")
     super_rate = _decimal_input(data.get("super_rate_snapshot"), Invoice, "super_rate_snapshot")
@@ -154,10 +155,13 @@ def preview_invoice_generation(user, data):
         validate_internal_invoice_shifts(user, shift_ids, pharmacy_id=pharmacy_id, assignments=assignments)
         _validate_unbilled_assignments(assignments)
 
+    agreed_gst_ids = resolve_generation_gst_ids(assignments, issuer.abn)
     try:
         prepared = [(_preview_row(values), source) for values, source in _generation_line_values(
             assignments, custom_lines, external=external,
+            gst_registered=gst_registered, agreed_gst_ids=agreed_gst_ids,
         )]
+        gst_registered = gst_registered or bool(agreed_gst_ids)
         rows = [row for row, _ in prepared]
         amounts, manual_super, _ = _legacy_invoice_amounts(
             rows, gst_registered=gst_registered, super_rate_snapshot=super_rate,

@@ -4,7 +4,7 @@ Enforces transactional integrity, server-authoritative timestamps, and immutable
 event tracking:
 1. Clock-in:
    - Evaluates eligibility via `resolve_attendance_eligibility`.
-   - Validates physical presence via signed QR token or kiosk PIN.
+   - Validates presence via signed QR, kiosk PIN, or a server-verified optional location proof.
    - Enforces the one-open-session-per-worker database invariant with 30s duplicate idempotency.
    - Spawns `ProvisionalAttendance` records for unrostered local or cross-site cover.
 2. In-app Breaks:
@@ -26,6 +26,7 @@ from django.utils import timezone
 
 from attendance.credentials import verify_kiosk_worker_pin, verify_signed_pharmacy_qr
 from attendance.eligibility import resolve_attendance_eligibility
+from attendance.location_presence import VerifiedLocationPresence
 from organizations.models import Pharmacy
 from attendance.models import AttendanceEvent, AttendanceSession, KioskDevice, ProvisionalAttendance
 from django.contrib.auth import get_user_model
@@ -68,6 +69,10 @@ def _last_closed_id(user, pharmacy):
 
 class StaleConfirmation(Exception):
     """The confirmed session is no longer the worker's open session (e.g. verified sync changed it)."""
+
+
+class ClockOutNoteConflict(Exception):
+    """A completed clock-out cannot be replayed with different explanatory evidence."""
 
 
 def _lock_online_worker(user):
@@ -125,6 +130,7 @@ def clock_in(
     request_id=None,
     confirm_opposite: bool = False,
     expected_closed_session_id=None,
+    location_presence: Optional[VerifiedLocationPresence] = None,
 ) -> Tuple[AttendanceSession, AttendanceEvent]:
     """
     Clock in a worker at a pharmacy transactionally.
@@ -179,7 +185,12 @@ def clock_in(
         device = None
         source = None
 
-        if signed_qr_token:
+        if location_presence is not None:
+            if not isinstance(location_presence, VerifiedLocationPresence):
+                raise ValidationError("A server-verified location proof is required.")
+            location_presence.require_match(user=user, pharmacy_id=pharmacy.pk, action="CLOCK_IN", now=now)
+            source = AttendanceEvent.Source.MOBILE_GPS
+        elif signed_qr_token:
             valid, qr_sess, reason = verify_signed_pharmacy_qr(
                 signed_qr_token, expected_pharmacy_id=pharmacy.id
             )
@@ -210,7 +221,7 @@ def clock_in(
             raise ValidationError("A valid signed QR token or kiosk PIN credentials must be provided.")
 
         # Resolve attendance eligibility
-        eligibility = resolve_attendance_eligibility(
+        eligibility = location_presence.eligibility() if location_presence else resolve_attendance_eligibility(
             user,
             pharmacy,
             target_time=now,
@@ -266,8 +277,11 @@ def start_break(
     device: Optional[KioskDevice] = None,
     ip_address: Optional[str] = None,
     occurred_at=None,
+    break_kind="",
 ) -> AttendanceEvent:
     """Start a break for the worker's active open session."""
+    if break_kind not in ("", AttendanceEvent.BreakKind.PAID, AttendanceEvent.BreakKind.UNPAID):
+        raise ValidationError({"break_kind": "Choose PAID or UNPAID for this break."})
     with transaction.atomic():
         session = (
             AttendanceSession.objects.select_for_update()
@@ -291,6 +305,7 @@ def start_break(
             source=source,
             device=device,
             ip_address=ip_address,
+            break_kind=break_kind,
         )
         return break_event
 
@@ -344,6 +359,8 @@ def clock_out(
     request_id=None,
     confirm_opposite: bool = False,
     expected_session_id=None,
+    note=None,
+    location_presence: Optional[VerifiedLocationPresence] = None,
 ) -> Tuple[AttendanceSession, AttendanceEvent]:
     """
     Clock out a worker from their active attendance session.
@@ -351,10 +368,27 @@ def clock_out(
     Returns (AttendanceSession, AttendanceEvent).
     """
     now = occurred_at or timezone.now()
+    if note is not None and (not isinstance(note, str) or len(note) > 1000):
+        raise ValidationError("The clock-out note must be text of at most 1000 characters.")
+    note = note.strip() if note is not None else None
+    if note and expected_session_id is None:
+        raise ValidationError("Refresh attendance before adding a clock-out note.")
 
     with transaction.atomic():
         if not verified_kiosk_event:
             _lock_online_worker(user)
+        # A session-bound retry is safe even after a lost response, time passing,
+        # or a later shift starting. It must never close that later session.
+        if expected_session_id is not None and note is not None:
+            completed = AttendanceEvent.objects.select_related("session", "session__pharmacy").filter(
+                session_id=expected_session_id, session__user=user,
+                session__ended_at__isnull=False,
+                event_type=AttendanceEvent.EventType.CLOCK_OUT,
+            ).first()
+            if completed is not None:
+                if note is not None and completed.clock_out_note != note:
+                    raise ClockOutNoteConflict()
+                return completed.session, completed
         session = (
             AttendanceSession.objects.select_for_update(of=("self",))
             .select_related("pharmacy")
@@ -380,6 +414,8 @@ def clock_out(
                 last_event = recent_closed.events.filter(
                     event_type=AttendanceEvent.EventType.CLOCK_OUT
                 ).first()
+                if note is not None and last_event and last_event.clock_out_note != note:
+                    raise ClockOutNoteConflict()
                 return recent_closed, last_event
 
             raise ValidationError("No active open attendance session found for worker.")
@@ -389,7 +425,13 @@ def clock_out(
         device = None
         source = None
 
-        if signed_qr_token:
+        if location_presence is not None:
+            if not isinstance(location_presence, VerifiedLocationPresence):
+                raise ValidationError("A server-verified location proof is required.")
+            location_presence.require_match(user=user, pharmacy_id=session.pharmacy_id, action="CLOCK_OUT",
+                now=now, session_id=session.pk)
+            source = AttendanceEvent.Source.MOBILE_GPS
+        elif signed_qr_token:
             valid, qr_sess, reason = verify_signed_pharmacy_qr(
                 signed_qr_token, expected_pharmacy_id=session.pharmacy_id
             )
@@ -455,6 +497,7 @@ def clock_out(
             qr_session=qr_session,
             ip_address=ip_address,
             request_id=request_id,
+            clock_out_note=note or "",
         )
 
         # Close session

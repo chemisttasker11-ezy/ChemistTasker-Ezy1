@@ -1,3 +1,4 @@
+from users.legal import current_legal_versions
 """Email onboarding makes the invited contact the manager of that one pharmacy, never an organisation-wide admin.
 
 Chief Admin is an organisation-wide role, so the onboarding flow grants a pharmacy-level MANAGER assignment (the
@@ -36,7 +37,8 @@ class PharmacyManagerOnboardingTests(TestCase):
         client = APIClient()
         client.force_authenticate(user=actor)
         with mock.patch("organizations.claims.async_task") as queued:
-            response = client.post(CLAIM_URL, {"pharmacy_email": email}, format="json")
+            with self.captureOnCommitCallbacks(execute=True):
+                response = client.post(CLAIM_URL, {"pharmacy_email": email}, format="json")
         return response, queued
 
     def test_onboarded_contact_is_a_pharmacy_manager_without_an_organisation_role(self):
@@ -379,7 +381,7 @@ class SelfRegistrationRoleTests(TestCase):
                         "password": "Sufficiently-Long-9",
                         "confirm_password": "Sufficiently-Long-9",
                         "role": role,
-                        "accepted_terms": True,
+                        "accepted_terms": True, "legal_versions": current_legal_versions(),
                         "captcha_token": "test-token",
                     },
                     format="json",

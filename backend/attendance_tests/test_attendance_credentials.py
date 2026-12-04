@@ -29,7 +29,8 @@ from attendance.credentials import (
     verify_kiosk_worker_pin,
     verify_signed_pharmacy_qr,
 )
-from client_profile.models import Chain, Membership, Organization, OwnerOnboarding, Pharmacy, PharmacyAdmin
+from client_profile.models import (Chain, Membership, Organization, OwnerOnboarding,
+    PharmacistOnboarding, OtherStaffOnboarding, ExplorerOnboarding, Pharmacy, PharmacyAdmin)
 from attendance.models import KioskDevice, PharmacyQRSession, WorkerPIN
 
 User = get_user_model()
@@ -38,6 +39,9 @@ CREDENTIAL_SCHEMA_MODELS = (
     User,
     Organization,
     OwnerOnboarding,
+    PharmacistOnboarding,
+    OtherStaffOnboarding,
+    ExplorerOnboarding,
     Pharmacy,
     PharmacyAdmin,
     Chain,
@@ -139,6 +143,9 @@ class AttendanceCredentialsTests(unittest.TestCase):
                 "client_profile_chain",
                 "client_profile_pharmacyadmin",
                 "client_profile_pharmacy",
+                "client_profile_pharmacistonboarding",
+                "client_profile_otherstaffonboarding",
+                "client_profile_exploreronboarding",
                 "client_profile_owneronboarding",
                 "client_profile_organization",
                 "users_user",
@@ -278,6 +285,16 @@ class AttendanceCredentialsTests(unittest.TestCase):
         self.assertEqual(mem.id, self.local_membership.id)
         self.assertIsNone(reason)
 
+    def test_pin_length_and_birth_year_validation(self):
+        from datetime import date
+        PharmacistOnboarding.objects.create(user=self.worker_user, date_of_birth=date(1990, 1, 2))
+        for value in ("123", "1234567", "12ab", "1990"):
+            with self.subTest(value=value), self.assertRaises(ValidationError):
+                set_worker_personal_code(self.owner_user, self.local_membership, value)
+        for value in ("0123", "123456"):
+            pin = set_worker_personal_code(self.owner_user, self.local_membership, value)
+            self.assertTrue(pin.check_pin(value))
+
     def test_cross_site_pin_resolution_without_prefixes(self):
         """Worker from Pharmacy Beta can verify PIN at sister store Pharmacy Alpha."""
         device_a, _ = activate_kiosk_device(self.owner_user, self.pharmacy_a, "Kiosk Alpha")
@@ -307,7 +324,7 @@ class AttendanceCredentialsTests(unittest.TestCase):
         self.assertEqual(pin_row.failed_attempts, 4)
         self.assertIsNone(pin_row.locked_until)
 
-        # 5th failure -> Locks out for 15 minutes
+        # 5th failure -> Locks out for 5 minutes
         valid, _, reason = verify_kiosk_worker_pin(device, "worker@test.com", "wrong_pin")
         self.assertFalse(valid)
         self.assertEqual(reason, "PIN_LOCKED")
@@ -316,9 +333,11 @@ class AttendanceCredentialsTests(unittest.TestCase):
         self.assertEqual(pin_row.failed_attempts, 5)
         self.assertIsNotNone(pin_row.locked_until)
         lockout_deadline = pin_row.locked_until
+        self.assertGreater(lockout_deadline, now + timedelta(minutes=4))
+        self.assertLess(lockout_deadline, now + timedelta(minutes=6))
 
         # Additional attempts during lockout do NOT extend the lockout timer
-        with patch("attendance.credentials.timezone.now", return_value=now + timedelta(minutes=5)):
+        with patch("attendance.credentials.timezone.now", return_value=now + timedelta(minutes=2)):
             valid, _, reason = verify_kiosk_worker_pin(device, "worker@test.com", "012345")
             self.assertFalse(valid)
             self.assertEqual(reason, "PIN_LOCKED")
@@ -335,8 +354,8 @@ class AttendanceCredentialsTests(unittest.TestCase):
         for _ in range(5):
             verify_kiosk_worker_pin(device, "worker@test.com", "wrong_pin")
 
-        # Advance past 15-minute lockout duration
-        past_lockout = now + timedelta(minutes=16)
+        # Advance past 5-minute lockout duration
+        past_lockout = now + timedelta(minutes=6)
         with patch("attendance.credentials.timezone.now", return_value=past_lockout):
             # Now correct PIN succeeds and clears lockout
             valid, mem, reason = verify_kiosk_worker_pin(device, "worker@test.com", "012345")

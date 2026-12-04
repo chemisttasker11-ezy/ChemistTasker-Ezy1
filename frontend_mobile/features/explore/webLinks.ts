@@ -1,5 +1,7 @@
 import { Linking } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import { publicHubPath } from './publicHubRoutes';
+export { publicHubPath } from './publicHubRoutes';
 
 /** Use a single configured HTTPS public origin for outward links. */
 export function publicWebOrigin(configured: string | undefined = process.env.EXPO_PUBLIC_WEB_URL): string {
@@ -13,7 +15,8 @@ export function publicWebOrigin(configured: string | undefined = process.env.EXP
 }
 
 export function publicWebUrl(path: string): string {
-  if (!/^\/[A-Za-z0-9/_%-]+$/.test(path) || path.includes('..') || path.includes('//')) {
+  const versionedLegal = /^\/(terms-of-service|privacy-policy)\?version=[A-Za-z0-9._-]{1,40}$/.test(path);
+  if ((!versionedLegal && !/^\/[A-Za-z0-9/_%-]+$/.test(path)) || path.includes('..') || path.includes('//')) {
     throw new Error('Unsupported public website path');
   }
   return publicWebOrigin() + path;
@@ -36,4 +39,9 @@ export async function openWebPage(path: string): Promise<void> {
 /** D9b: launch calculator must run on the website in the phone's normal browser. */
 export async function openCalculatorWebsite(): Promise<void> {
   await Linking.openURL(publicWebUrl('/calculator'));
+}
+
+/** GM20-Q19: wider community opens in the normal system browser, without app tokens. */
+export async function openPublicHubWebsite(hub?: unknown, postId?: unknown): Promise<void> {
+  await Linking.openURL(publicWebUrl(publicHubPath(hub, postId)));
 }

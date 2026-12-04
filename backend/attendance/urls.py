@@ -2,7 +2,10 @@
 from django.urls import path
 from attendance.cover_terms import WorkerAcceptCoverTermsView, WorkerCoverTermsView
 from attendance.kiosk_review import ManagerPendingKioskReviewView, ManagerDecideKioskReviewView
+from attendance.shift_evidence import WorkerShiftEvidenceView
+from attendance.location_api import WorkerLocationStatusView, WorkerLocationChallengeView, WorkerLocationClockView
 from attendance.views import (
+    KioskNoticeCodeView,
     KioskActivateView,
     KioskActiveStaffView,
     KioskConfigView,
@@ -19,6 +22,7 @@ from attendance.views import (
     ManagerApproveAttendanceView,
     ManagerCreateCorrectionView,
     ManagerKioskDevicesView,
+    ManagerWorkerPinsView,
     ManagerPendingAttendancesView,
     ManagerRejectAttendanceView,
     ManagerSessionTimelineView,
@@ -32,6 +36,10 @@ from attendance.views import (
 
 
 urlpatterns = [
+    path('attendance/worker/location-status/', WorkerLocationStatusView.as_view(), name='attendance-worker-location-status'),
+    path('attendance/worker/location-challenge/', WorkerLocationChallengeView.as_view(), name='attendance-worker-location-challenge'),
+    path('attendance/worker/location-clock/', WorkerLocationClockView.as_view(), name='attendance-worker-location-clock'),
+    path('attendance/kiosk/notice-code/', KioskNoticeCodeView.as_view(), name='attendance-kiosk-notice-code'),
     path('attendance/kiosk/activate/', KioskActivateView.as_view(), name='attendance-kiosk-activate'),
     path('attendance/kiosk/pairing/request/', KioskRequestPairingCodeView.as_view(), name='attendance-kiosk-pairing-request'),
     path('attendance/kiosk/pairing/pair/', KioskPairWithCodeView.as_view(), name='attendance-kiosk-pairing-pair'),
@@ -46,6 +54,7 @@ urlpatterns = [
     path('attendance/kiosk/active-staff/', KioskActiveStaffView.as_view(), name='attendance-kiosk-active-staff'),
     path('attendance/kiosk/break/', KioskStaffBreakActionView.as_view(), name='attendance-kiosk-break'),
     path('attendance/worker/status/', WorkerAttendanceStatusView.as_view(), name='attendance-worker-status'),
+    path('attendance/worker/shift-evidence/', WorkerShiftEvidenceView.as_view(), name='attendance-worker-shift-evidence'),
     path('attendance/worker/clock-in/', WorkerClockInView.as_view(), name='attendance-worker-clock-in'),
     path('attendance/worker/break-start/', WorkerBreakStartView.as_view(), name='attendance-worker-break-start'),
     path('attendance/worker/break-end/', WorkerBreakEndView.as_view(), name='attendance-worker-break-end'),
@@ -58,6 +67,7 @@ urlpatterns = [
     path('attendance/manager/reject/', ManagerRejectAttendanceView.as_view(), name='attendance-manager-reject'),
     path('attendance/manager/correct/', ManagerCreateCorrectionView.as_view(), name='attendance-manager-correct'),
     path('attendance/manager/timeline/<int:session_id>/', ManagerSessionTimelineView.as_view(), name='attendance-manager-timeline'),
+    path('attendance/manager/worker-pins/', ManagerWorkerPinsView.as_view(), name='attendance-manager-worker-pins'),
     path('attendance/manager/kiosk-devices/', ManagerKioskDevicesView.as_view(), name='attendance-manager-kiosk-devices'),
     path('attendance/manager/kiosk-review/pending/', ManagerPendingKioskReviewView.as_view(), name='attendance-kiosk-review-pending'),
     path('attendance/manager/kiosk-review/decide/', ManagerDecideKioskReviewView.as_view(), name='attendance-kiosk-review-decide'),

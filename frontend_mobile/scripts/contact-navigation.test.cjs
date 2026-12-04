@@ -19,6 +19,7 @@ function createHookSlot() {
   const stateSlots = [];
   const refSlots = [];
   const effectSlots = [];
+  const cleanups = [];
   let stateIndex = 0;
   let refIndex = 0;
 
@@ -58,14 +59,14 @@ function createHookSlot() {
   };
 
   const runEffects = () => {
-    for (const eff of effectSlots) eff();
+    for (const eff of effectSlots) { const cleanup = eff(); if (typeof cleanup === 'function') cleanups.push(cleanup); }
   };
 
-  return { react, resetIndices, runEffects };
+  return { react, resetIndices, runEffects, unmount: () => cleanups.forEach(cleanup => cleanup()) };
 }
 
-function loadContactModule(mocks = {}) {
-  const componentPath = path.resolve(__dirname, '../app/contact.tsx');
+function loadContactModule(mocks = {}, componentRelative = '../app/contact.tsx') {
+  const componentPath = path.resolve(__dirname, componentRelative);
   const sourceCode = fs.readFileSync(componentPath, 'utf8');
   const transpiled = ts.transpileModule(sourceCode, {
     compilerOptions: {
@@ -94,6 +95,7 @@ function loadContactModule(mocks = {}) {
       TextInput: (props) => props,
     },
     'expo-constants': { expoConfig: { version: '1.0.0' } },
+    'expo-router': { useLocalSearchParams: () => ({}) },
     '../context/AuthContext': {
       useAuth: () => ({ user: { id: 42, email: 'user@playground.test', username: 'Test User', role: 'PHARMACIST' } }),
     },
@@ -287,4 +289,88 @@ test('field edit preserves draft and stops clean-baselining; successful submit r
   const resetCard1 = resetScroll[1].props.children.props.children;
   assert.equal(resetCard1[2].props.value, '');
   assert.equal(resetCard1[4].props.value, '');
+});
+
+function actualAccessContext() {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../shared-core/src/domains/auth/accessRequest.ts'), 'utf8');
+  const exports = {};
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports });
+  return exports;
+}
+
+test('native denied page explains the failure and opens an explicit safe access request without any network write', () => {
+  const pushed = [], replaced = [];
+  const { react } = createHookSlot();
+  const { default: Denied } = loadContactModule({
+    react,
+    'expo-router': {
+      useLocalSearchParams: () => ({ page: '/workforce/roster?secret=do-not-forward#private', reason: 'permission' }),
+      useRouter: () => ({ push: target => pushed.push(target), replace: target => replaced.push(target) }),
+    },
+    '@chemisttasker/shared-core': { authDomain: actualAccessContext() },
+    '@/utils/mobilePersona': { getRoleHome: () => '/pharmacist/dashboard' },
+  }, '../app/access-denied.tsx');
+  const tree = Denied();
+  const content = tree.props.children[1].props.children;
+  assert.match(content[1].props.children, /permission needed/);
+  assert.match(content[2].props.children, /permissions stay the same/);
+  assert.equal(pushed.length, 0);
+  content[3].props.onPress();
+  assert.deepEqual(JSON.parse(JSON.stringify(pushed)), [{ pathname: '/contact', params: { request: 'access', path: '/workforce/roster' } }]);
+  content[4].props.onPress();
+  assert.deepEqual(replaced, ['/pharmacist/dashboard']);
+});
+
+test('native access request prefills only a local path, isolates account/path changes, and reports support submission only', async () => {
+  const { react, resetIndices, runEffects } = createHookSlot();
+  const params = { request: 'access', path: '/workforce/roster?secret=hidden' };
+  let user = { id: 42, email: 'user@playground.test', username: 'Test User', role: 'PHARMACIST' };
+  const requests = [];
+  const { default: ContactScreen } = loadContactModule({
+    react,
+    'expo-router': { useLocalSearchParams: () => params },
+    '../context/AuthContext': { useAuth: () => ({ user }) },
+    '@chemisttasker/shared-core': { authDomain: actualAccessContext(), contactSupport: async body => requests.push(body) },
+  });
+  const initial = ContactScreen().props.children[1];
+  assert.equal(initial.props.accessRequest.subject, 'Access request');
+  assert.equal(initial.props.accessRequest.message, 'Please review my access to /workforce/roster.\n\nI need access because: ');
+  user = { ...user }; // Same-account refresh keeps the keyed draft.
+  assert.equal(ContactScreen().props.children[1].props.key, initial.props.key);
+  user = { ...user, id: 43, email: 'other@example.test' };
+  assert.notEqual(ContactScreen().props.children[1].props.key, initial.props.key);
+  params.path = '/manager/leave';
+  assert.notEqual(ContactScreen().props.children[1].props.key, initial.props.key);
+  resetIndices();
+  let form = initial.type(initial.props); runEffects();
+  const children = form.props.children.props.children;
+  assert.equal(children[1].props.children.props.children[4].props.value.includes('hidden'), false);
+  await children[4].props.onPress(); await new Promise(setImmediate);
+  resetIndices(); form = initial.type(initial.props); runEffects();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].source, 'mobile');
+  assert.equal(requests[0].subject, 'Access request');
+  assert.match(form.props.children.props.children[3].props.children, /permissions have not changed/);
+});
+
+test('a late native support receipt after leaving the account cannot clear the draft registry', async () => {
+  let resolve;
+  const marked = [];
+  const { react, resetIndices, runEffects, unmount } = createHookSlot();
+  const { default: ContactScreen } = loadContactModule({
+    react,
+    '@chemisttasker/shared-core': { contactSupport: () => new Promise(yes => { resolve = yes; }) },
+    '@/roles/shared/forms/useUnsavedChangesGuard': { useUnsavedChangesGuard: () => ({ markClean: value => marked.push(value) }) },
+  });
+  const element = ContactScreen().props.children[1];
+  resetIndices(); let tree = element.type(element.props); runEffects();
+  tree.props.children.props.children[1].props.children.props.children[4].props.onChangeText('This draft belongs to the old account.');
+  resetIndices(); tree = element.type(element.props); runEffects();
+  tree.props.children.props.children[4].props.onPress();
+  assert.equal(marked.length, 1);
+  unmount(); resolve({ id: 1 }); await new Promise(setImmediate);
+  assert.equal(marked.length, 1);
+  resetIndices(); tree = element.type(element.props);
+  assert.equal(tree.props.children.props.children[1].props.children.props.children[4].props.value, 'This draft belongs to the old account.');
+  assert.equal(tree.props.children.props.children[3], null);
 });

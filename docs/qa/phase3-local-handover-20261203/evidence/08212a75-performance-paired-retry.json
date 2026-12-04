@@ -1,0 +1,815 @@
+{
+  "browser": "153.0.8010.12",
+  "variants": {
+    "preceding": {
+      "port": 4290,
+      "dist": "<evidence>\\closeout-ed856931-vite-build",
+      "sha": "ed8569318a13a6cfb4b3eea82cadc06c6bb40ea1"
+    },
+    "candidate": {
+      "port": 4291,
+      "dist": "<evidence>\\08212a75-windows-vite-dist",
+      "sha": "08212a752b00d3f2ff33fdd32631bdfbf7e8702b"
+    }
+  },
+  "samplesPerVariant": 6,
+  "rows": [
+    {
+      "name": "invoices",
+      "width": 390,
+      "ready": {
+        "preceding": 1057.449999988079,
+        "candidate": 1012.25
+      },
+      "lcp": {
+        "preceding": 772,
+        "candidate": 686
+      },
+      "cls": {
+        "preceding": 0.003686917296841613,
+        "candidate": 0.003686917296841613
+      },
+      "api": {
+        "preceding": 18,
+        "candidate": 18
+      },
+      "pass": true,
+      "measured": {
+        "preceding": [
+          {
+            "readyMs": 1269.3999999761581,
+            "lcp": 976,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1090,
+            "lcp": 808,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1084.6000000238419,
+            "lcp": 856,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1002.3999999761581,
+            "lcp": 644,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1030.2999999523163,
+            "lcp": 736,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 939.7999999523163,
+            "lcp": 544,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          }
+        ],
+        "candidate": [
+          {
+            "readyMs": 995.9000000953674,
+            "lcp": 644,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 981.2000000476837,
+            "lcp": 684,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1088.6999999284744,
+            "lcp": 852,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1021.7000000476837,
+            "lcp": 688,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1018.3999999761581,
+            "lcp": 720,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1006.1000000238419,
+            "lcp": 676,
+            "cls": 0.003686917296841613,
+            "apiRequests": 18
+          }
+        ]
+      }
+    },
+    {
+      "name": "shift-filters",
+      "width": 390,
+      "ready": {
+        "preceding": 1048.800000011921,
+        "candidate": 1023.9499999880791
+      },
+      "lcp": {
+        "preceding": 720,
+        "candidate": 738
+      },
+      "cls": {
+        "preceding": 0.024253205128205134,
+        "candidate": 0.024253205128205134
+      },
+      "api": {
+        "preceding": 26,
+        "candidate": 26
+      },
+      "pass": true,
+      "measured": {
+        "preceding": [
+          {
+            "readyMs": 9953.700000047684,
+            "lcp": 1980,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 2580.8000000715256,
+            "lcp": 2300,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 965.3999999761581,
+            "lcp": 620,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 981.5,
+            "lcp": 692,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 996.2999999523163,
+            "lcp": 748,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1101.3000000715256,
+            "lcp": 680,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          }
+        ],
+        "candidate": [
+          {
+            "readyMs": 1026.5999999046326,
+            "lcp": 836,
+            "cls": 0.011610576923076925,
+            "apiRequests": 20
+          },
+          {
+            "readyMs": 975.8999999761581,
+            "lcp": 612,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 2610.7999999523163,
+            "lcp": 2308,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 961.7999999523163,
+            "lcp": 652,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1021.3000000715256,
+            "lcp": 720,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1029.6999999284744,
+            "lcp": 756,
+            "cls": 0.024253205128205134,
+            "apiRequests": 26
+          }
+        ]
+      }
+    },
+    {
+      "name": "pharmacy",
+      "width": 390,
+      "ready": {
+        "preceding": 1047.800000011921,
+        "candidate": 1061.550000011921
+      },
+      "lcp": {
+        "preceding": 914,
+        "candidate": 864
+      },
+      "cls": {
+        "preceding": 0.004337022569444445,
+        "candidate": 0.004337022569444445
+      },
+      "api": {
+        "preceding": 24,
+        "candidate": 24
+      },
+      "pass": true,
+      "measured": {
+        "preceding": [
+          {
+            "readyMs": 4194.5,
+            "lcp": 4064,
+            "cls": 0,
+            "apiRequests": 20
+          },
+          {
+            "readyMs": 1045.3999999761581,
+            "lcp": 900,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 819.6000000238419,
+            "lcp": 972,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1050.2000000476837,
+            "lcp": 860,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1027.3999999761581,
+            "lcp": 824,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1255.2000000476837,
+            "lcp": 928,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          }
+        ],
+        "candidate": [
+          {
+            "readyMs": 1073.9000000953674,
+            "lcp": 912,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1064.1000000238419,
+            "lcp": 864,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1046.2000000476837,
+            "lcp": 852,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1059,
+            "lcp": 864,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1038.7000000476837,
+            "lcp": 808,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1219.5,
+            "lcp": 896,
+            "cls": 0.004337022569444445,
+            "apiRequests": 24
+          }
+        ]
+      }
+    },
+    {
+      "name": "active-shifts",
+      "width": 390,
+      "ready": {
+        "preceding": 1026.6499999761581,
+        "candidate": 1026.0499999523163
+      },
+      "lcp": {
+        "preceding": 700,
+        "candidate": 736
+      },
+      "cls": {
+        "preceding": 0,
+        "candidate": 0
+      },
+      "api": {
+        "preceding": 14,
+        "candidate": 14
+      },
+      "pass": true,
+      "measured": {
+        "preceding": [
+          {
+            "readyMs": 1088.1999999284744,
+            "lcp": 836,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1012.2999999523163,
+            "lcp": 680,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1041,
+            "lcp": 720,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 994,
+            "lcp": 660,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1096.8999999761581,
+            "lcp": 752,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 995.2999999523163,
+            "lcp": 628,
+            "cls": 0,
+            "apiRequests": 14
+          }
+        ],
+        "candidate": [
+          {
+            "readyMs": 1011.1000000238419,
+            "lcp": 768,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1021.3000000715256,
+            "lcp": 720,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1023.7999999523163,
+            "lcp": 708,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1042.1999999284744,
+            "lcp": 788,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1047.7999999523163,
+            "lcp": 752,
+            "cls": 0,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1028.2999999523163,
+            "lcp": 684,
+            "cls": 0,
+            "apiRequests": 14
+          }
+        ]
+      }
+    },
+    {
+      "name": "invoices",
+      "width": 1440,
+      "ready": {
+        "preceding": 1012.1500000357628,
+        "candidate": 1023.1499999761581
+      },
+      "lcp": {
+        "preceding": 732,
+        "candidate": 734
+      },
+      "cls": {
+        "preceding": 0.0006693203459060731,
+        "candidate": 0.0006693203459060731
+      },
+      "api": {
+        "preceding": 18,
+        "candidate": 18
+      },
+      "pass": true,
+      "measured": {
+        "preceding": [
+          {
+            "readyMs": 967.1999999284744,
+            "lcp": 708,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1008,
+            "lcp": 732,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1015.6000000238419,
+            "lcp": 724,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1031.6000000238419,
+            "lcp": 752,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1008.7000000476837,
+            "lcp": 732,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1050.2000000476837,
+            "lcp": 744,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          }
+        ],
+        "candidate": [
+          {
+            "readyMs": 1024.8999999761581,
+            "lcp": 728,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 991.1999999284744,
+            "lcp": 724,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1021.3999999761581,
+            "lcp": 712,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1048.5,
+            "lcp": 748,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1032.5,
+            "lcp": 748,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          },
+          {
+            "readyMs": 1016.8999999761581,
+            "lcp": 740,
+            "cls": 0.0006693203459060731,
+            "apiRequests": 18
+          }
+        ]
+      }
+    },
+    {
+      "name": "shift-filters",
+      "width": 1440,
+      "ready": {
+        "preceding": 1338.699999988079,
+        "candidate": 1342.550000011921
+      },
+      "lcp": {
+        "preceding": 970,
+        "candidate": 946
+      },
+      "cls": {
+        "preceding": 0.01730180166582021,
+        "candidate": 0.019127575748741868
+      },
+      "api": {
+        "preceding": 26,
+        "candidate": 26
+      },
+      "pass": true,
+      "measured": {
+        "preceding": [
+          {
+            "readyMs": 1040.1000000238419,
+            "lcp": 880,
+            "cls": 0.013867686487519694,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1647.6000000238419,
+            "lcp": 1112,
+            "cls": 0.01667253116717554,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1064.2999999523163,
+            "lcp": 928,
+            "cls": 0.017948592786435725,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1613.1000000238419,
+            "lcp": 1012,
+            "cls": 0.013888867217326852,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1703.1999999284744,
+            "lcp": 1160,
+            "cls": 0.017931072164464875,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1024.2000000476837,
+            "lcp": 804,
+            "cls": 0.018834551304946708,
+            "apiRequests": 26
+          }
+        ],
+        "candidate": [
+          {
+            "readyMs": 1059.6000000238419,
+            "lcp": 916,
+            "cls": 0.017951551939724895,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1593.8999999761581,
+            "lcp": 892,
+            "cls": 0.022103903538896224,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1735.3000000715256,
+            "lcp": 1276,
+            "cls": 0.014366412386482143,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1087.2000000476837,
+            "lcp": 952,
+            "cls": 0.022094265188209318,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1813,
+            "lcp": 1336,
+            "cls": 0.019110435556482386,
+            "apiRequests": 26
+          },
+          {
+            "readyMs": 1091.2000000476837,
+            "lcp": 940,
+            "cls": 0.019144715941001353,
+            "apiRequests": 26
+          }
+        ]
+      }
+    },
+    {
+      "name": "pharmacy",
+      "width": 1440,
+      "ready": {
+        "preceding": 1029.0999999642372,
+        "candidate": 1022.5
+      },
+      "lcp": {
+        "preceding": 812,
+        "candidate": 840
+      },
+      "cls": {
+        "preceding": 0.0007890968165770479,
+        "candidate": 0.0007890968165770479
+      },
+      "api": {
+        "preceding": 24,
+        "candidate": 24
+      },
+      "pass": true,
+      "measured": {
+        "preceding": [
+          {
+            "readyMs": 1099.6000000238419,
+            "lcp": 940,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1052.8999999761581,
+            "lcp": 816,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 979.7000000476837,
+            "lcp": 808,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1005.2999999523163,
+            "lcp": 784,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 990.3999999761581,
+            "lcp": 796,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1073.7000000476837,
+            "lcp": 928,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          }
+        ],
+        "candidate": [
+          {
+            "readyMs": 682.3999999761581,
+            "lcp": 840,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1003.3999999761581,
+            "lcp": 752,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1043.1000000238419,
+            "lcp": 888,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1006.7999999523163,
+            "lcp": 796,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1101.2000000476837,
+            "lcp": 956,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          },
+          {
+            "readyMs": 1038.2000000476837,
+            "lcp": 840,
+            "cls": 0.0007890968165770479,
+            "apiRequests": 24
+          }
+        ]
+      }
+    },
+    {
+      "name": "active-shifts",
+      "width": 1440,
+      "ready": {
+        "preceding": 1123.1499999761581,
+        "candidate": 1195.050000011921
+      },
+      "lcp": {
+        "preceding": 962,
+        "candidate": 926
+      },
+      "cls": {
+        "preceding": 3.62694508744856e-06,
+        "candidate": 3.62694508744856e-06
+      },
+      "api": {
+        "preceding": 14,
+        "candidate": 14
+      },
+      "pass": true,
+      "measured": {
+        "preceding": [
+          {
+            "readyMs": 1014.2999999523163,
+            "lcp": 756,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1062.3999999761581,
+            "lcp": 880,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1004.6999999284744,
+            "lcp": 692,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1183.8999999761581,
+            "lcp": 1044,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1774.8000000715256,
+            "lcp": 1216,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1259.5,
+            "lcp": 1116,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          }
+        ],
+        "candidate": [
+          {
+            "readyMs": 1051.6000000238419,
+            "lcp": 860,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1243.2000000476837,
+            "lcp": 768,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1033,
+            "lcp": 812,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1146.8999999761581,
+            "lcp": 992,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1853.3000000715256,
+            "lcp": 1308,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          },
+          {
+            "readyMs": 1801.5,
+            "lcp": 1332,
+            "cls": 3.62694508744856e-06,
+            "apiRequests": 14
+          }
+        ]
+      }
+    }
+  ],
+  "activeShiftsGzip": {
+    "preceding": 28479,
+    "candidate": 29137,
+    "passesLocalRegressionCheck": true
+  }
+}

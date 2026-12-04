@@ -1,3 +1,5 @@
+import { availabilityPitchSnapshot } from '@chemisttasker/shared-core';
+import { talentFeedParams } from '@chemisttasker/shared-core';
 import {
   projectTalentSkills,
   resolveTalentBookingRole,
@@ -12,6 +14,8 @@ import {
   likeExplorerPost,
   unlikeExplorerPost,
   updateExplorerPost,
+  renewExplorerPost,
+  confirmExplorerAvailability,
   updateOnboardingForm,
 } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,6 +33,7 @@ import AvailabilitySidebar from './components/AvailabilitySidebar';
 import FiltersSidebar, { TalentFilterState } from './components/FiltersSidebar';
 import PitchDialog, { PitchFormState } from './components/PitchDialog';
 import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
+import { TalentOfferDialog } from './components/TalentOfferDialog';
 import TalentCardV2 from './components/TalentCardV2';
 import { usePublicAvailabilityEligibility } from './publicAvailabilityEligibility';
 import { mobilePendingPitchStore, submitPendingPitch } from './pendingPitch';
@@ -60,33 +65,7 @@ const toIsoDate = (date: Date) =>
 
 const todayIso = () => toIsoDate(new Date());
 
-const expandAvailabilityEntryDates = (entry: any) => {
-  const startDate = String(entry?.date || '');
-  if (!isIsoDate(startDate)) return [];
-  const isRecurring = Boolean(entry?.isRecurring ?? entry?.is_recurring);
-  const recurringDays = entry?.recurringDays ?? entry?.recurring_days ?? [];
-  const recurringEndDate = String(entry?.recurringEndDate ?? entry?.recurring_end_date ?? '');
-  if (!isRecurring || !Array.isArray(recurringDays) || !recurringDays.length || !isIsoDate(recurringEndDate)) {
-    return [startDate];
-  }
-  const dates: string[] = [];
-  const end = new Date(`${recurringEndDate}T00:00:00`);
-  for (let cursor = new Date(`${startDate}T00:00:00`), count = 0; cursor <= end && count < 366; cursor.setDate(cursor.getDate() + 1), count += 1) {
-    if (recurringDays.includes(cursor.getDay())) dates.push(toIsoDate(cursor));
-  }
-  return dates;
-};
-
-const mapAvailabilityToPitchSlots = (entries: any[]) =>
-  entries.flatMap((entry) =>
-    expandAvailabilityEntryDates(entry).map((date) => ({
-      date,
-      startTime: entry?.startTime || entry?.start_time || '09:00',
-      endTime: entry?.endTime || entry?.end_time || '17:00',
-      isAllDay: Boolean(entry?.isAllDay ?? entry?.is_all_day),
-      notes: '',
-    }))
-  ).filter((slot) => slot.date >= todayIso());
+const mapAvailabilityToPitchSlots = (entries: any[]) => availabilityPitchSnapshot(entries, { includeNotes: false });
 const allWorkTypes = Object.values(ENGAGEMENT_LABELS);
 
 const registry = require('@chemisttasker/shared-core/skills_registry.json') as any;
@@ -114,15 +93,10 @@ export function TalentBoardInner({
   hidePitchButton = false,
   openPitchOnMount = false,
 }: TalentBoardProps) {
-  const feed = useTalentFeed({ enabled: !publicMode });
-  const posts = externalPosts ?? feed.posts;
-  const loading = externalLoading ?? feed.loading;
-  const reload = feed.reload;
   const { user } = useAuth();
   const router = useRouter();
 
   const [actionError, setActionError] = useState<string | null>(null);
-  const error = externalError ?? actionError ?? feed.error;
   const [refreshing, setRefreshing] = useState(false);
   const [filters, setFilters] = useState<TalentFilterState>({
     search: '',
@@ -137,9 +111,17 @@ export function TalentBoardInner({
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedCalendarCandidate, setSelectedCalendarCandidate] = useState<Candidate | null>(null);
+  const [talentOffer, setTalentOffer] = useState<{candidate: Candidate; dates: string[]} | null>(null);
   const [expandedRoleSkills, setExpandedRoleSkills] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
   const pageSize = 10;
+  const serverFeed = externalPosts == null;
+  const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
+    params: talentFeedParams(filters, page, pageSize, null) });
+  const posts = externalPosts ?? feed.posts;
+  const loading = externalLoading ?? feed.loading;
+  const error = externalError ?? actionError ?? feed.error;
+  const reload = feed.reload;
   const [ratingSummary, setRatingSummary] = useState<Record<number, { average: number; count: number }>>({});
   const ratingFetchRef = useRef<Set<number>>(new Set());
 
@@ -264,9 +246,17 @@ export function TalentBoardInner({
     [posts, ratingSummary]
   );
 
-  const { filtered: processedCandidates, roleOptions, stateOptions, roleSkillOptions, softwareOptions } = useTalentFilters(candidates, filters);
-  const pageCount = Math.max(1, Math.ceil(processedCandidates.length / pageSize));
-  const pagedCandidates = useMemo(() => processedCandidates.slice((page - 1) * pageSize, page * pageSize), [processedCandidates, page]);
+  const localFilters = useTalentFilters(candidates, filters);
+  const processedCandidates = serverFeed ? candidates : localFilters.filtered;
+  const roleOptions = serverFeed ? feed.facets.roles : localFilters.roleOptions;
+  const stateOptions = serverFeed ? feed.facets.states : localFilters.stateOptions;
+  const roleSkillOptions = serverFeed ? feed.facets.role_skills : localFilters.roleSkillOptions;
+  const softwareOptions = serverFeed ? feed.facets.software : localFilters.softwareOptions;
+  const resultCount = serverFeed ? feed.totalCount : processedCandidates.length;
+  const pageCount = Math.max(1, Math.ceil(resultCount / pageSize));
+  const pagedCandidates = useMemo(() => serverFeed ? processedCandidates : processedCandidates.slice((page - 1) * pageSize, page * pageSize), [processedCandidates, page, serverFeed]);
+  useEffect(() => setPage(1), [filters]);
+  useEffect(() => { if (!loading && page > pageCount) setPage(pageCount); }, [loading, page, pageCount]);
   const activeFilterCount =
     filters.roles.length +
     filters.workTypes.length +
@@ -276,7 +266,8 @@ export function TalentBoardInner({
     (filters.availabilityEnd ? 1 : 0) +
     (filters.search ? 1 : 0) +
     (filters.willingToTravel ? 1 : 0) +
-    (filters.placementSeeker ? 1 : 0);
+    (filters.placementSeeker ? 1 : 0) + (filters.savedOnly ? 1 : 0) +
+    (filters.minHourlyRate || filters.maxHourlyRate ? 1 : 0) + (filters.maxDistanceKm && filters.originLatitude != null ? 1 : 0);
 
   const normalizedRole = useMemo(
     () => String(user?.role || '').trim().toUpperCase().replace(/\s+/g, '_'),
@@ -332,9 +323,15 @@ export function TalentBoardInner({
     setSelectedCalendarCandidate(candidate);
   }, [onRequireLogin, publicMode]);
 
-  const handleRequestBooking = useCallback((candidate: Candidate, dates: string[]) => {
+  const handleRequestBooking = useCallback((candidate: Candidate, dates: string[], newDirect = false) => {
     if (!canRequestBooking) return;
+    if (candidate.referenceCode && !newDirect) {
+      setSelectedCalendarCandidate(null);
+      setTalentOffer({ candidate, dates });
+      return;
+    }
     const targetUserId = candidate.authorUserId ?? candidate.explorerUserId ?? null;
+    if (!targetUserId) return;
     const uniqueDates = Array.from(new Set(dates)).sort();
     const shiftRole = resolveTalentBookingRole(candidate.rawRoleCategory, candidate.explorerRoleType, candidate.role);
     const firstSlot = (candidate.availableSlots || []).find((slot: any) => uniqueDates.includes(slot.date));
@@ -363,17 +360,25 @@ export function TalentBoardInner({
     handleRequestBooking(candidate, candidate.isFullTimeApplication ? [] : candidate.availableDates || []);
   }, [handleRequestBooking]);
 
+  const pendingSaves = useRef(new Set<string>());
+  const saveScope = String(user?.id ?? 'public');
+  const saveScopeRef = useRef(saveScope);
+  saveScopeRef.current = saveScope;
+  useEffect(() => () => { saveScopeRef.current = 'unmounted'; }, []);
   const handleToggleLike = useCallback(async (candidate: Candidate) => {
-    if (publicMode) return onRequireLogin?.('like');
+    if (publicMode) { onRequireLogin?.('like'); return; }
+    const key = saveScope + ':' + candidate.id;
+    if (pendingSaves.current.has(key) || saveScopeRef.current !== saveScope) return;
+    pendingSaves.current.add(key);
     setActionError(null);
     try {
       if (candidate.isLikedByMe) await unlikeExplorerPost(candidate.id);
       else await likeExplorerPost(candidate.id);
-      await reload();
-    } catch (err: any) {
-      setActionError(err?.message || 'Unable to update this like. Please try again.');
-    }
-  }, [onRequireLogin, publicMode, reload]);
+      if (saveScopeRef.current === saveScope) await reload();
+    } catch (error: any) {
+      if (saveScopeRef.current === saveScope) setActionError(error?.message || 'The saved card could not be updated. Please retry.');
+    } finally { pendingSaves.current.delete(key); }
+  }, [onRequireLogin, publicMode, reload, saveScope]);
 
   const clearAllFilters = () => {
     setFilters({
@@ -428,6 +433,8 @@ export function TalentBoardInner({
   }, [pendingStore]);
 
   const [existingPostId, setExistingPostId] = useState<number | null>(null);
+  const [pitchClocks, setPitchClocks] = useState<{ expiry?: string; confirmationDue?: string | null; availabilityExpiry?: string | null } | null>(null);
+  const [pitchClockNotice, setPitchClockNotice] = useState<string | null>(null);
   const [existingReferenceCode, setExistingReferenceCode] = useState<string | null>(null);
   const [deleteConfirmState, setDeleteConfirmState] = useState<{
     open: boolean;
@@ -503,6 +510,8 @@ export function TalentBoardInner({
   }, [user?.id, normalizedRole]);
 
   const resetPitchForm = useCallback(() => {
+    setPitchClocks(null);
+    setPitchClockNotice(null);
     setPitchForm({
       headline: '',
       body: '',
@@ -601,6 +610,7 @@ export function TalentBoardInner({
           mine.postKind ||
           (mine.availabilityMode === 'FULL_TIME_NOTICE' ? 'FULL_TIME_APPLICATION' : 'AVAILABILITY');
         setExistingPostId(mine.id);
+        setPitchClocks({ expiry: mine.expiresAt, confirmationDue: mine.availabilityConfirmationDueAt, availabilityExpiry: mine.availabilityExpiresAt });
         activeEditorPostIdRef.current = mine.id;
         setExistingReferenceCode(mine.referenceCode || (mine.id ? `REF-${mine.id}` : null));
         setPitchForm((prev) => ({
@@ -630,7 +640,7 @@ export function TalentBoardInner({
                       notes: entry?.notes || '',
                     };
                   }).filter((slot: any) => slot.date >= todayIso())
-                : (prev.availabilitySlots.length ? prev.availabilitySlots : inheritedAvailabilitySlots),
+                : [],
         }));
       } else if (inheritedAvailabilitySlots.length > 0) {
         setPitchForm((prev) => ({
@@ -669,6 +679,38 @@ export function TalentBoardInner({
     if (pitchForm.googlePlaceId) form.append('google_place_id', pitchForm.googlePlaceId);
     await updateOnboardingForm(safeRole, form);
   }, [isOtherStaff, isPharmacist, pitchForm]);
+
+  const handlePitchClock = async (operation: 'renew' | 'confirm') => {
+    if (!existingPostId || !pitchClocks || saveInFlightRef.current || deleteInFlightRef.current ||
+        deleteConfirmState.open || pitchDefaultsReady.current !== `${user?.id}:${normalizedRole}`) return;
+    const generation = ++saveGeneration.current;
+    const account = pitchAccount;
+    const signal = pitchAbortRef.current.signal;
+    const isCurrent = () => isMountedRef.current && saveGeneration.current === generation &&
+      pitchAccountRef.current === account && !signal.aborted;
+    saveInFlightRef.current = true;
+    setPitchSaving(true);
+    setPitchError(null);
+    setPitchClockNotice(null);
+    try {
+      if (operation === 'confirm') {
+        const result = await confirmExplorerAvailability(existingPostId, signal);
+        if (!isCurrent()) return;
+        setPitchClocks({ expiry: result.expires_at, confirmationDue: result.availability_confirmation_due_at, availabilityExpiry: result.availability_expires_at });
+        setPitchClockNotice('Availability confirmed. Your listing renewal date is unchanged.');
+      } else {
+        const result = await renewExplorerPost(existingPostId, signal);
+        if (!isCurrent()) return;
+        setPitchClocks((prev) => ({ ...prev, expiry: result.expires_at }));
+        setPitchClockNotice('Listing renewed for 30 days. Availability confirmation is separate.');
+      }
+      await reload().catch(() => undefined);
+    } catch (err: any) {
+      if (isCurrent()) setPitchError(err?.payload?.detail || err?.message || 'Could not update your listing. Try again.');
+    } finally {
+      if (isCurrent()) { saveInFlightRef.current = false; setPitchSaving(false); }
+    }
+  };
 
   const handlePitchSave = async () => {
     if (saveInFlightRef.current || deleteInFlightRef.current || activeDeleteTokenRef.current !== null || deleteConfirmState.open) {
@@ -1032,8 +1074,22 @@ export function TalentBoardInner({
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+      {talentOffer?.candidate.referenceCode && (
+        <TalentOfferDialog
+          reference={talentOffer.candidate.referenceCode}
+          role={resolveTalentBookingRole(talentOffer.candidate.rawRoleCategory,
+            talentOffer.candidate.explorerRoleType, talentOffer.candidate.role) || undefined}
+          dates={talentOffer.dates}
+          onClose={() => setTalentOffer(null)}
+          onCreateDirect={talentOffer.candidate.authorUserId || talentOffer.candidate.explorerUserId ? () => {
+            handleRequestBooking(talentOffer.candidate, talentOffer.dates, true);
+            setTalentOffer(null);
+          } : undefined}
+        />
+      )}
       <AvailabilitySidebar candidate={selectedCalendarCandidate} onClose={() => setSelectedCalendarCandidate(null)} canRequestBooking={canRequestBooking} onRequestBooking={handleRequestBooking} currentUserId={user?.id ?? null} />
       <FiltersSidebar
+          allowSaved={!publicMode}
         visible={isSidebarOpen}
         onDismiss={() => setIsSidebarOpen(false)}
         filters={filters}
@@ -1090,7 +1146,7 @@ export function TalentBoardInner({
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text variant="headlineSmall" style={styles.title}>Find Talent</Text>
-            <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${processedCandidates.length} active candidates matching your criteria`}</Text>
+            <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${resultCount} active candidates matching your criteria`}</Text>
             <View style={{ alignSelf: 'flex-start', marginLeft: -8 }}><BadgeGuideButton /></View>
           </View>
           <IconButton icon="tune" onPress={() => setIsSidebarOpen(true)} />
@@ -1143,6 +1199,10 @@ export function TalentBoardInner({
           });
         }}
         onSave={handlePitchSave}
+        pitchClocks={pitchClocks}
+        pitchClockNotice={pitchClockNotice}
+        onRenewPitch={() => void handlePitchClock('renew')}
+        onConfirmAvailability={() => void handlePitchClock('confirm')}
         isExplorer={isExplorer}
         existingPostId={existingPostId}
         existingReferenceCode={existingReferenceCode}

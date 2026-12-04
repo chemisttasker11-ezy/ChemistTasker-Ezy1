@@ -45,7 +45,7 @@ const subtitleFor: Record<WorkforceScreen, string> = {
   history: 'Review dated employment terms and successor relationships.',
   'payroll-configuration': 'Choose whether ChemistTasker payroll preparation is enabled for this pharmacy.',
   'work-settings': 'Maintain contracted hours and worker settings used by workforce calculations.',
-  'payroll-export': 'Export approved timesheet rows for payroll processing.',
+  'payroll-export': 'Export frozen payroll time from a reviewed and locked period.',
 };
 
 const ratePairs = (row: any) => [
@@ -77,10 +77,16 @@ const nextIsoDate = (value: string) => {
 function usePharmacy() {
   const workspace = useWorkspace();
   const router = useRouter();
+  const params = useLocalSearchParams<{ pharmacy_id?: string }>();
+  const requested = typeof params.pharmacy_id === 'string' && /^[1-9]\d*$/.test(params.pharmacy_id)
+    && Number.isSafeInteger(Number(params.pharmacy_id)) ? Number(params.pharmacy_id) : null;
+  // An explicit link keeps its pharmacy even when the workspace has another
+  // selection. Every private workforce request rechecks current manager scope.
+  const pharmacyId = params.pharmacy_id == null ? workspace.selectedPharmacyId : requested;
   return {
-    pharmacyId: workspace.selectedPharmacyId,
-    pharmacyName: workspace.selectedPharmacyName,
-    missing: !workspace.selectedPharmacyId,
+    pharmacyId,
+    pharmacyName: pharmacyId === workspace.selectedPharmacyId ? workspace.selectedPharmacyName : `Pharmacy #${pharmacyId}`,
+    missing: !pharmacyId,
     missingView: <PharmacyRequired onOpen={() => router.push('/owner/dashboard' as any)} />,
   };
 }
@@ -90,6 +96,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const { hasCapability, user } = useAuth();
   const params = useLocalSearchParams<{ id?: string; membershipId?: string; supersedes?: string; edit?: string }>();
   const { pharmacyId, pharmacyName, missing, missingView } = usePharmacy();
+  const employmentPath = (path: string) => `${path}${path.includes('?') ? '&' : '?'}pharmacy_id=${pharmacyId}` as any;
   const shareGeneration = useRef(0);
   const shareScope = `${user?.id ?? 'signed-out'}:${pharmacyId ?? 'none'}`;
   const shareScopeRef = useRef(shareScope);
@@ -104,40 +111,53 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const [payroll, setPayroll] = useState<any>(null);
   const [periods, setPeriods] = useState<any[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null);
+  const exportPeriodRef = useRef(selectedPeriodId);
+  exportPeriodRef.current = selectedPeriodId;
   const [busy, setBusy] = useState(false);
+  const loadGeneration = useRef(0);
+  useEffect(() => () => { loadGeneration.current += 1; }, []);
+  useEffect(() => {
+    setPeriods([]); setSelectedPeriodId(null); setBusy(false);
+    setEngagements([]); setStaff([]); setPayroll(null); setError(''); setLoading(true);
+  }, [shareScope]);
 
   const load = useCallback(async () => {
-    if (!pharmacyId) {
+    const request = ++loadGeneration.current, session = getSessionGeneration();
+    const current = () => shareScopeRef.current === shareScope && request === loadGeneration.current && session === getSessionGeneration();
+    if (!pharmacyId || !user) {
       setLoading(false);
       return;
     }
     setError('');
     try {
       if (screen === 'payroll-configuration') {
-        setPayroll(await workforce.getPayrollConfiguration(pharmacyId));
+        const result = await workforce.getPayrollConfiguration(pharmacyId);
+        if (current()) setPayroll(result);
       } else if (screen === 'work-settings' || screen === 'engagement-new' || screen === 'award-preview') {
         const [workRows, engagementRows] = await Promise.all([
           workforce.listWorkSettings(pharmacyId),
           workforce.listEmploymentEngagements(pharmacyId),
         ]);
+        if (!current()) return;
         setStaff(Array.isArray(workRows) ? workRows : []);
         setEngagements(Array.isArray(engagementRows) ? engagementRows : []);
       } else if (screen === 'payroll-export') {
         const result = await workforce.listTimesheetPeriods(pharmacyId);
+        if (!current()) return;
         const rows = Array.isArray(result) ? result : Array.isArray((result as any)?.results) ? (result as any).results : [];
         setPeriods(rows);
         if (!selectedPeriodId && rows[0]?.id) setSelectedPeriodId(Number(rows[0].id));
       } else {
         const rows = await workforce.listEmploymentEngagements(pharmacyId);
+        if (!current()) return;
         setEngagements(Array.isArray(rows) ? rows : []);
       }
     } catch (e) {
-      setError(errorMessage(e, 'Unable to load workforce data.'));
+      if (current()) setError(errorMessage(e, 'Unable to load workforce data.'));
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId]);
+  }, [pharmacyId, screen, selectedPeriodId, shareScope]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -202,38 +222,19 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
       setError('');
       const generation = shareGeneration.current;
       const sessionGeneration = getSessionGeneration();
-      const current = () => user?.id != null && shareScopeRef.current === shareScope && generation === shareGeneration.current && sessionGeneration === getSessionGeneration();
+      const current = () => user?.id != null && shareScopeRef.current === shareScope && exportPeriodRef.current === selectedPeriodId && generation === shareGeneration.current && sessionGeneration === getSessionGeneration();
       let file: File | null = null;
       try {
-        const rows = await workforce.listTimesheets(selectedPeriodId);
+        const document = await workforce.downloadPayrollCsv(selectedPeriodId);
         if (!current()) return;
-        const list = Array.isArray(rows) ? rows : Array.isArray((rows as any)?.results) ? (rows as any).results : [];
-        const approved = list.filter((row: any) => ['APPROVED', 'LOCKED'].includes(String(row.status || '').toUpperCase()));
-        // Export verified hours computed from minutes; unsupported overtime and gross-pay fields are omitted.
-        const toHours = (minutes: number | null | undefined) => (minutes == null ? '0.00' : (Math.round((minutes / 60) * 100) / 100).toFixed(2));
-        const columns = ['timesheet_id', 'worker', 'status', 'rostered_hours', 'worked_hours', 'reviewed_hours', 'approved_leave_hours'];
-        const line = (value: any) => '"' + String(value ?? '').replaceAll('"', '""') + '"';
-        const csv = [
-          columns.join(','),
-          ...approved.map((row: any) => [
-            row.id,
-            row.worker?.name || row.worker_name || row.user_name || '',
-            row.status,
-            toHours(row.rostered_minutes),
-            toHours(row.worked_minutes),
-            toHours(row.reviewed_minutes),
-            toHours(row.approved_leave_minutes),
-          ].map(line).join(',')),
-        ].join('\n');
-        file = new File(Paths.cache, `chemisttasker-payroll-${selectedPeriodId}.csv`);
+        file = new File(Paths.cache, document.filename);
         file.create({ overwrite: true });
-        await file.write(csv);
+        await file.write(document.csv);
         if (!current()) return;
         const available = await Sharing.isAvailableAsync();
         if (!current()) return;
-        if (available) {
-          await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Export payroll-ready timesheets' });
-        }
+        if (!available) throw new Error('File sharing is unavailable on this device. Download the CSV from the web timesheets page.');
+        await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Export payroll time' });
       } catch (e) {
         if (current()) setError(errorMessage(e, 'Unable to create payroll export.'));
       } finally {
@@ -250,12 +251,12 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
               title={period.label || `${period.start_date || period.start || ''} – ${period.end_date || period.end || ''}`}
               subtitle={`${replaceUnderscore(period.status || 'OPEN')} · ${period.timesheet_count ?? period.count ?? 0} timesheets`}
               status={selectedPeriodId === Number(period.id) ? 'Selected' : undefined}
-              onPress={() => setSelectedPeriodId(Number(period.id))}
+              onPress={() => { if (!busy) setSelectedPeriodId(Number(period.id)); }}
             />
           )) : <EmptyState title="No timesheet periods" body="Open a timesheet period before exporting payroll-ready rows." />}
         </Section>
-        <InfoNote title="Export rule">Only approved or locked timesheets are included in the CSV export.</InfoNote>
-        <Button mode="contained" icon="download" loading={busy} disabled={!selectedPeriodId || busy} onPress={() => void exportRows()}>
+        <InfoNote title="Export rule">Lock the reviewed period first. The CSV contains frozen payroll assignment time and its audit reference. Contractor invoices and timesheet-only work are excluded. Pay, tax and leave entitlements remain with your payroll processor.</InfoNote>
+        <Button mode="contained" icon="download" loading={busy} disabled={!selectedPeriodId || busy || !periods.some((period: any) => Number(period.id) === selectedPeriodId && period.status === 'LOCKED')} onPress={() => void exportRows()}>
           Export CSV
         </Button>
       </ParityPage>
@@ -304,23 +305,23 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
                 successorTarget ? (
                   <Button
                     mode="contained"
-                    onPress={() => router.push(`/workforce/employment-engagements/new?membershipId=${target.membership_id}&supersedes=${successorTarget.public_id}` as any)}
+                    onPress={() => router.push(employmentPath(`/workforce/employment-engagements/new?membershipId=${target.membership_id}&supersedes=${successorTarget.public_id}`))}
                   >
                     New terms
                   </Button>
                 ) : (
                   <Button
                     mode="contained"
-                    onPress={() => router.push(`/workforce/employment-engagements/new?membershipId=${target.membership_id}` as any)}
+                    onPress={() => router.push(employmentPath(`/workforce/employment-engagements/new?membershipId=${target.membership_id}`))}
                   >
                     New engagement
                   </Button>
                 )
               ) : null}
-              <Button mode="outlined" onPress={() => router.push(`/workforce/employment-engagements/new?membershipId=${target.membership_id}&edit=${target.public_id}` as any)}>
+              <Button mode="outlined" onPress={() => router.push(employmentPath(`/workforce/employment-engagements/new?membershipId=${target.membership_id}&edit=${target.public_id}`))}>
                 {target.terms_editable ? 'Edit future' : 'End / notes'}
               </Button>
-              <Button mode="outlined" onPress={() => router.push(`/workforce/employment-engagements/${target.public_id}/history` as any)}>History</Button>
+              <Button mode="outlined" onPress={() => router.push(employmentPath(`/workforce/employment-engagements/${target.public_id}/history`))}>History</Button>
             </ActionButtons>
           </>
         )}
@@ -340,7 +341,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
               title={row.award_classification || replaceUnderscore(row.role)}
               subtitle={`${row.effective_from || '—'} → ${row.effective_to || 'Current'} · Weekday ${money(row.rate_weekday)}/hr`}
               status={engagementStatus(row)}
-              onPress={() => router.push(`/workforce/employment-engagements/${row.public_id || row.id}` as any)}
+              onPress={() => router.push(employmentPath(`/workforce/employment-engagements/${row.public_id || row.id}`))}
             />
           )) : <EmptyState title="No history" body="No dated employment terms were found." />}
         </Section>
@@ -357,7 +358,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
       onRetry={load}
       onRefresh={() => { setRefreshing(true); void load(); }}
       refreshing={refreshing}
-      right={<IconButton icon="plus" onPress={() => router.push('/workforce/employment-engagements/new' as any)} />}
+      right={<IconButton icon="plus" onPress={() => router.push(employmentPath('/workforce/employment-engagements/new'))} />}
     >
       <Section title={pharmacyName || 'Employment relationships'} description="Current and historical terms remain separate for auditability.">
         {engagements.length ? engagements.map((row: any) => (
@@ -366,16 +367,16 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
             title={row.worker_name || row.worker?.name || `Membership #${row.membership_id}`}
             subtitle={`${replaceUnderscore(row.employment_type)} · ${row.award_classification || replaceUnderscore(row.role)} · ${row.effective_from || '—'} → ${row.effective_to || 'Current'}`}
             status={engagementStatus(row)}
-            onPress={() => router.push(`/workforce/employment-engagements/${row.public_id || row.id}` as any)}
+            onPress={() => router.push(employmentPath(`/workforce/employment-engagements/${row.public_id || row.id}`))}
           />
-        )) : <EmptyState title="No employment engagements" body="Add dated employment terms for eligible employee memberships." actionLabel="New engagement" onAction={() => router.push('/workforce/employment-engagements/new' as any)} />}
+        )) : <EmptyState title="No employment engagements" body="Add dated employment terms for eligible employee memberships." actionLabel="New engagement" onAction={() => router.push(employmentPath('/workforce/employment-engagements/new'))} />}
       </Section>
       <Section title="Workforce tools">
         {canReviewLeave ? <ScreenLink title="Leave requests" subtitle="Review dated and partial-day workforce leave." onPress={() => router.push('/workforce/leave-requests' as any)} /> : null}
-        <ScreenLink title="Award preview" subtitle="Preview classifications and rates." onPress={() => router.push('/workforce/award-preview' as any)} />
-        <ScreenLink title="Payroll configuration" subtitle="Control payroll preparation for this pharmacy." onPress={() => router.push('/workforce/payroll-configuration' as any)} />
-        <ScreenLink title="Work settings" subtitle="Contracted hours and worker settings." onPress={() => router.push('/workforce/work-settings' as any)} />
-        <ScreenLink title="Payroll-ready export" subtitle="Share approved timesheets as CSV." onPress={() => router.push('/workforce/payroll-export' as any)} />
+        <ScreenLink title="Award preview" subtitle="Preview classifications and rates." onPress={() => router.push(employmentPath('/workforce/award-preview'))} />
+        <ScreenLink title="Payroll configuration" subtitle="Control payroll preparation for this pharmacy." onPress={() => router.push(employmentPath('/workforce/payroll-configuration'))} />
+        <ScreenLink title="Work settings" subtitle="Contracted hours and worker settings." onPress={() => router.push(employmentPath('/workforce/work-settings'))} />
+        <ScreenLink title="Payroll-ready export" subtitle="Share approved timesheets as CSV." onPress={() => router.push(employmentPath('/workforce/payroll-export'))} />
       </Section>
     </ParityPage>
   );
@@ -663,7 +664,7 @@ function EngagementEditor({
         else await workforce.createEmploymentEngagement(payload);
       }
       await onReload();
-      router.replace('/workforce/employment-engagements' as any);
+      router.replace(`/workforce/employment-engagements?pharmacy_id=${pharmacyId}` as any);
     } catch (e) {
       setLocalError(errorMessage(e, historical ? 'Unable to update this engagement.' : 'Unable to save employment engagement.'));
     } finally {

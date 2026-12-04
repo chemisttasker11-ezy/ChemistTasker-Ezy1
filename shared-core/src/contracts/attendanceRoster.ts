@@ -1,6 +1,9 @@
+import type { PlannedRosterBreakApi } from '../types';
 import type { JsonValue } from './publicContent';
+import type { MemberRemovalAssignment, RosterCoverReview } from './workforce';
 
 export interface AttendanceWorkerStatus {
+  assignment_id?: number | null;
   has_active_session: boolean;
   session_id: number | null;
   pharmacy_id: number | null;
@@ -20,6 +23,7 @@ export interface AttendanceClockResult {
   ended_at?: string | null;
   is_provisional?: boolean;
   status: 'CLOCKED_IN' | 'CLOCKED_OUT';
+  clock_out_note?: string;
 }
 
 export interface AttendanceClockOptions {
@@ -27,6 +31,8 @@ export interface AttendanceClockOptions {
   expected_action?: "CLOCK_IN" | "CLOCK_OUT";
   observed_session_id?: number;
   request_id?: string;
+  /** Optional clock-out explanation, frozen with the observed session's event. */
+  note?: string;
 }
 
 export interface AttendanceConfirmRequiredResponse {
@@ -39,6 +45,7 @@ export interface AttendanceConfirmRequiredResponse {
 }
 
 export interface AttendanceBreakResult {
+  break_kind?: 'PAID' | 'UNPAID' | '';
   status: 'ON_BREAK' | 'WORKING';
   event_id: number;
   started_at?: string;
@@ -67,6 +74,10 @@ export interface PendingAttendance {
 }
 
 export interface AttendanceTimelineEvent {
+  break_kind?: 'PAID' | 'UNPAID' | '';
+  source?: string;
+  manager_entry_reason?: string | null;
+  manager_entry_by_id?: number | null;
   event_id: number;
   event_type: string;
   original_timestamp: string;
@@ -74,6 +85,7 @@ export interface AttendanceTimelineEvent {
   is_corrected: boolean;
   correction_id: number | null;
   correction_reason: string | null;
+  clock_out_note?: string;
 }
 
 export interface AttendanceTimeline {
@@ -97,6 +109,10 @@ export interface RosterGridSlot {
   role_needed: string;
   editable: boolean;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
   is_unpublished: boolean;
 }
 export interface RosterGridAssignment extends RosterGridSlot {
@@ -105,6 +121,8 @@ export interface RosterGridAssignment extends RosterGridSlot {
   worker_name: string;
   worker_role: string;
   is_rostered: boolean;
+  cover_released_at?: string | null;
+  cover_review?: RosterCoverReview | null;
 }
 export interface RosterStaffShift {
   assignment_id: number;
@@ -115,6 +133,10 @@ export interface RosterStaffShift {
   hours: number;
   editable: boolean;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
   role: string;
   is_unpublished: boolean;
 }
@@ -131,6 +153,10 @@ export interface RosterStackedSlot {
   slot_id: number;
   editable: boolean;
   planned_break_minutes: number;
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_paid_break_minutes?: number;
+  planned_unpaid_break_minutes?: number;
+  planned_total_break_minutes?: number;
   assignment_id?: number;
   worker_id?: number;
   worker_name?: string;
@@ -160,6 +186,7 @@ export interface RosterPeriod {
   total_assignments: number;
   created: boolean;
   assignments: RosterGridAssignment[];
+  removed_member_work?: MemberRemovalAssignment[];
   vacant_slots: RosterGridSlot[];
   staff_view: RosterStaffSummary[];
   stacked_view: RosterStackedDay[];
@@ -200,6 +227,7 @@ export interface RosterAudit {
 
 
 export interface PendingKioskReview {
+  break_kind?: 'PAID' | 'UNPAID' | '';
   event_id: string;
   employee_id: number;
   worker_name: string;
@@ -273,4 +301,80 @@ export interface KioskReviewDecisionResponse {
   decision: string;
   review_id: number;
   attendance_event_id: number | null;
+}
+
+
+/** Optional foreground GPS attendance shares the canonical attendance ledger. */
+export interface LocationAttendancePolicy {
+  radius_m: number;
+  max_accuracy_m: number;
+  max_age_seconds: number;
+  challenge_max_age_seconds: number;
+}
+
+export interface LocationAttendanceAssignment {
+  assignment_id: number;
+  shift_id: number;
+  slot_id: number;
+  work_date: string;
+  pharmacy_id: number;
+  pharmacy_name: string;
+  starts_at: string;
+  ends_at: string;
+  timezone: string;
+  available: boolean;
+  code: string | null;
+  detail: string;
+}
+
+export interface LocationAttendanceHistory {
+  timezone: string;
+  session_id: number;
+  assignment_id: number | null;
+  pharmacy_id: number;
+  pharmacy_name: string;
+  started_at: string;
+  ended_at: string | null;
+  timeline: AttendanceTimelineEvent[];
+}
+
+export interface LocationAttendanceStatus {
+  enabled: boolean;
+  code: string | null;
+  detail: string;
+  policy: LocationAttendancePolicy | null;
+  assignments: LocationAttendanceAssignment[];
+  active_session: AttendanceWorkerStatus | null;
+  history: LocationAttendanceHistory[];
+}
+
+export interface LocationAttendanceChallengePayload {
+  assignment_id: number;
+  action: 'CLOCK_IN' | 'CLOCK_OUT';
+  observed_session_id?: number;
+}
+
+export interface LocationAttendanceChallenge {
+  challenge: string;
+  assignment_id: number;
+  action: 'CLOCK_IN' | 'CLOCK_OUT';
+  observed_session_id: number | null;
+  expires_at: string;
+}
+
+export interface LocationAttendanceClockPayload extends LocationAttendanceChallengePayload {
+  request_id: string;
+  challenge: string;
+  latitude: number;
+  longitude: number;
+  accuracy_m: number;
+  observed_at: string;
+  mocked?: boolean;
+  confirm_opposite?: boolean;
+  note?: string;
+}
+
+export interface LocationAttendanceClockResult extends AttendanceClockResult {
+  event_id: number;
+  replayed: boolean;
 }

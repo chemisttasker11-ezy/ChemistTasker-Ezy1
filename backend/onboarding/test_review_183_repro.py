@@ -12,7 +12,7 @@ from client_profile.characterization_support import client_for, make_assignment,
 from onboarding.admin import AhpraCheckAdmin
 from onboarding.models import AhpraCheck, PharmacistOnboarding
 from onboarding.serializers import PharmacistOnboardingV2Serializer
-from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, check_fixture, profile_fixture, result
+from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, admin_review_request, check_fixture, profile_fixture, result
 from onboarding.verification.desktop import apply_ahpra_result, claim_checks, handle_verifier_result
 from onboarding.verification.state import ahpra_frozen, ahpra_state, queue_public_recheck
 from shifts.models import ShiftOffer, ShiftSlot, ShiftSlotAssignment
@@ -68,7 +68,7 @@ class Review183Repro(TestCase):
         self.profile.verified = self.profile.ahpra_verified = True
         self.profile.save(update_fields=['verified', 'ahpra_verified'])
         AhpraCheckAdmin(AhpraCheck, AdminSite()).mark_rejected(
-            SimpleNamespace(user=self.user), AhpraCheck.objects.filter(pk=check.pk))
+            admin_review_request(), AhpraCheck.objects.filter(pk=check.pk))
         self.profile.refresh_from_db()
         offer = self.public_offer()
         response = self.client.post(f'/api/v1/shift-offers/{offer.pk}/accept/', ACCEPT, format='json')
@@ -84,7 +84,9 @@ class Review183Repro(TestCase):
         self.assertTrue(serializer.is_valid(), serializer.errors)
         with patch('onboarding.serializers.record_first_submission'), patch('users.task_dispatch.async_task'):
             serializer.save()
-        self.assertFalse(AhpraCheck.objects.filter(status='pending').exists())
+        self.assertFalse(AhpraCheck.objects.filter(status='pending', stage__in=['extension', 'bridge']).exists())
+        check = AhpraCheck.objects.get(status='pending', stage='scrapingbee')
+        self.assertEqual(check.registration_number, 'PHA0007654321')
 
     # 5
     def test_f5_org_admin_membership_lifts_freeze(self):
@@ -136,8 +138,9 @@ class Review183Repro(TestCase):
                                           offered_slot_date=today, offered_start_time=time(14),
                                           offered_end_time=time(18))
         ShiftSlotAssignment.objects.filter(pk=assignment.pk).update(source_offer=offer)
-        noon = timezone.make_aware(datetime.combine(today, time(12)))
-        with patch('shifts.cancellation.timezone', SimpleNamespace(localtime=lambda: noon)), \
+        from organizations.timezone import get_booking_timezone
+        noon = datetime.combine(today, time(12), tzinfo=get_booking_timezone(pharmacy, {}))
+        with patch('shifts.cancellation.timezone.now', return_value=noon), \
                 patch('shifts.cancellation.notify_shift_managers', return_value=[]):
             outcome = cancel_upcoming_assignments(self.user)
         offer.refresh_from_db()

@@ -1,0 +1,879 @@
+{
+  "schema": "chemisttasker-publication-map-v2",
+  "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+  "target_branch": "grill/orchestra-package-b-candidate",
+  "draft_pr": 280,
+  "published_base_sha": "48cffdb0693f4f501e44cb34ea1d85dfc9234d6b",
+  "source_snapshot_sha": "c930903f0be34df64ccc658ecda9c39431885234",
+  "published_source_snapshot_sha": "5b7dea5b2872f20e19b8a8d30ae33caeb1048117",
+  "source_tree_sha": "e72d00dc26e99fe1875d37164077a09725969a3a",
+  "published_at_utc": "2026-11-29T16:53:32.557705+00:00",
+  "source_commit_count": 57,
+  "source_ref_update": {
+    "expected_sha": "48cffdb0693f4f501e44cb34ea1d85dfc9234d6b",
+    "new_sha": "5b7dea5b2872f20e19b8a8d30ae33caeb1048117",
+    "force": false,
+    "result": "success",
+    "ref_and_draft_pr_head_get_verified": true
+  },
+  "mapping_scope": "The 57 source commits through c930903; the handover/publication documentation commit follows and is deliberately excluded from its own map.",
+  "canonical_history": "Continue development from the published mapped branch. Preserve original local branches; never force-push the original local ancestry over the mapped branch.",
+  "original_object_provenance": "The base64 bytes are complete original Git commit objects, including author, committer, dates, message and parents. Each was independently SHA-1 checked using the Git commit object header. Optional git hash-object restoration creates local objects only and does not update any refs.",
+  "mapping": [
+    {
+      "local_sha": "1b086aeb73f8d167de4d28d268ddc9fceef6aed7",
+      "remote_sha": "1532edd004ce40e01342fb346f519a752fe20231",
+      "tree_sha": "c9e53f771be9d7604b6de40cccec16e665072884",
+      "parent_remote_sha": "48cffdb0693f4f501e44cb34ea1d85dfc9234d6b",
+      "original_parents": [
+        "48cffdb0693f4f501e44cb34ea1d85dfc9234d6b"
+      ],
+      "subject": "Finish durable chat cleanup, private tag delivery and moderator intake",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 267,
+      "original_commit_object_base64": "dHJlZSBjOWU1M2Y3NzFiZTlkNzYwNGI2ZGU0MGNjY2VjMTZlNjY1MDcyODg0CnBhcmVudCA0OGNmZmRiMDY5M2Y0ZjUwMWU0NGNiMzRlYTFkODVkZmM5MjM0ZDZiCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzM1NyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjMzNzQgKzAyMDAKCkZpbmlzaCBkdXJhYmxlIGNoYXQgY2xlYW51cCwgcHJpdmF0ZSB0YWcgZGVsaXZlcnkgYW5kIG1vZGVyYXRvciBpbnRha2UK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "a62788f8f2c796e08554722349909ecbed02ac49",
+      "remote_sha": "141dcd216b06f07bfab2bd7cb43c43b4e596c59f",
+      "tree_sha": "643f793563aea20329e5540eb41250c357bb001e",
+      "parent_remote_sha": "1532edd004ce40e01342fb346f519a752fe20231",
+      "original_parents": [
+        "1b086aeb73f8d167de4d28d268ddc9fceef6aed7"
+      ],
+      "subject": "Expire offline shift markers and purge all account scopes safely on logout",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 271,
+      "original_commit_object_base64": "dHJlZSA2NDNmNzkzNTYzYWVhMjAzMjllNTU0MGViNDEyNTBjMzU3YmIwMDFlCnBhcmVudCAxYjA4NmFlYjczZjhkMTY3ZGU0ZDI4ZDI2OGRkYzlmY2VlZjZhZWQ3CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MjAwOCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjMzNzQgKzAyMDAKCkV4cGlyZSBvZmZsaW5lIHNoaWZ0IG1hcmtlcnMgYW5kIHB1cmdlIGFsbCBhY2NvdW50IHNjb3BlcyBzYWZlbHkgb24gbG9nb3V0Cg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "98cc6f6bc04d6ee4f2d6e24cec99138c5b8b8514",
+      "remote_sha": "c9e0436048adc25f9044027691603ba011d4a824",
+      "tree_sha": "82637965d6bb2f886a0d209d63ac4edc7810fa15",
+      "parent_remote_sha": "141dcd216b06f07bfab2bd7cb43c43b4e596c59f",
+      "original_parents": [
+        "a62788f8f2c796e08554722349909ecbed02ac49"
+      ],
+      "subject": "Share booked occurrence facts for worker displays and offline evidence",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 267,
+      "original_commit_object_base64": "dHJlZSA4MjYzNzk2NWQ2YmIyZjg4NmEwZDIwOWQ2M2FjNGVkYzc4MTBmYTE1CnBhcmVudCBhNjI3ODhmOGYyYzc5NmUwODU1NDcyMjM0OTkwOWVjYmVkMDJhYzQ5CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzA3OCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjMzNzQgKzAyMDAKClNoYXJlIGJvb2tlZCBvY2N1cnJlbmNlIGZhY3RzIGZvciB3b3JrZXIgZGlzcGxheXMgYW5kIG9mZmxpbmUgZXZpZGVuY2UK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "6b00cb1f90f29e5a05a12b5efbffbdd2014bad33",
+      "remote_sha": "78eece2ab537616393b85ee0846fbce1c7ae05fc",
+      "tree_sha": "47b15f5c48d402e7dd6c1fe394df19ccac119c31",
+      "parent_remote_sha": "c9e0436048adc25f9044027691603ba011d4a824",
+      "original_parents": [
+        "98cc6f6bc04d6ee4f2d6e24cec99138c5b8b8514"
+      ],
+      "subject": "Require explicit staffing choices when approving leave",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 251,
+      "original_commit_object_base64": "dHJlZSA0N2IxNWY1YzQ4ZDQwMmU3ZGQ2YzFmZTM5NGRmMTljY2FjMTE5YzMxCnBhcmVudCA5OGNjNmY2YmMwNGQ2ZWU0ZjJkNmUyNGNlYzk5MTM4YzViOGI4NTE0CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MjA3OSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjMzNzUgKzAyMDAKClJlcXVpcmUgZXhwbGljaXQgc3RhZmZpbmcgY2hvaWNlcyB3aGVuIGFwcHJvdmluZyBsZWF2ZQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "9896128a1f374df9501e29af92a33173cd5c4a27",
+      "remote_sha": "390a7ae95eb54fc274cb4d6b4c45e51a3db487fc",
+      "tree_sha": "d9da38bdb75e51b57998a7f580934a259f3a1a24",
+      "parent_remote_sha": "78eece2ab537616393b85ee0846fbce1c7ae05fc",
+      "original_parents": [
+        "6b00cb1f90f29e5a05a12b5efbffbdd2014bad33"
+      ],
+      "subject": "fix(invoicing): retain manual lines with DRF conditional uniqueness",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 264,
+      "original_commit_object_base64": "dHJlZSBkOWRhMzhiZGI3NWU1MWI1Nzk5OGE3ZjU4MDkzNGEyNTlmM2ExYTI0CnBhcmVudCA2YjAwY2IxZjkwZjI5ZTVhMDVhMTJiNWVmYmZmYmRkMjAxNGJhZDMzCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MjQzNiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjMzNzUgKzAyMDAKCmZpeChpbnZvaWNpbmcpOiByZXRhaW4gbWFudWFsIGxpbmVzIHdpdGggRFJGIGNvbmRpdGlvbmFsIHVuaXF1ZW5lc3MK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "3c94720cf9e206e01da955de2805e8148ac6aab1",
+      "remote_sha": "464c4b3ce35a01acf287946ade0b5efa1b4ff587",
+      "tree_sha": "badc9b9b9baef5386bd4429d650d45ae9d0fbe7a",
+      "parent_remote_sha": "390a7ae95eb54fc274cb4d6b4c45e51a3db487fc",
+      "original_parents": [
+        "9896128a1f374df9501e29af92a33173cd5c4a27"
+      ],
+      "subject": "feat(finance): deliver four-day and confirmed manual invoice reminders",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 267,
+      "original_commit_object_base64": "dHJlZSBiYWRjOWI5YjliYWVmNTM4NmJkNDQyOWQ2NTBkNDVhZTlkMGZiZTdhCnBhcmVudCA5ODk2MTI4YTFmMzc0ZGY5NTAxZTI5YWY5MmEzMzE3M2NkNWM0YTI3CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MjQ2NiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjMzNzUgKzAyMDAKCmZlYXQoZmluYW5jZSk6IGRlbGl2ZXIgZm91ci1kYXkgYW5kIGNvbmZpcm1lZCBtYW51YWwgaW52b2ljZSByZW1pbmRlcnMK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "004729df249689e324b270639ecdbaa29052a440",
+      "remote_sha": "567dac1da684887b92a7b2f36c41d7e54b4e4e00",
+      "tree_sha": "b4d1c27e7dc9ac7e46e4b8989cbd33fcbbda45da",
+      "parent_remote_sha": "464c4b3ce35a01acf287946ade0b5efa1b4ff587",
+      "original_parents": [
+        "3c94720cf9e206e01da955de2805e8148ac6aab1"
+      ],
+      "subject": "fix(invoicing): preserve null provenance in nested partial validation",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 266,
+      "original_commit_object_base64": "dHJlZSBiNGQxYzI3ZTdkYzlhYzdlNDZlNGI4OTg5Y2JkMzNmY2JiZGE0NWRhCnBhcmVudCAzYzk0NzIwY2Y5ZTIwNmUwMWRhOTU1ZGUyODA1ZTgxNDhhYzZhYWIxCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MjY0NyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjMzNzUgKzAyMDAKCmZpeChpbnZvaWNpbmcpOiBwcmVzZXJ2ZSBudWxsIHByb3ZlbmFuY2UgaW4gbmVzdGVkIHBhcnRpYWwgdmFsaWRhdGlvbgo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "3efc8cb9fc5f36759a38986e4c2325ea7fa59854",
+      "remote_sha": "a7c316b0cc164e857b801f6643c6a11c2fbff375",
+      "tree_sha": "6498679a78c90757cdc639e7576a3bbe8b10d9f8",
+      "parent_remote_sha": "567dac1da684887b92a7b2f36c41d7e54b4e4e00",
+      "original_parents": [
+        "004729df249689e324b270639ecdbaa29052a440"
+      ],
+      "subject": "docs(qa): record migrated invoice reminder and runtime evidence",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 260,
+      "original_commit_object_base64": "dHJlZSA2NDk4Njc5YTc4YzkwNzU3Y2RjNjM5ZTc1NzZhM2JiZThiMTBkOWY4CnBhcmVudCAwMDQ3MjlkZjI0OTY4OWUzMjRiMjcwNjM5ZWNkYmFhMjkwNTJhNDQwCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2Mjk4NyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjMzNzUgKzAyMDAKCmRvY3MocWEpOiByZWNvcmQgbWlncmF0ZWQgaW52b2ljZSByZW1pbmRlciBhbmQgcnVudGltZSBldmlkZW5jZQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "da88efc38c729724e287a28d789e8f84a9f7495d",
+      "remote_sha": "77d074bb685582b05dbf507f1f77b57e5caaaff2",
+      "tree_sha": "6277163376cfbf921b41779da575ac8ed3d3e692",
+      "parent_remote_sha": "a7c316b0cc164e857b801f6643c6a11c2fbff375",
+      "original_parents": [
+        "3efc8cb9fc5f36759a38986e4c2325ea7fa59854"
+      ],
+      "subject": "Hide reminder portal immediately across browser sessions",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 253,
+      "original_commit_object_base64": "dHJlZSA2Mjc3MTYzMzc2Y2ZiZjkyMWI0MTc3OWRhNTc1YWM4ZWQzZDNlNjkyCnBhcmVudCAzZWZjOGNiOWZjNWYzNjc1OWEzODk4NmU0YzIzMjVlYTdmYTU5ODU0CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzM5NiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjM0NDUgKzAyMDAKCkhpZGUgcmVtaW5kZXIgcG9ydGFsIGltbWVkaWF0ZWx5IGFjcm9zcyBicm93c2VyIHNlc3Npb25zCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "cdc89eedefbaf8fde1d16d30ee04e2e9fa57e865",
+      "remote_sha": "b18dd3fd93936eb8e1d1aa72501bbf513a4c175d",
+      "tree_sha": "11ebc1b71956393b4692c0537f8d58deee35991d",
+      "parent_remote_sha": "77d074bb685582b05dbf507f1f77b57e5caaaff2",
+      "original_parents": [
+        "da88efc38c729724e287a28d789e8f84a9f7495d"
+      ],
+      "subject": "Patch Next runtime advisories and verify hub posting capability boundaries",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 271,
+      "original_commit_object_base64": "dHJlZSAxMWViYzFiNzE5NTYzOTNiNDY5MmMwNTM3ZjhkNThkZWVlMzU5OTFkCnBhcmVudCBkYTg4ZWZjMzhjNzI5NzI0ZTI4N2EyOGQ3ODllOGY4NGE5Zjc0OTVkCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzgyMyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjM4MjMgKzAyMDAKClBhdGNoIE5leHQgcnVudGltZSBhZHZpc29yaWVzIGFuZCB2ZXJpZnkgaHViIHBvc3RpbmcgY2FwYWJpbGl0eSBib3VuZGFyaWVzCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "add16b9b1255f677f9ab0870a955b93d2d1418c3",
+      "remote_sha": "4a5c53987fd75b3ea9faf253321e37d1264493c0",
+      "tree_sha": "a04a0f6e531a8010a29cb38be1b958677f9e1fd6",
+      "parent_remote_sha": "b18dd3fd93936eb8e1d1aa72501bbf513a4c175d",
+      "original_parents": [
+        "cdc89eedefbaf8fde1d16d30ee04e2e9fa57e865"
+      ],
+      "subject": "Apply approved six-month posting horizon across pharmacy-local calendars",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 269,
+      "original_commit_object_base64": "dHJlZSBhMDRhMGY2ZTUzMWE4MDEwYTI5Y2IzOGJlMWI5NTg2NzdmOWUxZmQ2CnBhcmVudCBjZGM4OWVlZGVmYmFmOGZkZTFkMTZkMzBlZTA0ZTJlOWZhNTdlODY1CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzgyMyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjM4MjMgKzAyMDAKCkFwcGx5IGFwcHJvdmVkIHNpeC1tb250aCBwb3N0aW5nIGhvcml6b24gYWNyb3NzIHBoYXJtYWN5LWxvY2FsIGNhbGVuZGFycwo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "12d6ea06e7e9853cfefe7fe35c37626461212912",
+      "remote_sha": "8f675f9475d245aec4e3cda56d0f920011bc8907",
+      "tree_sha": "d1e527688fce6a66207a02f996d0165d8ba8c0ce",
+      "parent_remote_sha": "4a5c53987fd75b3ea9faf253321e37d1264493c0",
+      "original_parents": [
+        "add16b9b1255f677f9ab0870a955b93d2d1418c3"
+      ],
+      "subject": "Retain paid subscription access through seven-day renewal grace",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 260,
+      "original_commit_object_base64": "dHJlZSBkMWU1Mjc2ODhmY2U2YTY2MjA3YTAyZjk5NmQwMTY1ZDhiYThjMGNlCnBhcmVudCBhZGQxNmI5YjEyNTVmNjc3ZjlhYjA4NzBhOTU1YjkzZDJkMTQxOGMzCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzYyNCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjM5NTIgKzAyMDAKClJldGFpbiBwYWlkIHN1YnNjcmlwdGlvbiBhY2Nlc3MgdGhyb3VnaCBzZXZlbi1kYXkgcmVuZXdhbCBncmFjZQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "f951905dac42c7838f3dcf64c6d9e9c65c52d510",
+      "remote_sha": "0c40c228cfd5b3068de257b400d691ddc48026ed",
+      "tree_sha": "bbfcfa696db788d6122b4dbd9f3e7266c63e7864",
+      "parent_remote_sha": "8f675f9475d245aec4e3cda56d0f920011bc8907",
+      "original_parents": [
+        "12d6ea06e7e9853cfefe7fe35c37626461212912"
+      ],
+      "subject": "Reconcile existing recurring plans before replacement checkout",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 259,
+      "original_commit_object_base64": "dHJlZSBiYmZjZmE2OTZkYjc4OGQ2MTIyYjRkYmQ5ZjNlNzI2NmM2M2U3ODY0CnBhcmVudCAxMmQ2ZWEwNmU3ZTk4NTNjZmVmZTdmZTM1YzM3NjI2NDYxMjEyOTEyCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzczOCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjM5NTQgKzAyMDAKClJlY29uY2lsZSBleGlzdGluZyByZWN1cnJpbmcgcGxhbnMgYmVmb3JlIHJlcGxhY2VtZW50IGNoZWNrb3V0Cg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "ce6b82037cf1d71a01b779dec32081d75096713b",
+      "remote_sha": "17a4b7cec9a621913a2f0f430d1ab659e39a7f1a",
+      "tree_sha": "984ef620aa9f383d3a0596958e7b07cf9c81d4d9",
+      "parent_remote_sha": "0c40c228cfd5b3068de257b400d691ddc48026ed",
+      "original_parents": [
+        "f951905dac42c7838f3dcf64c6d9e9c65c52d510"
+      ],
+      "subject": "Sync permitted mobile offline actions with immutable server receipts",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 265,
+      "original_commit_object_base64": "dHJlZSA5ODRlZjYyMGFhOWYzODNkM2EwNTk2OTU4ZTdiMDdjZjljODFkNGQ5CnBhcmVudCBmOTUxOTA1ZGFjNDJjNzgzOGYzZGNmNjRjNmQ5ZTljNjVjNTJkNTEwCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzcxNSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjQwNTUgKzAyMDAKClN5bmMgcGVybWl0dGVkIG1vYmlsZSBvZmZsaW5lIGFjdGlvbnMgd2l0aCBpbW11dGFibGUgc2VydmVyIHJlY2VpcHRzCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "ad28d02a4df5a8b267671c1ddca0a4b877181871",
+      "remote_sha": "3d78f7f93e9fa574dcfe6f7e0eefd75b072a7631",
+      "tree_sha": "a615cd05c1d30c0a91b6a610ed9506065e05a9af",
+      "parent_remote_sha": "17a4b7cec9a621913a2f0f430d1ab659e39a7f1a",
+      "original_parents": [
+        "ce6b82037cf1d71a01b779dec32081d75096713b"
+      ],
+      "subject": "Route billing alerts through validated native destinations and current sessions",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 276,
+      "original_commit_object_base64": "dHJlZSBhNjE1Y2QwNWMxZDMwYzBhOTFiNmE2MTBlZDk1MDYwNjVlMDVhOWFmCnBhcmVudCBjZTZiODIwMzdjZjFkNzFhMDFiNzc5ZGVjMzIwODFkNzUwOTY3MTNiCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2MzcxOCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjQwNTUgKzAyMDAKClJvdXRlIGJpbGxpbmcgYWxlcnRzIHRocm91Z2ggdmFsaWRhdGVkIG5hdGl2ZSBkZXN0aW5hdGlvbnMgYW5kIGN1cnJlbnQgc2Vzc2lvbnMK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "564fa3886ba7da6f6dc0b037c4af56cdaf04487b",
+      "remote_sha": "a89abaf139bd3d5f2d1fc8b05a57acf5ea377fcb",
+      "tree_sha": "17dad1737d17f251861bb5004ce15e515b57eed0",
+      "parent_remote_sha": "3d78f7f93e9fa574dcfe6f7e0eefd75b072a7631",
+      "original_parents": [
+        "ad28d02a4df5a8b267671c1ddca0a4b877181871"
+      ],
+      "subject": "Keep Pills return notices mandatory in app without email",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 253,
+      "original_commit_object_base64": "dHJlZSAxN2RhZDE3MzdkMTdmMjUxODYxYmI1MDA0Y2UxNWU1MTViNTdlZWQwCnBhcmVudCBhZDI4ZDAyYTRkZjVhOGIyNjc2NzFjMWRkY2EwYTRiODc3MTgxODcxCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NDIzMyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjQyMzMgKzAyMDAKCktlZXAgUGlsbHMgcmV0dXJuIG5vdGljZXMgbWFuZGF0b3J5IGluIGFwcCB3aXRob3V0IGVtYWlsCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "f0b3320055e8d27c9c525893749a7943abbd8f60",
+      "remote_sha": "b2f9e9ee6007b1c91c99584aa299ade1c1d537e0",
+      "tree_sha": "01417a3bc4b7b01e8ccf9e945023210efdd723a5",
+      "parent_remote_sha": "a89abaf139bd3d5f2d1fc8b05a57acf5ea377fcb",
+      "original_parents": [
+        "564fa3886ba7da6f6dc0b037c4af56cdaf04487b"
+      ],
+      "subject": "Bind renewal delivery and private offline records to current account state",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 271,
+      "original_commit_object_base64": "dHJlZSAwMTQxN2EzYmM0YjdiMDFlOGNjZjllOTQ1MDIzMjEwZWZkZDcyM2E1CnBhcmVudCA1NjRmYTM4ODZiYTdkYTZmNmRjMGIwMzdjNGFmNTZjZGFmMDQ0ODdiCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NDI4MSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjQyODEgKzAyMDAKCkJpbmQgcmVuZXdhbCBkZWxpdmVyeSBhbmQgcHJpdmF0ZSBvZmZsaW5lIHJlY29yZHMgdG8gY3VycmVudCBhY2NvdW50IHN0YXRlCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "7a79f90a15b2a80be69ecd2218b058f586a5e8dc",
+      "remote_sha": "de5e0cffd5e44a68554c99563fdf0d3ca03c7879",
+      "tree_sha": "ecce9380eaa6e8c2f4b8bb21f42afd961034da46",
+      "parent_remote_sha": "b2f9e9ee6007b1c91c99584aa299ade1c1d537e0",
+      "original_parents": [
+        "f0b3320055e8d27c9c525893749a7943abbd8f60"
+      ],
+      "subject": "Use booked engagement provenance for optional locum arrival evidence",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 265,
+      "original_commit_object_base64": "dHJlZSBlY2NlOTM4MGVhYTZlOGMyZjRiOGJiMjFmNDJhZmQ5NjEwMzRkYTQ2CnBhcmVudCBmMGIzMzIwMDU1ZThkMjdjOWM1MjU4OTM3NDlhNzk0M2FiYmQ4ZjYwCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NDE4NCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjQyODEgKzAyMDAKClVzZSBib29rZWQgZW5nYWdlbWVudCBwcm92ZW5hbmNlIGZvciBvcHRpb25hbCBsb2N1bSBhcnJpdmFsIGV2aWRlbmNlCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "b2f80fa5f102c9e49bfc6ef4507bf3dc1c66813c",
+      "remote_sha": "d568e7428e66d1e86a8304eb526c22e5c625a0fa",
+      "tree_sha": "a11f34c23408bf064837857885331d5bbe2b986c",
+      "parent_remote_sha": "de5e0cffd5e44a68554c99563fdf0d3ca03c7879",
+      "original_parents": [
+        "7a79f90a15b2a80be69ecd2218b058f586a5e8dc"
+      ],
+      "subject": "Read organization billing authority from current authenticated memberships",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 271,
+      "original_commit_object_base64": "dHJlZSBhMTFmMzRjMjM0MDhiZjA2NDgzNzg1Nzg4NTMzMWQ1YmJlMmI5ODZjCnBhcmVudCA3YTc5ZjkwYTE1YjJhODBiZTY5ZWNkMjIxOGIwNThmNTg2YTVlOGRjCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NDE4NyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjQyODEgKzAyMDAKClJlYWQgb3JnYW5pemF0aW9uIGJpbGxpbmcgYXV0aG9yaXR5IGZyb20gY3VycmVudCBhdXRoZW50aWNhdGVkIG1lbWJlcnNoaXBzCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "5d57e9ab0142107096ddaf67639b02e59a52bbc3",
+      "remote_sha": "4de33e0f3cea550ac089f4757dcec49cd6d54c5c",
+      "tree_sha": "8f1c19af685ea3f7f8b123a78f0db773bc7fae41",
+      "parent_remote_sha": "d568e7428e66d1e86a8304eb526c22e5c625a0fa",
+      "original_parents": [
+        "b2f80fa5f102c9e49bfc6ef4507bf3dc1c66813c"
+      ],
+      "subject": "Verify integrated offline and billing paths with real runtime contracts",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 268,
+      "original_commit_object_base64": "dHJlZSA4ZjFjMTlhZjY4NWVhM2Y3ZjhiMTIzYTc4ZjBkYjc3M2JjN2ZhZTQxCnBhcmVudCBiMmY4MGZhNWYxMDJjOWU0OWJmYzZlZjQ1MDdiZjNkYzFjNjY4MTNjCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NDUwMCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjQ1MDAgKzAyMDAKClZlcmlmeSBpbnRlZ3JhdGVkIG9mZmxpbmUgYW5kIGJpbGxpbmcgcGF0aHMgd2l0aCByZWFsIHJ1bnRpbWUgY29udHJhY3RzCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "d7c4952444e560c07c2880be640783989642f8fc",
+      "remote_sha": "a0e3c1baba217d8d066112f5df75b7a2e13f00f1",
+      "tree_sha": "bf090c3aa081f06540942671f119a449c98f15b4",
+      "parent_remote_sha": "4de33e0f3cea550ac089f4757dcec49cd6d54c5c",
+      "original_parents": [
+        "5d57e9ab0142107096ddaf67639b02e59a52bbc3"
+      ],
+      "subject": "Keep ethical marketplace intake and mobile entry points disabled pending approved release",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 286,
+      "original_commit_object_base64": "dHJlZSBiZjA5MGMzYWEwODFmMDY1NDA5NDI2NzFmMTE5YTQ0OWM5OGYxNWI0CnBhcmVudCA1ZDU3ZTlhYjAxNDIxMDcwOTZkZGFmNjc2MzliMDJlNTlhNTJiYmMzCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2Njk5MSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjY5OTEgKzAyMDAKCktlZXAgZXRoaWNhbCBtYXJrZXRwbGFjZSBpbnRha2UgYW5kIG1vYmlsZSBlbnRyeSBwb2ludHMgZGlzYWJsZWQgcGVuZGluZyBhcHByb3ZlZCByZWxlYXNlCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "a71b7f411f664be819ddd39bade5c2dbbe6ef3bb",
+      "remote_sha": "36d5bf9530ca752525c67a5e07f513efa87daa65",
+      "tree_sha": "e4532c89460b69b914ea9725354b225dee025d19",
+      "parent_remote_sha": "a0e3c1baba217d8d066112f5df75b7a2e13f00f1",
+      "original_parents": [
+        "d7c4952444e560c07c2880be640783989642f8fc"
+      ],
+      "subject": "Apply private future-work preferences with current authority and safe booking admission",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 284,
+      "original_commit_object_base64": "dHJlZSBlNDUzMmM4OTQ2MGI2OWI5MTRlYTk3MjUzNTRiMjI1ZGVlMDI1ZDE5CnBhcmVudCBkN2M0OTUyNDQ0ZTU2MGMwN2MyODgwYmU2NDA3ODM5ODk2NDJmOGZjCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2Njk5MiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjY5OTIgKzAyMDAKCkFwcGx5IHByaXZhdGUgZnV0dXJlLXdvcmsgcHJlZmVyZW5jZXMgd2l0aCBjdXJyZW50IGF1dGhvcml0eSBhbmQgc2FmZSBib29raW5nIGFkbWlzc2lvbgo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "0665ba03c08cf33e2dc22a820fb99faa4c075a0b",
+      "remote_sha": "13c7c364008ebd650b079178d14b7b85620576ff",
+      "tree_sha": "49983f7b5977ada9f8667c121e0ea35f7e177d99",
+      "parent_remote_sha": "36d5bf9530ca752525c67a5e07f513efa87daa65",
+      "original_parents": [
+        "a71b7f411f664be819ddd39bade5c2dbbe6ef3bb"
+      ],
+      "subject": "Preserve roster history through leave cover and canonical booking",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 262,
+      "original_commit_object_base64": "dHJlZSA0OTk4M2Y3YjU5NzdhZGE5Zjg2NjdjMTIxZTBlYTM1ZjdlMTc3ZDk5CnBhcmVudCBhNzFiN2Y0MTFmNjY0YmU4MTlkZGQzOWJhZGU1YzJkYmJlNmVmM2JiCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NDg0MyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjcwNTkgKzAyMDAKClByZXNlcnZlIHJvc3RlciBoaXN0b3J5IHRocm91Z2ggbGVhdmUgY292ZXIgYW5kIGNhbm9uaWNhbCBib29raW5nCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "3386b822ddb118526226f9d8353984742f7f83a3",
+      "remote_sha": "809caa5009b19bc5d517141c55f686d2c01c962d",
+      "tree_sha": "3a3cfa46d894ba36a875bb1450faba9040d2bee1",
+      "parent_remote_sha": "13c7c364008ebd650b079178d14b7b85620576ff",
+      "original_parents": [
+        "0665ba03c08cf33e2dc22a820fb99faa4c075a0b"
+      ],
+      "subject": "Filter talent discovery before paging and keep saves private",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 257,
+      "original_commit_object_base64": "dHJlZSAzYTNjZmE0NmQ4OTRiYTM2YTg3NWJiMTQ1MGZhYmE5MDQwZDJiZWUxCnBhcmVudCAwNjY1YmEwM2MwOGNmMzNlMmRjMjJhODIwZmI5OWZhYTRjMDc1YTBiCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NDkyNyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjcwNjIgKzAyMDAKCkZpbHRlciB0YWxlbnQgZGlzY292ZXJ5IGJlZm9yZSBwYWdpbmcgYW5kIGtlZXAgc2F2ZXMgcHJpdmF0ZQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "a86dc4070f2f770413b6faa64f6b9815b9082250",
+      "remote_sha": "fc602eb231c7659b0e87e7a267ce717a8e2e2714",
+      "tree_sha": "1480c1c3e188fb679603014cd1ca66c15b075d7d",
+      "parent_remote_sha": "809caa5009b19bc5d517141c55f686d2c01c962d",
+      "original_parents": [
+        "3386b822ddb118526226f9d8353984742f7f83a3"
+      ],
+      "subject": "Exclude confirmed booking conflicts from dated talent discovery",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 260,
+      "original_commit_object_base64": "dHJlZSAxNDgwYzFjM2UxODhmYjY3OTYwMzAxNGNkMWNhNjZjMTViMDc1ZDdkCnBhcmVudCAzMzg2YjgyMmRkYjExODUyNjIyNmY5ZDgzNTM5ODQ3NDJmN2Y4M2EzCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NjkzNyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjcwNjIgKzAyMDAKCkV4Y2x1ZGUgY29uZmlybWVkIGJvb2tpbmcgY29uZmxpY3RzIGZyb20gZGF0ZWQgdGFsZW50IGRpc2NvdmVyeQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "ff9808fb2c32c92cf3c72189b5bd72bc4acc21a7",
+      "remote_sha": "a71fb61cba0cd6153e7d6b40b2a2f5b29f5e848c",
+      "tree_sha": "9d305451bdc5889725d61bb494d63735a78267af",
+      "parent_remote_sha": "fc602eb231c7659b0e87e7a267ce717a8e2e2714",
+      "original_parents": [
+        "a86dc4070f2f770413b6faa64f6b9815b9082250"
+      ],
+      "subject": "Complete optional pharmacy proprietor confirmation across clients",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 262,
+      "original_commit_object_base64": "dHJlZSA5ZDMwNTQ1MWJkYzU4ODk3MjVkNjFiYjQ5NGQ2MzczNWE3ODI2N2FmCnBhcmVudCBhODZkYzQwNzBmMmY3NzA0MTNiNmZhYTY0ZjZiOTgxNWI5MDgyMjUwCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzAzOCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjcwNjIgKzAyMDAKCkNvbXBsZXRlIG9wdGlvbmFsIHBoYXJtYWN5IHByb3ByaWV0b3IgY29uZmlybWF0aW9uIGFjcm9zcyBjbGllbnRzCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "b596770985dfbe81f8f88aa63e8af1913e3de4f5",
+      "remote_sha": "9ed74fb8020fb9001a628c86d0fcd935ced85bbd",
+      "tree_sha": "2e25b0df0a8c9ca6b0736d6fe6bd55e29b724a14",
+      "parent_remote_sha": "a71fb61cba0cd6153e7d6b40b2a2f5b29f5e848c",
+      "original_parents": [
+        "ff9808fb2c32c92cf3c72189b5bd72bc4acc21a7"
+      ],
+      "subject": "Keep public community denials independent of onboarding startup",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 260,
+      "original_commit_object_base64": "dHJlZSAyZTI1YjBkZjBhOGM5Y2E2YjA3MzZkNmZlNmJkNTVlMjliNzI0YTE0CnBhcmVudCBmZjk4MDhmYjJjMzJjOTJjZjNjNzIxODliNWJkNzJiYzRhY2MyMWE3CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzAxOCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjcwNjIgKzAyMDAKCktlZXAgcHVibGljIGNvbW11bml0eSBkZW5pYWxzIGluZGVwZW5kZW50IG9mIG9uYm9hcmRpbmcgc3RhcnR1cAo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "b51f7a62e7a46f590e667526fbb64c8d456fd1e1",
+      "remote_sha": "c8603476996cc40578a92692bdc998a0a0ce753d",
+      "tree_sha": "3b178d42f466d24ec13838ea5a94147e59748748",
+      "parent_remote_sha": "9ed74fb8020fb9001a628c86d0fcd935ced85bbd",
+      "original_parents": [
+        "b596770985dfbe81f8f88aa63e8af1913e3de4f5"
+      ],
+      "subject": "feat(billing): confirm and reconcile subscription cancellation at renewal",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 270,
+      "original_commit_object_base64": "dHJlZSAzYjE3OGQ0MmY0NjZkMjRlYzEzODM4ZWE1YTk0MTQ3ZTU5NzQ4NzQ4CnBhcmVudCBiNTk2NzcwOTg1ZGZiZTgxZjhmODhhYTYzZThhZjE5MTNlM2RlNGY1CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NDcyNyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjcxMTkgKzAyMDAKCmZlYXQoYmlsbGluZyk6IGNvbmZpcm0gYW5kIHJlY29uY2lsZSBzdWJzY3JpcHRpb24gY2FuY2VsbGF0aW9uIGF0IHJlbmV3YWwK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "dec06f8e1f3986b9ece85b5c1c3685dafa6fe105",
+      "remote_sha": "a2ab4d74da42a22f2b6d4a8333a7e719582faa1d",
+      "tree_sha": "4462f4043ba3f793b22d936748653834f9847000",
+      "parent_remote_sha": "c8603476996cc40578a92692bdc998a0a0ce753d",
+      "original_parents": [
+        "b51f7a62e7a46f590e667526fbb64c8d456fd1e1"
+      ],
+      "subject": "Keep chat controls unique and visible across breakpoints",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 253,
+      "original_commit_object_base64": "dHJlZSA0NDYyZjQwNDNiYTNmNzkzYjIyZDkzNjc0ODY1MzgzNGY5ODQ3MDAwCnBhcmVudCBiNTFmN2E2MmU3YTQ2ZjU5MGU2Njc1MjZmYmI2NGM4ZDQ1NmZkMWUxCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzI0NSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjcyNTcgKzAyMDAKCktlZXAgY2hhdCBjb250cm9scyB1bmlxdWUgYW5kIHZpc2libGUgYWNyb3NzIGJyZWFrcG9pbnRzCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "ac28b614b693628b62809237ce6a27d11c6b0185",
+      "remote_sha": "1a87c18cbb5577420587d8f85cd14bd39caf0ebf",
+      "tree_sha": "700ab6076470ac35b68f4309828e38e53257311c",
+      "parent_remote_sha": "a2ab4d74da42a22f2b6d4a8333a7e719582faa1d",
+      "original_parents": [
+        "dec06f8e1f3986b9ece85b5c1c3685dafa6fe105"
+      ],
+      "subject": "Connect cumulative acceptance gates and reconcile owned API exports",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 264,
+      "original_commit_object_base64": "dHJlZSA3MDBhYjYwNzY0NzBhYzM1YjY4ZjQzMDk4MjhlMzhlNTMyNTczMTFjCnBhcmVudCBkZWMwNmY4ZTFmMzk4NmI5ZWNlODViNWMxYzM2ODVkYWZhNmZlMTA1CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzI5NiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjcyOTYgKzAyMDAKCkNvbm5lY3QgY3VtdWxhdGl2ZSBhY2NlcHRhbmNlIGdhdGVzIGFuZCByZWNvbmNpbGUgb3duZWQgQVBJIGV4cG9ydHMK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "78513c4ecac353fdb69872fb92d6e07b12394414",
+      "remote_sha": "7396c38e792935fd8ba306beda371c55946ae4c0",
+      "tree_sha": "c695e4d2a2054c3d4a941133464deed45e54f4de",
+      "parent_remote_sha": "1a87c18cbb5577420587d8f85cd14bd39caf0ebf",
+      "original_parents": [
+        "ac28b614b693628b62809237ce6a27d11c6b0185"
+      ],
+      "subject": "fix(billing): finish invoice and purchase recovery with exact fee review",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 269,
+      "original_commit_object_base64": "dHJlZSBjNjk1ZTRkMmEyMDU0YzNkNGE5NDExMzM0NjRkZWVkNDVlNTRmNGRlCnBhcmVudCBhYzI4YjYxNGI2OTM2MjhiNjI4MDkyMzdjZTZhMjdkMTFjNmIwMTg1CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzQyOSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njc0NDUgKzAyMDAKCmZpeChiaWxsaW5nKTogZmluaXNoIGludm9pY2UgYW5kIHB1cmNoYXNlIHJlY292ZXJ5IHdpdGggZXhhY3QgZmVlIHJldmlldwo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "3a9a9b37e63619c22e06cc73de13e56180f26c11",
+      "remote_sha": "c590254a083939d1947e62db250eedd824bd932c",
+      "tree_sha": "14c6e85fa15387c470f781fe2670dd7f4c846f8e",
+      "parent_remote_sha": "7396c38e792935fd8ba306beda371c55946ae4c0",
+      "original_parents": [
+        "78513c4ecac353fdb69872fb92d6e07b12394414"
+      ],
+      "subject": "Preserve private preferences for owner pharmacists and register fee preview contract",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 281,
+      "original_commit_object_base64": "dHJlZSAxNGM2ZTg1ZmExNTM4N2M0NzBmNzgxZmUyNjcwZGQ3ZjRjODQ2ZjhlCnBhcmVudCA3ODUxM2M0ZWNhYzM1M2ZkYjY5ODcyZmI5MmQ2ZTA3YjEyMzk0NDE0CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzQ3NiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njc0NzYgKzAyMDAKClByZXNlcnZlIHByaXZhdGUgcHJlZmVyZW5jZXMgZm9yIG93bmVyIHBoYXJtYWNpc3RzIGFuZCByZWdpc3RlciBmZWUgcHJldmlldyBjb250cmFjdAo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "1e0cfc8fe5874bfecc5b717d5b37b875b09e962a",
+      "remote_sha": "1278425e194a0d7c2c47af6110a9b994032a864b",
+      "tree_sha": "bba600a1d58b81d8edf3979bfc7761a4fb6d4f6f",
+      "parent_remote_sha": "c590254a083939d1947e62db250eedd824bd932c",
+      "original_parents": [
+        "3a9a9b37e63619c22e06cc73de13e56180f26c11"
+      ],
+      "subject": "Exercise recovered calendar and billing boundaries in existing client regressions",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 278,
+      "original_commit_object_base64": "dHJlZSBiYmE2MDBhMWQ1OGI4MWQ4ZWRmMzk3OWJmYzc3NjFhNGZiNmQ0ZjZmCnBhcmVudCAzYTlhOWIzN2U2MzYxOWMyMmUwNmNjNzNkZTEzZTU2MTgwZjI2YzExCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzcwMiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njc3MDIgKzAyMDAKCkV4ZXJjaXNlIHJlY292ZXJlZCBjYWxlbmRhciBhbmQgYmlsbGluZyBib3VuZGFyaWVzIGluIGV4aXN0aW5nIGNsaWVudCByZWdyZXNzaW9ucwo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "b0ad54f12cd115249703b426521446b4252b7462",
+      "remote_sha": "0fc9cc2e8f4ffbcaca92a7dfa4e02cdfc02cb26b",
+      "tree_sha": "67aebc850c1a82bee059a6d16ca943c690a66d66",
+      "parent_remote_sha": "1278425e194a0d7c2c47af6110a9b994032a864b",
+      "original_parents": [
+        "1e0cfc8fe5874bfecc5b717d5b37b875b09e962a"
+      ],
+      "subject": "Preserve cover history without restoring blocked opportunities",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 259,
+      "original_commit_object_base64": "dHJlZSA2N2FlYmM4NTBjMWE4MmJlZTA1OWE2ZDE2Y2E5NDNjNjkwYTY2ZDY2CnBhcmVudCAxZTBjZmM4ZmU1ODc0YmZlY2M1YjcxN2Q1YjM3Yjg3NWIwOWU5NjJhCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2Nzc2NiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njc3ODAgKzAyMDAKClByZXNlcnZlIGNvdmVyIGhpc3Rvcnkgd2l0aG91dCByZXN0b3JpbmcgYmxvY2tlZCBvcHBvcnR1bml0aWVzCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "5e355efc25adaa292a6a50af49254ef88fc5935e",
+      "remote_sha": "ff5ad412a7e6ccd96f21926f4270f9803402000f",
+      "tree_sha": "d34ecb0d460e7024018aaf60b338256d7f33487e",
+      "parent_remote_sha": "0fc9cc2e8f4ffbcaca92a7dfa4e02cdfc02cb26b",
+      "original_parents": [
+        "b0ad54f12cd115249703b426521446b4252b7462"
+      ],
+      "subject": "Preserve owner pharmacist received offers within participant authority",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 267,
+      "original_commit_object_base64": "dHJlZSBkMzRlY2IwZDQ2MGU3MDI0MDE4YWFmNjBiMzM4MjU2ZDdmMzM0ODdlCnBhcmVudCBiMGFkNTRmMTJjZDExNTI0OTcwM2I0MjY1MjE0NDZiNDI1MmI3NDYyCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODA3MiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjgwNzIgKzAyMDAKClByZXNlcnZlIG93bmVyIHBoYXJtYWNpc3QgcmVjZWl2ZWQgb2ZmZXJzIHdpdGhpbiBwYXJ0aWNpcGFudCBhdXRob3JpdHkK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "a6e3ca87bf59ebdbf9c3c7ecda5eb085b3185f19",
+      "remote_sha": "78cd6f49becae9ee5a32321d5245b787bd92f080",
+      "tree_sha": "98f4aab2ddf8634a61861a0d707b34176f8aebcf",
+      "parent_remote_sha": "ff5ad412a7e6ccd96f21926f4270f9803402000f",
+      "original_parents": [
+        "5e355efc25adaa292a6a50af49254ef88fc5935e"
+      ],
+      "subject": "Exercise public talent discovery through real server feed hooks",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 330,
+      "original_commit_object_base64": "dHJlZSA5OGY0YWFiMmRkZjg2MzRhNjE4NjFhMGQ3MDdiMzQxNzZmOGFlYmNmCnBhcmVudCA1ZTM1NWVmYzI1YWRhYTI5MmE2YTUwYWY0OTI1NGVmODhmYzU5MzVlCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzgzOSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjgwNzIgKzAyMDAKCkV4ZXJjaXNlIHB1YmxpYyB0YWxlbnQgZGlzY292ZXJ5IHRocm91Z2ggcmVhbCBzZXJ2ZXIgZmVlZCBob29rcwoKKGNoZXJyeSBwaWNrZWQgZnJvbSBjb21taXQgMTAxNWRhNTljNjg0M2YzOTllNWYxOTU0YzZjMzEyZWYzYmZlMGQwYykK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "946a083a4f33f50b180bc47069ccc1b959dbf27f",
+      "remote_sha": "9b15b11828998370e5ef4bfa72f2dadb6429f596",
+      "tree_sha": "04972ca5ee3bb9c2347e04068823db293df900c0",
+      "parent_remote_sha": "78cd6f49becae9ee5a32321d5245b787bd92f080",
+      "original_parents": [
+        "a6e3ca87bf59ebdbf9c3c7ecda5eb085b3185f19"
+      ],
+      "subject": "Recheck queued shift opportunity eligibility before email delivery",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 333,
+      "original_commit_object_base64": "dHJlZSAwNDk3MmNhNWVlM2JiOWMyMzQ3ZTA0MDY4ODIzZGIyOTNkZjkwMGMwCnBhcmVudCBhNmUzY2E4N2JmNTllYmRiZjljM2M3ZWNkYTVlYjA4NWIzMTg1ZjE5CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2NzgzMSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjgwNzIgKzAyMDAKClJlY2hlY2sgcXVldWVkIHNoaWZ0IG9wcG9ydHVuaXR5IGVsaWdpYmlsaXR5IGJlZm9yZSBlbWFpbCBkZWxpdmVyeQoKKGNoZXJyeSBwaWNrZWQgZnJvbSBjb21taXQgYjE0OTM5ZmE5YjdmNjBmNDIwYjlmMWNiZWZiODFhOGU1MDQyMGFiOSkK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "38982f81b9bca4c30ca8165c2304b5c2a5a5dfbc",
+      "remote_sha": "4e12810e6dfedb759a33f568f3f2cdcebc09b2ac",
+      "tree_sha": "b1fc98488d283341552a6b0e9ff00b197e90834d",
+      "parent_remote_sha": "9b15b11828998370e5ef4bfa72f2dadb6429f596",
+      "original_parents": [
+        "946a083a4f33f50b180bc47069ccc1b959dbf27f"
+      ],
+      "subject": "feat(billing): disclose canonical draft fees before posting",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 326,
+      "original_commit_object_base64": "dHJlZSBiMWZjOTg0ODhkMjgzMzQxNTUyYTZiMGU5ZmYwMGIxOTdlOTA4MzRkCnBhcmVudCA5NDZhMDgzYTRmMzNmNTBiMTgwYmM0NzA2OWNjYzFiOTU5ZGJmMjdmCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2Nzg5NCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjgwNzIgKzAyMDAKCmZlYXQoYmlsbGluZyk6IGRpc2Nsb3NlIGNhbm9uaWNhbCBkcmFmdCBmZWVzIGJlZm9yZSBwb3N0aW5nCgooY2hlcnJ5IHBpY2tlZCBmcm9tIGNvbW1pdCBmZWI1YzlkMmQ1MTkzNTZmMzYwN2U1ZTU0NmE3MGU4MzlhNWQ2NmJiKQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "e45ca22154eceb8c9c04fd9f57e269f301581142",
+      "remote_sha": "b14e8476ba9755b54e11fae1116ca25bb1177e74",
+      "tree_sha": "c9669e81d1d478fae2c277d892000aecfefedb4f",
+      "parent_remote_sha": "4e12810e6dfedb759a33f568f3f2cdcebc09b2ac",
+      "original_parents": [
+        "38982f81b9bca4c30ca8165c2304b5c2a5a5dfbc"
+      ],
+      "subject": "Register posting fee disclosure and cumulative concurrency gates",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 261,
+      "original_commit_object_base64": "dHJlZSBjOTY2OWU4MWQxZDQ3OGZhZTJjMjc3ZDg5MjAwMGFlY2ZlZmVkYjRmCnBhcmVudCAzODk4MmY4MWI5YmNhNGMzMGNhODE2NWMyMzA0YjVjMmE1YTVkZmJjCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODE1NCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjgxNTQgKzAyMDAKClJlZ2lzdGVyIHBvc3RpbmcgZmVlIGRpc2Nsb3N1cmUgYW5kIGN1bXVsYXRpdmUgY29uY3VycmVuY3kgZ2F0ZXMK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "e19fe76999c1dc2938a245127adaae5067f80152",
+      "remote_sha": "803a778553f8cd87dcdb1027d36eab33779a68d5",
+      "tree_sha": "434d3af36ba5983f9bd4213185df7febfebecb61",
+      "parent_remote_sha": "b14e8476ba9755b54e11fae1116ca25bb1177e74",
+      "original_parents": [
+        "e45ca22154eceb8c9c04fd9f57e269f301581142"
+      ],
+      "subject": "docs(orchestra): reconcile current A+B checkpoint status",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 323,
+      "original_commit_object_base64": "dHJlZSA0MzRkM2FmMzZiYTU5ODNmOWJkNDIxMzE4NWRmN2ZlYmZlYmVjYjYxCnBhcmVudCBlNDVjYTIyMTU0ZWNlYjhjOWMwNGZkOWY1N2UyNjlmMzAxNTgxMTQyCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODA0OCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjgxNTQgKzAyMDAKCmRvY3Mob3JjaGVzdHJhKTogcmVjb25jaWxlIGN1cnJlbnQgQStCIGNoZWNrcG9pbnQgc3RhdHVzCgooY2hlcnJ5IHBpY2tlZCBmcm9tIGNvbW1pdCA2MmE5M2QyNGQ1NTU3ZmRjMTU1Y2VmODYwMWU3NTJlMTgyNTljOThkKQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "0414515111c5816a764879540d0ee00d8d112bfe",
+      "remote_sha": "41eb6d021936633243bee43ac40edefb322f22ea",
+      "tree_sha": "27a557511550225b3614c21acd77313e69232371",
+      "parent_remote_sha": "803a778553f8cd87dcdb1027d36eab33779a68d5",
+      "original_parents": [
+        "e19fe76999c1dc2938a245127adaae5067f80152"
+      ],
+      "subject": "Exclude confirmed worker conflicts from availability matches",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 327,
+      "original_commit_object_base64": "dHJlZSAyN2E1NTc1MTE1NTAyMjViMzYxNGMyMWFjZDc3MzEzZTY5MjMyMzcxCnBhcmVudCBlMTlmZTc2OTk5YzFkYzI5MzhhMjQ1MTI3YWRhYWU1MDY3ZjgwMTUyCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODE4MSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjgyMjggKzAyMDAKCkV4Y2x1ZGUgY29uZmlybWVkIHdvcmtlciBjb25mbGljdHMgZnJvbSBhdmFpbGFiaWxpdHkgbWF0Y2hlcwoKKGNoZXJyeSBwaWNrZWQgZnJvbSBjb21taXQgZDJmZjQwNjZjM2VlMTAxNjYwMTZjOGZhMGRhZDExNDBhMzZiMGU5YikK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "40694688bce42a67a32db0b40791768c40562fa4",
+      "remote_sha": "aeff025f51f91316b802b31f7b92ce117eb18a5a",
+      "tree_sha": "37be4affa167ad86dbce66d4571f0569902ebeab",
+      "parent_remote_sha": "41eb6d021936633243bee43ac40edefb322f22ea",
+      "original_parents": [
+        "0414515111c5816a764879540d0ee00d8d112bfe"
+      ],
+      "subject": "Reconcile runtime ledger after confirmed availability projection reuse",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 267,
+      "original_commit_object_base64": "dHJlZSAzN2JlNGFmZmExNjdhZDg2ZGJjZTY2ZDQ1NzFmMDU2OTkwMmViZWFiCnBhcmVudCAwNDE0NTE1MTExYzU4MTZhNzY0ODc5NTQwZDBlZTAwZDhkMTEyYmZlCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODIyOSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjgyMjkgKzAyMDAKClJlY29uY2lsZSBydW50aW1lIGxlZGdlciBhZnRlciBjb25maXJtZWQgYXZhaWxhYmlsaXR5IHByb2plY3Rpb24gcmV1c2UK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "26c51fe9a72ee1cd4ff3bd1134a890fa721d895d",
+      "remote_sha": "d3e70995fb4a3346e7ab8bf086848a2654d13e1c",
+      "tree_sha": "13e25be103005ee95de77993b634fb810b8b1268",
+      "parent_remote_sha": "aeff025f51f91316b802b31f7b92ce117eb18a5a",
+      "original_parents": [
+        "40694688bce42a67a32db0b40791768c40562fa4"
+      ],
+      "subject": "Keep cleanup errors stable and pin reviewed cumulative contract extensions",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 271,
+      "original_commit_object_base64": "dHJlZSAxM2UyNWJlMTAzMDA1ZWU5NWRlNzc5OTNiNjM0ZmI4MTBiOGIxMjY4CnBhcmVudCA0MDY5NDY4OGJjZTQyYTY3YTMyZGIwYjQwNzkxNzY4YzQwNTYyZmE0CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODcwOSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njg3MDkgKzAyMDAKCktlZXAgY2xlYW51cCBlcnJvcnMgc3RhYmxlIGFuZCBwaW4gcmV2aWV3ZWQgY3VtdWxhdGl2ZSBjb250cmFjdCBleHRlbnNpb25zCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "b67a8d0a80cde3011fe5005d1fc52349829ba3dc",
+      "remote_sha": "3b156e896d470188f213ef29b1a0dcb32f058589",
+      "tree_sha": "bc97db85991bc15bc461d98004d0b0ac3c395531",
+      "parent_remote_sha": "d3e70995fb4a3346e7ab8bf086848a2654d13e1c",
+      "original_parents": [
+        "26c51fe9a72ee1cd4ff3bd1134a890fa721d895d"
+      ],
+      "subject": "fix(hubs): require pharmacist evidence for professional reads",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 328,
+      "original_commit_object_base64": "dHJlZSBiYzk3ZGI4NTk5MWJjMTViYzQ2MWQ5ODAwNGQwYjBhYzNjMzk1NTMxCnBhcmVudCAyNmM1MWZlOWE3MmVlMWNkNGZmM2JkMTEzNGE4OTBmYTcyMWQ4OTVkCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODUwNSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njg3MDkgKzAyMDAKCmZpeChodWJzKTogcmVxdWlyZSBwaGFybWFjaXN0IGV2aWRlbmNlIGZvciBwcm9mZXNzaW9uYWwgcmVhZHMKCihjaGVycnkgcGlja2VkIGZyb20gY29tbWl0IDUzMjViNzU3NTc1ZTM0MzQwN2JjYzZhYTIzNDQzMjFmYzViNjdkYjApCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "950c985ef7948af78e95eaf3467efb8cde35e01f",
+      "remote_sha": "6d63169279d35251cf6ccc35568c9c353b03d08d",
+      "tree_sha": "61855fe72340e58f8bb99c8ddb7d414108d192c5",
+      "parent_remote_sha": "3b156e896d470188f213ef29b1a0dcb32f058589",
+      "original_parents": [
+        "b67a8d0a80cde3011fe5005d1fc52349829ba3dc"
+      ],
+      "subject": "docs(orchestra): trace owner answers 131 through 260",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 319,
+      "original_commit_object_base64": "dHJlZSA2MTg1NWZlNzIzNDBlNThmOGJiOTljOGRkYjdkNDE0MTA4ZDE5MmM1CnBhcmVudCBiNjdhOGQwYTgwY2RlMzAxMWZlNTAwNWQxZmM1MjM0OTgyOWJhM2RjCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODUyMCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njg3MDkgKzAyMDAKCmRvY3Mob3JjaGVzdHJhKTogdHJhY2Ugb3duZXIgYW5zd2VycyAxMzEgdGhyb3VnaCAyNjAKCihjaGVycnkgcGlja2VkIGZyb20gY29tbWl0IDg0N2RhNjRmMDA1OGNhMDYyMmQ1ODQwZGYyMGY5MGI2NTA4NmZlM2EpCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "59f2638430b409e9e220c9879d8436afcbed72d8",
+      "remote_sha": "5c5f34d4e66fac1af029e8ec03c864fbf27d9b2d",
+      "tree_sha": "37fb63137cce56a919d7aa9d63dea0e422eecb01",
+      "parent_remote_sha": "6d63169279d35251cf6ccc35568c9c353b03d08d",
+      "original_parents": [
+        "950c985ef7948af78e95eaf3467efb8cde35e01f"
+      ],
+      "subject": "Trace owner answers 261\u2013379 against frozen A+B source",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 322,
+      "original_commit_object_base64": "dHJlZSAzN2ZiNjMxMzdjY2U1NmE5MTlkN2FhOWQ2M2RlYTBlNDIyZWVjYjAxCnBhcmVudCA5NTBjOTg1ZWY3OTQ4YWY3OGU5NWVhZjM0NjdlZmI4Y2RlMzVlMDFmCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODY4MyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njg3MDkgKzAyMDAKClRyYWNlIG93bmVyIGFuc3dlcnMgMjYx4oCTMzc5IGFnYWluc3QgZnJvemVuIEErQiBzb3VyY2UKCihjaGVycnkgcGlja2VkIGZyb20gY29tbWl0IGU3Y2FmZDZjNTM2NThhZmNiZjlhOWE3MTczZGM4ZWQzMWU2YzE5OGUpCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "fd98b26c964ce6df3f7c6f99b0a89b3ebf33b52d",
+      "remote_sha": "967a82d40f14887ded5f69f47e5c27f64a4bbaf8",
+      "tree_sha": "02418603d4956b11c408b8bbc6e819284b61975a",
+      "parent_remote_sha": "5c5f34d4e66fac1af029e8ec03c864fbf27d9b2d",
+      "original_parents": [
+        "59f2638430b409e9e220c9879d8436afcbed72d8"
+      ],
+      "subject": "fix(talent): reject newly backdated availability",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 315,
+      "original_commit_object_base64": "dHJlZSAwMjQxODYwM2Q0OTU2YjExYzQwOGI4YmJjNmU4MTkyODRiNjE5NzVhCnBhcmVudCA1OWYyNjM4NDMwYjQwOWU5ZTIyMGM5ODc5ZDg0MzZhZmNiZWQ3MmQ4CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODc3OSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njg4ODIgKzAyMDAKCmZpeCh0YWxlbnQpOiByZWplY3QgbmV3bHkgYmFja2RhdGVkIGF2YWlsYWJpbGl0eQoKKGNoZXJyeSBwaWNrZWQgZnJvbSBjb21taXQgMTcwMWY4NWNiOGViNGRlYjJhZjA3NzA4OTUxMzFiMmI0OGM2MTdkOCkK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "cfa76c990699d7efebc354a282b1f754fab2583d",
+      "remote_sha": "be341868d5cf067f4e4c71e975daf36956fc2ea3",
+      "tree_sha": "ca2f9dba26d464efc69c413e9cb901ed1f1f313d",
+      "parent_remote_sha": "967a82d40f14887ded5f69f47e5c27f64a4bbaf8",
+      "original_parents": [
+        "fd98b26c964ce6df3f7c6f99b0a89b3ebf33b52d"
+      ],
+      "subject": "Include professional hub and availability date checks in candidate triage",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 270,
+      "original_commit_object_base64": "dHJlZSBjYTJmOWRiYTI2ZDQ2NGVmYzY5YzQxM2U5Y2I5MDFlZDFmMWYzMTNkCnBhcmVudCBmZDk4YjI2Yzk2NGNlNmRmM2Y3YzZmOTliMGE4OWIzZWJmMzNiNTJkCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODg4MiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njg4ODIgKzAyMDAKCkluY2x1ZGUgcHJvZmVzc2lvbmFsIGh1YiBhbmQgYXZhaWxhYmlsaXR5IGRhdGUgY2hlY2tzIGluIGNhbmRpZGF0ZSB0cmlhZ2UK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "6e6906596d903096ddf13f02883e49a71801d845",
+      "remote_sha": "70906f391c65c8f00ed3c33b233c637739b810e0",
+      "tree_sha": "cdc1edea47070d1a49b6f4c77c383d0bddc42470",
+      "parent_remote_sha": "be341868d5cf067f4e4c71e975daf36956fc2ea3",
+      "original_parents": [
+        "cfa76c990699d7efebc354a282b1f754fab2583d"
+      ],
+      "subject": "Repair PostgreSQL race coordination and global mock lifetime",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 327,
+      "original_commit_object_base64": "dHJlZSBjZGMxZWRlYTQ3MDcwZDFhNDliNmY0Yzc3YzM4M2QwYmRkYzQyNDcwCnBhcmVudCBjZmE3NmM5OTA2OTlkN2VmZWJjMzU0YTI4MmIxZjc1NGZhYjI1ODNkCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODg5OCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njg5MTkgKzAyMDAKClJlcGFpciBQb3N0Z3JlU1FMIHJhY2UgY29vcmRpbmF0aW9uIGFuZCBnbG9iYWwgbW9jayBsaWZldGltZQoKKGNoZXJyeSBwaWNrZWQgZnJvbSBjb21taXQgMzA1YmE2ZDU4OTQ3ODQyOTU5MzI3ZDNhYzQyNGVmNjY0YmZlOTUxNCkK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "b092fce4670d992025fb4e11054093a5adbef8c4",
+      "remote_sha": "01569ba022076ab74a5fdbb5ba0e881f90e2e939",
+      "tree_sha": "a67b41d9104b612e999c0582169b9bcf3b084371",
+      "parent_remote_sha": "70906f391c65c8f00ed3c33b233c637739b810e0",
+      "original_parents": [
+        "6e6906596d903096ddf13f02883e49a71801d845"
+      ],
+      "subject": "fix(hubs): validate recorded pharmacist registration number",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 326,
+      "original_commit_object_base64": "dHJlZSBhNjdiNDFkOTEwNGI2MTJlOTk5YzA1ODIxNjliOWJjZjNiMDg0MzcxCnBhcmVudCA2ZTY5MDY1OTZkOTAzMDk2ZGRmMTNmMDI4ODNlNDlhNzE4MDFkODQ1CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODgzNyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njg5NjQgKzAyMDAKCmZpeChodWJzKTogdmFsaWRhdGUgcmVjb3JkZWQgcGhhcm1hY2lzdCByZWdpc3RyYXRpb24gbnVtYmVyCgooY2hlcnJ5IHBpY2tlZCBmcm9tIGNvbW1pdCBiNTFlOTAzNjQ0OGJhZGI5YjhkYjFjZDE3MTdjYTQ2MTA1YzFiNDJjKQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "87d44765bd6edf42c37edb0c6d2d0993c8e867f0",
+      "remote_sha": "c09317254fe978079108243126868134b3bf74d8",
+      "tree_sha": "a9d6c25219575ae8dca8a8704105c339415bff35",
+      "parent_remote_sha": "01569ba022076ab74a5fdbb5ba0e881f90e2e939",
+      "original_parents": [
+        "b092fce4670d992025fb4e11054093a5adbef8c4"
+      ],
+      "subject": "docs(qa): trace owner answers 001 through 130 to evidence",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 324,
+      "original_commit_object_base64": "dHJlZSBhOWQ2YzI1MjE5NTc1YWU4ZGNhOGE4NzA0MTA1YzMzOTQxNWJmZjM1CnBhcmVudCBiMDkyZmNlNDY3MGQ5OTIwMjVmYjRlMTEwNTQwOTNhNWFkYmVmOGM0CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2ODk5MCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjkwNTkgKzAyMDAKCmRvY3MocWEpOiB0cmFjZSBvd25lciBhbnN3ZXJzIDAwMSB0aHJvdWdoIDEzMCB0byBldmlkZW5jZQoKKGNoZXJyeSBwaWNrZWQgZnJvbSBjb21taXQgM2JkZjMwNzU0ZmJhNTZjMmI3NTY4Y2Q0MzhlY2Y0N2Y3NjZiYmIwZCkK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "3bb9f1609cfdf551eabd0d2a274585d9da653eb9",
+      "remote_sha": "e96b2ef5002990fd1449b27867be6bdba7873b84",
+      "tree_sha": "004bd5c63afa289abeeb45f8073a27241fcdd8dd",
+      "parent_remote_sha": "c09317254fe978079108243126868134b3bf74d8",
+      "original_parents": [
+        "87d44765bd6edf42c37edb0c6d2d0993c8e867f0"
+      ],
+      "subject": "Record cumulative A+B evidence and complete owner-answer inventory",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 263,
+      "original_commit_object_base64": "dHJlZSAwMDRiZDVjNjNhZmEyODlhYmVlYjQ1ZjgwNzNhMjcyNDFmY2RkOGRkCnBhcmVudCA4N2Q0NDc2NWJkNmVkZjQyYzM3ZWRiMGM2ZDJkMDk5M2M4ZTg2N2YwCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2OTM4NyArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NjkzODcgKzAyMDAKClJlY29yZCBjdW11bGF0aXZlIEErQiBldmlkZW5jZSBhbmQgY29tcGxldGUgb3duZXItYW5zd2VyIGludmVudG9yeQo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "1f9dcc771e1defa4629b4e6c16cd4e63c845830d",
+      "remote_sha": "6b984cde3db3e4bcf03b9013ec5a10bcf424f0bb",
+      "tree_sha": "8ed17b665531eb28c0c5493c6acfa0e19475b61e",
+      "parent_remote_sha": "e96b2ef5002990fd1449b27867be6bdba7873b84",
+      "original_parents": [
+        "3bb9f1609cfdf551eabd0d2a274585d9da653eb9"
+      ],
+      "subject": "Reconcile public publication approval and complete answer inventory status",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 271,
+      "original_commit_object_base64": "dHJlZSA4ZWQxN2I2NjU1MzFlYjI4YzBjNTQ5M2M2YWNmYTBlMTk0NzViNjFlCnBhcmVudCAzYmI5ZjE2MDljZmRmNTUxZWFiZDBkMmEyNzQ1ODVkOWRhNjUzZWI5CmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2OTQ1MCArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njk0NTAgKzAyMDAKClJlY29uY2lsZSBwdWJsaWMgcHVibGljYXRpb24gYXBwcm92YWwgYW5kIGNvbXBsZXRlIGFuc3dlciBpbnZlbnRvcnkgc3RhdHVzCg==",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "a4e1a25acfddd16e04bdf0964d1aaa47232f7161",
+      "remote_sha": "b4519e4770cca7d900d05760e3b9176167cdd976",
+      "tree_sha": "fd8db8e4564074c14d5de496477f9faf58cbb45e",
+      "parent_remote_sha": "6b984cde3db3e4bcf03b9013ec5a10bcf424f0bb",
+      "original_parents": [
+        "1f9dcc771e1defa4629b4e6c16cd4e63c845830d"
+      ],
+      "subject": "Record exact coverage verification for all 379 owner answers",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 257,
+      "original_commit_object_base64": "dHJlZSBmZDhkYjhlNDU2NDA3NGMxNGQ1ZGU0OTY0NzdmOWZhZjU4Y2JiNDVlCnBhcmVudCAxZjlkY2M3NzFlMWRlZmE0NjI5YjRlNmMxNmNkNGU2M2M4NDU4MzBkCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2OTQ2MSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njk0NjEgKzAyMDAKClJlY29yZCBleGFjdCBjb3ZlcmFnZSB2ZXJpZmljYXRpb24gZm9yIGFsbCAzNzkgb3duZXIgYW5zd2Vycwo=",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "087b87d54311aba0dde3186b601d1938e00e294b",
+      "remote_sha": "60ae57a4d943ea067110f4f3ede753f0310d2238",
+      "tree_sha": "fcc91417575d6cf707c20458830739edad36cfc9",
+      "parent_remote_sha": "b4519e4770cca7d900d05760e3b9176167cdd976",
+      "original_parents": [
+        "a4e1a25acfddd16e04bdf0964d1aaa47232f7161"
+      ],
+      "subject": "Remove trailing blank lines from proprietor integration files",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 258,
+      "original_commit_object_base64": "dHJlZSBmY2M5MTQxNzU3NWQ2Y2Y3MDdjMjA0NTg4MzA3MzllZGFkMzZjZmM5CnBhcmVudCBhNGUxYTI1YWNmZGRkMTZlMDRiZGYwOTY0ZDFhYWE0NzIzMmY3MTYxCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2OTYwMiArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njk2MDIgKzAyMDAKClJlbW92ZSB0cmFpbGluZyBibGFuayBsaW5lcyBmcm9tIHByb3ByaWV0b3IgaW50ZWdyYXRpb24gZmlsZXMK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "6e4bdd2581a2812fdd20e9f85073516122e51ee2",
+      "remote_sha": "bdfce3e40bc314e0613a544e1399583533fef9f7",
+      "tree_sha": "481228da96667981217f72e2727fb1fb8e5101ed",
+      "parent_remote_sha": "60ae57a4d943ea067110f4f3ede753f0310d2238",
+      "original_parents": [
+        "087b87d54311aba0dde3186b601d1938e00e294b"
+      ],
+      "subject": "fix(mobile): combine Pills and rewards navigation",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 246,
+      "original_commit_object_base64": "dHJlZSA0ODEyMjhkYTk2NjY3OTgxMjE3ZjcyZTI3MjdmYjFmYjhlNTEwMWVkCnBhcmVudCAwODdiODdkNTQzMTFhYmEwZGRlMzE4NmI2MDFkMTkzOGUwMGUyOTRiCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk2OTU3NSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5Njk2NTcgKzAyMDAKCmZpeChtb2JpbGUpOiBjb21iaW5lIFBpbGxzIGFuZCByZXdhcmRzIG5hdmlnYXRpb24K",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    },
+    {
+      "local_sha": "c930903f0be34df64ccc658ecda9c39431885234",
+      "remote_sha": "5b7dea5b2872f20e19b8a8d30ae33caeb1048117",
+      "tree_sha": "e72d00dc26e99fe1875d37164077a09725969a3a",
+      "parent_remote_sha": "bdfce3e40bc314e0613a544e1399583533fef9f7",
+      "original_parents": [
+        "6e4bdd2581a2812fdd20e9f85073516122e51ee2"
+      ],
+      "subject": "Record passing integrated verification and reviewed Pills follow-up",
+      "original_commit_object_encoding": "base64",
+      "original_commit_object_bytes": 264,
+      "original_commit_object_base64": "dHJlZSBlNzJkMDBkYzI2ZTk5ZmUxODc1ZDM3MTY0MDc3YTA5NzI1OTY5YTNhCnBhcmVudCA2ZTRiZGQyNTgxYTI4MTJmZGQyMGU5Zjg1MDczNTE2MTIyZTUxZWUyCmF1dGhvciBDb2RleCA8Y29kZXhAb3BlbmFpLmNvbT4gMTc5NTk3MDA0NSArMDIwMApjb21taXR0ZXIgQ29kZXggPGNvZGV4QG9wZW5haS5jb20+IDE3OTU5NzAwNDUgKzAyMDAKClJlY29yZCBwYXNzaW5nIGludGVncmF0ZWQgdmVyaWZpY2F0aW9uIGFuZCByZXZpZXdlZCBQaWxscyBmb2xsb3ctdXAK",
+      "original_commit_object_sha1_verified": true,
+      "recreated_tree_sha_verified": true
+    }
+  ]
+}

@@ -301,6 +301,11 @@ test('stale minimatch and nested deepmerge copies fail while allowed root copies
       plant('node_modules', ...parent, ...(parent.length ? ['node_modules'] : []), 'minimatch');
     }
     assert.throws(() => assertNoStaleCopies(folder), /Stale nested copies[\s\S]*@expo[\\/]cli[\\/]node_modules[\\/]minimatch/);
+    const cliMatcher = path.join(folder, 'node_modules', '@expo', 'cli', 'node_modules', 'minimatch', 'package.json');
+    writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.1"}');
+    assert.throws(() => assertNoStaleCopies(folder), /Stale nested copies/);
+    writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.8"}');
+    assertNoStaleCopies(folder);
     rmSync(path.join(folder, 'node_modules', '@expo', 'cli'), { recursive: true });
     assertNoStaleCopies(folder);
     // The deepmerge override hoists one patched root copy; an old nested 2.2.1/3.3.0 copy would ship unpatched.
@@ -484,12 +489,12 @@ test('qs comma serialization handles hostile toString data and retains Places qu
 
 test('upgraded security dependencies preserve supported APIs and reject invalid OIDs', () => {
   const forge = require('node-forge');
-  assert.equal(require('node-forge/package.json').version, '1.4.3');
+  assert.equal(require('node-forge/package.json').version, '1.4.4');
   assert.throws(() => forge.asn1.oidToDer('0.42.840.113549.1.1.1'), /invalid oid|out of range/i);
-  const { globSync, globStream } = require('glob');
+  const { createRequire } = require('node:module');
+  const { globSync, globStream } = createRequire(require.resolve('@expo/cli/package.json'))('glob');
   assert.equal(typeof globSync, 'function');
   assert.equal(typeof globStream, 'function');
-  const { createRequire } = require('node:module');
   // @expo/cli 55 no longer depends on minimatch (it uses picomatch).
   assert.equal('minimatch' in require('@expo/cli/package.json').dependencies, false);
   const fingerprintRequire = createRequire(path.join(root, 'node_modules/@expo/fingerprint/package.json'));
@@ -500,4 +505,97 @@ test('upgraded security dependencies preserve supported APIs and reject invalid 
     assert.equal(matcher.minimatch('app/screens/index.js', 'app/**/*.tsx'), false);
   }
   assert.equal(require('follow-redirects/package.json').version, '1.16.2');
+});
+
+test('Expo glob rejects amplified pattern and ignore inputs through the patched public API', () => {
+  isolated(`
+    const assert = require('node:assert/strict');
+    const { createRequire } = require('node:module');
+    const payload = Array.from({ length: 14 }, (_, i) => '**/../x' + i + '/y' + i).join('/');
+    for (const consumer of ['@expo/cli', '@expo/fingerprint']) {
+      const fromConsumer = createRequire(require.resolve(consumer + '/package.json'));
+      assert.equal(fromConsumer('glob/package.json').version, '14.0.6');
+      const { globSync } = fromConsumer('glob');
+      for (const ignore of [payload, [payload]]) {
+        assert.throws(() => globSync('*', { ignore, platform: 'posix' }), /too many patterns|brace expansion.*limit|pattern.*limit/i);
+      }
+      assert.throws(() => globSync(payload, { platform: 'posix' }), /too many patterns|brace expansion.*limit|pattern.*limit/i);
+    }
+  `);
+});
+
+test('Expo glob preserves ordinary matches and literal braces in an absolute ignore root', () => {
+  const { createRequire } = require('node:module');
+  const directory = mkdtempSync(path.join(tmpdir(), 'ct-glob-ignore-'));
+  try {
+    const cwd = path.join(directory, 'root{7,8}');
+    mkdirSync(cwd);
+    writeFileSync(path.join(cwd, 'keep.txt'), 'fixture');
+    writeFileSync(path.join(cwd, 'skip.log'), 'fixture');
+    for (const consumer of ['@expo/cli', '@expo/fingerprint']) {
+      const { globSync } = createRequire(require.resolve(consumer + '/package.json'))('glob');
+      assert.deepEqual(globSync('*.txt', { cwd, platform: 'posix' }), ['keep.txt']);
+      assert.deepEqual(globSync('*', { cwd, root: cwd, ignore: ['/skip.log'], platform: 'posix' }), ['keep.txt']);
+      assert.deepEqual(globSync('*', { cwd, ignore: ['*.log'], platform: 'posix' }), ['keep.txt']);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('shipped Windows spawn parser rejects line separators and protects batch arguments', () => {
+  const vm = require('node:vm');
+  const { readFileSync } = require('node:fs');
+  const filename = require.resolve('cross-spawn/lib/parse');
+  const parserModule = { exports: {} };
+  const resolvedGradle = String.raw`C:\fixture\gradle\bin\gradle.bat`;
+  // Linux executes the shipped parser and escape modules with a Windows path
+  // resolver fixture. No shell is launched and this is not a Windows OS proof.
+  vm.runInNewContext(readFileSync(filename, 'utf8'), {
+    module: parserModule, exports: parserModule.exports,
+    process: { platform: 'win32', env: {} },
+    require(name) {
+      if (name === 'path') return path.win32;
+      if (name === './util/resolveCommand') return parsed => parsed.command === 'gradle' ? resolvedGradle : parsed.command;
+      if (name === './util/readShebang') return () => null;
+      return require(path.resolve(path.dirname(filename), name));
+    },
+  }, { filename });
+  const parse = parserModule.exports;
+  for (const command of [String.raw`C:\fixture\tool.cmd`, String.raw`C:\fixture\tool.bat. `, '"tool.cmd"']) {
+    for (const separator of ['\r', '\n', '\r\n']) {
+      assert.throws(() => parse(command, ['first' + separator + 'second']),
+        error => error.name === 'TypeError' && /line breaks/.test(error.message));
+    }
+    const result = parse(command, ['" & CT_MARKER & "', '%CT_DEPENDENCY_TEST%', '!CT_DEPENDENCY_TEST!']);
+    assert.equal(result.command, 'cmd.exe');
+    assert.deepEqual(Array.from(result.args.slice(0, -1)), ['/d', '/e:on', '/v:off', '/s', '/c']);
+    assert.equal(result.options.windowsVerbatimArguments, true);
+    const shellText = result.args[result.args.length - 1];
+    assert.ok(shellText.includes('""" & CT_MARKER & """'));
+    assert.ok(shellText.includes('"%%cd:~,%CT_DEPENDENCY_TEST%%cd:~,%"'));
+  }
+  const gradle = parse('gradle', ['--version']);
+  assert.ok(gradle.args.at(-1).includes('"' + resolvedGradle + '"'));
+  const executableArgs = ['ordinary space', 'a"b', 'x & y'];
+  const executable = parse(String.raw`C:\fixture\tool.exe`, executableArgs);
+  assert.equal(executable.command, String.raw`C:\fixture\tool.exe`);
+  assert.deepEqual(executable.args, executableArgs);
+  assert.equal(executable.options.windowsVerbatimArguments, undefined);
+});
+
+test('patched spawn and the real Expo consumer preserve arguments, output and exit status', async () => {
+  const spawn = require('cross-spawn');
+  const spawnAsync = require('@expo/spawn-async');
+  const args = ['ordinary space', 'a"b', 'x & y', '%CT_DEPENDENCY_TEST%', '!CT_DEPENDENCY_TEST!'];
+  const script = 'process.stdout.write(JSON.stringify(process.argv.slice(1)))';
+  const result = spawn.sync(process.execPath, ['-e', script, ...args], { encoding: 'utf8', timeout: 3000 });
+  assert.equal(result.error, null);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), args);
+  const expoResult = await spawnAsync(process.execPath, ['-e', script, ...args]);
+  assert.equal(expoResult.status, 0);
+  assert.deepEqual(JSON.parse(expoResult.stdout), args);
+  await assert.rejects(spawnAsync(process.execPath, ['-e', 'process.stderr.write("fixture failure"); process.exit(23)']),
+    error => error.status === 23 && error.stderr === 'fixture failure');
 });

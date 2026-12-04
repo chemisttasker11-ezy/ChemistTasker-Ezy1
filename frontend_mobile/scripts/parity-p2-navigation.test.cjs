@@ -48,3 +48,134 @@ test('manager leave visibility follows roster permission', () => {
  const owner = read('app/owner/_layout.tsx').split(/\r?\n/).find(line => line.includes("label: 'Leave'"));
  assert.ok(owner && !owner.includes('hidden:'));
 });
+
+const { load: loadProduction, createHookScheduler, jsx, organizationPolicy } = require('./m4-notification-harness.cjs');
+const nodeText = value => typeof value === 'string' || typeof value === 'number' ? String(value)
+  : Array.isArray(value) ? value.map(nodeText).join(' ')
+  : value && typeof value === 'object' ? nodeText(value.props?.children) : '';
+
+function pillsJourney(role) {
+  const engine = createHookScheduler(), routes = [], calls = [], guarded = [];
+  const policy = organizationPolicy();
+  const authDomain = loadProduction('../shared-core/src/domains/auth/accessRequest.ts', {});
+  const accessDenied = loadProduction('features/support/accessDeniedRoute.ts', {
+    '@chemisttasker/shared-core': { authDomain },
+  });
+  const user = role === 'owner' ? { id: 71, role: 'OWNER' }
+    : { id: 72, role: 'ORG_STAFF', memberships: [{ organization_id: 8, role: 'ORG_ADMIN' }] };
+  const state = { user, pharmacyId: undefined };
+  const router = { push: route => routes.push(route), replace: route => routes.push(route), canGoBack: () => false };
+  const auth = { useAuth: () => ({ user: state.user, isLoading: false, hasCapability: () => false }) };
+  const components = names => Object.fromEntries(names.map(name => [name, name]));
+  const native = { ...components(['View', 'Text', 'Image', 'ScrollView', 'RefreshControl']),
+    StyleSheet: { create: value => value }, Platform: { OS: 'android' } };
+  const paper = components(['Button', 'Chip', 'Divider', 'Surface', 'Text', 'Card']);
+  const base = {
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    'react-native': native, 'react-native-paper': paper,
+    'expo-router': { useRouter: () => router, usePathname: () => `/${role}/more`,
+      useLocalSearchParams: () => ({ pharmacyId: state.pharmacyId }), Tabs: { Screen: 'TabScreen' } },
+    'lucide-react-native': new Proxy({}, { get: (_, name) => String(name) }),
+    '@/context/AuthContext': auth, '../../context/AuthContext': auth,
+    '@/components/ui': { BrandLoader: 'BrandLoader' },
+    '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+    '@/utils/authSession': { getSessionGeneration: () => 0 },
+    '@/context/AdminWorkspaceContext': { useAdminCan: () => () => false },
+    '@/features/support/accessDeniedRoute': accessDenied,
+    '@/utils/notificationNavigation': {}, '@/utils/chatRoutes': {},
+    '@/roles/shared/shifts/shiftSurface': loadProduction('roles/shared/shifts/shiftSurface.ts', {}),
+    'expo-notifications': { addNotificationResponseReceivedListener: () => ({ remove() {} }) },
+    '../../roles/shared/forms/UnsavedChangesRegistryProvider': {
+      useUnsavedChangesRegistry: () => ({ requestNavigation: action => { guarded.push(true); action(); } }),
+      useGuardedNavigation: () => action => action(),
+    },
+    '@/components/shell': { PersonaShell: 'PersonaShell' },
+    '@chemisttasker/shared-core': {
+      ...policy,
+      fetchPillBalanceService: async () => { calls.push('balance'); return { balance: 300, shift_post_cost: 200 }; },
+      fetchPillHistoryService: async () => { calls.push('history'); return [{ id: 1, source: 'FRIEND_REFERRAL',
+        delta: 100, balance_after: 300, description: 'Verified friend reward', created_at: '2026-11-30T00:00:00Z' }]; },
+      fetchPillReferralsService: async () => { calls.push('referrals'); return [{ id: 2, referral_type: 'FRIEND',
+        status: 'CLAIMED', referred_email: 'friend@example.test', created_at: '2026-11-30T00:00:00Z' }]; },
+      fetchPillReferralCodeService: async () => { calls.push('referral-code'); return { referral_code: 'CT-TEST-17' }; },
+    },
+  };
+  const tokens = loadProduction('constants/tokens.ts', { 'react-native': native });
+  const manager = loadProduction('roles/shared/dashboard/ManagerHome.tsx', {
+    ...base, '@/constants/tokens': tokens, './managerHomeLogic': {},
+  });
+  const Layout = loadProduction(`app/${role}/_layout.tsx`, {
+    ...base, '@/roles/shared/dashboard/ManagerHome': manager,
+  }).default;
+  const Wallet = loadProduction('roles/shared/pills/PillsScreen.tsx', {
+    ...base, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    'expo-linear-gradient': { LinearGradient: 'LinearGradient' }, '@/assets/images/drugs.png': 1,
+  });
+  const rewards = loadProduction('features/parity/trustRewards.tsx', {
+    ...base, './utils': loadProduction('features/parity/utils.ts', {}),
+    './ParityUI': components(['DataRow', 'EmptyState', 'Field', 'InfoNote', 'MetricGrid', 'ParityPage', 'ScreenLink', 'Section']),
+  });
+  const RewardsRoute = loadProduction('app/rewards/pills.tsx', {
+    ...base, '@/features/parity/trustRewards': rewards,
+  }).default;
+  const walletRoute = path => loadProduction(path, { '@/roles/shared/pills/PillsScreen': Wallet }).default;
+  return { engine, Layout, RewardsRoute, walletRoute, routes, calls, guarded, state };
+}
+
+for (const role of ['owner', 'organization']) {
+  test(`${role}: one Pills menu keeps guarded wallet and referral-code access`, async () => {
+    const h = pillsJourney(role);
+    const shell = (await h.engine.settle(h.Layout)).find(node => node.type === 'PersonaShell');
+    assert.ok(shell, 'authorized role retains its workspace');
+    const entries = shell.props.more.flatMap(group => group.items).filter(item => /pill|reward/i.test(item.label));
+    assert.equal(entries.length, 1, 'wallet and rewards share one top-level entry');
+    assert.equal(entries[0].route, `/${role}/pills`);
+    assert.equal(shell.props.workspace.scopeRole, role.toUpperCase());
+    shell.props.navigate(entries[0].route);
+    assert.deepEqual(h.routes, [`/${role}/pills`]);
+    assert.equal(h.guarded.length, 1, 'the existing navigation guard still owns the menu tap');
+    const wallet = await h.engine.settle(h.walletRoute(`app/${role}/pills.tsx`));
+    assert.match(nodeText(wallet), /Verified friend reward/);
+    assert.match(nodeText(wallet), /friend@example.test/);
+    assert.match(nodeText(wallet), /300/);
+    const action = wallet.find(node => node.type === 'Button' && /Referral code/.test(nodeText(node)));
+    assert.ok(action, 'the unique referral-code destination remains visible from the wallet');
+    action.props.onPress();
+    assert.equal(h.routes.at(-1), '/rewards/pills');
+    const rewards = await h.engine.settle(h.RewardsRoute);
+    assert.ok(rewards.find(node => node.type === 'InfoNote' && node.props.title === 'Referral code'
+      && nodeText(node) === 'CT-TEST-17'));
+    assert.ok(rewards.find(node => node.type === 'MetricGrid'
+      && node.props.items.some(item => item.label === 'Balance' && item.value === 300)));
+    assert.equal(h.calls.filter(call => call === 'referral-code').length, 1);
+    h.engine.unmount();
+  });
+}
+
+test('legacy Pills aliases retain pharmacy context and the existing rewards deep link', async () => {
+  const h = pillsJourney('owner');
+  h.state.pharmacyId = '27';
+  for (const path of ['app/owner/pills.tsx', 'app/organization/pills.tsx', 'app/admin/pills.tsx',
+                      'app/admin/[pharmacyId]/pills.tsx', 'roles/owner/pills.tsx']) {
+    const nodes = await h.engine.settle(h.walletRoute(path));
+    assert.match(nodeText(nodes), /Pharmacy # 27/);
+    assert.match(nodeText(nodes), /Verified friend reward/);
+  }
+  const rewards = await h.engine.settle(h.RewardsRoute);
+  assert.ok(rewards.find(node => node.type === 'InfoNote' && nodeText(node) === 'CT-TEST-17'));
+  h.engine.unmount();
+});
+
+test('single Pills entry does not grant a foreign role either management workspace', async () => {
+  for (const role of ['owner', 'organization']) {
+    const h = pillsJourney(role);
+    h.state.user = { id: 99, role: 'PHARMACIST', memberships: [] };
+    const nodes = await h.engine.settle(h.Layout);
+    assert.equal(nodes.some(node => node.type === 'PersonaShell'), false);
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.routes.at(-1).pathname, '/access-denied');
+    assert.equal(h.routes.at(-1).params.page, `/${role}/more`);
+    assert.equal(h.routes.at(-1).params.reason, 'workspace');
+    h.engine.unmount();
+  }
+});

@@ -2,6 +2,7 @@
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
+from django.utils import timezone
 from access_control.pharmacy_roles import PharmacyAdminPolicy
 from access_control.admin_roles import validate_admin_user
 
@@ -82,6 +83,7 @@ class User(AbstractUser):
     accepted_terms_at = models.DateTimeField(null=True, blank=True)
 
     mobile_number = models.CharField(max_length=20, blank=True, null=True)
+    pending_mobile_number = models.CharField(max_length=20, blank=True, null=True)
     mobile_otp_code = models.CharField(max_length=128, blank=True, null=True)
     mobile_otp_created_at = models.DateTimeField(blank=True, null=True)
     mobile_otp_failed_attempts = models.PositiveSmallIntegerField(default=0)
@@ -148,6 +150,8 @@ class DeviceToken(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="device_tokens")
     platform = models.CharField(max_length=20, choices=PLATFORM_CHOICES)
     token = models.CharField(max_length=255, unique=True)
+    # Unbound legacy rows have no stable signed session claim.
+    session_id = models.CharField(max_length=255, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     active = models.BooleanField(default=True)
@@ -187,6 +191,32 @@ class ContactMessage(models.Model):
     def __str__(self):
         return f"{self.subject} ({self.email})"
 
+
+class LegalAgreement(models.Model):
+    """Immutable evidence of an explicitly presented document version."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="legal_agreements")
+    document = models.CharField(max_length=64)
+    version = models.CharField(max_length=40)
+    content_sha256 = models.CharField(max_length=64)
+    document_snapshot = models.JSONField()
+    accepted_at = models.DateTimeField(auto_now_add=True)
+    source = models.CharField(max_length=16)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["user", "document", "version"], name="unique_user_document_agreement",
+        )]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            from django.core.exceptions import ValidationError
+            raise ValidationError("Recorded legal agreements cannot be changed.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        from django.core.exceptions import ValidationError
+        raise ValidationError("Recorded legal agreements cannot be removed individually.")
+
 class WebSocketTicket(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="ws_tickets")
     ticket = models.CharField(max_length=64, unique=True, db_index=True)
@@ -201,3 +231,27 @@ class WebSocketTicket(models.Model):
 class RevokedSession(models.Model):
     session_id = models.CharField(max_length=255, primary_key=True)
     revoked_at = models.DateTimeField(auto_now_add=True)
+
+
+class UserSession(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="api_sessions")
+    sid = models.CharField(max_length=255, unique=True)
+    device_label = models.CharField(max_length=60)
+    client_kind = models.CharField(max_length=6, choices=[("web", "Web"), ("native", "Native")])
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+
+class UserTwoFactor(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
+    email_confirmed = models.BooleanField(default=False)
+    authenticator_confirmed = models.BooleanField(default=False)
+    email_code_hash = models.CharField(max_length=128, blank=True)
+    email_code_sent_at = models.DateTimeField(null=True, blank=True)
+    email_code_guesses = models.PositiveSmallIntegerField(default=0)
+    trusted_device_version = models.PositiveIntegerField(default=0)
+
+
+from users.lifecycle_models import AccountLifecycle, AccountLifecycleAction  # noqa: E402,F401

@@ -1,0 +1,32 @@
+{
+  "source": "59ae33f37da21ee653a8f847a8a741691cf3e706",
+  "tree": "8612e705e6e0960090e961b154b4ad4c8eb232b3",
+  "published_failure": {
+    "source": "8e85ed216a0fd9d12c5360d837b4326b2dda1af2",
+    "run": 46575956229,
+    "job": 142398363355
+  },
+  "before": "Django setup raises RuntimeError because the isolated attendance app registry omits memberships; reproduced locally.",
+  "correction": "Register memberships.apps.MembershipsConfig and disable its migrations in the existing explicit in-memory fixture. No production changes or assertion changes.",
+  "after": [
+    {
+      "command": "python -m unittest attendance_tests.test_roster_api",
+      "passed": 3,
+      "skipped": 0,
+      "seconds": 2.034
+    },
+    {
+      "command": "python -m unittest attendance_tests.test_roster_v2_acceptance",
+      "passed": 9,
+      "skipped": 0,
+      "seconds": 3.025
+    },
+    {
+      "command": "python -m unittest attendance_tests.test_roster_safety_regression",
+      "passed": 9,
+      "skipped": 0,
+      "seconds": 1.408
+    }
+  ],
+  "other_configs": "All explicit INSTALLED_APPS declarations inspected: core/settings already includes memberships; worker_finance/tests/settings uses separate contract model stubs and does not import real memberships."
+}

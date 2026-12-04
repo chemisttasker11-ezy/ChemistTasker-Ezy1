@@ -18,6 +18,7 @@ export type ConfirmDialogProps = {
   busy: boolean;
   destructive?: boolean;
   confirmTestID?: string;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 };
@@ -35,6 +36,7 @@ export function ConfirmDialog({
   busy,
   destructive = true,
   confirmTestID,
+  confirmDisabled = false,
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
@@ -97,6 +99,7 @@ export function ConfirmDialog({
               variant={destructive ? 'destructive' : 'primary'}
               label={confirmLabel}
               busy={busy}
+              disabled={confirmDisabled}
               busyLabel={busyLabel}
               haptic="medium"
               onPress={onConfirm}

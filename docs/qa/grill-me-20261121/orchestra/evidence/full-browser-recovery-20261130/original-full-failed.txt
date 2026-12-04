@@ -1,0 +1,551 @@
+Running 239 tests using 1 worker
+
+(node:104) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓    1 [chromium] › calendar-wire.spec.mjs:72:3 › calendar wire interactions › create recurring event capturing payload with null all-day times (5.8s)
+  ✓    2 [chromium] › calendar-wire.spec.mjs:114:3 › calendar wire interactions › create work note with booleans/assignees/recurrence and retain modal on backend 400 (5.1s)
+  ✓    3 [chromium] › calendar-wire.spec.mjs:162:3 › calendar wire interactions › toggle existing recurring note capturing correct base ID and occurrence date (2.1s)
+  ✓    4 [chromium] › frontend-access.spec.mjs:4:1 › forbidden workspace explains access and submits a deliberate support request without opening protected data (1.6s)
+  ✓    5 [chromium] › frontend-access.spec.mjs:44:1 › missing roster permission remains denied and cancelling an access request sends nothing (1.9s)
+  ✓    6 [chromium] › frontend-access.spec.mjs:61:1 › an authorised manager still opens the leave page through the same guard (1.6s)
+  ✓    7 [chromium] › frontend-ahpra.spec.mjs:5:1 › a pending first check polls for five minutes and refreshes on foreground afterward (5.0s)
+  ✓    8 [chromium] › frontend-ahpra.spec.mjs:34:3 › membership accept refreshes AHPRA without changing identity (2.8s)
+  ✓    9 [chromium] › frontend-ahpra.spec.mjs:34:3 › membership reject refreshes AHPRA without changing identity (2.9s)
+  ✓   10 [chromium] › frontend-behaviour.spec.mjs:17:3 › invoice links while the workspace is open › first-load ?new=1 opens a blank composer without saving anything (1.7s)
+  ✓   11 [chromium] › frontend-behaviour.spec.mjs:26:3 › invoice links while the workspace is open › same-route ?new=1 and consecutive ?invoice= links each open, and Back returns to the list (2.8s)
+  ✓   12 [chromium] › frontend-behaviour.spec.mjs:43:3 › invoice links while the workspace is open › a link that arrives during a failed load still opens after Try again (2.2s)
+  ✓   13 [chromium] › frontend-behaviour.spec.mjs:52:3 › shared section tabs › arrow keys, Home and End move focus; Enter opens the section (1.9s)
+  ✓   14 [chromium] › frontend-behaviour.spec.mjs:77:3 › legacy invoice links › /invoice/new?shiftId= opens a composer and keeps the shift through the shell settling the workspace (2.3s)
+  ✓   15 [chromium] › frontend-behaviour.spec.mjs:95:3 › legacy invoice links › /invoice/:id of a managed invoice opens it in Invoices (3.3s)
+  ✓   16 [chromium] › frontend-breadth.spec.mjs:13:5 › attendance corrections in pharmacy time (C039-N1) › an owner can save unchanged and edited times for Australia/Brisbane 2026-01-12T07:00:00.000Z (3.1s)
+  ✓   17 [chromium] › frontend-breadth.spec.mjs:13:5 › attendance corrections in pharmacy time (C039-N1) › an owner can save unchanged and edited times for Australia/Sydney 2026-01-12T06:00:00.000Z (3.0s)
+  ✓   18 [chromium] › frontend-breadth.spec.mjs:13:5 › attendance corrections in pharmacy time (C039-N1) › an owner can save unchanged and edited times for Australia/Sydney 2026-04-04T15:30:12.345Z (3.0s)
+  ✓   19 [chromium] › frontend-breadth.spec.mjs:13:5 › attendance corrections in pharmacy time (C039-N1) › an owner can save unchanged and edited times for Australia/Sydney 2026-04-04T16:30:12.345Z (3.1s)
+  ✓   20 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner roster (1.8s)
+  ✓   21 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner attendance (1.5s)
+  ✓   22 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner post shift (1.7s)
+  ✓   23 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner active shift centre (1.6s)
+  ✓   24 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner learning (1.5s)
+  ✓   25 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner calendar (1.5s)
+  ✓   26 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner manage pharmacies (1.7s)
+  ✓   27 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner invoices (1.7s)
+  ✓   28 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner chat (1.6s)
+  ✓   29 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Owner pharmacy hub (1.8s)
+  ✓   30 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Admin manage pharmacies (5.8s)
+  ✓   31 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Admin roster (3.0s)
+  ✓   32 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Admin post shift (2.2s)
+  ✓   33 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Admin active shift centre (2.0s)
+  ✓   34 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Admin calendar (2.2s)
+  ✓   35 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Admin invoices (2.3s)
+  ✓   36 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Admin chat (1.9s)
+  ✓   37 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Organisation invite staff (1.9s)
+  ✓   38 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Organisation roster (1.5s)
+  ✓   39 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Organisation post shift (1.8s)
+  ✓   40 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Organisation active shift centre (1.7s)
+  ✓   41 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Organisation learning (1.7s)
+  ✓   42 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Organisation invoices (1.6s)
+  ✓   43 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Organisation chat (1.6s)
+  ✓   44 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Organisation pharmacy hub (2.0s)
+  ✘   45 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist onboarding (2.0s)
+(node:867) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   46 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist roster (4.3s)
+  ✓   47 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist attendance (1.8s)
+  ✓   48 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist availability (2.2s)
+  ✓   49 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist learning (1.7s)
+  ✓   50 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist calendar (1.7s)
+  ✓   51 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist talent (1.8s)
+  ✓   52 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist invoices (1.7s)
+  ✓   53 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist chat (2.3s)
+  ✓   54 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist pharmacy hub (2.1s)
+  ✓   55 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Other Staff roster (1.7s)
+  ✓   56 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Other Staff attendance (1.7s)
+  ✓   57 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Other Staff availability (2.4s)
+  ✓   58 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Other Staff learning (1.8s)
+  ✓   59 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Other Staff talent (1.8s)
+  ✓   60 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Other Staff invoices (1.7s)
+  ✓   61 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Other Staff chat (1.7s)
+  ✓   62 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Other Staff pharmacy hub (2.3s)
+  ✘   63 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer onboarding (2.1s)
+(node:1209) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   64 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer public shifts (3.7s)
+  ✓   65 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer community shifts (2.3s)
+  ✓   66 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer confirmed shifts (2.6s)
+  ✓   67 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer history (2.2s)
+  ✓   68 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer availability (2.6s)
+  ✓   69 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer talent (2.4s)
+  ✓   70 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer learning (1.9s)
+  ✓   71 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer calendar (1.6s)
+  ✓   72 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer chat (2.3s)
+  ✓   73 [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Manager leave review (1.8s)
+  ✓   74 [chromium] › frontend-breadth.spec.mjs:162:1 › manager leave approval requires every staffing choice and confirms the pharmacy-scoped decision once (5.3s)
+  ✓   75 [chromium] › frontend-breadth.spec.mjs:262:1 › worker leave form validates required fields and submits the established leave payload once (3.1s)
+  ✓   76 [chromium] › frontend-breadth.spec.mjs:316:1 › worker QR clock-in uses the existing attendance contract once and renders success (2.9s)
+  ✓   77 [chromium] › frontend-breadth.spec.mjs:359:1 › worker QR clock-in handles server failure without duplicate submission or dead-end (2.6s)
+  ✓   78 [chromium] › frontend-breadth.spec.mjs:393:1 › worker roster acknowledgement uses the established acknowledgement endpoint and period ID (2.0s)
+  ✓   79 [chromium] › frontend-breadth.spec.mjs:453:1 › owner pharmacy selector lists all authorised locations and delegates Admin-only pharmacies (2.8s)
+  ✓   80 [chromium] › frontend-breadth.spec.mjs:490:3 › pharmacy action=edit link opens only when the API allows editing (8.5s)
+  ✓   81 [chromium] › frontend-breadth.spec.mjs:520:3 › pharmacy action=edit does not hydrate revoked legacy pharmacy data (2.6s)
+  ✓   82 [chromium] › frontend-breadth.spec.mjs:559:3 › pharmacy action=edit in-app link waits for a focus refetch that revokes can_edit (2.6s)
+  ✓   83 [chromium] › frontend-breadth.spec.mjs:490:3 › pharmacy action=delete link opens only when the API allows editing (3.5s)
+  ✓   84 [chromium] › frontend-breadth.spec.mjs:520:3 › pharmacy action=delete does not hydrate revoked legacy pharmacy data (2.5s)
+  ✓   85 [chromium] › frontend-breadth.spec.mjs:559:3 › pharmacy action=delete in-app link waits for a focus refetch that revokes can_edit (2.1s)
+  ✓   86 [chromium] › frontend-breadth.spec.mjs:600:1 › pharmacy edit dialog keeps unsaved typing through a same-user focus refetch (4.0s)
+  ✓   87 [chromium] › frontend-breadth.spec.mjs:645:1 › pharmacy edit permission revocation closes an unsaved draft while retaining read access (3.8s)
+  ✓   88 [chromium] › frontend-breadth.spec.mjs:681:1 › pharmacy edit dialog closes when a same-user focus refetch no longer returns the pharmacy (3.3s)
+  ✓   89 [chromium] › frontend-breadth.spec.mjs:702:1 › pharmacy never shows the previous organisation scope after a same-user org scope change (2.4s)
+  ✓   90 [chromium] › frontend-breadth.spec.mjs:743:3 › pharmacy cache isolates same-tab logout and login while the next user's request is delayed (failure) (4.4s)
+  ✓   91 [chromium] › frontend-breadth.spec.mjs:743:3 › pharmacy cache isolates same-tab logout and login while the next user's request is delayed (success) (4.5s)
+  ✓   92 [chromium] › frontend-breadth.spec.mjs:847:3 › pharmacy hides prior team data after a failed access re-check (forbidden) (2.6s)
+  ✓   93 [chromium] › frontend-breadth.spec.mjs:847:3 › pharmacy hides prior team data after a failed access re-check (unavailable) (2.6s)
+  ✓   94 [chromium] › frontend-breadth.spec.mjs:886:1 › pharmacy detail shell selection keeps both scope params on the selected pharmacy without a loop (3.4s)
+  ✓   95 [chromium] › frontend-breadth.spec.mjs:913:1 › pharmacy view=detail link survives a cold load (1.6s)
+  ✓   96 [chromium] › frontend-breadth.spec.mjs:922:1 › pharmacy create asks for a retry after a lost response and shows one already-saved notice on 409 (5.8s)
+  ✓   97 [chromium] › frontend-breadth.spec.mjs:962:1 › pharmacy create keeps its key when the 409 recovery read fails (5.1s)
+  ✓   98 [chromium] › frontend-breadth.spec.mjs:1005:3 › roster email pharmacy link survives a cold load in a fresh tab (3.6s)
+  ✓   99 [chromium] › frontend-breadth.spec.mjs:1005:3 › roster pharmacy link survives a cold load in a fresh tab (3.4s)
+  ✓  100 [chromium] › frontend-breadth.spec.mjs:1005:3 › calendar pharmacy link survives a cold load in a fresh tab (1.4s)
+  ✓  101 [chromium] › frontend-breadth.spec.mjs:1005:3 › post-shift pharmacy link survives a cold load in a fresh tab (2.0s)
+  ✓  102 [chromium] › frontend-breadth.spec.mjs:1031:1 › owner sidebar collapses without losing access to navigation or widening the viewport (2.4s)
+  ✓  103 [chromium] › frontend-breadth.spec.mjs:1046:1 › owner navigation presents nested pharmacy tools on demand without losing the active page (4.4s)
+  ✓  104 [chromium] › frontend-breadth.spec.mjs:1065:1 › collapsed owner icon rail keeps all nested routes available through an accessible submenu (4.1s)
+  ✓  105 [chromium] › frontend-breadth.spec.mjs:1083:1 › authenticated Owner pages render the public type families rather than system fallbacks (2.3s)
+  ✓  106 [chromium] › frontend-candidates.spec.mjs:5:3 › internal candidates load for slotless vacancies (2.5s)
+  ✓  107 [chromium] › frontend-candidates.spec.mjs:5:3 › internal candidates load for dated vacancies (3.4s)
+  ✓  108 [chromium] › frontend-candidates.spec.mjs:31:1 › accepting one counteroffer date keeps its remaining date available for review (6.2s)
+  ✓  109 [chromium] › frontend-candidates.spec.mjs:70:3 › Student platform interest retains the work profile after a reload (3.9s)
+  ✓  110 [chromium] › frontend-candidates.spec.mjs:70:3 › Student platform interest retains the work profile after reveal (7.2s)
+  ✓  111 [chromium] › frontend-candidates.spec.mjs:70:3 › Pharmacist platform interest retains the work profile after a reload (5.9s)
+  ✓  112 [chromium] › frontend-candidates.spec.mjs:70:3 › Pharmacist platform interest retains the work profile after reveal (4.4s)
+  ✓  113 [chromium] › frontend-candidates.spec.mjs:121:1 › a slow earlier candidate review cannot replace the candidate selected afterward (4.6s)
+  ✓  114 [chromium] › frontend-candidates.spec.mjs:165:3 › counteroffer review keeps the full interest profile after reload (3.7s)
+  ✓  115 [chromium] › frontend-candidates.spec.mjs:165:3 › counteroffer review keeps the full interest profile after a failed reveal and retry (5.2s)
+  ✓  116 [chromium] › frontend-chat.spec.mjs:51:1 › reopening a cached room fetches missed messages before marking it read (4.0s)
+  ✓  117 [chromium] › frontend-chat.spec.mjs:63:1 › deletion events clear the message, sidebar preview, search and personal pin (3.0s)
+  ✓  118 [chromium] › frontend-chat.spec.mjs:85:1 › failed send preserves the draft; retry sends once to the same room and clears it after success (2.4s)
+  ✓  119 [chromium] › frontend-chat.spec.mjs:100:1 › Shift+Enter keeps a newline; editing and cancelling restore the parked draft (3.1s)
+  ✓  120 [chromium] › frontend-chat.spec.mjs:117:1 › switching rooms resets the composer and sends to the selected room (2.4s)
+  ✓  121 [chromium] › frontend-chat.spec.mjs:128:1 › attachment previews survive a failed upload and release their object URL on removal (2.6s)
+  ✓  122 [chromium] › frontend-chat.spec.mjs:149:1 › loading older messages preserves the visible message and issues one pagination request (2.5s)
+  ✓  123 [chromium] › frontend-chat.spec.mjs:162:1 › chat attachments reject raw storage origins and download via protected message endpoint (2.1s)
+  ✓  124 [chromium] › frontend-chat.spec.mjs:194:3 › participant reporting works in an empty writable conversation with retry (4.1s)
+  ✓  125 [chromium] › frontend-chat.spec.mjs:194:3 › participant reporting works in an empty read-only conversation with retry (4.1s)
+  ✓  126 [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 320px (1.5s)
+  ✓  127 [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 390px (1.5s)
+  ✓  128 [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 768px (1.7s)
+  ✓  129 [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 1024px (1.9s)
+  ✓  130 [chromium] › frontend-chat.spec.mjs:215:3 › chat title and controls remain reachable at 1440px (2.6s)
+  ✓  131 [chromium] › frontend-integration-contracts.spec.mjs:12:3 › owner: Pharmacy Hub remains on the authenticated Vite route and uses existing API (5.6s)
+  ✓  132 [chromium] › frontend-integration-contracts.spec.mjs:12:3 › pharmacist: Pharmacy Hub remains on the authenticated Vite route and uses existing API (5.7s)
+  ✓  133 [chromium] › frontend-integration-contracts.spec.mjs:12:3 › otherstaff: Pharmacy Hub remains on the authenticated Vite route and uses existing API (5.4s)
+  ✓  134 [chromium] › frontend-integration-contracts.spec.mjs:12:3 › explorer: Pharmacy Hub remains on the authenticated Vite route and uses existing API (4.1s)
+  ✓  135 [chromium] › frontend-integration-contracts.spec.mjs:36:3 › owner logo is the public site rather than a dashboard route at 390px (3.1s)
+  ✓  136 [chromium] › frontend-integration-contracts.spec.mjs:36:3 › owner logo is the public site rather than a dashboard route at 1440px (4.4s)
+  -  137 [chromium] › frontend-next-live.spec.mjs:5:1 › real Vite dashboard logo navigates to running Next public home
+  ✓  138 [chromium] › frontend-product-acceptance.spec.mjs:4:1 › dashboard search uses authorised navigation and preserves the selected pharmacy (7.2s)
+  ✓  139 [chromium] › frontend-product-acceptance.spec.mjs:15:1 › a worker sees applications and recommendations as distinct work and opens the existing shift destination (9.7s)
+  ✓  140 [chromium] › frontend-product-acceptance.spec.mjs:32:1 › a worker cannot find owner-only pages through dashboard search (12.9s)
+  ✓  141 [chromium] › frontend-ratings.spec.mjs:9:1 › rating alert opens current-account receipts with server pagination and a retryable page failure (6.4s)
+  ✓  142 [chromium] › frontend-ratings.spec.mjs:43:1 › current pharmacy authority is rechecked and withdrawn access clears existing feedback (2.0s)
+  ✓  143 [chromium] › frontend-ratings.spec.mjs:64:1 › invalid pharmacy scope never requests feedback (4.2s)
+  ✓  144 [chromium] › frontend-ratings.spec.mjs:76:1 › late previous-pharmacy response cannot restore the former receipt after a scope change (2.5s)
+  -  145 [chromium] › frontend-seeded-acceptance.spec.mjs:4:1 › seeded Next login preserves the return destination and real candidate work profiles
+  -  146 [chromium] › frontend-seeded-acceptance.spec.mjs:60:1 › Next public board preserves server ranking and sends organisation, search, role and urgency filters
+  ✓  147 [chromium] › frontend-shift-tabs.spec.mjs:7:3 › public shift list tabs fit without overlap on narrow phones (3.0s)
+  ✓  148 [chromium] › frontend-shift-tabs.spec.mjs:7:3 › community shift list tabs fit without overlap on narrow phones (2.7s)
+  ✓  149 [chromium] › frontend-smoke.spec.mjs:204:3 › session focus reconciliation › same authenticated user keeps the mounted dashboard on focus (3.0s)
+  ✘  150 [chromium] › frontend-smoke.spec.mjs:233:3 › session focus reconciliation › different authenticated user forces a full reload before continuing (3.9s)
+(node:2656) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  151 [chromium] › frontend-smoke.spec.mjs:253:1 › owner CONTACT membership never offers the quit action (1.4s)
+  ✓  152 [chromium] › frontend-smoke.spec.mjs:293:3 › public/auth wiring › login requires email and password before any auth request (2.5s)
+  ✓  153 [chromium] › frontend-smoke.spec.mjs:310:3 › public/auth wiring › invalid login uses POST with normalized email and existing payload keys (2.3s)
+  ✓  154 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 400 without crashing or spinning forever (1.8s)
+  ✓  155 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 401 without crashing or spinning forever (1.9s)
+  ✓  156 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 403 without crashing or spinning forever (2.5s)
+  ✓  157 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 404 without crashing or spinning forever (2.3s)
+  ✓  158 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 409 without crashing or spinning forever (1.3s)
+  ✓  159 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 422 without crashing or spinning forever (2.2s)
+  ✓  160 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 429 without crashing or spinning forever (2.4s)
+  ✓  161 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 500 without crashing or spinning forever (2.3s)
+  ✓  162 [chromium] › frontend-smoke.spec.mjs:347:5 › public/auth wiring › login handles HTTP 503 without crashing or spinning forever (1.9s)
+  ✓  163 [chromium] › frontend-smoke.spec.mjs:372:3 › public/auth wiring › login handles CSRF bootstrap 500/503 outage safely (2.9s)
+  ✓  164 [chromium] › frontend-smoke.spec.mjs:401:3 › public/auth wiring › login clears a legacy storage-only session and never sends its refresh token (1.2s)
+  ✓  165 [chromium] › frontend-smoke.spec.mjs:428:3 › public/auth wiring › login sanitizes 500 HTML/traceback responses (2.6s)
+  ✓  166 [chromium] › frontend-smoke.spec.mjs:454:3 › public/auth wiring › login redirects unverified email with email_not_verified code (2.3s)
+  ✓  167 [chromium] › frontend-smoke.spec.mjs:474:3 › public/auth wiring › login handles network failure safely (2.2s)
+  ✓  168 [chromium] › frontend-smoke.spec.mjs:492:3 › public/auth wiring › login prevents duplicate submission while request is pending (2.0s)
+  ✓  169 [chromium] › frontend-smoke.spec.mjs:528:5 › public/auth wiring › login as another account wipes the previous account's browser storage (3.9s)
+  ✓  170 [chromium] › frontend-smoke.spec.mjs:528:5 › public/auth wiring › login over unowned legacy data wipes that browser storage (3.7s)
+  -  171 [chromium] › frontend-smoke.spec.mjs:600:3 › login keeps hub drafts per account › login as A restores A drafts after logout; login as B shows none of them
+  -  172 [chromium] › frontend-smoke.spec.mjs:674:3 › login keeps hub drafts per account › login with reaction-only hub access cannot open a post or comment composer
+  -  173 [chromium] › frontend-smoke.spec.mjs:698:3 › login keeps hub drafts per account › cross-tab login drops A's identity and draft while the check is slow and after it fails
+  ✘  174 [chromium] › frontend-smoke.spec.mjs:741:3 › cross-tab sign-in › real Vite login announces account change to an already-open tab (12.6s)
+(node:3046) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  175 [chromium] › frontend-smoke.spec.mjs:787:5 › cross-tab sign-in › another tab signing in as the same account keeps the mounted page (8.4s)
+  ✘  176 [chromium] › frontend-smoke.spec.mjs:787:5 › cross-tab sign-in › another tab signing in as another account hides this tab until it reloads (13.4s)
+(node:3174) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  177 [chromium] › frontend-smoke.spec.mjs:825:3 › cross-tab sign-in › a stalled identity check after another tab signs in shows the Reconnect prompt (25.1s)
+  ✓  178 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Owner overview (5.2s)
+  ✓  179 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Delegated Admin overview (3.8s)
+  ✓  180 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Organisation overview (3.6s)
+  ✓  181 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Pharmacist overview (3.0s)
+  ✓  182 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Other Staff overview (3.6s)
+  ✓  183 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Explorer overview (3.2s)
+  ✓  184 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Worker My Hours (2.9s)
+  ✓  185 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Worker My Leave (2.4s)
+  ✓  186 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Workforce settings (2.9s)
+  ✓  187 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Timesheets (2.2s)
+  ✓  188 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Attendance approvals (1.4s)
+  ✓  189 [chromium] › frontend-smoke.spec.mjs:863:5 › authenticated route skeleton › Shared Pharmacy Hub (3.1s)
+  ✓  190 [chromium] › frontend-smoke.spec.mjs:870:1 › timesheets Recalculate uses the established period recalculation contract (2.7s)
+  ✓  191 [chromium] › frontend-smoke.spec.mjs:961:1 › attendance approval uses existing pharmacy-scoped pending and approve contracts (2.9s)
+  ✓  192 [chromium] › frontend-smoke.spec.mjs:1051:1 › pharmacist membership accept uses the existing my-memberships action endpoint (2.8s)
+  ✓  193 [chromium] › frontend-smoke.spec.mjs:1133:3 › pharmacist membership accept shows 400 detail and leaves pending invitation intact (2.6s)
+  ✓  194 [chromium] › frontend-smoke.spec.mjs:1133:3 › pharmacist membership accept sanitizes 503 HTML traceback with friendly error (2.8s)
+  ✓  195 [chromium] › frontend-smoke.spec.mjs:1201:1 › workforce kiosk revoke uses the existing scoped manager kiosk contract (4.2s)
+  ✓  196 [chromium] › frontend-smoke.spec.mjs:1291:1 › delegated admin direct route preserves requested pharmacy scope (2.8s)
+  ✓  197 [chromium] › frontend-smoke.spec.mjs:1310:3 › owner/admin persona routing hardening › genuine owner stale admin URL canonicalizes to owner route and preserves selected pharmacy query (2.4s)
+  ✓  198 [chromium] › frontend-smoke.spec.mjs:1322:3 › owner/admin persona routing hardening › owner-level admin assignment is authority and canonicalizes to owner route (2.5s)
+  ✓  199 [chromium] › frontend-smoke.spec.mjs:1333:3 › owner/admin persona routing hardening › owner with a delegated manager assignment can use that exact admin route (2.1s)
+  ✓  200 [chromium] › frontend-smoke.spec.mjs:1346:3 › owner/admin persona routing hardening › delegated admin cannot silently fall back from an unassigned pharmacy route (2.5s)
+  ✓  201 [chromium] › frontend-smoke.spec.mjs:1357:3 › owner/admin persona routing hardening › pharmacy manager keeps the existing exact admin workspace behaviour (2.5s)
+  ✘  202 [chromium] › frontend-smoke.spec.mjs:1378:3 › owner/admin persona routing hardening › unassigned pharmacy manager lands on admin invitations instead of dead dashboard (1.2s)
+(node:3650) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  203 [chromium] › frontend-smoke.spec.mjs:1387:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home (4.4s)
+(node:3731) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  204 [chromium] › frontend-smoke.spec.mjs:1399:3 › owner/admin persona routing hardening › stale admin link for owner authority becomes the equivalent owner route (2.3s)
+  ✓  205 [chromium] › frontend-smoke.spec.mjs:1412:3 › failed route chunk offers reload recovery at 1440px (3.5s)
+  ✓  206 [chromium] › frontend-smoke.spec.mjs:1412:3 › failed route chunk offers reload recovery at 390px (2.4s)
+  ✓  207 [chromium] › frontend-wiring.spec.mjs:5:1 › dashboard community stays in Vite with public community enabled and uses the scoped hub APIs (4.1s)
+  ✓  208 [chromium] › frontend-wiring.spec.mjs:20:34 › shell logo opens the public home at 390px (3.0s)
+  ✓  209 [chromium] › frontend-wiring.spec.mjs:20:34 › shell logo opens the public home at 1440px (4.4s)
+  ✓  210 [chromium] › frontend-wiring.spec.mjs:38:1 › payroll switch preserves pharmacy ID and the existing PATCH payload (2.9s)
+  ✓  211 [chromium] › frontend-wiring.spec.mjs:54:1 › an approved invoice whose list refresh fails reports the saved change and closes the action (6.1s)
+  ✓  212 [chromium] › frontend-wiring.spec.mjs:73:3 › received invoice mark-paid requires the right confirmation at 390px (4.2s)
+  ✓  213 [chromium] › frontend-wiring.spec.mjs:73:3 › received super_request mark-paid requires the right confirmation at 390px (5.0s)
+  ✓  214 [chromium] › frontend-wiring.spec.mjs:73:3 › received invoice mark-paid requires the right confirmation at 1440px (5.5s)
+  ✓  215 [chromium] › frontend-wiring.spec.mjs:73:3 › received super_request mark-paid requires the right confirmation at 1440px (7.1s)
+  -  216 [chromium] › frontend-appearance.spec.mjs:23:3 › invoices light 390px keeps its appearance
+  -  217 [chromium] › frontend-appearance.spec.mjs:23:3 › invoice-review light 390px keeps its appearance
+  -  218 [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-overview light 390px keeps its appearance
+  -  219 [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-settings light 390px keeps its appearance
+  -  220 [chromium] › frontend-appearance.spec.mjs:23:3 › chat light 390px keeps its appearance
+  -  221 [chromium] › frontend-appearance.spec.mjs:23:3 › shift-filters light 390px keeps its appearance
+  -  222 [chromium] › frontend-appearance.spec.mjs:23:3 › invoices dark 390px keeps its appearance
+  -  223 [chromium] › frontend-appearance.spec.mjs:23:3 › invoice-review dark 390px keeps its appearance
+  -  224 [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-overview dark 390px keeps its appearance
+  -  225 [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-settings dark 390px keeps its appearance
+  -  226 [chromium] › frontend-appearance.spec.mjs:23:3 › chat dark 390px keeps its appearance
+  -  227 [chromium] › frontend-appearance.spec.mjs:23:3 › shift-filters dark 390px keeps its appearance
+  -  228 [chromium] › frontend-appearance.spec.mjs:23:3 › invoices light 1440px keeps its appearance
+  -  229 [chromium] › frontend-appearance.spec.mjs:23:3 › invoice-review light 1440px keeps its appearance
+  -  230 [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-overview light 1440px keeps its appearance
+  -  231 [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-settings light 1440px keeps its appearance
+  -  232 [chromium] › frontend-appearance.spec.mjs:23:3 › chat light 1440px keeps its appearance
+  -  233 [chromium] › frontend-appearance.spec.mjs:23:3 › shift-filters light 1440px keeps its appearance
+  -  234 [chromium] › frontend-appearance.spec.mjs:23:3 › invoices dark 1440px keeps its appearance
+  -  235 [chromium] › frontend-appearance.spec.mjs:23:3 › invoice-review dark 1440px keeps its appearance
+  -  236 [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-overview dark 1440px keeps its appearance
+  -  237 [chromium] › frontend-appearance.spec.mjs:23:3 › pharmacy-settings dark 1440px keeps its appearance
+  -  238 [chromium] › frontend-appearance.spec.mjs:23:3 › chat dark 1440px keeps its appearance
+  -  239 [chromium] › frontend-appearance.spec.mjs:23:3 › shift-filters dark 1440px keeps its appearance
+
+
+  1) [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist onboarding
+
+    Error: console errors while opening /dashboard/pharmacist/onboarding
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 24
+
+    - Array []
+    + Array [
+    +   "TypeError: Cannot read properties of undefined (reading 'terms-of-service')
+    +     at Se (http://127.0.0.1:4173/js/OnboardingShell.DBQbxSCi.js:1:10204)
+    +     at ho (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:47550)
+    +     at sc (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:70113)
+    +     at wc (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:80397)
+    +     at ju (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:115967)
+    +     at Ou (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:115015)
+    +     at Du (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:114848)
+    +     at hu (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:111677)
+    +     at cd (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:123325)
+    +     at MessagePort.D (http://127.0.0.1:4173/js/app.CQZZyvyH.js:2:4014)",
+    +   "React Router caught the following error during render TypeError: Cannot read properties of undefined (reading 'terms-of-service')
+    +     at Se (http://127.0.0.1:4173/js/OnboardingShell.DBQbxSCi.js:1:10204)
+    +     at ho (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:47550)
+    +     at sc (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:70113)
+    +     at wc (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:80397)
+    +     at ju (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:115967)
+    +     at Ou (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:115015)
+    +     at Du (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:114848)
+    +     at hu (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:111677)
+    +     at cd (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:123325)
+    +     at MessagePort.D (http://127.0.0.1:4173/js/app.CQZZyvyH.js:2:4014)",
+    + ]
+
+      86 |       !message.startsWith('Failed to load Google Maps script, retrying in '),
+      87 |   );
+    > 88 |   expect(actionableConsoleErrors, `console errors while opening ${path}`).toEqual([]);
+         |                                                                           ^
+      89 | }
+      90 |
+      91 | test.describe('authenticated route breadth', () => {
+        at openAuthenticatedRoute (<original-checkout>/frontend_web/e2e/frontend-breadth.spec.mjs:88:75)
+        at <original-checkout>/frontend_web/e2e/frontend-breadth.spec.mjs:157:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-breadth-authentic-ac4ba-eadth-Pharmacist-onboarding-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../browser-evidence/integrated-test-results/frontend-breadth-authentic-ac4ba-eadth-Pharmacist-onboarding-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-breadth-authentic-ac4ba-eadth-Pharmacist-onboarding-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../browser-evidence/integrated-test-results/frontend-breadth-authentic-ac4ba-eadth-Pharmacist-onboarding-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer onboarding
+
+    Error: console errors while opening /dashboard/explorer/onboarding
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  -  1
+    + Received  + 24
+
+    - Array []
+    + Array [
+    +   "TypeError: Cannot read properties of undefined (reading 'terms-of-service')
+    +     at Se (http://127.0.0.1:4173/js/OnboardingShell.DBQbxSCi.js:1:10204)
+    +     at ho (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:47550)
+    +     at sc (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:70113)
+    +     at wc (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:80397)
+    +     at ju (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:115967)
+    +     at Ou (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:115015)
+    +     at Du (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:114848)
+    +     at hu (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:111677)
+    +     at cd (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:123325)
+    +     at MessagePort.D (http://127.0.0.1:4173/js/app.CQZZyvyH.js:2:4014)",
+    +   "React Router caught the following error during render TypeError: Cannot read properties of undefined (reading 'terms-of-service')
+    +     at Se (http://127.0.0.1:4173/js/OnboardingShell.DBQbxSCi.js:1:10204)
+    +     at ho (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:47550)
+    +     at sc (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:70113)
+    +     at wc (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:80397)
+    +     at ju (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:115967)
+    +     at Ou (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:115015)
+    +     at Du (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:114848)
+    +     at hu (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:111677)
+    +     at cd (http://127.0.0.1:4173/js/app.CQZZyvyH.js:9:123325)
+    +     at MessagePort.D (http://127.0.0.1:4173/js/app.CQZZyvyH.js:2:4014)",
+    + ]
+
+      86 |       !message.startsWith('Failed to load Google Maps script, retrying in '),
+      87 |   );
+    > 88 |   expect(actionableConsoleErrors, `console errors while opening ${path}`).toEqual([]);
+         |                                                                           ^
+      89 | }
+      90 |
+      91 | test.describe('authenticated route breadth', () => {
+        at openAuthenticatedRoute (<original-checkout>/frontend_web/e2e/frontend-breadth.spec.mjs:88:75)
+        at <original-checkout>/frontend_web/e2e/frontend-breadth.spec.mjs:157:7
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-breadth-authentic-adc42-breadth-Explorer-onboarding-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../browser-evidence/integrated-test-results/frontend-breadth-authentic-adc42-breadth-Explorer-onboarding-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-breadth-authentic-adc42-breadth-Explorer-onboarding-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../browser-evidence/integrated-test-results/frontend-breadth-authentic-adc42-breadth-Explorer-onboarding-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [chromium] › frontend-smoke.spec.mjs:233:3 › session focus reconciliation › different authenticated user forces a full reload before continuing
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "/dashboard/otherstaff/overview"
+    Received: "/dashboard/pharmacist/overview"
+
+      247 |     // The new document is the isolation boundary: account A's mounted page state cannot
+      248 |     // survive while requests are now authenticated as account B.
+    > 249 |     expect(new URL(page.url()).pathname).toBe('/dashboard/otherstaff/overview');
+          |                                          ^
+      250 |   });
+      251 | });
+      252 |
+        at <original-checkout>/frontend_web/e2e/frontend-smoke.spec.mjs:249:42
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-session-foc-72873-ll-reload-before-continuing-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../browser-evidence/integrated-test-results/frontend-smoke-session-foc-72873-ll-reload-before-continuing-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-session-foc-72873-ll-reload-before-continuing-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../browser-evidence/integrated-test-results/frontend-smoke-session-foc-72873-ll-reload-before-continuing-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) [chromium] › frontend-smoke.spec.mjs:741:3 › cross-tab sign-in › real Vite login announces account change to an already-open tab
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "/dashboard/otherstaff/overview"
+    Received: "/dashboard/pharmacist/overview"
+
+    Call Log:
+    - Timeout 8000ms exceeded while waiting on the predicate
+
+      781 |     await expect(first.locator('main')).toBeHidden();
+      782 |     releaseIdentity();
+    > 783 |     await expect.poll(() => new URL(first.url()).pathname).toBe('/dashboard/otherstaff/overview');
+          |                                                            ^
+      784 |   });
+      785 |
+      786 |   for (const sameUser of [true, false]) {
+        at <original-checkout>/frontend_web/e2e/frontend-smoke.spec.mjs:783:60
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-ff798-ange-to-an-already-open-tab-chromium/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-ff798-ange-to-an-already-open-tab-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-ff798-ange-to-an-already-open-tab-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-ff798-ange-to-an-already-open-tab-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-ff798-ange-to-an-already-open-tab-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  5) [chromium] › frontend-smoke.spec.mjs:787:5 › cross-tab sign-in › another tab signing in as another account hides this tab until it reloads
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "/dashboard/otherstaff/overview"
+    Received: "/dashboard/pharmacist/overview"
+
+    Call Log:
+    - Timeout 8000ms exceeded while waiting on the predicate
+
+      818 |         release();
+      819 |         await navigation;
+    > 820 |         await expect.poll(() => new URL(first.url()).pathname).toBe('/dashboard/otherstaff/overview');
+          |                                                                ^
+      821 |       }
+      822 |     });
+      823 |   }
+        at <original-checkout>/frontend_web/e2e/frontend-smoke.spec.mjs:820:64
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-efd1f-s-this-tab-until-it-reloads-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-efd1f-s-this-tab-until-it-reloads-chromium/test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-efd1f-s-this-tab-until-it-reloads-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-efd1f-s-this-tab-until-it-reloads-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../browser-evidence/integrated-test-results/frontend-smoke-cross-tab-s-efd1f-s-this-tab-until-it-reloads-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  6) [chromium] › frontend-smoke.spec.mjs:1378:3 › owner/admin persona routing hardening › unassigned pharmacy manager lands on admin invitations instead of dead dashboard
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "/dashboard/admin-invitations"
+    Received: "/dashboard/admin/155/overview"
+
+      1382 |     await page.waitForLoadState('networkidle');
+      1383 |
+    > 1384 |     expect(new URL(page.url()).pathname).toBe('/dashboard/admin-invitations');
+           |                                          ^
+      1385 |   });
+      1386 |
+      1387 |   test('pharmacy manager with a bad admin pharmacy id returns to their real admin home', async ({ page }) => {
+        at <original-checkout>/frontend_web/e2e/frontend-smoke.spec.mjs:1384:42
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-owner-admin-0a841-s-instead-of-dead-dashboard-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../browser-evidence/integrated-test-results/frontend-smoke-owner-admin-0a841-s-instead-of-dead-dashboard-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-owner-admin-0a841-s-instead-of-dead-dashboard-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../browser-evidence/integrated-test-results/frontend-smoke-owner-admin-0a841-s-instead-of-dead-dashboard-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7) [chromium] › frontend-smoke.spec.mjs:1387:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "internal"
+    Received: null
+
+      1393 |     const url = new URL(page.url());
+      1394 |     expect(url.pathname).toBe('/dashboard/admin/155/overview');
+    > 1395 |     expect(url.searchParams.get('workspace')).toBe('internal');
+           |                                               ^
+      1396 |     expect(url.searchParams.get('pharmacy_id')).toBe('155');
+      1397 |   });
+      1398 |
+        at <original-checkout>/frontend_web/e2e/frontend-smoke.spec.mjs:1395:47
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-owner-admin-7322f-ns-to-their-real-admin-home-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: ../../../browser-evidence/integrated-test-results/frontend-smoke-owner-admin-7322f-ns-to-their-real-admin-home-chromium/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../browser-evidence/integrated-test-results/frontend-smoke-owner-admin-7322f-ns-to-their-real-admin-home-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace ../../../browser-evidence/integrated-test-results/frontend-smoke-owner-admin-7322f-ns-to-their-real-admin-home-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  7 failed
+    [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Pharmacist onboarding
+    [chromium] › frontend-breadth.spec.mjs:156:5 › authenticated route breadth › Explorer onboarding
+    [chromium] › frontend-smoke.spec.mjs:233:3 › session focus reconciliation › different authenticated user forces a full reload before continuing
+    [chromium] › frontend-smoke.spec.mjs:741:3 › cross-tab sign-in › real Vite login announces account change to an already-open tab
+    [chromium] › frontend-smoke.spec.mjs:787:5 › cross-tab sign-in › another tab signing in as another account hides this tab until it reloads
+    [chromium] › frontend-smoke.spec.mjs:1378:3 › owner/admin persona routing hardening › unassigned pharmacy manager lands on admin invitations instead of dead dashboard
+    [chromium] › frontend-smoke.spec.mjs:1387:3 › owner/admin persona routing hardening › pharmacy manager with a bad admin pharmacy id returns to their real admin home
+  30 skipped
+  202 passed (11.6m)

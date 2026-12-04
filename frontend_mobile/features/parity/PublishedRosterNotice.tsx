@@ -24,7 +24,7 @@ export function PublishedRosterNotice() {
   }, []));
   if (!pending) return null;
   return <>
-    <InfoNote title="Roster acknowledgement needed">A published roster week at one of your pharmacies is ready to review.</InfoNote>
-    <Button accessibilityLabel="Review and acknowledge published roster" contentStyle={{ minHeight: 44 }} onPress={() => router.push('/attendance/published-roster' as any)}>Review and acknowledge</Button>
+    <InfoNote title="Roster ready to review">A published roster week at one of your pharmacies is ready. Marking it as seen is optional.</InfoNote>
+    <Button accessibilityLabel="Review published roster" contentStyle={{ minHeight: 44 }} onPress={() => router.push('/attendance/published-roster' as any)}>Review roster</Button>
   </>;
 }

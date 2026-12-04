@@ -18,7 +18,7 @@ from pharmacy_hub.models import (
     PharmacyHubPollVote,
 )
 from pharmacy_hub.serializers import HubPollCommentSerializer, HubPollSerializer, HubReactionSerializer
-from pharmacy_hub.access import HubScopeResolver
+from pharmacy_hub.access import HubScopeResolver, assert_hub_poster
 from pharmacy_hub.scoping import HubScopedViewSetMixin
 from memberships.models import Membership
 
@@ -112,6 +112,7 @@ class HubPollViewSet(
         if labels is not None:
             data["option_labels"] = labels
         scope = self._resolve_scope_from_params(data)
+        assert_hub_poster(request.user, scope)
         resolver = HubScopeResolver(request.user)
         membership = scope.get("request_membership")
         if membership is None and scope.get("scope_type") != "platform":
@@ -159,6 +160,7 @@ class HubPollViewSet(
         partial = kwargs.pop("partial", False)
         poll = self.get_object()
         scope = self._assert_can_manage_poll(poll)
+        assert_hub_poster(request.user, scope)
         data = self._normalize_params(request.data)
         labels = self._coerce_option_labels(
             data.get("option_labels")
@@ -342,6 +344,7 @@ class HubPollCommentViewSet(
     def create(self, request, *args, **kwargs):
         poll = self._get_poll()
         scope = self.scope_context
+        assert_hub_poster(request.user, scope)
         resolver = getattr(self, "resolver", HubScopeResolver(request.user))
         membership = scope.get("request_membership")
         if membership is None and scope.get("scope_type") != "platform":
@@ -364,6 +367,7 @@ class HubPollCommentViewSet(
 
     def perform_update(self, serializer):
         comment = self.get_object()
+        assert_hub_poster(self.request.user, self.scope_context)
         membership = self.scope_context.get("request_membership")
         can_manage = self.scope_context.get("has_admin_permissions")
         request_user = getattr(self.request, "user", None)

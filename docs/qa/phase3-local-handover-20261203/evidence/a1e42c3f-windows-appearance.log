@@ -1,0 +1,40 @@
+Sanitized original receipt from a1e42c3f-windows-appearance.log. Retained 38 of 38 original lines.
+
+SHA a1e42c3f06d520bb2e8dd1e46d077fb403cf2935
+Playwright frontend-appearance.spec.mjs, 2 workers, 0 retries, approved Windows references
+
+[WebServer] (node:31960) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 24 tests using 1 worker
+
+(node:20076) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › invoices light 390px keeps its appearance
+[2/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › invoice-review light 390px keeps its appearance
+[3/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › pharmacy-overview light 390px keeps its appearance
+[4/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › pharmacy-settings light 390px keeps its appearance
+[5/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › chat light 390px keeps its appearance
+[6/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › shift-filters light 390px keeps its appearance
+[7/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › invoices dark 390px keeps its appearance
+[8/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › invoice-review dark 390px keeps its appearance
+[9/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › pharmacy-overview dark 390px keeps its appearance
+[10/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › pharmacy-settings dark 390px keeps its appearance
+[11/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › chat dark 390px keeps its appearance
+[12/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › shift-filters dark 390px keeps its appearance
+[13/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › invoices light 1440px keeps its appearance
+[14/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › invoice-review light 1440px keeps its appearance
+[15/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › pharmacy-overview light 1440px keeps its appearance
+[16/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › pharmacy-settings light 1440px keeps its appearance
+[17/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › chat light 1440px keeps its appearance
+[18/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › shift-filters light 1440px keeps its appearance
+[19/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › invoices dark 1440px keeps its appearance
+[20/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › invoice-review dark 1440px keeps its appearance
+[21/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › pharmacy-overview dark 1440px keeps its appearance
+[22/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › pharmacy-settings dark 1440px keeps its appearance
+[23/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › chat dark 1440px keeps its appearance
+[24/24] [chromium] › ..\phase3-web-33d32617\frontend_web\e2e\frontend-appearance.spec.mjs:23:3 › shift-filters dark 1440px keeps its appearance
+  24 passed (1.0m)
+exit=0

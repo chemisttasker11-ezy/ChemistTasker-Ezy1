@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 import { Button, Chip, Icon, Text } from 'react-native-paper';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { attendance, attendanceWallTime, canManageKioskDevices, correctionTimestamp, isValidAttendanceLocal, workforce } from '@chemisttasker/shared-core';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { attendance, attendanceWallTime, canManageKioskDevices, correctionTimestamp, formatPharmacyShiftInstant, isValidAttendanceLocal, workforce } from '@chemisttasker/shared-core';
 import type { AttendanceClockOptions, ShiftOffer, WorkerCoverTerms } from '@chemisttasker/shared-core';
 import ShiftEngagementTermsDialog from '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { ActionButtons, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
 import { asArray, dateLabel, errorMessage, replaceUnderscore, toNumber } from './utils';
 
@@ -33,6 +34,9 @@ const titles: Record<AttendanceScreen,string> = {
   'kiosk-status':'Kiosk & PIN status',
 };
 
+const isReviewScreen=(screen:AttendanceScreen)=>screen==='reviews'||screen==='review-detail'||screen==='review-decision'||screen==='exception';
+type ReviewDecision='approve'|'reject';
+
 export function AttendanceParityScreen({screen}:{screen:AttendanceScreen}) {
   const router=useRouter();
   const params=useLocalSearchParams<{id?:string;sessionId?:string;eventId?:string;timesheetId?:string}>();
@@ -43,11 +47,12 @@ export function AttendanceParityScreen({screen}:{screen:AttendanceScreen}) {
   // and assignments at other sites cannot enable a manager endpoint here.
   const manager=Boolean(pharmacyId && hasCapability('MANAGE_ROSTER',pharmacyId));
   const accountKey=user ? String(user.id ?? user.email ?? '') : '';
+  const reviewSession=manager&&isReviewScreen(screen)?getSessionGeneration():null;
 
   // Binding the manager persona to detailScope also invalidates previously
   // mounted content on permission changes without altering the route contract.
   const detailScope = `${manager ? 'manager' : 'worker'}:${params.id || ''}:${params.sessionId || ''}:${params.eventId || ''}:${params.timesheetId || ''}`;
-  const scopeKey = `${accountKey}:${pharmacyId ?? 'none'}:${screen}:${detailScope}`;
+  const scopeKey = `${accountKey}:${pharmacyId ?? 'none'}:${screen}:${detailScope}:${reviewSession ?? 'none'}`;
 
   return (
     <AttendanceParityContent
@@ -56,6 +61,7 @@ export function AttendanceParityScreen({screen}:{screen:AttendanceScreen}) {
       accountKey={accountKey}
       pharmacyId={pharmacyId}
       manager={manager}
+      reviewSession={reviewSession}
       user={user}
       params={params}
       router={router}
@@ -68,6 +74,7 @@ function AttendanceParityContent({
   accountKey,
   pharmacyId,
   manager,
+  reviewSession,
   user,
   params,
   router,
@@ -76,6 +83,7 @@ function AttendanceParityContent({
   accountKey: string;
   pharmacyId: number | null;
   manager: boolean;
+  reviewSession: number | null;
   user: any;
   params: any;
   router: any;
@@ -97,24 +105,37 @@ function AttendanceParityContent({
   const [error,setError]=useState('');
   const loadSequence=useRef(0);
   const timelineSequence=useRef(0);
+  const currentReviewRows=useRef<any[]>([]);
+  const focusSequence=useRef(0);
+  const focusedEpoch=useRef<number|null>(null);
+  const [reviewFocus,setReviewFocus]=useState<number|null>(null);
+  // Keep the decision lock in the session/site/route scope, not in the
+  // focus-keyed detail. A retained route can refocus before the write settles.
+  const activeDecision=useRef<symbol|null>(null);
+  const [deciding,setDeciding]=useState(false);
+  const ownsReviewFocus=useCallback((epoch:number|null)=>epoch!==null&&focusedEpoch.current===epoch
+    &&reviewSession===getSessionGeneration(),[reviewSession]);
 
   useEffect(() => {
     return () => {
       loadSequence.current += 1;
       timelineSequence.current += 1;
+      currentReviewRows.current = [];
     };
   }, []);
 
   const selectedPending=useMemo(()=>pending.find((row:any)=>String(row.provisional_id||row.id)===String(params.id||''))||null,[pending,params.id]);
 
-  const load=useCallback(async()=>{
+  const load=useCallback(async(reviewEpoch:number|null=null)=>{
+    if(reviewSession!==null&&!ownsReviewFocus(reviewEpoch))return;
     const sequence=++loadSequence.current;
     const currentAccount=accountKey;
     const currentPharmacy=pharmacyId;
     const isCurrent=()=>
       sequence===loadSequence.current &&
       accountRef.current===currentAccount &&
-      pharmacyRef.current===currentPharmacy;
+      pharmacyRef.current===currentPharmacy &&
+      (reviewSession===null||ownsReviewFocus(reviewEpoch));
 
     setError('');
     try{
@@ -123,10 +144,14 @@ function AttendanceParityContent({
         if(!isCurrent()) return;
         setStatus(nextStatus);
       }
-      if(screen==='reviews'||screen==='review-detail'||screen==='review-decision'||screen==='exception'){
+      if(isReviewScreen(screen)){
+        currentReviewRows.current=[];
+        setLoading(true);
         if(manager&&pharmacyId) {
-          const nextPending=asArray(await attendance.getManagerPending(pharmacyId));
+          const nextPending=await attendance.getManagerPending(pharmacyId);
           if(!isCurrent()) return;
+          if(!Array.isArray(nextPending)) throw new Error('Unable to read current attendance.');
+          currentReviewRows.current=nextPending;
           setPending(nextPending);
         } else {
           if(!isCurrent()) return;
@@ -156,25 +181,44 @@ function AttendanceParityContent({
     }finally{
       if(isCurrent()){setLoading(false);setRefreshing(false);}
     }
-  },[screen,manager,canManageKiosk,pharmacyId,accountKey]);
+  },[screen,manager,canManageKiosk,pharmacyId,accountKey,reviewSession,ownsReviewFocus]);
 
-  useEffect(()=>{void load();},[load]);
+  useEffect(()=>{if(reviewSession===null)void load();},[load,reviewSession]);
+  useFocusEffect(useCallback(()=>{
+    if(reviewSession===null||reviewSession!==getSessionGeneration())return;
+    const epoch=++focusSequence.current;
+    focusedEpoch.current=epoch;
+    setReviewFocus(epoch);
+    setDeciding(activeDecision.current!==null);
+    setPending([]);setTimeline(null);
+    void load(epoch);
+    return ()=>{
+      if(focusedEpoch.current!==epoch)return;
+      focusedEpoch.current=null;
+      loadSequence.current+=1;
+      timelineSequence.current+=1;
+      currentReviewRows.current=[];
+    };
+  },[load,reviewSession]));
 
   useEffect(()=>{
+    if(!ownsReviewFocus(reviewFocus))return;
     const seq=++timelineSequence.current;
     const currentAccount=accountKey;
     const currentPharmacy=pharmacyId;
     const sessionId=selectedPending?.session_id||toNumber(params.sessionId);
+    const isCurrent=()=>seq===timelineSequence.current&&accountRef.current===currentAccount
+      &&pharmacyRef.current===currentPharmacy&&ownsReviewFocus(reviewFocus);
     setTimeline(null);
     if(manager && pharmacyId && (screen==='review-detail'||screen==='review-decision'||screen==='exception')&&sessionId){
       attendance.getManagerTimeline(Number(sessionId))
         .then((result)=>{
-          if(seq===timelineSequence.current&&accountRef.current===currentAccount&&pharmacyRef.current===currentPharmacy){
+          if(isCurrent()){
             setTimeline(result);
           }
         })
         .catch((e)=>{
-          if(seq===timelineSequence.current&&accountRef.current===currentAccount&&pharmacyRef.current===currentPharmacy){
+          if(isCurrent()){
             setError(errorMessage(e,'Unable to load attendance timeline.'));
           }
         });
@@ -182,9 +226,9 @@ function AttendanceParityContent({
     return ()=>{
       timelineSequence.current+=1;
     };
-  },[screen,selectedPending,params.sessionId,accountKey,pharmacyId,manager]);
+  },[screen,selectedPending,params.sessionId,accountKey,pharmacyId,manager,reviewFocus,ownsReviewFocus]);
 
-  if(screen==='reviews'||screen==='review-detail'||screen==='review-decision'||screen==='exception'){
+  if(isReviewScreen(screen)){
     if(!pharmacyId) {
       return <ParityPage title={titles[screen]} subtitle="Select a pharmacy before reviewing attendance"><PharmacyRequired onOpen={()=>router.push('/my-hours' as any)}/></ParityPage>;
     }
@@ -193,14 +237,24 @@ function AttendanceParityContent({
         <InfoNote title="No attendance management access" tone="warning">Select a pharmacy where you have MANAGE_ROSTER authority. An assignment at another pharmacy does not grant access here.</InfoNote>
       </ParityPage>;
     }
+    if(!ownsReviewFocus(reviewFocus)){
+      const changed=reviewSession!==getSessionGeneration();
+      return <ParityPage title={titles[screen]} loading={!changed}
+        error={changed?'Your session changed. Reopen attendance reviews to continue.':''}>{null}</ParityPage>;
+    }
   }
 
   if(screen==='clock') return <ClockScreen status={status} loading={loading} error={error} onReload={load}/>;
-  if(screen==='correction') return <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />;
+  if(screen==='correction') return manager
+    ? <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />
+    : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} />;
   if(screen==='kiosk-status') return <KioskStatus rows={pinPharmacies} devices={kioskDevices} canManageKiosk={canManageKiosk} pharmacyId={pharmacyId} loading={loading} error={error} onReload={load} />;
 
+  const reloadReview=()=>{if(activeDecision.current===null)void load(reviewFocus);};
+  const refreshReview=()=>{if(ownsReviewFocus(reviewFocus)&&activeDecision.current===null){setRefreshing(true);reloadReview();}};
+
   if(screen==='reviews'){
-    return <ParityPage title={titles[screen]} subtitle="Review provisional and cross-site attendance before it becomes rostered history." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing}>
+    return <ParityPage title={titles[screen]} subtitle="Review provisional and cross-site attendance before it becomes rostered history." loading={loading} error={error} onRetry={reloadReview} onRefresh={refreshReview} refreshing={refreshing}>
       <MetricGrid items={[{label:'Pending',value:pending.length,tone:pending.length?'warning':'success'}]}/>
       <Section title="Pending provisional shifts">
         {pending.some((row:any)=>coverInfo(row.cover_type).hint)?<InfoNote title="Unbooked locum cover" tone="warning">{UNBOOKED_HINT}</InfoNote>:null}
@@ -210,7 +264,36 @@ function AttendanceParityContent({
   }
 
   if(screen==='review-detail'||screen==='review-decision'||screen==='exception'){
-    return <ReviewDetail screen={screen} row={selectedPending} timeline={timeline} loading={loading} error={error} onReload={load}/>;
+    const reviewRead=loadSequence.current;
+    const isFocused=()=>ownsReviewFocus(reviewFocus);
+    const canDecide=(row:any)=>isFocused()&&activeDecision.current===null&&reviewRead===loadSequence.current
+      &&currentReviewRows.current.includes(row);
+    const submitDecision=async(row:any,kind:ReviewDecision,reason:string)=>{
+      if(!canDecide(row)||(kind==='approve'&&!hasRecordedClockOut(row)))return false;
+      const operation=Symbol();
+      activeDecision.current=operation;
+      setDeciding(true);
+      try{
+        if(kind==='approve')await attendance.approve(Number(row.provisional_id),reason);
+        else await attendance.reject(Number(row.provisional_id),reason);
+        return true;
+      }finally{
+        // The verdict can affect a newer focus of the same retained route.
+        // Refresh only that live scope, then let fresh rows enable decisions.
+        const currentFocus=focusedEpoch.current;
+        try{
+          if(ownsReviewFocus(currentFocus))await load(currentFocus);
+        }finally{
+          if(activeDecision.current===operation){
+            activeDecision.current=null;
+            if(ownsReviewFocus(focusedEpoch.current))setDeciding(false);
+          }
+        }
+      }
+    };
+    return <ReviewDetail key={reviewFocus} screen={screen} row={selectedPending} timeline={timeline} loading={loading} error={error}
+      refreshing={refreshing} onReload={reloadReview} onRefresh={refreshReview} isFocused={isFocused}
+      busy={deciding} canDecide={canDecide} submitDecision={submitDecision}/>;
   }
 
   const active=Boolean(status?.has_active_session);
@@ -234,6 +317,8 @@ function AttendanceParityContent({
 }
 
 const UNBOOKED_HINT='No booking or membership here: a manager must approve this before any time is payable.';
+const CLOCK_OUT_REQUIRED='The worker needs to clock out before you can approve these hours.';
+const hasRecordedClockOut=(row:any)=>typeof row?.ended_at==='string'&&Number.isFinite(Date.parse(row.ended_at));
 function coverInfo(type:string){
   return type==='UNBOOKED_LOCUM_COVER'?{label:'Unbooked locum cover',hint:UNBOOKED_HINT}:{label:replaceUnderscore(type),hint:''};
 }
@@ -344,25 +429,45 @@ function ProvisionalNote({status}:{status:any}) {
 }
 
 function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+  const router=useRouter();
   const [qrToken,setQrToken]=useState('');
+  const [clockOutNote,setClockOutNote]=useState('');
+  const alive=useRef(true);
+  const clockBusy=useRef(false);
+  const sessionRef=useRef(status?.session_id);
+  sessionRef.current=status?.session_id;
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{setClockOutNote('');},[status?.session_id]);
   const [busy,setBusy]=useState(false);
   const [localError,setLocalError]=useState('');
   const [scannerOpen,setScannerOpen]=useState(false);
   const [scanLocked,setScanLocked]=useState(false);
   const [permission,requestPermission]=useCameraPermissions();
   const active=Boolean(status?.has_active_session);
-  const run=async(kind:'in'|'out'|'break-start'|'break-end',scannedToken?:string,confirmation?:AttendanceClockOptions)=>{
+  const run=async(kind:'in'|'out'|'break-start'|'break-end',scannedToken?:string,confirmation?:AttendanceClockOptions,breakKind?:'PAID'|'UNPAID')=>{
+    if(!alive.current||clockBusy.current) return;
+    if(confirmation?.observed_session_id!=null&&sessionRef.current!=null
+      &&confirmation.observed_session_id!==sessionRef.current){
+      setLocalError('Your attendance changed. Review the current session before clocking out.');return;
+    }
     const token=(scannedToken??qrToken).trim();
+    const clockOptions=kind==='out'?{
+      note:clockOutNote,observed_session_id:status?.session_id,...confirmation,
+    }:confirmation;
+    clockBusy.current=true;
     setBusy(true);setLocalError('');
     try{
       if(kind==='in') await attendance.clockIn(token, confirmation);
-      if(kind==='out') await attendance.clockOut(token, confirmation);
-      if(kind==='break-start') await attendance.breakStart();
+      if(kind==='out') await attendance.clockOut(token, clockOptions);
+      if(kind==='break-start') await attendance.breakStart(breakKind);
       if(kind==='break-end') await attendance.breakEnd();
+      if(!alive.current) return;
+      if(kind==='out') setClockOutNote('');
       setQrToken('');
       setScannerOpen(false);
       await onReload();
     }catch(e: any){
+      if(!alive.current) return;
       // shared-core ApiError carries the server body in `payload`.
       const errData = e?.payload;
       const is409 = e?.status === 409 && errData?.code === 'CONFIRM_OPPOSITE_ACTION';
@@ -376,7 +481,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
             {
               text: 'Confirm',
               onPress: () => {
-                void run(kind, token, { confirm_opposite: true, expected_action: errData.pending_action, observed_session_id: errData.observed_session_id });
+                void run(kind, token, { ...clockOptions, confirm_opposite: true, expected_action: errData.pending_action, observed_session_id: errData.observed_session_id });
               },
             },
           ]
@@ -390,7 +495,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
         setLocalError(errData.error || errData.message || 'Your attendance changed. Review the current status and try again.');
       } else setLocalError(errorMessage(e,'Attendance action failed.'));
     }
-    finally{setBusy(false);setScanLocked(false);}
+    finally{clockBusy.current=false;if(alive.current){setBusy(false);setScanLocked(false);}}
   };
 
   const openScanner=async()=>{
@@ -426,6 +531,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
     <MetricGrid minItemWidth={140} items={[{label:'Status',value:active?'Clocked in':'Not clocked in',tone:active?'success':'primary'},{label:'Pharmacy',value:status?.pharmacy_name||'—'},{label:'Started',value:status?.started_at?dateLabel(status.started_at):'—'}]}/>
 
     <ProvisionalNote status={status}/>
+    <ScreenLink title="Clock in or out with location" subtitle="Optional mobile attendance for an eligible confirmed locum shift." onPress={()=>router.push('/attendance/location' as any)}/>
     <Section title={active?'Scan to clock out':'Scan to clock in'} description="The kiosk QR changes regularly and is valid only for its pharmacy.">
       {scannerOpen ? <View style={scannerStyles.scannerShell}>
         <View style={scannerStyles.cameraFrame}>
@@ -460,6 +566,9 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
       </View>}
     </Section>
 
+    {active?<Section title="Clock-out note" description="Optional. Your manager can see this explanation with the recorded attendance.">
+      <Field label="Clock-out note (optional)" value={clockOutNote} onChangeText={(value)=>setClockOutNote(value.slice(0,1000))} multiline disabled={busy}/>
+    </Section>:null}
     <Section title="Manual fallback" description="Use the token only when the camera cannot scan the displayed code.">
       <Field label="Kiosk QR token" value={qrToken} onChangeText={setQrToken} placeholder="Paste or enter the QR token"/>
       {!active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('in')}>Clock in with token</Button>:null}
@@ -468,7 +577,7 @@ function ClockScreen({status,loading,error,onReload}:{status:any;loading:boolean
 
     {active?<Section title="Breaks" description="Break actions use your current attendance session and do not need another scan.">
       <ActionButtons>
-        {!status?.is_on_break?<Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-start')}>Start break</Button>:null}
+        {!status?.is_on_break?<><Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'PAID')}>Paid break (10 min)</Button><Button mode="outlined" disabled={busy} onPress={()=>void run('break-start',undefined,undefined,'UNPAID')}>Unpaid break (30 min)</Button></>:null}
         {status?.is_on_break?<Button mode="contained-tonal" disabled={busy} onPress={()=>void run('break-end')}>End break</Button>:null}
       </ActionButtons>
     </Section>:null}
@@ -491,56 +600,78 @@ const scannerStyles=StyleSheet.create({
   scanBody:{color:palette.muted,lineHeight:20},
 });
 
-function ReviewDetail({screen,row,timeline,loading,error,onReload}:{screen:AttendanceScreen;row:any;timeline:any;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onRefresh,isFocused,busy,canDecide,submitDecision}:{
+  screen:AttendanceScreen;row:any;timeline:any;loading:boolean;error:string;refreshing:boolean;
+  onReload:()=>void;onRefresh:()=>void;isFocused:()=>boolean;busy:boolean;canDecide:(row:any)=>boolean;
+  submitDecision:(row:any,kind:ReviewDecision,reason:string)=>Promise<boolean>;
+}) {
   const router=useRouter();
   const [reason,setReason]=useState('');
-  const [busy,setBusy]=useState(false);
   const [localError,setLocalError]=useState('');
   const activeRef=useRef(true);
-  const submitRef=useRef(false);
   useEffect(()=>{activeRef.current=true;return()=>{activeRef.current=false;};},[]);
-  const act=async(kind:'approve'|'reject')=>{
-    if(!row||submitRef.current)return;
+  const isCurrent=()=>activeRef.current&&isFocused();
+  const canApprove=Boolean(row&&canDecide(row)&&hasRecordedClockOut(row));
+  const act=async(kind:ReviewDecision)=>{
+    if(!isCurrent()||!row||!canDecide(row)||(kind==='approve'&&!canApprove))return;
     if(kind==='reject'&&!reason.trim()){
       setLocalError('A rejection reason is required.');
       return;
     }
-    submitRef.current=true;setBusy(true);setLocalError('');
+    setLocalError('');
     try{
-      if(kind==='approve') await attendance.approve(Number(row.provisional_id),reason.trim());
-      else await attendance.reject(Number(row.provisional_id),reason.trim());
-      if(!activeRef.current)return;
-      await onReload();
-      if(activeRef.current)router.replace('/attendance/reviews' as any);
-    }catch(e){if(activeRef.current)setLocalError(errorMessage(e));}
-    finally{submitRef.current=false;if(activeRef.current)setBusy(false);}
+      if(await submitDecision(row,kind,reason.trim())&&isCurrent())router.replace('/attendance/reviews' as any);
+    }catch(e){if(isCurrent())setLocalError(errorMessage(e));}
   };
   const events=asArray<any>(timeline?.timeline);
-  return <ParityPage title={titles[screen]} subtitle="Session chronology and audit-safe manager decision." loading={loading} error={error||localError}>
+  const timeZone=typeof timeline?.pharmacy_timezone==='string'?timeline.pharmacy_timezone:null;
+  const recordedTime=(instant:unknown)=>(
+    timeZone&&typeof instant==='string'?formatPharmacyShiftInstant(instant,timeZone):null
+  )??'Recorded time unavailable';
+  return <ParityPage title={titles[screen]} subtitle="Session chronology and audit-safe manager decision." loading={loading}
+    error={error||localError} onRetry={onReload} onRefresh={onRefresh} refreshing={refreshing}>
     {!row?<EmptyState title="Attendance record not found" body="This provisional attendance item is no longer pending for the selected pharmacy."/>:<>
       <Section title={row.worker_name||'Worker'} description={row.worker_email}>
-        <MetricGrid items={[{label:'Cover type',value:coverInfo(row.cover_type).label},{label:'Started',value:dateLabel(row.started_at)},{label:'Ended',value:row.ended_at?dateLabel(row.ended_at):'In progress',tone:row.ended_at?'success':'warning'}]}/>
+        <MetricGrid items={[
+          {label:'Cover type',value:coverInfo(row.cover_type).label},
+          {label:'Started',value:row.started_at?recordedTime(row.started_at):'—'},
+          {label:'Ended',value:row.ended_at?recordedTime(row.ended_at):'In progress',tone:row.ended_at?'success':'warning'},
+        ]}/>
         {coverInfo(row.cover_type).hint?<InfoNote title="Unbooked locum cover" tone="warning">{UNBOOKED_HINT}</InfoNote>:null}
+        {!hasRecordedClockOut(row)?<InfoNote title="Waiting for clock-out" tone="warning">{CLOCK_OUT_REQUIRED}</InfoNote>:null}
         {row.source_pharmacy_name?<DataRow title="Home pharmacy" subtitle={row.source_pharmacy_name}/>:null}
       </Section>
-      <Section title="Session chronology">
-        {events.length?events.map((ev:any,index:number)=><DataRow key={ev.event_id||index} title={replaceUnderscore(ev.event_type||'Attendance event')} subtitle={`${dateLabel(ev.effective_timestamp||ev.original_timestamp)}${ev.is_corrected?' · corrected':''}`} status={ev.is_corrected?'Corrected':'Original'} onPress={()=>router.push(`/attendance/corrections/new?eventId=${ev.event_id}&sessionId=${row.session_id}` as any)}/>):<EmptyState title="No timeline events" body="No event chronology was returned for this session."/>}
+      <Section title="Session chronology" description="Recorded times use this pharmacy’s local time.">
+        {events.length?events.map((ev:any,index:number)=>{
+          const recorded=recordedTime(ev.effective_timestamp||ev.original_timestamp);
+          return <DataRow key={ev.event_id||index} title={replaceUnderscore(ev.event_type||'Attendance event')+(ev.event_type==='BREAK_START'?' · '+(ev.break_kind==='PAID'?'Paid':ev.break_kind==='UNPAID'?'Unpaid':'Legacy untyped'):'')} subtitle={`${recorded}${ev.is_corrected?' · corrected':''}`} status={ev.is_corrected?'Corrected':'Original'} onPress={()=>router.push(`/attendance/corrections/new?eventId=${ev.event_id}&sessionId=${row.session_id}` as any)}/>;
+        }):<EmptyState title="No timeline events" body="No event chronology was returned for this session."/>}
       </Section>
       {screen==='review-decision'?<>
         <Field label="Manager note / rejection reason" value={reason} multiline onChangeText={setReason}/>
-        <ActionButtons><Button mode="contained" loading={busy} onPress={()=>void act('approve')}>Approve & backfill</Button><Button mode="outlined" textColor={palette.danger} disabled={busy||!reason.trim()} onPress={()=>void act('reject')}>Reject</Button></ActionButtons>
+        <ActionButtons><Button mode="contained" loading={busy} disabled={busy||loading||!canApprove} onPress={()=>void act('approve')}>Approve & backfill</Button><Button mode="outlined" textColor={palette.danger} disabled={busy||loading||!canDecide(row)||!reason.trim()} onPress={()=>void act('reject')}>Reject</Button></ActionButtons>
       </>:<Button mode="contained" onPress={()=>router.push(`/attendance/reviews/${row.provisional_id}/decision` as any)}>Make decision</Button>}
     </>}
   </ParityPage>;
 }
 
-function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
+function WorkerCorrectionTimesheets({ rows, loading, error }: { rows: any[]; loading: boolean; error: string }) {
+  const router = useRouter();
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  return <ParityPage title="Attendance correction" subtitle="Choose your historical timesheet, then select the exact shift or attendance event for review." loading={loading} error={error}>
+    <InfoNote title="Worker correction request">Your manager receives the selected shift details with your note. Invoice and attendance changes keep their existing review steps.</InfoNote>
+    {!loading && !rows.length ? <InfoNote title="No timesheets available">If this invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</InfoNote> : null}
+    <Section title="Your timesheets">{rows.map(row => <DataRow key={row.id} title={row.pharmacy?.name || 'Pharmacy'}
+      subtitle={`${row.start_date || ''} – ${row.end_date || ''} · ${replaceUnderscore(row.status || '')}`}
+      onPress={() => { if (mounted.current && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0) router.push(`/my-hours/${row.id}` as any); }} />)}</Section>
+  </ParityPage>;
+}
+
+function CorrectionScreen({manager,pharmacyId,params,loading,error}:{
   manager:boolean;pharmacyId:number|null;rows:any[];params:any;loading:boolean;error:string;
 }) {
   const [eventId,setEventId]=useState(String(params.eventId||''));
-  const [timesheetId,setTimesheetId]=useState(String(params.timesheetId||''));
-  const [sessionId,setSessionId]=useState(String(params.sessionId||''));
-  const [kind,setKind]=useState<'CLOCK_IN'|'CLOCK_OUT'>('CLOCK_IN');
   const [timestamp,setTimestamp]=useState('');
   const [reason,setReason]=useState('');
   const [busy,setBusy]=useState(false);
@@ -587,7 +718,6 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
     return()=>{active=false;};
   },[manager,pharmacyId,params.eventId,params.sessionId]);
 
-  const selectedTimesheet=rows.find((row:any)=>String(row.id)===timesheetId);
   const submit=async()=>{
     if(busyRef.current)return;
     if(!reason.trim()){setLocalError('Explain the requested attendance change.');return;}
@@ -604,14 +734,6 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
         const instant=correctionTimestamp(timestamp,context.event.effective_timestamp,context.timeZone);
         await attendance.correct(toNumber(eventId),instant,reason.trim());
         if(mounted.current)setSuccess('Correction appended to the attendance audit history.');
-      }else{
-        if(!selectedTimesheet)throw new Error('Select one of your own timesheets before requesting a correction.');
-        const requested='Missing '+(kind==='CLOCK_IN'?'clock in':'clock out')+
-          ' ('+kind+') on '+timestamp+' pharmacy local time'+
-          (sessionId.trim()?', session '+sessionId.trim():'')+
-          '. Reason: '+reason.trim()+'. This is a request, not a completed attendance event.';
-        await workforce.addTimesheetComment(toNumber(timesheetId),requested,true);
-        if(mounted.current)setSuccess('Request sent to the timesheet reviewer.');
       }
     }catch(e){if(mounted.current)setLocalError(errorMessage(e,'Unable to submit attendance correction.'));}
     finally{busyRef.current=false;if(mounted.current)setBusy(false);}
@@ -623,27 +745,59 @@ function CorrectionScreen({manager,pharmacyId,rows,params,loading,error}:{
     loading={loading||contextLoading} error={error||contextError||localError}>
     {success?<InfoNote title={manager?'Saved':'Request sent'} tone="success">{success}</InfoNote>:null}
     {manager?<>
-      <InfoNote title="Audited event context">Open an event from the selected pharmacy's session timeline. Freehand event IDs and device-local time are not accepted.</InfoNote>
+      <InfoNote title="Audited event context">Open an event from the selected pharmacy’s session timeline. Freehand event IDs and device-local time are not accepted.</InfoNote>
       {context?<DataRow title={'Event '+eventId} subtitle={'Session '+String(params.sessionId)+' · '+context.timeZone}/>:null}
-    </>:<>
-      <InfoNote title="Worker correction request">Choose your timesheet and describe the missing clock entry. This records a comment for the manager; it does not change recorded attendance.</InfoNote>
-      {rows.length?<Section title="Your timesheets">{rows.map((row:any)=>
-        <DataRow key={row.id} title={row.pharmacy?.name||'Pharmacy'}
-          subtitle={String(row.start_date||'')+' – '+String(row.end_date||'')+' · '+replaceUnderscore(row.status||'')}
-          status={timesheetId===String(row.id)?'Selected':undefined}
-          onPress={()=>setTimesheetId(String(row.id))}/>)}</Section>:null}
-      <Field label="Timesheet ID" value={timesheetId} keyboardType="numeric" onChangeText={setTimesheetId}/>
-      <Field label="Session ID (optional)" value={sessionId} keyboardType="numeric" onChangeText={setSessionId}/>
-      <View style={{flexDirection:'row',gap:8}}>
-        <Chip selected={kind==='CLOCK_IN'} onPress={()=>setKind('CLOCK_IN')}>Missing clock in</Chip>
-        <Chip selected={kind==='CLOCK_OUT'} onPress={()=>setKind('CLOCK_OUT')}>Missing clock out</Chip>
-      </View>
-    </>}
+    </>:null}
     <Field label="Corrected date/time" value={timestamp} onChangeText={setTimestamp}/>
     <Field label="Reason" value={reason} multiline onChangeText={setReason}/>
     <Button mode="contained" loading={busy} disabled={busy||!reason.trim()||(manager&&!context)}
       onPress={()=>void submit()}>{manager?'Save correction':'Request correction'}</Button>
   </ParityPage>;
+}
+
+function ManagerWorkerPins({pharmacyId}:{pharmacyId:number}) {
+  const [workers,setWorkers]=useState<Array<{membership_id:number;name:string;locked:boolean;needs_setup:boolean}>>([]);
+  const [error,setError]=useState('');
+  const [success,setSuccess]=useState('');
+  const [loading,setLoading]=useState(true);
+  const [busy,setBusy]=useState(false);
+  const [choice,setChoice]=useState<{worker:{membership_id:number;name:string;locked:boolean;needs_setup:boolean};action:'unlock'|'reset'}|null>(null);
+  const [version,setVersion]=useState(0);
+  const activeScope=useRef(true),inFlight=useRef(false);
+  useEffect(()=>{activeScope.current=true;return()=>{activeScope.current=false;};},[]);
+  useEffect(()=>{
+    let active=true;setLoading(true);setError('');setWorkers([]);setChoice(null);
+    attendance.getManagerWorkerPins(pharmacyId).then(data => {
+        if (!Array.isArray(data?.workers)) throw new Error("Invalid worker PIN response");
+        if (active) setWorkers(data.workers);
+      })
+      .catch(()=>{if(active)setError('Unable to load worker PINs. Check your connection and try again.');})
+      .finally(()=>{if(active)setLoading(false);});
+    return()=>{active=false;};
+  },[pharmacyId,version]);
+  const submit=async()=>{
+    if(!choice||busy||inFlight.current||loading||error||!activeScope.current)return;
+    inFlight.current=true;setBusy(true);setError('');setSuccess('');
+    try{
+      await attendance.manageWorkerPin(choice.worker.membership_id,choice.action);
+      if(!activeScope.current)return;
+      setSuccess(choice.action==='reset'?'PIN reset. The worker can set a new PIN online.':'Online PIN lock cleared.');
+      setWorkers([]);setLoading(true);setChoice(null);setVersion(v=>v+1);
+    }catch{
+      if(activeScope.current){setChoice(null);setWorkers([]);setError('Unable to verify the PIN update. Refresh before trying again.');}
+    }finally{inFlight.current=false;if(activeScope.current)setBusy(false);}
+  };
+  return <Section title="Manage staff PINs" description="An offline terminal may retain its local PIN and lock until its offline authorization expires or the worker is re-enrolled.">
+    {success?<InfoNote title="PIN updated" tone="success">{success}</InfoNote>:null}
+    {loading?<Text accessibilityLiveRegion="polite">Loading worker PINs…</Text>:null}
+    {error?<><Text accessibilityRole="alert">{error}</Text><Button style={{minHeight:44}} disabled={busy||loading} onPress={()=>setVersion(v=>v+1)}>Retry</Button></>:null}
+    {!loading&&!error&&!workers.length?<Text>No worker PINs configured.</Text>:null}
+    {!loading&&!error&&workers.map(worker=><View key={worker.membership_id} style={{gap:8,paddingVertical:12}}>
+      <DataRow title={worker.name} status={worker.locked?'Locked':worker.needs_setup?'New PIN needed':'Ready'}/>
+      <ActionButtons><Button style={{minHeight:44}} accessibilityLabel={`Unlock ${worker.name}’s PIN`} disabled={!worker.locked||busy} onPress={()=>setChoice({worker,action:'unlock'})}>Unlock</Button><Button style={{minHeight:44}} accessibilityLabel={`Reset ${worker.name}’s PIN`} disabled={busy} onPress={()=>setChoice({worker,action:'reset'})}>Reset</Button></ActionButtons>
+    </View>)}
+    {choice?<><InfoNote title={`${choice.action==='reset'?'Reset':'Unlock'} ${choice.worker.name}’s PIN?`} tone="warning">{choice.action==='reset'?'The worker must choose a new PIN in the app or at the kiosk.':'This clears the online lock.'} An offline terminal may retain its local PIN and lock until offline authorization expires or the worker is re-enrolled.</InfoNote><ActionButtons><Button mode="contained" style={{minHeight:44}} loading={busy} disabled={busy||loading||!!error} onPress={()=>void submit()}>{choice.action==='reset'?'Reset PIN':'Unlock PIN'}</Button><Button style={{minHeight:44}} disabled={busy} onPress={()=>setChoice(null)}>Cancel</Button></ActionButtons></>:null}
+  </Section>;
 }
 
 function KioskStatus({rows,devices,canManageKiosk,pharmacyId,loading,error,onReload}:{rows:any[];devices:any[];canManageKiosk:boolean;pharmacyId:number|null;loading:boolean;error:string;onReload:()=>Promise<void>}) {
@@ -669,6 +823,7 @@ function KioskStatus({rows,devices,canManageKiosk,pharmacyId,loading,error,onRel
 
   return <ParityPage title="Kiosk devices & PINs" subtitle="Review attendance terminals and worker PIN setup." loading={loading} error={error||localError} onRetry={onReload}>
     {success?<InfoNote title="Device updated" tone="success">{success}</InfoNote>:null}
+    {canManageKiosk&&pharmacyId?<ManagerWorkerPins key={pharmacyId} pharmacyId={pharmacyId}/>:null}
     {canManageKiosk?<Section title="Registered kiosk devices" description="Revocation blocks new attendance. Previously signed offline evidence can still upload for review.">
       {!pharmacyId?<PharmacyRequired onOpen={()=>router.push('/owner/dashboard' as any)}/>:devices.length?devices.map((device:any)=><View key={device.id} style={{paddingVertical:14,borderBottomWidth:1,borderBottomColor:palette.border,gap:8}}>
         <DataRow title={device.device_name||'Kiosk terminal'} subtitle={[replaceUnderscore(device.client_kind||''),device.platform||'Unknown platform',device.app_version?`v${device.app_version}`:null].filter(Boolean).join(' · ')} status={device.is_active?'Active':'Revoked'} />

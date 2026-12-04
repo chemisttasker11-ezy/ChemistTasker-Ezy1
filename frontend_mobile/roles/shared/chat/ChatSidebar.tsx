@@ -7,6 +7,7 @@ import { deleteRoomService } from '@chemisttasker/shared-core';
 import { displayNameFromUser } from './displayName';
 
 type Props = {
+  notificationControl?: React.ReactNode;
   rooms: ChatRoom[];
   search: string;
   onSearchChange: (value: string) => void;
@@ -17,6 +18,7 @@ type Props = {
   refreshing: boolean;
   onRefresh: () => void;
   canCreate: boolean;
+  canStartDm: boolean;
   canPin: boolean;
   pharmacyTeams?: Array<{ id: number; name: string }>;
   onOpenPharmacyTeam?: (pharmacyId: number) => void;
@@ -30,6 +32,7 @@ type Props = {
 };
 
 export default function ChatSidebar({
+  notificationControl,
   rooms,
   search,
   onSearchChange,
@@ -40,6 +43,7 @@ export default function ChatSidebar({
   refreshing,
   onRefresh,
   canCreate,
+  canStartDm,
   canPin,
   pharmacyTeams = [],
   onOpenPharmacyTeam,
@@ -109,6 +113,7 @@ export default function ChatSidebar({
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <View style={styles.headerRow}>
         <Text variant="titleMedium" style={{ fontWeight: '700' }}>Messages</Text>
+        {notificationControl}
         {canCreate ? (
           <Menu
             visible={createMenu}
@@ -127,14 +132,16 @@ export default function ChatSidebar({
         style={styles.search}
         inputStyle={styles.searchInput}
       />
-      {canCreate ? (
+      {canStartDm ? (
         <View style={styles.actions}>
           <Button mode="contained" onPress={onNewChat} style={styles.button}>
             New Chat
           </Button>
-          <Button mode="outlined" onPress={onNewGroup} style={styles.button}>
-            New Group
-          </Button>
+          {canCreate && (
+            <Button mode="outlined" onPress={onNewGroup} style={styles.button}>
+              New Group
+            </Button>
+          )}
         </View>
       ) : null}
 
@@ -186,7 +193,6 @@ export default function ChatSidebar({
                   onEdit={onEditRoom}
                   onManageMembers={onManageGroup}
                   canManageMembers={item.type === 'GROUP' && Boolean(canManageGroup?.(item))}
-                  canEditDelete={!item.pharmacy && ((item as any).can_delete ?? true)}
                 />
               ))}
               <Divider />
@@ -207,7 +213,6 @@ export default function ChatSidebar({
                   onEdit={onEditRoom}
                   onManageMembers={onManageGroup}
                   canManageMembers={Boolean(canManageGroup?.(item))}
-                  canEditDelete={!item.pharmacy && ((item as any).can_delete ?? true)}
                 />
               ))}
               <Divider />
@@ -224,7 +229,6 @@ export default function ChatSidebar({
                   onPress={() => onSelectShiftContact?.(contact)}
                   onTogglePin={() => {}}
                   canPin={false}
-                  canEditDelete={false}
                 />
               ))}
               <Divider />
@@ -245,7 +249,6 @@ export default function ChatSidebar({
                   onEdit={onEditRoom}
                   onManageMembers={onManageGroup}
                   canManageMembers={false}
-                  canEditDelete={!item.pharmacy && ((item as any).can_delete ?? true)}
                 />
               ))}
             </View>

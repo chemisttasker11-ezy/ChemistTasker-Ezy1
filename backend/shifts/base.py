@@ -5,10 +5,13 @@ import json
 from infrastructure.request_fingerprint import request_fingerprint
 from rest_framework.renderers import JSONRenderer
 from shifts.models import ShiftSubmissionReceipt
+from shifts.private_blocks import filter_shift_opportunities, require_new_work_allowed
+from shifts.booking import lock_booking_participants
 
 log = logging.getLogger(__name__)
 
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from rest_framework import permissions, status, viewsets
 from organizations.models import (
@@ -88,7 +91,7 @@ from shifts.notifications import notify_shift_managers, notify_shift_users
 from shifts.engagement import staff_assignment_defaults
 from shifts.deletion import protect_shift_deletion
 from users.task_dispatch import async_task
-from datetime import datetime
+from datetime import date, datetime
 from shifts.access import (  # noqa: F401  (role rules re-exported at their historical path)
     ShiftActionRefused,
     ALL_OTHER_STAFF_SHIFT_ROLES,
@@ -119,6 +122,15 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
     queryset = Shift.objects.all()
     serializer_class = ShiftSerializer
     permission_classes = [permissions.IsAuthenticated]
+    preserve_assignment_history_on_retrieve = False
+
+    @staticmethod
+    def _refresh_authenticated_actor(request):
+        """Recheck persisted identity before admitting new work or a replay."""
+        current = get_user_model().objects.filter(pk=request.user.pk).first()
+        if current is None or not current.is_active or current.deleted_at is not None:
+            raise PermissionDenied()
+        request.user = current
 
     def _receipt(self, request, operation, payload):
         key = request.headers.get('Idempotency-Key')
@@ -126,9 +138,8 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             return None, None
         if len(key) > 255:
             raise ValidationError({'detail': 'Idempotency key is too long.'})
-        request.user = type(request.user).objects.select_for_update(no_key=True).get(pk=request.user.pk)
-        if not request.user.is_active:
-            raise PermissionDenied()
+        # The unique receipt serializes retries without locking the actor before a shift or profile.
+        self._refresh_authenticated_actor(request)
         if operation == 'shift.counter_offer.create':
             self._check_counter_offer_membership(request.user, Shift.objects.get(pk=payload['shift_id']))
         fingerprint = request_fingerprint(payload)
@@ -158,8 +169,15 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
 
     @staticmethod
     def _check_counter_offer_membership(user, shift):
+        # GM-24-Q22 has no dedicated or historical-membership exception.
+        if shift.visibility in COMMUNITY_LEVELS and user.role == 'EXPLORER':
+            raise NotFound()
+        # GM-24-Q23: a prior audience or request key cannot authorize a worker
+        # after the current posting has been dedicated to somebody else.
+        if shift.dedicated_user_id is not None and shift.dedicated_user_id != user.pk:
+            raise NotFound()
         if shift.visibility in COMMUNITY_LEVELS and shift.dedicated_user_id != user.pk:
-            from shifts.browse import community_membership_q
+            from shifts.selectors import community_membership_q
             if not Shift.objects.filter(community_membership_q(user), pk=shift.pk).exists():
                 raise NotFound()
 
@@ -199,6 +217,9 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             except ShiftActionRefused as exc:
                 # Keep the existing refusal/commit boundary for queryset lookup side effects.
                 return Response({'detail': exc.detail}, status=exc.status_code)
+            if not shift.is_roster_container:
+                return Response({'code': 'POST_WITHDRAWAL_REQUIRES_REVIEW',
+                                 'detail': 'Review and withdraw this post; its application history is retained.'}, status=409)
             self.perform_destroy(shift)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -244,9 +265,15 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         self._auto_escalate_shifts(now)
         qs = Shift.objects.all().annotate(interested_users_count=Count('interests'))
         user = self.request.user
+        history_read = self.preserve_assignment_history_on_retrieve and getattr(self, 'action', None) == 'retrieve'
         if getattr(user, "role", None) in ["PHARMACIST", "OTHER_STAFF", "EXPLORER"]:
-            qs = qs.filter(Q(dedicated_user__isnull=True) | Q(dedicated_user=user))
-        return qs
+            dedicated_scope = Q(dedicated_user__isnull=True) | Q(dedicated_user=user)
+            if history_read:
+                dedicated_scope |= Q(slot_assignments__user=user)
+            qs = qs.filter(dedicated_scope)
+        return filter_shift_opportunities(
+            qs, user, preserve_existing=True, preserve_assignment_history=history_read,
+        )
 
     def _auto_escalate_shifts(self, now):
         auto_escalate_due_shifts(now, tiers_for=self.serializer_class.build_allowed_tiers)
@@ -279,7 +306,7 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'No escalation tiers available for this pharmacy.'}, status=status.HTTP_400_BAD_REQUEST)
 
         visibility = escalate_shift(
-            shift, allowed_tiers=allowed_tiers, target_visibility=request.data.get('target_visibility'),
+            shift, allowed_tiers=allowed_tiers, target_visibility=request.data.get('target_visibility'), actor=request.user,
         )
         return Response({'detail': f'Shift escalated to {visibility}.'}, status=status.HTTP_200_OK)
 
@@ -343,10 +370,17 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         if isinstance(slot_id, str) and slot_id.isdigit():
             slot_id = int(slot_id)
 
-        from onboarding.verification.state import lock_public_ahpra
-        with transaction.atomic():
-            lock_public_ahpra(candidate, shift, manager=True)
-            body = offer_shift(shift=shift, candidate=candidate, slot_id=slot_id)
+        slot_date = request.data.get('slot_date')
+        if slot_date is not None:
+            try:
+                raw_slot_date = slot_date
+                slot_date = date.fromisoformat(raw_slot_date)
+                if slot_date.isoformat() != raw_slot_date:
+                    raise ValueError()
+            except (TypeError, ValueError):
+                raise ShiftActionRefused('Invalid slot_date format, use YYYY-MM-DD') from None
+
+        body = offer_shift(shift=shift, candidate=candidate, slot_id=slot_id, slot_date=slot_date, actor=request.user)
         return Response(body, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='counter-offers-batch')
@@ -420,6 +454,15 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
             return Response(serializer.data)
 
         with transaction.atomic():
+            # Serialize admission against a pharmacy's private block decision.
+            shift = Shift.objects.select_for_update().get(pk=shift.pk)
+            lock_booking_participants(shift, [request.user.pk])
+            self._refresh_authenticated_actor(request)
+            require_new_work_allowed(shift, request.user)
+            self._check_counter_offer_membership(request.user, shift)
+            if not _user_can_perform_shift_role(request.user, shift.role_needed):
+                raise PermissionDenied('Your current role does not cover this shift.')
+            require_public_ahpra(request.user, shift, schedule_recheck=False)
             receipt, replay = self._receipt(request, 'shift.counter_offer.create', {'shift_id': shift.pk, 'payload': request.data})
             if receipt:
                 shift = self.get_object()
@@ -457,10 +500,7 @@ class BaseShiftViewSet(viewsets.ModelViewSet):
         if isinstance(slot_id, str) and slot_id.isdigit():
             slot_id = int(slot_id)
 
-        from onboarding.verification.state import lock_public_ahpra
-        with transaction.atomic():
-            lock_public_ahpra(offer.user, shift, manager=True)
-            body = accept_counter_offer(shift=shift, offer=offer, slot_id=slot_id, decided_by=request.user)
+        body = accept_counter_offer(shift=shift, offer=offer, slot_id=slot_id, decided_by=request.user)
         return Response(body, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='counter-offers/(?P<offer_id>[^/.]+)/reject')

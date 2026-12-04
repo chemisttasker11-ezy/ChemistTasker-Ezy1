@@ -1,9 +1,12 @@
 /** Stable public API exports. Implementations are owned by their domains. */
+export { personalCalendar } from './domains/talent/personalCalendar';
 export {
   configureApi,
 } from "./transport/application";
 export {
   attendance,
+  recordWorkerShiftEvidence,
+  listWorkerShiftEvidence,
 } from './domains/attendance/api';
 export {
   rosterV2,
@@ -50,6 +53,11 @@ export {
   mobileResendOtp,
   skipMobileOverseas,
   deleteAccount,
+  getAccountLifecycle,
+  updateAccountLifecycle,
+  AccountLifecycleState,
+  AccountLifecycleStatus,
+  AccountBookingObligation,
   getCurrentUser,
   passwordReset,
   passwordResetConfirm,
@@ -68,14 +76,19 @@ export {
   getOnboardingDetail,
   recheckAhpra,
   updateOnboardingForm,
+  getRefereeRequest,
   submitRefereeResponse,
   refereeRejectByToken,
   getExplorerOnboardingProfile,
   updateExplorerOnboardingProfile,
   createExplorerOnboardingProfile,
 } from './domains/onboarding/api';
+export type { RefereeRequestContext, RefereeResponseInput } from './domains/onboarding/referees';
 export {
+  postLifecycle,
   calculateShiftRates,
+  offerRequirements,
+  bookingNotes,
   getCommunityShifts,
   getPublicShifts,
   getActiveShifts,
@@ -93,6 +106,10 @@ export {
   acceptShiftCounterOffer,
   rejectShiftCounterOffer,
   fetchShiftOffers,
+  proposeReducedShiftDates,
+  decideReducedShiftDates,
+  proposeBookedShiftChange,
+  decideBookedShiftChange,
   acceptShiftOffer,
   activateShiftOfferPayroll,
   declineShiftOffer,
@@ -139,6 +156,15 @@ export {
   fetchMyHistoryShifts,
   fetchWorkerShiftDetailService,
   fetchPosterShiftDetailService,
+  fetchPostingCopySeed,
+  getBookingReminderOccurrence,
+  type BookingReminderOccurrence,
+  type PostingCopySeed,
+  shiftPostingPatterns,
+  type PostingPatternSummary,
+  type PostingPatternDetails,
+  type PostingPatternInput,
+  type PostingPatternSettings,
   fetchShiftInterests,
   fetchShiftRejections,
   fetchSavedShifts,
@@ -187,6 +213,8 @@ export {
   deleteChainService,
   fetchChainPharmaciesService,
   getPharmacyById,
+  confirmPharmacyProprietor,
+  getPharmacyBookingImpact,
   createPharmacy,
   updatePharmacy,
   lookupPharmacyAbn,
@@ -231,6 +259,7 @@ export {
   bulkInviteMembers,
   bulkInviteMembersService,
   deleteMembership,
+  getMembershipRemovalImpact,
   deleteMembershipService,
   getMembershipInviteLinks,
   createMembershipInviteLink,
@@ -251,6 +280,14 @@ export {
   approveMembershipApplicationService,
   rejectMembershipApplicationService,
 } from './domains/memberships/api';
+export {
+  getProfileQr, createProfileQr, updateProfileQr, rotateProfileQr,
+  resolveProfileQr, inviteProfileQr, applyProfileQr,
+} from './domains/memberships/profileQr';
+export type {
+  ProfileQrKind, ProfileQrPharmacy, ProfileQrOwn, ProfileQrResolution,
+  ProfileQrApplicationInput, ProfileQrRequest, ProfileQrActionResult,
+} from './domains/memberships/profileQr';
 export {
   getLeaveRequests,
   createLeaveRequest,
@@ -277,6 +314,7 @@ export {
 } from './domains/shiftRequests/api';
 export {
   getUserAvailability,
+  submitOfflineAvailabilityChange,
   getUserAvailabilityDetail,
   createUserAvailability,
   updateUserAvailability,
@@ -288,6 +326,7 @@ export {
   listSavedProfessionalContacts,
   saveProfessionalContact,
   deleteSavedProfessionalContact,
+  offerShiftByTalentReference,
   getExplorerPosts,
   getExplorerPostDetail,
   getExplorerPostFeed,
@@ -299,6 +338,8 @@ export {
   createExplorerPost,
   updateExplorerPost,
   deleteExplorerPost,
+  renewExplorerPost,
+  confirmExplorerAvailability,
 } from './domains/talent/api';
 export type { SavedProfessionalContact } from './domains/talent/api';
 export {
@@ -310,9 +351,14 @@ export {
   createFriendPillReferralService,
   createShiftPillReferralService,
   claimPillReferralService,
+  getPillsCancellationReview,
   payShiftWithPills,
 } from './domains/rewards/api';
 export * from './domains/auth/browserOperations';
+export type { CompleteTwoFactorLogin, TwoFactorMethod } from './domains/auth/sessionSecurity';
+export * from './domains/auth/logoutQueue';
+export { refreshNativeSession } from './domains/auth/api';
+export { browserSessionIsSignedOut, markBrowserSessionSignedOut } from './domains/auth/browserSession';
 export * from './domains/auth/nativeWire';
 export * from './domains/content/operations';
 export {
@@ -330,6 +376,13 @@ export {
   reportInvoiceIssue,
 } from './domains/invoicing/api';
 export {
+  fetchAlertsPage,
+  getAlerts,
+  getAlertById,
+  markAlertsRead,
+  getAlertPreferences,
+  updateAlertPreferences,
+  updateAlertEventPreference,
   getNotifications,
   markNotificationsAsRead,
   fetchNotificationsPage,
@@ -345,12 +398,18 @@ export {
   getRatingsSummary,
   getMyRatings,
   getPendingRatings,
+  getRepeatWorkPrompt,
+  submitRepeatWorkResponse,
+  getPharmacyWorkerBlock,
+  setPharmacyWorkerBlock,
   fetchRatingsSummaryService,
   fetchRatingsPageService,
+  fetchReceivedRatingsService,
   fetchMyRatingForTargetService,
   createRatingService,
   reportRatingService,
 } from './domains/ratings/api';
+export type { ReceivedRatingApi, ReceivedRatingsPageApi, ReceivedRatingsPage } from './domains/ratings/api';
 export {
   getHubContext,
   getHubGroups,
@@ -456,10 +515,13 @@ export {
   getOrCreatePharmacyGroup,
   startDirectMessageByUser,
   fetchChatParticipants,
+  searchDirectMessageContacts,
   fetchRoomMessages,
   updateMessageService,
   deleteMessageService,
   reactToMessageService,
+  reactToMessageOutcome,
+  applyOwnReactionOutcome,
   deleteRoomService,
   toggleRoomPinService,
 } from './domains/chat/api';
@@ -506,7 +568,20 @@ export {
   getCurrentSubscription,
   updateSubscriptionSeats,
   chargeShiftFulfillment,
+  previewShiftFulfillment,
+  type FulfillmentFeePreview,
+  previewShiftPostingFee,
+  type ShiftPostingFeePreview,
   resumeFulfillmentCheckout,
   expireFulfillmentCheckout,
+  getFulfillmentCheckoutStatus,
   chargeShiftPenalty,
+  type BillingSubscriptionSnapshot,
+  previewSubscriptionCancellation,
+  cancelSubscriptionRenewal,
+  type SubscriptionCancellationScope,
+  type SubscriptionCancellationPreview,
+  type SubscriptionCancellationResult,
 } from './domains/billing/api';
+
+

@@ -1,10 +1,16 @@
-import type { WorkforceRosterWorkspace, WorkforcePayrollConfiguration, WorkforceWorkSettings, WorkforceEmploymentEngagement, WorkforceAwardPreview, WorkforceCoverageRequirement, WorkforceLeave, WorkforceTimesheetPeriod, WorkforceTimesheetSummary, WorkforceTimesheetRow, WorkforceTimesheetDetail, WorkforceMyHoursRow } from '../../contracts/workforce';
+import type { LeaveStaffingChoice, WorkforceRosterWorkspace, WorkforcePayrollConfiguration, WorkforceWorkSettings, WorkforceEmploymentEngagement, WorkforceAwardPreview, WorkforceCoverageRequirement, WorkforceLeave, WorkforceTimesheetPeriod, WorkforceTimesheetSummary, WorkforceTimesheetRow, WorkforceTimesheetDetail, WorkforceMyHoursRow } from '../../contracts/workforce';
 import type { RosterValidationResult } from '../rosterPublication';
 /** Domain-owned operations extracted from the established shared API. */
 import { API_ENDPOINTS } from '../../constants/endpoints';
 import { operationalRequest } from '../../transport/operational';
 import type { RosterPublicationResult, RosterPublishCommand } from '../rosterPublication';
+import { downloadPayrollCsv } from './payrollExport';
+import type { WorkforceLeaveBalanceAccount } from '../../contracts/workforce';
+import type { WorkforceCorrectionWorkspace, WorkforceCorrectionRequest, WorkforceCorrectionWrite } from '../../contracts/workforce';
+import { leaveAdministration } from './leaveAdministrationApi';
 export const workforce = {
+    ...leaveAdministration,
+    downloadPayrollCsv,
     getRosterWorkspace: (pharmacyId: number | string, weekStart: string) => operationalRequest<WorkforceRosterWorkspace>(API_ENDPOINTS.workforce.rosterWorkspace, { query: { pharmacy_id: pharmacyId, week_start: weekStart } }),
     validateRoster: (periodId: number | string, expectedRevision: number) => operationalRequest<RosterValidationResult>(API_ENDPOINTS.workforce.rosterValidate, { method: 'POST', body: { period_id: periodId, expected_revision: expectedRevision } }),
     publishRoster: (body: RosterPublishCommand): Promise<RosterPublicationResult> => operationalRequest(API_ENDPOINTS.workforce.rosterPublish, { method: 'POST', body }),
@@ -20,8 +26,9 @@ export const workforce = {
     createCoverageRequirement: (body: unknown) => operationalRequest<WorkforceCoverageRequirement>(API_ENDPOINTS.workforce.coverageRequirements, { method: 'POST', body }),
     deleteCoverageRequirement: (id: number | string) => operationalRequest(API_ENDPOINTS.workforce.coverageRequirement(id), { method: 'DELETE' }),
     listLeave: (query?: Record<string, unknown>) => operationalRequest<WorkforceLeave[]>(API_ENDPOINTS.workforce.leave, { query }),
+    listLeaveBalances: (query?: { pharmacy_id?: number | string }) => operationalRequest<WorkforceLeaveBalanceAccount[]>(API_ENDPOINTS.workforce.leaveBalances, { query }),
     createLeave: (body: unknown) => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leave, { method: 'POST', body }),
-    decideLeave: (id: number | string, decision: string, managerNote = '') => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leaveDecision(id), { method: 'POST', body: { decision, manager_note: managerNote } }),
+    decideLeave: (id: number | string, decision: string, managerNote = '', staffingDecisions?: LeaveStaffingChoice[], balanceToken?: string | null) => operationalRequest<WorkforceLeave>(API_ENDPOINTS.workforce.leaveDecision(id), { method: 'POST', body: { decision, manager_note: managerNote, ...(staffingDecisions === undefined ? {} : { staffing_decisions: staffingDecisions }), ...(balanceToken === undefined ? {} : { balance_token: balanceToken }) } }),
     listTimesheetPeriods: (pharmacyId: number | string) => operationalRequest<WorkforceTimesheetPeriod[]>(API_ENDPOINTS.workforce.timesheetPeriods, { query: { pharmacy_id: pharmacyId } }),
     openTimesheetPeriod: (pharmacyId: number | string, startDate: string, endDate: string) => operationalRequest<WorkforceTimesheetPeriod>(API_ENDPOINTS.workforce.timesheetPeriods, { method: 'POST', body: { pharmacy_id: pharmacyId, start_date: startDate, end_date: endDate } }),
     getTimesheetPeriodSummary: (id: number | string) => operationalRequest<WorkforceTimesheetSummary>(API_ENDPOINTS.workforce.timesheetPeriodSummary(id)),
@@ -30,16 +37,29 @@ export const workforce = {
     // Reopen a locked period on purpose to fix a mistake; the superseded manifest is kept and re-locking adjusts it.
     correctTimesheetPeriod: (id: number | string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetPeriodCorrect(id), { method: 'POST', body: { reason } }),
     listTimesheets: (periodId: number | string, query: Record<string, unknown> = {}) => operationalRequest<WorkforceTimesheetRow[]>(API_ENDPOINTS.workforce.timesheets, { query: { period_id: periodId, ...query } }),
-    getTimesheet: (id: number | string) => operationalRequest<WorkforceTimesheetDetail>(API_ENDPOINTS.workforce.timesheet(id)),
+    getTimesheet: (id: number | string, options?: { ownOnly?: boolean }) => operationalRequest<WorkforceTimesheetDetail>(
+        API_ENDPOINTS.workforce.timesheet(id), options?.ownOnly ? { query: { own_only: 1 } } : undefined),
     recalculateTimesheet: (id: number | string) => operationalRequest(API_ENDPOINTS.workforce.timesheetRecalculate(id), { method: 'POST', body: {} }),
     addMissingPunch: (id: number | string, body: unknown) => operationalRequest<{
         timesheet: WorkforceTimesheetDetail;
         event_id: number;
     }>(API_ENDPOINTS.workforce.timesheetMissingPunch(id), { method: 'POST', body }),
+    useRosteredTimes: (id: number | string, body: {
+        assignment_id: number; session_id: number | null; revision_number: number;
+        reason: string; confirmed_worked: true;
+    }) => operationalRequest<WorkforceTimesheetDetail>(API_ENDPOINTS.workforce.timesheetRosteredRecovery(id), { method: 'POST', body }),
     submitTimesheet: (id: number | string, revisionNumber: number) => operationalRequest(API_ENDPOINTS.workforce.timesheetSubmit(id), { method: 'POST', body: { revision_number: revisionNumber } }),
     approveTimesheet: (id: number | string, revisionNumber: number, reason = '') => operationalRequest(API_ENDPOINTS.workforce.timesheetApprove(id), { method: 'POST', body: { revision_number: revisionNumber, reason } }),
     reopenTimesheet: (id: number | string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetReopen(id), { method: 'POST', body: { reason } }),
     addTimesheetComment: (id: number | string, body: unknown, workerVisible = true) => operationalRequest(API_ENDPOINTS.workforce.timesheetComments(id), { method: 'POST', body: { body, worker_visible: workerVisible } }),
+    getCorrectionRequests: (id: number | string) => operationalRequest<WorkforceCorrectionWorkspace>(API_ENDPOINTS.workforce.timesheetCorrectionRequests(id)),
+    requestTimesheetCorrection: (id: number | string, body: WorkforceCorrectionWrite) => operationalRequest<WorkforceCorrectionRequest>(API_ENDPOINTS.workforce.timesheetCorrectionRequests(id), { method: 'POST', body }),
+    decideTimesheetCorrection: (id: number | string, requestId: number, body: { status: 'RESOLVED' | 'DECLINED'; manager_response: string }) => operationalRequest<WorkforceCorrectionRequest>(API_ENDPOINTS.workforce.timesheetCorrectionDecision(id, requestId), { method: 'POST', body }),
     decideTimesheetCheck: (id: number | string, decision: string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetCheckDecision(id), { method: 'POST', body: { decision, reason } }),
     getMyHours: (query?: Record<string, unknown>) => operationalRequest<WorkforceMyHoursRow[]>(API_ENDPOINTS.workforce.myHours, { query }),
+    getMyHoursHistory: async (query: { cursor?: string; timesheet_id?: number } = {}) => {
+        const page = await operationalRequest<{ items: WorkforceMyHoursRow[]; next_cursor: string | null } | WorkforceMyHoursRow[]>(
+            API_ENDPOINTS.workforce.myHours, { query: { ...query, history: 1 } });
+        return Array.isArray(page) ? { items: page, next_cursor: null } : page;
+    },
 };

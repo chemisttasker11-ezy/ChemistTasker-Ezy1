@@ -1,0 +1,17 @@
+{
+  "browser": "153.0.8010.12",
+  "variants": {
+    "preceding": {
+      "port": 4290,
+      "dist": "<evidence>\\closeout-ed856931-vite-build",
+      "sha": "ed8569318a13a6cfb4b3eea82cadc06c6bb40ea1"
+    },
+    "candidate": {
+      "port": 4291,
+      "dist": "<evidence>\\08212a75-windows-vite-dist",
+      "sha": "08212a752b00d3f2ff33fdd32631bdfbf7e8702b"
+    }
+  },
+  "samplesPerVariant": 6,
+  "rows": []
+}

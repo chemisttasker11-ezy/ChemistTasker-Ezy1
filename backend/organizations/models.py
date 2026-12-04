@@ -44,6 +44,8 @@ class Organization(models.Model):
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True, db_index=True)
     about = models.TextField(blank=True, null=True)
+    regional_escalation_enabled = models.BooleanField(default=False)
+    regional_escalation_revision = models.PositiveIntegerField(default=0, editable=False)
     cover_image = models.ImageField(
         upload_to=organization_cover_upload_path, blank=True, null=True
     )
@@ -134,6 +136,18 @@ class Pharmacy(models.Model):
                                 related_name='pharmacies'
                              )
     verified               = models.BooleanField(default=False)
+    marketplace_review_status = models.CharField(
+        max_length=10, blank=True, default="",
+        choices=[("APPROVED", "Approved"), ("REJECTED", "Rejected"), ("REVOKED", "Revoked")],
+    )
+    marketplace_review_note = models.TextField(blank=True)
+    marketplace_reviewed_at = models.DateTimeField(null=True, blank=True)
+    marketplace_rereview_required_at = models.DateTimeField(null=True, blank=True)
+    marketplace_reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+    )
+    marketplace_approval_number = models.CharField(max_length=80, blank=True)
+    marketplace_business_phone = models.CharField(max_length=32, blank=True)
     abn                    = models.CharField(max_length=20, blank=True, null=True)
     abn_entity_name        = models.CharField(max_length=255, blank=True, null=True)
     abn_entity_type        = models.CharField(max_length=100, blank=True, null=True)
@@ -240,9 +254,9 @@ class Pharmacy(models.Model):
     auto_publish_worker_requests = models.BooleanField(
         default=False,
         help_text=(
-            "If True, worker-initiated swap/cover requests will automatically "
-            "create and publish a new shift. "
-            "If False, the request must be approved by the owner or admin first."
+            "If True, worker-initiated cover requests are visible to this pharmacy's internal team. "
+            "If False, a roster manager controls team publication and invitations. "
+            "The original assignment stays until manager-approved replacement or release."
         ),
     )
 
@@ -477,7 +491,7 @@ class Chain(models.Model):
         'OwnerOnboarding',
         on_delete=models.CASCADE,
         related_name='chains',
-        limit_choices_to={'role': 'OWNER'},
+        limit_choices_to={'user__role': 'OWNER'},
         null=True,
         blank=True
     )
@@ -509,3 +523,6 @@ class Chain(models.Model):
 
     def __str__(self):
         return self.name
+
+
+from organizations.proprietor_models import PharmacyProprietor  # noqa: E402,F401

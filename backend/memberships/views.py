@@ -8,8 +8,8 @@ from organizations.models import (
     PharmacyAdmin,
 )
 from rest_framework.response import Response
-from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.views import APIView
+from rest_framework.exceptions import ValidationError
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.decorators import action
 from django.shortcuts import get_object_or_404
@@ -20,6 +20,7 @@ from datetime import date
 from django.db import transaction
 from datetime import timedelta
 from users.models import User
+from users.authority_lock import lock_authority_users, current_authority_actor
 from memberships.serializers import (
     _count_active_memberships,
     MAX_ACTIVE_PHARMACY_MEMBERSHIPS,
@@ -33,8 +34,16 @@ from memberships.access import (  # noqa: F401  (historical import path of the i
     user_can_invite_members_to_pharmacy,
     user_can_invite_members_to_pharmacy as _user_can_invite_members_to_pharmacy,
 )
-from memberships.applications import ApplicationRefused, approve_application, reject_application
-from memberships.invites import bulk_invite, create_membership_invite
+from memberships.applications import (
+    ApplicationRefused, apply_to_expired_invite, approve_application, reject_application, submit_application,
+)
+from memberships.invites import (
+    DIRECT_APPLICATION_PREFIX, bulk_invite, create_membership_invite,
+    direct_application_category, direct_invite_expired, expired_invite_from_token,
+)
+from memberships.member_management import (
+    CHANGE_DENIED, ConfirmedBookingsNeedDecision, MemberRemovalNeedsReview, lock_membership_for_change, remove_member,
+)
 from memberships.notifications import (  # noqa: F401  (historical import path of the notification helpers)
     _format_membership_person,
     _frontend_base_url_for_notifications,
@@ -80,40 +89,38 @@ class MembershipViewSet(viewsets.ModelViewSet):
 
     def check_object_permissions(self, request, obj):
         if not user_can_change_membership(request.user, obj):
-            self.permission_denied(request, message="Not allowed to modify this membership.")
+            self.permission_denied(request, message=CHANGE_DENIED)
 
     def perform_update(self, serializer):
-        """Serialize generic reactivation against the cross-pharmacy membership cap.
-
-        DRF validates before perform_update(), so the serializer's normal cap
-        check alone can race across two pharmacies. Re-check the activation
-        transition under the same user -> membership lock order used by worker
-        self-acceptance.
-        """
-        original = serializer.instance
         with transaction.atomic():
-            User.objects.select_for_update().only("pk").get(pk=original.user_id)
-            locked = Membership.objects.select_for_update().get(pk=original.pk)
-
-            will_be_active = serializer.validated_data.get("is_active", locked.is_active)
-            if will_be_active and not locked.is_active:
-                active_count = _count_active_memberships(
-                    locked.user,
-                    exclude_membership_id=locked.pk,
-                )
-                if active_count >= MAX_ACTIVE_PHARMACY_MEMBERSHIPS:
-                    raise DRFValidationError({
-                        "is_active": f"User already belongs to {MAX_ACTIVE_PHARMACY_MEMBERSHIPS} pharmacies."
-                    })
-
-            serializer.instance = locked
+            serializer.instance = lock_membership_for_change(serializer.instance, serializer.validated_data)
             serializer.save()
 
 
     def destroy(self, request, *args, **kwargs):
         """Remove membership access while preserving historical chat messages."""
-        self.get_object().remove()
+        try:
+            remove_member(
+                self.get_object(),
+                removed_by=request.user,
+                keep_confirmed_bookings=request.query_params.get("confirmed_bookings") == "keep",
+                removal_review=request.query_params.get("removal_review"),
+            )
+        except MemberRemovalNeedsReview as review:
+            return Response({'code': 'member_removal_needs_review',
+                'detail': 'Review the current assignments, choose cover if needed, and explicitly keep the remaining work before removing this member.',
+                'impact': review.impact}, status=status.HTTP_409_CONFLICT)
+        except ConfirmedBookingsNeedDecision as undecided:
+            return Response({
+                "code": "confirmed_bookings_need_decision",
+                "detail": "Keep the confirmed bookings, or cancel or reassign them before removing this member.",
+                "bookings": undecided.bookings,
+            }, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['get'], url_path='removal-impact')
+    def removal_impact(self, request, pk=None):
+        return Response(employment_services().membership_removal_impact(self.get_object(), actor=request.user))
 
     def _create_membership_invite(self, data, inviter):
         """Historical entry point: owned by memberships.invites."""
@@ -192,7 +199,16 @@ class MembershipInviteLinkViewSet(viewsets.ModelViewSet):
         data = request.data.copy()
         pharmacy_id = data.get('pharmacy')
         category = data.get('category')
-        days = int(data.get('expires_in_days') or 14)
+        days = data.get('expires_in_days', 14)
+        # Form values arrive as strings, but JSON doubles and booleans are not days.
+        try:
+            if isinstance(days, str) and days.strip().isdecimal():
+                days = int(days)
+        except ValueError:
+            days = None
+        if type(days) is not int or days < 1:
+            message = 'expires_in_days must be a whole number of at least 1.'
+            raise ValidationError({'detail': message, 'expires_in_days': [message]})
 
         if not pharmacy_id or not category:
             return Response({'detail': 'pharmacy and category are required.'}, status=400)
@@ -206,7 +222,14 @@ class MembershipInviteLinkViewSet(viewsets.ModelViewSet):
         if not user_can_invite_members_to_pharmacy(user, target_pharmacy):
             return Response({'detail': 'Not allowed to generate links for this pharmacy.'}, status=403)
 
-        expires_at = timezone.now() + timedelta(days=days)
+        try:
+            expires_at = timezone.now() + timedelta(days=days)
+            # The timestamp must fit not only UTC storage but the API's display zone.
+            if timezone.is_aware(expires_at):
+                timezone.localtime(expires_at)
+        except OverflowError:
+            message = 'The requested invitation expiry is outside the supported calendar range.'
+            raise ValidationError({'detail': message, 'expires_in_days': [message]})
         serializer = self.get_serializer(data={'pharmacy': pharmacy_id, 'category': category, 'expires_at': expires_at})
         serializer.is_valid(raise_exception=True)
         self.perform_create(serializer)
@@ -221,6 +244,17 @@ class MagicLinkInfoView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, token):
+        if token.startswith(DIRECT_APPLICATION_PREFIX):
+            membership = expired_invite_from_token(token)
+            if not membership:
+                return Response({'detail': 'This application link is unavailable.'}, status=410)
+            return Response({
+                'pharmacy': membership.pharmacy_id,
+                'pharmacy_name': membership.pharmacy.name,
+                'category': direct_application_category(membership),
+                'expires_at': None,
+                'payroll_enabled': bool(membership.pharmacy.use_chemisttasker_payroll),
+            })
         try:
             link = MembershipInviteLink.objects.get(token=token)
         except (MembershipInviteLink.DoesNotExist, DjangoValidationError):   # unknown token, or not a UUID at all
@@ -245,6 +279,12 @@ class SubmitMembershipApplication(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request, token):
+        if token.startswith(DIRECT_APPLICATION_PREFIX):
+            try:
+                app = apply_to_expired_invite(request, token)
+            except ApplicationRefused as refusal:
+                return Response(refusal.body, status=refusal.status)
+            return Response(MembershipApplicationSerializer(app).data, status=201)
         try:
             link = MembershipInviteLink.objects.get(token=token)
         except (MembershipInviteLink.DoesNotExist, DjangoValidationError):   # unknown token, or not a UUID at all
@@ -252,14 +292,10 @@ class SubmitMembershipApplication(APIView):
         if not link.is_valid():
             return Response({'detail': 'Link expired or inactive.'}, status=410)
 
-        payload = request.data.copy()
-        payload['invite_link'] = link.pk  # serializer will lock category+pharmacy from link
-
         # Enforce membership limit for workers responding via magic link
-        email_raw = payload.get('email')
+        email_raw = request.data.get('email')
         if email_raw:
             email_clean = clean_email((email_raw or '').strip().lower())
-            payload['email'] = email_clean
             try:
                 existing_user = User.objects.get(email=email_clean)
             except User.DoesNotExist:
@@ -274,27 +310,14 @@ class SubmitMembershipApplication(APIView):
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
-        with transaction.atomic():
-            # Serialize direct invites and link applications for the same pharmacy
-            # so both paths cannot pass duplicate checks concurrently.
-            Pharmacy.objects.select_for_update().get(pk=link.pharmacy_id)
-            serializer = MembershipApplicationSerializer(data=payload, context={'request': request})
-            serializer.is_valid(raise_exception=True)
-            app = serializer.save(
-                pharmacy=link.pharmacy,
-                category=link.category,
-                invite_link=link,
-                submitted_by=request.user if request.user.is_authenticated else None,
-            )
-
-            # async notify owner + admins only after the application commits
-            transaction.on_commit(
-                lambda app_id=app.id: async_task(
-                    'client_profile.tasks.email_membership_application_submitted', app_id
-                ),
-                robust=True,
-            )
-
+        try:
+            with transaction.atomic():
+                # Serialize direct invites and link applications for the same pharmacy
+                # so both paths cannot pass duplicate checks concurrently.
+                Pharmacy.objects.select_for_update().get(pk=link.pharmacy_id)
+                app = submit_application(request, link)
+        except ApplicationRefused as refusal:
+            return Response(refusal.body, status=refusal.status)
         return Response(MembershipApplicationSerializer(app).data, status=201)
 
 
@@ -407,6 +430,9 @@ class MembershipApplicationViewSet(mixins.ListModelMixin,
         return Response(body, status=200)
 
 
+from memberships.explorer_upgrade import accept_explorer_upgrade
+
+
 class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = MembershipSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -423,21 +449,39 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def accept(self, request, pk=None):
         with transaction.atomic():
-            # One worker row coordinates the membership-cap check across every
-            # pharmacy. Lock it before the specific invite to give all writers
-            # the same user -> membership lock order.
-            User.objects.select_for_update().only("pk").get(pk=request.user.pk)
+            from users.lifecycle_policy import require_current_account_participation
+            offered = self._get_owned_membership(pk)
+            if offered.pharmacy_id is not None:
+                Pharmacy.objects.select_for_update().get(pk=offered.pharmacy_id)
+            party_ids = {request.user.pk, offered.invited_by_id} - {None}
+            parties = {user.pk: user for user in User.objects.select_for_update().filter(pk__in=party_ids).order_by('pk')}
             membership = self._get_owned_membership(pk, for_update=True)
+            if membership.invited_by_id is not None and membership.invited_by_id not in parties:
+                return Response({'detail': 'This invitation changed. Review the current invitation and retry.'}, status=status.HTTP_409_CONFLICT)
+            current_inviter = parties.get(membership.invited_by_id)
+            if current_inviter is not None and (not current_inviter.is_active or current_inviter.deleted_at):
+                return Response({'detail': 'The inviter no longer has permission to connect this pharmacy.'}, status=status.HTTP_400_BAD_REQUEST)
+            for party in parties.values():
+                require_current_account_participation(party)
+            membership.user = parties[request.user.pk]
+            if membership.invited_by_id is not None:
+                membership.invited_by = parties[membership.invited_by_id]
             if PharmacyAdmin.objects.filter(membership=membership).exists():
                 validate_admin_user_for_api(membership.user)
             if membership.status != Membership.Status.PENDING:
+                if accept_explorer_upgrade(membership, request.data):
+                    return Response(self.get_serializer(membership).data)
                 return Response({'detail': 'Only pending invitations can be accepted.'}, status=status.HTTP_400_BAD_REQUEST)
+            if direct_invite_expired(membership, timezone.now()):
+                return Response({'detail': 'This invitation has expired.', 'code': 'invitation_expired'},
+                                status=status.HTTP_410_GONE)
             active_count = _count_active_memberships(request.user, exclude_membership_id=membership.pk)
             if active_count >= MAX_ACTIVE_PHARMACY_MEMBERSHIPS:
                 return Response(
                     {'detail': f'You already belong to {MAX_ACTIVE_PHARMACY_MEMBERSHIPS} pharmacies.'},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+            accept_explorer_upgrade(membership, request.data)
             membership.status = Membership.Status.ACCEPTED
             membership.is_active = True
             membership.responded_at = timezone.now()
@@ -458,6 +502,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def reject(self, request, pk=None):
         with transaction.atomic():
+            request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
             membership = self._get_owned_membership(pk, for_update=True)
             if membership.status != Membership.Status.PENDING:
                 return Response({'detail': 'Only pending invitations can be rejected.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -477,6 +522,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def quit(self, request, pk=None):
         with transaction.atomic():
+            request.user = current_authority_actor(lock_authority_users([request.user.pk]), request.user)
             membership = self._get_owned_membership(pk, for_update=True)
             if membership.status != Membership.Status.ACCEPTED or not membership.is_active:
                 return Response({'detail': 'Only active memberships can be quit.'}, status=status.HTTP_400_BAD_REQUEST)

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -21,6 +21,7 @@ import {
   fetchShiftInterests,
   getOnboardingDetail,
   getPublicJobBoard,
+  PUBLIC_JOB_ROLE_LABELS, publicJobRoleCode,
   submitShiftCounterOfferService,
 } from '@chemisttasker/shared-core';
 import AuthLayout from '../layouts/AuthLayout';
@@ -36,6 +37,7 @@ type FilterConfig = {
   timeOfDay: Array<'morning' | 'afternoon' | 'evening'>;
   dateRange: { start: string; end: string };
   onlyUrgent: boolean;
+  next24Hours?: boolean;
   negotiableOnly: boolean;
   flexibleOnly: boolean;
   travelProvided: boolean;
@@ -59,22 +61,15 @@ const DEFAULT_FILTERS: FilterConfig = {
   bulkShiftsOnly: false,
 };
 
-// Show all supported roles in the public filter, even when no shifts exist yet.
-const PUBLIC_ROLE_OPTIONS = ['Pharmacist', 'Intern', 'Assistant', 'Technician', 'Student'];
-
-const normalizeRoleForApi = (role: string) =>
-  role
-    ? role
-        .toString()
-        .trim()
-        .replace(/\s+/g, '_')
-        .toUpperCase()
-    : '';
+// Include every public role even before the first matching post is published.
+const PUBLIC_ROLE_OPTIONS = [...PUBLIC_JOB_ROLE_LABELS];
 
 export default function PublicJobBoardPage() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const latestResultsRequest = useRef(0);
+  useEffect(() => () => { latestResultsRequest.current += 1; }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [errorOpen, setErrorOpen] = useState(false);
@@ -180,12 +175,13 @@ export default function PublicJobBoardPage() {
 
   const loadShifts = useCallback(
     async (activeFilters: FilterConfig, activePage: number) => {
+      const requestId = ++latestResultsRequest.current;
       setLoading(true);
       setError(null);
       try {
         const org = searchParams.get('organization');
         const roleFilters = activeFilters.roles
-          .map(normalizeRoleForApi)
+          .map(publicJobRoleCode)
           .filter((value) => Boolean(value));
         const payload: any = {
           organization: org || undefined,
@@ -197,6 +193,7 @@ export default function PublicJobBoardPage() {
           state: [],
           min_rate: activeFilters.minRate || undefined,
           only_urgent: activeFilters.onlyUrgent || undefined,
+          next_24_hours: activeFilters.next24Hours || undefined,
           negotiable_only: activeFilters.negotiableOnly || undefined,
           flexible_only: activeFilters.flexibleOnly || undefined,
           travel_provided: activeFilters.travelProvided || undefined,
@@ -213,6 +210,7 @@ export default function PublicJobBoardPage() {
           getPublicJobBoard(payload),
           user?.id ? fetchShiftInterests({ userId: user.id }) : Promise.resolve([]),
         ]);
+        if (requestId !== latestResultsRequest.current) return;
         const list = Array.isArray(publicShifts?.results)
           ? publicShifts.results
           : Array.isArray(publicShifts)
@@ -233,10 +231,11 @@ export default function PublicJobBoardPage() {
         setAppliedShiftIds(Array.from(nextShiftIds));
         setAppliedSlotIds(Array.from(nextSlotIds));
       } catch (err) {
+        if (requestId !== latestResultsRequest.current) return;
         console.error('Failed to load public shifts', err);
         showError('Failed to load public shifts.');
       } finally {
-        setLoading(false);
+        if (requestId === latestResultsRequest.current) setLoading(false);
       }
     },
     [searchParams, user?.id]
@@ -359,6 +358,7 @@ export default function PublicJobBoardPage() {
   };
 
   const handleFiltersChange = (nextFilters: FilterConfig) => {
+    setPage(1);
     setFilters(nextFilters);
   };
 

@@ -1,20 +1,25 @@
-// M4-06: actual Vite and Next public talent entry points; real shared page loader and projection.
+// M4-06: actual Vite/Next public entry, board and feed hook; shared query/projection.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import dayjs from 'dayjs';
+import '../../scripts/load-shared-core.mjs';
+const sharedCore=await import('@chemisttasker/shared-core');
 const repo = new URL('../../../', import.meta.url);
 const jsx = (type,props,key)=>({type,props:props||{},key});
 function load(file,mocks,window={}) {
-  const source=fs.readFileSync(new URL(file.startsWith('shared-core/') ? file : 'frontend_web/'+file,repo),'utf8');
+  // Supply the Vite build-time environment in the CommonJS VM, without changing login branches.
+  const source=fs.readFileSync(new URL(file.startsWith('shared-core/') ? file : 'frontend_web/'+file,repo),'utf8')
+    .replace(/\bimport\.meta\.env\b/g,'__viteEnv');
   const code=ts.transpileModule(source,{fileName:file,compilerOptions:{
     module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,
     jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true,
   }}).outputText;
   const module={exports:{}};
   vm.runInNewContext(code,{module,exports:module.exports,window,URL,URLSearchParams,Date,AbortController,
-    console,localStorage:window.localStorage||{},sessionStorage:window.sessionStorage||{},
+    console,__viteEnv:{},process:{env:{}},localStorage:window.localStorage||{},sessionStorage:window.sessionStorage||{},
     CustomEvent:class{constructor(type,init){this.type=type;this.detail=init.detail;}},
     setTimeout:fn=>{fn();return 1;},clearTimeout(){},
     require(id){if(!Object.prototype.hasOwnProperty.call(mocks,id))
@@ -39,6 +44,7 @@ function hooks() {
     useState(init){const i=index++;if(!(i in values))values[i]={value:typeof init==='function'?init():init};
       return [values[i].value,next=>{values[i].value=typeof next==='function'?next(values[i].value):next;}];},
     useRef(init){const i=index++;return values[i]||={current:init};},
+    useId(){const i=index++;return (values[i]||={value:`:test-${i}:`}).value;},
     useMemo(fn,deps){const i=index++;if(!(i in values)||!equal(values[i].deps,deps))
       values[i]={deps,value:fn()};return values[i].value;},
     useCallback(fn,deps){return react.useMemo(()=>fn,deps);},
@@ -53,6 +59,91 @@ function hooks() {
     index=0;return component(props);
   }};
 }
+
+function mountedShiftFilters(onFiltersChange, useServerFiltering = true) {
+  const ui = hooks();
+  const material = Object.fromEntries(['Box', 'Button', 'Chip', 'Divider', 'Drawer',
+    'FormControl', 'GlobalStyles', 'IconButton', 'InputLabel', 'MenuItem', 'Paper',
+    'Pagination', 'Select', 'Stack', 'Typography', 'Checkbox', 'FormControlLabel',
+    'InputAdornment', 'Slider', 'TextField'].map(name => [name, name]));
+  material.useMediaQuery = () => false;
+  const shiftHelpers = {
+    getUpcomingSlotsForDisplay: slots => slots,
+    getShiftPharmacyId: shift => shift.pharmacyId,
+    normalizeRoleValue: role => role.toLowerCase(),
+  };
+  const realFilter = load('src/pages/dashboard/sidebar/ShiftsBoard/hooks/useFilterSort.ts', {
+    react: ui.react, dayjs, '../utils/rates': {}, '../utils/shift': shiftHelpers,
+  });
+  const sidebar = load('landing_next/shared-ui/shifts/FiltersSidebar.tsx', {
+    react: ui.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': material,
+    '@mui/icons-material': new Proxy({}, { get: (_, name) => String(name) }),
+    './model': load('landing_next/shared-ui/shifts/model.ts', {}),
+    '../filterParts': { FilterChip: 'FilterChip', FilterChips: 'FilterChips',
+      FilterSection: 'FilterSection', FiltersHeader: 'FiltersHeader', filterColors: {} },
+  }).default;
+  const board = load('src/pages/dashboard/sidebar/ShiftsBoard/index.tsx', {
+    react: ui.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': material,
+    '@mui/icons-material': new Proxy({}, { get: (_, name) => String(name) }),
+    '@chemisttasker/shared-core': {},
+    '@react-google-maps/api': { useJsApiLoader: () => ({ isLoaded: false }) },
+    '../../../../contexts/AuthContext': { useAuth: () => ({ user: null }) },
+    './constants': { GOOGLE_LIBRARIES: [] },
+    './components/FiltersSidebar': { default: sidebar },
+    './components/CounterOfferDialog': { default: 'CounterOfferDialog' },
+    './components/ShiftList': { default: 'ShiftList' },
+    './components/ReviewCounterOfferDialog': { default: 'ReviewCounterOfferDialog' },
+    './hooks/useCounterOffers': { useCounterOffers: () => ({
+      counterOffers: {}, counterOfferSlots: [], reviewOffers: [], travelAutocompleteRef: { current: null },
+    }) },
+    './hooks/useFilterSort': realFilter,
+    './hooks/useShiftPersistence': { useShiftPersistence: () => ({
+      savedShiftIds: new Set(), appliedShiftIds: new Set(), appliedSlotIds: new Set(),
+      rejectedShiftIds: new Set(), rejectedSlotIds: new Set(),
+    }) },
+    './utils/shift': shiftHelpers,
+  }).default;
+  return { async render() {
+    const tree = await ui.render(board, { title: 'Public Shifts', shifts: [], loading: false,
+      useServerFiltering, onFiltersChange });
+    const props = nodes(tree, sidebar)[0];
+    assert.ok(props, 'the actual Vite board must mount the actual shared filter sidebar');
+    return sidebar(props);
+  } };
+}
+
+test('Vite shift search forwards the actual field change to its server-filter parent', async () => {
+  const updates = [], view = mountedShiftFilters(filters => updates.push(filters));
+  const search = nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts');
+  search.onChange({ target: { value: 'Acceptance ratings pharmacy' } });
+  assert.equal(updates.length, 1, 'typing must notify the parent that owns the paginated server query');
+  assert.equal(updates[0].search, 'Acceptance ratings pharmacy');
+  assert.equal(nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts').value,
+    'Acceptance ratings pharmacy');
+});
+
+test('Vite direct date and rate changes reach the parent without losing the other filters', async () => {
+  const updates = [], view = mountedShiftFilters(filters => updates.push(filters));
+  nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts')
+    .onChange({ target: { value: 'Toowoomba' } });
+  nodes(await view.render(), 'TextField').find(field => field.label === 'From')
+    .onChange({ target: { value: '2026-12-08' } });
+  nodes(await view.render(), 'TextField').find(field => field.label === 'To')
+    .onChange({ target: { value: '2026-12-10' } });
+  nodes(await view.render(), 'Slider')[0].onChange(null, 80);
+  assert.equal(updates.length, 4, 'each direct field action notifies the server-filter parent once');
+  assert.equal(updates[3].search, 'Toowoomba');
+  assert.deepEqual(JSON.parse(JSON.stringify(updates[3].dateRange)), { start: '2026-12-08', end: '2026-12-10' });
+  assert.equal(updates[3].minRate, 80);
+});
+
+test('Vite local shift filters still work when there is no server-filter callback', async () => {
+  const view = mountedShiftFilters(undefined, false);
+  nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts')
+    .onChange({ target: { value: 'Local search' } });
+  assert.equal(nodes(await view.render(), 'TextField').find(field => field.label === 'Search shifts').value,
+    'Local search');
+});
 const talent=load('shared-core/src/talent.ts',{
   './domains/talent/api':{},'./utils/serialization':{},
   './transport/application':{getSessionGeneration:()=>undefined},
@@ -62,15 +153,26 @@ const newcomer=load('shared-core/src/domains/onboarding/newcomer.ts',{});
 const presentation=load('shared-core/src/domains/talent/presentation.ts',{
   '../../skills':skill,'../onboarding/newcomer':newcomer,
 });
+const registry=JSON.parse(fs.readFileSync(new URL('shared-core/skills_registry.json',repo),'utf8'));
 function mount(next) {
-  const h=hooks(),requests=[],routes=[];
+  const h=hooks(),requests=[];
   const window={location:{origin:'https://chemisttasker.test',pathname:'/talent/public-board',
     search:'?reference_code=REF-22'}};
-  const pages={
-    1:{count:2,results:[{id:11,role_title:'Technician',reference_code:'REF-11'}]},
-    2:{count:2,results:[{id:22,role_title:'Intern',reference_code:'REF-22'}]},
+  const posts=[
+    {id:11,role_title:'Technician',reference_code:'REF-11'},
+    {id:22,role_title:'Intern',reference_code:'REF-22',is_anonymous:true,
+      author_user_id:null,explorer_user_id:null,work_types:['CASUAL'],
+      availability_days:[{date:'2999-02-01'}],rating_average:4.5,rating_count:2,
+      contact_email:'private-profile@example.test',mobile_number:'0400000000'},
+  ];
+  const fetchPage=async (params,signal)=>{
+    assert.equal(signal.aborted,false,'the real feed supplies a live abort signal');
+    requests.push(JSON.parse(JSON.stringify(params)));
+    const visible=posts.filter(post=>!params.reference_code||post.reference_code===params.reference_code);
+    return {count:visible.length,results:visible,next:null,
+      facets:{roles:['Intern','Technician'],states:[],work_types:['CASUAL'],role_skills:{},software:[]}};
   };
-  const fetchPage=async page=>{requests.push(page);return pages[page];};
+  const board=mountedTalentBoard(next,{},fetchPage);
   const mui=Object.fromEntries(['Dialog','DialogActions','DialogContent','DialogTitle','Button',
     'Typography','Box','Stack','Alert'].map(name=>[name,name]));
   const modules={
@@ -79,46 +181,67 @@ function mount(next) {
     '@mui/material':mui,
     '../layouts/AuthLayout':{default:'AuthLayout'},
     '../components/PublicLogoTopBar':{default:'PublicLogoTopBar'},
-    './dashboard/sidebar/TalentBoard':{default:'TalentBoard'},
+    './dashboard/sidebar/TalentBoard':{default:board.component},
     '../contexts/AuthContext':{useAuth:()=>({user:null})},
-    '../constants/api':{API_BASE_URL:'/api/v1'},
-    '@chemisttasker/shared-core':{
-      normalizePublicTalentPost:presentation.normalizePublicTalentPost,
-      getPublicTalentFeed:opts=>fetchPage(opts.page),
-      browserPublicTalentFeed:(_cfg,page)=>fetchPage(page),
-    },
-    './dashboard/sidebar/TalentBoard/hooks/loadAllTalentPages':{
-      loadAllTalentPages:talent.loadAllTalentPages},
     '../utils/seo':{setCanonical(){},setPageMeta(){},setSocialMeta(){}},
   };
   const page=load(next?'landing_next/migrated/pages/PublicTalentBoardPage.tsx':
     'src/pages/PublicTalentBoardPage.tsx',modules,window);
-  return {requests,routes,render:()=>h.render(page.default)};
+  return {requests,navigated:board.navigated,async render(){
+    const entry=await h.render(page.default);
+    const props=nodes(entry,board.component)[0];
+    assert.ok(props,'the actual public entry mounts the actual TalentBoard component');
+    return {entry,props,board:await board.renderWithProps(props)};
+  }};
 }
-test('C #2/#7 Vite public TalentBoard entry loads all authorized pages before QR filtering',async()=>{
-  const h=mount(false),tree=await h.render(),board=nodes(tree,'TalentBoard')[0];
-  assert.ok(board,'real Vite entry mounts the talent board');
-  assert.deepEqual(h.requests,[1,2]);
-  assert.deepEqual(Array.from(board.externalPosts,p=>p.id),[22]);
-  assert.equal(board.externalPosts[0].referenceCode,'REF-22');
-  assert.equal(board.publicMode,true);
-  assert.equal(typeof board.onRequireLogin,'function');
-  board.onRequireLogin('booking');
-  assert.equal(board.externalPosts.length,1,'anonymous booking does not expose another profile');
+test('C #2/#7 Vite public entry sends the QR filter through the actual board and feed hook',async()=>{
+  const h=mount(false);let view=await h.render();
+  assert.deepEqual(h.requests,[{page:1,page_size:10,reference_code:'REF-22'}]);
+  assert.equal(view.props.publicMode,true);
+  assert.equal(view.props.externalPosts,undefined,'the board owns its server-filtered feed');
+  const cards=nodes(view.board,'TalentCardV2');
+  assert.deepEqual(cards.map(card=>card.candidate.id),[22]);
+  const [card]=cards;
+  assert.equal(card.candidate.refId,'REF-22');
+  assert.equal(card.candidate.authorUserId,null);
+  assert.equal(card.candidate.explorerUserId,null);
+  assert.equal(card.canViewAvailability,false);
+  assert.equal(card.canRequestBooking,false);
+  assert.equal(JSON.stringify(card.candidate).includes('private-profile@example.test'),false);
+  assert.equal(JSON.stringify(card.candidate).includes('0400000000'),false);
+  card.onRequestBooking(card.candidate);
+  assert.deepEqual(h.navigated,[],'anonymous booking cannot enter a worker-specific flow');
+  card.onViewCalendar(card.candidate);
+  view=await h.render();
+  assert.equal(nodes(view.entry,'Dialog')[0].open,true,'calendar access asks for login');
+  assert.deepEqual(nodes(view.board,'TalentCardV2').map(row=>row.candidate.id),[22]);
+  assert.equal(h.requests.length,1,'login prompt does not fetch private or unrelated profiles');
 });
 test('C #2/#7 migrated Next public TalentBoard entry preserves QR and safe login handoff',async()=>{
-  const h=mount(true),tree=await h.render(),board=nodes(tree,'TalentBoard')[0];
-  assert.ok(board,'real migrated entry mounts the talent board');
-  assert.deepEqual(h.requests,[1,2]);
-  assert.deepEqual(Array.from(board.externalPosts,p=>p.id),[22]);
-  const login=nodes(tree,'Button').find(p=>String(p.to).includes('/login?next='));
+  const h=mount(true),view=await h.render();
+  assert.deepEqual(h.requests,[{page:1,page_size:10,reference_code:'REF-22'}]);
+  const cards=nodes(view.board,'PublicTalentCard');
+  assert.deepEqual(cards.map(card=>card.candidate.id),[22]);
+  const [card]=cards;
+  assert.equal(card.candidate.refId,'REF-22');
+  assert.equal(card.candidate.authorUserId,null);
+  assert.equal(card.candidate.explorerUserId,null);
+  assert.equal(card.canViewAvailability,false);
+  assert.equal(card.canRequestBooking,false);
+  assert.equal(JSON.stringify(card.candidate).includes('private-profile@example.test'),false);
+  assert.equal(JSON.stringify(card.candidate).includes('0400000000'),false);
+  const login=nodes(view.entry,'Button').find(p=>String(p.to).includes('/login?next='));
   assert.ok(login);
-  assert.match(decodeURIComponent(login.to),/reference_code=REF-22/);
-  assert.equal(board.externalPosts.some(p=>p.contact_email),false);
+  assert.equal(new URL(login.to,'https://chemisttasker.test').searchParams.get('next'),
+    '/talent/public-board?reference_code=REF-22');
+  const filters=nodes(view.board,'FiltersSidebar')[0];
+  filters.onChange({...filters.filters,roles:['Intern']});
+  const filtered=await h.render();
+  assert.deepEqual(h.requests[1],{page:1,page_size:10,roles:'["Intern"]',reference_code:'REF-22'});
+  assert.deepEqual(nodes(filtered.board,'PublicTalentCard').map(row=>row.candidate.id),[22]);
 });
 
-const registry=JSON.parse(fs.readFileSync(new URL('shared-core/skills_registry.json',repo),'utf8'));
-function mountedTalentBoard(next, overrides={}) {
+function mountedTalentBoard(next, overrides={}, fetchPage=null) {
   const ui=hooks(), navigated=[];
   const router={useNavigate:()=>dest=>navigated.push(dest),
     useLocation:()=>({pathname:'/talent/public-board',search:'?reference_code=REF-22'})};
@@ -140,6 +263,22 @@ function mountedTalentBoard(next, overrides={}) {
   const core={...presentation,...talent, getApiConfig:()=>({}), normalizeVerification:()=>null,
     newcomerTypeLabel:()=>null,getRatingsSummary:async()=>({average:0,count:0}),
     canPublishTalent:()=>false};
+  if(fetchPage){
+    core.getPublicTalentFeed=fetchPage;
+    core.browserPublicTalentFeed=(config,page,pageSize,params,signal)=>{
+      assert.equal(config.baseUrl,'/api/v1');
+      assert.equal(page,params.page);
+      assert.equal(pageSize,params.page_size);
+      return fetchPage(params,signal);
+    };
+    core.getExplorerPostFeed=()=>assert.fail('anonymous entry must not call the authenticated talent feed');
+  }
+  const realFeed=fetchPage?load(next?
+    'landing_next/migrated/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts':
+    'src/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts',{
+      react:ui.react,'@chemisttasker/shared-core':core,
+      '../../../../../constants/api':{API_BASE_URL:'/api/v1'},
+    }):null;
   const mocks={
     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-router-dom':router,'@/public/navigation':router,
@@ -151,10 +290,11 @@ function mountedTalentBoard(next, overrides={}) {
     '@chemisttasker/shared-ui/VerificationBadges':{BadgeGuideLink:'BadgeGuideLink'},
     '@/public/skill-icon':{default:'SkillIcon'},
     '../../../../components/ui/PageHeader':{default:'PageHeader'},
-    './hooks/useTalentFeed':{useTalentFeed:()=>({posts:[],loading:false,error:null,reload(){}})},
+    './hooks/useTalentFeed':realFeed||{useTalentFeed:()=>({posts:[],loading:false,error:null,reload(){}})},
     './hooks/useTalentFilters':realFilter,
     './components/PitchDialog':{default:'PitchDialog'},
     './components/AvailabilitySidebar':{default:'AvailabilitySidebar'},
+    './components/TalentOfferDialog':{TalentOfferDialog:'TalentOfferDialog'},
     './components/TalentCardV2':{default:'TalentCardV2'},
     './components/PublicTalentCard':{default:'PublicTalentCard'},
     '../../../../components/dashboard/DashboardContentState':{default:'DashboardContentState'},
@@ -178,7 +318,7 @@ function mountedTalentBoard(next, overrides={}) {
   };
   return {render:()=>{ui.reset();const index=board.default({publicMode:true,
     publicPresentation:next,externalPosts:[post],externalLoading:false});
-    return index;},navigated};
+    return index;},component:board.default,renderWithProps:props=>ui.render(board.default,props),navigated};
 }
 test('C #7 real Vite and Next TalentBoard/index render consistent public Candidate cards',()=>{
   const results=[];
@@ -227,7 +367,7 @@ function realLogin(next, rawNext, verified=true) {
     replace:to=>navigations.push(to),assign:to=>navigations.push(to)},
     localStorage:localStore,sessionStorage:sessionStore,
     dispatchEvent:event=>announcements.push(event.type)};
-  const browser=load('landing_next/shared/browser-session.ts',{},window);
+  const browser=load('landing_next/shared/browser-session.ts',{'@chemisttasker/shared-core':sharedCore},window);
   const dashboard=load(next?'landing_next/migrated/utils/dashboardPath.ts':
     'src/utils/dashboardPath.ts',{},window);
   const user={id:44,role:'EXPLORER',is_mobile_verified:verified};
@@ -243,6 +383,7 @@ function realLogin(next, rawNext, verified=true) {
   const mocks={
     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-router-dom':route,'@/public/navigation':route,
+    'react-google-recaptcha':{default:'ReCAPTCHA'},
     '@mui/material':material,'@mui/icons-material':icons,
     '../constants/api':{API_BASE_URL:'/api/v1'},
     '@chemisttasker/shared-core':core,
@@ -307,7 +448,7 @@ test('R #2 Vite QR next survives mobile verification and resumes after success',
   await app.submit();
   assert.deepEqual(app.navigations,['/mobile-verify']);
   app.window.location.search='';
-  const browser=load('landing_next/shared/browser-session.ts',{},app.window);
+  const browser=load('landing_next/shared/browser-session.ts',{'@chemisttasker/shared-core':sharedCore},app.window);
   const ui=hooks();
   const verify=load('src/pages/MobileOTPVerify.tsx',{
     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},

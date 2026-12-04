@@ -1,0 +1,1 @@
+Direct cyclic edges: 0; combined cyclic edges: 37

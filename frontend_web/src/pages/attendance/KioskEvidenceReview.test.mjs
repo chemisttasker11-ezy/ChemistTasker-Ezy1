@@ -36,9 +36,14 @@ function nodes(tree, type) {
   return found;
 }
 
+test('offline review shows the recorded paid break type before manager approval', async () => {
+  const ui = await review({ rows: [{ ...evidence, event_type: 'BREAK_START', break_kind: 'PAID' }] });
+  assert.match(ui.text, /Paid \(worker recorded\)/);
+});
+
 // Same real-handler hook/JSX host used by TimesheetAdjustTimesDialog.test.mjs.
 // T4 component contract: default export KioskEvidenceReview({ pharmacyId }).
-async function review({ rows = [evidence], load, decide, page = false } = {}) {
+async function review({ rows = [evidence], load, decide, page = false, loadPins, managePin } = {}) {
   assert.ok(existsSync(componentUrl), 'T4 is missing: implement the planned KioskEvidenceReview.tsx component');
   const instances = new Map();
   let active;
@@ -81,6 +86,8 @@ async function review({ rows = [evidence], load, decide, page = false } = {}) {
   const calls = [];
   const attendance = {
     async getManagerPending() { return []; },
+    async getManagerWorkerPins(id) { return loadPins ? loadPins(id) : { workers: [] }; },
+    async manageWorkerPin(id, action) { return managePin ? managePin(id, action) : {}; },
     async getManagerPendingKioskReviews(id) {
       calls.push(['load', id]);
       return load ? load(id) : structuredClone(rows);
@@ -93,6 +100,7 @@ async function review({ rows = [evidence], load, decide, page = false } = {}) {
     },
   };
   const imports = {
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
     react: hooks, 'react/jsx-runtime': runtime, '@mui/material': names,
     'lucide-react': names, '@mui/icons-material': names,
     '@chemisttasker/shared-core': {
@@ -374,4 +382,52 @@ test('late pending response for the previous pharmacy cannot overwrite the selec
   await ui.submit('approve');
   assert.equal(ui.decisions.length, 1);
   assert.equal(ui.decisions[0].event_id, replacement.event_id);
+});
+
+
+test('manager PIN selection drops the previous pharmacy confirmation and rejects a late list', async () => {
+  let resolveOld;
+  let oldRequests = 0;
+  const oldRows = { workers: [{ membership_id: 101, name: 'Old PIN Worker', locked: true, needs_setup: false }] };
+  const newRows = { workers: [{ membership_id: 202, name: 'New PIN Worker', locked: true, needs_setup: false }] };
+  const pending = new Promise(resolve => { resolveOld = resolve; });
+  const calls = [];
+  const ui = await review({
+    page: true,
+    loadPins: id => id === 9 ? (++oldRequests === 1 ? oldRows : pending) : newRows,
+    managePin: async (id, action) => { calls.push([id, action]); },
+  });
+  assert.match(ui.text, /Old PIN Worker/);
+  await ui.open('Reset');
+  assert.equal(ui.dialogs.length, 1);
+  await ui.selectPharmacy(10);
+  assert.equal(ui.dialogs.length, 0);
+  assert.ok(!ui.text.includes('Old PIN Worker'));
+  assert.match(ui.text, /New PIN Worker/);
+  await ui.open('Reset');
+  await ui.submit('Reset PIN');
+  assert.deepEqual(calls, [[202, 'reset']]);
+  await ui.selectPharmacy(9);
+  assert.ok(!ui.text.includes('New PIN Worker'));
+  await ui.selectPharmacy(10);
+  resolveOld(oldRows);
+  await ui.flush();
+  assert.match(ui.text, /New PIN Worker/);
+  assert.ok(!ui.text.includes('Old PIN Worker'));
+});
+
+test('uncertain PIN update hides stale actions until manager refreshes', async () => {
+  const worker = { membership_id: 101, name: 'PIN Worker', locked: true, needs_setup: false };
+  let attempts = 0, loads = 0;
+  const ui = await review({ page: true, loadPins: () => { loads++; return { workers: [worker] }; },
+    managePin: async () => { attempts++; throw new Error('Connection lost'); } });
+  await ui.open('Unlock');
+  await ui.submit('Unlock PIN');
+  assert.equal(attempts, 1);
+  assert.equal(ui.dialogs.length, 0);
+  assert.match(ui.text, /Unable to verify the PIN update/);
+  assert.ok(!ui.text.includes('PIN Worker'));
+  await ui.open('Retry');
+  assert.equal(loads, 2);
+  assert.match(ui.text, /PIN Worker/);
 });

@@ -3,15 +3,18 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Button, Divider, Icon, IconButton, Modal, Portal, Surface, Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { usePathname, useRouter } from 'expo-router';
-import { canAccessOrganizationPharmacies, fetchAccessibleOrganizationPharmacies, getOrganizationDashboard, getOwnerDashboard, getPharmacistDashboard, getOtherStaffDashboard, getExplorerDashboard, getOrganizationMembership, getPendingPharmacyAdminInvitations, hasOrganizationAccess, isInternalPharmacyMembership, ORG_PORTAL_ROLES } from '@chemisttasker/shared-core';
+import { canAccessOrganizationPharmacies, fetchAccessibleOrganizationPharmacies, getOrganizationDashboard, getOwnerDashboard, getPharmacistDashboard, getOtherStaffDashboard, getExplorerDashboard, getOrganizationMembership, getPendingPharmacyAdminInvitations, isInternalPharmacyMembership, ORG_PORTAL_ROLES } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { useUnsavedChangesRegistry } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
 import { parseShiftLink, shiftRoute } from '@/roles/shared/shifts/shiftSurface';
 import {
   getAdminAssignments,
   getAssignmentId,
+  hasOrganizationAccess,
   selectAdminPersona,
+  selectOrganizationPersona,
   selectRolePersona,
 } from '@/utils/mobilePersona';
 
@@ -327,6 +330,7 @@ export function usePersonaSwitch(role?: string | null) {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useAuth();
+  const renderedGeneration = getSessionGeneration();
   const { reloadWorkspace } = useWorkspace();
   const unsavedRegistry = useUnsavedChangesRegistry();
   const normalizedRole = String(role || user?.role || '').toUpperCase();
@@ -341,27 +345,35 @@ export function usePersonaSwitch(role?: string | null) {
   const activeOrg = String(pathname || '').startsWith('/organization');
 
   // A switch leaves the screen and changes the stored persona, so a dirty form is asked first.
-  const guarded = (action: () => void | Promise<void>) => {
-    if (unsavedRegistry) void unsavedRegistry.requestNavigation(action);
-    else void action();
+  const guarded = (action: (current: () => boolean) => Promise<void>) => {
+    const current = () => renderedGeneration === getSessionGeneration();
+    const navigate = () => current() ? action(current) : undefined;
+    if (unsavedRegistry) void unsavedRegistry.requestNavigation(navigate);
+    else void navigate();
   };
 
-  const openRoleWorkspace = () => guarded(async () => {
+  const openRoleWorkspace = () => guarded(async (current) => {
     const route = await selectRolePersona(user);
+    if (!current()) return;
     await reloadWorkspace();
-    router.replace(route as any);
+    if (current()) router.replace(route as any);
   });
 
   // Callers list every assignment and let the user pick: never guess between delegated pharmacies, since an
   // OWNER can be a delegated admin elsewhere while OWNER-level rows remain owner authority only.
-  const enterAdminWorkspace = (assignmentId: number) => guarded(async () => {
+  const enterAdminWorkspace = (assignmentId: number) => guarded(async (current) => {
     const selected = await selectAdminPersona(user, assignmentId);
-    if (!selected) return;
+    if (!selected || !current()) return;
     await reloadWorkspace();
-    router.replace('/admin' as any);
+    if (current()) router.replace('/admin' as any);
   });
 
-  const openOrganizationWorkspace = () => guarded(() => router.replace('/organization/dashboard' as any));
+  const openOrganizationWorkspace = () => guarded(async (current) => {
+    const route = await selectOrganizationPersona(user);
+    if (!route || !current()) return;
+    await reloadWorkspace();
+    if (current()) router.replace(route as any);
+  });
 
   return {
     roleLabel,

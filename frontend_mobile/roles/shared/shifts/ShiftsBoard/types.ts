@@ -46,6 +46,7 @@ export type FilterConfig = {
     timeOfDay: Array<'morning' | 'afternoon' | 'evening'>;
     dateRange: { start: string; end: string };
     onlyUrgent: boolean;
+    next24Hours?: boolean;
     negotiableOnly: boolean;
     flexibleOnly: boolean;
     travelProvided: boolean;
@@ -93,6 +94,7 @@ export type ShiftsBoardProps = {
     roleOptionsOverride?: string[];
     slotFilterMode?: SlotFilterMode;
     actionDisabledGuard?: (shift: Shift) => boolean;
+    applicationUnavailableReason?: (shift: Shift) => string | undefined;
     onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
     applyLabel?: string;
     disableSlotActions?: boolean;

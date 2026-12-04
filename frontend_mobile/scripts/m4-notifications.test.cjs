@@ -124,7 +124,6 @@ for (const outcome of ['resolve', 'reject']) {
   test('R individual_receipt_after_account_switch_is_ignored (' + outcome + ')', async () => {
     const h = createInbox();
     h.waitFor(1, page([notice(101, { unread: true })]));
-    h.waitForMark(Error('Initial auto-read failed'));
     let nodes = await h.focus();
     assert.equal(h.rows(nodes)[0].readAt, null);
     const late = deferred();
@@ -148,7 +147,6 @@ for (const outcome of ['resolve', 'reject']) {
 test('C failed current receipt stays unread, successful retry marks and emits once', async () => {
   const h = createInbox();
   h.waitFor(1, page([notice(45, { unread: true })]));
-  h.waitForMark(Error('Auto-read offline'));
   let nodes = await h.focus();
   assert.equal(h.rows(nodes)[0].readAt, null);
   h.waitForMark(Error('Still offline'));
@@ -169,6 +167,8 @@ test('C full page2 de-duplication, failed page2 retry and retained read receipt'
   const h = createInbox();
   h.waitFor(1, page(twenty(1).map(n => ({ ...n, read_at: null })), 2));
   let nodes = await h.focus();
+  assert.equal(h.rows(nodes)[19].readAt, null, 'viewing a list does not claim an alert was read');
+  nodes = await h.press(20, true);
   assert.ok(h.rows(nodes)[19].readAt);
   h.waitFor(2, Error('Page 2 interrupted'));
   nodes = await h.loadOlder();
@@ -237,6 +237,7 @@ test('R account switch invalidates receipt before passive cleanup', async () => 
   h.waitFor(1, page([notice(1, { unread: true })]));
   h.waitForMark(receipt);
   await h.focus();
+  await h.press(1, true);
   h.scope.user = { id: 2002, role: 'PHARMACIST' };
   h.list();
   receipt.resolve({ marked: 1, unread: 0 });
@@ -281,6 +282,8 @@ test('C double older load and overlapping refreshes honor pending requests', asy
 test('C confirmed receipt remains read across refocus with stale server data', async () => {
   const h = createInbox();
   h.waitFor(1, page([notice(1, { unread: true })])); await h.focus();
+  assert.equal(h.calls.filter(c => c[0] === 'POST').length, 0);
+  await h.press(1, true);
   assert.ok(h.rows(await h.settle())[0].readAt);
   h.waitFor(1, page([notice(1, { unread: true })]));
   const nodes = await h.refocus();
@@ -291,13 +294,13 @@ test('C confirmed receipt remains read across refocus with stale server data', a
 
 for (const [name, url, route] of [
   ['calendar', '/dashboard/calendar?date=2026-11-07', '/pharmacist/calendar'],
-  ['hub', '/dashboard/pharmacy-hub?scope=platform', '/pharmacist/hub'],
+  ['hub', '/dashboard/pharmacy-hub?scope=platform', '/explore/hubs'],
   ['membership', '/dashboard/memberships', '/pharmacist/memberships'],
 ]) {
   test('C ' + name + ' tap navigates when receipt fails', async () => {
     const h = createInbox();
     h.waitFor(1, page([notice(1, { unread: true, actionUrl: url })]));
-    h.waitForMark(Error('Offline')); await h.focus();
+    await h.focus();
     h.waitForMark(Error('Still offline')); const nodes = await h.press(1);
     assert.equal(h.rows(nodes)[0].readAt, null);
     assert.match(h.readError(nodes), /Still offline/);
@@ -306,3 +309,239 @@ for (const [name, url, route] of [
     h.unmount();
   });
 }
+
+const preferences = (email, app = true) => ({
+  categories: { messages: { app_enabled: app, email_enabled: email } },
+});
+const preferenceSwitch = (nodes, channel = 'email') => nodes.find(
+  node => node.type === 'Switch' && node.props.accessibilityLabel === 'messages ' + channel,
+);
+const preferenceRetry = nodes => nodes.find(
+  node => node.type === 'Button' && node.props.children === 'Retry preferences',
+);
+const preferenceError = nodes => nodes.find(
+  node => node.type === 'Text' && node.props.accessibilityRole === 'alert',
+)?.props.children ?? '';
+async function focusPreferences(h, initial) {
+  h.scope.pathname = '/alert-settings';
+  h.preferenceGets.push(initial);
+  h.waitFor(1, page([]));
+  return h.focus();
+}
+
+test('Expo preference lost save response requires one read-only reload before more changes', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await focusPreferences(h, preferences(false));
+  const initialEmail = preferenceSwitch(nodes);
+  const unknown = deferred();
+  h.preferencePatches.push(unknown);
+  initialEmail.props.onValueChange(true);
+  // Both native switches can be tapped before the busy prop is committed.
+  preferenceSwitch(nodes, 'in app').props.onValueChange(false);
+  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH']);
+  unknown.reject(Error('Connection dropped after the save'));
+  nodes = await h.settle();
+  assert.match(preferenceError(nodes), /confirm your change.*reload/i);
+  assert.equal(preferenceSwitch(nodes).props.disabled, true);
+  assert.equal(preferenceSwitch(nodes).props.value, false);
+  initialEmail.props.onValueChange(true);
+  assert.equal(h.preferenceCalls.filter(([method]) => method === 'PATCH').length, 1);
+
+  const reload = deferred();
+  h.preferenceGets.push(reload);
+  const retry = preferenceRetry(nodes);
+  retry.props.onPress();
+  retry.props.onPress();
+  nodes = await h.settle();
+  assert.equal(preferenceRetry(nodes).props.disabled, true);
+  assert.equal(preferenceSwitch(nodes).props.disabled, true);
+  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH', 'GET']);
+
+  reload.resolve(preferences(true));
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.value, true, 'reload shows that the first save went through');
+  assert.equal(preferenceSwitch(nodes).props.disabled, false);
+  assert.equal(preferenceRetry(nodes), undefined);
+  h.preferencePatches.push(preferences(false));
+  preferenceSwitch(nodes).props.onValueChange(false);
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.value, false);
+  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH', 'GET', 'PATCH']);
+});
+
+test('Expo preference recovery stays read-only when the recovery read fails', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await focusPreferences(h, preferences(false));
+  h.preferencePatches.push(Error('Unconfirmed save'));
+  preferenceSwitch(nodes).props.onValueChange(true);
+  nodes = await h.settle();
+  h.preferenceGets.push(Error('Still offline'));
+  preferenceRetry(nodes).props.onPress();
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.disabled, true);
+  assert.match(preferenceError(nodes), /couldn.t load your alert settings/i);
+  assert.equal(preferenceRetry(nodes).props.disabled, false);
+  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH', 'GET']);
+});
+
+test('Expo preference save and retry from a previous session cannot update the new display', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await focusPreferences(h, preferences(false));
+  const first = deferred();
+  h.preferencePatches.push(first);
+  const oldSwitch = preferenceSwitch(nodes);
+  oldSwitch.props.onValueChange(true);
+
+  // Reauthentication can preserve the account ID. Do not expose old controls or results.
+  const second = deferred();
+  h.preferenceGets.push(second);
+  h.scope.sessionGeneration = 1;
+  oldSwitch.props.onValueChange(false);
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes), undefined);
+  second.resolve(preferences(false));
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.value, false);
+  first.resolve(preferences(true));
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.value, false);
+  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH', 'GET']);
+
+  h.preferencePatches.push(Error('Unconfirmed second-session save'));
+  preferenceSwitch(nodes).props.onValueChange(true);
+  nodes = await h.settle();
+  const oldRetry = preferenceRetry(nodes);
+  const lateReload = deferred();
+  h.preferenceGets.push(lateReload);
+  oldRetry.props.onPress();
+
+  h.preferenceGets.push(preferences(false));
+  h.waitFor(1, page([]));
+  h.scope.user = { id: 2002, role: 'PHARMACIST' };
+  h.scope.sessionGeneration = 2;
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.value, false);
+  assert.equal(preferenceRetry(nodes), undefined);
+  oldRetry.props.onPress();
+  lateReload.resolve(preferences(true));
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.value, false);
+  assert.deepEqual(h.preferenceCalls.map(([method, account]) => [method, account]), [
+    ['GET', 1001], ['PATCH', 1001], ['GET', 1001], ['PATCH', 1001], ['GET', 1001], ['GET', 2002],
+  ]);
+});
+
+test('Expo alert settings load without waiting for inbox and discard old reads after route exit', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  h.scope.pathname = '/alert-settings';
+  const inbox = deferred();
+  const oldRead = deferred();
+  h.waitFor(1, inbox);
+  h.preferenceGets.push(oldRead);
+  let nodes = await h.focus();
+  assert.equal(nodes.some(node => node.props.children === 'Loading alert settings…'), true);
+
+  h.scope.pathname = '/pharmacist/notifications';
+  await h.settle();
+  h.scope.pathname = '/alert-settings';
+  h.preferenceGets.push(preferences(false));
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.value, false);
+  oldRead.resolve(preferences(true));
+  nodes = await h.settle();
+  assert.equal(preferenceSwitch(nodes).props.value, false);
+  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'GET']);
+  inbox.resolve(page([]));
+});
+
+const eventPreferences = email => ({
+  categories: { offers: { app_enabled: true, email_enabled: false } },
+  mandatory: ['confirmations'],
+  events: {
+    public_shift_availability_match: { category: 'offers', label: 'Matching public shift', channels: { email_enabled: email } },
+    offer_declined: { category: 'offers', label: 'Offer declined', channels: { app_enabled: null, email_enabled: null } },
+  },
+});
+const preferenceControl = (nodes, label) => nodes.find(
+  node => node.type === 'Pressable' && node.props.accessibilityLabel === label,
+);
+async function chooseAvailabilityPreference(h, nodes) {
+  preferenceControl(nodes, 'Individual alerts: Offers').props.onPress();
+  nodes = await h.settle();
+  preferenceControl(nodes, 'Settings for: Matching public shift').props.onPress();
+  return h.settle();
+}
+
+test('Expo email-only event overrides are independent, server-confirmed, and can inherit again', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await chooseAvailabilityPreference(h, await focusPreferences(h, eventPreferences(null)));
+  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
+  assert.equal(preferenceControl(nodes, 'In-app delivery: On'), undefined);
+
+  const pending = deferred();
+  h.preferencePatches.push(pending);
+  const on = preferenceControl(nodes, 'Email delivery: On');
+  on.props.onPress();
+  preferenceControl(nodes, 'Email delivery: Off').props.onPress();
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.disabled, true);
+  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.accessibilityState.checked, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.preferenceCalls[1])),
+    ['PATCH_EVENT', 1001, 'public_shift_availability_match', { email_enabled: true }]);
+
+  pending.resolve(eventPreferences(true));
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.accessibilityState.checked, true);
+  assert.equal(nodes.find(node => node.type === 'Switch' && node.props.accessibilityLabel === 'offers email').props.value, false, 'category is untouched');
+
+  h.preferencePatches.push(eventPreferences(null));
+  preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.onPress();
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.preferenceCalls[2])),
+    ['PATCH_EVENT', 1001, 'public_shift_availability_match', { email_enabled: null }]);
+
+  preferenceControl(nodes, 'Settings for: Offer declined').props.onPress();
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'In-app delivery: Use category setting (on)').props.accessibilityState.checked, true);
+  assert.equal(preferenceControl(nodes, 'Email delivery: Use category setting (off)').props.accessibilityState.checked, true);
+  assert.equal(h.preferenceCalls.length, 3);
+});
+
+test('Expo individual alert errors and session changes prevent stale preference writes', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await chooseAvailabilityPreference(h, await focusPreferences(h, eventPreferences(null)));
+  const oldOn = preferenceControl(nodes, 'Email delivery: On');
+
+  h.preferencePatches.push(Error('Disconnect after write'));
+  oldOn.props.onPress();
+  nodes = await h.settle();
+  assert.match(preferenceError(nodes), /confirm your change.*reload/i);
+  assert.equal(preferenceControl(nodes, 'Email delivery: On').props.disabled, true);
+  oldOn.props.onPress();
+  const reloaded = deferred();
+  h.preferenceGets.push(reloaded);
+  preferenceRetry(nodes).props.onPress();
+  reloaded.resolve(eventPreferences(false));
+  nodes = await h.settle();
+  assert.equal(preferenceControl(nodes, 'Email delivery: Off').props.accessibilityState.checked, true);
+
+  const stale = deferred();
+  h.preferencePatches.push(stale);
+  const on = preferenceControl(nodes, 'Email delivery: On');
+  on.props.onPress();
+  h.scope.sessionGeneration = 1;
+  h.preferenceGets.push(eventPreferences(false));
+  nodes = await h.settle();
+  on.props.onPress();
+  stale.resolve(eventPreferences(true));
+  nodes = await chooseAvailabilityPreference(h, await h.settle());
+  assert.equal(preferenceControl(nodes, 'Email delivery: Off').props.accessibilityState.checked, true);
+  assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH_EVENT', 'GET', 'PATCH_EVENT', 'GET']);
+});

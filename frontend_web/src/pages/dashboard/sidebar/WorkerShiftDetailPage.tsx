@@ -1,14 +1,16 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useLayoutEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Container, Typography, Snackbar, Alert } from '@mui/material';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
   Shift,
+  getApiConfig,
   expressInterestInShiftService,
   fetchShiftInterests,
   fetchShiftRejections,
   fetchWorkerShiftDetailService,
   rejectShiftService,
+  type ShiftCounterOfferPayload,
 } from '@chemisttasker/shared-core';
 import ShiftsBoard from './ShiftsBoard';
 import { submitCounterOfferDirect } from './ShiftsBoard/utils/submitCounterOffer';
@@ -26,23 +28,37 @@ const isSlotIdRequiredError = (error: unknown) => {
   return [detail, message].some((value) => typeof value === 'string' && value.includes('slot_id is required'));
 };
 
-const rejectSlotIdsWithBatchFallback = async (shiftId: number, slotIds: number[]) => {
+const rejectSlotIdsWithBatchFallback = async (shiftId: number, slotIds: number[], isCurrent: () => boolean) => {
   try {
     await rejectShiftService({ shiftId, slotIds } as any);
   } catch (err) {
-    if (!isSlotIdRequiredError(err)) throw err;
+    if (!isCurrent() || !isSlotIdRequiredError(err)) throw err;
     await Promise.all(slotIds.map((slotId) => rejectShiftService({ shiftId, slotId })));
   }
 };
 
+// Key the entire board, including its local selection and application markers, to the current authority.
 const WorkerShiftDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const auth = useAuth();
-  const user = auth?.user;
+  const config = getApiConfig();
+  const scopeKey = JSON.stringify([id, auth?.user?.id, auth?.user?.role, auth?.activePersona,
+    auth?.activeAdminAssignmentId, config.baseURL, config.getSessionGeneration?.()]);
+  return <ScopedWorkerShiftDetail key={scopeKey} id={id} userId={auth?.user?.id} />;
+};
+
+const ScopedWorkerShiftDetail: React.FC<{ id?: string; userId?: number }> = ({ id, userId }) => {
+  const navigate = useNavigate();
+  const config = getApiConfig();
+  const session = config.getSessionGeneration?.();
+  const baseURL = config.baseURL;
+  const scope = useRef({ active: false, generation: 0, loading: true, responding: false });
+  const isCurrent = useCallback(() => scope.current.active
+    && getApiConfig().getSessionGeneration?.() === session && getApiConfig().baseURL === baseURL, [session, baseURL]);
 
   const [shift, setShift] = useState<Shift | null>(null);
   const [loading, setLoading] = useState(true);
+  const [responding, setResponding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
@@ -55,26 +71,35 @@ const WorkerShiftDetailPage: React.FC = () => {
     severity: 'success',
   });
 
+  useLayoutEffect(() => {
+    const state = scope.current;
+    state.active = true;
+    return () => { state.active = false; state.generation++; };
+  }, []);
+
   const loadShift = useCallback(async () => {
-    if (!id || !user) {
-      setLoading(false);
-      return;
-    }
+    const state = scope.current;
+    if (!isCurrent() || state.responding) return;
+    const ticket = ++state.generation;
+    const current = () => isCurrent() && state.generation === ticket;
     const shiftId = Number(id);
-    if (!Number.isFinite(shiftId)) {
-      setError('Invalid shift identifier.');
+    if (userId == null || !id || !Number.isSafeInteger(shiftId) || shiftId <= 0) {
+      state.loading = false;
+      setShift(null);
+      setError(userId == null ? 'Sign in to view this shift.' : 'Invalid shift identifier.');
       setLoading(false);
       return;
     }
+    state.loading = true;
     setLoading(true);
     setError(null);
     try {
       const [detail, interests, rejections] = await Promise.all([
         fetchWorkerShiftDetailService(shiftId),
-        fetchShiftInterests({ userId: user.id }),
-        fetchShiftRejections({ userId: user.id }),
+        fetchShiftInterests({ userId }),
+        fetchShiftRejections({ userId }),
       ]);
-
+      if (!current()) return;
       setShift(detail);
       setAppliedSlotIds(
         interests.map((i: any) => i.slotId).filter((slotId: unknown): slotId is number => typeof slotId === 'number')
@@ -89,82 +114,83 @@ const WorkerShiftDetailPage: React.FC = () => {
         rejections.filter((r: any) => r.slotId == null).map((r: any) => r.shift)
       );
     } catch (err) {
-      setError(getErrorMessage(err, 'Failed to load shift details. It may not exist or is no longer available.'));
-    } finally {
-      setLoading(false);
-    }
-  }, [id, user]);
-
-  useEffect(() => {
-    loadShift();
-  }, [loadShift]);
-
-  const handleApplyAll = async (targetShift: Shift) => {
-    try {
-      const shiftSlots = targetShift.slots ?? [];
-      if (targetShift.singleUserOnly || shiftSlots.length === 0) {
-        await expressInterestInShiftService({ shiftId: targetShift.id, slotId: null });
-        setAppliedShiftIds((prev) => Array.from(new Set([...prev, targetShift.id])));
-        return;
+      if (current()) {
+        setShift(null);
+        setError(getErrorMessage(err, 'Failed to load shift details. It may not exist or is no longer available.'));
       }
-      await Promise.all(
-        shiftSlots.map((slot) => expressInterestInShiftService({ shiftId: targetShift.id, slotId: slot.id }))
-      );
-      setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...shiftSlots.map((s) => s.id)])));
+    } finally {
+      if (current()) {
+        state.loading = false;
+        setLoading(false);
+      }
+    }
+  }, [id, userId, isCurrent]);
+
+  useEffect(() => { void loadShift(); }, [loadShift]);
+
+  // A synchronous lock prevents two clicks before React renders the disabled controls.
+  const runResponse = async (targetShiftId: number, action: () => Promise<void>, fallback: string) => {
+    const state = scope.current;
+    if (!isCurrent() || state.loading || state.responding || targetShiftId !== Number(id) || shift?.id !== targetShiftId) {
+      throw new Error('This shift action is no longer available.');
+    }
+    state.responding = true;
+    setResponding(true);
+    try {
+      await action();
+      if (!isCurrent()) throw new Error('Shift context changed.');
     } catch (err) {
-      setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to express interest.'), severity: 'error' });
+      if (isCurrent()) setSnackbar({ open: true, message: getErrorMessage(err, fallback), severity: 'error' });
       throw err;
+    } finally {
+      state.responding = false;
+      if (isCurrent()) setResponding(false);
     }
   };
 
-  const handleApplySlot = async (targetShift: Shift, slotId: number) => {
-    try {
-      await expressInterestInShiftService({ shiftId: targetShift.id, slotId });
-      setAppliedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
-    } catch (err) {
-      setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to express interest.'), severity: 'error' });
-      throw err;
+  const handleApplyAll = (targetShift: Shift) => runResponse(targetShift.id, async () => {
+    const shiftSlots = targetShift.slots ?? [];
+    if (targetShift.singleUserOnly || shiftSlots.length === 0) {
+      await expressInterestInShiftService({ shiftId: targetShift.id, slotId: null });
+      if (isCurrent()) setAppliedShiftIds((prev) => Array.from(new Set([...prev, targetShift.id])));
+      return;
     }
-  };
+    await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: shiftSlots.map((slot) => slot.id) });
+    if (isCurrent()) setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...shiftSlots.map((s) => s.id)])));
+  }, 'Failed to express interest.');
 
-  const handleRejectShift = async (targetShift: Shift) => {
-    try {
-      await rejectShiftService({ shiftId: targetShift.id, slotId: null });
-      setRejectedShiftIds((prev) => Array.from(new Set([...prev, targetShift.id])));
-    } catch (err) {
-      setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to reject shift.'), severity: 'error' });
-      throw err;
-    }
-  };
+  const handleApplySlot = (targetShift: Shift, slotId: number) => runResponse(targetShift.id, async () => {
+    await expressInterestInShiftService({ shiftId: targetShift.id, slotId });
+    if (isCurrent()) setAppliedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
+  }, 'Failed to express interest.');
 
-  const handleRejectSlot = async (targetShift: Shift, slotId: number) => {
-    try {
-      await rejectShiftService({ shiftId: targetShift.id, slotId });
-      setRejectedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
-    } catch (err) {
-      setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to reject slot.'), severity: 'error' });
-      throw err;
+  const handleApplySlots = (targetShift: Shift, slotIds: number[]) => runResponse(targetShift.id, async () => {
+    const uniqueSlotIds = Array.from(new Set(slotIds));
+    if (uniqueSlotIds.length === 0 || uniqueSlotIds.some(slotId => !Number.isSafeInteger(slotId) || slotId <= 0)) {
+      throw new Error('Select valid shift dates before applying.');
     }
-  };
+    await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: uniqueSlotIds });
+    if (isCurrent()) setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...uniqueSlotIds])));
+  }, 'Failed to express interest in selected slots.');
 
-  const handleRejectSlots = async (targetShift: Shift, slotIds: number[]) => {
-    try {
-      await rejectSlotIdsWithBatchFallback(targetShift.id, slotIds);
-      setRejectedSlotIds((prev) => Array.from(new Set([...prev, ...slotIds])));
-    } catch (err) {
-      setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to reject selected slots.'), severity: 'error' });
-      throw err;
-    }
-  };
+  const handleRejectShift = (targetShift: Shift) => runResponse(targetShift.id, async () => {
+    await rejectShiftService({ shiftId: targetShift.id, slotId: null });
+    if (isCurrent()) setRejectedShiftIds((prev) => Array.from(new Set([...prev, targetShift.id])));
+  }, 'Failed to reject shift.');
 
-  const handleSubmitCounterOffer = async (payload: any) => {
-    try {
-      await submitCounterOfferDirect(payload);
-    } catch (err) {
-      setSnackbar({ open: true, message: getErrorMessage(err, 'Failed to submit counter offer.'), severity: 'error' });
-      throw err;
-    }
-  };
+  const handleRejectSlot = (targetShift: Shift, slotId: number) => runResponse(targetShift.id, async () => {
+    await rejectShiftService({ shiftId: targetShift.id, slotId });
+    if (isCurrent()) setRejectedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
+  }, 'Failed to reject slot.');
+
+  const handleRejectSlots = (targetShift: Shift, slotIds: number[]) => runResponse(targetShift.id, async () => {
+    await rejectSlotIdsWithBatchFallback(targetShift.id, slotIds, isCurrent);
+    if (isCurrent()) setRejectedSlotIds((prev) => Array.from(new Set([...prev, ...slotIds])));
+  }, 'Failed to reject selected slots.');
+
+  const handleSubmitCounterOffer = (payload: ShiftCounterOfferPayload) => runResponse(payload.shiftId, async () => {
+    await submitCounterOfferDirect(payload);
+  }, 'Failed to submit counter offer.');
 
   if (error) {
     return (
@@ -185,6 +211,7 @@ const WorkerShiftDetailPage: React.FC = () => {
         loading={loading}
         onApplyAll={handleApplyAll}
         onApplySlot={handleApplySlot}
+        onApplySlots={handleApplySlots}
         onSubmitCounterOffer={handleSubmitCounterOffer}
         onRejectShift={handleRejectShift}
         onRejectSlot={handleRejectSlot}
@@ -193,6 +220,8 @@ const WorkerShiftDetailPage: React.FC = () => {
         initialAppliedSlotIds={appliedSlotIds}
         initialRejectedShiftIds={rejectedShiftIds}
         initialRejectedSlotIds={rejectedSlotIds}
+        actionDisabledGuard={() => loading || responding}
+        disableLocalPersistence
         enableSaved={false}
         hideSaveToggle
         hideFiltersAndSort

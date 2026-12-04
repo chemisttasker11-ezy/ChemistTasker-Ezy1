@@ -1,15 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Card, Chip, Text, TextInput } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
-  filterTalentCandidates, getPublicTalentFeed, loadAllTalentPages,
+  talentFeedParams,
   projectPublicTalentCandidate, skillLabel,
-  type TalentFilters, type PublicTalentCandidate,
+  type TalentFilters,
 } from '@chemisttasker/shared-core';
 import registry from '@chemisttasker/shared-core/skills_registry.json';
+import { useTalentFeed } from '@/roles/shared/talent-board/useTalentFeed';
+import DiscoveryPreferences from '@/roles/shared/talent-board/components/DiscoveryPreferences';
 import { useAuth } from '@/context/AuthContext';
 import { colors, radius, space, touch } from '@/constants/tokens';
 
@@ -25,75 +27,23 @@ export default function PublicTalentBoard() {
   const { user } = useAuth();
   const account = String(user?.id ?? 'anonymous');
   const referenceCode = String(params.reference_code ?? '').trim();
-  const scopeRef = useRef(account + ':' + referenceCode);
-  scopeRef.current = account + ':' + referenceCode;
   const role = String(user?.role || '').toUpperCase();
   const workspace = role === 'OWNER' ? '/owner/talent-board'
     : ['ORGANIZATION','ORG_OWNER','ORG_ADMIN','ORG_STAFF','CHIEF_ADMIN','REGION_ADMIN'].includes(role)
       ? '/organization/talent-board' : role === 'PHARMACIST'
         ? '/pharmacist/talent-board' : role === 'OTHER_STAFF'
           ? '/otherstaff/talent-board' : '/explorer/talent-board';
-  const generation = useRef(0);
-  const pending = useRef(false);
-  const [rows, setRows] = useState<PublicTalentCandidate[]>([]);
   const [filters, setFilters] = useState<TalentFilters>(clear);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [complete, setComplete] = useState(false);
-  const load = useCallback(async () => {
-    if (pending.current) return;
-    const request = ++generation.current;
-    const scope = account + ':' + referenceCode;
-    pending.current = true;
-    setLoading(true);
-    setError('');
-    setComplete(false);
-    try {
-      // Server has no role/skill/date query support. Fetch the entire public
-      // collection BEFORE filtering, as both web Talent Boards already do.
-      const publish = (raw: readonly any[], isComplete: boolean) => {
-        if (request !== generation.current || scopeRef.current !== scope) return;
-        const projected = raw.map(post => projectPublicTalentCandidate(
-          post as Record<string, unknown>, registry as any));
-        const unique = new Map(projected.filter(item =>
-          Number.isSafeInteger(item.id) && item.id > 0).map(item => [item.id, item]));
-        const visible = Array.from(unique.values());
-        setRows(referenceCode
-          ? visible.filter(item => item.referenceCode === referenceCode ||
-            item.refId === referenceCode) : visible);
-        if (isComplete) setComplete(true);
-      };
-      // Preserve confirmed page-one rows when a later page fails. The
-      // complete flag prevents presenting a partial filter as "no results".
-      const raw = await loadAllTalentPages((page: number) =>
-        getPublicTalentFeed({ page, page_size: 200 }), 1,
-        partial => publish(partial, false));
-      publish(raw, true);
-    } catch (failure: any) {
-      if (request === generation.current && scopeRef.current === scope) {
-        setError(failure?.message || 'Public talent could not load completely. Retry to search all pages.');
-      }
-    } finally {
-      if (request === generation.current && scopeRef.current === scope) {
-        pending.current = false;
-        setLoading(false);
-      }
-    }
-  }, [account, referenceCode]);
-  useEffect(() => {
-    // Change of account/reference invalidates all pending fetches immediately.
-    generation.current += 1;
-    pending.current = false;
-    setRows([]);
-    setComplete(false);
-    void load();
-    return () => { generation.current += 1; pending.current = false; };
-  }, [load]);
-  const filtered = useMemo(() => filterTalentCandidates(
-    registry as any, rows, filters), [rows, filters]);
   const [page, setPage] = useState(1);
+  const feed = useTalentFeed({ publicMode: true, scopeKey: account,
+    params: talentFeedParams(filters, page, 10, referenceCode) });
+  const { loading, error, reload: load } = feed;
+  const rows = useMemo(() => feed.posts.map(post => projectPublicTalentCandidate(post, registry as any)), [feed.posts]);
+  const complete = !loading && !error;
   useEffect(() => setPage(1), [filters, referenceCode]);
-  const shown = filtered.filtered.slice((page - 1) * 10, page * 10);
+  const pageCount = Math.max(1, Math.ceil(feed.totalCount / 10));
+  useEffect(() => { if (!loading && page > pageCount) setPage(pageCount); }, [loading, page, pageCount]);
+  const shown = rows;
   const options = (key: 'roles'|'states'|'workTypes'|'skills', values: string[]) => {
     const current = filters[key];
     const label = {roles:'Role',states:'State',workTypes:'Work type',skills:'Skill'}[key];
@@ -105,10 +55,8 @@ export default function PublicTalentBoard() {
           ? previous[key].filter(item => item !== value) : [...previous[key], value],
       }))}>{key === 'skills' ? skillLabel(registry as any, value) : value}</Chip>);
   };
-  const workTypes = [...new Set(rows.flatMap(row => row.workTypes))].sort();
-  const skillOptions = [...new Set(rows.flatMap(row => [
-    ...(row.skills ?? []), ...row.dispenseSoftware,
-  ]))].sort();
+  const workTypes = feed.facets.work_types;
+  const skillOptions = [...new Set([...Object.values(feed.facets.role_skills).flat(), ...feed.facets.software])].sort();
   const landing = referenceCode
     ? '/explore/talent-board?reference_code=' + encodeURIComponent(referenceCode)
     : '/explore/talent-board';
@@ -125,9 +73,9 @@ export default function PublicTalentBoard() {
         value={filters.search}
         onChangeText={search => setFilters(previous => ({ ...previous, search }))} />
       <Text accessibilityRole="header" style={styles.title}>Role</Text>
-      <View style={styles.filters} accessibilityLabel="Role filters">{options('roles', filtered.roleOptions)}</View>
+      <View style={styles.filters} accessibilityLabel="Role filters">{options('roles', feed.facets.roles)}</View>
       <Text accessibilityRole="header" style={styles.title}>State</Text>
-      <View style={styles.filters} accessibilityLabel="State filters">{options('states', filtered.stateOptions)}</View>
+      <View style={styles.filters} accessibilityLabel="State filters">{options('states', feed.facets.states)}</View>
       <Text accessibilityRole="header" style={styles.title}>Work type</Text>
       <View style={styles.filters} accessibilityLabel="Work type filters">{options('workTypes', workTypes)}</View>
       <Text accessibilityRole="header" style={styles.title}>Skill</Text>
@@ -141,6 +89,7 @@ export default function PublicTalentBoard() {
         <Chip selected={filters.placementSeeker} onPress={() =>
           setFilters(previous => ({ ...previous, placementSeeker: !previous.placementSeeker }))}>Placement</Chip>
       </View>
+      <DiscoveryPreferences filters={filters} onChange={setFilters} allowSaved={false} />
       <Text accessibilityRole="header" style={styles.title}>Availability</Text>
       <View style={styles.filters} accessibilityLabel="Availability filters">
         <TextInput mode="outlined" label="Availability start (YYYY-MM-DD)"
@@ -156,22 +105,24 @@ export default function PublicTalentBoard() {
       {loading && !rows.length ? <ActivityIndicator /> : null}
       {error ? <View style={styles.status}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
         <Button onPress={() => void load()}>Retry</Button></View> : null}
-      {complete ? <Text style={styles.muted}>{filtered.filtered.length} public candidates</Text> : null}
+      {complete ? <Text style={styles.muted}>{feed.totalCount} public candidates</Text> : null}
       {shown.map(item => <Card key={item.id} mode="outlined" style={styles.card}>
         <Card.Content style={styles.cardBody}>
           <Text variant="titleMedium" style={styles.title}>{item.role}</Text>
+          <Text style={styles.muted}>{(item.ratingCount ?? 0) > 0
+            ? `${(item.ratingAverage ?? 0).toFixed(1)} (${item.ratingCount})` : 'No reviews yet'}</Text>
           {item.city || item.state ? <Text style={styles.muted}>{[item.city,item.state].filter(Boolean).join(', ')}</Text> : null}
           {item.availabilitySummary ? <Text style={styles.muted}>{item.availabilitySummary}</Text> : null}
           {item.workTypes.length ? <Text style={styles.muted}>{item.workTypes.join(' · ')}</Text> : null}
           <Button mode="outlined" contentStyle={styles.button} onPress={() =>
             router.push(user ? workspace as any : { pathname: '/login', params: { returnTo: landing } } as any)}>
-            {user ? 'Open talent workspace' : 'Sign in to contact talent'}
+            {user ? 'Open talent workspace' : 'Sign in to continue.'}
           </Button>
         </Card.Content>
       </Card>)}
       {complete && !shown.length ? <Text>No public candidates match these filters.</Text> : null}
       {complete && page > 1 ? <Button onPress={() => setPage(value => value - 1)}>Previous results</Button> : null}
-      {complete && page * 10 < filtered.filtered.length ?
+      {complete && page * 10 < feed.totalCount ?
         <Button onPress={() => setPage(value => value + 1)}>Next results</Button> : null}
     </ScrollView>
   </SafeAreaView>;

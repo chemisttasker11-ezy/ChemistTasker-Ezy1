@@ -1,0 +1,12 @@
+Sanitized result excerpt from 2a15a8c7-alert-preferences-browser.log. Retained 10 of 1294 original lines.
+
+SHA 2a15a8c730368f4c1c0f1e89210848853c759095
+Playwright seeded alert preferences with disposable Django, Next and Vite using the cached dependency-only backend image
+Running 1 test using 1 worker
+[1/1] [chromium] › frontend-alert-preferences-seeded.spec.mjs:3:1 › seeded alert preferences persist after a browser reload without changing mandatory channels
+    Error: expect(received).toBe(expected) // Object.is equality
+    Expected: 200
+    Error Context: ..\..\..\phase3-web-33d32617-evidence\2a15a8c7-alert-preferences-browser-results\frontend-alert-preferences-d971c-changing-mandatory-channels-chromium\error-context.md
+        npx playwright show-trace ..\..\..\phase3-web-33d32617-evidence\2a15a8c7-alert-preferences-browser-results\frontend-alert-preferences-d971c-changing-mandatory-channels-chromium\trace.zip
+  1 failed
+exit=1

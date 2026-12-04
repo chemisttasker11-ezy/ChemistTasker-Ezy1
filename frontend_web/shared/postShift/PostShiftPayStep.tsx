@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import { ExternalLink } from 'lucide-react';
 import { GOVERNMENT_AWARD_GUIDE_URL, RATE_TYPE_DESCRIPTIONS, formatSlotTime, getSlotDurationHours } from './helpers';
 import { StepSection } from './PostShiftDetailsStep';
+import { isLocumPharmacistWork, locumPharmacistRateError, LOCUM_PHARMACIST_RATE_NOTICE } from '@chemisttasker/shared-core';
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
@@ -18,6 +19,7 @@ type Props = {
   isDarkMode: boolean;
   isEmbedded: boolean;
   isLocumLike: boolean;
+  employmentType: string;
   roleNeeded: string;
   rateType: string;
   setRateType: Setter<string>;
@@ -64,6 +66,7 @@ type Props = {
 export default function PostShiftPayStep({
   isEmbedded,
   isLocumLike,
+  employmentType,
   roleNeeded,
   rateType,
   setRateType,
@@ -106,7 +109,7 @@ export default function PostShiftPayStep({
   setOwnerBonus,
   handleSlotRateChange,
 }: Props) {
-
+  const rateContext = { roleNeeded, employmentType };
   const showSlotPreview = isLocumLike && !(roleNeeded === 'PHARMACIST' && rateType === 'PHARMACIST_PROVIDED');
   const seenOutsideTeam = !isEmbedded && (visibility !== 'FULL_PART_TIME' || Object.values(escalationDates).some(Boolean));
   const money = (label: string, value: string, set: Setter<string>, unit = '/hr', helperText?: string) => (
@@ -150,6 +153,7 @@ export default function PostShiftPayStep({
       <Stack divider={<Box sx={{ borderTop: '1px solid', borderColor: 'divider' }} />}>
         {expandedSlots.map((slot, idx) => {
           const row = slotRateRows[idx] ?? { rate: '', status: 'idle' as const };
+          const commercialError = locumPharmacistRateError(rateContext, row.rate);
           const base = Number(row.rate);
           const bonus = Number(ownerBonus);
           const hourly = roleNeeded === 'PHARMACIST'
@@ -165,8 +169,8 @@ export default function PostShiftPayStep({
                 <Typography variant="body2" color="text.secondary">{`${formatSlotTime(slot.startTime)} – ${formatSlotTime(slot.endTime)}`}</Typography>
               </Box>
               <TextField label="Rate" type="number" size="small" value={row.rate} onChange={event => handleSlotRateChange(idx, event.target.value)}
-                error={row.status === 'error'} helperText={row.status === 'error' ? (row.error || 'Check this rate') : ''}
-                inputProps={{ min: 0, step: '0.01', inputMode: 'decimal' }}
+                error={row.status === 'error' || Boolean(commercialError)} helperText={commercialError || (row.status === 'error' ? (row.error || 'Check this rate') : '')}
+                inputProps={{ min: isLocumPharmacistWork(rateContext) ? 50 : 0, step: '0.01', inputMode: 'decimal' }}
                 sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' } }}
                 InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment>, endAdornment: <InputAdornment position="end">/hr</InputAdornment> }} />
               <Typography aria-live="polite" sx={{ textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
@@ -203,6 +207,7 @@ export default function PostShiftPayStep({
     ];
     return (
       <Stack spacing={2.5}>
+        {isLocumPharmacistWork(rateContext) && <Typography role="note" variant="body2">{LOCUM_PHARMACIST_RATE_NOTICE}</Typography>}
         <StepSection title="How is the rate set?">
           <Stack role="radiogroup" aria-label="How is the rate set" spacing={1}>
             {rateTypes.map(({ value, label }) => {

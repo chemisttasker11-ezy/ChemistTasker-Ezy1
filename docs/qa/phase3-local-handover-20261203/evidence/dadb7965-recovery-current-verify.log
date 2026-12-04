@@ -1,0 +1,7 @@
+Sanitized result excerpt from dadb7965-recovery-current-verify.log. Retained 5 of 356 original lines.
+
+SHA dadb79653b430d560b79f156633d6fc993216b67
+python backend/manage.py shell --settings=core.postgres_test_settings -c from core.test_recovery_fixture import verify_candidate, inventory; verify_candidate(); inventory('<evidence>/dadb7965-recovery-inventory.json'); print('CURRENT CANDIDATE FIXTURES VERIFIED')
+RECOVERY_INVENTORY=277 tables
+CURRENT CANDIDATE FIXTURES VERIFIED
+exit=0

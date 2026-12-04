@@ -1,0 +1,12 @@
+{
+  "reviewed_source": "00eabc49a259c6506d65dd942570861928f5f4bd",
+  "approved_main_source": "25ef200f0c32b2b6fc764a4d05a648b604038794",
+  "workflow_run": 46370061773,
+  "artifact_id": 15354053171,
+  "artifact_sha256": "9a46d675ebf3c4fcc4993b5335ab3093694ff23c21f6e7bebdfc2a4d0703ddf9",
+  "review": "docs/qa/grill-me-20261121/orchestra/SHIFT_FILTER_APPEARANCE_REVIEW_20261130.md",
+  "files": {
+    "shift-filters-light-1440-chromium-win32.png": "402ea1770325f5597025c9d4dce3568127a977a6d07ad59fa73e88a63dfc9307",
+    "shift-filters-dark-1440-chromium-win32.png": "54f551ea50a4962c60324add4244f3cda04c3b8a31e1fd1abe963531bf599898"
+  }
+}

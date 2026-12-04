@@ -2,7 +2,6 @@
 
 Refusals raise `ShiftActionRefused`, whose response body and status are those the views used to build by hand.
 """
-from datetime import timedelta
 
 from django.db import transaction
 from django.db.models import Count
@@ -10,15 +9,18 @@ from django.utils import timezone
 
 from users.task_dispatch import async_task
 from shifts.access import ShiftActionRefused, _user_can_perform_shift_role
-from shifts.assignment import OFFER_EXPIRY_HOURS, slot_locked_for_shift_offer
+from shifts.payment_deadlines import dated_offer_start_has_passed, posted_offer_deadline
+from shifts.assignment import lock_shift_offer_credentials, slot_locked_for_shift_offer
 from shifts.emails import (
     build_counter_offer_shift_details,
     build_offer_shift_details,
     build_shift_counter_offer_context,
     worker_offer_url,
 )
-from shifts.models import ShiftCounterOffer, ShiftInterest, ShiftOffer, ShiftSlotAssignment
-from shifts.notifications import notify_shift_managers, notify_shift_users
+from shifts.models import Shift, ShiftCounterOffer, ShiftInterest, ShiftOffer, ShiftSlotAssignment
+from shifts.notifications import notify_shift_managers, notify_shift_users, notify_worker_credentials
+from shifts.booking import lock_booking_participants, require_current_booking_manager
+from shifts.private_blocks import require_new_work_allowed
 
 
 def visible_counter_offers_for_shift(*, shift, user, can_manage_pharmacy: bool):
@@ -105,9 +107,15 @@ def ensure_interest_for_counter_offer(*, shift, user, offer):
         )
 
 
+@transaction.atomic
 def accept_counter_offer(*, shift, offer, slot_id, decided_by):
     """Accept a counter offer (for one slot, or the first free one) by turning it into worker offers the candidate
     must confirm. Returns the response body."""
+    shift = Shift.objects.select_for_update().get(pk=shift.pk)
+    credentials = lock_shift_offer_credentials(offer.user, shift, manager=True)
+    lock_booking_participants(shift, [offer.user_id, decided_by.pk])
+    decided_by = require_current_booking_manager(shift, decided_by)
+    require_new_work_allowed(shift, offer.user)
     if not _user_can_perform_shift_role(offer.user, shift.role_needed):
         raise ShiftActionRefused('The candidate role does not cover this shift.')
     offer_slot_ids = list(offer.slots.values_list('slot_id', flat=True))
@@ -116,7 +124,7 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
         if offer_slot_ids:
             unassigned_offer_slots = [
                 sid for sid in offer_slot_ids
-                if not ShiftSlotAssignment.objects.filter(slot_id=sid).exists()
+                if not ShiftSlotAssignment.objects.filter(slot_id=sid, cover_released_at__isnull=True).exists()
             ]
             slot_id = unassigned_offer_slots[0] if unassigned_offer_slots else offer_slot_ids[0]
 
@@ -133,14 +141,17 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
     if not offer_slots:
         raise ShiftActionRefused('Counter offer has no slots for this selection.')
 
+    now = timezone.now()
     for offer_slot in offer_slots:
         slot = offer_slot.slot
         slot_date = offer_slot.slot_date or getattr(slot, 'date', None)
+        start_time = offer_slot.proposed_start_time or getattr(slot, 'start_time', None)
+        if slot is not None and dated_offer_start_has_passed(shift, now, work_date=slot_date, start_time=start_time):
+            raise ShiftActionRefused('The selected shift date has already started.')
         if slot_locked_for_shift_offer(shift=shift, slot=slot, slot_date=slot_date, ignore_user=offer.user):
             raise ShiftActionRefused('One or more slots are no longer available.')
 
     created_offers = []
-    now = timezone.now()
     for offer_slot in offer_slots:
         slot = offer_slot.slot
         existing_offer = ShiftOffer.objects.filter(
@@ -159,6 +170,8 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
         effective_start = offer_slot.proposed_start_time or getattr(slot, 'start_time', None)
         effective_end = offer_slot.proposed_end_time or getattr(slot, 'end_time', None)
         effective_rate = offer_slot.proposed_rate if offer_slot.proposed_rate is not None else getattr(slot, 'rate', None)
+        from shifts.commercial_rates import validate_commercial_rate
+        validate_commercial_rate(effective_rate, shift=shift, field='offered_rate')
 
         if existing_offer:
             existing_offer.offered_slot_date = effective_date
@@ -166,14 +179,14 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
             existing_offer.offered_end_time = effective_end
             existing_offer.offered_rate = effective_rate
             existing_offer.counter_offer = offer
-            existing_offer.save(update_fields=[
-                "offered_slot_date",
-                "offered_start_time",
-                "offered_end_time",
-                "offered_rate",
-                "counter_offer",
-                "updated_at",
-            ])
+            update_fields = ["offered_slot_date", "offered_start_time", "offered_end_time",
+                             "offered_rate", "counter_offer", "updated_at"]
+            if not shift.is_roster_container and slot is not None and effective_date is not None:
+                deadline = posted_offer_deadline(shift, now, slot_id=slot.pk,
+                                                  work_date=effective_date, start_time=effective_start)
+                existing_offer.expires_at = min(existing_offer.expires_at or deadline, deadline)
+                update_fields.append("expires_at")
+            existing_offer.save(update_fields=update_fields)
             shift_offer = existing_offer
         else:
             shift_offer = ShiftOffer.objects.create(
@@ -185,7 +198,8 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
                 offered_end_time=effective_end,
                 offered_rate=effective_rate,
                 counter_offer=offer,
-                expires_at=now + timedelta(hours=OFFER_EXPIRY_HOURS),
+                expires_at=posted_offer_deadline(shift, now, slot_id=slot.pk if slot else None,
+                                                  work_date=effective_date, start_time=effective_start),
             )
         created_offers.append(shift_offer)
 
@@ -198,12 +212,15 @@ def accept_counter_offer(*, shift, offer, slot_id, decided_by):
     offer.decided_by = decided_by
     offer.decided_at = timezone.now()
     offer.save(update_fields=['status', 'decided_by', 'decided_at', 'updated_at'])
+    notify_worker_credentials(shift, offer.user, credentials)
 
     if offer.user and offer.user.email:
         ctx = build_shift_counter_offer_context(shift, offer, recipient=offer.user)
         ctx["payment_required"] = False
         ctx["worker_confirmation_required"] = True
-        offer_details = build_offer_shift_details(shift, created_offers[0] if created_offers else None)
+        offer_details = build_offer_shift_details(
+            shift, created_offers[0] if created_offers else None, recipient=offer.user,
+        )
         ctx.update(offer_details)
         ctx["shift_link"] = worker_offer_url(offer.user, shift, created_offers[0] if created_offers else None)
         notify_shift_users(
@@ -257,12 +274,13 @@ def reject_counter_offer(*, shift, offer, decided_by):
 
     if offer.user and offer.user.email:
         ctx = build_shift_counter_offer_context(shift, offer, recipient=offer.user)
-        offer_details = build_counter_offer_shift_details(shift, offer)
+        offer_details = build_counter_offer_shift_details(shift, offer, recipient=offer.user)
+        pharmacy_name = offer_details["pharmacy_name"]
         ctx.update(offer_details)
         notify_shift_users(
             [offer.user],
             shift=shift,
-            title=f"Counter offer declined: {shift.pharmacy.name}",
+            title=f"Counter offer declined: {pharmacy_name}",
             body=f"Your counter offer was declined. {offer_details['shift_summary']}",
             kind="shift_counter_offer_declined",
             payload={
@@ -273,7 +291,7 @@ def reject_counter_offer(*, shift, offer, decided_by):
         )
         async_task(
             'users.tasks.send_async_email',
-            subject=f"Your counter offer for {shift.pharmacy.name} was declined",
+            subject=f"Your counter offer for {pharmacy_name} was declined",
             recipient_list=[offer.user.email],
             template_name="emails/shift_counter_offer_rejected.html",
             context=ctx,

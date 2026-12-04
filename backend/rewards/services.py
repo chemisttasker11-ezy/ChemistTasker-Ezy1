@@ -6,8 +6,13 @@ from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 from django.utils.crypto import get_random_string
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from shifts.models import Shift
+from organizations.access import user_can_manage_pharmacy
+from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
+from shifts.finalize import finalize_shift_offer
+from shifts.models import Shift, ShiftOffer
+from shifts.payment_deadlines import applicable_booking_deadline
 from rewards.models import PillLedgerEntry, PillReferralCode, PillReferralEvent, PillRewardRule
 
 User = get_user_model()
@@ -140,7 +145,7 @@ def _create_ledger_entry(
     # Other entry points (referral credits, manual awards and separate shifts)
     # use the same central ledger helper; a view-only lock is not sufficient.
     with transaction.atomic():
-        User.objects.select_for_update().get(pk=user.pk)
+        User.objects.select_for_update(no_key=True).get(pk=user.pk)
         existing = PillLedgerEntry.objects.filter(idempotency_key=idempotency_key).first()
         if existing:
             if (existing.user_id != user.pk
@@ -204,62 +209,10 @@ def award_referral_event(event: PillReferralEvent) -> PillLedgerEntry:
 
 
 def _send_pill_award_message(*, event: PillReferralEvent, ledger: PillLedgerEntry, rule: PillRewardRule) -> None:
-    user = event.referrer
-    email = (getattr(user, "email", "") or "").strip()
-    reward_label = "friend referral"
-    if event.referral_type == PillReferralEvent.ReferralType.SHIFT:
-        reward_label = "shift referral"
-
-    title = f"Congrats, you earned {ledger.delta} pills"
-    body = (
-        f"You earned {ledger.delta} pills from a {reward_label}. "
-    )
-    payload = {
-        "ledger_entry_id": ledger.id,
-        "referral_event_id": event.id,
-        "pill_amount": ledger.delta,
-        "balance_after": ledger.balance_after,
-        "referral_type": event.referral_type,
-        "rule_code": rule.code,
-    }
-
-    try:
-        from notifications.services import notify_users
-        notify_users(
-            [user.id],
-            title=title,
-            body=body,
-            notification_type="alert",
-            action_url="/dashboard/owner/pills",
-            payload=payload,
-        )
-    except Exception:
-        pass
-
-    if not email:
-        return
-
-    try:
-        from django.conf import settings
-        from users.tasks import send_async_email
-        pills_url = f"{settings.FRONTEND_BASE_URL}/dashboard/owner/pills"
-        send_async_email(
-            subject=title,
-            recipient_list=[email],
-            template_name="emails/pill_reward_awarded.html",
-            text_template="emails/pill_reward_awarded.txt",
-            context={
-                "user_first_name": getattr(user, "first_name", "") or "",
-                "pill_amount": ledger.delta,
-                "balance_after": ledger.balance_after,
-                "reward_label": reward_label,
-                "rule_name": rule.name,
-                "shift_id": event.shift_id,
-                "pills_url": pills_url,
-            },
-        )
-    except Exception:
-        pass
+    # Compatibility for callers replaying a referral award. The ledger receiver
+    # already recorded this key inside the balance mutation transaction.
+    from rewards.alerts import record_pill_movement
+    record_pill_movement(ledger)
 
 
 def create_friend_referral(*, referrer, referred_email: str = "") -> PillReferralEvent:
@@ -376,6 +329,45 @@ def spend_pills_for_shift_post(*, user, shift: Shift, offer=None) -> PillLedgerE
         idempotency_key=f"shift:{shift.id}:offer:{offer.pk}:pill-payment" if offer else f"shift:{shift.id}:pill-payment",
         metadata={"shift_id": shift.id, **({"offer_id": offer.pk} if offer else {})},
     )
+
+
+def lock_pending_pill_offers(shift):
+    return [offer for offer in lock_booking_offers(shift)
+            if offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT]
+
+
+def finalize_offers_with_pills(*, user, shift, offers, consent_data=None):
+    """Debit and fulfill under the caller's shift, profile and offer locks."""
+    lock_booking_participants(shift, {user.pk, *(offer.user_id for offer in offers)})
+    require_booking_accounts_active(shift, user)
+    now = timezone.now()
+    if any((deadline := applicable_booking_deadline(offer, paid=True)) and deadline <= now
+           for offer in offers):
+        raise ValidationError({'code': 'payment_deadline_passed', 'detail': 'The payment deadline has passed.'})
+    from shifts.cancellation_agreement import (
+        cancellation_consent_enabled, dated_selection_offer_ids, manager_cancellation_consent,
+        persist_manager_cancellation_consent,
+    )
+
+    evidence = None
+    if cancellation_consent_enabled():
+        user = User.objects.get(pk=user.pk)
+        if not user_can_manage_pharmacy(user, shift.pharmacy):
+            raise PermissionDenied('You do not have permission to pay for this shift.')
+        evidence = manager_cancellation_consent(
+            shift=shift, actor=user, offers=offers, dated_offer_ids=dated_selection_offer_ids(shift, offers),
+            tender='pills', data=consent_data or {},
+        )
+    entries = []
+    for offer in offers:
+        entries.append(spend_pills_for_shift_post(user=user, shift=shift, offer=offer))
+        finalize_shift_offer(offer, paid_with_pills=True)
+    if evidence is not None:
+        from shifts.engagement import shift_engagement_terms_version
+
+        key = shift_engagement_terms_version({'ledger_ids': sorted(str(entry.pk) for entry in entries)})
+        persist_manager_cancellation_consent(evidence, operation_key=f'pills:{key}')
+    return entries
 
 
 def user_is_referral_reward_eligible(user) -> bool:

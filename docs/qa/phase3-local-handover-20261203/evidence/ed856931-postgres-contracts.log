@@ -1,0 +1,8 @@
+Sanitized result excerpt from ed856931-postgres-contracts.log. Retained 6 of 12867 original lines.
+
+Found 186 test(s).
+RECOVERY_INVENTORY=277 tables
+RECOVERY_INVENTORY=277 tables
+Ran 186 tests in 912.360s
+OK
+exit=0

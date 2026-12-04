@@ -1,0 +1,759 @@
+{
+  "report_date": "2026-12-01",
+  "report_timezone": "Australia/Brisbane",
+  "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+  "initial_remote_commit": "d8c6bcda76de4ff9aabca0fa92aa9e2329abefd1",
+  "initial_remote_tree": "bedbddc4f3bcf09a7de287a53343461314d513da",
+  "implementation_checkpoint": "e1e2692a5dea2e48a502928b7b7e65397b9fa646",
+  "implementation_tree": "8c29b75b219aeeb148bc94623bf5d80584e13e15",
+  "publication_status_at_creation": "Local source and evidence committed before non-forced candidate publication; actual remote identity and hosted outcomes must be read separately.",
+  "counts_overlap": true,
+  "native_execution_claim": "No installed new-candidate result or screenshot is claimed by these local logs. Native fixture server tests are not device execution.",
+  "postgres": {
+    "version": "16.14",
+    "fsync": true,
+    "passed": 178,
+    "skipped": 0,
+    "duration_seconds": 132.84,
+    "settings": "core.postgres_test_settings",
+    "labels": [
+      "attendance.test_location_attendance",
+      "attendance.test_location_attendance_postgres",
+      "attendance.test_clock_locking",
+      "attendance.test_pin_clock",
+      "attendance.test_break_kind",
+      "attendance.test_clock_out_notes",
+      "billing.test_workflow_ownership",
+      "memberships.test_profile_qr",
+      "memberships.test_profile_qr_postgres",
+      "memberships.test_profile_qr_approval_freshness_postgres",
+      "client_profile.test_membership_application_integrity",
+      "core.test_foundation_dependencies",
+      "testing.test_native_profile_qr_fixture",
+      "testing.test_native_location_fixture",
+      "talent.test_personal_calendar",
+      "talent.test_personal_calendar_migrations",
+      "users.test_calendar_logout"
+    ],
+    "executed_source": "f477c62020c10b8ffdd12d3ba7c8bea8ca0509cf",
+    "backend_unchanged_at_final_checkpoint": true
+  },
+  "mobile": {
+    "passed": 139,
+    "skipped": 0,
+    "duration_ms": 5161.336168,
+    "command": "env -u NODE_PATH node --test",
+    "files": [
+      "scripts/location-attendance.test.cjs",
+      "scripts/profile-qr.test.cjs",
+      "scripts/profile-qr-pending.test.cjs",
+      "scripts/attendance-double-clock.test.cjs",
+      "scripts/parity-p2-qr.test.cjs",
+      "scripts/auth-startup.test.cjs",
+      "scripts/gm01-auth-clients.test.cjs",
+      "scripts/legacy-interests-routing.test.cjs",
+      "scripts/membership-review-scope.test.cjs",
+      "scripts/android-incoming-intent-plugin.test.cjs"
+    ],
+    "executed_source": "cd3aaa9a03ca832307b7e5f91a7012684c2f4c70"
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 49,
+    "executed_source": "cd3aaa9a03ca832307b7e5f91a7012684c2f4c70"
+  },
+  "logs": [
+    {
+      "file": "integrated-postgres-targeted.log.gz",
+      "sha256": "4ba5fc3187ddd746de2f60b138dfc578fdd6004c649ec68c08029f232143e0e1",
+      "bytes": 4272,
+      "result": "178 passed; PostgreSQL; zero skipped; final integrated source",
+      "decoded_file": "integrated-postgres-targeted.log",
+      "decoded_sha256": "db879e52ec88dafbd7eafb735c2fe144b485172cfe1882d8bf9af43ccaa4c0f2",
+      "decoded_bytes": 30563,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "root-mobile-joined-final.log.gz",
+      "sha256": "beb22ece7e0d22b87780d0e8f5a50691349e8c1fd5e53f90342c1fde7fc5264c",
+      "bytes": 4959,
+      "result": "138 passed; zero skipped; final integrated source",
+      "decoded_file": "root-mobile-joined-final.log",
+      "decoded_sha256": "6469935f5b5e23d7b85e8af32d1ddb757b5ef4f1e143f886dfb82a073cb40d26",
+      "decoded_bytes": 13505,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "integrated-fixture-tests-final.log.gz",
+      "sha256": "77e80487dc53d3428e96da1224a8006c0ee7af37816c92f8066b33e804a04f3f",
+      "bytes": 731,
+      "result": "12 passed; PostgreSQL; zero skipped; final native GPS/QR server fixture controls",
+      "decoded_file": "integrated-fixture-tests-final.log",
+      "decoded_sha256": "2a023642dc8171c700d07a37fb966e630115ba1ac22198c77bb2c9a2ce5fc896",
+      "decoded_bytes": 2582,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "integrated-migration-drift.log.gz",
+      "sha256": "4873e71b3d4af1e77f1dd602de9197e6fd72b08c3e1897050c1f5148af4eeb54",
+      "bytes": 289,
+      "result": "No changes detected",
+      "decoded_file": "integrated-migration-drift.log",
+      "decoded_sha256": "56465dbc9b07651f34a139eeb558236472131b1224b231d3a83d2d0b26af476c",
+      "decoded_bytes": 748,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "root-mobile-lint-final.log.gz",
+      "sha256": "98e9b7394b1b0c720d1c4f642994ea2415fa39aea01e6850a506f2026f5749c3",
+      "bytes": 4418,
+      "result": "Zero errors; 48 warnings",
+      "decoded_file": "root-mobile-lint-final.log",
+      "decoded_sha256": "b9788dcec6ced4b41865602b85cb8fa3077929710e61b2ff69ba34995ffd7378",
+      "decoded_bytes": 48886,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "gps-mobile-final.log.gz",
+      "sha256": "4b716899642a594569b4ea6a4db92385581917eaceb577920570825d4a019b4f",
+      "bytes": 1123,
+      "result": "25 passed; zero skipped; final GPS component/capture controls",
+      "decoded_file": "gps-mobile-final.log",
+      "decoded_sha256": "d47941f80818fbc911d682561db8fff2937f4fd842d09eddbc6f100329ca090d",
+      "decoded_bytes": 2502,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "qr-final-independent-ui.log.gz",
+      "sha256": "5e9d615a8e9a8b110b57ac11ba1440a5723e68ebb70f9c7dfab3bc6311cf7d2c",
+      "bytes": 1847,
+      "result": "38 passed; QR screen and durable pending controls",
+      "decoded_file": "qr-final-independent-ui.log",
+      "decoded_sha256": "15914c1e82a779d335712711d02baa6839e704489c3316e6bcad585e866c472c",
+      "decoded_bytes": 4028,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "qr-own-review-after.log.gz",
+      "sha256": "d38984b9846cb2342bb7d807ba06ac5ba6924c9811c5bd0f526261c1953950b0",
+      "bytes": 227,
+      "result": "2 passed; reviewer counterexamples after correction",
+      "decoded_file": "qr-own-review-after.log",
+      "decoded_sha256": "e2f4df37ddd482a0ca6c067d18c7c36530e72e4f2c8302e311d91f00bd6e04ce",
+      "decoded_bytes": 320,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "qr-final-fixture-review-pg.log.gz",
+      "sha256": "f1ee2634a74d0fc0bd86231d55dafd8a81f0fc6a6cf9c61b39ccf5ded7204927",
+      "bytes": 1189,
+      "result": "5 passed; PostgreSQL; QR fixture including notification omission control",
+      "decoded_file": "qr-final-fixture-review-pg.log",
+      "decoded_sha256": "9159e87e392f71c0849cb759b4ae4a8003737f2b212fcbf263c00d01f2cd3501",
+      "decoded_bytes": 3663,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "qr-final-workflow-review.log.gz",
+      "sha256": "85f4aa608fee3e45e1f1217d5ae3557ecf6fb1eb2629f4449a30746a021def96",
+      "bytes": 2224,
+      "result": "48 native config and 15 Package C config passed",
+      "decoded_file": "qr-final-workflow-review.log",
+      "decoded_sha256": "2d5e9e12368f6130c7eab614086abd8726cdfa91f739d19b7efe69e36d4b5561",
+      "decoded_bytes": 12470,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "original-ci-foundation-fix-pg.log.gz",
+      "sha256": "e26b88250f18d0c15ba5420cc08f39a22d59d3f534598c05c66ddec359d0b6eb",
+      "bytes": 3926,
+      "result": "37 passed; PostgreSQL; original foundation regression correction and recovery/ownership controls",
+      "decoded_file": "original-ci-foundation-fix-pg.log",
+      "decoded_sha256": "eb35ceb50df4219ac6fffac7c44ebb68e5bb483fa32da66cc507a1f5295f9cb2",
+      "decoded_bytes": 54422,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "integrated-fixture-tests.log.gz",
+      "sha256": "d0d4518a9297286776e3ee635f801fcfb56d26f7de7279476071271001ef70b4",
+      "bytes": 1433,
+      "result": "Preserved initial failed setup: duplicate email factory argument; corrected in final fixture log",
+      "decoded_file": "integrated-fixture-tests.log",
+      "decoded_sha256": "6ff0be6c0e83facd7ee56fcbb9ee44bcc409ec81075c71785bfa663d5aea03f8",
+      "decoded_bytes": 6347,
+      "encoding": "gzip; decoded bytes match original execution log"
+    },
+    {
+      "file": "root-mobile-publication-source.log.gz",
+      "sha256": "0bac3f6013d8b916464cecca01cd2fe123ec95d996ffc5dc29b727bb403b444f",
+      "bytes": 5008,
+      "decoded_file": "root-mobile-publication-source.log",
+      "decoded_sha256": "5481def82c23c7ed325f3ffc3c6ad0fc5c1a1dc9ed2d5f7e0cecbac8bba35670",
+      "decoded_bytes": 13647,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "139 passed; zero skipped; executed on final incoming-link correction cd3aaa9a"
+    },
+    {
+      "file": "root-mobile-publication-typecheck.log.gz",
+      "sha256": "f61f27bd17de546264aa58f40f3aafaac7021e0ef69c17f6b1b4cd7664a037ec",
+      "bytes": 20,
+      "decoded_file": "root-mobile-publication-typecheck.log",
+      "decoded_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "decoded_bytes": 0,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "Native TypeScript noEmit; exit0 on cd3aaa9a"
+    },
+    {
+      "file": "root-mobile-publication-lint.log.gz",
+      "sha256": "7c23148fc3ef1f9bfbf07265787b10aa93406bcba798e0872d6ab85cebeb0101",
+      "bytes": 4542,
+      "decoded_file": "root-mobile-publication-lint.log",
+      "decoded_sha256": "adcd64b137cc021ce5d7be3ee5a49c37cf1e92d0e9377d50df5346a9366eaa45",
+      "decoded_bytes": 50422,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "Zero errors;49warnings on cd3aaa9a"
+    },
+    {
+      "file": "qr-incoming-link-before.log.gz",
+      "sha256": "394e4ccb2abeb675644a100a9a0ee5084ce11ba4c609248e40652545814bb673",
+      "bytes": 575,
+      "decoded_file": "qr-incoming-link-before.log",
+      "decoded_sha256": "25bd9c9c900a498542c0ec117b647fca081ada492531f00ef48f1cb0ffdb039c",
+      "decoded_bytes": 1109,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "Preserved failing regression on f477: incoming QR link consumed before foreground"
+    },
+    {
+      "file": "qr-incoming-link-after.log.gz",
+      "sha256": "66d4724631f10bd8e718664754a8f5fba2eb7ed5a25007e1f9603e2758a19b3f",
+      "bytes": 1893,
+      "decoded_file": "qr-incoming-link-after.log",
+      "decoded_sha256": "c9eae1a7e0e3670b603166f63de5c2ad7b3375e45a998a915631a7c2a999db62",
+      "decoded_bytes": 4151,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "39 passed; QR UI/pending with incoming link background/inactive recovery; zero skips"
+    },
+    {
+      "file": "root-native-transitions.log.gz",
+      "sha256": "2ce4315b5529fb91f95bf14f8e90944991fbde00c7560b223c03f7effc0a0fc7",
+      "bytes": 254,
+      "decoded_file": "root-native-transitions.log",
+      "decoded_sha256": "67699078d80849392662a3316b7bca2b1e5a6d909f082f2793c9bf675e7187bd",
+      "decoded_bytes": 954,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "4 native transition shell controls passed; zero skipped; six negative gate subcases"
+    },
+    {
+      "file": "root-native-original-config.log.gz",
+      "sha256": "1f1f64363ac53b8b43b2c99d8fd17a852b6f05530be8cf228a3343479eac710d",
+      "bytes": 1397,
+      "decoded_file": "root-native-original-config.log",
+      "decoded_sha256": "b01e6611adc85e7ffca3a64fbf6cddb8f3b7fed69122eb76c803e799bac15b4d",
+      "decoded_bytes": 7016,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "36 original native configuration controls passed"
+    },
+    {
+      "file": "root-native-package-c-config.log.gz",
+      "sha256": "1726a8bbc73acf057ff53c48db7e244b506862627e78058e908c135fbaa83cb6",
+      "bytes": 634,
+      "decoded_file": "root-native-package-c-config.log",
+      "decoded_sha256": "bb7e7c6d3779e75bb47b850b3a7922ee9c7c070bf77aed5a93d416c96d033f60",
+      "decoded_bytes": 3094,
+      "encoding": "gzip; decoded bytes match original execution log",
+      "result": "15 original Package C configuration controls passed"
+    }
+  ],
+  "implementation_file_hashes": [
+    {
+      "path": ".github/workflows/native_mobile_acceptance.yml",
+      "sha256": "e78fe53f4371926f6f430f79080ea57d6130596a8ea8c2e7227229020ab8d51d",
+      "bytes": 62641
+    },
+    {
+      "path": ".github/workflows/shared_core_consolidation_ci.yml",
+      "sha256": "0fe4bd8ce9a455134a1b1423b790b5f34640e90c0ba47be8ec4471015e44237e",
+      "bytes": 41232
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "d409cb598e51d9cff6cff2fb0c040a1a4e719090af8fadb5f7b4d3226924ed7a",
+      "bytes": 5633
+    },
+    {
+      "path": "backend/attendance/account_cleanup.py",
+      "sha256": "80bfd048a66d8751101e133bd0a21623e9433df71d926edb8136bb7b5d86475d",
+      "bytes": 331
+    },
+    {
+      "path": "backend/attendance/location_api.py",
+      "sha256": "54f77ecff2f599d8739a5d8d8d6937e6b42704cb67f3594d943fe09e5c24c0d6",
+      "bytes": 5389
+    },
+    {
+      "path": "backend/attendance/location_presence.py",
+      "sha256": "90f75004bc960042a67aee8dd027c4fbabb07f5418c53dae25e95a05ac908301",
+      "bytes": 8653
+    },
+    {
+      "path": "backend/attendance/location_service.py",
+      "sha256": "3372006c836c4066b0c55730061679011b980ec9978cd2dad5034c2aefbfbaa8",
+      "bytes": 11947
+    },
+    {
+      "path": "backend/attendance/migrations/0011_location_clock_receipt.py",
+      "sha256": "2baea4d9becc8539092375cf4cce5d14052eb75ca667cd329934371ee4c9c10f",
+      "bytes": 1772
+    },
+    {
+      "path": "backend/attendance/models.py",
+      "sha256": "d4c28cd5d7d8f083ea43c4f31c0e23ddb2587109fc891f03111bd53b504b69ef",
+      "bytes": 25797
+    },
+    {
+      "path": "backend/attendance/test_location_attendance.py",
+      "sha256": "7cbefcd3b5221e17cdc20acd91045636574d3f79476213686a7a5ebbc0ebc9b7",
+      "bytes": 18642
+    },
+    {
+      "path": "backend/attendance/test_location_attendance_postgres.py",
+      "sha256": "70bb9e5fb8b7e16b99a1a795bf24943bd8f4a6d276952f1cb552d38f0f108775",
+      "bytes": 4469
+    },
+    {
+      "path": "backend/attendance/transitions.py",
+      "sha256": "d774d2911b0344fd81247d1f24893e25f2c8079340099aad092e17df47152703",
+      "bytes": 21884
+    },
+    {
+      "path": "backend/attendance/urls.py",
+      "sha256": "b488deebc336e2e1357d48b09bac513d681a2dbb243cd2de07d85bacc5657dfa",
+      "bytes": 5347
+    },
+    {
+      "path": "backend/composition/account_erasure.py",
+      "sha256": "8e9b27122f7b734767e385bef33a781e91f0ab91efe9e17c5447432c46a355bb",
+      "bytes": 1594
+    },
+    {
+      "path": "backend/core/settings.py",
+      "sha256": "449dda13f083012f439f28a17c68b2933cb3aa9183a33e9456d7b402d25693cd",
+      "bytes": 34132
+    },
+    {
+      "path": "backend/core/test_recovery_engines.py",
+      "sha256": "3c9a4eac2fc2c9984e9485ceedcc4c8659c07e8d8ffd019186445f583f580c2e",
+      "bytes": 9958
+    },
+    {
+      "path": "backend/core/test_recovery_fixture.py",
+      "sha256": "5a95735374df78f2740b47a20e38ef91606eceeefceaecf3983f9e79fdc383f3",
+      "bytes": 21366
+    },
+    {
+      "path": "backend/memberships/applications.py",
+      "sha256": "cfd1218bd66a74ca57aea36210a6ae6d2c0cc461f67699ae0dd929bfb105e980",
+      "bytes": 16943
+    },
+    {
+      "path": "backend/memberships/invites.py",
+      "sha256": "f0ed0a58b265e6192f6cabb4ac71517aa0893db2ff45373707131475c05d468e",
+      "bytes": 20737
+    },
+    {
+      "path": "backend/memberships/migrations/0001_initial.py",
+      "sha256": "e2dae5ab29c42e2def04f21f8c61259f6a420864d8b0d6438ed06329b088dd13",
+      "bytes": 2633
+    },
+    {
+      "path": "backend/memberships/migrations/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    {
+      "path": "backend/memberships/models.py",
+      "sha256": "7477ae8838069a1c51d4e443e0187f75942aaad868544e16bd3aaa0a165b4fed",
+      "bytes": 12949
+    },
+    {
+      "path": "backend/memberships/profile_qr.py",
+      "sha256": "9071b60a24ead60f1559dfb3de1d77cfef81b32e2e969d52a9be0091ff153897",
+      "bytes": 7901
+    },
+    {
+      "path": "backend/memberships/profile_qr_actions.py",
+      "sha256": "bd1eec132392ede2f16679f0d8088ec8e23da2f9e9dea1d495ea078f4bfc6099",
+      "bytes": 8905
+    },
+    {
+      "path": "backend/memberships/profile_qr_api.py",
+      "sha256": "48046b390a66e70c4ef783f21fc8ae4dd60e4ef526fa0dc9a6dd80ffc0164b43",
+      "bytes": 4624
+    },
+    {
+      "path": "backend/memberships/profile_qr_models.py",
+      "sha256": "fd98ba5fd48bd90c06a75326e9e1b28357efbc88980a68f02e58143634f700a5",
+      "bytes": 1808
+    },
+    {
+      "path": "backend/memberships/test_profile_qr.py",
+      "sha256": "fc4fada8cf0f81cc1198a14549dff095a1243b501b724139f82801b60bc930b0",
+      "bytes": 24788
+    },
+    {
+      "path": "backend/memberships/test_profile_qr_approval_freshness_postgres.py",
+      "sha256": "59aec7233e1a130a363e723c8105c82ec28b61d4f08b84b26b685f91a58a7790",
+      "bytes": 6532
+    },
+    {
+      "path": "backend/memberships/test_profile_qr_postgres.py",
+      "sha256": "e687e70c8cc306bdbde88528071325e26fdb3ee35fe93ba850525035fc3ba3ef",
+      "bytes": 10733
+    },
+    {
+      "path": "backend/memberships/urls.py",
+      "sha256": "55d56533845671595eaeb2e57903c1ddb7cfb09b21d99b4c6b86e6875afb1d45",
+      "bytes": 2241
+    },
+    {
+      "path": "backend/memberships/views.py",
+      "sha256": "e9cfeccf56420b1628cfd3d3e643b18f49d5aaf7beffb18cd0098c93da738aac",
+      "bytes": 24313
+    },
+    {
+      "path": "backend/testing/native_location_fixture.py",
+      "sha256": "a01eac4bf5714e544679683ca34213386318da53a29d8f8189bb4b856b5d1469",
+      "bytes": 12387
+    },
+    {
+      "path": "backend/testing/native_profile_qr_fixture.py",
+      "sha256": "0b9b9d540710791fc95d9fb681f6e02b24348af063e703d0abe3df1e0d72ae68",
+      "bytes": 8237
+    },
+    {
+      "path": "backend/testing/recovery_engine_fixture.py",
+      "sha256": "ef9d0d24cbdb4e275701d11810d4e8fdd2475d1b250db64c0ab1e86917f36155",
+      "bytes": 19619
+    },
+    {
+      "path": "backend/testing/test_native_location_fixture.py",
+      "sha256": "9eb4ecd94448d38fe06067cd77f2f70be55eae09a6eade9285ca9d121962b770",
+      "bytes": 9478
+    },
+    {
+      "path": "backend/testing/test_native_profile_qr_fixture.py",
+      "sha256": "58209479ee98ddd62b2c7b142e2b2f9ea780b29f7351aed49e8f10a39f8ebf51",
+      "bytes": 5727
+    },
+    {
+      "path": "frontend_mobile/.maestro/native-invoice-return-android.yaml",
+      "sha256": "1991349c11cecf0c26e2fb7c9669a85c6a9735678eb2f696389225a37ef12cbc",
+      "bytes": 1090
+    },
+    {
+      "path": "frontend_mobile/.maestro/native-location-attendance.yaml",
+      "sha256": "6f6548905057d48bd5a808bb27e1de8f1696727bbc5050ade2361e39a60b0d01",
+      "bytes": 3990
+    },
+    {
+      "path": "frontend_mobile/.maestro/native-profile-qr-acceptance.yaml",
+      "sha256": "796a38cda00ba61ad3b6236967e5cecbf402f4db28dda5b45e1da47ab9202ecd",
+      "bytes": 3083
+    },
+    {
+      "path": "frontend_mobile/app.json",
+      "sha256": "dd2b6526dbc377f2226c123f2fdbd783f8c91cc3bef79313f03ddea7964fba8e",
+      "bytes": 6010
+    },
+    {
+      "path": "frontend_mobile/app/_layout.tsx",
+      "sha256": "4c731f9b99f633f32b3c14230137921630edc783332cec88358de553e5919d09",
+      "bytes": 25782
+    },
+    {
+      "path": "frontend_mobile/app/admin/_layout.tsx",
+      "sha256": "b5110d5db83b68fe9b8917b1f477347894edf8b72e253978ec62298be3756405",
+      "bytes": 7870
+    },
+    {
+      "path": "frontend_mobile/app/attendance/location.tsx",
+      "sha256": "e7440c16c799c811e4a03d72fde6c32f48331a39c755f4088fd73612ffb355f1",
+      "bytes": 74
+    },
+    {
+      "path": "frontend_mobile/app/next-shifts.tsx",
+      "sha256": "37141eb8e5707225479cb7fd929ff347f572635b828d2048d7eb8eab980653e8",
+      "bytes": 10778
+    },
+    {
+      "path": "frontend_mobile/app/otherstaff/_layout.tsx",
+      "sha256": "1d24eda60224999d3c2d069ce62fa2c78fdbd25c5de04009cf2de2de96780790",
+      "bytes": 6582
+    },
+    {
+      "path": "frontend_mobile/app/otherstaff/interests.tsx",
+      "sha256": "8b6ecb05dac828c50005036077a7125a4062989d068aeb2ce269ccf479675724",
+      "bytes": 265
+    },
+    {
+      "path": "frontend_mobile/app/pharmacist/_layout.tsx",
+      "sha256": "2c558cbc1a1711869ecad508ccc18f8c7b7290ef39100a446bfcf6cc383e3aff",
+      "bytes": 6968
+    },
+    {
+      "path": "frontend_mobile/app/profile/network.tsx",
+      "sha256": "358c0f74421c1d0317f3e9415d9dfd650bed8080478846b11bb4b8daf24c99fc",
+      "bytes": 72
+    },
+    {
+      "path": "frontend_mobile/components/shell/useWorkerShell.ts",
+      "sha256": "feb95adc1b99bfb51a11ceb4f6dc297a6dd043527720793c22d785d05e4b88b2",
+      "bytes": 5285
+    },
+    {
+      "path": "frontend_mobile/features/attendance/LocationAttendanceScreen.tsx",
+      "sha256": "199f069ac4e2492a52093503b458edf3a8738618d0923fd710e16bab619776ed",
+      "bytes": 14298
+    },
+    {
+      "path": "frontend_mobile/features/attendance/displayTime.ts",
+      "sha256": "f66a712f29c3ab907476604756aa264ff51dd5679ecdb020bc904634996172bb",
+      "bytes": 673
+    },
+    {
+      "path": "frontend_mobile/features/attendance/locationCapture.ts",
+      "sha256": "68d72df36307f7a1db6dc5c279d3c5f54d2478531eb8528a4648a9f735cf8066",
+      "bytes": 5604
+    },
+    {
+      "path": "frontend_mobile/features/parity/ShareQr.tsx",
+      "sha256": "36c85dde6fd3f78602ffa9202fc10df58e83fa3b78fd130d5e7c490215eea76a",
+      "bytes": 2522
+    },
+    {
+      "path": "frontend_mobile/features/parity/attendance.tsx",
+      "sha256": "da51cb408df5962b522804aff77abd524cd9d32d2365adcda442c9a045ec9ad7",
+      "bytes": 44352
+    },
+    {
+      "path": "frontend_mobile/features/personalCalendar/PersonalCalendarScreen.tsx",
+      "sha256": "c5896b8885325c8c953fb8c002cbd0486a0ba3599c70a875c52c3dffd6e47be1",
+      "bytes": 11776
+    },
+    {
+      "path": "frontend_mobile/features/profileQr/OwnProfileQr.tsx",
+      "sha256": "2caef00ce5c6ceac15cece25907c5c6adc293c1b3e67640f8eaa556b96913985",
+      "bytes": 8580
+    },
+    {
+      "path": "frontend_mobile/features/profileQr/ProfileNetworkingScreen.tsx",
+      "sha256": "ee3cf506dbca095003c87c6bc6f7ac21f11a83e1cfb041e8a68a0d9983e34607",
+      "bytes": 9505
+    },
+    {
+      "path": "frontend_mobile/features/profileQr/ProfileQrConnection.tsx",
+      "sha256": "d802a2537dc713ce0f5317cb8d8995aa4cfc577090384c8ec022ff0edd925f1b",
+      "bytes": 9043
+    },
+    {
+      "path": "frontend_mobile/features/profileQr/code.ts",
+      "sha256": "0bbb552d90d2d44dd9043875fab7b9002312fe23291d3ac461d14cf7f523e843",
+      "bytes": 2633
+    },
+    {
+      "path": "frontend_mobile/features/profileQr/pending.ts",
+      "sha256": "09d8b4058ce1ea3ae22be95a9b192ae4570699cb08377ae7accfec0188a2e67a",
+      "bytes": 8115
+    },
+    {
+      "path": "frontend_mobile/plugins/withAndroidIncomingIntent.js",
+      "sha256": "3decccec2ada85f900c87479c6e565674b8f5d06548355b37cb0daee20bd71c1",
+      "bytes": 1239
+    },
+    {
+      "path": "frontend_mobile/roles/organization/profile.tsx",
+      "sha256": "860577eeff5c18de6d9bf27ae00971ca0085ade1c3eb65e4e4eecea0f7074a9b",
+      "bytes": 14013
+    },
+    {
+      "path": "frontend_mobile/roles/otherstaff/profile.tsx",
+      "sha256": "a25d08f4d14fe9bdfe7f8d4290ad6f4f5965b29ee973acc5fb1fe5f8a083ae11",
+      "bytes": 13189
+    },
+    {
+      "path": "frontend_mobile/roles/otherstaff/talent-board.tsx",
+      "sha256": "70bac5ad6cc1794ceb7eef527561bc9a494237a5835374d2f415fe3ebc20cd50",
+      "bytes": 417
+    },
+    {
+      "path": "frontend_mobile/roles/owner/profile.tsx",
+      "sha256": "7310efc5944f6f78fb51d7e0d8882373250a5bf92e4887d87140dd3bc7444b13",
+      "bytes": 16849
+    },
+    {
+      "path": "frontend_mobile/roles/pharmacist/interests.tsx",
+      "sha256": "86150abc070f76e7de04361df6eb3b97c55c6191635b26edbef5a285d53e36f2",
+      "bytes": 349
+    },
+    {
+      "path": "frontend_mobile/roles/pharmacist/profile.tsx",
+      "sha256": "25e02bb9205204116cd718fece6a9db8f6553d78380cdd95baaf5e4b63f8549e",
+      "bytes": 14148
+    },
+    {
+      "path": "frontend_mobile/roles/pharmacist/talent-board.tsx",
+      "sha256": "a657c3e6010288c7ece106275be97828a4bbac4155215c902ec352eba1ad455f",
+      "bytes": 417
+    },
+    {
+      "path": "frontend_mobile/roles/shared/pharmacies/MembershipApplicationReviewDialog.tsx",
+      "sha256": "80bfa03bb0c5bced4dc850026733677fb679df6ce940a93ccc3c2eee7d392cfb",
+      "bytes": 32035
+    },
+    {
+      "path": "frontend_mobile/roles/shared/pharmacies/MembershipApplicationsPanel.tsx",
+      "sha256": "ec75a49bd9ffb8db666712af682a043a27284c77156ee71fc2b31f21da64e2b0",
+      "bytes": 17056
+    },
+    {
+      "path": "frontend_mobile/scripts/android-incoming-intent-plugin.test.cjs",
+      "sha256": "71183e15a6e0cb89c9dc978b344e3ededc376bbd785fd26d3bb3654d37bbcd37",
+      "bytes": 2965
+    },
+    {
+      "path": "frontend_mobile/scripts/auth-startup.test.cjs",
+      "sha256": "f85da7db6247debb9327188371882fd6109adc364f56994fbf370dbe0556d964",
+      "bytes": 17001
+    },
+    {
+      "path": "frontend_mobile/scripts/gm01-auth-clients.test.cjs",
+      "sha256": "852c507c1c2d5028d599bc53f2d4696dee84f62ee796d0553b53178e36b4c0a4",
+      "bytes": 21894
+    },
+    {
+      "path": "frontend_mobile/scripts/legacy-interests-routing.test.cjs",
+      "sha256": "beb544fd1b2a6ebe45d988eeea10d675eae2bee5732d97ab200fe1e1ea9d2a69",
+      "bytes": 3095
+    },
+    {
+      "path": "frontend_mobile/scripts/location-attendance.test.cjs",
+      "sha256": "039605581c6e98c6d7872957eaac81b9a96d8f157182b1a43b172b4f4ec2d3b7",
+      "bytes": 17639
+    },
+    {
+      "path": "frontend_mobile/scripts/membership-review-scope.test.cjs",
+      "sha256": "0815476cdea2d41441dae4133dfd8693d1848772aa611056f472c454a86293a6",
+      "bytes": 10904
+    },
+    {
+      "path": "frontend_mobile/scripts/native-share-dismissal.swift",
+      "sha256": "d8f07ed76bbcfdd01b6a9cbb95741782c4e3e680db750947e1460e570d54d5d7",
+      "bytes": 4706
+    },
+    {
+      "path": "frontend_mobile/scripts/personal-calendar-screen.test.cjs",
+      "sha256": "52ed21f78c7d5b7d3247fbe50a13f612f37908a19dca71413fcdcf1f7208e8d7",
+      "bytes": 14434
+    },
+    {
+      "path": "frontend_mobile/scripts/prepare-native-share-acceptance.rb",
+      "sha256": "e312dce750884099bdba7686938a0740691acccd5cbe5194172ef16f9af001a0",
+      "bytes": 1340
+    },
+    {
+      "path": "frontend_mobile/scripts/profile-qr-pending.test.cjs",
+      "sha256": "bee382423cd18d6d7b8636f29a8d80dd96929fe0c7e7c863aedc37a4120d312d",
+      "bytes": 17245
+    },
+    {
+      "path": "frontend_mobile/scripts/profile-qr.test.cjs",
+      "sha256": "30c6141b086d31f22933b2f0a26173dacc10774709bcaf782516e3dc0ab5c519",
+      "bytes": 20566
+    },
+    {
+      "path": "frontend_mobile/scripts/stop_ios_bootstrap_browser.py",
+      "sha256": "114f821e10609299e6e4ca299c371f7c20d35d6fa48fdf64a7041e425f5e0e67",
+      "bytes": 4638
+    },
+    {
+      "path": "frontend_mobile/scripts/test_ios_bootstrap_browser.py",
+      "sha256": "9375dde32af1fb1daacb72d58b8525bf861573e959fb9fbf72c67b780461e202",
+      "bytes": 7497
+    },
+    {
+      "path": "frontend_mobile/scripts/test_native_invoice_transition.py",
+      "sha256": "31572f7a6709d8c1bc13ffbf17eba1722ed175ab01a8f1d30f686db64f0e04e9",
+      "bytes": 7410
+    },
+    {
+      "path": "frontend_mobile/scripts/test_native_location_config.py",
+      "sha256": "3ef3c29fafc884af7894133739fcc30090a739251a2cb0cbf0d597820feb5dc4",
+      "bytes": 3090
+    },
+    {
+      "path": "frontend_mobile/scripts/test_native_profile_qr_config.py",
+      "sha256": "8dfb895780d3f248890ade01907a65369c8e58a94270828058cce198f138056f",
+      "bytes": 4277
+    },
+    {
+      "path": "frontend_mobile/utils/authSession.ts",
+      "sha256": "13100f0af3963546c32695c0160363746bf7e118bbbb85572d2ea55f163ed884",
+      "bytes": 14186
+    },
+    {
+      "path": "scripts/run-staging-qa.sh",
+      "sha256": "fdfa19c5d920b2932e53fc112934b15086190e6638f27f53d34aaa76b00fbe97",
+      "bytes": 23993
+    },
+    {
+      "path": "shared-core/src/api.ts",
+      "sha256": "0f613b2df4a540a6db44795d6c68ee2286f4fad65eb2f47ba660d6773c8b87e5",
+      "bytes": 14817
+    },
+    {
+      "path": "shared-core/src/constants/endpoints.ts",
+      "sha256": "60bdc57fae8b4c6a3e7a79e28593718611492c1a5e558405690a49c048c08544",
+      "bytes": 18768
+    },
+    {
+      "path": "shared-core/src/contracts/attendanceRoster.ts",
+      "sha256": "748b99724e862e3e6d90d9f1d8133d0e426afa5bd44504873f0f70a5b86d71e9",
+      "bytes": 9545
+    },
+    {
+      "path": "shared-core/src/domains/attendance/api.ts",
+      "sha256": "d8d58f580d06dfa11b4d958b15334bbcff7b581ecd37ade458879adcb288d7ec",
+      "bytes": 8496
+    },
+    {
+      "path": "shared-core/src/domains/attendance/locationAttendance.test.ts",
+      "sha256": "f89ac49612c3d1793fb597154fd56e6f51ceaab82013c1109db0b4c22c026475",
+      "bytes": 2380
+    },
+    {
+      "path": "shared-core/src/domains/memberships/profileQr.test.ts",
+      "sha256": "2be2da78f40ce7696b54b4c8ec441976de74eb61c8e36a9b106f5b0cf4352fef",
+      "bytes": 3438
+    },
+    {
+      "path": "shared-core/src/domains/memberships/profileQr.ts",
+      "sha256": "d09c0fd386497bd3215567b05ce098c1c1fca65e5cf52b5f9459489257fd497d",
+      "bytes": 2458
+    }
+  ],
+  "limits": [
+    "Unavailable November worktree and Git objects could not be recovered.",
+    "Synthetic GPS thresholds are not approved production policy.",
+    "Mocked-location refusal is negative native evidence only.",
+    "Simulator QR deep-link resolution does not certify optical camera decoding.",
+    "Phase 3 full acceptance remains deferred until owner decisions."
+  ],
+  "original_complete_checkpoint": "f477c62020c10b8ffdd12d3ba7c8bea8ca0509cf",
+  "native_transition_controls": {
+    "executed_source": "e1e2692a5dea2e48a502928b7b7e65397b9fa646",
+    "passed": 4,
+    "skipped": 0,
+    "negative_gate_subcases": 6,
+    "installed_execution_claim": false
+  }
+}

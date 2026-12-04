@@ -25,10 +25,37 @@ for (const width of [390, 1440]) for (const mode of ['light', 'dark']) for (cons
     await page.clock.setFixedTime(new Date('2026-10-10T09:00:00Z'));
     await page.addInitScript(mode => localStorage.setItem('ct-theme-mode', mode), mode);
     await installApiFixture(page, user, reviewApi());
-    await page.goto(url);
-    const readyText = name === 'shift-filters' && width === 390 ? 'No shifts match your search' : ready;
+
+    const captureApproved = process.env.CT_CAPTURE_APPROVED_SOURCE_BASELINE === '1';
+    const captureProposedShift = name === 'shift-filters' && process.env.CT_CAPTURE_SHIFT_BASELINE === '1';
+    const approvedInternalSpecimen = !captureApproved && !captureProposedShift
+      && ['invoices', 'chat', 'shift-filters'].includes(name);
+    // The reviewed Windows goldens show the exact Smoke Pharmacy selector.
+    // The 'shift-filters' golden also shows Community selected, not Public.
+    // Keep the immutable-source capture and proposed Public capture on their existing routes.
+    const specimen = new URL(url, 'http://localhost');
+    if (approvedInternalSpecimen) {
+      specimen.searchParams.set('workspace', 'internal');
+      specimen.searchParams.set('pharmacy_id', '101');
+      if (name === 'shift-filters') specimen.pathname = '/dashboard/pharmacist/shifts/community';
+    }
+    await page.goto(specimen.pathname + specimen.search);
+    if (approvedInternalSpecimen) {
+      const header = page.getByRole('banner');
+      await expect(page).toHaveURL(/workspace=internal&pharmacy_id=101$/);
+      await expect(header.getByRole('button', { name: /Select pharmacy workspace\. Smoke Pharmacy\./ })).toBeVisible();
+      if (width === 1440) await expect(header.getByText('Internal Workspace', { exact: true })).toBeVisible();
+      if (name === 'shift-filters') {
+        const sections = page.getByRole('tablist', { name: 'Shift Centre sections' });
+        await expect(sections.getByRole('tab', { name: 'Community', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await expect(sections.getByRole('tab', { name: 'Public', exact: true })).toHaveAttribute('aria-selected', 'false');
+      }
+    }
+    // This first capture renders the immutable older source using this same test.
+    const shiftEmptyTitle = captureApproved ? 'No shifts match your search' : 'No open shifts right now';
+    const readyText = name === 'shift-filters' && width === 390 ? shiftEmptyTitle : ready;
     await expect(page.getByText(readyText, { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    if (name === 'shift-filters') await expect(page.getByText('No shifts match your search', { exact: true })).toBeVisible();
+    if (name === 'shift-filters') await expect(page.getByText(shiftEmptyTitle, { exact: true })).toBeVisible();
     if (name === 'shift-filters' && width === 390) {
       // PR171 intentionally added two navigation rows. Verify the five-item row
       // remains readable rather than silently accepting an overlapping baseline.
@@ -54,7 +81,7 @@ for (const width of [390, 1440]) for (const mode of ['light', 'dark']) for (cons
     const snapshotName = `${name}-${mode}-${width}.png`;
     // Capture candidate baselines only in the explicit review workflow; never silently
     // replace the approved screenshots in the normal regression gate.
-    if (process.env.CT_CAPTURE_APPROVED_SOURCE_BASELINE === '1' || (name === 'shift-filters' && process.env.CT_CAPTURE_SHIFT_BASELINE === '1')) {
+    if (captureApproved || captureProposedShift) {
       await expect(page).toHaveScreenshot(snapshotName, { animations: 'disabled', caret: 'hide', maxDiffPixels: 0 });
     } else if (width === 1440 && (name === 'invoices' || name === 'shift-filters')) {
       await assertAppearanceOutsideDateText(page, test.info(), snapshotName, name);

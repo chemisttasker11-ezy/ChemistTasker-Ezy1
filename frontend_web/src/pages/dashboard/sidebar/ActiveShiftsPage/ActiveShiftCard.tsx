@@ -1,3 +1,13 @@
+import { bookingOptionsOverlap, postedBookingSelection } from '@chemisttasker/shared-core';
+import { ReducedDatesReview } from './ReducedDatesReview';
+import { BookingPaymentCountdown } from '../BookingPaymentCountdown';
+import { BookingAgreements } from '../../shiftCenter/BookingAgreements';
+import { ShiftNoShowLink } from '../../../../features/cancellations/CancellationLink';
+import { WholePostCancellationPreview } from '../../../../features/cancellations/WholePostCancellationPreview';
+import { BookingNotes } from '../../../../features/booking-notes/BookingNotes';
+import { OfferWithdrawals } from '../../shiftCenter/OfferWithdrawals';
+import { ManagerOfferRequirements } from '../../../../features/offers/OfferRequirements';
+import { PostLifecycleControl } from '../../../../features/shifts/PostLifecycle';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import {
     Box,
@@ -21,7 +31,6 @@ import {
     MapPin,
     Pencil,
     Share2,
-    Trash2,
     UserCheck,
     Users,
 } from 'lucide-react';
@@ -141,7 +150,6 @@ export default function ActiveShiftCard({
         revealingInterestId,
         buzzLoadingOfferId,
         reviewLoadingId,
-        setDeleteConfirmDialog,
         setSelectedLevelByShift,
     } = state;
     const {
@@ -218,7 +226,7 @@ export default function ActiveShiftCard({
         const labelOverrides = undefined;
         const roleNeeded = (shift as any).roleNeeded ?? (shift as any).role_needed;
         const employmentType = (shift as any).employmentType ?? (shift as any).employment_type;
-        const isUrgent = Boolean((shift as any).isUrgent ?? (shift as any).is_urgent);
+        const isUrgent = Boolean(shift.uiIsUrgent ?? (shift as any).isUrgent ?? (shift as any).is_urgent);
         const slotsCount = Array.isArray((shift as any).slots) ? (shift as any).slots.length : 0;
         const allMembers = isSingleUserShift
             ? consolidatedMembers
@@ -232,12 +240,13 @@ export default function ActiveShiftCard({
             const slotId = resolveSlotId(slot);
             if (slotId != null) slotById.set(slotId, slot);
         });
+        const bookingOptions = new Map((shift.paymentOptions ?? []).map((option) => [option.offerId, option]));
         const directPaymentOptions = (((shift as any).paymentOptions ?? (shift as any).payment_options ?? []) as any[])
             .map((option) => {
                 const offerId = toFiniteNumber(option.offerId ?? option.offer_id);
                 const slotId = toFiniteNumber(option.slotId ?? option.slot_id);
-                if (!offerId || !slotId) return null;
-                const slot = slotById.get(slotId) || {
+                if (!offerId) return null;
+                const slot = (slotId == null ? undefined : slotById.get(slotId)) || {
                     id: slotId,
                     date: option.slotDate ?? option.slot_date,
                     start_time: option.startTime ?? option.start_time,
@@ -245,7 +254,7 @@ export default function ActiveShiftCard({
                 };
                 return {
                     offerId,
-                    slotId,
+                    slotId: slotId ?? 0,
                     slot,
                     name: option.candidateName ?? option.candidate_name ?? option.candidateEmail ?? option.candidate_email ?? 'Participant',
                 };
@@ -284,16 +293,24 @@ export default function ActiveShiftCard({
                 list.findIndex((candidate) => candidate.offerId === item.offerId) === index
             ));
         const payableOfferIds = paymentRequiredOffers.map((item) => item.offerId);
-        const defaultPaymentOfferIds = Array.from(
-            paymentRequiredOffers.reduce((map, item) => {
-                if (!map.has(item.slotId)) map.set(item.slotId, item.offerId);
-                return map;
-            }, new Map<number, number>()).values()
+        const optionsOverlap = (first: typeof paymentRequiredOffers[number], second: typeof paymentRequiredOffers[number]) => {
+            const left = bookingOptions.get(first.offerId);
+            const right = bookingOptions.get(second.offerId);
+            return left && right ? bookingOptionsOverlap(left, right) : first.slotId === second.slotId;
+        };
+        const needsChoice = paymentRequiredOffers.some((item, index) =>
+            paymentRequiredOffers.slice(index + 1).some((next) =>
+                optionsOverlap(item, next)
+                || bookingOptions.get(item.offerId)?.confirmationMethod !== bookingOptions.get(next.offerId)?.confirmationMethod
+            ),
         );
+        const defaultPaymentOfferIds = needsChoice ? [] : payableOfferIds;
         const rawSelectedPaymentOfferIds = paymentSlotSelection[shift.id];
         const selectedPaymentOfferIds = (rawSelectedPaymentOfferIds ?? defaultPaymentOfferIds).filter((offerId) => payableOfferIds.includes(offerId));
         const effectivePaymentOfferIds = selectedPaymentOfferIds;
         const paymentUnitCount = effectivePaymentOfferIds.length;
+        const bookingSelection = postedBookingSelection(shift, effectivePaymentOfferIds);
+        const includesPendingReduction = effectivePaymentOfferIds.some((id) => Boolean(bookingOptions.get(id)?.reducedDateProposal));
         const showPaymentRequired = paymentRequiredOffers.length > 0;
         const candidatesCount = countUniquePeople([
             ...dedupeMembers(allMembers),
@@ -445,6 +462,7 @@ export default function ActiveShiftCard({
                                 </Box>
                             </Stack>
                             <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
+                                {shift.postingState?.state === 'WITHDRAWN' && <Pill tone="amber" label="Post withdrawn" />}
                                 {roleNeeded && <Pill tone="navy" label={humanizeEnum(roleNeeded)} />}
                                 {employmentType && <Pill outlined label={humanizeEnum(employmentType)} />}
                                 {isUrgent && <Pill tone="red" label="Urgent" />}
@@ -514,7 +532,7 @@ export default function ActiveShiftCard({
                         {interestsCount > 0 && (
                             <Pill tone="cyan" icon={<UserCheck />} label={`${interestsCount} waiting for review`} />
                         )}
-                        {showPaymentRequired && <Pill tone="red" icon={<CreditCard />} label="Payment required" />}
+                        {showPaymentRequired && <Pill tone="red" icon={<CreditCard />} label="Awaiting confirmation" />}
                         {updatedSlotCount > 0 && (
                             <Box component="span" onClick={(event) => event.stopPropagation()}>
                                 <NewActivityBadge
@@ -547,6 +565,16 @@ export default function ActiveShiftCard({
                         onKeyDown={(event) => event.stopPropagation()}
                         sx={{ px: { xs: 2, md: 3 }, py: { xs: 2.5, md: 3 }, borderTop: '1px solid var(--ct-border-color)' }}
                     >
+                        <WholePostCancellationPreview shift={shift} />
+                        <OfferWithdrawals shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
+                        <ManagerOfferRequirements shiftId={shift.id} onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
+                        {Boolean(shift.slotAssignments?.length || shift.bookingChanges?.length) && (
+                            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                                <ShiftNoShowLink shift={shift} />
+                                <BookingAgreements shiftId={shift.id} />
+                                <BookingNotes shiftId={shift.id} />
+                            </Stack>
+                        )}
                         <EscalationStepper
                             shift={shift}
                             currentLevel={shiftLevel}
@@ -566,109 +594,98 @@ export default function ActiveShiftCard({
                         />
 
                         {showPaymentRequired && (
-                            <Box component="section" aria-label="Payment required" sx={{ borderRadius: '16px', border: '1px solid var(--ct-status-red-bg)', overflow: 'hidden' }}>
+                            <Box component="section" aria-label="Awaiting confirmation" sx={{ borderRadius: '16px', border: '1px solid var(--ct-status-red-bg)', overflow: 'hidden' }}>
                                 <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between" sx={{ px: 2, py: 1.5, bgcolor: 'var(--ct-status-red-bg)' }}>
                                     <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
                                         <Box sx={{ color: 'var(--ct-status-red-fg)', display: 'grid', '& svg': { width: 20, height: 20 } }}><CreditCard /></Box>
                                         <Box sx={{ minWidth: 0 }}>
-                                            <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, color: 'var(--ct-status-red-fg)' }}>Payment required to confirm</Typography>
+                                            <Typography component="h3" sx={{ fontSize: 15, fontWeight: 600, color: 'var(--ct-status-red-fg)' }}>Confirm booking</Typography>
                                             <Typography sx={{ fontSize: 12.5, color: 'var(--ct-text-secondary)' }}>
                                                 {isSingleUserShift
-                                                    ? `${paymentRequiredOffers.length} bundle payment option${paymentRequiredOffers.length === 1 ? '' : 's'}`
-                                                    : `${paymentUnitCount} selected of ${paymentRequiredOffers.length} payment option${paymentRequiredOffers.length === 1 ? '' : 's'}`}
+                                                    ? `${paymentRequiredOffers.length} accepted offer${paymentRequiredOffers.length === 1 ? '' : 's'}`
+                                                    : `${paymentUnitCount} selected of ${paymentRequiredOffers.length} accepted offer${paymentRequiredOffers.length === 1 ? '' : 's'}`}
                                             </Typography>
                                         </Box>
                                     </Stack>
-                                    <Typography sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 20, color: 'var(--ct-text-primary)', whiteSpace: 'nowrap' }}>
-                                        ${paymentUnitCount * 30} <Box component="span" sx={{ fontSize: 13, color: 'var(--ct-text-secondary)', fontFamily: 'var(--ct-font-body)' }}>AUD</Box>
-                                    </Typography>
+
                                 </Stack>
                                 <Stack spacing={1} sx={{ p: 1.5, bgcolor: 'var(--ct-surface-bg)' }}>
                                     {paymentRequiredOffers.map((item) => {
                                         const checked = selectedPaymentOfferIds.includes(item.offerId);
-                                        const bundleSlots = isSingleUserShift ? (((shift as any).slots || []) as any[]) : [];
+                                        const booking = bookingOptions.get(item.offerId);
+                                        const bundleSlots = booking?.occurrences ?? [];
                                         return (
                                             <Stack
                                                 key={`${shift.id}-${item.offerId}`}
-                                                direction="row"
-                                                alignItems="center"
+                                                direction={{ xs: 'column', md: 'row' }}
+                                                alignItems={{ xs: 'stretch', md: 'center' }}
                                                 justifyContent="space-between"
                                                 spacing={2}
                                                 sx={{ px: 1.25, py: 1, borderRadius: '12px', border: '1px solid var(--ct-border-color)' }}
                                             >
-                                                {isSingleUserShift ? (
-                                                    <Box sx={{ minWidth: 0 }}>
-                                                        <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ct-text-primary)' }}>
-                                                            {item.name} · Offer #{item.offerId}
-                                                        </Typography>
-                                                        <Stack spacing={0.25} sx={{ mt: 0.5 }}>
-                                                            {(bundleSlots.length > 0 ? bundleSlots : [item.slot]).filter(Boolean).map((slot: any, idx: number) => (
-                                                                <Typography key={resolveSlotId(slot) ?? idx} sx={{ fontSize: 12.5, color: 'var(--ct-text-secondary)' }}>
+                                                <FormControlLabel
+                                                    sx={{ m: 0, minWidth: 0 }}
+                                                    control={
+                                                        <Checkbox checked={checked} onChange={(_, selected) => {
+                                                            setPaymentSlotSelection((prev) => {
+                                                                const current = new Set(prev[shift.id] ?? defaultPaymentOfferIds);
+                                                                if (selected) {
+                                                                    paymentRequiredOffers.filter((candidate) => optionsOverlap(candidate, item))
+                                                                        .forEach((candidate) => current.delete(candidate.offerId));
+                                                                    current.add(item.offerId);
+                                                                } else current.delete(item.offerId);
+                                                                return { ...prev, [shift.id]: [...current] };
+                                                            });
+                                                        }} />
+                                                    }
+                                                    label={
+                                                        <Box sx={{ minWidth: 0 }}>
+                                                            <Typography variant="body2">{item.name} · Offer #{item.offerId}</Typography>
+                                                            <BookingPaymentCountdown option={booking} />
+                                                            {booking?.reducedDateProposal && <Typography variant="body2" fontWeight={600}>Original accepted dates</Typography>}
+                                                            {bundleSlots.map((slot) => (
+                                                                <Typography key={slot.occurrenceId} variant="body2" color="text.secondary">
                                                                     {formatAuSlotDateTime(slot)}
                                                                 </Typography>
                                                             ))}
-                                                        </Stack>
-                                                    </Box>
-                                                ) : (
-                                                    <FormControlLabel
-                                                        sx={{ m: 0, minWidth: 0 }}
-                                                        control={
-                                                            <Checkbox
-                                                                checked={checked}
-                                                                onChange={(event) => {
-                                                                    const isChecked = event.target.checked;
-                                                                    setPaymentSlotSelection((prev) => {
-                                                                        const current = new Set(prev[shift.id] ?? defaultPaymentOfferIds);
-                                                                        if (isChecked) {
-                                                                            paymentRequiredOffers
-                                                                                .filter((candidate) => candidate.slotId === item.slotId)
-                                                                                .forEach((candidate) => current.delete(candidate.offerId));
-                                                                            current.add(item.offerId);
-                                                                        } else {
-                                                                            current.delete(item.offerId);
-                                                                        }
-                                                                        return { ...prev, [shift.id]: Array.from(current) };
-                                                                    });
-                                                                }}
-                                                            />
-                                                        }
-                                                        label={
-                                                            <Box sx={{ minWidth: 0 }}>
-                                                                <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ct-text-primary)' }}>
-                                                                    {formatAuSlotDateTime(item.slot)}
-                                                                </Typography>
-                                                                <Typography sx={{ fontSize: 12.5, color: 'var(--ct-text-secondary)' }}>
-                                                                    {item.name} · Offer #{item.offerId}
-                                                                </Typography>
-                                                            </Box>
-                                                        }
-                                                    />
+                                                        </Box>
+                                                    }
+                                                />
+                                                {booking && bundleSlots.length > 1 && (
+                                                    <ReducedDatesReview key={booking.reducedDateProposal?.version ?? bundleSlots.map((row) => row.occurrenceId).join(',')}
+                                                        option={booking} onSaved={loadShifts} />
                                                 )}
-                                                <Pill tone="red" label="Payment pending" />
                                             </Stack>
                                         );
                                     })}
+                                    <BookingAgreements shiftId={shift.id} />
+                                    {includesPendingReduction && <Typography role="status" variant="body2">These actions book all accepted dates shown for the selected offers. The worker must agree to the proposed dates before you can book fewer dates.</Typography>}
                                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="flex-end" sx={{ pt: 0.5 }}>
                                         <Button
                                             variant="contained"
-                                            disabled={paymentUnitCount === 0}
+                                            disabled={paymentUnitCount === 0 || bookingSelection.mixed}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 void handlePayWithStripe(shift, effectivePaymentOfferIds);
                                             }}
                                         >
-                                            {isSingleUserShift ? 'Pay with Stripe' : 'Pay selected with Stripe'}
+                                            {bookingSelection.confirmationMethod
+                                                ? (includesPendingReduction ? 'Book original dates' : 'Confirm accepted dates')
+                                                : (includesPendingReduction ? 'Book original dates by card' : 'Pay by card')}
                                         </Button>
+                                        {!bookingSelection.confirmationMethod && (
                                         <Button
                                             variant="outlined"
-                                            disabled={paymentUnitCount === 0 || pillPayingShiftId === shift.id}
+                                            disabled={paymentUnitCount === 0 || bookingSelection.mixed || pillPayingShiftId === shift.id}
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 void handlePayWithPills(shift, effectivePaymentOfferIds);
                                             }}
                                         >
-                                            {pillPayingShiftId === shift.id ? 'Paying…' : isSingleUserShift ? 'Pay with Pills' : 'Pay selected with Pills'}
+                                            {pillPayingShiftId === shift.id ? 'Paying…' : includesPendingReduction
+                                                ? 'Book original dates with Pills' : isSingleUserShift ? 'Pay with Pills' : 'Pay selected with Pills'}
                                         </Button>
+                                        )}
                                     </Stack>
                                 </Stack>
                             </Box>
@@ -676,7 +693,12 @@ export default function ActiveShiftCard({
 
                         <Divider />
 
-                        {currentTabData.loading ? candidatesLoading : selectedLevel === PUBLIC_LEVEL_KEY ? (
+                        {currentTabData.loading ? candidatesLoading : currentTabData.error ? (
+                            <Stack role="alert" spacing={1}>
+                                <Typography>{currentTabData.error}</Typography>
+                                <Button onClick={() => void loadTabDataForShift(shift, selectedLevel)}>Try again</Button>
+                            </Stack>
+                        ) : selectedLevel === PUBLIC_LEVEL_KEY ? (
                             <>
                                 {counterOffersLoading || !counterOffersLoaded ? candidatesLoading : (
                                     <PublicLevelView
@@ -736,21 +758,8 @@ export default function ActiveShiftCard({
                             <Pencil />
                         </IconButton>
                     </Tooltip>
-                    <Tooltip title="Delete shift">
-                        <span>
-                            <IconButton
-                                aria-label="Delete shift"
-                                sx={{ ...iconButtonSx, '&:hover': { bgcolor: 'var(--ct-status-red-bg)', color: 'var(--ct-status-red-fg)' } }}
-                                onClick={e => {
-                                    e.stopPropagation();
-                                    setDeleteConfirmDialog({ open: true, shiftId: shift.id });
-                                }}
-                                disabled={actionLoading[`delete_${shift.id}`]}
-                            >
-                                <Trash2 />
-                            </IconButton>
-                        </span>
-                    </Tooltip>
+                    <PostLifecycleControl shiftId={shift.id} postingState={shift.postingState} iconSx={iconButtonSx}
+                        onChanged={async () => { await loadTabDataForShift(shift, selectedLevel); await loadShifts(); }} />
                 </>
             );
         }

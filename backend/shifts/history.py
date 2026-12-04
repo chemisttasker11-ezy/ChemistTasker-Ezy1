@@ -5,6 +5,8 @@ from shifts.models import LeaveRequest
 
 
 def _protect_assignment_history(assignment):
+    if assignment.cover_released_at:
+        raise ValidationError("Cannot remove or reassign a retained cover source assignment.")
     from attendance.models import AttendanceSession, ProvisionalAttendance
     from invoicing.models import InvoiceLineItem
     from workforce.models import WorkforceLeaveRequest

@@ -33,6 +33,7 @@ async function worker({ active = true, reject = true, stale = false } = {}) {
       }];
     },
     useMemo(fn) { return fn(); },
+    useRef(initial) { const index = cursor++; return state[index] ??= { current: initial }; },
     useEffect(fn, next) {
       const index = cursor++;
       if (!deps[index] || next.some((value, i) => !Object.is(value, deps[index][i]))) {
@@ -69,7 +70,7 @@ async function worker({ active = true, reject = true, stale = false } = {}) {
     } },
   });
   attendance.getWorkerCoverTerms = async () => [];
-  attendance.getWorkerStatus = async () => { reloads++; return { has_active_session: active, pharmacy_name: 'CLOCK Pharmacy' }; };
+  attendance.getWorkerStatus = async () => { reloads++; return { has_active_session: active, session_id: active ? 41 : null, pharmacy_name: 'CLOCK Pharmacy' }; };
   const names = new Proxy({}, { get: (_, name) => String(name) });
   const exports = load('./WorkerAttendancePage.tsx', {
     react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
@@ -82,6 +83,7 @@ async function worker({ active = true, reject = true, stale = false } = {}) {
     '../../components/dashboard/DashboardContentState': 'DashboardContentState',
     '../../components/ui/Hint': { Hint: 'Hint' }, '../../components/ui/Pill': { Pill: 'Pill' },
     '../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0 },
     '../../contexts/AuthContext': { useAuth: () => ({ user: { role: 'PHARMACIST' } }) },
     '../../utils/labels': { humanizeEnum: (value) => value },
   });
@@ -112,11 +114,15 @@ async function worker({ active = true, reject = true, stale = false } = {}) {
   await flush();
   return {
     calls, prompt, get visibleText() { return text(tree); }, get reloads() { return reloads; },
-    async submit() {
+    async submit(note = '') {
       await click(active ? /^Clock out$/i : /^Scan pharmacy QR$/i);
       const field = nodes(tree, 'TextField').find((props) => props.label === 'QR code');
       assert.ok(field, 'Missing QR input');
       field.onChange({ target: { value: 'signed-qr-token' } }); await flush();
+      if (active && note) {
+        const explanation = nodes(tree, 'TextField').find((props) => props.label === 'Clock-out note (optional)');
+        assert.ok(explanation); explanation.onChange({ target: { value: note } }); await flush();
+      }
       await click(active ? /^Clock out$/i : /^Clock in$/i, { type: 'Dialog', props: nodes(tree, 'Dialog')[0] });
     },
     async confirm() { await click(/^Confirm$/i, prompt()); },
@@ -167,4 +173,14 @@ for (const active of [true, false]) test(`web stale clock ${active ? 'out' : 'in
   assert.equal(ui.reloads,2);
   assert.match(ui.visibleText,/Your attendance changed/);
   assert.throws(()=>ui.prompt(),/409 must open confirmation/);
+});
+
+test('web clock-out note stays bound to the observed session through confirmation', async () => {
+  const ui = await worker();
+  await ui.submit('Finished stock count after closing');
+  assert.equal(ui.calls[0].body.note, 'Finished stock count after closing');
+  assert.equal(ui.calls[0].body.observed_session_id, 41);
+  await ui.confirm();
+  assert.equal(ui.calls[1].body.note, ui.calls[0].body.note);
+  assert.equal(ui.calls[1].body.observed_session_id, 41);
 });

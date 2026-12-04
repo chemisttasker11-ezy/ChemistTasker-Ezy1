@@ -1,0 +1,87 @@
+import { test, expect } from '@playwright/test';
+import { installApiFixture, roleUsers } from './support/apiFixture.mjs';
+import { reviewApi } from './support/reviewFixture.mjs';
+
+test.describe.configure({ retries: 0 });
+
+function rgba(value) {
+  const values = value.match(/[\d.]+/g)?.map(Number);
+  if (!values || values.length < 3) throw new Error(`Unsupported computed colour: ${value}`);
+  return [...values.slice(0, 3), values[3] ?? 1];
+}
+
+function luminance(rgb) {
+  const linear = rgb.slice(0, 3).map(value => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+}
+
+function contrast(first, second) {
+  const light = Math.max(luminance(first), luminance(second));
+  const dark = Math.min(luminance(first), luminance(second));
+  return (light + 0.05) / (dark + 0.05);
+}
+
+function minimumHeaderContrast(foreground, background) {
+  const [r, g, b, alpha] = rgba(background);
+  // The fixed pale header is translucent over scrolling content. Check both
+  // extremes of its possible backing rather than assuming a white page.
+  return Math.min(...[0, 255].map(backing => contrast(rgba(foreground),
+    [r, g, b].map(channel => channel * alpha + backing * (1 - alpha)))));
+}
+
+for (const mode of ['dark', 'light']) test(`desktop title and approved logo stay readable in ${mode} mode without changing the phone shell`, async ({ page }) => {
+  await installApiFixture(page, roleUsers.pharmacist, reviewApi());
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.addInitScript(value => localStorage.setItem('ct-theme-mode', value), mode);
+    // Contrast is measured on an exact authorized Internal workspace, not the verified worker's default Platform.
+    await page.goto('/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101');
+    await expect(page.getByText('Invoices', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
+    const header = page.getByRole('banner');
+    const title = header.getByText('Manage Invoices', { exact: true });
+    const workspace = header.getByText('Internal Workspace', { exact: true });
+    await expect(title).toBeVisible();
+    await expect(workspace).toBeVisible();
+    await expect(header.getByRole('button', { name: /Select pharmacy workspace\. Smoke Pharmacy\./ })).toBeVisible();
+    const background = await header.evaluate(node => getComputedStyle(node).backgroundColor);
+    for (const label of [workspace, title]) {
+      const colour = await label.evaluate(node => getComputedStyle(node).color);
+      expect.soft(minimumHeaderContrast(colour, background), `${mode} desktop title contrast`).toBeGreaterThanOrEqual(4.5);
+    }
+
+    const sidebar = page.getByRole('complementary', { name: 'Dashboard navigation' });
+    const logo = sidebar.getByRole('link', { name: 'ChemistTasker home' });
+    await expect(logo).toBeVisible();
+    const logoImage = logo.getByRole('img', { name: 'ChemistTasker' });
+    await expect(logoImage).toHaveCSS('width', '124px');
+    if (mode === 'dark') {
+      const backing = rgba(await logo.evaluate(node => getComputedStyle(node).backgroundColor));
+      expect.soft(backing[3], 'Approved navy artwork needs an opaque backing in the dark sidebar').toBe(1);
+      expect.soft(luminance(backing), 'The existing navy artwork needs a pale backing').toBeGreaterThanOrEqual(0.9);
+    }
+    // Keyboard focus remains on the real home link, with a visible outline
+    // against the surrounding sidebar; no overlay or replacement image.
+    await page.keyboard.press('Tab');
+    await expect(logo).toBeFocused();
+    const focus = await logo.evaluate(node => ({
+      visible: node.matches(':focus-visible'),
+      width: parseFloat(getComputedStyle(node).outlineWidth),
+      colour: getComputedStyle(node).outlineColor,
+      background: getComputedStyle(node.closest('aside')).backgroundColor,
+    }));
+    expect(focus.visible).toBe(true);
+    expect(focus.width).toBeGreaterThanOrEqual(2);
+    expect(contrast(rgba(focus.colour), rgba(focus.background))).toBeGreaterThanOrEqual(3);
+    await logo.hover();
+    await expect(logo).toHaveCSS('opacity', '0.88');
+
+    await page.setViewportSize({ width: 390, height: 960 });
+    await expect(sidebar).toBeHidden();
+    await expect(title).toBeHidden();
+    await expect(header.getByRole('link', { name: 'ChemistTasker home' })).toBeVisible();
+    await expect(header.getByRole('button', { name: 'Open dashboard navigation' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

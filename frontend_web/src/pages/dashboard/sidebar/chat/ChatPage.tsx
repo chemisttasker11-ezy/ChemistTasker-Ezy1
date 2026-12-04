@@ -13,6 +13,7 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { ChatRoom, ChatMessage, MemberCache, CachedMember, PharmacyRef } from './types';
 import { useWorkspace } from '../../../../contexts/WorkspaceContext';
 import { ChatSidebar } from './ChatSidebar';
+import { ChatMuteControl } from './ChatMuteControl';
 import { ConversationPanel } from './ConversationPanel';
 import { NewChatModal } from './NewChatModal';
 import './chat.css';
@@ -34,7 +35,7 @@ import {
   fetchMembershipsByPharmacy,
   updateMessageService,
   deleteMessageService,
-  reactToMessageService,
+  chatDomain,
 } from '@chemisttasker/shared-core';
 
 dayjs.extend(utc);
@@ -63,9 +64,9 @@ type RoomMessagesState = {
 };
 
 const useIsMobile = (breakpoint = 768) => {
-  const [isMobile, setIsMobile] = useState(window.innerWidth < breakpoint);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= breakpoint);
   useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < breakpoint);
+    const handleResize = () => setIsMobile(window.innerWidth <= breakpoint);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, [breakpoint]);
@@ -102,6 +103,10 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const reactionScope = useRef({ key: '', epoch: 0 });
+  const reactionKey = `${user?.id ?? 'signed-out'}:${activeRoomId ?? 'none'}`;
+  if (reactionScope.current.key !== reactionKey) reactionScope.current = { key: reactionKey, epoch: reactionScope.current.epoch + 1 };
+  const pendingReactions = useRef(new Set<string>());
   const isMobile = useIsMobile();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -316,7 +321,9 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
           const merged = new Map(mappedMessages.map(msg => [msg.id, msg]));
           const newestFetched = Date.parse(mappedMessages[mappedMessages.length - 1]?.created_at || '') || 0;
           (cached?.messages || []).forEach(msg => {
-            if ((msg.is_deleted && merged.has(msg.id)) || Date.parse(msg.created_at) > newestFetched) merged.set(msg.id, msg);
+            const incoming = merged.get(msg.id);
+            if (incoming) merged.set(msg.id, chatDomain.preserveNewerReactionSnapshot(msg, incoming));
+            else if (Date.parse(msg.created_at) > newestFetched) merged.set(msg.id, msg);
           });
           return {
             ...prev,
@@ -420,7 +427,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
             setMessagesMap(prevMap => {
               const roomState = prevMap[updatedMsg.conversation];
               if (!roomState) return prevMap;
-              const updatedMessages = roomState.messages.map(m => m.id === updatedMsg.id ? updatedMsg : m);
+              const updatedMessages = roomState.messages.map(m => m.id === updatedMsg.id ? chatDomain.preserveNewerReactionSnapshot(m, updatedMsg) : m);
               return { ...prevMap, [updatedMsg.conversation]: { ...roomState, messages: updatedMessages } };
             });
             return;
@@ -438,7 +445,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
               if (!targetRoomId) return prevMap;
               const roomState = prevMap[targetRoomId];
               const updatedMessages = roomState.messages.map(m =>
-                m.id === message_id ? { ...m, is_deleted: true, body: '', original_body: null, attachment_url: null, attachment_filename: null } : m
+                m.id === message_id ? { ...m, is_deleted: true, body: '', original_body: null, attachment_url: null, attachment_filename: null, attachment_status: null } : m
               );
               return { ...prevMap, [targetRoomId]: { ...roomState, messages: updatedMessages } };
             });
@@ -451,7 +458,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
             return;
           }
           if (payload.type === 'reaction.updated') {
-            const { message_id, reactions } = payload;
+            const { message_id } = payload;
             setMessagesMap(prevMap => {
               let targetRoomId: number | null = null;
               for (const roomId in prevMap) {
@@ -463,7 +470,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
               if (!targetRoomId) return prevMap;
               const roomState = prevMap[targetRoomId];
               const updatedMessages = roomState.messages.map(m =>
-                m.id === message_id ? { ...m, reactions: reactions } : m
+                m.id === message_id ? chatDomain.applyReactionSnapshot(m, payload) : m
               );
               return {
                 ...prevMap,
@@ -697,11 +704,8 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
       if (existing) { setActiveRoomId(existing.id); return; }
       try {
         const room = await getOrCreatePharmacyGroup(d.id);
-        const enrichedRoom = (room as any).created_by_user_id
-          ? room
-          : { ...(room as any), created_by_user_id: user?.id ?? (room as any)?.created_by ?? (room as any)?.createdBy };
-        setRooms(prev => (prev.some(r => r.id === enrichedRoom.id) ? prev : [enrichedRoom, ...prev]));
-        setActiveRoomId(enrichedRoom.id);
+        setRooms(prev => (prev.some(r => r.id === room.id) ? prev.map(r => r.id === room.id ? room : r) : [room, ...prev]));
+        setActiveRoomId(room.id);
       } catch (e) { console.error('get-or-create-group error', e); }
       return;
     }
@@ -751,11 +755,28 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   };
 
   const handleReact = async (messageId: number, reaction: string) => {
+    const actorId = user?.id;
+    const roomId = activeRoomId;
+    const epoch = reactionScope.current.epoch;
+    if (actorId == null || roomId == null || !rooms.some(r => r.id === roomId && r.can_write === true)
+        || !messagesMap[roomId]?.messages.some(m => m.id === messageId && !m.is_deleted)) return;
+    const key = `${epoch}:${messageId}`;
+    if (pendingReactions.current.has(key)) return;
+    pendingReactions.current.add(key);
+    const currentMessage = messagesMap[roomId].messages.find(m => m.id === messageId);
+    const desired = currentMessage?.reactions?.some(r => r.user_id === actorId && r.reaction === reaction) ? null : reaction;
     try {
-      await reactToMessageService(messageId, reaction);
+      const snapshot = await chatDomain.setMessageReaction(messageId, desired);
+      if (reactionScope.current.epoch !== epoch) return;
+      setMessagesMap(prev => {
+        if (reactionScope.current.epoch !== epoch || !prev[roomId]) return prev;
+        return { ...prev, [roomId]: { ...prev[roomId], messages: prev[roomId].messages.map(m =>
+          m.id === messageId ? chatDomain.applyReactionSnapshot(m, snapshot) : m) } };
+      });
     } catch (e) {
-      console.error('Failed to send reaction', e);
-      pushToast("We couldn't add that reaction. Try again.", 'error');
+      if (reactionScope.current.epoch === epoch) pushToast("We couldn't update that reaction. Use one emoji and try again.", 'error');
+    } finally {
+      pendingReactions.current.delete(key);
     }
   };
 
@@ -809,13 +830,14 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   };
 
   const handleOpenEditModal = (room: ChatRoom) => {
+    if (room.type !== 'GROUP' || room.pharmacy || room.can_manage !== true) return;
     setEditingRoom(room);
     setIsModalOpen(true);
   };
 
   const handleDeleteChat = async (roomId: number, roomName: string) => {
     const target = rooms.find(r => r.id === roomId);
-    if (!target) return;
+    if (!target || target.pharmacy || target.can_delete !== true) return;
 
     const isDm = target.type === 'DM';
     const question = isDm
@@ -840,26 +862,16 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
 
 
   const handleSaveRoom = (savedRoom: ChatRoom) => {
-    // Ensure creator id is present locally when we know it (helps UI permissions)
-    const creatorId =
-      (savedRoom as any).created_by_user_id ??
-      (savedRoom as any).createdByUserId ??
-      (savedRoom as any).created_by ??
-      (savedRoom as any).createdBy ??
-      user?.id;
-    const enrichedRoom =
-      creatorId && !(savedRoom as any).created_by_user_id ? { ...(savedRoom as any), created_by_user_id: creatorId } : savedRoom;
-
     setRooms(prevRooms => {
-      const roomExists = prevRooms.some(room => room.id === enrichedRoom.id);
+      const roomExists = prevRooms.some(room => room.id === savedRoom.id);
       if (roomExists) {
-        const updatedRooms = prevRooms.map(r => (r.id === enrichedRoom.id ? enrichedRoom : r));
+        const updatedRooms = prevRooms.map(r => (r.id === savedRoom.id ? savedRoom : r));
         return [...updatedRooms].sort((a, b) => dayjs.utc(b.updated_at || 0).valueOf() - dayjs.utc(a.updated_at || 0).valueOf());
       }
-      const newRooms = [enrichedRoom, ...prevRooms];
+      const newRooms = [savedRoom, ...prevRooms];
       return newRooms.sort((a, b) => dayjs.utc(b.updated_at || 0).valueOf() - dayjs.utc(a.updated_at || 0).valueOf());
     });
-    setActiveRoomId(enrichedRoom.id);
+    setActiveRoomId(savedRoom.id);
   };
 
   const handleCloseModal = () => {
@@ -912,6 +924,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   return (
     <Box className={rootClassName}>
       <ChatSidebar
+        notificationControl={user?.id != null ? <ChatMuteControl key={String(user.id)} onBlocksChanged={() => setLoadAttempt(n => n + 1)} /> : null}
         rooms={rooms}
         pharmacies={pharmacies}
         myMemberships={myMemberships}
@@ -926,7 +939,6 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
         onDelete={handleDeleteChat}
         onTogglePinConversation={(roomId) => handleTogglePin(roomId, 'conversation')}
         canCreateChat={canCreateChat}
-        currentUserId={user?.id}
         initialFilter={initialFilter}
         shiftContacts={shiftContacts}
         onSelectShiftContact={handleSelectShiftContact}
@@ -940,7 +952,16 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
       {showConversation ? (
         activeRoom ? (
           <ConversationPanel
-            key={activeRoom.id}
+            onBlocked={(roomId, isDirect) => {
+              const directIds = new Set(rooms.filter(room => room.type === 'DM').map(room => room.id));
+              if (isDirect) { directIds.add(roomId); setActiveRoomId(null); }
+              setRooms(previous => previous.filter(room => !directIds.has(room.id)));
+              setMessagesMap(previous => Object.fromEntries(Object.entries(previous).filter(([id]) => !directIds.has(Number(id)))));
+              setLoadAttempt(n => n + 1);
+              void refreshUnreadCount();
+            }}
+            key={`${user?.id ?? 'signed-out'}:${activeRoom.id}`}
+            notificationControl={user?.id != null ? <ChatMuteControl key={`room-mute:${user.id}:${activeRoom.id}`} roomId={activeRoom.id} /> : null}
             activeRoom={activeRoom}
             pharmacies={pharmacies}
             messages={activeRoomMessagesState.messages}

@@ -4,27 +4,35 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ts = require('../node_modules/typescript');
 const root = path.resolve(__dirname, '../..');
 const jsx = (type, props, key) => ({ type, props: props || {}, key });
-function load(relative, modules, globals = {}) {
-  const file = path.join(root, relative);
-  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-    fileName: file, compilerOptions: {
-      target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
-  }).outputText;
-  const module = { exports: {} };
-  vm.runInNewContext(code, {
-    module, exports: module.exports, console, Date, URL, Intl, FormData, Blob,
-    Promise, setTimeout, clearTimeout, ...globals,
-    require(name) {
-      if (!Object.prototype.hasOwnProperty.call(modules, name))
-        throw Error('Unmocked Marketplace import ' + name + ' in ' + relative);
-      return modules[name];
-    },
-  }, { filename: file });
-  return module.exports;
+// Each client supplies its installed compiler when it reuses this lifecycle
+// runner. A Next-only checkout must not need the native dependency tree.
+function createLoader(ts) {
+  return function load(relative, modules, globals = {}) {
+    const file = path.join(root, relative);
+    const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      fileName: file, compilerOptions: {
+        target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText;
+    const module = { exports: {} };
+    vm.runInNewContext(code, {
+      module, exports: module.exports, console, Date, URL, Intl, FormData, Blob,
+      Promise, setTimeout, clearTimeout, ...globals,
+      require(name) {
+        if (!Object.prototype.hasOwnProperty.call(modules, name))
+          throw Error('Unmocked Marketplace import ' + name + ' in ' + relative);
+        return modules[name];
+      },
+    }, { filename: file });
+    return module.exports;
+  };
+}
+let mobileLoader;
+function load(...args) {
+  mobileLoader ??= createLoader(require('typescript'));
+  return mobileLoader(...args);
 }
 function deferred() {
   let resolve, reject;
@@ -140,7 +148,8 @@ function createMarketplace(shared = {}) {
   const policy = load('shared-core/src/policy/marketplacePolicy.ts', {});
   const pendingIntent = load('shared-core/src/domains/talent/pendingPitch.ts', { './api': {} }, { crypto: globalThis.crypto });
   const { NEW_LISTINGS_CLOSED } = load('shared-core/src/transport/errors.ts', { '../domains/onboarding/ahpra': { reportAhpraError: () => null } });
-  const sharedCore = { ...policy, ...pendingIntent, NEW_LISTINGS_CLOSED, getApiConfig: () => ({ baseURL: 'https://api.test/api/v1' }) };
+  const agreement = load('shared-core/src/marketplaceAgreement.ts', {});
+  const sharedCore = { ...agreement, ...policy, ...pendingIntent, NEW_LISTINGS_CLOSED, getApiConfig: () => ({ baseURL: 'https://api.test/api/v1' }) };
   const draftModule = load('frontend_mobile/features/parity/marketplaceDraft.ts', {
     '@react-native-async-storage/async-storage': { __esModule: true, default: store },
     '@chemisttasker/shared-core': sharedCore,
@@ -236,7 +245,7 @@ function createMarketplace(shared = {}) {
     deleteImage: async id => { calls.push({ step: 'delete', id }); const result = await take('delete', undefined); serverImages.delete(id); return result; },
     actOnListing: async (id, action, version, key) => {
       calls.push({ step: 'submit', owner: env.user?.id, id, action, version, key, persisted: persisted(), images: [...serverImages] });
-      return commit(await take('submit', { publication_status: 'PENDING_REVIEW', version: version + 1 }), id);
+      return commit(await take('submit', { publication_status: 'PUBLISHED', version: version + 1 }), id);
     },
   };
   function commit(result, id = result?.id) {
@@ -286,6 +295,7 @@ function createMarketplace(shared = {}) {
     } },
     '@/config/api': { chemistTaskerApi: { marketplace: api } },
     '@/context/AuthContext': { useAuth: () => ({ user: env.user }) },
+    '@/utils/authSession': { getSessionGeneration: () => env.generation || 0 },
     '@chemisttasker/shared-core': sharedCore,
     'expo-file-system': fileSystem,
     './ParityUI': widgets,
@@ -339,4 +349,4 @@ function createMarketplace(shared = {}) {
     pauseNextRead, draftModule, files, purgeLocal, restart, bytesOf,
     unmount: scheduler.unmount, flush: scheduler.flush };
 }
-module.exports = { createMarketplace, deferred };
+module.exports = { createMarketplace, deferred, createScheduler, createLoader, load };

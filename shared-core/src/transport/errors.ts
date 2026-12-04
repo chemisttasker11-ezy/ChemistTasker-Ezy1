@@ -43,12 +43,16 @@ export function plainNotFoundMessage(status: number | undefined, message: string
 }
 export async function responseError(response: Response): Promise<ApiError> {
     const fallback = `Request failed with status ${response.status}`;
-    // Do not keep an HTML traceback/raw 5xx body in the error object either; only a known switch-off code is read.
+    // Never retain raw 5xx detail. Only recognized codes select fixed public copy.
     if (response.status >= 500) {
         const code = response.status === 503 ? ((await response.json().catch(() => null)) as { code?: unknown } | null)?.code : undefined;
-        return code === 'NEW_LISTINGS_DISABLED'
-            ? new ApiError(NEW_LISTINGS_CLOSED, 503, { code })
-            : new ApiError(fallback, response.status, null);
+        if (code === 'NEW_LISTINGS_DISABLED')
+            return new ApiError(NEW_LISTINGS_CLOSED, 503, { code });
+        if (code === 'PLATFORM_INVOICE_UNAVAILABLE')
+            return new ApiError('This payment cannot open because the tax invoice is unavailable. Retry later or contact support.', 503, { code });
+        if (code === 'SUBSCRIPTION_PURCHASE_UNCERTAIN')
+            return new ApiError('Your subscription purchase is not yet confirmed. Retry the same purchase to recover it, or contact support. Do not start a different payment.', 503, { code });
+        return new ApiError(fallback, response.status, null);
     }
     const payload: unknown = await response.json().catch(() => null);
     const object = payload && typeof payload === 'object' && !Array.isArray(payload)

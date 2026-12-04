@@ -383,8 +383,18 @@ class EmploymentEngagementPayloadTests(SimpleTestCase):
 
 class WorkforceCapabilityPermissionTests(SimpleTestCase):
     @staticmethod
-    def _user():
-        return SimpleNamespace(id=7, is_active=True, is_superuser=False)
+    def _user(**overrides):
+        fields = {
+            "pk": 7,
+            "id": 7,
+            "is_authenticated": True,
+            "is_active": True,
+            "is_superuser": False,
+            "role": "PHARMACY_MANAGER",
+            "deleted_at": None,
+        }
+        fields.update(overrides)
+        return SimpleNamespace(**fields)
 
     @staticmethod
     def _pharmacy():
@@ -422,6 +432,33 @@ class WorkforceCapabilityPermissionTests(SimpleTestCase):
 
         self.assertTrue(can_manage_workforce_pharmacy(user, pharmacy))
         self.assertFalse(can_manage_roster_pharmacy(user, pharmacy))
+
+    @patch("organizations.access.can_manage_roster", return_value=True)
+    @patch("organizations.access.can_manage_staff", return_value=True)
+    @patch("workforce.permissions._org_has_capability", return_value=True)
+    def test_ineligible_actors_cannot_use_delegated_or_privileged_workforce_access(
+        self, org_capability, staff, roster,
+    ):
+        ineligible = (
+            ("anonymous", {"is_authenticated": False}),
+            ("inactive", {"is_active": False}),
+            ("deleted", {"deleted_at": timezone.now()}),
+            ("explorer", {"role": "EXPLORER"}),
+        )
+        for state, overrides in ineligible:
+            for authority in ("delegated", "owner", "superuser"):
+                with self.subTest(state=state, authority=authority):
+                    user = self._user(is_superuser=authority == "superuser", **overrides)
+                    pharmacy = self._pharmacy()
+                    pharmacy.organization_id = 3
+                    if authority == "owner":
+                        pharmacy.owner.user_id = user.id
+                    self.assertFalse(can_manage_workforce_pharmacy(user, pharmacy))
+                    self.assertFalse(can_manage_roster_pharmacy(user, pharmacy))
+        staff.assert_not_called()
+        roster.assert_not_called()
+        org_capability.assert_not_called()
+
 
 class EmploymentEngagementSuccessorApiTests(TestCase):
     def setUp(self):

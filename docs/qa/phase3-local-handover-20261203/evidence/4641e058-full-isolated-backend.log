@@ -1,0 +1,81 @@
+Sanitized result excerpt from 4641e058-full-isolated-backend.log. Retained 79 of 5521 original lines.
+
+== Backend QA ==
+#5 [ 1/10] FROM docker.io/library/python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+#5 resolve docker.io/library/python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f 0.1s done
+#15 exporting manifest sha256:8b2f3d8649d9a67f10cb7424acdd7f8565fdb4f0adeab22b3a9b8b4ce4fbe010 done
+#15 exporting config sha256:208e630985b18cbfb6fb8820c2bee6d159bb109b9af655895425ba0d749fc461 0.0s done
+#15 exporting attestation manifest sha256:a855f73705cab9fce9f0e836eebe4dd750fcab68db067a18908a55d088035c3a
+#15 exporting attestation manifest sha256:a855f73705cab9fce9f0e836eebe4dd750fcab68db067a18908a55d088035c3a 0.1s done
+#15 exporting manifest list sha256:aede9fa07afd0bfafc3fa97387ebdcf0ce886e06eca74ac91858b0bb700e6757 0.1s done
+WARNING: current commit information was not captured by the build: failed to read current commit information with git rev-parse --is-inside-work-tree
+Found 242 test(s).
+../usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+/usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+TimeoutError: provider may have accepted
+TimeoutError: provider may have accepted
+TimeoutError: provider may have accepted
+TimeoutError: provider may have accepted
+TimeoutError: provider may have accepted
+TimeoutError: provider down
+TimeoutError: provider down
+TimeoutError: provider may have accepted
+TimeoutError: provider down
+TimeoutError: provider down
+TimeoutError: provider may have accepted
+TimeoutError: provider down
+TimeoutError: provider down
+TimeoutError: provider may have accepted
+TimeoutError: provider may have accepted
+..[WARNING 2026-12-03 00:20:54 1] billing.checkout_reservations Could not confirm expiry for checkout 2d00464d-731e-44eb-8dfb-03e37091d59f (TimeoutError); retaining its holds
+TimeoutError
+TimeoutError: lost
+TimeoutError: unknown
+TimeoutError: unknown
+    raise TimeoutError('provider may have accepted')
+TimeoutError: provider may have accepted
+Ran 242 tests in 52.481s
+OK (skipped=1)
+Found 80 test(s).
+Ran 80 tests in 20.520s
+OK
+Found 73 test(s).
+Ran 73 tests in 17.131s
+OK
+Found 427 test(s).
+Ran 427 tests in 38.106s
+OK (skipped=81)
+Found 7 test(s).
+Ran 7 tests in 0.842s
+OK
+Found 39 test(s).
+Ran 39 tests in 1.837s
+OK (skipped=1)
+Found 18 test(s).
+/usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+/usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+Ran 18 tests in 0.540s
+OK
+Found 147 test(s).
+/usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+NATIVE_PACKAGE_C_DISPUTE_DECLINE_SCOPE_NO_FINANCE=PASS case=3be3a885-1605-4441-bd19-225c3ef1a001 request=3be3a885-1605-4441-bd19-225c3ef1a002
+NATIVE_PACKAGE_C_DISPUTE_DECLINE_SCOPE_NO_FINANCE=PASS case=3be3a885-1605-4441-bd19-225c3ef1a001 request=3be3a885-1605-4441-bd19-225c3ef1a002
+Ran 147 tests in 23.530s
+OK
+Found 81 test(s).
+Ran 81 tests in 13.156s
+OK
+Found 101 test(s).
+.../usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+/usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+Ran 101 tests in 10.647s
+OK
+Found 621 test(s).
+..........sssssssss........................ss..sssssssssssssssssssssssssssssssssssssssssssssssssssssss/usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+/usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+Ran 621 tests in 61.584s
+OK (skipped=126)
+Found 57 test(s).
+TimeoutError: Simulated timeout
+Ran 57 tests in 1.189s
+OK (skipped=8)

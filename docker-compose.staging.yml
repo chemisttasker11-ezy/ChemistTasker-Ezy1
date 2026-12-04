@@ -34,6 +34,20 @@ x-backend-environment: &backend-environment
   AZURE_ACCOUNT_NAME: "${AZURE_ACCOUNT_NAME:-}"
   AZURE_ACCOUNT_KEY: "${AZURE_ACCOUNT_KEY:-}"
   AZURE_CONTAINER: "${AZURE_CONTAINER:-}"
+  # Private chat bytes never use the public media mount or a public Azure container.
+  CHAT_PRIVATE_MEDIA_ROOT: "/app/private_chat_files"
+  CHAT_PRIVATE_AZURE_CONTAINER: "${CHAT_PRIVATE_AZURE_CONTAINER:-}"
+  CHAT_CLAMD_HOST: "${CHAT_CLAMD_HOST:-}"
+  CHAT_CLAMD_PORT: "${CHAT_CLAMD_PORT:-3310}"
+  CHAT_CLAMD_UNIX_SOCKET: "${CHAT_CLAMD_UNIX_SOCKET:-}"
+  CHAT_SCAN_TIMEOUT_SECONDS: "${CHAT_SCAN_TIMEOUT_SECONDS:-20}"
+  ATTENDANCE_LOCATION_ENABLED: "${ATTENDANCE_LOCATION_ENABLED:-False}"
+  # No operational numeric defaults: unresolved passthrough entries are omitted
+  # from the container environment, preserving the application's None defaults.
+  ATTENDANCE_LOCATION_RADIUS_M:
+  ATTENDANCE_LOCATION_MAX_ACCURACY_M:
+  ATTENDANCE_LOCATION_MAX_AGE_SECONDS:
+  ATTENDANCE_LOCATION_CHALLENGE_MAX_AGE_SECONDS:
   REDIS_URL: "redis://redis:6379/0"
   CHANNEL_REDIS_URL: "redis://redis_cache:6379/1"
   AHPRA_STATE_REDIS_URL: "redis://redis:6379/1"
@@ -67,7 +81,6 @@ x-backend-environment: &backend-environment
   MOBILEMESSAGE_USERNAME: "${MOBILEMESSAGE_USERNAME:-}"
   MOBILEMESSAGE_PASSWORD: "${MOBILEMESSAGE_PASSWORD:-}"
   MOBILEMESSAGE_SENDER: "${MOBILEMESSAGE_SENDER:-ChemistTasker}"
-  MOBILE_OTP_DISPLAY_IN_APP: "${STAGING_MOBILE_OTP_DISPLAY_IN_APP:-True}"
   STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY:-}"
   STRIPE_WEBHOOK_SECRET: "${STRIPE_WEBHOOK_SECRET:-}"
   LOG_LEVEL: "INFO"
@@ -155,6 +168,7 @@ services:
     volumes:
       - staging_static_data:/app/staticfiles
       - staging_media_data:/app/media
+      - staging_private_chat_data:/app/private_chat_files
       - staging_verification_data:/app/verification_outputs
     healthcheck:
       test: ["CMD", "curl", "-fsSL", "-H", "X-Forwarded-Proto: https", "http://localhost:8000/health/"]
@@ -198,6 +212,7 @@ services:
       - staging_network
     volumes:
       - staging_media_data:/app/media
+      - staging_private_chat_data:/app/private_chat_files
       - staging_verification_data:/app/verification_outputs
     healthcheck:
       test: ["CMD-SHELL", "celery -A core inspect ping -d celery@$$(hostname)"]
@@ -320,6 +335,7 @@ volumes:
   staging_static_data:
   staging_frontend_assets:
   staging_media_data:
+  staging_private_chat_data:
   staging_verification_data:
 
 networks:

@@ -29,7 +29,7 @@ import { Autocomplete } from '@react-google-maps/api';
 import { COUNTER_OFFER_TRAVEL_AUTOCOMPLETE_ID } from '../constants';
 import { CounterOfferFormSlot, TravelLocation } from '../types';
 import { getShiftFlexibleTime, getShiftNegotiable, getShiftPharmacyName } from '../utils/shift';
-import { Shift } from '@chemisttasker/shared-core';
+import { Shift, isLocumPharmacistWork, locumPharmacistRateError, LOCUM_PHARMACIST_RATE_NOTICE } from '@chemisttasker/shared-core';
 
 type CounterOfferDialogProps = {
   open: boolean;
@@ -96,6 +96,7 @@ const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
       )}
       {counterOfferShift && (
         <Stack spacing={2}>
+          {isLocumPharmacistWork(counterOfferShift) && <Alert severity="info">{LOCUM_PHARMACIST_RATE_NOTICE}</Alert>}
           <Paper
             variant="outlined"
             sx={{
@@ -183,6 +184,8 @@ const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                       <PaidIcon fontSize="small" sx={{ color: '#2E7D32', display: { xs: 'none', md: 'block' } }} />
                       <TextField
                         label="Hourly rate"
+                        error={Boolean(locumPharmacistRateError(counterOfferShift, slot.rate))}
+                        helperText={locumPharmacistRateError(counterOfferShift, slot.rate)}
                         type="number"
                         size="small"
                         fullWidth

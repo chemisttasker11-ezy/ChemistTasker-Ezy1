@@ -2,6 +2,8 @@ import type { OnboardingApi } from '../../contracts/accounts';
 /** Domain-owned operations extracted from the established shared API. */
 import { API_ENDPOINTS } from '../../constants/endpoints';
 import { fetchApi } from '../../transport/application';
+import { parseRefereeRequestContext, parseRefereeMutationContext, refereePathToken, refereeUsesAccount } from './referees';
+export type { RefereeRequestContext, RefereeResponseInput } from './referees';
 export function getOnboarding(role: string) {
     const safeRole = role === 'other_staff' ? 'otherstaff' : role;
     return fetchApi<OnboardingApi>(`/${safeRole}/onboarding/me/`);
@@ -22,11 +24,23 @@ export function updateOnboardingForm(rawRole: string, body: FormData) {
         body,
     });
 }
-export function submitRefereeResponse(token: string, data: unknown) {
-    return fetchApi(`/onboarding/submit-reference/${token}/`, { method: 'POST', body: JSON.stringify(data) });
+export async function submitRefereeResponse(token: string, data: unknown) {
+    return parseRefereeMutationContext(await fetchApi(API_ENDPOINTS.submitRefereeResponse(refereePathToken(token)), {
+        method: 'POST', body: JSON.stringify(data), skipAuth: !refereeUsesAccount(token),
+        ...(!refereeUsesAccount(token) ? { credentials: 'omit' as const } : {}),
+    }));
 }
-export function refereeRejectByToken(token: string) {
-    return fetchApi(API_ENDPOINTS.refereeRejectByToken(token), { method: 'POST' });
+export async function refereeRejectByToken(token: string) {
+    return parseRefereeMutationContext(await fetchApi(API_ENDPOINTS.refereeRejectByToken(refereePathToken(token)), {
+        method: 'POST', skipAuth: !refereeUsesAccount(token),
+        ...(!refereeUsesAccount(token) ? { credentials: 'omit' as const } : {}),
+    }));
+}
+export async function getRefereeRequest(token: string) {
+    return parseRefereeRequestContext(await fetchApi(API_ENDPOINTS.submitRefereeResponse(refereePathToken(token)), {
+        skipAuth: !refereeUsesAccount(token), cache: 'no-store',
+        ...(!refereeUsesAccount(token) ? { credentials: 'omit' as const } : {}),
+    }));
 }
 export function getExplorerOnboardingProfile() {
     return fetchApi('/explorer/onboarding/me/');

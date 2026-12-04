@@ -32,6 +32,10 @@ from workforce.roster.views import (
 )
 
 
+from workforce.roster.cover_api import RosterCoverVacancyView
+from workforce.roster.team_cover_api import TeamCoverBoardView, TeamCoverRequestView
+
+
 router = DefaultRouter()
 router.include_root_view = False
 router.register(r'roster-owner', RosterOwnerViewSet, basename='roster-owner')
@@ -39,6 +43,9 @@ router.register(r'roster-worker', RosterWorkerViewSet, basename='roster-worker')
 router.register(r'roster-shifts', RosterShiftManageViewSet, basename='roster-shift')
 
 urlpatterns = [
+    path('attendance/roster/team-cover/', TeamCoverBoardView.as_view(), name='team-cover-board'),
+    path('attendance/roster/team-cover/<int:request_id>/', TeamCoverRequestView.as_view(), name='team-cover-request'),
+    path('attendance/roster/manager/open-cover/', RosterCoverVacancyView.as_view(), name='roster-open-cover'),
     path('roster/create-and-assign-shift/', CreateShiftAndAssignView.as_view(), name='create-shift-and-assign'),
     path('attendance/roster/period/', RosterPeriodDetailView.as_view(), name='roster-period-detail'),
     path('attendance/roster/validate/', RosterValidateView.as_view(), name='roster-validate'),

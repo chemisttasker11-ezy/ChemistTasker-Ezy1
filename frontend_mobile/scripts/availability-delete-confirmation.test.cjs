@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { load, jsx } = require('./m4-notification-harness.cjs');
 
 function getTs() {
   try {
@@ -18,6 +19,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
   let currentUser = initialUser;
   const deleteCalls = [];
   const fetchCalls = [];
+  const navigationCalls = [];
 
   const defaultEntries = initialEntries ? [...initialEntries] : [
     {
@@ -226,7 +228,12 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
     },
     '../pharmacies/GooglePlacesInput': () => null,
     './AvailabilityRadiusMap': () => null,
+    './AvailabilityReviewPanel': () => null,
+    './AvailabilityDatesOffPanel': () => null,
     './availabilityModel': availabilityModel,
+    '@/features/nextShift/useOfflineActions': { useOfflineActions: () => ({ scope: null, drafts: [], online: true, offline: false }) },
+    '@/features/nextShift/OfflineActionsPanel': () => null,
+    './offlineAvailability': {},
     '../forms/useUnsavedChangesGuard': {
       useUnsavedChangesGuard: (value, options) => ({
         isDirty: false,
@@ -240,6 +247,16 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
       ConfirmDialog: (props) => ({ type: 'ConfirmDialog', props }),
     },
   };
+
+  // Keep the real calendar disclosure and route mounted alongside the manual
+  // availability controls; only platform and navigation ports belong to this host.
+  const personalCalendarLink = load('features/personalCalendar/PersonalCalendarLink.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': mocks['react-native'],
+    'react-native-paper': mocks['react-native-paper'],
+    'expo-router': { useRouter: () => ({ push: (route) => navigationCalls.push(route) }) },
+  });
+  mocks['@/features/personalCalendar/PersonalCalendarLink'] = personalCalendarLink;
 
   const screenExports = {};
   const screenModule = { exports: screenExports };
@@ -355,6 +372,8 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
     getRenderedSlotIds,
     deleteCalls,
     fetchCalls,
+    navigationCalls,
+    PersonalCalendarLink: personalCalendarLink.default,
     formatSlotEnAuDate,
     setCurrentUser: (u) => { currentUser = u; },
     setDeleteService: (fn) => { deleteServiceImplementation = fn; },
@@ -365,6 +384,25 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
     defaultEntries,
   };
 }
+
+test('manual availability retains the actual private-calendar disclosure and management route', async () => {
+  const harness = createTestHarness();
+  const flatten = (node) => !node ? [] : Array.isArray(node) ? node.flatMap(flatten)
+    : typeof node === 'object' ? [node, ...flatten(node.props?.children)] : [node];
+  const screen = await harness.mountWithLoadedRows();
+  const link = flatten(screen).find((node) => node?.type === harness.PersonalCalendarLink);
+  assert.ok(link, 'The real calendar link is mounted in manual availability');
+  const content = flatten(link.type(link.props));
+  assert.match(content.filter((node) => typeof node === 'string').join(' '),
+    /Personal calendar busy times are private and do not replace these manual availability settings/);
+  const manage = content.find((node) => node?.props?.children === 'Manage personal calendar');
+  assert.ok(manage);
+  assert.deepEqual(harness.navigationCalls, []);
+  manage.props.onPress();
+  assert.deepEqual(harness.navigationCalls, ['/personal-calendar']);
+  assert.deepEqual(harness.deleteCalls, []);
+  harness.unmount();
+});
 
 test('availability delete safety: request-before-confirm = 0', async () => {
   const harness = createTestHarness();

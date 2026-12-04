@@ -1,12 +1,14 @@
-import { ReactNode, useEffect, useMemo } from "react";
+import { ReactNode, useEffect, useMemo, useRef } from "react";
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CircularProgress, Stack, Typography } from "@mui/material";
 import { isAdminPersonaAssignment } from "@chemisttasker/shared-core";
 import { useAuth } from "../contexts/AuthContext";
 import { ColorModeProvider } from "../theme/sleekTheme";
 import { AdminScopeProvider } from "../contexts/AdminScopeContext";
+import { DelegatedWorkspaceScope } from "../contexts/WorkspaceContext";
 import { resolveDashboardPath } from "../utils/dashboardPath";
 import DashboardTopShell from "./DashboardTopShell";
+import { getSessionGeneration } from "../../landing_next/shared/browser-session";
 
 export default function AdminDashboardWrapper() {
   const { pharmacyId: pharmacyIdParam } = useParams<{ pharmacyId: string }>();
@@ -19,6 +21,8 @@ export default function AdminDashboardWrapper() {
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const renderedGeneration = getSessionGeneration();
+  const claimedAdminActivation = useRef<string | null>(null);
 
   const targetPharmacyId = useMemo(() => {
     const parsed = pharmacyIdParam ? Number(pharmacyIdParam) : NaN;
@@ -104,14 +108,27 @@ export default function AdminDashboardWrapper() {
   ]);
 
   useEffect(() => {
-    if (!assignment || assignment.id == null) return;
+    if (getSessionGeneration() !== renderedGeneration) return;
+    if (user?.id == null || targetPharmacyId == null || assignment?.id == null) {
+      claimedAdminActivation.current = null;
+      return;
+    }
+    // Claim each authorized route entry once. A lazy navigation can leave
+    // this layout mounted after the user has chosen their own dashboard.
+    // A persona-only update must not let that old route undo the choice.
+    const activation = `${user.id}:${targetPharmacyId}:${assignment.id}`;
+    if (claimedAdminActivation.current === activation) return;
+    claimedAdminActivation.current = activation;
     if (activeAdminAssignment?.id !== assignment.id || activePersona !== "admin") {
       selectAdminPersona(assignment.id);
     }
   }, [
-    assignment,
+    user?.id,
+    targetPharmacyId,
+    assignment?.id,
     activePersona,
     activeAdminAssignment?.id,
+    renderedGeneration,
     selectAdminPersona,
   ]);
 
@@ -159,12 +176,14 @@ export default function AdminDashboardWrapper() {
   );
 
   return (
-    <ColorModeProvider>
-      {wrapWithScope ? (
-        <AdminScopeProvider assignment={assignment}>{layout}</AdminScopeProvider>
-      ) : (
-        layout
-      )}
-    </ColorModeProvider>
+    <DelegatedWorkspaceScope pharmacyId={assignment.pharmacy_id}>
+      <ColorModeProvider>
+        {wrapWithScope ? (
+          <AdminScopeProvider assignment={assignment}>{layout}</AdminScopeProvider>
+        ) : (
+          layout
+        )}
+      </ColorModeProvider>
+    </DelegatedWorkspaceScope>
   );
 }

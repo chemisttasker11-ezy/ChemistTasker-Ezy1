@@ -27,6 +27,9 @@ from client_profile.models import (
     Membership,
     Organization,
     OwnerOnboarding,
+    PharmacistOnboarding,
+    OtherStaffOnboarding,
+    ExplorerOnboarding,
     Pharmacy,
     PharmacyAdmin,
     Shift,
@@ -42,6 +45,7 @@ from attendance.models import (
     ProvisionalAttendance,
     WorkerPIN,
 )
+from workforce.models import ManagerAttendanceEventAudit
 
 User = get_user_model()
 
@@ -51,6 +55,9 @@ API_SCHEMA_MODELS = (
     Pharmacy,
     Chain,
     OwnerOnboarding,
+    PharmacistOnboarding,
+    OtherStaffOnboarding,
+    ExplorerOnboarding,
     Membership,
     PharmacyAdmin,
     Shift,
@@ -61,6 +68,7 @@ API_SCHEMA_MODELS = (
     WorkerPIN,
     AttendanceSession,
     AttendanceEvent,
+    ManagerAttendanceEventAudit,
     ProvisionalAttendance,
     AttendanceCorrection,
 )
@@ -148,6 +156,7 @@ class AttendanceAPITests(unittest.TestCase):
         connection.disable_constraint_checking()
         with connection.cursor() as cursor:
             for table in (
+                "workforce_managerattendanceeventaudit",
                 "attendance_attendancecorrection",
                 "attendance_provisionalattendance",
                 "attendance_attendanceevent",
@@ -164,6 +173,9 @@ class AttendanceAPITests(unittest.TestCase):
                 "client_profile_pharmacyadmin",
                 "client_profile_pharmacy",
                 "client_profile_owneronboarding",
+                "client_profile_pharmacistonboarding",
+                "client_profile_otherstaffonboarding",
+                "client_profile_exploreronboarding",
                 "client_profile_organization",
                 "users_user",
             ):

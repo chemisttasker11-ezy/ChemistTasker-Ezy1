@@ -247,12 +247,15 @@ class NewcomerTransitionTests(TestCase):
         from onboarding.emails import send_referee_emails
 
         user, profile, post = newcomer(age=30, referee1_name='Dr Lee', referee1_email='lee@example.test')
-        with mock.patch('onboarding.emails.async_task') as send, mock.patch('onboarding.verification.reminders.schedule_referee_reminder'):
+        from onboarding.referee_delivery import deliver_current_referee_message
+        with mock.patch('onboarding.emails.async_task') as send, mock.patch('onboarding.verification.reminders.schedule_referee_reminder'), self.captureOnCommitCallbacks(execute=True):
             send_referee_emails(profile)
-        decline_path = urlsplit(send.call_args.kwargs['context']['reject_url']).path
+        with mock.patch('onboarding.referee_delivery.send_email_now') as smtp:
+            deliver_current_referee_message(send.call_args.args[1])
+        decline_path = urlsplit(smtp.call_args.kwargs['context']['reject_url']).path
         token = decline_path.rsplit('/', 1)[-1]
         self.assertTrue(decline_path.endswith('/onboarding/referee-reject/' + token))
-        with mock.patch('onboarding.views.cancel_referee_reminder') as cancel:
+        with mock.patch('onboarding.referee_requests.cancel_referee_reminder') as cancel:
             response = client_for(None).post(BASE + 'onboarding/referee-reject/' + token + 'forged/', {}, format='json')
             self.assertEqual(response.status_code, 403)
             profile.refresh_from_db()
@@ -264,7 +267,7 @@ class NewcomerTransitionTests(TestCase):
             self.assertTrue(profile.referee1_rejected)
             cancel.assert_called_once_with('exploreronboarding', profile.pk, 1)
 
-    def test_under_18_name_does_not_depend_on_the_post_link(self):
+    def test_under_18_author_name_and_anonymous_badge_do_not_depend_on_post_link(self):
         user, profile, post = newcomer()
         response = client_for(user).patch(BASE + f'explorer-posts/{post.pk}/', {'explorer_profile': None}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
@@ -272,8 +275,19 @@ class NewcomerTransitionTests(TestCase):
         self.assertEqual(post.explorer_profile_id, profile.pk)  # server-owned link
         post.explorer_profile = None
         post.save(update_fields=['explorer_profile'])
-        data = client_for(make_user('OWNER')).get(BASE + f'explorer-posts/{post.pk}/').data
-        self.assertEqual((data['explorer_name'], data['verification']['under_18']), ('Sam', True))
+        url = BASE + f'explorer-posts/{post.pk}/'
+        owner_response = client_for(make_user('OWNER')).get(url)
+        self.assertEqual(owner_response.status_code, 200, owner_response.data)
+        data = owner_response.data
+        self.assertEqual((data['explorer_name'], data['verification']['under_18']),
+                         ('Anonymous candidate', True))
+        for field in ('explorer_profile', 'author_user_id', 'explorer_user_id'):
+            self.assertIsNone(data[field], field)
+        author_response = client_for(user).get(url)
+        self.assertEqual(author_response.status_code, 200, author_response.data)
+        self.assertEqual((author_response.data['explorer_name'],
+                          author_response.data['verification']['under_18']), ('Sam', True))
+        self.assertEqual(author_response.data['explorer_user_id'], user.pk)
 
     def test_upgrade_takes_the_newcomer_post_off_the_board_and_keeps_the_age_label(self):
         user, profile, post = newcomer()
@@ -297,8 +311,9 @@ class NewcomerTransitionTests(TestCase):
 
     def test_referee_links_sent_before_upgrade_follow_the_person(self):
         from django.core.signing import TimestampSigner
+        from django.utils import timezone
         user, profile, post = newcomer(age=30, referee1_name='Dr Lee', referee1_email='lee@example.test',
-                                       referee1_relation='manager', referee1_workplace='Clinic')
+                                       referee1_relation='manager', referee1_workplace='Clinic', referee1_last_sent=timezone.now())
         token = TimestampSigner().sign(f'exploreronboarding:{profile.pk}:1')
         upgrade_newcomer(user.pk, 'OTHER_STAFF', 'ASSISTANT')
         with mock.patch('onboarding.views.async_task', create=True), mock.patch('users.task_dispatch.async_task'):
@@ -388,7 +403,8 @@ class AhpraSupportCorrectionTests(TestCase):
         request.user = make_user('OWNER', is_superuser=True, is_staff=True)
         form = model_admin.get_form(request, profile)(instance=profile)
         form.cleaned_data = {'user': profile.user, 'ahpra_number': number, 'phone_number': getattr(profile, 'phone_number', None),
-                             'role': getattr(profile, 'role', None)}
+                             'role': getattr(profile, 'role', None), 'history_reason': 'SUPPORT_CORRECTION',
+                             'history_version': form.initial['history_version']}
         form._errors = {}
         form.clean()
         if form.errors:
@@ -435,7 +451,8 @@ class AhpraSupportCorrectionTests(TestCase):
         request = RequestFactory().post('/admin/')
         request.user = make_user('OWNER', is_superuser=True, is_staff=True)
         form = model_admin.get_form(request, canonical)(instance=canonical)
-        form.cleaned_data = {'user': replacement, 'ahpra_number': 'PHA401'}
+        form.cleaned_data = {'user': replacement, 'ahpra_number': 'PHA401', 'history_reason': 'SUPPORT_CORRECTION',
+                             'history_version': form.initial['history_version']}
         form._errors = {}
         form.clean()
         self.assertIn('user', form.errors)
@@ -456,7 +473,8 @@ class AhpraSupportCorrectionTests(TestCase):
         request = RequestFactory().post('/admin/')
         request.user = make_user('OWNER', is_superuser=True, is_staff=True)
         form = model_admin.get_form(request, profile)(instance=profile)
-        form.cleaned_data = {'user': profile.user, 'ahpra_number': 'PHA402'}
+        form.cleaned_data = {'user': profile.user, 'ahpra_number': 'PHA402', 'history_reason': 'SUPPORT_CORRECTION',
+                             'history_version': form.initial['history_version']}
         form._errors = {}
         form.clean()
         self.assertFalse(form.errors)

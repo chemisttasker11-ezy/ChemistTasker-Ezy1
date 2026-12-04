@@ -1,5 +1,10 @@
 """Selected-offer normalization and booking finalization after billing authority is established."""
-from shifts.finalize import expire_competing_offers
+from django.db import transaction
+from django.utils import timezone
+from shifts.booking import lock_booking_offers, lock_booking_participants, require_booking_accounts_active
+from shifts.finalize import BookingRosterBusy, expire_competing_offers
+from shifts.occurrences import uses_posted_booking_policy
+from shifts.payment_deadlines import applicable_booking_deadline
 
 
 def _normalize_slot_ids(raw_slot_ids=None, raw_slot_id=None):
@@ -38,22 +43,19 @@ def _normalize_offer_ids(raw_offer_ids=None, raw_offer_id=None):
     return sorted(set(offer_ids))
 
 
-def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None, slot_ids=None, offer_ids=None, return_offers=False, unbookable=None, checkout_id=None):
-    """
-    Finalize shift offers waiting on payment.
-    If candidate_id/slot_id are provided, narrow the target set.
-    With an `unbookable` list, refused pending offers are expired and collected instead of
-    failing the whole call; explicitly paid offers in other states are collected unchanged.
-    """
+def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None, slot_ids=None, offer_ids=None,
+                                      return_offers=False, unbookable=None, checkout_id=None, payment_completed_at=None, confirming_actor=None):
+    """Finalize the entire selected set or roll back every assignment."""
     from rest_framework.exceptions import ValidationError
-    from shifts.models import ShiftOffer
+    from shifts.models import Shift, ShiftOffer
     from shifts.finalize import finalize_shift_offer
 
     target_offer_ids = _normalize_offer_ids(offer_ids)
-    offers = ShiftOffer.objects.filter(shift=shift).order_by("created_at")
-    if not (target_offer_ids and unbookable is not None):
+    shift = Shift.objects.select_for_update().get(pk=shift.pk)
+    lock_booking_offers(shift, offer_ids=target_offer_ids)
+    offers = shift.offers.order_by("created_at", "pk")
+    if not target_offer_ids:
         offers = offers.filter(status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
-
     if candidate_id:
         offers = offers.filter(user_id=candidate_id)
     if target_offer_ids:
@@ -62,34 +64,73 @@ def _finalize_pending_offers_for_shift(shift, *, candidate_id=None, slot_id=None
     if target_slot_ids:
         offers = offers.filter(slot_id__in=target_slot_ids)
 
-    finalized = 0
-    finalized_offers = []
-    for offer in offers:
-        if offer.status != ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT:
-            # This new payment cannot book an offer already consumed or withdrawn.
-            unbookable.append(offer)
-            continue
-        try:
-            if checkout_id is None:
-                finalize_shift_offer(offer)
-            else:
-                finalize_shift_offer(offer, checkout_id=checkout_id)
-        except ValidationError as exc:
-            if unbookable is None:
-                raise
-            if isinstance(exc.detail, dict):
-                offer._fulfillment_refusal_code = str(exc.detail.get("code", ""))
-            # Only a bound checkout attempt can replay after a payroll correction; unbound legacy payment cannot.
-            kept = {"checkout_reserved", "checkout_selection_changed"} | (
-                {"locked_payroll_period"} if checkout_id is not None else set())
-            if getattr(offer, "_fulfillment_refusal_code", "") not in kept:
+    offers = list(offers)
+    actor_id = getattr(confirming_actor, 'pk', None)
+    lock_booking_participants(shift, {offer.user_id for offer in offers} | ({actor_id} if actor_id else set()))
+    if actor_id is not None:
+        from django.contrib.auth import get_user_model
+        from billing.utils import user_can_pay_shift_charge_for_pharmacy
+        # Explicit fee-free confirmations admit new work, including legacy
+        # reservations. Delayed paid provider settlement has no acting delegate
+        # and retains its existing historical reconciliation contract.
+        actor = get_user_model().objects.get(pk=actor_id)
+        require_booking_accounts_active(shift, actor)
+        if not user_can_pay_shift_charge_for_pharmacy(actor, shift.pharmacy):
+            raise ValidationError({'detail': 'You no longer have permission to confirm this booking.'})
+    if not offers or (target_offer_ids and len(offers) != len(target_offer_ids)):
+        if unbookable is not None:
+            unbookable.extend(offers)
+            return (0, []) if return_offers else 0
+        raise ValidationError({'detail': 'One or more selected offers are unavailable.'})
+
+    try:
+        with transaction.atomic():
+            for offer in offers:
+                if offer.status != ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT:
+                    raise ValidationError({
+                        'code': 'booking_selection_unavailable',
+                        'detail': 'One or more selected offers are unavailable.',
+                    })
+                deadline = applicable_booking_deadline(offer, paid=payment_completed_at is not None)
+                if deadline and deadline <= (payment_completed_at or timezone.now()):
+                    raise ValidationError({
+                        'code': 'payment_deadline_passed',
+                        'detail': 'The payment deadline has passed.',
+                    })
+                if payment_completed_at is not None:
+                    finalize_shift_offer(offer, checkout_id=checkout_id, payment_completed_at=payment_completed_at)
+                elif checkout_id is None:
+                    finalize_shift_offer(offer)
+                else:
+                    finalize_shift_offer(offer, checkout_id=checkout_id)
+            expire_competing_offers(shift, offers)
+    except BookingRosterBusy:
+        raise
+    except ValidationError as exc:
+        if unbookable is None:
+            raise
+        # The selection savepoint rolled back. Refresh the refused row rather
+        # than relying on the in-memory state of a partially attempted booking.
+        offer.refresh_from_db()
+        if isinstance(exc.detail, dict):
+            offer._fulfillment_refusal_code = str(exc.detail.get('code', ''))
+        refusal = getattr(offer, '_fulfillment_refusal_code', '')
+        if not uses_posted_booking_policy(offer) and offer.status == ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT:
+            # Preserve the pre-M1 release contract for historical exclusive
+            # holds. An unbound legacy payment cannot replay after correction;
+            # a bound locked-period attempt can. Modern selections stay open
+            # until a successful booking or their own expiry.
+            if refusal == 'payment_deadline_passed':
+                from .checkout_reservations import release_expired_offer
+
+                release_expired_offer(shift, offer)
+            elif refusal not in (
+                {'checkout_reserved', 'checkout_selection_changed'}
+                | ({'locked_payroll_period'} if checkout_id is not None else set())
+            ):
                 offer.status = ShiftOffer.Status.EXPIRED
                 offer.save(update_fields=['status', 'updated_at'])
-            unbookable.append(offer)
-            continue
-        finalized_offers.append(offer)
-        finalized += 1
-    expire_competing_offers(shift, finalized_offers)
-    if return_offers:
-        return finalized, finalized_offers
-    return finalized
+        unbookable.append(offer)
+        return (0, []) if return_offers else 0
+
+    return (len(offers), offers) if return_offers else len(offers)

@@ -53,12 +53,24 @@ jobs:
       - name: Run Docker authenticated acceptance
         working-directory: frontend_web/e2e
         run: npm run test:e2e:authenticated
+      - name: Install seeded acceptance Chromium
+        working-directory: frontend_web/e2e
+        run: npx playwright install --with-deps chromium
+      - name: Run seeded Next and Vite acceptance
+        working-directory: frontend_web/e2e
+        env:
+          # Reuse only the dependency image. Each launcher creates a fresh,
+          # guarded database and mounts this exact checkout's backend source.
+          E2E_BACKEND_IMAGE: chemisttasker-e2e-backend:local
+        run: npm run test:e2e:seeded
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: authenticated-web-proof
           path: |
             frontend_web/e2e/.e2e/authenticated-report
+            frontend_web/e2e/.e2e/seeded-report
+            frontend_web/e2e/.e2e/seeded-results
             frontend_web/e2e/.e2e/logs
           include-hidden-files: true
           if-no-files-found: ignore

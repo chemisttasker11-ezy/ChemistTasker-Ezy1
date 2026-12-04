@@ -1,0 +1,26 @@
+Sanitized original receipt from 2814f822-posting-playwright.log. Retained 24 of 24 original lines.
+
+
+Running 15 tests using 1 worker
+
+(node:4104) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/15] [chromium] › frontend-posting-purchases.spec.mjs:107:1 › owner retains an uncertain exact request across reload, then explicitly reauthorizes before checkout
+[2/15] [chromium] › frontend-posting-purchases.spec.mjs:122:1 › retained purchase terms and the immutable snapshot remain readable on desktop and phone
+[3/15] [chromium] › frontend-posting-purchases.spec.mjs:142:1 › only explicit disabled capability permits the existing FTPT posting path
+[4/15] [chromium] › frontend-posting-purchases.spec.mjs:147:1 › capability failure blocks a new FTPT submission and keeps the form
+[5/15] [chromium] › frontend-posting-purchases.spec.mjs:153:1 › a returned URL is only a locator and permission loss removes purchase details
+[6/15] [chromium] › frontend-posting-purchases.spec.mjs:161:1 › an explicitly reviewed expired purchase replaces only its exact unpaid attempt
+[7/15] [chromium] › frontend-posting-purchases.spec.mjs:170:47 › admin uses its actual posting route surface and retains the same terms
+[8/15] [chromium] › frontend-posting-purchases.spec.mjs:170:47 › organization uses its actual posting route surface and retains the same terms
+[9/15] [chromium] › frontend-posting-purchases.spec.mjs:177:1 › an expired uncertain create requires an explicit authoritative resolution before a fresh review
+[10/15] [chromium] › frontend-posting-purchases.spec.mjs:191:1 › saved purchases remain discoverable without a local locator and detail uses the retained snapshot
+[11/15] [chromium] › frontend-posting-purchases.spec.mjs:200:3 › expired posting keeps unsaved inputs scoped to their account and pharmacy (same account)
+[12/15] [chromium] › frontend-posting-purchases.spec.mjs:200:3 › expired posting keeps unsaved inputs scoped to their account and pharmacy (different account)
+[13/15] [chromium] › frontend-posting-purchases.spec.mjs:200:3 › expired posting keeps unsaved inputs scoped to their account and pharmacy (same account without pharmacy access)
+[14/15] [chromium] › frontend-posting-purchases.spec.mjs:260:1 › expired posting retains a different authorized pharmacy and its edited locum rate
+[15/15] [chromium] › frontend-posting-purchases.spec.mjs:295:1 › paid and reconciliation receipts never offer another payment
+  15 passed (1.5m)
+exit=0

@@ -14,13 +14,24 @@ import { ToastProvider } from './contexts/ToastContext';
 import { initSharedCoreApi } from './config/api';
 import './index.css';
 
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, redirect, RouterProvider } from 'react-router-dom';
 
 import App from './App';
+import AlertsPage from './pages/AlertsPage';
 import ShareQrPage from './pages/ShareQrPage';
 import MobileInstallPrompt from './components/MobileInstallPrompt';
 import PublicRouteBridge from './components/PublicRouteBridge';
 function WebRoot(){return <PublicRouteBridge><App/><MobileInstallPrompt path={window.location.pathname} /></PublicRouteBridge>;}
+function bookingReminderLinkLoader({ request }: { request: Request }) {
+  const params = new URL(request.url).searchParams;
+  if (!params.has('reminder_assignment_id')) return null;
+  const scoped = new URLSearchParams();
+  for (const key of ['reminder_assignment_id', 'reminder_version']) {
+    for (const value of params.getAll(key)) scoped.append(key, value);
+  }
+  return redirect(`/dashboard/booking-reminder?${scoped}`);
+}
+
 function ExplorerShiftBoardRedirect() {
   const { search, hash } = useLocation();
   return <Navigate to={`/dashboard/explorer/shifts/public${search}${hash}`} replace />;
@@ -62,12 +73,22 @@ const RefereeRejectPage = React.lazy(() => import('./pages/onboarding/RefereeRej
 const RosterOwnerPage = React.lazy(() => import('./pages/dashboard/sidebar/RosterOwnerPage'));
 const RosterWorkerPage = React.lazy(() => import('./pages/dashboard/sidebar/RosterWorkerPage'));
 const KioskPage = React.lazy(() => import('./pages/attendance/KioskPage'));
+const KioskNoticeCode = React.lazy(() => import('./pages/attendance/KioskNoticeCode'));
 const WorkerAttendancePage = React.lazy(() => import('./pages/attendance/WorkerAttendancePage'));
 const ManagerAttendanceReviewPage = React.lazy(() => import('./pages/attendance/ManagerAttendanceReviewPage'));
 const TimesheetsPage = React.lazy(() => import('./features/workforce/TimesheetsPage'));
 const MyHoursPage = React.lazy(() => import('./features/workforce/MyHoursPage'));
+const ShiftCompletionReviewsPage = React.lazy(() => import('./features/ratings/ShiftCompletionReviewsPage'));
+const ReceivedRatingsPage = React.lazy(() => import('./features/ratings/ReceivedRatingsPage'));
+const BookingReminderPage = React.lazy(() => import('./pages/dashboard/sidebar/BookingReminderPage'));
+const BookingCancellationsPage = React.lazy(() => import('./features/cancellations/BookingCancellationsPage'));
+const ReplacementReferralPage = React.lazy(() => import('./features/cancellations/ReplacementReferralPage'));
+const CancellationInvoicePage = React.lazy(() => import('./features/cancellations/CancellationInvoicePage'));
+const TeamCoverPage = React.lazy(() => import('./features/workforce/TeamCoverPage'));
+const OfferRequirementsPage = React.lazy(() => import('./features/offers/OfferRequirements'));
 const MyLeavePage = React.lazy(() => import('./features/workforce/MyLeavePage'));
 const ManagerLeavePage = React.lazy(() => import('./features/workforce/ManagerLeavePage'));
+const LeaveAdministrationPage = React.lazy(() => import('./features/workforce/LeaveAdministrationPage'));
 const WorkforceSettingsPage = React.lazy(() => import('./features/workforce/WorkforceSettingsPage'));
 
 
@@ -88,6 +109,7 @@ const AdminDashboardWrapper = React.lazy(() => import('./layouts/adminDashboard'
 const PharmacistDashboardWrapper = React.lazy(() => import('./layouts/pharmacistDashboard'));
 const HubDashboardWrapper = React.lazy(() => import('./layouts/HubDashboardWrapper'));
 const SharedDashboardWrapper = React.lazy(() => import('./layouts/SharedDashboardWrapper'));
+const LegalAgreementsPage = React.lazy(() => import('./pages/LegalAgreementsPage'));
 const OtherstaffDashboardWrapper = React.lazy(() => import('./layouts/otherStaffDashboard'));
 const ExplorerDashboardWrapper = React.lazy(() => import('./layouts/explorerDashboard'));
 const OwnerShiftCenterPage = React.lazy(() => import('./pages/dashboard/shiftCenter/ShiftCenterPage').then((module) => ({ default: module.OwnerShiftCenterPage })));
@@ -107,7 +129,10 @@ const OverviewPageStaff = React.lazy(() => import('./pages/dashboard/sidebar/Ove
 const ChainPage = React.lazy(() => import('./pages/dashboard/sidebar/ChainPage'));
 const PharmacyPage = React.lazy(() => import('./pages/dashboard/sidebar/PharmacyPage'));
 const PostShiftPage = React.lazy(() => import('./pages/dashboard/sidebar/PostShiftPage'));
-const PublicShiftsPage = React.lazy(() => import('./pages/dashboard/sidebar/PublicShiftsPage'));
+const importPublicShiftsPage = () => import('./pages/dashboard/sidebar/PublicShiftsPage');
+const PublicShiftsPage = React.lazy(importPublicShiftsPage);
+// Start fetching the board before the protected worker shell finishes mounting.
+const loadWorkerPublicShifts = async () => ({ Component: (await importPublicShiftsPage()).default });
 const CommunityShiftsPage = React.lazy(() => import('./pages/dashboard/sidebar/CommunityShiftsPage'));
 const SetAvailabilityPage = React.lazy(() => import('./pages/dashboard/sidebar/SetAvailabilityPage'));
 const TalentBoard = React.lazy(() => import('./pages/dashboard/sidebar/TalentBoard'));
@@ -139,8 +164,18 @@ const OwnerSetupOnboardingPage = React.lazy(() => import('./pages/setup/OwnerSet
 const OwnerSetupPharmaciesPage = React.lazy(() => import('./pages/setup/OwnerSetupPharmaciesPage'));
 
 const router = createBrowserRouter([
+  // Logout is a terminal session operation, not a protected workspace. The
+  // auth provider clears private state synchronously when revocation begins;
+  // dashboard guards must not navigate away and abort the cookie logout request.
+  { path: 'dashboard/owner/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/pharmacist/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/otherstaff/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/explorer/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/organization/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
+  { path: 'dashboard/admin/:pharmacyId/logout', element: <LogoutPage />, errorElement: <RouteErrorState /> },
   {
     Component: WebRoot,
+    hydrateFallbackElement: <RouteLoadingState />,
     errorElement: <RouteErrorState />,
     children: [
       { index: true, element: <LandingPage /> },
@@ -174,11 +209,31 @@ const router = createBrowserRouter([
 
       // Standalone Kiosk Route (Counter Tablet PWA)
       { path: 'kiosk', element: <KioskPage /> },
+      { path: 'kiosk-link', element: <ProtectedRoute><KioskNoticeCode kind="pairing" /></ProtectedRoute> },
+      { path: 'attendance-pin', element: <ProtectedRoute><KioskNoticeCode kind="pin" /></ProtectedRoute> },
 
       // Direct Attendance Routes
       {
         path: 'dashboard/admin-invitations',
         element: <ProtectedRoute><ManageMembershipsPage /></ProtectedRoute>,
+      },
+      {
+        // A feedback receipt has an explicit account/pharmacy target. The shared
+        // workspace selector must not substitute its current pharmacy into this URL.
+        path: 'dashboard/ratings',
+        element: <ProtectedRoute><ReceivedRatingsPage /></ProtectedRoute>,
+      },
+      {
+        path: 'dashboard/shift-reviews',
+        element: <ProtectedRoute><ShiftCompletionReviewsPage /></ProtectedRoute>,
+      },
+      {
+        path: 'dashboard/team-cover',
+        element: <ProtectedRoute><TeamCoverPage /></ProtectedRoute>,
+      },
+      {
+        path: 'dashboard/offer-requirements/:id',
+        element: <ProtectedRoute><OfferRequirementsPage /></ProtectedRoute>,
       },
       {
         path: 'dashboard/attendance',
@@ -204,6 +259,21 @@ const router = createBrowserRouter([
           </ProtectedRoute>
         ),
         children: [
+          { path: 'dashboard/legal-agreements', element: <LegalAgreementsPage /> },
+          { path: 'dashboard/booking-reminder', element: <BookingReminderPage /> },
+          { path: 'dashboard/booking-cancellations', element: <BookingCancellationsPage /> },
+          { path: 'dashboard/booking-cancellations/:caseId', element: <BookingCancellationsPage /> },
+          { path: 'dashboard/booking-cancellation-referral', element: <ReplacementReferralPage /> },
+          { path: 'dashboard/booking-cancellation-invoice', element: <CancellationInvoicePage /> },
+          { path: 'dashboard/rewards/pills', element: <PillsPage /> },
+          {
+            path: 'dashboard/alerts/settings',
+            element: <AlertsPage /> ,
+          },
+          {
+            path: 'dashboard/alerts',
+            element: <AlertsPage /> ,
+          },
           {
             path: 'dashboard/workforce/timesheets',
             element: (
@@ -211,6 +281,10 @@ const router = createBrowserRouter([
                 <TimesheetsPage />
               </ProtectedRoute>
             ),
+          },
+          {
+            path: 'dashboard/workforce/leave-balances',
+            element: <ProtectedRoute><LeaveAdministrationPage /></ProtectedRoute>,
           },
           {
             path: 'dashboard/workforce/leave',
@@ -301,7 +375,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
 
         ],
       },
@@ -357,7 +430,6 @@ const router = createBrowserRouter([
           },
           { path: 'chat', element: <ChatPage /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
 
@@ -467,7 +539,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
 
@@ -490,8 +561,8 @@ const router = createBrowserRouter([
           {
             path: 'shifts',
             children: [
-              { index: true, element: <PublicShiftsPage /> },
-              { path: 'public', element: <PublicShiftsPage /> },
+              { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
+              { path: 'public', lazy: loadWorkerPublicShifts },
               { path: 'community', element: <CommunityShiftsPage /> },
               { path: 'confirmed', element: <MyConfirmedShiftsPage /> },
               { path: 'history', element: <MyHistoryShiftsPage /> },
@@ -517,7 +588,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
 
@@ -536,8 +606,8 @@ const router = createBrowserRouter([
           {
             path: 'shifts',
             children: [
-              { index: true, element: <PublicShiftsPage /> },
-              { path: 'public', element: <PublicShiftsPage /> },
+              { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
+              { path: 'public', lazy: loadWorkerPublicShifts },
               { path: 'community', element: <CommunityShiftsPage /> },
               { path: 'confirmed', element: <MyConfirmedShiftsPage /> },
               { path: 'history', element: <MyHistoryShiftsPage /> },
@@ -562,7 +632,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
 
@@ -579,12 +648,13 @@ const router = createBrowserRouter([
           { index: true, element: <OverviewPageStaff /> },
           { path: 'overview', element: <OverviewPageStaff /> },
           { path: 'onboarding', element: <ExplorerOnboardingV2Layout /> },
+          { path: 'memberships', element: <ManageMembershipsPage /> },
           {
             path: 'shifts',
             children: [
-              { index: true, element: <PublicShiftsPage /> },
-              { path: 'public', element: <PublicShiftsPage /> },
-              { path: 'community', element: <CommunityShiftsPage /> },
+              { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
+              { path: 'public', lazy: loadWorkerPublicShifts },
+              { path: 'community', element: <ExplorerShiftBoardRedirect /> },
               { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },
               { path: 'history', element: <ExplorerShiftBoardRedirect /> },
               { path: ':id', element: <WorkerShiftDetailPage /> },
@@ -595,7 +665,6 @@ const router = createBrowserRouter([
           { path: 'chat', element: <ChatPage /> },
           { path: 'learning', element: <LearningMaterialsPage /> },
           { path: 'calendar', element: <PharmacyCalendarPage /> },
-          { path: 'logout', element: <LogoutPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },
@@ -619,3 +688,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </AuthProvider>
   </React.StrictMode>
 );
+
+

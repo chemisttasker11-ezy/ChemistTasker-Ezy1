@@ -2,19 +2,23 @@
 import logging
 
 from organizations.access import is_admin_of
+from organizations.timezone import get_known_pharmacy_timezone
 from users.role_labels import user_work_role_label
+from shifts.pharmacy_visibility import should_mask_shift_pharmacy, shift_pharmacy_name
 from shifts.pricing import expand_shift_slots
 from shifts.travel import (
     extract_suburb_from_travel_origin,
     extract_travel_origin_from_message,
 )
 from memberships.models import Membership
-from shifts.models import ShiftCounterOffer, ShiftInterest, ShiftOffer
+from shifts.models import Shift, ShiftCounterOffer, ShiftInterest, ShiftOffer
+from shifts.notifications import notify_shift_change
 from users.task_dispatch import async_task
 from datetime import date, datetime, time
 from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.utils.timezone import is_aware
 from notifications.models import Notification
 
 
@@ -138,11 +142,30 @@ def worker_interests_url(user) -> str:
     return f"{base}/dashboard/{role_path}/interests"
 
 
-def build_offer_shift_details(shift, offer=None):
+def build_offer_shift_details(shift, offer=None, *, recipient=None):
+    pharmacy_name = shift_pharmacy_name(shift, recipient) if recipient is not None else shift.pharmacy.name
+    from shifts.rate_visibility import published_rates_visible
+    from shifts.occurrences import accepted_occurrences
+
     slots = []
-    if offer and getattr(offer, "offered_slot_date", None):
+    terms = getattr(offer, 'engagement_terms_snapshot', None) or {}
+    if terms.get('booking_occurrence_ids'):
+        occurrence_terms = {(row['slot_id'], row['date']): row for row in terms.get('occurrences', [])}
+        for entry in accepted_occurrences(offer, expand_shift_slots(shift)):
+            row = occurrence_terms.get((entry['slot'].pk, str(entry['date'])), {})
+            start = offer.offered_start_time or entry['start_time']
+            end = offer.offered_end_time or entry['end_time']
+            slots.append({
+                "pharmacy_name": pharmacy_name,
+                "date": _format_slot_date(entry['date']),
+                "start_time": _format_slot_time(start),
+                "end_time": _format_slot_time(end),
+                "time_range": _format_slot_time_range(start, end),
+                "rate": _format_rate(row.get('agreed_rate')),
+            })
+    elif offer and getattr(offer, "offered_slot_date", None):
         slots.append({
-            "pharmacy_name": shift.pharmacy.name,
+            "pharmacy_name": pharmacy_name,
             "date": _format_slot_date(offer.offered_slot_date),
             "start_time": _format_slot_time(offer.offered_start_time),
             "end_time": _format_slot_time(offer.offered_end_time),
@@ -152,7 +175,7 @@ def build_offer_shift_details(shift, offer=None):
     elif offer and getattr(offer, "slot_id", None):
         slot = offer.slot
         slots.append({
-            "pharmacy_name": shift.pharmacy.name,
+            "pharmacy_name": pharmacy_name,
             "date": _format_slot_date(slot.date),
             "start_time": _format_slot_time(slot.start_time),
             "end_time": _format_slot_time(slot.end_time),
@@ -163,7 +186,7 @@ def build_offer_shift_details(shift, offer=None):
         for entry in expand_shift_slots(shift):
             slot = entry.get("slot")
             slots.append({
-                "pharmacy_name": shift.pharmacy.name,
+                "pharmacy_name": pharmacy_name,
                 "date": _format_slot_date(entry.get("date")),
                 "start_time": _format_slot_time(entry.get("start_time")),
                 "end_time": _format_slot_time(entry.get("end_time")),
@@ -171,16 +194,20 @@ def build_offer_shift_details(shift, offer=None):
                 "rate": _format_rate(getattr(slot, "rate", None) if slot else getattr(shift, "fixed_rate", None)),
             })
 
+    if recipient is not None and not published_rates_visible(recipient, shift.pharmacy):
+        for slot in slots:
+            slot['rate'] = ''
+
     summary_parts = []
     for slot in slots[:3]:
         if slot.get("date") and slot.get("time_range"):
-            summary_parts.append(f"{shift.pharmacy.name} | {slot['date']} {slot['time_range']}")
+            summary_parts.append(f"{pharmacy_name} | {slot['date']} {slot['time_range']}")
     if len(slots) > 3:
         summary_parts.append(f"+ {len(slots) - 3} more")
 
     return {
-        "pharmacy_name": shift.pharmacy.name,
-        "shift_summary": "; ".join(summary_parts) or shift.pharmacy.name,
+        "pharmacy_name": pharmacy_name,
+        "shift_summary": "; ".join(summary_parts) or pharmacy_name,
         "slot_details": slots,
     }
 
@@ -199,6 +226,31 @@ def _queue_payment_notification_email(**kwargs):
         logger.exception("Could not enqueue a shift payment confirmation email")
 
 
+def _not_selected_listing_details(shift, worker, advertised_slots, slot_id):
+    """Only share the recipient-visible pharmacy name and advertised schedule."""
+    pharmacy_name = shift_pharmacy_name(shift, worker)
+    slots = [
+        {
+            "date": _format_slot_date(entry["date"]),
+            "time_range": _format_slot_time_range(entry["start_time"], entry["end_time"]),
+        }
+        for entry in advertised_slots
+        if slot_id is None or entry["slot"].pk == slot_id
+    ]
+    summary = [
+        f"{pharmacy_name} | {slot['date']} {slot['time_range']}"
+        for slot in slots[:3]
+        if slot["date"] and slot["time_range"]
+    ]
+    if len(slots) > 3:
+        summary.append(f"+ {len(slots) - 3} more")
+    return {
+        "pharmacy_name": pharmacy_name,
+        "shift_summary": "; ".join(summary) or pharmacy_name,
+        "slot_details": slots,
+    }
+
+
 def send_shift_not_selected_after_payment_notifications(*, shift, selected_offers):
     from notifications.services import notify_users
 
@@ -206,77 +258,51 @@ def send_shift_not_selected_after_payment_notifications(*, shift, selected_offer
     if not selected_offers:
         return
 
-    login_link = f"{getattr(settings, 'FRONTEND_BASE_URL', '').rstrip('/')}/login"
     selected_user_ids = {offer.user_id for offer in selected_offers if getattr(offer, "user_id", None)}
-    notified_user_ids = set(selected_user_ids)
+    slot_scopes = [None] if shift.single_user_only else list(dict.fromkeys(
+        offer.slot_id for offer in selected_offers if getattr(offer, "slot_id", None)
+    ))
+    candidate_scopes = {}
+    for slot_id in slot_scopes:
+        interests = ShiftInterest.objects.filter(shift=shift)
+        offers = ShiftOffer.objects.filter(shift=shift)
+        if slot_id is not None:
+            interests = interests.filter(slot_id=slot_id)
+            offers = offers.filter(slot_id=slot_id)
+        candidates = set(interests.values_list("user_id", flat=True))
+        candidates.update(offers.values_list("user_id", flat=True))
+        for user_id in candidates - selected_user_ids:
+            candidate_scopes.setdefault(user_id, slot_id)
+    if not candidate_scopes:
+        return
 
-    selected_slot_ids = {offer.slot_id for offer in selected_offers if getattr(offer, "slot_id", None)}
-    selected_slots = [offer.slot for offer in selected_offers if getattr(offer, "slot_id", None)]
-
-    if getattr(shift, "single_user_only", False):
-        candidate_user_ids = set(
-            ShiftInterest.objects.filter(shift=shift).values_list("user_id", flat=True)
-        )
-        candidate_user_ids.update(
-            ShiftOffer.objects.filter(shift=shift).values_list("user_id", flat=True)
-        )
-        detail_offer = selected_offers[0]
-        details = build_offer_shift_details(shift, detail_offer)
-        notification_items = [(user_id, details, detail_offer.id) for user_id in candidate_user_ids]
-    else:
-        notification_items = []
-        for slot in selected_slots:
-            candidate_user_ids = set(
-                ShiftInterest.objects.filter(shift=shift, slot=slot).values_list("user_id", flat=True)
-            )
-            candidate_user_ids.update(
-                ShiftOffer.objects.filter(shift=shift, slot=slot).values_list("user_id", flat=True)
-            )
-            detail_offer = next((offer for offer in selected_offers if offer.slot_id == slot.id), None)
-            details = build_offer_shift_details(shift, detail_offer)
-            notification_items.extend((user_id, details, getattr(detail_offer, "id", None)) for user_id in candidate_user_ids)
-
-    users_by_id = {
-        user.id: user
-        for user in get_user_model().objects.filter(
-            id__in={user_id for user_id, _details, _offer_id in notification_items if user_id},
-            is_active=True,
-        )
-    }
-
-    for user_id, details, selected_offer_id in notification_items:
-        if user_id in notified_user_ids:
-            continue
-        worker = users_by_id.get(user_id)
-        if not worker:
-            continue
-        notified_user_ids.add(user_id)
-        notified_user_ids.add(worker.id)
+    advertised_slots = expand_shift_slots(shift)
+    for worker in get_user_model().objects.filter(id__in=candidate_scopes, is_active=True):
+        details = _not_selected_listing_details(shift, worker, advertised_slots, candidate_scopes[worker.pk])
+        pharmacy_name = details["pharmacy_name"]
         notify_users(
             [worker.id],
-            title=f"Shift filled: {shift.pharmacy.name}",
-            body=f"Thanks for confirming. This shift was finalized with another candidate. {details['shift_summary']}",
+            title=f"Shift filled: {pharmacy_name}",
+            body=f"Thanks for your interest. Another candidate was selected for this shift. {details['shift_summary']}",
             notification_type=Notification.Type.ALERT,
             action_url="",
             payload={
                 "shift_id": shift.id,
-                "selected_offer_id": selected_offer_id,
                 "notification_kind": "shift_not_selected_after_payment",
                 **details,
             },
         )
         if worker.email:
-            ctx = build_shift_email_context(shift, user=worker, role=worker.role.lower())
-            ctx.update(details)
-            ctx.update({
-                "login_link": login_link,
-                "shift_link": login_link,
+            ctx = {
+                "user_first_name": worker.first_name,
+                "role_needed": shift.role_needed,
+                **details,
                 "shift_board_link": worker_shift_board_url(worker),
                 "availability_link": worker_availability_url(worker),
                 "interests_link": worker_interests_url(worker),
-            })
+            }
             _queue_payment_notification_email(
-                subject=f"Shift filled at {shift.pharmacy.name}",
+                subject=f"Shift filled at {pharmacy_name}",
                 recipient_list=[worker.email],
                 template_name="emails/shift_not_selected_after_payment.html",
                 context=ctx,
@@ -291,6 +317,9 @@ def send_shift_payment_finalized_notifications(*, shift, offers, paid_by=None, p
     finalized_offers = [offer for offer in offers if offer and getattr(offer, "user_id", None)]
     if not finalized_offers:
         return
+    from shifts.events import booking_catalogue_handles_delivery
+    if not shift.is_roster_container and booking_catalogue_handles_delivery():
+        return  # The booking event owns the confirmation and displacement notices.
 
     owner_user = paid_by or getattr(shift, "created_by", None) or getattr(getattr(shift.pharmacy, "owner", None), "user", None)
     method_key = str(payment_method).lower()
@@ -298,16 +327,18 @@ def send_shift_payment_finalized_notifications(*, shift, offers, paid_by=None, p
 
     for offer in finalized_offers:
         worker = offer.user
-        details = build_offer_shift_details(shift, offer)
+        details = build_offer_shift_details(shift, offer, recipient=worker)
+        pharmacy_name = details["pharmacy_name"]
         worker_link = active_shift_url_for_user(worker, shift)
         notify_shift_users(
             [worker],
             shift=shift,
-            title=f"Shift locked in: {shift.pharmacy.name}",
+            title=f"Shift locked in: {pharmacy_name}",
             body=f"Congratulations, your shift is now locked in. {details['shift_summary']}",
             kind="shift_payment_finalized_worker",
             payload={
                 "offer_id": offer.id,
+                "occurrence_ids": (offer.engagement_terms_snapshot or {}).get('booking_occurrence_ids', []),
                 "status": offer.status,
                 "payment_method": payment_label,
                 **details,
@@ -322,7 +353,7 @@ def send_shift_payment_finalized_notifications(*, shift, offers, paid_by=None, p
                 "rate": details["slot_details"][0].get("rate") if details["slot_details"] else "",
             })
             _queue_payment_notification_email(
-                subject=f"Your shift is locked in at {shift.pharmacy.name}",
+                subject=f"Your shift is locked in at {pharmacy_name}",
                 recipient_list=[worker.email],
                 template_name="emails/shift_payment_finalized_worker.html",
                 context=ctx,
@@ -403,6 +434,12 @@ def send_shift_payment_finalized_notifications(*, shift, offers, paid_by=None, p
 def send_shift_updated_notifications(shift):
     from notifications.services import notify_users
 
+    # Managers can edit a withdrawn post before explicitly reopening it. The
+    # edit must not invite historical applicants or followers back to the post.
+    # Re-read because this function also runs through captured on-commit work.
+    shift = Shift.objects.select_related('pharmacy').filter(pk=shift.pk, withdrawn_at__isnull=True).first()
+    if shift is None:
+        return
     user_ids = set()
     user_ids.update(
         ShiftInterest.objects.filter(shift=shift, user__is_active=True).values_list("user_id", flat=True)
@@ -422,16 +459,22 @@ def send_shift_updated_notifications(shift):
         ).values_list("user_id", flat=True)
     )
     user_ids.discard(getattr(shift, "created_by_id", None))
+    workers = [row.user for row in shift.slot_assignments.filter(user__is_active=True, cover_released_at__isnull=True).select_related("user")]
+    notify_shift_change(
+        shift, kind="shift_updated", title="Shift updated",
+        workers=workers, already_notified=user_ids,
+    )
     if not user_ids:
         return
 
     users = list(get_user_model().objects.filter(id__in=user_ids, is_active=True))
-    details = build_offer_shift_details(shift, None)
     for worker in users:
+        details = build_offer_shift_details(shift, recipient=worker)
+        pharmacy_name = details["pharmacy_name"]
         shift_link = active_shift_url_for_user(worker, shift)
         notify_users(
             [worker.id],
-            title=f"Shift updated: {shift.pharmacy.name}",
+            title=f"Shift updated: {pharmacy_name}",
             body=f"This shift has changed. Please review if it still matches you. {details['shift_summary']}",
             notification_type=Notification.Type.ALERT,
             action_url=shift_link,
@@ -449,7 +492,7 @@ def send_shift_updated_notifications(shift):
             })
             async_task(
                 "users.tasks.send_async_email",
-                subject=f"Shift details changed at {shift.pharmacy.name}",
+                subject=f"Shift details changed at {pharmacy_name}",
                 recipient_list=[worker.email],
                 template_name="emails/shift_updated.html",
                 context=ctx,
@@ -593,16 +636,22 @@ def _format_rate(value):
     return str(amount.quantize(Decimal("0.01")))
 
 
+def format_offer_deadline_for_email(shift, expires_at, *, recipient):
+    if not isinstance(expires_at, datetime) or not is_aware(expires_at):
+        return None
+    zone = get_known_pharmacy_timezone(shift.pharmacy)
+    if zone is None:
+        return None
+    local = expires_at.astimezone(zone)
+    label = "pharmacy local time" if should_mask_shift_pharmacy(shift, recipient) else local.tzname() or zone.key
+    return f"{_format_slot_date(local.date())} at {_format_slot_time(local.time())} ({label})"
+
+
 def build_shift_offer_context(shift, offer, recipient=None, *, ignore_slot_filter: bool = False):
     """
     Build context for shift offer notifications sent to workers.
     """
     base_ctx = build_shift_email_context(shift, user=recipient)
-
-    pharmacy_display = shift.pharmacy.name
-    if getattr(shift, "post_anonymously", False):
-        suburb = getattr(shift.pharmacy, "suburb", None)
-        pharmacy_display = f"Shift in {suburb}" if suburb else "Anonymous Pharmacy"
 
     slot_lines = []
     slots_display_details = []
@@ -658,7 +707,7 @@ def build_shift_offer_context(shift, offer, recipient=None, *, ignore_slot_filte
             )
 
     base_ctx.update({
-        "pharmacy_name": pharmacy_display,
+        "pharmacy_name": shift_pharmacy_name(shift, recipient),
         "role_label": shift.get_role_needed_display() if hasattr(shift, "get_role_needed_display") else shift.role_needed,
         "employment_type_label": shift.get_employment_type_display() if hasattr(shift, "get_employment_type_display") else shift.employment_type,
         "slot_summary": slot_summary,
@@ -666,13 +715,19 @@ def build_shift_offer_context(shift, offer, recipient=None, *, ignore_slot_filte
         "slots_display_details": slots_display_details,
         "slots_extra_count": slots_extra_count,
         "expires_at": getattr(offer, "expires_at", None),
+        "expires_at_display": format_offer_deadline_for_email(
+            shift, getattr(offer, "expires_at", None), recipient=recipient,
+        ),
         "offered_rate": getattr(offer, "offered_rate", None),
     })
     return base_ctx
 
 
-def build_counter_offer_shift_details(shift, counter_offer):
-    pharmacy_name = getattr(getattr(shift, "pharmacy", None), "name", "") or "Pharmacy"
+def build_counter_offer_shift_details(shift, counter_offer, *, recipient=None):
+    pharmacy_name = (
+        shift_pharmacy_name(shift, recipient) if recipient is not None
+        else getattr(getattr(shift, "pharmacy", None), "name", "") or "Pharmacy"
+    )
     slot_details = []
     counter_slots = list(counter_offer.slots.select_related("slot")) if counter_offer else []
 
@@ -695,7 +750,7 @@ def build_counter_offer_shift_details(shift, counter_offer):
         })
 
     if not slot_details:
-        return build_offer_shift_details(shift, None)
+        return build_offer_shift_details(shift, recipient=recipient)
 
     summary_parts = []
     for item in slot_details:

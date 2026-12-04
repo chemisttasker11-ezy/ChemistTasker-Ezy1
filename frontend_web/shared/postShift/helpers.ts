@@ -111,7 +111,16 @@ export const CALENDAR_VIEWS: CalendarViewOption[] = ['month', 'week', 'day'];
 export const GOVERNMENT_AWARD_GUIDE_URL =
   'https://calculate.fairwork.gov.au/payguides/fairwork/ma000012/pdf';
 
-export const localizer = momentLocalizer(moment);
+// The draft grid is a pharmacy wall-clock projection, not an instant on the
+// viewer's device. A neutral UTC carrier keeps calendar geometry DST-free.
+const calendarMoment = Object.assign((...args: Parameters<typeof moment.utc>) => moment.utc(...args), moment) as typeof moment;
+export const localizer = momentLocalizer(calendarMoment);
+Object.assign(localizer, {
+  getTimezoneOffset: () => 0,
+  getDstOffset: () => 0,
+  getMinutesFromMidnight: (date: Date) => date.getUTCHours() * 60 + date.getUTCMinutes(),
+  segmentOffset: 0,
+});
 
 export const WEEK_DAYS = [
   { v: 1, l: 'M', full: 'Monday' },

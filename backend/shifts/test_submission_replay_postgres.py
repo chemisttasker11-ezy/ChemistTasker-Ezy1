@@ -2,7 +2,7 @@
 409 payload mismatch includes existing shift_id; replay rechecks current authorization.
 """
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from unittest import mock, skipUnless
 
 from django.db import close_old_connections, connection, connections
@@ -68,7 +68,6 @@ class SubmissionReplayPostgresTests(TransactionTestCase):
 
     def test_leave_creation_and_keyed_counter_offer_both_finish(self):
         from shifts.models import ShiftSlotAssignment
-        from shifts.base import request_fingerprint
         from workforce.leave_service import assignment_interval, create_leave
         from workforce.models import WorkforceLeaveRequest
 
@@ -79,10 +78,17 @@ class SubmissionReplayPostgresTests(TransactionTestCase):
         payload = {'request_travel': False, 'slots': [{'slot_id': slot.pk, 'slot_date': str(slot.date),
             'proposed_start_time': '09:00:00', 'proposed_end_time': '17:00:00', 'proposed_rate': '75.00'}]}
         barrier = Barrier(2)
+        shift_lock_attempted = Event()
 
-        def fingerprint(value):
-            barrier.wait(timeout=10)
-            return request_fingerprint(value)
+        def before_shift_lock(execute, sql, params, many, context):
+            if (not shift_lock_attempted.is_set() and 'FOR UPDATE' in sql
+                    and f'FROM "{Shift._meta.db_table}"' in sql):
+                # Leave already owns the assignment/shift join lock when it
+                # reaches interval(). Admission must race before its shift
+                # lock, not at fingerprinting after it owns that same lock.
+                shift_lock_attempted.set()
+                barrier.wait(timeout=10)
+            return execute(sql, params, many, context)
 
         def interval(value):
             barrier.wait(timeout=10)
@@ -91,8 +97,9 @@ class SubmissionReplayPostgresTests(TransactionTestCase):
         def offer():
             close_old_connections()
             try:
-                response = client_for(type(worker).objects.get(pk=worker.pk)).post(
-                    f'/api/v1/shifts/{shift.pk}/counter-offers/', payload, format='json', HTTP_IDEMPOTENCY_KEY=replay.KEY)
+                with connection.execute_wrapper(before_shift_lock):
+                    response = client_for(type(worker).objects.get(pk=worker.pk)).post(
+                        f'/api/v1/shifts/{shift.pk}/counter-offers/', payload, format='json', HTTP_IDEMPOTENCY_KEY=replay.KEY)
                 return response.status_code
             finally:
                 connections.close_all()
@@ -105,11 +112,11 @@ class SubmissionReplayPostgresTests(TransactionTestCase):
             finally:
                 connections.close_all()
 
-        with actions.queued_emails(), mock.patch('shifts.base.request_fingerprint', side_effect=fingerprint), \
-                mock.patch('workforce.leave_service.assignment_interval', side_effect=interval), \
+        with actions.queued_emails(), mock.patch('workforce.leave_service.assignment_interval', side_effect=interval), \
                 ThreadPoolExecutor(max_workers=2) as pool:
             offer_future, leave_future = pool.submit(offer), pool.submit(leave)
             self.assertEqual(offer_future.result(timeout=30), 201)
             self.assertTrue(leave_future.result(timeout=30))
+        self.assertTrue(shift_lock_attempted.is_set(), 'Counter-offer did not reach the contended shift lock.')
         self.assertEqual(ShiftCounterOffer.objects.count(), 1)
         self.assertEqual(WorkforceLeaveRequest.objects.count(), 1)

@@ -18,6 +18,7 @@ import {
   Chip,
 } from "@mui/material";
 import { QRCodeSVG } from "qrcode.react";
+import { formatPharmacyShiftInstant } from "@chemisttasker/shared-core";
 import StorefrontIcon from "@mui/icons-material/Storefront";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import DialpadIcon from "@mui/icons-material/Dialpad";
@@ -59,8 +60,60 @@ import {
 import KioskActivationView from "./KioskActivationView";
 import KioskBreakDialog from "./KioskBreakDialog";
 
+type PharmacyClockSource = {
+  pharmacy_id?: number | null;
+  installation_id?: string | null;
+  pharmacy_timezone?: string | null;
+};
+type PharmacyClockScope = { pharmacyId: number | null; installationId: string | null };
+
+type SyncFeedback = { severity: "info" | "success" | "warning"; text: string };
+
+function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
+  const results: unknown[] | null = receipt && typeof receipt === "object"
+    && "results" in receipt && Array.isArray(receipt.results) ? receipt.results : null;
+  const revoked = Boolean(receipt && typeof receipt === "object"
+    && "device_revoked" in receipt && receipt.device_revoked === true);
+  const counts = { accepted: 0, already_received: 0, needs_review: 0, rejected: 0 };
+  let unconfirmed = results === null;
+  for (const row of results ?? []) {
+    const outcome = row && typeof row === "object" && "result" in row ? row.result : null;
+    if (outcome === "accepted" || outcome === "already_received" || outcome === "needs_review" || outcome === "rejected") {
+      counts[outcome]++;
+    } else {
+      unconfirmed = true;
+    }
+  }
+
+  const { accepted, already_received: received, needs_review: review, rejected } = counts;
+  const events = (n: number) => `${n} attendance event${n === 1 ? "" : "s"}`;
+  const messages: string[] = [];
+  if (revoked) messages.push("This kiosk registration was revoked.");
+  if (accepted) messages.push(`${events(accepted)} accepted by ChemistTasker in this sync.`);
+  if (review) messages.push(`${events(review)} ${review === 1 ? "needs" : "need"} manager review and did not count as attendance yet.`);
+  if (rejected) messages.push(`${events(rejected)} ${rejected === 1 ? "was" : "were"} rejected and ${rejected === 1 ? "was" : "were"} not applied. Ask a manager to check the attendance in ChemistTasker.`);
+  if (received) messages.push(`${events(received)} ${received === 1 ? "was" : "were"} already received. Attendance status was not confirmed by this sync.`);
+  if (unconfirmed) messages.push("Sync results could not be confirmed. Check the connection and try Sync Now again.");
+  if (pending) messages.push(`${events(pending)} still waiting to upload. Try Sync Now again when connected.`);
+
+  return {
+    severity: revoked || review || rejected || unconfirmed || pending ? "warning" : accepted && !received ? "success" : "info",
+    text: messages.join(" ") || "No new attendance results from this sync.",
+  };
+}
+
 export default function KioskPage() {
   const desktopRuntime = isDesktopKiosk();
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
   // Device state
   const [deviceToken, setDeviceToken] = useState<string | null>(
     localStorage.getItem(KIOSK_TOKEN_KEY)
@@ -68,6 +121,28 @@ export default function KioskPage() {
   const [pharmacyName, setPharmacyName] = useState<string>(
     localStorage.getItem(KIOSK_PHARMACY_NAME_KEY) || "Pharmacy Counter"
   );
+  const [pharmacyTimeZone, setPharmacyTimeZone] = useState<string | null>(null);
+  const clockScope = useRef<PharmacyClockScope>({
+    pharmacyId: desktopRuntime ? null : (Number(localStorage.getItem(KIOSK_PHARMACY_ID_KEY)) || null),
+    installationId: null,
+  });
+  const startPharmacyClock = useCallback((source?: PharmacyClockSource) => {
+    clockScope.current = { pharmacyId: source?.pharmacy_id ?? null, installationId: source?.installation_id ?? null };
+    setPharmacyTimeZone(typeof source?.pharmacy_timezone === "string" ? source.pharmacy_timezone : null);
+  }, []);
+  const refreshPharmacyClock = useCallback((source: PharmacyClockSource, scope: PharmacyClockScope) => {
+    if (clockScope.current !== scope || !source.pharmacy_id
+      || (scope.pharmacyId != null && source.pharmacy_id !== scope.pharmacyId)) return;
+    scope.pharmacyId = source.pharmacy_id;
+    if (source.pharmacy_timezone === null || typeof source.pharmacy_timezone === "string") {
+      setPharmacyTimeZone(source.pharmacy_timezone);
+    }
+  }, []);
+  const refreshNativePharmacyClock = useCallback((scope: PharmacyClockScope) => {
+    void getDesktopKioskStatus().then(status => {
+      if (status.paired && status.installation_id === scope.installationId) refreshPharmacyClock(status, scope);
+    }).catch(() => undefined);
+  }, [refreshPharmacyClock]);
 
   // Activation modal state
   const [activationPharmacyId, setActivationPharmacyId] = useState("");
@@ -80,14 +155,14 @@ export default function KioskPage() {
   const [showSettingsUnlock, setShowSettingsUnlock] = useState(false);
   const [settingsPin, setSettingsPin] = useState("");
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [settingsMessage, setSettingsMessage] = useState<string | null>(null);
+  const [settingsMessage, setSettingsMessage] = useState<SyncFeedback | null>(null);
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [pendingDisconnectCount, setPendingDisconnectCount] = useState(0);
 
   // 6-digit Mobile Pairing Code state
   const [pairingCode, setPairingCode] = useState("");
   const [pairingMode, setPairingMode] = useState<"CODE" | "LEGACY">("CODE");
-  const [requestNotificationSuccess, setRequestNotificationSuccess] = useState<string | null>(null);
+  const [requestNotificationFeedback, setRequestNotificationFeedback] = useState<{ severity: "info" | "warning"; text: string } | null>(null);
   const [isRequestingCode, setIsRequestingCode] = useState(false);
   const [showRequestCodeBox, setShowRequestCodeBox] = useState(false);
 
@@ -111,6 +186,7 @@ export default function KioskPage() {
   const [requestedPinAction, setRequestedPinAction] = useState<
     "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END"
   >("CLOCK_IN");
+  const [requestedBreakKind, setRequestedBreakKind] = useState<'PAID' | 'UNPAID' | null>(null);
   // shortcut: lost on kiosk restart, upgrade by asking the native store
   const desktopRecentActions = useRef<Map<string, { action: string; timestamp: number }>>(new Map());
   // Same canonical form as the native credential store (identifier.trim().to_lowercase()).
@@ -169,46 +245,45 @@ export default function KioskPage() {
   const [actionSuccess, setActionSuccess] = useState<{
     action: "CLOCKED_IN" | "CLOCKED_OUT" | "BREAK_START" | "BREAK_END";
     workerName: string;
-    time: string;
+    instant?: string | null;
+    clockScope: PharmacyClockScope;
     isProvisional?: boolean;
     customMessage?: string;
   } | null>(null);
 
-  // Clock state
-  const [currentTime, setCurrentTime] = useState<string>("");
-  const [currentDate, setCurrentDate] = useState<string>("");
-
+  // Format the terminal's clock for the pharmacy without changing any attendance timestamps.
+  const [clockInstant, setClockInstant] = useState(() => new Date().toISOString());
   useEffect(() => {
-    const timer = setInterval(() => {
-      const now = new Date();
-      setCurrentTime(
-        now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      );
-      setCurrentDate(
-        now.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-      );
-    }, 1000);
+    const timer = setInterval(() => setClockInstant(new Date().toISOString()), 1000);
     return () => clearInterval(timer);
   }, []);
+  const currentTime = formatPharmacyShiftInstant(clockInstant, pharmacyTimeZone);
+  const recordedTime = actionSuccess?.clockScope === clockScope.current && typeof actionSuccess?.instant === "string"
+    ? formatPharmacyShiftInstant(actionSuccess.instant, pharmacyTimeZone) : null;
 
-  const isFetchingRef = useRef(false);
+  const fetchingQrScope = useRef<PharmacyClockScope | null>(null);
 
   useEffect(() => {
     if (!desktopRuntime) return;
+    let mounted = true;
+    const scope = clockScope.current;
     void getDesktopKioskStatus()
       .then((status) => {
-        if (!status.paired) return;
+        if (!mounted || clockScope.current !== scope || !status.paired) return;
+        startPharmacyClock(status);
         setDeviceToken("tauri-secure-device");
         setPharmacyName(status.pharmacy_name || "Pharmacy Counter");
       })
-      .catch((error) => setActivationError(String(error)));
-  }, [desktopRuntime]);
+      .catch((error) => { if (mounted && clockScope.current === scope) setActivationError(String(error)); });
+    return () => { mounted = false; };
+  }, [desktopRuntime, startPharmacyClock]);
 
   // Fetch rotating QR from server (30s TTL)
   const fetchQR = useCallback(async () => {
-    if (!deviceToken || isFetchingRef.current) return;
+    const scope = clockScope.current;
+    if (!deviceToken || fetchingQrScope.current === scope) return;
     try {
-      isFetchingRef.current = true;
+      fetchingQrScope.current = scope;
       setQrLoading(true);
       setQrError(null);
 
@@ -220,6 +295,9 @@ export default function KioskPage() {
             { headers: { "X-Device-Token": deviceToken } }
           )).data;
 
+      if (clockScope.current !== scope) return;
+      if (desktopRuntime) refreshNativePharmacyClock(scope);
+      else refreshPharmacyClock(data, scope);
       setQrToken(data.qr_token);
       setQrRevoked(false);
       setExpiresAt(data.expires_at);
@@ -234,6 +312,7 @@ export default function KioskPage() {
       const remaining = Math.max(0, Math.min(refreshWindow, Math.round((expiry - Date.now()) / 1000)));
       setCountdownSeconds(remaining || refreshWindow);
     } catch (err: any) {
+      if (clockScope.current !== scope) return;
       setQrToken(null);
       setExpiresAt(null);
       setCountdownSeconds(0);
@@ -252,14 +331,15 @@ export default function KioskPage() {
       );
       if (!desktopRuntime && err.response?.status === 401) {
         // Browser kiosk device revoked.
+        startPharmacyClock();
         setDeviceToken(null);
         localStorage.removeItem(KIOSK_TOKEN_KEY);
       }
     } finally {
-      setQrLoading(false);
-      isFetchingRef.current = false;
+      if (fetchingQrScope.current === scope) fetchingQrScope.current = null;
+      if (clockScope.current === scope) setQrLoading(false);
     }
-  }, [desktopRuntime, deviceToken]);
+  }, [desktopRuntime, deviceToken, refreshNativePharmacyClock, refreshPharmacyClock, startPharmacyClock]);
 
   // Initial fetch and rotation loop
   useEffect(() => {
@@ -312,6 +392,7 @@ export default function KioskPage() {
       });
       const token = res.data.device_token;
       const name = res.data.pharmacy_name;
+      startPharmacyClock(res.data);
       setDeviceToken(token);
       setPharmacyName(name);
       localStorage.setItem(KIOSK_TOKEN_KEY, token);
@@ -356,6 +437,7 @@ export default function KioskPage() {
           appVersion: "0.1.0",
           dashboardPin,
         });
+        startPharmacyClock(status);
         setDeviceToken("tauri-secure-device");
         setPharmacyName(status.pharmacy_name || "Pharmacy Counter");
         return;
@@ -367,6 +449,7 @@ export default function KioskPage() {
       const token = res.data.device_token;
       const name = res.data.pharmacy_name;
       const pid = String(res.data.pharmacy_id);
+      startPharmacyClock(res.data);
       setDeviceToken(token);
       setPharmacyName(name);
       localStorage.setItem(KIOSK_TOKEN_KEY, token);
@@ -381,25 +464,35 @@ export default function KioskPage() {
     }
   };
 
-  // Dispatch Pairing Code to Mobile App via Push Notification
+  // Code issuance and email delivery have separate outcomes.
   const handleRequestPairingNotification = async () => {
     if (!activationPharmacyId) {
-      setActivationError("Please enter your Pharmacy ID to dispatch the code to the owner's mobile app.");
+      setActivationError("Enter your Pharmacy ID to request a pairing code.");
       return;
     }
     setIsRequestingCode(true);
     setActivationError(null);
-    setRequestNotificationSuccess(null);
+    setRequestNotificationFeedback(null);
     try {
       const res = await kioskClient.post("/attendance/kiosk/pairing/request/", {
         pharmacy_id: parseInt(activationPharmacyId),
         device_name: activationDeviceName,
+        client_kind: desktopRuntime ? "NATIVE_OFFLINE" : "WEB_ONLINE",
       });
-      setRequestNotificationSuccess(
-        res.data.message || "Pairing code notification sent to owner's mobile device!"
-      );
-      if (res.data.pairing_code) {
-        setPairingCode(res.data.pairing_code);
+      const issuedCode = res.data.pairing_code;
+      if (issuedCode) setPairingCode(issuedCode);
+      if (res.data.email_delivery === "FAILED") {
+        setRequestNotificationFeedback({ severity: "warning", text: issuedCode
+          ? "We couldn't send the email. You can still use the pairing code shown here."
+          : "We couldn't send the email. Request a new pairing code." });
+      } else if (res.data.email_delivery === "ACCEPTED") {
+        setRequestNotificationFeedback({ severity: "info", text: issuedCode
+          ? "Check your registered email for the pairing code, or use the code shown here."
+          : "Check your registered email for the pairing code." });
+      } else {
+        setRequestNotificationFeedback({ severity: "info", text: issuedCode
+          ? "Your pairing code is ready. Use the code shown here."
+          : "Check the signed-in dashboard or mobile app for the pairing code." });
       }
     } catch (err: any) {
       setActivationError(
@@ -414,6 +507,7 @@ export default function KioskPage() {
     localStorage.removeItem(KIOSK_TOKEN_KEY);
     localStorage.removeItem(KIOSK_PHARMACY_NAME_KEY);
     localStorage.removeItem(KIOSK_PHARMACY_ID_KEY);
+    startPharmacyClock();
     setDeviceToken(null);
     setQrToken(null);
     setExpiresAt(null);
@@ -460,14 +554,12 @@ export default function KioskPage() {
     setSettingsError(null);
     setSettingsMessage(null);
     try {
-      await syncDesktopNow();
+      const scope = clockScope.current;
+      const receipt = await syncDesktopNow();
+      refreshNativePharmacyClock(scope);
       const remaining = await getDesktopPendingCount();
       setPendingDisconnectCount(remaining);
-      setSettingsMessage(
-        remaining === 0
-          ? "Sync complete. Attendance on this kiosk is up to date with ChemistTasker."
-          : `Sync finished with ${remaining} event${remaining === 1 ? "" : "s"} still waiting to upload.`
-      );
+      setSettingsMessage(syncFeedback(receipt, remaining));
     } catch (error) {
       setSettingsError(String(error));
     } finally {
@@ -484,6 +576,7 @@ export default function KioskPage() {
     setSettingsError(null);
     try {
       const status = await disconnectDesktopKiosk(settingsPin);
+      startPharmacyClock();
       setDeviceToken(null);
       setQrToken(null);
       setExpiresAt(null);
@@ -609,6 +702,7 @@ export default function KioskPage() {
     setSetupLoading(true);
     setPinError(null);
     try {
+      const scope = clockScope.current;
       const res = await kioskClient.post(
         "/attendance/kiosk/worker-pin/setup/",
         {
@@ -624,7 +718,8 @@ export default function KioskPage() {
       setActionSuccess({
         action: "CLOCKED_IN",
         workerName: res.data.worker_name || setupWorkerName,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        instant: res.data.started_at,
+        clockScope: scope,
         isProvisional: res.data.is_provisional || false,
       });
 
@@ -669,6 +764,8 @@ export default function KioskPage() {
     pinVal: string,
     action: "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END"
   ) => {
+    if (action === "BREAK_START" && !requestedBreakKind) throw new Error("Choose a paid or unpaid break first.");
+    const scope = clockScope.current;
     const requestId = await prepareDesktopCaptureRequest(
       ident,
       action,
@@ -678,6 +775,7 @@ export default function KioskPage() {
       pinVal,
       action,
       requestId,
+      action === "BREAK_START" ? requestedBreakKind! : undefined,
     );
     // Only clock actions feed the 60 s prompt: a break must not erase the last clock action.
     if (action === "CLOCK_IN" || action === "CLOCK_OUT") {
@@ -689,7 +787,8 @@ export default function KioskPage() {
     setActionSuccess({
       action: local.action,
       workerName: local.worker_name,
-      time: new Date(local.event.captured_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      instant: local.event.captured_at,
+      clockScope: scope,
       customMessage: local.recovered
         ? "Recovered the original local attendance record."
         : "Recorded locally and queued for secure synchronization.",
@@ -754,6 +853,7 @@ export default function KioskPage() {
         && previous.pin === pin && previous.deviceToken === deviceToken
         ? previous.requestId : crypto.randomUUID();
       pinRetry.current = { requestId, identifier: identifier.trim(), pin, deviceToken };
+      const scope = clockScope.current;
       const res = await kioskClient.post(
         "/attendance/kiosk/pin-clock/",
         {
@@ -768,7 +868,8 @@ export default function KioskPage() {
       setActionSuccess({
         action: res.data.action,
         workerName: res.data.worker_name,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        instant: res.data.action === "CLOCKED_OUT" ? res.data.ended_at : res.data.started_at,
+        clockScope: scope,
         isProvisional: res.data.is_provisional,
       });
 
@@ -813,6 +914,7 @@ export default function KioskPage() {
         await performDesktopCapture(pending.identifier, pending.pin, pending.desktopAction);
         setDoubleClockDialog(null);
       } else {
+        const scope = clockScope.current;
         const res = await kioskClient.post(
           "/attendance/kiosk/pin-clock/",
           {
@@ -830,7 +932,8 @@ export default function KioskPage() {
         setActionSuccess({
           action: res.data.action,
           workerName: res.data.worker_name,
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          instant: res.data.action === "CLOCKED_OUT" ? res.data.ended_at : res.data.started_at,
+          clockScope: scope,
           isProvisional: res.data.is_provisional,
         });
         setPin("");
@@ -902,6 +1005,7 @@ export default function KioskPage() {
     setBreakError(null);
     try {
       const action = breakActionType === "END" ? "END" : "START";
+      const scope = clockScope.current;
       const res = await kioskClient.post(
         "/attendance/kiosk/break/",
         {
@@ -916,7 +1020,8 @@ export default function KioskPage() {
       setActionSuccess({
         action: action === "START" ? "BREAK_START" : "BREAK_END",
         workerName: res.data.worker_name,
-        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        instant: res.data.occurred_at,
+        clockScope: scope,
         customMessage: res.data.message,
       });
 
@@ -936,19 +1041,30 @@ export default function KioskPage() {
   // ---------------------------------------------------------------------------
   if (!deviceToken && desktopRuntime) {
     return <KioskSetup initialError={activationError} onPaired={status => {
+      startPharmacyClock(status);
       setDeviceToken('tauri-secure-device');
       setPharmacyName(status.pharmacy_name || 'Pharmacy Counter');
     }} />;
   }
 
+  const offlineNotice = !online && (
+    <Alert severity="warning" role="alert" sx={{ position: "relative", zIndex: 1 }}>
+      {desktopRuntime
+        ? "No internet connection. Enrolled workers can use their PIN while offline authorization remains valid."
+        : "No internet connection. Reconnect to use this kiosk."}
+    </Alert>
+  );
+
   if (!deviceToken) {
     return (
+      <>
+      {offlineNotice}
       <KioskActivationView
         pairingMode={pairingMode}
         setPairingMode={setPairingMode}
         activationError={activationError}
         setActivationError={setActivationError}
-        requestNotificationSuccess={requestNotificationSuccess}
+        requestNotificationFeedback={requestNotificationFeedback}
         pairingCode={pairingCode}
         setPairingCode={setPairingCode}
         activationDeviceName={activationDeviceName}
@@ -968,6 +1084,7 @@ export default function KioskPage() {
         handleRequestPairingNotification={handleRequestPairingNotification}
         handleActivate={handleActivate}
       />
+      </>
     );
   }
 
@@ -987,6 +1104,8 @@ export default function KioskPage() {
         fontFamily: "'Inter', sans-serif",
       }}
     >
+      {offlineNotice}
+
       {/* Subtle decorative background ambient glow */}
       <Box
         sx={{
@@ -1080,10 +1199,7 @@ export default function KioskPage() {
                 letterSpacing: "0.03em",
               }}
             >
-              {currentTime}
-            </Typography>
-            <Typography variant="caption" sx={{ color: "#94a3b8", fontWeight: 500 }}>
-              {currentDate}
+              {currentTime ?? "Pharmacy time unavailable"}
             </Typography>
           </Box>
           <IconButton
@@ -1154,7 +1270,7 @@ export default function KioskPage() {
               Staff: <strong>{actionSuccess.workerName}</strong>
             </Typography>
             <Typography variant="caption" sx={{ color: "#cbd5e1", display: "block", mt: 0.5 }}>
-              Timestamp: {actionSuccess.time}
+              {recordedTime ? `Recorded time: ${recordedTime}` : "Recorded time unavailable"}
             </Typography>
             {actionSuccess.isProvisional && (
               <Chip
@@ -1539,6 +1655,7 @@ export default function KioskPage() {
                     <Grid size={{ xs: 6 }}>
                       <TextField
                         label="New PIN (4-6 digits)"
+                        helperText="Do not use your birth year."
                         placeholder="Type PIN"
                         type="password"
                         value={setupNewPin}
@@ -1922,11 +2039,16 @@ export default function KioskPage() {
                       <Grid size={{ xs: 6 }}>
                         <Button
                           fullWidth
-                          variant={requestedPinAction === "BREAK_START" ? "contained" : "outlined"}
-                          onClick={() => setRequestedPinAction("BREAK_START")}
+                          variant={requestedPinAction === "BREAK_START" && requestedBreakKind === 'PAID' ? "contained" : "outlined"}
+                          onClick={() => { setRequestedBreakKind('PAID'); setRequestedPinAction("BREAK_START"); }}
                           disabled={pinSubmitting}
                         >
-                          Start Break
+                          Paid break (10 min)
+                        </Button>
+                        <Button fullWidth disabled={pinSubmitting}
+                          variant={requestedPinAction === "BREAK_START" && requestedBreakKind === 'UNPAID' ? "contained" : "outlined"}
+                          onClick={() => { setRequestedBreakKind('UNPAID'); setRequestedPinAction("BREAK_START"); }}>
+                          Unpaid break (30 min)
                         </Button>
                       </Grid>
                       <Grid size={{ xs: 6 }}>
@@ -2154,6 +2276,7 @@ export default function KioskPage() {
         breakError={breakError}
         loadingActiveStaff={loadingActiveStaff}
         activeStaffList={activeStaffList}
+        pharmacyTimeZone={pharmacyTimeZone}
         selectedStaffForBreak={selectedStaffForBreak}
         setSelectedStaffForBreak={setSelectedStaffForBreak}
         handleSelectStaffForBreak={handleSelectStaffForBreak}
@@ -2210,14 +2333,14 @@ export default function KioskPage() {
         <DialogTitle>Kiosk Terminal Settings</DialogTitle>
         <DialogContent>
           {settingsError && <Alert severity="error" sx={{ mb: 2 }}>{settingsError}</Alert>}
-          {settingsMessage && <Alert severity="success" sx={{ mb: 2 }}>{settingsMessage}</Alert>}
+          {settingsMessage && <Alert severity={settingsMessage.severity} sx={{ mb: 2 }}>{settingsMessage.text}</Alert>}
           {desktopRuntime && (
             <Box sx={{ mb: 2 }}>
               <Typography variant="overline" fontWeight={900} color="text.secondary">Attendance sync</Typography>
-              <Alert severity={pendingDisconnectCount > 0 ? "warning" : "success"}>
+              <Alert severity={pendingDisconnectCount > 0 ? "warning" : "info"}>
                 {pendingDisconnectCount > 0
                   ? `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync. Use Sync Now before disconnecting this terminal.`
-                  : "Attendance evidence is fully uploaded."}
+                  : "No attendance events waiting to upload."}
               </Alert>
             </Box>
           )}

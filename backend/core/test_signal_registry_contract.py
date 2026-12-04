@@ -2,7 +2,7 @@
 
 RECORDED pins every model-signal receiver the project connects (sender -> receiver). A receiver that appears twice,
 from a compatibility path or from a new module shows up here for review instead of silently changing what a save
-does. Domain ready() hooks import their own signals; billing additionally performs its exact no-I/O provider-key preflight. The composition hook has one exact,
+does. Domain ready() hooks import their own signals or onboarding's deployment checks; billing additionally performs its exact no-I/O provider-key preflight. The composition hook has one exact,
 configuration-only binding sequence, checked in a cold process: no queries, HTTP or task dispatch.
 Third-party receivers (axes) and Django's post_migrate handlers are not pinned.
 """
@@ -39,6 +39,7 @@ RECORDED = {
         "client_profile.ShiftSlot -> workforce.signals.roster_slot_changed",
         "client_profile.ShiftSlotAssignment -> workforce.signals.assignment_saved",
         "marketplace.ListingAudiencePolicy -> marketplace.signals.initialise_pharmacy_audience",
+        "rewards.PillLedgerEntry -> rewards.signals.record_pill_movement_notice",
         "workforce.EmploymentEngagement -> workforce.signals.employment_engagement_changed",
         "workforce.MembershipWorkSettings -> workforce.signals.work_settings_changed",
         "workforce.RosterPeriod -> workforce.signals.roster_period_changed",
@@ -48,6 +49,7 @@ RECORDED = {
         "client_profile.ShiftSlotAssignment -> workforce.signals.assignment_before_delete",
     ],
     "post_delete": [
+        "chat.Message -> chat.signals.purge_deleted_message_attachment",
         "client_profile.ShiftSlot -> workforce.signals.roster_slot_changed",
         "client_profile.ShiftSlotAssignment -> workforce.signals.assignment_deleted",
         "workforce.WorkforceLeaveRequest -> workforce.signals.workforce_leave_changed",
@@ -100,7 +102,7 @@ class SignalRegistryContractTests(SimpleTestCase):
                 self.assertIn(app, apps_with_ready, row)
 
     def test_signal_modules_have_no_import_time_work_beyond_registration(self):
-        """signals.py may declare receivers/constants, but must not query, dispatch or execute arbitrary calls on import."""
+        """Signal/check modules may register declarations, but must not execute arbitrary work on import."""
 
         def call_name(call):
             try:
@@ -139,8 +141,9 @@ class SignalRegistryContractTests(SimpleTestCase):
             if app == "composition":
                 # Its exact configuration-only hook is checked below and in cold-process tests.
                 continue
-            path = BACKEND / app / "signals.py"
-            self.assertTrue(path.is_file(), f"{app}.apps.ready imports signals but {path} is missing")
+            module = "checks" if app == "onboarding" else "signals"
+            path = BACKEND / app / f"{module}.py"
+            self.assertTrue(path.is_file(), f"{app}.apps.ready imports {module} but {path} is missing")
             tree = ast.parse(path.read_text(encoding="utf-8"))
             forbidden = []
             for statement in tree.body:
@@ -156,17 +159,30 @@ class SignalRegistryContractTests(SimpleTestCase):
                         ]
                         if not nested:
                             continue
+                    if app == "onboarding" and ast.dump(call) == ast.dump(
+                        ast.parse("register(Tags.security, deploy=True)", mode="eval").body
+                    ):
+                        # Exactly the deployed, no-I/O system-check registration.
+                        # Arguments containing executable calls still fail.
+                        continue
                     forbidden.append(f"line {getattr(call, 'lineno', '?')}: {ast.unparse(call)}")
             self.assertEqual(
                 forbidden,
                 [],
-                f"{app}.signals executes work at import time; move it into a receiver/service: {forbidden}",
+                f"{app}.{module} executes work at import time; move it into a receiver/service: {forbidden}",
             )
 
     def test_ready_hooks_only_register_signals_or_the_exact_composition_binding(self):
         hooks = list(ready_hooks())
         self.assertTrue(hooks)
         for app, node in hooks:
+            if app == "onboarding":
+                self.assertEqual(
+                    ast.dump(ast.Module(body=node.body, type_ignores=[])),
+                    ast.dump(ast.parse("from . import checks")),
+                    "Onboarding startup may only register its no-I/O deployment checks.",
+                )
+                continue
             if app == "billing":
                 self.assertEqual(
                     ast.dump(ast.Module(body=node.body, type_ignores=[])),
@@ -189,7 +205,11 @@ class SignalRegistryContractTests(SimpleTestCase):
                         "from .identity_organizations import configure_identity_organization_reads\n"
                         "configure_identity_organization_reads()\n"
                         "from .foundation_services import configure_foundation_services\n"
-                        "configure_foundation_services()"
+                        "configure_foundation_services()\n"
+                        "from .support_history import configure_support_history\n"
+                        "configure_support_history()\n"
+                        "from .account_lifecycle import configure_account_lifecycle\n"
+                        "configure_account_lifecycle()"
                     )),
                     "Only the explicit, no-I/O application registry binding is allowed at composition startup.",
                 )

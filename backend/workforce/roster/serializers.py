@@ -34,6 +34,7 @@ class RosterShiftDetailSerializer(serializers.ModelSerializer):
 
 
 class RosterAssignmentSerializer(serializers.ModelSerializer):
+    request_timing = serializers.SerializerMethodField()
     user_detail = RosterUserDetailSerializer(source='user', read_only=True)
     slot_detail = ShiftSlotSerializer(source='slot', read_only=True)
     shift_detail = RosterShiftDetailSerializer(source='shift', read_only=True)
@@ -49,16 +50,18 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
             "id", "slot_date", "unit_rate", "rate_reason", "is_rostered",
             "payment_preference_snapshot", "settlement_channel", "engagement_kind",
             "engagement_terms_accepted_at", "workforce_status",
-            "is_unpublished", "is_published_roster",
+            "is_unpublished", "is_published_roster", "cover_released_at",
             "user", "slot", "shift",
             "user_detail",
             "slot_detail",
             "shift_detail",
             "leave_request",
             "origin",
+            "request_timing",
         ]
         # Routing and consent come from server-built terms and the worker's own acceptance, never a manager PATCH.
         read_only_fields = [
+            "cover_released_at",
             "payment_preference_snapshot", "settlement_channel", "engagement_kind", "engagement_terms_accepted_at",
         ]
 
@@ -84,6 +87,10 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
 
     def get_is_unpublished(self, obj):
         return bool(getattr(obj.slot, "unpublished_at", None))
+
+    def get_request_timing(self, obj):
+        from workforce.roster.request_timing import assignment_request_window
+        return assignment_request_window(obj)
 
     def get_is_published_roster(self, obj):
         linked = getattr(obj.slot, "roster_period", None)
@@ -160,16 +167,10 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
         }
 
     def get_leave_request(self, obj):
-        from workforce.models import WorkforceLeaveRequest
+        from workforce.leave_service import leave_for_assignment
+        from workforce.leave_staffing import assignment_staffing_action
 
-        leave = WorkforceLeaveRequest.objects.filter(
-            slot_assignment=obj,
-            user_id=obj.user_id,
-            status__in=[
-                WorkforceLeaveRequest.Status.PENDING,
-                WorkforceLeaveRequest.Status.APPROVED,
-            ],
-        ).order_by("-created_at", "-id").first()
+        leave = leave_for_assignment(obj)
         if leave:
             return {
                 "id": leave.id,
@@ -178,6 +179,7 @@ class RosterAssignmentSerializer(serializers.ModelSerializer):
                 "note": leave.note,
                 "date_applied": leave.created_at,
                 "date_resolved": leave.decided_at,
+                "staffing_action": assignment_staffing_action(leave, obj),
             }
         return None
 

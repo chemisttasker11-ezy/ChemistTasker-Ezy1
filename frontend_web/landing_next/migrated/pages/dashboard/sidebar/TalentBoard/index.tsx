@@ -1,3 +1,5 @@
+import { availabilityPitchSnapshot } from '@chemisttasker/shared-core';
+import { talentFeedParams } from '@chemisttasker/shared-core';
 import { normalizeVerification, projectPublicTalentCandidate, resolveTalentBookingRole } from '@chemisttasker/shared-core';
 import { BadgeGuideLink } from '@chemisttasker/shared-ui/VerificationBadges';
 import SkillIcon from '@/public/skill-icon';
@@ -36,6 +38,8 @@ import {
   unlikeExplorerPost,
   updateOnboardingForm,
   updateExplorerPost,
+  renewExplorerPost,
+  confirmExplorerAvailability,
 } from "@chemisttasker/shared-core";
 import { otherStaffRoleLabel } from "../../../../utils/roleLabels";
 import skillsRegistry from "@chemisttasker/shared-core/skills_registry.json";
@@ -48,33 +52,7 @@ const toIsoDate = (date: Date) =>
 
 const todayIso = () => toIsoDate(new Date());
 
-const expandAvailabilityEntryDates = (entry: any) => {
-  const startDate = String(entry?.date || "");
-  if (!isIsoDate(startDate)) return [];
-  const isRecurring = Boolean(entry?.isRecurring ?? entry?.is_recurring);
-  const recurringDays = entry?.recurringDays ?? entry?.recurring_days ?? [];
-  const recurringEndDate = String(entry?.recurringEndDate ?? entry?.recurring_end_date ?? "");
-  if (!isRecurring || !Array.isArray(recurringDays) || !recurringDays.length || !isIsoDate(recurringEndDate)) {
-    return [startDate];
-  }
-  const dates: string[] = [];
-  const end = new Date(`${recurringEndDate}T00:00:00`);
-  for (let cursor = new Date(`${startDate}T00:00:00`), count = 0; cursor <= end && count < 366; cursor.setDate(cursor.getDate() + 1), count += 1) {
-    if (recurringDays.includes(cursor.getDay())) dates.push(toIsoDate(cursor));
-  }
-  return dates;
-};
-
-const mapAvailabilityToPitchSlots = (entries: any[]) =>
-  entries.flatMap((entry) =>
-    expandAvailabilityEntryDates(entry).map((date) => ({
-      date,
-      startTime: entry?.startTime || entry?.start_time || "09:00",
-      endTime: entry?.endTime || entry?.end_time || "17:00",
-      isAllDay: Boolean(entry?.isAllDay ?? entry?.is_all_day),
-      notes: entry?.notes || "",
-    }))
-  ).filter((slot) => slot.date >= todayIso());
+const mapAvailabilityToPitchSlots = availabilityPitchSnapshot;
 
 const allWorkTypes = Object.values(ENGAGEMENT_LABELS);
 
@@ -110,11 +88,6 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   externalError,
   onRequireLogin,
 }) => {
-  const feed = useTalentFeed({ enabled: !publicMode });
-  const posts = externalPosts ?? feed.posts;
-  const loading = externalLoading ?? feed.loading;
-  const error = externalError ?? feed.error;
-  const reload = feed.reload;
   const { user, isAdminUser, activePersona, activeAdminPharmacyId } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -135,6 +108,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const [expandedRoleSkills, setExpandedRoleSkills] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
   const pageSize = 10;
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const serverFeed = externalPosts == null;
+  const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
+    params: talentFeedParams(filters, page, pageSize, new URLSearchParams(location.search).get('reference_code')) });
+  const posts = externalPosts ?? feed.posts;
+  const loading = externalLoading ?? feed.loading;
+  const error = externalError ?? saveError ?? feed.error;
+  const reload = feed.reload;
 
   const [ratingSummary, setRatingSummary] = useState<Record<number, { average: number; count: number }>>({});
   const ratingFetchRef = useRef<Set<number>>(new Set());
@@ -176,20 +157,20 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     };
   }), [posts, ratingSummary]);
 
-  const {
-    filtered: processedCandidates,
-    roleOptions,
-    stateOptions,
-    roleSkillOptions,
-    softwareOptions,
-  } = useTalentFilters(candidates, filters);
+  const localFilters = useTalentFilters(candidates, filters);
+  const processedCandidates = serverFeed ? candidates : localFilters.filtered;
+  const roleOptions = serverFeed ? feed.facets.roles : localFilters.roleOptions;
+  const stateOptions = serverFeed ? feed.facets.states : localFilters.stateOptions;
+  const roleSkillOptions = serverFeed ? feed.facets.role_skills : localFilters.roleSkillOptions;
+  const softwareOptions = serverFeed ? feed.facets.software : localFilters.softwareOptions;
+  const resultCount = serverFeed ? feed.totalCount : processedCandidates.length;
 
 
 
 
 
 
-  const pageCount = Math.max(1, Math.ceil(processedCandidates.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(resultCount / pageSize));
 
   useEffect(() => {
     setPage(1);
@@ -202,19 +183,20 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     filters.willingToTravel,
     filters.placementSeeker,
     filters.availabilityStart,
-    filters.availabilityEnd,
+    filters.availabilityEnd, filters.savedOnly, filters.minHourlyRate, filters.maxHourlyRate,
+    filters.maxDistanceKm, filters.originLatitude, filters.originLongitude,
   ]);
 
   useEffect(() => {
-    if (page > pageCount) {
+    if (!loading && page > pageCount) {
       setPage(pageCount);
     }
-  }, [page, pageCount]);
+  }, [page, pageCount, loading]);
 
   const pagedCandidates = useMemo(() => {
     const start = (page - 1) * pageSize;
-    return processedCandidates.slice(start, start + pageSize);
-  }, [processedCandidates, page]);
+    return serverFeed ? processedCandidates : processedCandidates.slice(start, start + pageSize);
+  }, [processedCandidates, page, serverFeed]);
 
   const activeFilterCount =
     filters.roles.length +
@@ -225,7 +207,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     (filters.availabilityEnd ? 1 : 0) +
     (filters.search ? 1 : 0) +
     (filters.willingToTravel ? 1 : 0) +
-    (filters.placementSeeker ? 1 : 0);
+    (filters.placementSeeker ? 1 : 0) + (filters.savedOnly ? 1 : 0) +
+    (filters.minHourlyRate || filters.maxHourlyRate ? 1 : 0) + (filters.maxDistanceKm && filters.originLatitude != null ? 1 : 0);
 
   const toggleFilter = (category: keyof typeof filters, value: string) => {
     setFilters((prev) => {
@@ -311,25 +294,25 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     handleRequestBooking(candidate, candidate.isFullTimeApplication ? [] : candidate.availableDates || []);
   }, [handleRequestBooking]);
 
-  const handleToggleLike = useCallback(
-    async (candidate: Candidate) => {
-      if (publicMode) {
-        onRequireLogin?.("like");
-        return;
-      }
-      try {
-        if (candidate.isLikedByMe) {
-          await unlikeExplorerPost(candidate.id);
-        } else {
-          await likeExplorerPost(candidate.id);
-        }
-        await reload();
-      } catch {
-        // keep UI stable on failure
-      }
-    },
-    [reload, publicMode, onRequireLogin]
-  );
+  const pendingSaves = useRef(new Set<string>());
+  const saveScope = String(user?.id ?? 'public');
+  const saveScopeRef = useRef(saveScope);
+  saveScopeRef.current = saveScope;
+  useEffect(() => () => { saveScopeRef.current = 'unmounted'; }, []);
+  const handleToggleLike = useCallback(async (candidate: Candidate) => {
+    if (publicMode) { onRequireLogin?.('like'); return; }
+    const key = saveScope + ':' + candidate.id;
+    if (pendingSaves.current.has(key) || saveScopeRef.current !== saveScope) return;
+    pendingSaves.current.add(key);
+    setSaveError(null);
+    try {
+      if (candidate.isLikedByMe) await unlikeExplorerPost(candidate.id);
+      else await likeExplorerPost(candidate.id);
+      if (saveScopeRef.current === saveScope) await reload();
+    } catch (error: any) {
+      if (saveScopeRef.current === saveScope) setSaveError(error?.message || 'The saved card could not be updated. Please retry.');
+    } finally { pendingSaves.current.delete(key); }
+  }, [onRequireLogin, publicMode, reload, saveScope]);
 
   const clearAllFilters = () => {
     setFilters({
@@ -349,6 +332,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const [pitchSaving, setPitchSaving] = useState(false);
   const [pitchError, setPitchError] = useState<string | null>(null);
   const [existingPostId, setExistingPostId] = useState<number | null>(null);
+  const [pitchClocks, setPitchClocks] = useState<{ expiry?: string; confirmationDue?: string | null; availabilityExpiry?: string | null } | null>(null);
+  const [pitchClockNotice, setPitchClockNotice] = useState<string | null>(null);
   const [roleTitle, setRoleTitle] = useState<string>("New to pharmacy");
   const [explorerProfileId, setExplorerProfileId] = useState<number | null>(null);
   const [pitchForm, setPitchForm] = useState<PitchFormState>({
@@ -418,6 +403,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     (isExplorer || ((isPharmacist || isOtherStaff) && staffPublicAccess));
 
   const resetPitchForm = useCallback(() => {
+    setPitchClocks(null);
+    setPitchClockNotice(null);
       setPitchForm({
         headline: "",
         body: "",
@@ -547,6 +534,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
           mine.postKind ||
           (mine.availabilityMode === "FULL_TIME_NOTICE" ? "FULL_TIME_APPLICATION" : "AVAILABILITY");
         setExistingPostId(mine.id);
+        setPitchClocks({ expiry: mine.expiresAt, confirmationDue: mine.availabilityConfirmationDueAt, availabilityExpiry: mine.availabilityExpiresAt });
         setPitchForm((prev) => ({
           ...prev,
           headline: mine.headline || prev.headline,
@@ -562,7 +550,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
             mine.coverageRadiusKm != null ? Number(mine.coverageRadiusKm) : prev.coverageRadiusKm,
           availabilitySlots: minePostKind === "FULL_TIME_APPLICATION"
             ? []
-            : Array.isArray(mine.availabilityDays) && mine.availabilityDays.length > 0 ? mine.availabilityDays.map(mapSavedPitchSlot).filter((slot: any) => slot.date >= todayIso()) : (prev.availabilitySlots.length ? prev.availabilitySlots : inheritedAvailabilitySlots),
+            : Array.isArray(mine.availabilityDays) && mine.availabilityDays.length > 0 ? mine.availabilityDays.map(mapSavedPitchSlot).filter((slot: any) => slot.date >= todayIso()) : [],
         }));
       } else if (inheritedAvailabilitySlots.length > 0) {
         setPitchForm((prev) => ({
@@ -682,6 +670,36 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
       await loadPitchDefaults();
     } catch (err: any) {
       if (isCurrent()) setPitchError(err?.message || "Could not review your original pitch.");
+    } finally {
+      pitchSavingRef.current = false;
+      if (isCurrent()) setPitchSaving(false);
+    }
+  };
+
+  const handlePitchClock = async (operation: "renew" | "confirm") => {
+    if (!existingPostId || !pitchClocks || pitchSavingRef.current || !pitchReady || pitchNeedsRecovery || (pendingPitch && !pendingPitch.acknowledged)) return;
+    const account = pitchAccount;
+    const signal = pitchAbortRef.current.signal;
+    const isCurrent = () => pitchAccountRef.current === account && !signal.aborted;
+    pitchSavingRef.current = true;
+    setPitchSaving(true);
+    setPitchError(null);
+    setPitchClockNotice(null);
+    try {
+      if (operation === "confirm") {
+        const result = await confirmExplorerAvailability(existingPostId, signal);
+        if (!isCurrent()) return;
+        setPitchClocks({ expiry: result.expires_at, confirmationDue: result.availability_confirmation_due_at, availabilityExpiry: result.availability_expires_at });
+        setPitchClockNotice("Availability confirmed. Your listing renewal date is unchanged.");
+      } else {
+        const result = await renewExplorerPost(existingPostId, signal);
+        if (!isCurrent()) return;
+        setPitchClocks((prev) => ({ ...prev, expiry: result.expires_at }));
+        setPitchClockNotice("Listing renewed for 30 days. Availability confirmation is separate.");
+      }
+      await reload().catch(() => undefined);
+    } catch (err: any) {
+      if (isCurrent()) setPitchError(err?.payload?.detail || err?.message || "Could not update your listing. Try again.");
     } finally {
       pitchSavingRef.current = false;
       if (isCurrent()) setPitchSaving(false);
@@ -889,7 +907,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
               Find Talent
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              {loading ? "Loading..." : `Showing ${processedCandidates.length} active candidates matching your criteria`}
+              {loading ? "Loading..." : `Showing ${resultCount} active candidates matching your criteria`}
               <Box component="span" sx={{ display: "inline-block", ml: 1 }}><BadgeGuideLink /></Box>
             </Typography>
           </Box>
@@ -906,7 +924,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
               <Box>
                 <Typography component="h2" sx={{ fontFamily: "Outfit, sans-serif", fontWeight: 700, fontSize: { xs: 26, md: 30 }, color: "#06123A", lineHeight: 1.2 }}>Browse pharmacy talent</Typography>
                 <Typography sx={{ mt: 0.5, fontSize: 14, color: "#445474" }}>
-                  <Box component="span" aria-live="polite">{loading ? "Finding published profiles…" : processedCandidates.length === 1 ? "1 profile matches your search" : processedCandidates.length + " profiles match your search"}</Box>
+                  <Box component="span" aria-live="polite">{loading ? "Finding published profiles…" : resultCount === 1 ? "1 profile matches your search" : resultCount + " profiles match your search"}</Box>
                   <Box component="span" sx={{ display: "inline-block", ml: 1 }}><BadgeGuideLink /></Box>
                 </Typography>
               </Box>
@@ -949,6 +967,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
               </Box>
               <Divider />
               <FiltersSidebar
+          allowSaved={!publicMode}
                 filters={filters}
                 onChange={setFilters}
                 hideSearch={publicPresentation}
@@ -990,6 +1009,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
             }}
           >
             <FiltersSidebar
+          allowSaved={!publicMode}
               hideSearch={publicPresentation}
               filters={filters}
               onChange={setFilters}
@@ -1098,6 +1118,10 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
           open={pitchOpen}
           onClose={() => setPitchOpen(false)}
           onSave={handlePitchSave}
+          pitchClocks={pitchClocks}
+          pitchClockNotice={pitchClockNotice}
+          onRenewPitch={() => void handlePitchClock('renew')}
+          onConfirmAvailability={() => void handlePitchClock('confirm')}
           onDelete={async () => {
             if (!existingPostId) return;
             const account = pitchAccount;

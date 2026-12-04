@@ -8,11 +8,12 @@ import DashboardSideNav, { useActiveDashboardPageLabel } from "./DashboardSideNa
 import menuLogo from "../assets/clipsnap-edit-6-1-2026.png";
 import { dashboardTitleForRole } from "../utils/roleLabels";
 import { publicSiteHomeUrl } from "../components/PublicRouteBridge";
-import { accentForScope } from "./dashboardShell/shellModel";
+import { accentForScope, DNA } from "./dashboardShell/shellModel";
 import DashboardMegaMenu from "./dashboardShell/DashboardMegaMenu";
 import DashboardPharmacySelector from "./dashboardShell/DashboardPharmacySelector";
 import DashboardPersonaSwitcher from "./dashboardShell/DashboardPersonaSwitcher";
 import { useDashboardWorkspaceScope } from "./dashboardShell/useDashboardWorkspaceScope";
+import DashboardContentState from "../components/dashboard/DashboardContentState";
 
 export default function DashboardTopShell({
   children,
@@ -31,6 +32,52 @@ export default function DashboardTopShell({
   const title = titleOverride ?? (activePageLabel && activePageLabel !== "Overview"
     ? activePageLabel : dashboardTitleForRole(forceAdminScope ? "ADMIN" : user?.role, otherStaffRoleType));
   const accent = accentForScope(selectedPharmacyId, forceAdminScope ? "internal" : workspace);
+
+  // Do not mount the routed board (or the workspace shell) using a provisional
+  // capability. Either board can load account- or pharmacy-scoped data on mount.
+  const { publicLinkState } = scope;
+  if (publicLinkState !== "other" && publicLinkState !== "ready") {
+    return (
+      <Box component="main" sx={{ maxWidth: 740, mx: "auto", p: { xs: 2, md: 4 } }}>
+        {publicLinkState === "checking" || publicLinkState === "checking-community" ? (
+          <DashboardContentState kind="loading" title={publicLinkState === "checking"
+            ? "Checking access to Public shifts…" : "Opening your Community shifts…"} />
+        ) : publicLinkState === "unavailable" ? (
+          <DashboardContentState kind="error" title="We couldn’t check your access to Public shifts."
+            description="Check your connection and try again. Your workspace hasn’t changed."
+            actionLabel="Try again" onAction={scope.retryWorkerVerification} />
+        ) : publicLinkState === "session" ? (
+          <DashboardContentState kind="error" title="Your sign-in changed."
+            description="Reload to check shift access for your current account."
+            actionLabel="Reload" onAction={() => window.location.reload()} />
+        ) : publicLinkState === "choose-community" ? (
+          <Stack spacing={2}>
+            <DashboardContentState kind="empty" title="Choose a pharmacy to see Community shifts"
+              description="Only pharmacies you can work with are shown. Choose one to open its shifts." />
+            <DashboardPharmacySelector scope={{ ...scope, pharmacies: scope.communityPharmacies, selectedPharmacy: null,
+              selectedPharmacyId: null, isOrgUser: false, canUsePlatformWorkspace: false,
+              handleSelectPharmacy: id => scope.openCommunity(id) }} />
+            <Button href={scope.workerDashboardHref}>Back to dashboard</Button>
+          </Stack>
+        ) : (
+          <Stack spacing={2}>
+            <DashboardContentState kind="error"
+              title={publicLinkState === "invalid" ? "This link mixes Public and pharmacy workspaces."
+                : publicLinkState === "no-community" ? "No Community pharmacy is available."
+                  : "Your account can’t open the Public work workspace yet."}
+              description={publicLinkState === "denied" ? "You can still browse public shifts. To apply for public work, complete your verification."
+                : "Go back to your dashboard or browse the public listings."}
+              actionLabel={scope.canOpenCommunity ? "Open Community shifts" : undefined}
+              onAction={scope.canOpenCommunity ? () => scope.openCommunity() : undefined} />
+            <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap" }}>
+              <Button href="/shifts/public-board">Browse public listings</Button>
+              <Button href={scope.workerDashboardHref}>Back to dashboard</Button>
+            </Box>
+          </Stack>
+        )}
+      </Box>
+    );
+  }
 
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>
@@ -217,13 +264,19 @@ export default function DashboardTopShell({
           >
             <MenuRoundedIcon />
           </IconButton>
-          {showPharmacySelector && <DashboardPharmacySelector scope={scope} />}
+          {showPharmacySelector && <DashboardPharmacySelector scope={scope.workerShiftRoute
+            ? { ...scope, pharmacies: scope.communityPharmacies, isOrgUser: false } : scope} />}
           {hasOwnPersona && isAdminUser && <DashboardPersonaSwitcher scope={scope} />}
           </Stack>
 
           <Box
+            data-ct-tokens
             sx={{
               gridArea: "title",
+              // This header stays pale in both themes; own its foregrounds
+              // instead of inheriting the surrounding dark page's light text.
+              "--ct-dashboard-accent": accent.text,
+              "--ct-text-primary": DNA.ink,
               minWidth: 0,
               display: { xs: "none", lg: "block" },
               textAlign: "left",

@@ -6,6 +6,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('../node_modules/typescript');
 const root = path.resolve(__dirname, '..');
+const rates = { exports: {} };
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(root,
+ '../shared-core/src/domains/shifts/commercialRates.ts'), 'utf8'), {
+ compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { module: rates, exports: rates.exports });
 const jsx = (type, props) => ({ type, props: props || {} });
 const palette = { textPrimary: '#111', textSecondary: '#555', status: { red: { fg: '#a00' } }, surfaceBg: '#fff', primary: '#6610aa',
  accentStrong:'#6622aa',tone:{blue:{fg:'#000'},cyan:{fg:'#000'},magenta:{fg:'#000'}},border:'#ccc' };
@@ -30,6 +35,7 @@ function load(relative){
   'react-native':{View:component('View'),TouchableOpacity:component('TouchableOpacity'),
     Pressable:component('Pressable'),Linking:{openURL(){}},StyleSheet:{create:x=>x}},
   'react-native-paper':paper,
+  '@chemisttasker/shared-core':rates.exports,
   'lucide-react-native':icons,
   '@/constants/tokens':tokens,
   './PostShiftScreen.styles':{styles},
@@ -65,7 +71,7 @@ const detailsProps={
  handleDeleteDescriptionTemplate:blank,description:'',setDescription:blank,
  workloadTags:[],setWorkloadTags:blank,supportOnShift:[],setSupportOnShift:blank
 };
-const payProps={isLocumLike:true,roleNeeded:'PHARMACIST',ftptPayMode:'HOURLY',
+const payProps={isLocumLike:true,employmentType:'LOCUM',roleNeeded:'PHARMACIST',ftptPayMode:'HOURLY',
  rateType:'FIXED',paymentPreference:'ABN',locumSuperIncluded:false,
  hasOutsidePharmacyMemberAudience:false,expandedSlots:[{date:'2026-11-10',startTime:'09:00',endTime:'17:00'}],
  slotRateRows:[{rate:'60',status:'idle'}],ownerBonus:'0',pharmacyId:1,savingPharmacyRates:false,
@@ -79,6 +85,24 @@ test('M5-05 R details_hints are rendered by the actual native Details component'
  assert.match(copy,/What should the person know before they apply\?/);
  assert.match(copy,/On the day/);
  assert.match(copy,/Optional\. Helps people judge the workload before they apply\./);
+});
+test('native details render a locked role as text and omit the selectable role control',()=>{
+ const Details=load('roles/shared/shifts/PostShiftDetailsStep.tsx');
+ const controls=[];
+ const collect=node=>{
+  if(Array.isArray(node)){node.forEach(collect);return}
+  if(!node||typeof node!=='object')return;
+  if(typeof node.type==='function'){collect(node.type(node.props));return}
+  if(node.props?.accessibilityLabel)controls.push(node.props.accessibilityLabel);
+  collect(node.props?.children);
+ };
+ const rendered=Details({...detailsProps,roleLocked:true,roleNeeded:'ASSISTANT'});
+ assert.match(walk(rendered).join(' '),/Role:\s+Assistant/);
+ assert.match(walk(rendered).join(' '),/To advertise a different role, create a new post\./);
+ collect(rendered);
+ assert.ok(!controls.includes('Who do you need?'));
+ collect(Details(detailsProps));
+ assert.ok(controls.includes('Who do you need?'));
 });
 test('M5-05 R template_saving_label shows Saving and disables the save action',()=>{
  const Details=load('roles/shared/shifts/PostShiftDetailsStep.tsx');
@@ -103,7 +127,7 @@ test('M5-05 R pay_headings for fixed pharmacist locum and per-date rates',()=>{
 });
 test('M5-05 R pay_headings for salaried and award-based roles',()=>{
  const Pay=load('roles/shared/shifts/PostShiftPayRateStep.tsx');
- const salary=walk(Pay({...payProps,isLocumLike:false})).join(' ');
+ const salary=walk(Pay({...payProps,isLocumLike:false,employmentType:'FULL_TIME'})).join(' ');
  assert.match(salary,/Pay/);
  assert.match(salary,/Shown to applicants as a range\./);
  const award=walk(Pay({...payProps,roleNeeded:'TECHNICIAN'})).join(' ');

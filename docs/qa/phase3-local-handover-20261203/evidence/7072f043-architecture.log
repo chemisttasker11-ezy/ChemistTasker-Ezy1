@@ -1,0 +1,12 @@
+Sanitized original receipt from 7072f043-architecture.log. Retained 10 of 10 original lines.
+
+SHA 7072f043d94393290c3a8c3d600f442fa5e1933b
+node scripts/audit-architecture-boundaries.mjs
+Architecture boundary audit passed.
+node scripts/audit-shared-core-boundary.mjs
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+node scripts/audit-api-v1-cutover.mjs
+API v1 cutover audit passed: no maintained caller uses a removed application API namespace.
+node scripts/audit-shared-core-boundary.mjs --strict
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+exit=0

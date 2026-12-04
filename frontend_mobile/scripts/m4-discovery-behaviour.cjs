@@ -21,7 +21,7 @@ function load(file, mocks) {
   }).outputText;
   const module = {exports:{}};
   vm.runInNewContext(code, {module,exports:module.exports, console, Date, Intl,
-    URL, URLSearchParams, process:{env:{}}, setTimeout: fn=>{fn();return 1;},
+    URL, URLSearchParams, AbortController, process:{env:{}}, setTimeout: fn=>{fn();return 1;},
     clearTimeout(){}, require(id) {
       if (!Object.prototype.hasOwnProperty.call(mocks,id)) throw Error('Unexpected '+id+' in '+file);
       const value=mocks[id];
@@ -84,6 +84,10 @@ function talentHarness(reference='', role=null) {
     if(item instanceof Error)throw item;
     return item;
   };
+  const core={getPublicTalentFeed,...talent,...presentation,normalizeVerification:()=>null};
+  const feed=load('roles/shared/talent-board/useTalentFeed.ts',{
+    react:ui.react,'@chemisttasker/shared-core':core,
+  });
   const module=load('app/explore/talent-board.tsx', {
     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-native':{ScrollView:'ScrollView',StyleSheet:{create:x=>x},View:'View'},
@@ -92,7 +96,9 @@ function talentHarness(reference='', role=null) {
       canGoBack:()=>false,back(){}}), useLocalSearchParams:()=>({reference_code:session.reference})},
     '@/components/ui/BrandActivityIndicator':{BrandActivityIndicator:'Spinner'},
     'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
-    '@chemisttasker/shared-core':{getPublicTalentFeed,...talent,...presentation},
+    '@chemisttasker/shared-core':core,
+    '@/roles/shared/talent-board/useTalentFeed':feed,
+    '@/roles/shared/talent-board/components/DiscoveryPreferences':{default:'DiscoveryPreferences'},
     '@chemisttasker/shared-core/skills_registry.json':registry,
     '@/context/AuthContext':{useAuth:()=>({user:session.user})},
     '@/constants/tokens':{colors:{pageBg:'',textPrimary:'',textSecondary:'',border:'',surfaceBg:'',

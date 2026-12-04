@@ -325,6 +325,7 @@ function financeWorkspace(config = {}) {
       financeToday: () => '2026-11-07', ...realCsv,
     },
     './FinanceInvoiceEditor': { __esModule: true, default: 'FinanceInvoiceEditor' },
+    './InvoiceReminderDialog': { __esModule: true, default: 'InvoiceReminderDialog' },
     './receivedInvoicePolicy': { receivedInvoiceActions: () => ({
       approve: false, revise: false, paid: false }) },
     '@/features/parity/nativeFileBytes': { nativeFileBytes: config.bytes || (async blob => new Uint8Array(await blob.arrayBuffer())) },
@@ -871,23 +872,33 @@ for (const role of ['owner', 'organization']) {
         Content: 'Content', Title: 'Title', Actions: 'Actions', Image: 'Image', Text: 'AvatarText', Item: 'Item', Icon: 'Icon',
       });
       const paper = Object.fromEntries(['Text','Avatar','List','Button','Surface','Divider','Switch','IconButton','Card','Portal','Dialog','TextInput'].map(n => [n, component(n)]));
-      const core = { createFriendPillReferralService: () => ++calls === 1 ? pending.promise : Promise.resolve({ referral_code: 'NEW' }),
+      const core = { ...compile('shared-core/src/policy/accessPolicy.ts', {
+        '../constants/capabilities': compile('shared-core/src/constants/capabilities.ts', {}),
+        '../constants/roles': compile('shared-core/src/constants/roles.ts', {}),
+      }),
+        createFriendPillReferralService: () => ++calls === 1 ? pending.promise : Promise.resolve({ referral_code: 'NEW' }),
         getOnboarding: async () => ({ first_name: 'A', last_name: 'B' }), getCurrentSubscription: async () => ({}), fetchPillBalanceService: async () => ({}) };
       const auth = { useAuth: () => ({ user: { id: 1 }, logout() {} }) };
       const page = compile(`frontend_mobile/roles/${role}/profile.tsx`, {
         react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
         'react-native': { View:'View', ScrollView:'ScrollView', StyleSheet: { create: x => x }, Alert: { alert() {} }, Share: { share: async x => shares.push(x) } },
         'react-native-paper': paper, 'react-native-safe-area-context': { SafeAreaView:'SafeAreaView' },
-        'expo-router': { useRouter: () => ({}) }, 'expo-constants': { default: {} },
+        'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({}) }, 'expo-constants': { default: {} },
         '@chemisttasker/shared-core': core, '../../context/AuthContext': auth, '@/context/AuthContext': auth,
         '@/components/ui/BrandLoader': { BrandLoader:'Loader' }, '@/features/explore/webLinks': {},
         'expo-image-picker': { MediaTypeOptions: { Images: 'Images' } }, 'expo-linear-gradient': { LinearGradient:'Gradient' },
         '../../utils/apiClient': {}, '@/utils/apiClient': {}, '@/roles/shared/dashboard/ManagerHome': { orgCapabilities: () => ({}) },
+        './billing': { __esModule: true, default: () => { throw Error('Referral profile must not mount billing.'); } },
+        // Native lifecycle interactions run against the real panel in frontend_web/scripts/account-lifecycle.test.mjs.
+        '../shared/AccountLifecyclePanel': { __esModule: true, default: 'AccountLifecyclePanel' },
+        '../shared/pharmacies/RegionalEscalationPolicy': { __esModule: true, default: 'RegionalEscalationPolicy' },
       });
       return { h, render: () => h.settled(page.default, {}) };
     }
     const first = mount();
-    const action = (await first.render()).find(n => n.type === 'Card' && text(n).includes('Share a referral link'));
+    const firstNodes = await first.render();
+    assert.equal(firstNodes.filter(n => n.type === 'AccountLifecyclePanel').length, 1);
+    const action = firstNodes.find(n => n.type === 'Card' && text(n).includes('Share a referral link'));
     assert.ok(action);
     const old = action.props.onPress();
     first.h.unmount();
@@ -937,4 +948,97 @@ for (const second of ['camera', 'attach']) test(`receipt upload serializes attac
     pending.resolve({canceled:false,assets:[{uri:'file://receipt',name:'receipt.pdf'}]});
     await new Promise(resolve=>setTimeout(resolve,0)); await h.flush();
     assert.equal(uploads.length,1,second); assert.deepEqual(deleted,['file://receipt']);
+});
+
+function invoiceEditor({ defaults, sources, initial } = {}) {
+  const hooks = createHooks(), calls = { defaults: 0, sources: 0 };
+  const native = { Platform: { OS: 'android' }, KeyboardAvoidingView: 'KeyboardAvoidingView',
+    ScrollView: 'ScrollView', View: 'View' };
+  const paper = { useTheme: () => ({ colors: {} }), Button: 'Button', Checkbox: { Item: 'Checkbox' },
+    Chip: 'Chip', Divider: 'Divider', IconButton: 'IconButton', List: { Item: 'ListItem' },
+    Surface: 'Surface', Text: 'Text', TextInput: 'TextInput' };
+  const path = 'frontend_mobile/roles/shared/invoices/';
+  const mod = compile(path + 'FinanceInvoiceEditor.tsx', {
+    react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
+    'react-native-paper': paper, '@/components/security/GuardedModal': {},
+    '@chemisttasker/shared-core': {
+      createFinanceDraft: () => ({ issuer_name: '', lines: [] }),
+      financeStatus: () => 'Draft',
+      finance: {
+        invoiceDefaults: async () => defaults?.(++calls.defaults) ?? {},
+        internalSources: async () => sources?.(++calls.sources) ?? [],
+      },
+    },
+    '@/features/parity/utils': { dateFromIso: () => undefined },
+    '@/constants/tokens': { colors: { status: { red: {} } }, font: {}, radius: {}, space: {}, touch: {} },
+    './financeInvoiceDefaults': compile(path + 'financeInvoiceDefaults.ts', {}),
+  });
+  const props = { initial, customers: [], items: [], requestKey: 'synthetic-invoice-draft' };
+  return { calls, render: () => hooks.settled(mod.default, props),
+    firstPaint: async () => { const tree = hooks.render(mod.default, props); await hooks.flush(); return tree; },
+    unmount: hooks.unmount };
+}
+
+const eligibleShift = { assignment_id: 8, pharmacy: { name: 'Fictional Pharmacy A' } };
+
+test('invoice editor distinguishes loading and empty; a defaults failure cannot hide eligible shifts', async () => {
+  const app = invoiceEditor({ defaults: async () => { throw Error('private defaults diagnostic'); },
+    sources: async () => [eligibleShift] });
+  assert.ok((await app.firstPaint()).some(node => text(node).includes('Loading accepted shifts')));
+  const nodes = await app.render();
+  assert.ok(button(nodes, 'Choose accepted shift'));
+  assert.ok(button(nodes, 'Retry invoice details'));
+  assert.ok(!nodes.some(node => text(node).includes('private defaults diagnostic')));
+  assert.equal(app.calls.sources, 1);
+  button(nodes, 'Retry invoice details').props.onPress();
+  assert.ok(button(await app.render(), 'Choose accepted shift'));
+  assert.equal(app.calls.sources, 1);
+  assert.equal(app.calls.defaults, 2);
+  app.unmount();
+
+  const empty = invoiceEditor();
+  assert.ok((await empty.render()).some(node => text(node).includes('No eligible accepted shifts to invoice')));
+  empty.unmount();
+});
+
+test('invoice source failure hides raw transport error, preserves the draft, and retries only sources', async () => {
+  const app = invoiceEditor({ defaults: async () => ({ issuer_name: 'Fictional Locum' }),
+    sources: async attempt => {
+      if (attempt === 1) throw Error('private transport diagnostic');
+      return [eligibleShift];
+    } });
+  const failed = await app.render();
+  assert.ok(!button(failed, 'Choose accepted shift'));
+  assert.ok(!failed.some(node => text(node).includes('private transport diagnostic')));
+  assert.ok(failed.some(node => node.type === 'TextInput' && node.props.value === 'Fictional Locum'));
+  button(failed, 'Retry accepted shifts').props.onPress();
+  const retried = await app.render();
+  assert.ok(button(retried, 'Choose accepted shift'));
+  assert.equal(app.calls.sources, 2);
+  assert.equal(app.calls.defaults, 1);
+  app.unmount();
+});
+
+test('invoice editor keeps manual fields while defaults retry and does not reload a revision', async () => {
+  const replacement = later();
+  const app = invoiceEditor({ defaults: async attempt => {
+    if (attempt === 1) throw Error('temporary transport diagnostic');
+    return replacement.promise;
+  }, sources: async () => [eligibleShift] });
+  const failed = await app.render();
+  const issuer = failed.find(node => node.type === 'TextInput' && node.props.label === 'Business name *');
+  assert.ok(issuer, 'editable issuer must be visible when defaults fail');
+  issuer.props.onChangeText('Edited by worker');
+  button(failed, 'Retry invoice details').props.onPress();
+  assert.ok(button(await app.render(), 'Choose accepted shift'), 'pending default retry cannot hide the source picker');
+  replacement.resolve({ issuer_name: 'Later defaults' });
+  const resolved = await app.render();
+  assert.ok(resolved.some(node => node.type === 'TextInput' && node.props.value === 'Edited by worker'));
+  app.unmount();
+
+  const revision = invoiceEditor({ initial: { number: 'INV-SYNTHETIC', version: 2, payload: { issuer_name: 'Existing', lines: [] } } });
+  const nodes = await revision.render();
+  assert.ok(button(nodes, 'Save revision'));
+  assert.deepEqual(revision.calls, { defaults: 0, sources: 0 });
+  revision.unmount();
 });

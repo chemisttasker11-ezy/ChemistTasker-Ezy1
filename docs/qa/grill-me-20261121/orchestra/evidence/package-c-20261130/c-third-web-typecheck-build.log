@@ -1,0 +1,338 @@
+SOURCE_START 1af72f7cd6a9157fac1b627984642f6b7a18da81 clean=True group=web
+COMMAND /workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/frontend_web ['npm', 'exec', 'tsc', '--', '--noEmit', '-p', 'tsconfig.app.json']
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+COMMAND /workspace/scratch/edcae5380c29/ChemistTasker-Ezy1/frontend_web ['npm', 'run', 'build']
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> frontend_web@0.0.0 build
+> vite build
+
+vite v8.1.0 building client environment for production...
+[2Ktransforming...[38;5;147m[LARGE_BARREL_MODULES] [0m../../../08e399605b90/ChemistTasker-Ezy1/frontend_web/node_modules/@mui/icons-material/esm/index.js has 10773 re-exports. Eagerly resolving every entry can significantly slow down the build. Consider using `@rolldown/plugin-transform-imports` to rewrite imports at the source level so the barrel file is never loaded.
+ [38;5;240m │[0m 
+ [38;5;240m │[0m [38;5;115mHelp[0m: See https://github.com/rolldown/plugins/tree/main/packages/transform-imports for usage.
+
+✓ 2643 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                       1.90 kB │ gzip:   0.75 kB
+dist/dashboard-assets/inter-vietnamese-400-normal.DMkecbls.woff2      4.97 kB
+dist/dashboard-assets/inter-vietnamese-600-normal.Cc8MFFhd.woff2      5.10 kB
+dist/dashboard-assets/inter-vietnamese-500-normal.DOriooB6.woff2      5.11 kB
+dist/dashboard-assets/inter-greek-ext-400-normal.DGGRlc-M.woff2       5.26 kB
+dist/dashboard-assets/inter-greek-ext-500-normal.C4iEst2y.woff2       5.42 kB
+dist/dashboard-assets/inter-greek-ext-600-normal.DRtmH8MT.woff2       5.43 kB
+dist/dashboard-assets/mypak.pmQgnB1X.png                              5.63 kB
+dist/dashboard-assets/zsoftware.DLEud3J-.png                          5.86 kB
+dist/dashboard-assets/outfit-latin-ext-500-normal.zeox_O30.woff2      6.24 kB
+dist/dashboard-assets/minfos.H6b-jhRo.png                             6.31 kB
+dist/dashboard-assets/medimap.KVPvOuox.png                            6.45 kB
+dist/dashboard-assets/inter-vietnamese-400-normal.Bbgyi5SW.woff       6.50 kB
+dist/dashboard-assets/outfit-latin-ext-600-normal.B85nYjL1.woff2      6.52 kB
+dist/dashboard-assets/inter-vietnamese-500-normal.mJboJaSs.woff       6.59 kB
+dist/dashboard-assets/inter-vietnamese-600-normal.BuLX-rYi.woff       6.64 kB
+dist/dashboard-assets/inter-greek-ext-400-normal.KugGGMne.woff        7.06 kB
+dist/dashboard-assets/google-play-badge.DVbUjTfg.svg                  7.14 kB │ gzip:   2.97 kB
+dist/dashboard-assets/inter-greek-ext-500-normal.2j5mBUwD.woff        7.19 kB
+dist/dashboard-assets/inter-greek-ext-600-normal.B8X0CLgF.woff        7.21 kB
+dist/dashboard-assets/inter-cyrillic-400-normal.obahsSVq.woff2        7.71 kB
+dist/dashboard-assets/inter-greek-400-normal.B4URO6DV.woff2           7.77 kB
+dist/dashboard-assets/inter-cyrillic-500-normal.BasfLYem.woff2        7.90 kB
+dist/dashboard-assets/inter-greek-500-normal.BIZE56-Y.woff2           7.92 kB
+dist/dashboard-assets/inter-greek-600-normal.plRanbMR.woff2           7.94 kB
+dist/dashboard-assets/inter-cyrillic-600-normal.CWCymEST.woff2        7.97 kB
+dist/dashboard-assets/outfit-latin-ext-500-normal.DrCvqoFD.woff       8.49 kB
+dist/dashboard-assets/outfit-latin-ext-600-normal.CWJcPgd7.woff       8.75 kB
+dist/dashboard-assets/dispenseworks.CELvqBT0.png                      9.18 kB
+dist/dashboard-assets/inter-cyrillic-400-normal.HOLc17fK.woff         9.78 kB
+dist/dashboard-assets/mpsconnect.BFbTHq4e.png                         9.82 kB
+dist/dashboard-assets/inter-greek-400-normal.q2sYcFCs.woff            9.92 kB
+dist/dashboard-assets/inter-cyrillic-600-normal.4D_pXhcN.woff         9.93 kB
+dist/dashboard-assets/inter-cyrillic-500-normal.CxZf_p3X.woff         9.94 kB
+dist/dashboard-assets/inter-greek-500-normal.Xzm54t5V.woff            9.98 kB
+dist/dashboard-assets/inter-greek-600-normal.BZpKdvQh.woff           10.03 kB
+dist/dashboard-assets/app-store-badge.2bf5rA7d.svg                   10.17 kB │ gzip:   3.89 kB
+dist/dashboard-assets/inter-cyrillic-ext-400-normal.BQZuk6qB.woff2   10.23 kB
+dist/dashboard-assets/inter-cyrillic-ext-500-normal.B0yAr1jD.woff2   10.43 kB
+dist/dashboard-assets/inter-cyrillic-ext-600-normal.Dfes3d0z.woff2   10.48 kB
+dist/dashboard-assets/strongroom.CM1iRMbT.png                        11.17 kB
+dist/dashboard-assets/inter-cyrillic-ext-400-normal.DQukG94-.woff    13.33 kB
+dist/dashboard-assets/inter-cyrillic-ext-500-normal.BmqWE9Dz.woff    13.45 kB
+dist/dashboard-assets/inter-cyrillic-ext-600-normal.Bcila6Z-.woff    13.46 kB
+dist/dashboard-assets/outfit-latin-500-normal.DKnIMDSk.woff2         13.52 kB
+dist/dashboard-assets/outfit-latin-600-normal.B7SfZ07L.woff2         14.14 kB
+dist/dashboard-assets/outfit-latin-500-normal.ClnHRwRh.woff          17.68 kB
+dist/dashboard-assets/outfit-latin-600-normal.BEfTtDA7.woff          18.41 kB
+dist/dashboard-assets/inter-latin-400-normal.C38fXH4l.woff2          23.66 kB
+dist/dashboard-assets/inter-latin-500-normal.Cerq10X2.woff2          24.27 kB
+dist/dashboard-assets/inter-latin-600-normal.LgqL8muc.woff2          24.45 kB
+dist/dashboard-assets/inter-latin-400-normal.CyCys3Eg.woff           30.69 kB
+dist/dashboard-assets/inter-latin-600-normal.CiBQ2DWP.woff           31.26 kB
+dist/dashboard-assets/inter-latin-500-normal.BL9OpVg8.woff           31.28 kB
+dist/dashboard-assets/inter-latin-ext-400-normal.C1nco2VV.woff2      35.00 kB
+dist/dashboard-assets/inter-latin-ext-500-normal.CV4jyFjo.woff2      36.02 kB
+dist/dashboard-assets/inter-latin-ext-600-normal.D2bJ5OIk.woff2      36.26 kB
+dist/dashboard-assets/inter-latin-ext-400-normal.77YHD8bZ.woff       47.56 kB
+dist/dashboard-assets/inter-latin-ext-500-normal.BxGbmqWO.woff       48.49 kB
+dist/dashboard-assets/inter-latin-ext-600-normal.CIVaiw4L.woff       48.66 kB
+dist/dashboard-assets/clipsnap-edit-6-1-2026.BvZ6s-dV.png           295.85 kB
+dist/dashboard-assets/ChatPage.CZNSaj5-.css                           8.59 kB │ gzip:   2.28 kB
+dist/dashboard-assets/react-big-calendar.BbcRF4Q1.css                10.56 kB │ gzip:   2.38 kB
+dist/dashboard-assets/app.Cgx4YgjD.css                               17.76 kB │ gzip:   4.06 kB
+dist/js/SkillGlyph.CtfyoVss.js                                        0.03 kB │ gzip:   0.05 kB
+dist/js/roles.DLMRcKh9.js                                             0.03 kB │ gzip:   0.05 kB
+dist/js/minus.By4pVIzm.js                                             0.10 kB │ gzip:   0.12 kB
+dist/js/check.DFtoLU9h.js                                             0.11 kB │ gzip:   0.12 kB
+dist/js/chevron-down.5S7qfpsY.js                                      0.11 kB │ gzip:   0.12 kB
+dist/js/chevron-right.DcBzilQn.js                                     0.11 kB │ gzip:   0.13 kB
+dist/js/plus.BCth2Sui.js                                              0.14 kB │ gzip:   0.13 kB
+dist/js/x.CLP2yoiF.js                                                 0.14 kB │ gzip:   0.14 kB
+dist/js/arrow-left.Bk95yglr.js                                        0.15 kB │ gzip:   0.15 kB
+dist/js/arrow-up-right.BmV_gA_I.js                                    0.15 kB │ gzip:   0.14 kB
+dist/js/visuallyHidden.CBLLL9bM.js                                    0.16 kB │ gzip:   0.14 kB
+dist/js/search.CN2edD_u.js                                            0.16 kB │ gzip:   0.15 kB
+dist/js/user-round.5JL9AlCO.js                                        0.16 kB │ gzip:   0.16 kB
+dist/js/Add.BLPrPh1U.js                                               0.17 kB │ gzip:   0.16 kB
+dist/js/rotate-ccw.uIZocvJU.js                                        0.18 kB │ gzip:   0.17 kB
+dist/js/invoiceIssuer.gWTnFwBE.js                                     0.18 kB │ gzip:   0.17 kB
+dist/js/info.v2eanD-P.js                                              0.19 kB │ gzip:   0.17 kB
+dist/js/isMuiElement.B51kmg72.js                                      0.19 kB │ gzip:   0.17 kB
+dist/js/lock.BPiGiKuL.js                                              0.19 kB │ gzip:   0.18 kB
+dist/js/ExpandMore.CE31jjv4.js                                        0.19 kB │ gzip:   0.18 kB
+dist/js/credit-card.Dot1iftR.js                                       0.19 kB │ gzip:   0.17 kB
+dist/js/ExpandLess.DS7lq14s.js                                        0.19 kB │ gzip:   0.18 kB
+dist/js/ChevronLeft.DnInPWj0.js                                       0.19 kB │ gzip:   0.17 kB
+dist/js/ChevronRight.Cr_xrq4Q.js                                      0.19 kB │ gzip:   0.18 kB
+dist/js/mail.BcOhgL2B.js                                              0.20 kB │ gzip:   0.19 kB
+dist/js/KeyboardArrowDown.DIwVZAyy.js                                 0.20 kB │ gzip:   0.18 kB
+dist/js/displayName.BHoYsAlu.js                                       0.20 kB │ gzip:   0.14 kB
+dist/js/AdminPostShiftPage.DhDWz7EZ.js                                0.20 kB │ gzip:   0.18 kB
+dist/js/AdminActiveShiftsPage.CrQYDgfK.js                             0.21 kB │ gzip:   0.18 kB
+dist/js/Store.DN36IDV4.js                                             0.21 kB │ gzip:   0.19 kB
+dist/js/ellipsis.Og0X2w_b.js                                          0.21 kB │ gzip:   0.15 kB
+dist/js/AdminRosterPage.DFqEN1Np.js                                   0.21 kB │ gzip:   0.18 kB
+dist/js/AdminHistoryShiftsPage.2EY555fn.js                            0.21 kB │ gzip:   0.18 kB
+dist/js/AdminConfirmedShiftsPage.BibqIqDR.js                          0.21 kB │ gzip:   0.19 kB
+dist/js/Delete.Lz7GsvuF.js                                            0.21 kB │ gzip:   0.20 kB
+dist/js/download.C9_pErxy.js                                          0.21 kB │ gzip:   0.18 kB
+dist/js/AdminPosterShiftDetailPage.KrVBeO8S.js                        0.22 kB │ gzip:   0.19 kB
+dist/js/copy.C93ZavoO.js                                              0.22 kB │ gzip:   0.19 kB
+dist/js/labels.BOTqifw8.js                                            0.22 kB │ gzip:   0.19 kB
+dist/js/RtlProvider.Dg5Nx4u1.js                                       0.22 kB │ gzip:   0.19 kB
+dist/js/user-check.Cn6nWbzK.js                                        0.23 kB │ gzip:   0.19 kB
+dist/js/DeleteOutline.D73FQlQF.js                                     0.23 kB │ gzip:   0.21 kB
+dist/js/circle-alert.BY_jCGn3.js                                      0.23 kB │ gzip:   0.17 kB
+dist/js/ChatBubbleOutline.X3yrW_6F.js                                 0.24 kB │ gzip:   0.21 kB
+dist/js/flag.D37u8BUi.js                                              0.24 kB │ gzip:   0.20 kB
+dist/js/heart.Dx3XxSzB.js                                             0.24 kB │ gzip:   0.20 kB
+dist/js/map-pin.BqlbMw_o.js                                           0.24 kB │ gzip:   0.21 kB
+dist/js/monitor.B7doj6Kt.js                                           0.24 kB │ gzip:   0.19 kB
+dist/js/useControlled.bLzRWG7f.js                                     0.24 kB │ gzip:   0.21 kB
+dist/js/Tune.DDDGOUM5.js                                              0.25 kB │ gzip:   0.22 kB
+dist/js/Person.BaTHpTQw.js                                            0.25 kB │ gzip:   0.21 kB
+dist/js/WarningAmber.C25OErnS.js                                      0.25 kB │ gzip:   0.21 kB
+dist/js/pencil.BbHbdUbr.js                                            0.26 kB │ gzip:   0.21 kB
+dist/js/list-checks.JtG-UUNb.js                                       0.26 kB │ gzip:   0.17 kB
+dist/js/CreditCard.DFX1u1s3.js                                        0.26 kB │ gzip:   0.22 kB
+dist/js/Edit.BSXRe_da.js                                              0.27 kB │ gzip:   0.22 kB
+dist/js/wallet.CGbI9B2E.js                                            0.27 kB │ gzip:   0.19 kB
+dist/js/bell.Cl9iC0qV.js                                              0.27 kB │ gzip:   0.22 kB
+dist/js/send.Bv9SLvpV.js                                              0.27 kB │ gzip:   0.22 kB
+dist/js/CalendarTodayOutlined.CLvFiacR.js                             0.28 kB │ gzip:   0.24 kB
+dist/js/MoreVert.iMYZX1hT.js                                          0.29 kB │ gzip:   0.19 kB
+dist/js/SharedDashboardWrapper.8pfoSxM7.js                            0.29 kB │ gzip:   0.21 kB
+dist/js/explorerDashboard.8pfoSxM7.js                                 0.29 kB │ gzip:   0.21 kB
+dist/js/otherStaffDashboard.8pfoSxM7.js                               0.29 kB │ gzip:   0.21 kB
+dist/js/ownerDashboard.8pfoSxM7.js                                    0.29 kB │ gzip:   0.21 kB
+dist/js/pharmacistDashboard.8pfoSxM7.js                               0.29 kB │ gzip:   0.21 kB
+dist/js/badge-check.C4srg1YJ.js                                       0.30 kB │ gzip:   0.20 kB
+dist/js/shield-check.DJaaR8aK.js                                      0.30 kB │ gzip:   0.23 kB
+dist/js/refresh-cw.BP5rDflw.js                                        0.30 kB │ gzip:   0.21 kB
+dist/js/AddCircleOutline.B7MXRgah.js                                  0.31 kB │ gzip:   0.24 kB
+dist/js/tag.CRji4YGy.js                                               0.31 kB │ gzip:   0.24 kB
+dist/js/trash-2.C4Bt2Bd2.js                                           0.31 kB │ gzip:   0.20 kB
+dist/js/ExpandMoreRounded.DqzIxUcv.js                                 0.32 kB │ gzip:   0.24 kB
+dist/js/LeavePayTreatment.COON2mX4.js                                 0.32 kB │ gzip:   0.25 kB
+dist/js/CheckCircleOutline.Dyp_5bf4.js                                0.32 kB │ gzip:   0.25 kB
+dist/js/megaphone.BDlj4XpH.js                                         0.33 kB │ gzip:   0.23 kB
+dist/js/EditOutlined.F2HWV-KJ.js                                      0.33 kB │ gzip:   0.26 kB
+dist/js/Refresh.DAb1ksoF.js                                           0.33 kB │ gzip:   0.26 kB
+dist/js/CalendarMonth.Be0F3V5c.js                                     0.34 kB │ gzip:   0.25 kB
+dist/js/LogoutPage.CNInJkxy.js                                        0.34 kB │ gzip:   0.28 kB
+dist/js/messages-square.DLg0L1GC.js                                   0.35 kB │ gzip:   0.24 kB
+dist/js/LockOutlined.C__C3Pzr.js                                      0.36 kB │ gzip:   0.27 kB
+dist/js/PlannedBreakSummary.B8MfTYNZ.js                               0.36 kB │ gzip:   0.30 kB
+dist/js/AccessTime.BKr1sgVU.js                                        0.37 kB │ gzip:   0.27 kB
+dist/js/Search.CYYHJTzu.js                                            0.37 kB │ gzip:   0.26 kB
+dist/js/file-text.BJMcKBFY.js                                         0.37 kB │ gzip:   0.24 kB
+dist/js/submitCounterOffer.DS0GSNPx.js                                0.37 kB │ gzip:   0.25 kB
+dist/js/clipboard-list.mZnkfIW1.js                                    0.39 kB │ gzip:   0.25 kB
+dist/js/AdminScopeContext.BJiDEaJO.js                                 0.41 kB │ gzip:   0.29 kB
+dist/js/pharmacyProfile.BA3Wrw-S.js                                   0.41 kB │ gzip:   0.28 kB
+dist/js/PosterShiftDetailPage.uaU3JM6b.js                             0.42 kB │ gzip:   0.30 kB
+dist/js/AccessTimeRounded.3BoehuK2.js                                 0.43 kB │ gzip:   0.31 kB
+dist/js/star.-aIQHM8R.js                                              0.45 kB │ gzip:   0.28 kB
+dist/js/Description.BIS4guIl.js                                       0.47 kB │ gzip:   0.30 kB
+dist/js/settings.DULEd-uB.js                                          0.47 kB │ gzip:   0.25 kB
+dist/js/DarkModeOutlined.DC4j_rQu.js                                  0.47 kB │ gzip:   0.33 kB
+dist/js/calendar-days.C9Sb2dCI.js                                     0.48 kB │ gzip:   0.25 kB
+dist/js/IconTile.Dvbl2NQU.js                                          0.51 kB │ gzip:   0.38 kB
+dist/js/TableContainer.DoT3IF4g.js                                    0.56 kB │ gzip:   0.36 kB
+dist/js/requirementPresentation.D7TchT21.js                           0.61 kB │ gzip:   0.41 kB
+dist/js/KioskNoticeCode.CvPskxnb.js                                   0.76 kB │ gzip:   0.50 kB
+dist/js/roleLabels.D8i0fe-I.js                                        0.77 kB │ gzip:   0.41 kB
+dist/js/smile.DKUsHN-k.js                                             0.79 kB │ gzip:   0.43 kB
+dist/js/OrganizationDashboardWrapper.CsTXh47n.js                      0.83 kB │ gzip:   0.50 kB
+dist/js/FormGroup.Chj1CinY.js                                         0.84 kB │ gzip:   0.50 kB
+dist/js/ListItemIcon.-MQqaDuU.js                                      0.86 kB │ gzip:   0.51 kB
+dist/js/HubDashboardWrapper.J1goAI6I.js                               0.86 kB │ gzip:   0.43 kB
+dist/js/qr-code.9NQIO3k7.js                                           0.88 kB │ gzip:   0.40 kB
+dist/js/TeamCoverPage.DD7hFNH4.js                                     0.90 kB │ gzip:   0.55 kB
+dist/js/StorefrontOutlined.CdhJX76X.js                                0.94 kB │ gzip:   0.56 kB
+dist/js/ConfirmDialog.C-I-RfIz.js                                     0.95 kB │ gzip:   0.55 kB
+dist/js/PageHeader.CGSx_Gwk.js                                        0.98 kB │ gzip:   0.54 kB
+dist/js/StaffShiftCentreTabs.DXd6Q3hH.js                              0.98 kB │ gzip:   0.61 kB
+dist/js/InitialsAvatar.B5AC86D-.js                                    1.00 kB │ gzip:   0.65 kB
+dist/js/Hint.D2z1_h-Y.js                                              1.04 kB │ gzip:   0.59 kB
+dist/js/Pill.CN5OW8xm.js                                              1.27 kB │ gzip:   0.67 kB
+dist/js/RefereeRejectPage.Z45qeS0b.js                                 1.29 kB │ gzip:   0.64 kB
+dist/js/MyConfirmedShiftsPage.Dq0SaVr6.js                             1.42 kB │ gzip:   0.78 kB
+dist/js/WorkerSkills.D9wk1T6x.js                                      1.62 kB │ gzip:   0.89 kB
+dist/js/AwaitingBookingReview.KqCtyv99.js                             1.66 kB │ gzip:   0.87 kB
+dist/js/OwnerSetupOnboardingPage.B_u26r-4.js                          1.70 kB │ gzip:   0.92 kB
+dist/js/SegmentTabs.BdxnUb0G.js                                       1.72 kB │ gzip:   0.90 kB
+dist/js/SkillSymbolButton.BSCQTWtC.js                                 1.72 kB │ gzip:   0.92 kB
+dist/js/CssBaseline.CeDuxwvN.js                                       1.77 kB │ gzip:   0.84 kB
+dist/js/api.DJLqRm5P.js                                               1.78 kB │ gzip:   0.77 kB
+dist/js/OwnerSetupPharmaciesPage.C8mRT4NP.js                          1.81 kB │ gzip:   0.97 kB
+dist/js/MetricStrip.Cy9CHYc2.js                                       1.83 kB │ gzip:   0.89 kB
+dist/js/Stack.Ba5GE8bo.js                                             1.88 kB │ gzip:   0.97 kB
+dist/js/Grow.DSGkgg3I.js                                              1.89 kB │ gzip:   0.87 kB
+dist/js/PublicTalentBoardPage.DD3WbtVI.js                             1.94 kB │ gzip:   0.96 kB
+dist/js/SectionCard.DHE6dX59.js                                       1.97 kB │ gzip:   0.98 kB
+dist/js/Container.B7mVZuGw.js                                         2.01 kB │ gzip:   0.85 kB
+dist/js/BrandBanner.DjJ8PE4x.js                                       2.20 kB │ gzip:   1.03 kB
+dist/js/correctionTimestamp.CL4sqO_P.js                               2.21 kB │ gzip:   1.14 kB
+dist/js/utc.ApqMZrIv.js                                               2.27 kB │ gzip:   1.01 kB
+dist/js/BookingAgreements.Nqv5PXNC.js                                 2.32 kB │ gzip:   1.17 kB
+dist/js/ShiftCenterPage.CwNKzcYA.js                                   2.42 kB │ gzip:   1.06 kB
+dist/js/AdminManagePharmaciesPage.CKAj8jGW.js                         2.46 kB │ gzip:   1.20 kB
+dist/js/adminDashboard.HhnZClek.js                                    2.50 kB │ gzip:   1.15 kB
+dist/js/activeShiftRuntime.o1Olxi2C.js                                2.69 kB │ gzip:   1.07 kB
+dist/js/RoleTile.CMvQxZOE.js                                          2.76 kB │ gzip:   1.44 kB
+dist/js/Avatar.q0xCubyV.js                                            2.85 kB │ gzip:   1.40 kB
+dist/js/StatList.CG7TpIOW.js                                          2.88 kB │ gzip:   1.33 kB
+dist/js/ReportButton.Bud7FE67.js                                      2.90 kB │ gzip:   1.51 kB
+dist/js/CandidateProfile.B0sVUFuz.js                                  3.09 kB │ gzip:   1.41 kB
+dist/js/Skeleton.CSkCnZCr.js                                          3.11 kB │ gzip:   1.36 kB
+dist/js/ListItemButton.WavYIqdy.js                                    3.12 kB │ gzip:   1.27 kB
+dist/js/BookingChanges.Tyz-hvgU.js                                    3.27 kB │ gzip:   1.44 kB
+dist/js/WorkerShiftDetailPage.CCwxRTk-.js                             3.55 kB │ gzip:   1.39 kB
+dist/js/ConfirmedShiftsPage.DUmhJqcY.js                               3.60 kB │ gzip:   1.79 kB
+dist/js/useUnsavedChangesGuard.Bcr01At-.js                            3.73 kB │ gzip:   1.58 kB
+dist/js/socialFormat.D6Jsshxi.js                                      3.78 kB │ gzip:   1.88 kB
+dist/js/filterParts.DkJUS9v_.js                                       3.79 kB │ gzip:   1.78 kB
+dist/js/MemberWorkReview.7HuMeHop.js                                  3.83 kB │ gzip:   1.82 kB
+dist/js/IndemnityCover.fJKg60iG.js                                    3.86 kB │ gzip:   1.77 kB
+dist/js/Collapse.Kkt-_GrM.js                                          3.97 kB │ gzip:   1.57 kB
+dist/js/TopBar.wAyAZ4a-.js                                            4.24 kB │ gzip:   1.83 kB
+dist/js/MyHoursPage.BE9slTYI.js                                       4.31 kB │ gzip:   1.80 kB
+dist/js/ReceivedRatingsPage.BbBk-rfW.js                               4.34 kB │ gzip:   1.90 kB
+dist/js/PublicOrganizationPage.Bp95sHS0.js                            4.60 kB │ gzip:   1.81 kB
+dist/js/Switch.D4wvtUrb.js                                            4.67 kB │ gzip:   1.78 kB
+dist/js/PharmacyProfileFields.DjB92d0X.js                             4.68 kB │ gzip:   1.96 kB
+dist/js/MyLeavePage.DPd0oaC5.js                                       4.70 kB │ gzip:   1.87 kB
+dist/js/PostShiftWizardShell.DzNyCjCR.js                              4.82 kB │ gzip:   2.11 kB
+dist/js/RadioGroup.DSA2gFXC.js                                        4.85 kB │ gzip:   2.07 kB
+dist/js/ShiftEngagementTermsDialog.C8R0Khar.js                        4.99 kB │ gzip:   2.10 kB
+dist/js/MyHistoryShiftsPage.Dbr8eytx.js                               5.14 kB │ gzip:   2.31 kB
+dist/js/ShiftCompletionReviewsPage.BZaKq0IV.js                        6.01 kB │ gzip:   2.49 kB
+dist/js/TableRow.wvYS_9Ct.js                                          6.08 kB │ gzip:   2.04 kB
+dist/js/ToggleButtonGroup.BOKekeOP.js                                 6.15 kB │ gzip:   1.98 kB
+dist/js/AccordionSummary.BCOyHDps.js                                  6.38 kB │ gzip:   2.20 kB
+dist/js/LinearProgress.DmOQVQQ-.js                                    6.43 kB │ gzip:   1.88 kB
+dist/js/AdminOverview.C1q8VfNb.js                                     6.50 kB │ gzip:   2.60 kB
+dist/js/OrganizationOverviewPage.oFCrPfWW.js                          6.50 kB │ gzip:   2.44 kB
+dist/js/TeamCover.BvRGEf1M.js                                         6.55 kB │ gzip:   2.44 kB
+dist/js/OverviewPageStaff.BS8nCzzP.js                                 6.67 kB │ gzip:   2.61 kB
+dist/js/Drawer.BDBKuZB1.js                                            7.08 kB │ gzip:   2.66 kB
+dist/js/SharedShiftLandingPage.Bm6Y0D6o.js                            7.72 kB │ gzip:   3.27 kB
+dist/js/VerificationBadges.1OHZDjaI.js                                7.77 kB │ gzip:   3.00 kB
+dist/js/PillsPage.B7Kxw6rD.js                                         7.91 kB │ gzip:   2.59 kB
+dist/js/PublicJobBoardPage.DO4spHx_.js                                7.98 kB │ gzip:   3.31 kB
+dist/js/Rating.CYauliyi.js                                            8.00 kB │ gzip:   3.20 kB
+dist/js/HistoryShiftsPage.BcCHbx63.js                                 8.67 kB │ gzip:   3.53 kB
+dist/js/ManageMembershipsPage.BbuXHNb7.js                             9.37 kB │ gzip:   3.44 kB
+dist/js/Button.BaPGPKLP.js                                            9.47 kB │ gzip:   2.65 kB
+dist/js/RefereeQuestionnairePage.rBOSXH1H.js                          9.56 kB │ gzip:   2.74 kB
+dist/js/Pagination.yaMwB2LG.js                                        9.63 kB │ gzip:   3.14 kB
+dist/js/ChainPage.8Zw2i9gY.js                                        10.18 kB │ gzip:   3.62 kB
+dist/js/IdentityV2.BFinGLhz.js                                       10.52 kB │ gzip:   3.59 kB
+dist/js/WorkerBookedShifts.bhyl9ifr.js                               10.53 kB │ gzip:   3.67 kB
+dist/js/CommunityShiftsPage.BJsOCGXi.js                              10.71 kB │ gzip:   3.97 kB
+dist/js/MembershipApplyPage.DxUCNtJO.js                              11.19 kB │ gzip:   3.98 kB
+dist/js/sleekTheme.CctCkxPB.js                                       11.32 kB │ gzip:   3.59 kB
+dist/js/ThemeProvider.DEJAgtVn.js                                    11.45 kB │ gzip:   4.13 kB
+dist/js/LearningMaterialsPage.Ced7adFR.js                            11.82 kB │ gzip:   4.60 kB
+dist/js/ManagerLeavePage.B2RcJhjY.js                                 11.96 kB │ gzip:   4.23 kB
+dist/js/Alert.CsZXSI6r.js                                            12.24 kB │ gzip:   4.25 kB
+dist/js/DashboardOverviewTemplate.BF02dEYr.js                        13.37 kB │ gzip:   4.52 kB
+dist/js/PublicShiftsPage.BQ5JqToe.js                                 13.98 kB │ gzip:   5.06 kB
+dist/js/OfferRequirements.EvdKGw9W.js                                14.03 kB │ gzip:   4.90 kB
+dist/js/invoiceParts.Bd0VjYQf.js                                     14.29 kB │ gzip:   4.49 kB
+dist/js/ShiftCentreParts.CWEv4U_5.js                                 14.61 kB │ gzip:   5.32 kB
+dist/js/OwnerOverviewContainer.MtUjWlDi.js                           14.84 kB │ gzip:   5.47 kB
+dist/js/WorkerProfileDialog.BvIKtOL3.js                              14.84 kB │ gzip:   5.21 kB
+dist/js/OnboardingShell.nEz9XKkC.js                                  15.38 kB │ gzip:   5.84 kB
+dist/js/Tabs.DEqj826v.js                                             15.77 kB │ gzip:   5.44 kB
+dist/js/OwnerOnboarding.WpEGlLT2.js                                  15.89 kB │ gzip:   5.59 kB
+dist/js/TimesheetsPage.xsqorGYi.js                                   16.89 kB │ gzip:   5.88 kB
+dist/js/InvoiceGeneratePage.wfXqTa95.js                              17.56 kB │ gzip:   5.00 kB
+dist/js/CircularProgress.dkPnYXag.js                                 18.02 kB │ gzip:   6.62 kB
+dist/js/Slider.DBi10UGR.js                                           19.34 kB │ gzip:   6.65 kB
+dist/js/InviteStaffPage.D4QRIwgz.js                                  19.70 kB │ gzip:   6.01 kB
+dist/js/InvoiceDetailPage.CSayHNOt.js                                19.74 kB │ gzip:   6.37 kB
+dist/js/OwnerBillingPage.BCGN3euq.js                                 20.39 kB │ gzip:   6.33 kB
+dist/js/Modal.C-U3LpWO.js                                            21.22 kB │ gzip:   7.68 kB
+dist/js/WorkerAttendancePage.DzmHgmuN.js                             22.08 kB │ gzip:   7.14 kB
+dist/js/ManagerAttendanceReviewPage.UjyC5AVh.js                      22.81 kB │ gzip:   6.96 kB
+dist/js/ShiftList.oWZ5YVEA.js                                        24.02 kB │ gzip:   8.49 kB
+dist/js/Autocomplete.B1op9fSm.js                                     25.48 kB │ gzip:   8.88 kB
+dist/js/SkillGlyph.Dcc9qF7R.js                                       25.79 kB │ gzip:  11.02 kB
+dist/js/cropImage.Buou0hCq.js                                        26.54 kB │ gzip:   8.49 kB
+dist/js/SetAvailabilityPage.ChvbG7kZ.js                              28.76 kB │ gzip:   9.25 kB
+dist/js/WorkforceSettingsPage.BHXklDFc.js                            31.76 kB │ gzip:   8.93 kB
+dist/js/TimesheetDetailDrawer.Cz2bg4VB.js                            33.66 kB │ gzip:  10.09 kB
+dist/js/ExplorerOnboardingV2Layout.CDB-O1yK.js                       34.72 kB │ gzip:   9.91 kB
+dist/js/RosterWorkerPage.BgvXqegJ.js                                 40.82 kB │ gzip:  12.46 kB
+dist/js/PharmacistOnboardingV2Layout.C4WI6ipl.js                     43.94 kB │ gzip:  11.35 kB
+dist/js/ShiftsBoard.CyhvnLyM.js                                      44.61 kB │ gzip:  14.02 kB
+dist/js/TextField.BNf-DtLf.js                                        53.73 kB │ gzip:  15.84 kB
+dist/js/PharmacyCalendarPage.DCWGH0Gu.js                             54.68 kB │ gzip:  15.77 kB
+dist/js/OtherStaffOnboardingV2Layout.BjNmVevu.js                     58.02 kB │ gzip:  15.48 kB
+dist/js/DashboardTopShell.BCIQ90FQ.js                                61.29 kB │ gzip:  18.32 kB
+dist/js/moment.Ch4Lfkht.js                                           62.29 kB │ gzip:  20.21 kB
+dist/js/KioskPage.CsllJ_pe.js                                        65.81 kB │ gzip:  17.36 kB
+dist/js/TalentBoard.DUvrE_WW.js                                      66.03 kB │ gzip:  20.95 kB
+dist/js/PharmacyPage.G7wpgRdk.js                                     78.69 kB │ gzip:  23.60 kB
+dist/js/InvoiceManagePage.DBH4EHRv.js                                83.06 kB │ gzip:  24.00 kB
+dist/js/ActiveShiftsPage.CYvO6TVQ.js                                 92.19 kB │ gzip:  28.32 kB
+dist/js/ChatPage.jhVnLiKz.js                                         92.89 kB │ gzip:  28.05 kB
+dist/js/HubPage.CC-SFyA-.js                                          94.55 kB │ gzip:  25.71 kB
+dist/js/ArrowForwardRounded.DiXBTqn-.js                              96.39 kB │ gzip:  25.86 kB
+dist/js/membershipApi.D7_D5j-L.js                                    98.45 kB │ gzip:  27.19 kB
+dist/js/RosterOwnerPage.Zz-drVor.js                                 143.10 kB │ gzip:  38.79 kB
+dist/js/esm.BByiIW2s.js                                             151.34 kB │ gzip:  32.62 kB
+dist/js/react-big-calendar.C03tn4P1.js                              169.56 kB │ gzip:  49.68 kB
+dist/js/PostShiftPage.B63NPvN3.js                                   222.88 kB │ gzip:  66.77 kB
+dist/js/Typography.BI2KpnKZ.js                                      319.67 kB │ gzip:  96.86 kB
+dist/js/LandingPage.CLqpHpZi.js                                     515.50 kB │ gzip: 131.11 kB
+dist/js/app.D7ukOYfO.js                                             651.01 kB │ gzip: 203.65 kB
+
+✓ built in 7.71s
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+SOURCE_END 1af72f7cd6a9157fac1b627984642f6b7a18da81 unchanged=True exit=0

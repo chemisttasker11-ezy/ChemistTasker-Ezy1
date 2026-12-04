@@ -1,19 +1,15 @@
 """Chat API: conversations, messages, reactions, participants and shift contacts."""
-import logging
 import mimetypes
 import os
 
 from django.http import FileResponse, Http404
-
-log = logging.getLogger(__name__)
-
 
 from rest_framework import generics, mixins, permissions, status, viewsets
 from rest_framework.pagination import PageNumberPagination
 from memberships.models import Membership, PHARMACY_STAFF_EMPLOYMENT_TYPES
 from organizations.models import Pharmacy
 from shifts.models import ShiftSlotAssignment
-from chat.models import Conversation, make_dm_key, Message, MessageReaction, Participant
+from chat.models import Conversation, make_dm_key, Message, Participant
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -22,18 +18,29 @@ from organizations.access import CAPABILITY_MANAGE_COMMS, has_admin_capability
 from django.shortcuts import get_object_or_404
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
-from chat.text import sanitize_chat_text
+from chat.text import sanitize_chat_text, mask_chat_email
 from chat.realtime import (
-    broadcast_message_badge, broadcast_message_read, broadcast_room_event,
-    accessible_conversations_queryset, authorized_participant,
+    broadcast_message_read, broadcast_room_event,
+    accessible_conversations_queryset, authorized_participant, writable_participant,
+    calculate_unread_messages,
 )
-from infrastructure.file_validation import ATTACHMENT_UPLOAD_POLICY, validate_uploaded_file
+from chat.message_actions import delete_chat_message
+from chat.reactions import mutate_reaction
+from chat.moderation import ChatReportThrottle, submit_chat_report
+from chat.private_blocks import (block_chat_contact, blocked_contacts, unblock_chat_contact,
+                                 lock_chat_pair, lock_dm_write_scope)
+from notifications.chat_preferences import chat_mute_state, set_chat_mute
+from chat.policy import (
+    dm_chat_pharmacy, communication_admin_pharmacy_ids, group_admin_membership, can_delete_group,
+    discover_dm_contacts,
+)
+from chat.attachment_security import validate_chat_attachments
+from chat.attachment_storage import PRIVATE_PREFIX
+from chat.attachment_lifecycle import attachment_transaction
 from datetime import date
 from django.db import transaction
 from users.models import OrganizationMembership, User
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
-from channels.layers import get_channel_layer
-from asgiref.sync import async_to_sync
 from chat.serializers import (
     ChatParticipantSerializer,
     ConversationCreateSerializer,
@@ -77,6 +84,32 @@ class ConversationViewSet(mixins.ListModelMixin,
             & (~others_exist | Q(title__iexact="me"))
         ).order_by("-updated_at")
 
+    def list(self, request, *args, **kwargs):
+        # Preserve the normal room collection; the badge contract needs the
+        # total across ALL authorized rooms, not merely the first page.
+        if request.query_params.get('unread') != '1':
+            return super().list(request, *args, **kwargs)
+        counts = {}
+        unread_rooms = []
+        for room in self.filter_queryset(self.get_queryset()).iterator():
+            participant = authorized_participant(room.pk, request.user.pk)
+            if participant is None:
+                continue
+            count = calculate_unread_messages(participant)
+            if count:
+                counts[room.pk] = count
+                unread_rooms.append(room)
+        page = self.paginate_queryset(unread_rooms)
+        context = {**self.get_serializer_context(), 'unread_counts': counts}
+        serializer = self.get_serializer(
+            page if page is not None else unread_rooms, many=True, context=context,
+        )
+        if page is None:
+            return Response({'results': serializer.data, 'unread_total': sum(counts.values())})
+        response = self.get_paginated_response(serializer.data)
+        response.data['unread_total'] = sum(counts.values())
+        return response
+
     def get_serializer_class(self):
         # All "create DM" actions will serialize the final conversation object
         if self.action in ['create', 'update', 'partial_update', 'get_or_create_dm', 'get_or_create_dm_by_user', 'get_or_create_group', 'toggle_pin']:
@@ -84,6 +117,49 @@ class ConversationViewSet(mixins.ListModelMixin,
         if self.action in ['retrieve']:
             return ConversationDetailSerializer
         return ConversationListSerializer
+
+    @action(detail=False, methods=['get', 'put'], url_path='notification-preference')
+    def notification_preference(self, request):
+        if request.method == 'PUT':
+            return Response(set_chat_mute(request.user.pk, None, request.data.get('duration')))
+        return Response(chat_mute_state(request.user.pk))
+
+    @action(detail=True, methods=['get', 'put'], url_path='mute')
+    def mute(self, request, pk=None):
+        conversation = self.get_object()
+        if not authorized_participant(conversation.pk, request.user.pk):
+            raise PermissionDenied('Not a participant of this conversation.')
+        if request.method == 'PUT':
+            return Response(set_chat_mute(request.user.pk, conversation.pk, request.data.get('duration')))
+        return Response(chat_mute_state(request.user.pk, conversation.pk))
+
+    @action(detail=False, methods=['get'], url_path='blocked-contacts')
+    def blocked_contacts(self, request):
+        return Response({'results': blocked_contacts(request.user.pk)})
+
+    @action(detail=False, methods=['delete'], url_path=r'blocked-contacts/(?P<user_id>[0-9]+)')
+    def unblock_contact(self, request, user_id=None):
+        unblock_chat_contact(request.user.pk, int(user_id))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=True, methods=['post'], url_path='block-user', throttle_classes=[ChatReportThrottle])
+    def block_user(self, request, pk=None):
+        try:
+            room_id = int(pk)
+        except (TypeError, ValueError):
+            raise ValidationError({'detail': 'This conversation is unavailable.'})
+        block_chat_contact(actor_id=request.user.pk, room_id=room_id, target_id=request.data.get('user_id'))
+        return Response({'detail': 'Direct messages blocked.'})
+
+    @action(detail=True, methods=['post'], url_path='report-user', throttle_classes=[ChatReportThrottle])
+    def report_user(self, request, pk=None):
+        conversation = self.get_object()
+        created = submit_chat_report(reporter=request.user, room_id=conversation.pk, data=request.data)
+        return Response({'detail': 'Report received.'}, status=201 if created else 200)
+
+    @action(detail=False, methods=['get'], url_path='dm-contacts')
+    def dm_contacts(self, request):
+        return Response({'results': discover_dm_contacts(request.user, request.query_params.get('q', ''))})
 
     @action(detail=False, methods=['get'], url_path='shift-contacts')
     def shift_contacts(self, request):
@@ -105,6 +181,7 @@ class ConversationViewSet(mixins.ListModelMixin,
                 ShiftSlotAssignment.objects.filter(
                     shift__pharmacy_id__in=managed_ids,
                     slot_date__gte=today,
+                    cover_released_at__isnull=True,
                 )
                 .select_related('user', 'shift__pharmacy', 'shift')
             )
@@ -130,6 +207,7 @@ class ConversationViewSet(mixins.ListModelMixin,
                 ShiftSlotAssignment.objects.filter(
                     user=user,
                     slot_date__gte=today,
+                    cover_released_at__isnull=True,
                 )
                 .select_related('shift__pharmacy', 'shift__pharmacy__owner__user')
             )
@@ -192,6 +270,8 @@ class ConversationViewSet(mixins.ListModelMixin,
         aggregated = {}
         for c in contacts:
             user_obj = c.get("user")
+            if not user_obj or not dm_chat_pharmacy(user, user_obj, pharmacy_id=c.get('pharmacy_id')):
+                continue
             user_id = getattr(user_obj, "id", None)
             email = (getattr(user_obj, "email", "") or "").lower()
             key = f"id:{user_id}" if user_id else (f"email:{email}" if email else None)
@@ -242,35 +322,47 @@ class ConversationViewSet(mixins.ListModelMixin,
         return Response(ser.data)
 
     # --- NEW: Centralized DM Creation Logic ---
+    @transaction.atomic
     def _get_or_create_dm_conversation(self, user_a, user_b):
         """
         Universal helper to create a DM between any two users.
-        Handles creating an implicit 'Contact' membership for users without one.
+        Only an authorised pair may receive a scoped CONTACT identity.
         Returns (conversation, created, error_response).
         """
         if user_a.id == user_b.id:
             return None, False, Response({"detail": "Cannot create a DM with yourself."}, status=status.HTTP_400_BAD_REQUEST)
 
-        # The sender MUST have an active membership to initiate a chat.
-        membership_a = Membership.objects.filter(user=user_a, is_active=True).first()
-        if not membership_a:
-            return None, False, Response({"detail": "You must have an active role to start a chat."}, status=status.HTTP_403_FORBIDDEN)
+        users = {user.pk: user for user in lock_chat_pair(user_a.pk, user_b.pk)}
+        if len(users) != 2:
+            return None, False, Response({'detail': 'Chat requires an active relationship.'}, status=403)
+        user_a, user_b = users[user_a.pk], users[user_b.pk]
+        pharmacy_id = dm_chat_pharmacy(user_a, user_b)
+        if pharmacy_id is None:
+            return None, False, Response({"detail": "Chat requires an active team, favourite or confirmed booking relationship."}, status=status.HTTP_403_FORBIDDEN)
 
-        # For the receiver, find an active membership OR create a contact one.
-        membership_b = Membership.objects.filter(user=user_b, is_active=True).first()
-        if not membership_b:
-            # If no active membership, create an inactive "Contact" record.
-            # This links them to the SENDER'S pharmacy for context.
-            membership_b, created = Membership.objects.get_or_create(
-                user=user_b,
-                pharmacy=membership_a.pharmacy, # Use sender's pharmacy for context
-                defaults={
-                    'role': 'STUDENT', # Sensible default role
-                    'employment_type': 'CONTACT',
-                    'is_active': False, # This is NOT a real, active membership
-                    'invited_by': user_a,
-                }
+        def participant_membership(user):
+            active = Membership.objects.filter(
+                user=user, is_active=True, status=Membership.Status.ACCEPTED,
+            ).exclude(employment_type="CONTACT")
+            membership = active.filter(pharmacy_id=pharmacy_id).first() or active.first()
+            if membership:
+                return membership
+            # A CONTACT row is a representation of an already authorised pair,
+            # never the source of entitlement. Never reactivate revoked staff.
+            membership, _ = Membership.objects.get_or_create(
+                user=user, pharmacy_id=pharmacy_id,
+                defaults={'role': 'CONTACT', 'employment_type': 'CONTACT',
+                          'is_active': False, 'invited_by': user_a},
             )
+            if membership.employment_type == "CONTACT" and membership.status == Membership.Status.ACCEPTED:
+                return membership
+            return None
+
+        membership_a = participant_membership(user_a)
+        membership_b = participant_membership(user_b)
+        if not membership_a or not membership_b:
+            transaction.set_rollback(True)
+            return None, False, Response({"detail": "No authorised chat participant identity."}, status=status.HTTP_403_FORBIDDEN)
 
         def _ensure_participants(conv, memberships):
             existing_ids = set(
@@ -380,6 +472,7 @@ class ConversationViewSet(mixins.ListModelMixin,
 
     # --- ACTION 3: Create/Update Group or Community Chat ---
     @action(detail=False, methods=['post'], url_path='get-or-create-group')
+    @transaction.atomic
     def get_or_create_group(self, request):
         """
         Supports:
@@ -392,7 +485,7 @@ class ConversationViewSet(mixins.ListModelMixin,
         pharmacy_id = data.get('pharmacy_id')
         room_id = data.get('room_id')
         participant_ids = data.get('participant_ids') or []
-        title = data.get('title', '').strip()
+        title = mask_chat_email(data.get('title', '').strip())
 
         # Case A: Pharmacy community chat (one per pharmacy)
         if pharmacy_id:
@@ -402,12 +495,14 @@ class ConversationViewSet(mixins.ListModelMixin,
                 user=user,
                 pharmacy=pharmacy,
                 is_active=True,
+                status=Membership.Status.ACCEPTED,
                 employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
             ).first()
-            is_owner = getattr(pharmacy.owner, 'user', None) == user
-            
-            if not (requester_membership or is_owner):
-                return Response({"detail": "Not authorized to access this pharmacy's community chat."}, status=status.HTTP_403_FORBIDDEN)
+            is_admin = pharmacy.pk in communication_admin_pharmacy_ids(user)
+            if not requester_membership and is_admin:
+                requester_membership = group_admin_membership(user, {pharmacy.pk})
+            if not requester_membership:
+                raise PermissionDenied("Not authorized to access this pharmacy's community chat.")
 
             conv, created = Conversation.objects.get_or_create(
                 pharmacy=pharmacy,
@@ -417,11 +512,15 @@ class ConversationViewSet(mixins.ListModelMixin,
                     'created_by': user,
                 },
             )
-            # Ensure requester is a participant if they have a membership
-            if requester_membership:
-                Participant.objects.get_or_create(conversation=conv, membership=requester_membership, defaults={'is_admin': True})
-            
-            ser = ConversationCreateSerializer(conv, context={'request': request})
+            participant, _ = Participant.objects.get_or_create(
+                conversation=conv, membership=requester_membership,
+                defaults={'is_admin': is_admin},
+            )
+            if participant.is_admin != is_admin:
+                participant.is_admin = is_admin
+                participant.save(update_fields=['is_admin'])
+
+            ser = ConversationListSerializer(conv, context={'request': request})
             return Response(ser.data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
         # Case B: Update existing custom group
@@ -455,36 +554,9 @@ class ConversationViewSet(mixins.ListModelMixin,
         return Response(ConversationCreateSerializer(conv, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
     def perform_create(self, serializer):
-        # This method is now only for creating GROUP chats.
-        conv = serializer.save(created_by=self.request.user)
-        creator_membership = Membership.objects.filter(user=self.request.user, is_active=True).first()
-        if creator_membership:
-            # Normalise to a set of membership IDs (handles both Membership instances or IDs)
-            raw = serializer.validated_data.get('participants', []) or []
-            part_ids = set(
-                [m.id if hasattr(m, 'id') else int(m) for m in raw]
-            )
-            part_ids.add(creator_membership.id)
-
-            # Skip any membership already linked (prevents UNIQUE violation)
-            existing_ids = set(
-                Participant.objects.filter(conversation=conv).values_list('membership_id', flat=True)
-            )
-            new_ids = list(part_ids - existing_ids)
-
-            if new_ids:
-                new_memberships = list(Membership.objects.filter(id__in=new_ids))
-                Participant.objects.bulk_create(
-                    [
-                        Participant(
-                            conversation=conv,
-                            membership=m,
-                            is_admin=(m.id == creator_membership.id)
-                        )
-                        for m in new_memberships
-                    ],
-                    ignore_conflicts=True
-                )
+        # The shared serializer enforces scope and creates the single scoped
+        # administrator identity on both custom-group creation routes.
+        serializer.save()
 
 
     @action(detail=True, methods=['post'], url_path='toggle-pin')
@@ -526,94 +598,73 @@ class ConversationViewSet(mixins.ListModelMixin,
 
         return Response({'detail': 'Invalid target specified.'}, status=status.HTTP_400_BAD_REQUEST)
 
+    @transaction.atomic
     def perform_destroy(self, instance):
+        instance = Conversation.objects.select_for_update().get(pk=instance.pk)
         user = self.request.user
-        my_participant = instance.participants.filter(membership__user=user).first()
-
-        if not my_participant:
-            # Allow the creator to delete even if their participant row is missing (legacy rooms)
-            if instance.created_by_id == user.id and (instance.type == 'GROUP' and not instance.pharmacy):
-                instance.delete()
-                return
-            raise PermissionDenied("You are not a member of this conversation.")
-
-        # Case 1: Community Chat (linked to a pharmacy)
-        if instance.type == 'GROUP' and instance.pharmacy:
-            # Only pharmacy admins can delete the main community chat
-            if not has_admin_capability(user, instance.pharmacy, CAPABILITY_MANAGE_COMMS):
-                raise PermissionDenied("Only pharmacy admins can delete this community chat.")
-        
-        # Case 2: Custom Group Chat (not linked to a pharmacy)
-        elif instance.type == 'GROUP' and not instance.pharmacy:
-            # The creator can always delete their custom group
-            if instance.created_by_id == user.id:
-                pass
-            elif not my_participant.is_admin:
-                # Allow deletion when this is a self-only group ("me")
-                if instance.participants.count() == 1 and instance.participants.filter(membership__user=user).exists():
-                    pass  # allow delete
-                else:
-                    raise PermissionDenied("Only group admins can delete this conversation.")
-            # Only the creator can delete a custom group.
-            if instance.created_by_id != user.id:
-                raise PermissionDenied("Only the creator can delete this group.")
-        
-        # Case 3: Direct Messages (DMs) can always be deleted by participants
-        if instance.type == 'DM':
-            # Delete-for-me ONLY: remove my participant row so the DM disappears for me,
-            # but remains for the other subject.
+        if instance.type == Conversation.Type.DM:
+            if not authorized_participant(instance.pk, user.pk):
+                raise PermissionDenied("You are not a member of this conversation.")
+            # Delete-for-me only; preserve the other participant's history.
             instance.participants.filter(membership__user=user).delete()
-
-            # Optional safety: if no participants remain (edge case), clean up the convo.
             if not instance.participants.exists():
                 instance.delete()
             return
-
-        # Default (after passing the GROUP checks above): hard delete conversation
+        if not can_delete_group(instance, user):
+            raise PermissionDenied("You are not authorized to delete this group.")
         instance.delete()
-            
+
     @action(detail=True, methods=['get', 'post'])
     def messages(self, request, pk=None):
-        conv = self.get_object()
-        my_part = authorized_participant(conv.pk, request.user.pk)
-        if not my_part:
-            return Response({"detail": "Not a participant of this conversation."}, status=status.HTTP_403_FORBIDDEN)
+        with attachment_transaction() as stored_names:
+            conv = self.get_object()
+            my_part = authorized_participant(conv.pk, request.user.pk)
+            if not my_part:
+                return Response({"detail": "Not a participant of this conversation."}, status=status.HTTP_403_FORBIDDEN)
         
-        if request.method.lower() == 'get':
-            qs = conv.messages.select_related('sender__user').order_by('-created_at')
-            page = self.paginate_queryset(qs)
-            ser = MessageSerializer(page if page is not None else qs, many=True, context={'request': request})
-            return self.get_paginated_response(ser.data) if page is not None else Response(ser.data)
+            if request.method.lower() == 'get':
+                qs = conv.messages.select_related('sender__user').order_by('-created_at')
+                page = self.paginate_queryset(qs)
+                ser = MessageSerializer(page if page is not None else qs, many=True, context={'request': request})
+                return self.get_paginated_response(ser.data) if page is not None else Response(ser.data)
 
-        data = request.data or {}
-        body = sanitize_chat_text(data.get('body') or '')
-        attachments = request.FILES.getlist('attachment')
-        if not body and not attachments:
-            return Response({"detail": "Message body or attachment is required."}, status=status.HTTP_400_BAD_REQUEST)
+            if not lock_dm_write_scope(conv, request.user.pk):
+                return Response({'detail': 'This chat is read-only.'}, status=status.HTTP_403_FORBIDDEN)
+            my_part = writable_participant(conv.pk, request.user.pk)
+            if not my_part:
+                return Response({"detail": "This chat is read-only."}, status=status.HTTP_403_FORBIDDEN)
+            data = request.data or {}
+            body = sanitize_chat_text(data.get('body') or '')
+            attachments = request.FILES.getlist('attachment')
+            if not body and not attachments:
+                return Response({"detail": "Message body or attachment is required."}, status=status.HTTP_400_BAD_REQUEST)
         
-        created_messages = []
-        sender_membership = my_part.membership
-        if attachments:
-            # Reject an invalid batch before saving any message, file or callback.
-            for attachment_file in attachments:
-                validate_uploaded_file(attachment_file, ATTACHMENT_UPLOAD_POLICY, "attachment")
-            for attachment_file in attachments:
-                msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body if not created_messages else "", attachment=attachment_file, attachment_filename=attachment_file.name)
+            created_messages = []
+            sender_membership = my_part.membership
+            if attachments:
+                # Validate the complete batch before publishing any file or message.
+                validate_chat_attachments(attachments)
+                for attachment_file in attachments:
+                    msg = Message(conversation=conv, sender=sender_membership, body=body if not created_messages else "",
+                                  attachment_filename=attachment_file.name, attachment_scan_state='clean')
+                    msg.attachment.save(attachment_file.name, attachment_file, save=False)
+                    stored_names.append(msg.attachment.name)
+                    msg.save()
+                    created_messages.append(msg)
+            elif body:
+                msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body)
                 created_messages.append(msg)
-        elif body:
-            msg = Message.objects.create(conversation=conv, sender=sender_membership, body=body)
-            created_messages.append(msg)
-        
-        if created_messages:
-            Conversation.objects.filter(pk=conv.pk).update(updated_at=created_messages[-1].created_at)
-            # Mark my read position up to my latest message so I don't badge myself
-            my_part.last_read_at = created_messages[-1].created_at
-            my_part.save(update_fields=["last_read_at"])
 
-        http_payload = MessageSerializer(created_messages, many=True, context={'request': request}).data
-        if len(created_messages) == 1:
-            return Response(http_payload[0], status=status.HTTP_201_CREATED)
-        return Response(http_payload, status=status.HTTP_201_CREATED)
+            if created_messages:
+                Conversation.objects.filter(pk=conv.pk).update(updated_at=created_messages[-1].created_at)
+                # Mark my read position up to my latest message so I don't badge myself
+                my_part.last_read_at = created_messages[-1].created_at
+                my_part.save(update_fields=["last_read_at"])
+
+            http_payload = MessageSerializer(created_messages, many=True, context={'request': request}).data
+            if len(created_messages) == 1:
+                return Response(http_payload[0], status=status.HTTP_201_CREATED)
+            return Response(http_payload, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
     def read(self, request, pk=None):
@@ -631,6 +682,13 @@ class MessageViewSet(viewsets.ModelViewSet):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    @action(detail=True, methods=['post'], url_path='report', throttle_classes=[ChatReportThrottle])
+    def report(self, request, pk=None):
+        message = self.get_object()
+        created = submit_chat_report(reporter=request.user, room_id=message.conversation_id,
+                                     message_id=message.pk, data=request.data)
+        return Response({'detail': 'Report received.'}, status=201 if created else 200)
+
     @action(detail=True, methods=['get'], url_path='attachment')
     def attachment(self, request, pk=None):
         """Stream a file only to a currently authorized room participant.
@@ -641,13 +699,15 @@ class MessageViewSet(viewsets.ModelViewSet):
         message = self.get_object()  # get_queryset enforces active room access.
         if message.is_deleted or not message.attachment:
             raise Http404
+        if message.attachment_scan_state != 'clean' or not message.attachment.name.startswith(PRIVATE_PREFIX):
+            raise Http404
         filename = os.path.basename(message.attachment_filename or message.attachment.name)
         media_type = mimetypes.guess_type(filename)[0] or 'application/octet-stream'
         inline = media_type in {'image/png', 'image/jpeg', 'image/gif', 'image/webp'}
         try:
             file = message.attachment.open('rb')
             response = FileResponse(
-                file, as_attachment=not inline, filename=filename, content_type=media_type,
+                file, as_attachment=not inline, filename=mask_chat_email(filename), content_type=media_type,
             )
         except (OSError, ValueError):
             raise Http404
@@ -666,68 +726,56 @@ class MessageViewSet(viewsets.ModelViewSet):
         )
 
     def create(self, request, *args, **kwargs):
-        user = request.user
-        body = sanitize_chat_text(request.data.get("body") or "")
-        if not body and not request.FILES.get("attachment"):
-            return Response({"detail": "Message body or attachment is required."}, status=status.HTTP_400_BAD_REQUEST)
+        with attachment_transaction() as stored_names:
+            user = request.user
+            body = sanitize_chat_text(request.data.get("body") or "")
+            attachments = request.FILES.getlist("attachment")
+            if not body and not attachments:
+                return Response({"detail": "Message body or attachment is required."}, status=400)
+            if len(attachments) > 1:
+                return Response({"detail": "Use the conversation upload to send multiple attachments."}, status=400)
 
-        conversation_id = self.kwargs.get("conversation_pk") or request.data.get("conversation") or request.data.get("conversation_id")
-        try:
-            conversation = Conversation.objects.get(pk=conversation_id)
-        except Conversation.DoesNotExist:
-            return Response({"detail": "Conversation not found."}, status=status.HTTP_404_NOT_FOUND)
+            conversation_id = self.kwargs.get("conversation_pk") or request.data.get("conversation") or request.data.get("conversation_id")
+            try:
+                conversation = Conversation.objects.get(pk=conversation_id)
+            except (Conversation.DoesNotExist, TypeError, ValueError):
+                return Response({"detail": "Conversation not found."}, status=404)
 
-        participant = authorized_participant(conversation.pk, user.pk)
-        if not participant:
-            return Response({"detail": "You are not an active participant in this conversation."}, status=status.HTTP_403_FORBIDDEN)
+            if not lock_dm_write_scope(conversation, user.pk):
+                return Response({'detail': 'You are not an active participant in this conversation.'}, status=403)
+            participant = writable_participant(conversation.pk, user.pk)
+            if not participant:
+                return Response({"detail": "You are not an active participant in this conversation."}, status=403)
 
-        attachment_file = request.FILES.get("attachment") if request.FILES else None
-        if attachment_file:
-            validate_uploaded_file(attachment_file, ATTACHMENT_UPLOAD_POLICY, "attachment")
+            attachment_file = attachments[0] if attachments else None
+            if attachment_file:
+                validate_chat_attachments(attachments)
+            msg = Message(conversation=conversation, sender=participant.membership, body=body,
+                          attachment_filename=attachment_file.name if attachment_file else None,
+                          attachment_scan_state='clean' if attachment_file else 'unverified')
+            if attachment_file:
+                msg.attachment.save(attachment_file.name, attachment_file, save=False)
+                stored_names.append(msg.attachment.name)
+            msg.save()
+            Conversation.objects.filter(pk=conversation.id).update(updated_at=msg.created_at)
+            serializer = self.get_serializer(msg)
+            # Commit and any late representation failures are covered by cleanup.
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
 
-        msg = Message.objects.create(
-            conversation=conversation,
-            sender=participant.membership,
-            body=body,
-            attachment=attachment_file,
-            attachment_filename=attachment_file.name if attachment_file else None,
-        )
-        Conversation.objects.filter(pk=conversation.id).update(updated_at=msg.created_at)
-        serializer = self.get_serializer(msg)
-
-        # Broadcast immediately so clients see the message without waiting for the signal
-        try:
-            layer = get_channel_layer()
-            if layer:
-                payload = serializer.data
-                async_to_sync(layer.group_send)(
-                    f"room.{msg.conversation_id}",
-                    {
-                        "type": "message.created",
-                        "message": payload,
-                    },
-                )
-                sender_user_id = getattr(msg.sender, "user_id", None)
-                for participant in Participant.objects.select_related("membership__user", "conversation").filter(conversation_id=msg.conversation_id):
-                    # Skip notifying the sender
-                    if sender_user_id and getattr(participant.membership, "user_id", None) == sender_user_id:
-                        continue
-                    broadcast_message_badge(participant, sender_membership_id=msg.sender_id, sender_user_id=sender_user_id)
-        except Exception:
-            log.exception("Error while broadcasting message from view")
-
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
-
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
-        """
-        Handles editing a message (PATCH request).
-        """
-        message = self.get_object()
+        """Serialize edits against deletion; never resurrect a tombstone."""
+        visible = self.get_object()
+        if not lock_dm_write_scope(visible.conversation, request.user.pk):
+            raise PermissionDenied('This chat is read-only.')
+        message = get_object_or_404(Message.objects.select_for_update(), pk=visible.pk)
         
-        my_participant = authorized_participant(message.conversation_id, request.user.pk)
+        my_participant = writable_participant(message.conversation_id, request.user.pk)
         if not my_participant or message.sender != my_participant.membership:
             raise PermissionDenied("You can only edit your own messages.")
 
+        if message.is_deleted:
+            raise ValidationError({"detail": "This message was deleted."})
         new_body = sanitize_chat_text(request.data.get("body", ""))
         if not new_body:
             raise ValidationError({"body": "Message body cannot be empty."})
@@ -739,48 +787,14 @@ class MessageViewSet(viewsets.ModelViewSet):
         message.is_edited = True
         message.save()
         
-        broadcast_room_event(
-            message.conversation_id,
-            {
-                "type": "message.updated",
-                "message": self.get_serializer(message).data,
-            },
-        )
+        event = {"type": "message.updated", "message": self.get_serializer(message).data}
+        transaction.on_commit(lambda: broadcast_room_event(message.conversation_id, event))
         
         return Response(self.get_serializer(message).data)
 
     def destroy(self, request, *args, **kwargs):
-        """
-        Handles "deleting" a message (DELETE request) by marking it as deleted.
-        """
         message = self.get_object()
-        
-        my_participant = authorized_participant(message.conversation_id, request.user.pk)
-        if not my_participant or message.sender != my_participant.membership:
-            raise PermissionDenied("You can only delete your own messages.")
-
-        attachment_name = message.attachment.name if message.attachment else None
-        attachment_storage = message.attachment.storage if attachment_name else None
-        with transaction.atomic():
-            message.is_deleted = True
-            message.body = ""
-            message.original_body = None
-            message.attachment = None
-            message.attachment_filename = None
-            message.save()
-            if attachment_name:
-                transaction.on_commit(
-                    lambda: attachment_storage.delete(attachment_name), robust=True
-                )
-        
-        broadcast_room_event(
-            message.conversation_id,
-            {
-                "type": "message.deleted",
-                "message_id": message.id,
-            },
-        )
-        
+        delete_chat_message(message.pk, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -788,56 +802,16 @@ class MessageReactionView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, message_id):
-        message = get_object_or_404(Message, pk=message_id)
+        # Preserve the historical toggle and empty 201/204 contract.
+        _, active = mutate_reaction(message_id, request.user.pk, request.data.get('reaction'), toggle=True)
+        return Response(status=status.HTTP_201_CREATED if active else status.HTTP_204_NO_CONTENT)
 
-        # SECURITY FIX: Ensure the user is actually a participant in the conversation
-        if not accessible_conversations_queryset(request.user).filter(pk=message.conversation_id).exists():
-            return Response({'error': 'Not authorized to react to messages in this conversation.'}, status=status.HTTP_403_FORBIDDEN)
-
-        reaction_char = request.data.get('reaction')
-        
-        valid_reactions = [r[0] for r in MessageReaction.REACTION_CHOICES]
-        if reaction_char not in valid_reactions:
-            return Response({'detail': 'Invalid reaction.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        # ✨ FIX: New logic to handle changing an emoji
-        
-        # 1. Find any existing reaction by this user on this message
-        existing_reaction = MessageReaction.objects.filter(message=message, user=request.user).first()
-
-        status_code = status.HTTP_201_CREATED # Assume we are adding a new one
-
-        if existing_reaction:
-            # If the user is clicking the same emoji again, delete it.
-            if existing_reaction.reaction == reaction_char:
-                existing_reaction.delete()
-                status_code = status.HTTP_204_NO_CONTENT
-            # If the user is clicking a DIFFERENT emoji, update the existing one.
-            else:
-                existing_reaction.reaction = reaction_char
-                existing_reaction.save()
-        else:
-            # If no reaction exists, create a new one.
-            MessageReaction.objects.create(
-                message=message,
-                user=request.user,
-                reaction=reaction_char
-            )
-        
-        # After any change, fetch all current reactions and broadcast
-        reactions = MessageReaction.objects.filter(message=message)
-        reactions_data = [{'reaction': r.reaction, 'user_id': r.user_id} for r in reactions]
-        
-        broadcast_room_event(
-            message.conversation_id,
-            {
-                "type": "reaction.updated",
-                "message_id": message.id,
-                "reactions": reactions_data,
-            },
-        )
-        
-        return Response(status=status_code)
+    def put(self, request, message_id):
+        # Explicit desired state is retry-safe; null removes one's own reaction.
+        if 'reaction' not in request.data:
+            raise ValidationError({'detail': 'Provide a reaction or null to remove it.'})
+        snapshot, _ = mutate_reaction(message_id, request.user.pk, request.data['reaction'], toggle=False)
+        return Response(snapshot)
 
 
 class ChatParticipantView(generics.ListAPIView):

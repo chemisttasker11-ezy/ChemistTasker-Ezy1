@@ -1,0 +1,47 @@
+waiting for server to start.... done
+server started
+Synthetic database: ct_foundation ; fsync: on
+[INFO 2026-12-01 01:17:07 17] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+Found 47 test(s).
+[INFO 2026-12-01 01:17:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 01:17:09 17] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 01:17:09 17] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 01:17:09 17] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 01:17:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 01:17:09 17] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+.System check identified no issues (0 silenced).
+[INFO 2026-12-01 01:17:09 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=66 verified=True
+.[INFO 2026-12-01 01:17:09 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=67 verified=True
+[WARNING 2026-12-01 01:17:09 17] onboarding.verification.server AHPRA provider unavailable check_id=72 error_type=TimeoutError
+..[INFO 2026-12-01 01:17:09 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=69 verified=True
+.[INFO 2026-12-01 01:17:09 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=70 verified=True
+[INFO 2026-12-01 01:17:10 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=70 verified=True
+...[WARNING 2026-12-01 01:17:10 17] django.request Bad Request: /api/v1/pharmacist/onboarding/me/
+.[WARNING 2026-12-01 01:17:10 17] onboarding.verification.server AHPRA check dispatch unavailable check_id=80 error_type=RuntimeError
+..[WARNING 2026-12-01 01:17:10 17] django.request Too Many Requests: /api/v1/onboarding/ahpra/recheck/
+.....[INFO 2026-12-01 01:17:10 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=81 verified=True
+.[INFO 2026-12-01 01:17:13 17] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:17:13 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:17:13 17] celery.app.trace Task users.tasks.send_email_task[2d625c53-7193-415e-b47a-50af9a389fbe] succeeded in 0.04681074399923091s: None
+[INFO 2026-12-01 01:17:13 17] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:17:13 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:17:13 17] celery.app.trace Task users.tasks.send_email_task[99bfa46b-e618-4744-a405-23f41c07c008] succeeded in 0.011546133000592818s: None
+.[INFO 2026-12-01 01:17:15 17] users.tasks Preparing email template=emails/account_deletion_requested.html recipients=1 cc=0
+[INFO 2026-12-01 01:17:16 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:17:16 17] celery.app.trace Task users.tasks.send_email_task[3a51ef1c-faf3-47f0-8bd8-42290073e3ed] succeeded in 0.00958186099978775s: None
+[INFO 2026-12-01 01:17:16 17] users.tasks Preparing email template=emails/account_deleted.html recipients=1 cc=0
+[INFO 2026-12-01 01:17:16 17] users.tasks Email sent successfully.
+[INFO 2026-12-01 01:17:16 17] celery.app.trace Task users.tasks.send_email_task[cc744ffc-a967-43b4-b139-d88150db55ca] succeeded in 0.009376926000186359s: None
+.[INFO 2026-12-01 01:17:19 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=84 verified=True
+.[INFO 2026-12-01 01:17:21 17] onboarding.verification.ahpra [AHPRA TASK] Saved verification result for PharmacistOnboarding pk=85 verified=True
+.........ss.[2026-12-01 01:17:30] WARNING: Register provider diagnostic suppressed.
+[WARNING 2026-12-01 01:17:30 17] scrapling Register provider diagnostic suppressed.
+...............
+----------------------------------------------------------------------
+Ran 47 tests in 21.265s
+
+OK (skipped=2)
+Preserving test database for alias 'default'...
+waiting for server to shut down..... done
+server stopped

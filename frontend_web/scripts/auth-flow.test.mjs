@@ -3,11 +3,36 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { bearerBelongsToDifferentUser, safeNext, loginHref, refreshBrowserSession, logoutSession } from '../landing_next/shared/browser-session.ts';
+import './load-shared-core.mjs';
 import { canAccessRoute } from '../src/components/routeAccess.ts';
 import { safeHubAttachmentUrl } from '../landing_next/lib/safe-hub-attachment.ts';
 import { resolveDashboardPath } from '../src/utils/dashboardPath.ts';
-import * as browserSession from '../landing_next/shared/browser-session.ts';
+
+const browserSession = await import('../landing_next/shared/browser-session.ts');
+const { browserLogoutQueue, chatDomain, postingPurchaseStorageScope } = await import('@chemisttasker/shared-core');
+const apiRoot = 'https://example.test/api/v1';
+const { bearerBelongsToDifferentUser, safeNext, loginHref, refreshBrowserSession, logoutSession } = browserSession;
+
+// Model the exclusive browser Web Locks API in plain Node, which otherwise
+// has neither Web Locks nor IndexedDB. The fallback intentionally queues
+// revocation instead of racing a cookie request without a cross-tab lock.
+function installBrowserLocks() {
+  const nav = globalThis.navigator;
+  const descriptor = Object.getOwnPropertyDescriptor(nav, 'locks');
+  const tails = new Map();
+  Object.defineProperty(nav, 'locks', { configurable: true, value: {
+    request(name, run) {
+      const result = (tails.get(name) || Promise.resolve()).then(() => run());
+      tails.set(name, result.catch(() => undefined));
+      return result;
+    },
+  } });
+  return () => {
+    if (descriptor) Object.defineProperty(nav, 'locks', descriptor);
+    else delete nav.locks;
+  };
+}
+
 
 test('Next API fences a session change during CSRF lookup', async () => {
   const ts = createRequire(import.meta.url)('typescript');
@@ -28,24 +53,320 @@ test('Next API fences a session change during CSRF lookup', async () => {
   assert.equal(sent, 0);
 });
 
+test('organization Invoices menu resolves the existing received workspace through the actual route guard', async () => {
+  const shared = await import('@chemisttasker/shared-core');
+  const ts = createRequire(import.meta.url)('typescript');
+  const jsx = (type, props) => ({ type, props });
+  const componentModule = id => new Proxy({ __esModule: true, default: id }, { get: (value, key) => value[key] ?? String(key) });
+  const react = { useEffect: () => {}, lazy: load => ({ load }) };
+  let user = null, loading = true, routes;
+  const redirects = [];
+  const location = { pathname: '/dashboard/organization/invoice', search: '', hash: '' };
+  const auth = { useAuth: () => ({ user, isLoading: loading, isAdminUser: false, hasCapability: () => false }) };
+  const runtime = {
+    window: { location: { ...location, replace: destination => redirects.push(destination) } },
+    document: { getElementById: () => ({}) }, URLSearchParams,
+  };
+  function execute(file, mocks, allowVisualStubs = false) {
+    const module = { exports: {} };
+    const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
+    const compiled = ts.transpileModule(source, { compilerOptions: {
+      module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+    } }).outputText;
+    vm.runInNewContext(compiled, { ...runtime, module, exports: module.exports, require: id => {
+      if (id === 'react') return react;
+      if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+      if (id in mocks) return mocks[id];
+      if (id.startsWith('@mui/') || id === 'lucide-react' || allowVisualStubs) return componentModule(id);
+      throw new Error(`Unmocked production dependency: ${id}`);
+    } });
+    return module.exports;
+  }
+  const nav = execute('../src/navigation.tsx', {
+    '@chemisttasker/shared-core': shared, './constants/adminCapabilities': shared,
+  });
+  for (const capabilities of [[], ['manage_roster'], ['manage_staff', 'view_all_pharmacies']]) {
+    const invoices = nav.getOrganizationNav(false, capabilities).filter(item => item.title === 'Invoices');
+    assert.equal(invoices.length, 1);
+    assert.equal('/' + invoices[0].segment, location.pathname);
+  }
+  const guard = execute('../src/components/ProtectedRoute.tsx', {
+    '../contexts/AuthContext': auth,
+    '../contexts/AhpraContext': { useAhpra: () => ({ loading: false, summary: null, refusal: null }) },
+    './AhpraStatus': componentModule('AhpraStatus'),
+    '../../landing_next/shared/browser-session': { loginHref },
+    'react-router-dom': { Navigate: 'Navigate', Link: 'Link', useLocation: () => location },
+    '@chemisttasker/shared-core': shared,
+    '../utils/dashboardPath': { resolveDashboardPath }, './routeAccess': { canAccessRoute },
+    './RouteAccessDenied': componentModule('RouteAccessDenied'),
+  });
+  const issuerPolicy = execute('../src/utils/invoiceIssuer.ts', {});
+  const invoicePage = execute('../src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx', {
+    'react-router-dom': { useLocation: () => location },
+    '../../../../contexts/AuthContext': auth, '../../../../utils/invoiceIssuer': issuerPolicy,
+    '../../../finance/FinanceWorkspace': componentModule('FinanceWorkspace'),
+    '../../../finance/FinanceTheme': componentModule('FinanceTheme'),
+  });
+  execute('../src/main.tsx', {
+    './components/ProtectedRoute': guard,
+    './pages/dashboard/sidebar/Invoices/InvoiceManagePage': invoicePage,
+    './config/api': { initSharedCoreApi: () => {} },
+    'react-dom/client': { createRoot: () => ({ render: () => {} }) },
+    'react-router-dom': { Outlet: 'Outlet', Navigate: 'Navigate', RouterProvider: 'RouterProvider',
+      createBrowserRouter: value => { routes = value; return {}; } },
+  }, true);
+  const findRoute = (rows, path) => rows.find(row => row.path === path)
+    ?? rows.map(row => findRoute(row.children ?? [], path)).find(Boolean);
+  const organization = findRoute(routes, 'dashboard/organization');
+  assert.ok(organization, 'the real router must retain the organization destination');
+  const boundary = organization.Component();
+  assert.equal(boundary.type, guard.default);
+  assert.equal(boundary.props.requiredRole, 'ORGANIZATION');
+  assert.match(guard.default(boundary.props).props.children, /Loading authentication/);
+  assert.deepEqual(redirects, []);
+  loading = false;
+  assert.equal(guard.default(boundary.props).props.role, 'status');
+  assert.equal(redirects.length, 1, 'signed-out users are handed to sign-in');
+  const invoice = organization.children.find(row => row.path === 'invoice').children.find(row => row.index);
+  assert.equal((await invoice.element.type.load()).default, invoicePage.default);
+  for (const role of ['ORG_STAFF', 'PHARMACIST']) {
+    user = { id: 71, role, is_mobile_verified: true,
+      memberships: [{ organization_id: 8, role: 'REGION_ADMIN', is_active: true }] };
+    assert.equal(guard.default(boundary.props), boundary.props.children);
+    const page = invoicePage.default();
+    assert.equal(page.props.children.type, 'FinanceWorkspace');
+    assert.equal(page.props.children.props.receivedMode, true, 'organization persona must never become an invoice issuer');
+  }
+  for (const role of ['PHARMACIST', 'OWNER', 'EXPLORER']) {
+    user = { id: 72, role, is_mobile_verified: true, memberships: [] };
+    assert.equal(guard.default(boundary.props).type, 'RouteAccessDenied', 'no organization role cannot enter the private destination');
+  }
+});
+
 test('web transports track session generation before logout awaits and on login', async () => {
   assert.equal(typeof browserSession.getSessionGeneration, 'function');
   for (const file of ['../src/config/api.ts', '../landing_next/migrated/config/api.ts']) {
     assert.match(fs.readFileSync(new URL(file, import.meta.url), 'utf8'), /getSessionGeneration\s*[,}]/);
   }
   const oldWindow = globalThis.window, oldStorage = globalThis.localStorage, oldFetch = globalThis.fetch;
+  const restoreLocks = installBrowserLocks();
   globalThis.window = new EventTarget();
-  globalThis.localStorage = { setItem() {} };
+  window.alert = () => {};
+  const store = new Map();
+  globalThis.localStorage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) };
   globalThis.fetch = async () => { throw Error('offline'); };
   try {
     const before = browserSession.getSessionGeneration();
     const leaving = logoutSession();
     assert.ok(browserSession.getSessionGeneration() > before);
-    await assert.rejects(leaving);
+    await leaving;
+    assert.equal(store.get('ct:signed-out'), '1');
+    assert.equal(JSON.parse(store.get('ct:pending-logout')).length, 1);
     const after = browserSession.getSessionGeneration();
     browserSession.announceSession('login');
     assert.ok(browserSession.getSessionGeneration() > after);
-  } finally { globalThis.window = oldWindow; globalThis.localStorage = oldStorage; globalThis.fetch = oldFetch; }
+  } finally { restoreLocks(); globalThis.window = oldWindow; globalThis.localStorage = oldStorage; globalThis.fetch = oldFetch; }
+});
+
+test('expiry forms are short-lived, route-bound and cleared by signing out', () => {
+  const previous = { window: globalThis.window, localStorage: globalThis.localStorage, sessionStorage: globalThis.sessionStorage };
+  function storage() {
+    return Object.defineProperties({}, {
+      getItem: { value(key) { return this[key] ?? null; } },
+      setItem: { value(key, value) { this[key] = value; } },
+      removeItem: { value(key) { delete this[key]; } },
+    });
+  }
+  globalThis.window = new EventTarget();
+  globalThis.localStorage = storage();
+  globalThis.sessionStorage = storage();
+  const pathname = '/dashboard/owner/post-shift';
+  window.location = { origin: 'https://example.test', pathname, search: '?pharmacy_id=13', hash: '#form', replace() {} };
+  const { claimUserBrowserStorage, saveFormOnSessionExpiry, expireBrowserSession, takeSessionExpiryForm, announceSession } = browserSession;
+  const stop = saveFormOnSessionExpiry('13', () => ({ description: 'Synthetic posting' }));
+  try {
+    claimUserBrowserStorage(13);
+    expireBrowserSession();
+    const interrupted = sessionStorage.getItem('ct:expired-form');
+    assert.ok(interrupted);
+    assert.match(loginHref(pathname + '?pharmacy_id=13#form'), /&sessionEnded=1$/);
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    claimUserBrowserStorage(13);
+    window.location.search = '?pharmacy_id=14';
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    window.location.search = '?pharmacy_id=13';
+    assert.deepEqual(takeSessionExpiryForm('13', false), { description: 'Synthetic posting' });
+    assert.equal(sessionStorage.getItem('ct:expired-form'), interrupted);
+    const identity = browserSession.sessionExpiryFormIdentity('13');
+    assert.ok(identity);
+    const competing = JSON.stringify({ ...JSON.parse(interrupted), payload: { description: 'Competing recovery' } });
+    sessionStorage.setItem('ct:expired-form', competing);
+    assert.equal(takeSessionExpiryForm('13', true, identity), undefined);
+    assert.equal(sessionStorage.getItem('ct:expired-form'), competing);
+    sessionStorage.setItem('ct:expired-form', interrupted);
+    assert.deepEqual(takeSessionExpiryForm('13', true, identity), { description: 'Synthetic posting' });
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    sessionStorage.setItem('ct:expired-form', JSON.stringify({ ...JSON.parse(interrupted), expiresAt: Date.now() - 1 }));
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
+    sessionStorage.setItem('ct:expired-form', JSON.stringify({ ...JSON.parse(interrupted), payload: { description: 'x'.repeat(33000) } }));
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
+    sessionStorage.setItem('ct:expired-form', interrupted);
+    claimUserBrowserStorage(99);
+    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
+    assert.equal(takeSessionExpiryForm('13'), undefined);
+    sessionStorage.setItem('ct:expired-form', interrupted);
+    announceSession('logout');
+    assert.equal(sessionStorage.getItem('ct:expired-form'), null);
+  } finally {
+    stop();
+    Object.assign(globalThis, previous);
+  }
+});
+
+test('forced sign-in retains all validated purchase recovery states for their original account only', () => {
+  const previous = { window: globalThis.window, localStorage: globalThis.localStorage, sessionStorage: globalThis.sessionStorage };
+  const storage = () => Object.defineProperties({}, {
+    getItem: { value(key) { return this[key] ?? null; } },
+    setItem: { value(key, value) { this[key] = value; } },
+    removeItem: { value(key) { delete this[key]; } },
+  });
+  const { announceSession, claimUserBrowserStorage, expireBrowserSession, watchSession } = browserSession;
+  const keyFor = userId => postingPurchaseStorageScope({ environment: '/api/v1', userId, pharmacyId: 16, surface: 'owner', platform: 'web' });
+  const key = keyFor(13);
+  const requestKey = '4a46a623-c894-4d5d-b891-48e79508ff7c';
+  const marker = 'ct:expired-posting-purchase';
+  for (const ending of ['same account', 'different account', 'timed out', 'explicit logout']) {
+    globalThis.window = new EventTarget();
+    window.location = { origin: 'https://example.test', pathname: '/dashboard/owner/post-shift', search: '', hash: '', replace() {} };
+    globalThis.localStorage = storage();
+    globalThis.sessionStorage = storage();
+    const stop = watchSession(() => {});
+    try {
+      claimUserBrowserStorage(13);
+      const blank = scope => ({ version: 1, scope, purchaseId: null, pending: null, draftWrite: null, savedDraft: null });
+      const command = JSON.stringify({ ...blank(key), pending: { kind: 'replacement', purchaseId: requestKey,
+        body: { request_key: requestKey, expired_attempt_id: requestKey, reviewed_policy_hash: 'a'.repeat(64) } } });
+      localStorage.setItem(key, command);
+      const other = keyFor(17);
+      localStorage.setItem(other, command.replace(key, other));
+      const retained = new Map();
+      const firstCheckoutKey = '03f25356-9bad-4380-b82e-d0aa0435dd2d';
+      const postingPayload = { pharmacy: 23, employment_type: 'FULL_TIME', role_needed: 'PHARMACIST' };
+      const quote = {
+        quote_token: 'signed-synthetic-token', expires_at: '2099-01-01T00:00:00Z',
+        pharmacy_id: 23, draft_id: requestKey, draft_revision: 1,
+        payload_hash: 'a'.repeat(64), posting_payload: postingPayload,
+        billing_account: { billing_scope: 'owner', owner_id: 13, organization_id: null },
+        policy: {
+          version: 'synthetic-reviewed-v1', amount_cents: 3000, currency: 'aud',
+          charging_unit: 'One posting', entitlement: { postings: 1 },
+          later_fee_terms: 'Later fee terms', publication_terms: 'Publication terms',
+          refund_resolution_terms: 'Refund terms', lifecycle_terms: 'Lifecycle terms',
+          subscriber_trial_terms: 'Subscriber terms',
+        },
+      };
+      for (const [pharmacyId, change] of [
+        [23, { pending: { kind: 'create', quote, body: {
+          pharmacy_id: quote.pharmacy_id, draft_id: quote.draft_id, draft_revision: quote.draft_revision,
+          posting_payload: postingPayload, quote_token: quote.quote_token, request_key: firstCheckoutKey,
+          platform: 'web', surface: 'owner',
+        } } }],
+        [18, { purchaseId: requestKey }],
+        [19, { draftWrite: { id: requestKey, pharmacy_id: 19, expected_revision: 0, payload: {} } }],
+        [20, { savedDraft: { id: requestKey, pharmacy_id: 20, revision: 1, payload: {} } }],
+      ]) {
+        const scope = postingPurchaseStorageScope({ environment: '/api/v1', userId: 13, pharmacyId, surface: 'owner', platform: 'web' });
+        const raw = JSON.stringify({ ...blank(scope), ...change });
+        retained.set(scope, raw);
+        localStorage.setItem(scope, raw);
+      }
+      const invalid = postingPurchaseStorageScope({ environment: '/api/v1', userId: 13, pharmacyId: 21, surface: 'owner', platform: 'web' });
+      localStorage.setItem(invalid, JSON.stringify({ ...blank(invalid), draftWrite: { id: requestKey, pharmacy_id: 99, expected_revision: 0, payload: {} } }));
+      const empty = postingPurchaseStorageScope({ environment: '/api/v1', userId: 13, pharmacyId: 22, surface: 'owner', platform: 'web' });
+      localStorage.setItem(empty, JSON.stringify(blank(empty)));
+      if (ending === 'explicit logout') {
+        announceSession('logout');
+        assert.equal(localStorage.getItem(key), null);
+        assert.equal(localStorage.getItem(marker), null);
+        for (const scope of retained.keys()) assert.equal(localStorage.getItem(scope), null);
+        continue;
+      }
+
+      expireBrowserSession();
+      assert.equal(localStorage.getItem(key), command);
+      assert.equal(localStorage.getItem(other), null);
+      for (const [scope, raw] of retained) assert.equal(localStorage.getItem(scope), raw);
+      assert.equal(localStorage.getItem(invalid), null);
+      assert.equal(localStorage.getItem(empty), null);
+      window.dispatchEvent(Object.assign(new Event('storage'), {
+        key: 'ct:session-event', newValue: JSON.stringify({ action: 'logout', expired: true }),
+      }));
+      assert.equal(localStorage.getItem(key), command);
+      if (ending === 'timed out') localStorage.setItem(marker, JSON.stringify({ owner: '13', expiresAt: Date.now() - 1 }));
+      claimUserBrowserStorage(ending === 'different account' ? 17 : 13);
+      assert.equal(localStorage.getItem(key), ending === 'same account' ? command : null);
+      for (const [scope, raw] of retained) assert.equal(localStorage.getItem(scope), ending === 'same account' ? raw : null);
+      assert.equal(localStorage.getItem(marker), null);
+    } finally {
+      stop();
+      Object.assign(globalThis, previous);
+    }
+  }
+});
+
+test('the actual exact-offer requirements route waits for authentication before rendering its private detail', async () => {
+  const shared = await import('@chemisttasker/shared-core');
+  const ts = createRequire(import.meta.url)('typescript');
+  const jsx = (type, props) => ({ type, props });
+  const visual = id => new Proxy({ __esModule: true, default: id }, { get: (value, key) => value[key] ?? String(key) });
+  const react = { useEffect() {}, lazy: load => ({ load }) };
+  let user = null, loading = true, routes;
+  const location = { pathname: '/dashboard/offer-requirements/18', search: '', hash: '' };
+  const redirects = [];
+  const auth = { useAuth: () => ({ user, isLoading: loading, isAdminUser: false, hasCapability: () => false }) };
+  function execute(file, mocks, visualFallback = false) {
+    const module = { exports: {} };
+    const compiled = ts.transpileModule(fs.readFileSync(new URL(file, import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText;
+    vm.runInNewContext(compiled, { module, exports: module.exports, URLSearchParams,
+      window: { location: { ...location, replace: value => redirects.push(value) } }, document: { getElementById: () => ({}) },
+      require(id) {
+        if (id === 'react') return react;
+        if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx };
+        if (id in mocks) return mocks[id];
+        if (visualFallback || id.startsWith('@mui/')) return visual(id);
+        throw new Error(`Unmocked ${id}`);
+      },
+    });
+    return module.exports;
+  }
+  const guard = execute('../src/components/ProtectedRoute.tsx', {
+    '../contexts/AuthContext': auth,
+    '../contexts/AhpraContext': { useAhpra: () => ({ loading: false, summary: null, refusal: null }) },
+    './AhpraStatus': visual('AhpraStatus'), '../../landing_next/shared/browser-session': { loginHref },
+    'react-router-dom': { Navigate: 'Navigate', Link: 'Link', useLocation: () => location },
+    '@chemisttasker/shared-core': shared, '../utils/dashboardPath': { resolveDashboardPath },
+    './routeAccess': { canAccessRoute }, './RouteAccessDenied': visual('RouteAccessDenied'),
+  });
+  execute('../src/main.tsx', {
+    './components/ProtectedRoute': guard, './config/api': { initSharedCoreApi() {} },
+    'react-dom/client': { createRoot: () => ({ render() {} }) },
+    'react-router-dom': { createBrowserRouter: value => { routes = value; return {}; } },
+  }, true);
+  const find = rows => rows.find(row => row.path === 'dashboard/offer-requirements/:id')
+    ?? rows.map(row => find(row.children ?? [])).find(Boolean);
+  const route = find(routes);
+  assert.ok(route); assert.equal(route.element.type, guard.default);
+  assert.match(guard.default(route.element.props).props.children, /Loading authentication/);
+  loading = false;
+  assert.equal(guard.default(route.element.props).props.role, 'status'); assert.equal(redirects.length, 1);
+  for (const role of ['PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'OWNER']) {
+    user = { id: 7, role, is_mobile_verified: true, memberships: [] };
+    assert.equal(guard.default(route.element.props), route.element.props.children);
+  }
 });
 
 function sessionProviderHarness() {
@@ -66,6 +387,7 @@ function sessionProviderHarness() {
   vm.runInNewContext(compiled, { module, exports: module.exports, window: {
     addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: name => listeners.delete(name),
   }, require: id => {
+    if (id === '@chemisttasker/shared-core') return { browserSessionIsSignedOut: () => false, startBrowserLogoutRetry: () => () => {} };
     if (id === 'react') return react;
     if (id === 'react/jsx-runtime') return { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) };
     if (id.includes('browser-session')) return { claimUserBrowserStorage: () => {}, watchSession: fn => { sessionListener = fn; return () => {}; } };
@@ -147,7 +469,11 @@ test('account connection errors reuse the styled recovery state and keep legitim
   const auth = fs.readFileSync(new URL('../src/contexts/AuthContext.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(auth, /<button/);
   assert.match(auth, /<DashboardContentState[\s\S]*?kind="error"[\s\S]*?actionLabel="Reconnect"/);
-  assert.match(auth, /<Button[\s\S]*?minHeight: ?44[\s\S]*?>Retry logout<\/Button>/);
+  assert.match(auth, /await logoutSession\(API_BASE_URL\)/);
+  const session = fs.readFileSync(new URL('../landing_next/shared/browser-session.ts', import.meta.url), 'utf8');
+  assert.match(session, /window\.alert\(LOGOUT_QUEUED_MESSAGE\)/);
+  const operations = fs.readFileSync(new URL('../../shared-core/src/domains/auth/browserOperations.ts', import.meta.url), 'utf8');
+  assert.match(operations, /addEventListener\('online', retry\)/);
   assert.match(auth, /<AhpraProvider[^>]*>[{]children[}]<\/AhpraProvider>/);
 });
 
@@ -185,6 +511,15 @@ test('return links preserve permitted destinations and reject external or login 
  for(const path of ['https://example.com','//example.com','/\\example.com','/login?next=/login','javascript:alert(1)','/hubs/../../login','/dashboard/owner/logout?workspace=internal&pharmacy_id=2','/dashboard/admin/1/logout/','/dashboard/pharmacist/%6cogout',null])assert.equal(safeNext(path),null);
 });
 
+test('sign-in preserves Vite kiosk notice destinations',()=>{
+ for(const path of ['/kiosk-link?source=kiosk&authorization_id=42','/attendance-pin?show_setup_code=1']){
+  assert.equal(safeNext(path),path);
+  assert.equal(new URL(loginHref(path),'https://example.test').searchParams.get('next'),path);
+ }
+ assert.equal(safeNext('/kiosk-link/other'),null);
+ assert.equal(safeNext('/attendance-pin/other'),null);
+});
+
 test('logout route cannot force generic dashboard return after a different user logs in',()=>{
  assert.equal(loginHref('/dashboard/owner/logout'),'/login');
  assert.equal(loginHref('/dashboard/admin/101/logout/?foo=bar'),'/login');
@@ -200,51 +535,60 @@ test('cookie authority only reconciles a known cross-user bearer identity',()=>{
 test('concurrent consumers share one cookie refresh and failures release the pending request',async()=>{
  const original=globalThis.fetch;let rotations=0;
  globalThis.fetch=async url=>{await new Promise(resolve=>setTimeout(resolve,5));if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'test-csrf'});rotations++;return Response.json({access:'test-access',refresh:'test-refresh'});};
- try{const [a,b]=await Promise.all([refreshBrowserSession(),refreshBrowserSession()]);assert.equal(rotations,1);assert.equal(a.access,b.access);
- globalThis.fetch=async()=>{throw new TypeError('Network unavailable');};await assert.rejects(refreshBrowserSession(),/Network unavailable/);
+ try{const [a,b]=await Promise.all([refreshBrowserSession(apiRoot),refreshBrowserSession(apiRoot)]);assert.equal(rotations,1);assert.equal(a.access,b.access);
+ globalThis.fetch=async()=>{throw new TypeError('Network unavailable');};await assert.rejects(refreshBrowserSession(apiRoot),/Network unavailable/);
  globalThis.fetch=async url=>Response.json(String(url).endsWith('/csrf/')?{csrfToken:'new-csrf'}:{access:'new-access',refresh:'new-refresh'});
- assert.equal((await refreshBrowserSession()).access,'new-access');
+ assert.equal((await refreshBrowserSession(apiRoot)).access,'new-access');
  }finally{globalThis.fetch=original;}
 });
 
-test('logout waits for refresh, sends once, and only then announces logout',async()=>{
+test('logout announces locally, waits for refresh and sends once',async()=>{
  const originalFetch=globalThis.fetch,originalWindow=globalThis.window,originalStorage=globalThis.localStorage;
+ const restoreLocks=installBrowserLocks();
  const store=new Map();globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
- globalThis.window=new EventTarget();const order=[];window.addEventListener('ct:session-changed',()=>order.push('announced'));
- globalThis.fetch=async url=>{if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'csrf'});if(String(url).includes('/refresh/')){await new Promise(r=>setTimeout(r,10));order.push('refresh');return Response.json({access:'access',refresh:'refresh'});}order.push('logout');return new Response(null,{status:204});};
- try{const refreshing=refreshBrowserSession();const first=logoutSession(),second=logoutSession();assert.equal(first,second);await assert.rejects(refreshBrowserSession(),e=>e.status===401);await refreshing;await first;assert.deepEqual(order,['refresh','logout','announced']);}
- finally{globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
+ globalThis.window=new EventTarget();window.alert=()=>assert.fail('successful logout must not warn');const order=[];window.addEventListener('ct:session-changed',()=>order.push('announced'));
+ let started, release;const requested=new Promise(resolve=>{started=resolve;});const pendingRefresh=new Promise(resolve=>{release=resolve;});
+ globalThis.fetch=async url=>{if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'csrf'});if(String(url).includes('/refresh/')){started();await pendingRefresh;order.push('refresh');return Response.json({access:'access',refresh:'refresh'});}order.push('logout');return new Response(null,{status:204});};
+ try{const refreshing=refreshBrowserSession(apiRoot);await requested;const first=logoutSession(apiRoot),second=logoutSession(apiRoot);assert.equal(first,second);assert.equal(refreshBrowserSession(apiRoot),refreshing);release();await assert.rejects(refreshing,/Session changed/);await first;assert.deepEqual(order,['announced','refresh','logout']);}
+ finally{restoreLocks();globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
 });
 
-test('failed logout does not announce success and can be retried',async()=>{
+test('failed logout queues revocation and retries without restoring the session',async()=>{
  const originalFetch=globalThis.fetch,originalWindow=globalThis.window,originalStorage=globalThis.localStorage;
- globalThis.window=new EventTarget();globalThis.localStorage=undefined;let announcements=0;window.addEventListener('ct:session-changed',()=>announcements++);
- globalThis.fetch=async url=>String(url).endsWith('/csrf/')?Response.json({csrfToken:'csrf'}):Response.json({detail:'Try again'},{status:503});
- try{const leaving=logoutSession();const concurrent=assert.rejects(refreshBrowserSession(),error=>error.status===503);await assert.rejects(leaving,/Try again/);await concurrent;assert.equal(announcements,0);globalThis.localStorage={setItem(){}};globalThis.fetch=async url=>String(url).endsWith('/csrf/')?Response.json({csrfToken:'csrf'}):new Response(null,{status:204});
- // Web Locks is absent in Node; provide the minimal lease storage used by this browser fallback.
+ const restoreLocks=installBrowserLocks();
  const store=new Map();globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
- await logoutSession();assert.equal(announcements,1);}
- finally{globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
+ globalThis.window=new EventTarget();let announcements=0,alerts=0;window.alert=()=>alerts++;window.addEventListener('ct:session-changed',()=>announcements++);
+ globalThis.fetch=async url=>String(url).endsWith('/csrf/')?Response.json({csrfToken:'csrf'}):Response.json({detail:'Try again'},{status:503});
+ try{
+  await logoutSession(apiRoot);
+  assert.equal(announcements,1);assert.equal(alerts,1);assert.equal(store.get('ct:signed-out'),'1');
+  assert.equal(JSON.parse(store.get('ct:pending-logout')).length,1);
+  await assert.rejects(refreshBrowserSession(apiRoot),error=>error.status===401);
+  let revocations=0;globalThis.fetch=async url=>{if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'csrf'});revocations++;return new Response(null,{status:204});};
+  await browserLogoutQueue.retry();
+  assert.equal(revocations,1);assert.equal(store.has('ct:pending-logout'),false);assert.equal(store.get('ct:signed-out'),'1');assert.equal(announcements,1);
+ }finally{restoreLocks();globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
 });
 
 test('refresh cannot signal signed-out state before the pending logout response is consumed',async()=>{
  const originalFetch=globalThis.fetch,originalWindow=globalThis.window,originalStorage=globalThis.localStorage;
+ const restoreLocks=installBrowserLocks();
  const store=new Map();globalThis.localStorage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,value),removeItem:key=>store.delete(key)};
- globalThis.window=new EventTarget();let announcements=0;window.addEventListener('ct:session-changed',()=>announcements++);
+ globalThis.window=new EventTarget();window.alert=()=>assert.fail('successful logout must not warn');let announcements=0;window.addEventListener('ct:session-changed',()=>announcements++);
  let release,started;const response=new Promise(resolve=>{release=resolve;});const requested=new Promise(resolve=>{started=resolve;});
  let refreshRequests=0;
  globalThis.fetch=async url=>{if(String(url).endsWith('/csrf/'))return Response.json({csrfToken:'csrf'});if(String(url).includes('/token/refresh/'))refreshRequests++;started();return response;};
- const leaving=logoutSession();
+ const leaving=logoutSession(apiRoot);
  try{
   await requested;
-  let settled=false;const blocked=refreshBrowserSession().catch(error=>{settled=true;return error;});
+  let settled=false;const blocked=refreshBrowserSession(apiRoot).catch(error=>{settled=true;return error;});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(settled,false,'401 handlers must not redirect while logout is still pending');
-  assert.equal(announcements,0);
+  assert.equal(announcements,1);
   release(new Response(null,{status:204}));await leaving;
   assert.equal((await blocked).status,401);
   assert.equal(announcements,1);assert.equal(refreshRequests,0);
- }finally{release(new Response(null,{status:204}));await leaving.catch(()=>{});globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
+ }finally{release(new Response(null,{status:204}));await leaving.catch(()=>{});restoreLocks();globalThis.fetch=originalFetch;globalThis.window=originalWindow;globalThis.localStorage=originalStorage;}
 });
 
 test('pharmacy admins inherit the owner-side workspace while capabilities remain separately enforceable',()=>{
@@ -333,7 +677,7 @@ test('cached chat activation refreshes missed messages before marking them read'
   const output = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const calls = [];
   let state = { 11: { messages: [{ id: 20, body: 'Seen', created_at: '2026-10-26T00:00:00Z' }], nextUrl: null, hasMore: false } };
-  const context = vm.createContext({ activeRoomId: 11, messagesMap: state,
+  const context = vm.createContext({ activeRoomId: 11, messagesMap: state, chatDomain,
     useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMessages: () => {},
     setMessagesMap: update => { state = update(state); calls.push('render'); },
     fetchRoomMessagesService: async () => { calls.push('fetch'); return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' }; },
@@ -527,4 +871,65 @@ test('resolveDashboardPath maps roles to valid dashboard routes with optional su
   assert.equal(resolveDashboardPath('PHARMACIST'), '/dashboard/pharmacist/overview');
   assert.equal(resolveDashboardPath('ORG_STAFF'), '/dashboard/organization/overview');
   assert.equal(resolveDashboardPath(null), '/dashboard');
+});
+
+
+test('explicit logout routes are terminal routes outside protected dashboard shells', () => {
+  const ts = createRequire(import.meta.url)('typescript');
+  const source = fs.readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const ast = ts.createSourceFile('main.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let router;
+  function visit(node) {
+    if (ts.isCallExpression(node) && node.expression.getText(ast) === 'createBrowserRouter') router = node.arguments[0];
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  assert.ok(router && ts.isArrayLiteralExpression(router));
+  const prop = (obj, name) => obj.properties.find(p => ts.isPropertyAssignment(p) && p.name.getText(ast) === name);
+  const paths = ['owner', 'pharmacist', 'otherstaff', 'explorer', 'organization', 'admin/:pharmacyId'].map(role => 'dashboard/' + role + '/logout');
+  const topLevel = router.elements.filter(ts.isObjectLiteralExpression);
+  for (const path of paths) {
+    const route = topLevel.find(obj => prop(obj, 'path')?.initializer.text === path);
+    assert.ok(route, path + ' must not depend on authentication guards');
+    assert.equal(prop(route, 'element')?.initializer.getText(ast), '<LogoutPage />');
+    assert.equal(prop(route, 'children'), undefined);
+  }
+  assert.doesNotMatch(source, /path:\s*['"]logout['"]/);
+  const guard = fs.readFileSync(new URL('../src/components/ProtectedRoute.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(guard, /endsWith\(['"]\/logout['"]\)/);
+  assert.match(guard, /if \(!user\)\s*\{[\s\S]*?window\.location\.replace\(loginHref/);
+});
+
+test('logout page waits for revocation and does not navigate from a disposed effect', async () => {
+  const ts = createRequire(import.meta.url)('typescript');
+  const source = fs.readFileSync(new URL('../src/pages/dashboard/sidebar/LogoutPage.tsx', import.meta.url), 'utf8');
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText;
+  const module = { exports: {} };
+  let effect, resolve;
+  const pending = new Promise(r => { resolve = r; });
+  const redirects = [];
+  vm.runInNewContext(compiled, {
+    module, exports: module.exports,
+    require: id => {
+      if (id === 'react') return { useEffect: callback => { effect = callback; } };
+      if (id === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) };
+      if (id === '@mui/material') return { Typography: 'Typography' };
+      if (id.endsWith('/AuthContext')) return { useAuth: () => ({ logout: () => pending }) };
+      throw new Error(id);
+    },
+    window: { location: { replace: path => redirects.push(path) } },
+  });
+  const status = module.exports.default();
+  assert.equal(status.props.role, 'status');
+  const dispose = effect();
+  dispose();
+  module.exports.default();
+  effect();
+  assert.deepEqual(redirects, []);
+  resolve(true);
+  await pending;
+  await Promise.resolve();
+  assert.deepEqual(redirects, ['/login']);
 });

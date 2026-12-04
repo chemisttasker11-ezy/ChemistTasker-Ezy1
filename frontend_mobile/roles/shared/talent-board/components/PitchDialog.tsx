@@ -100,6 +100,10 @@ export default function PitchDialog(props: {
   open: boolean;
   isExplorer: boolean;
   existingPostId: number | null;
+  pitchClocks?: { expiry?: string; confirmationDue?: string | null; availabilityExpiry?: string | null } | null;
+  pitchClockNotice?: string | null;
+  onRenewPitch?: () => void;
+  onConfirmAvailability?: () => void;
   existingReferenceCode?: string | null;
   pitchForm: PitchFormState;
   setPitchForm: React.Dispatch<React.SetStateAction<PitchFormState>>;
@@ -125,6 +129,10 @@ export default function PitchDialog(props: {
     open,
     isExplorer,
     existingPostId,
+    pitchClocks,
+    pitchClockNotice,
+    onRenewPitch,
+    onConfirmAvailability,
     existingReferenceCode,
     pitchForm,
     setPitchForm,
@@ -332,6 +340,15 @@ export default function PitchDialog(props: {
           </View>
         ) : <>
         <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled" pointerEvents={pitchSaving ? 'none' : 'auto'}>
+        {existingPostId && pitchClocks ? <View style={{ padding: 12, gap: 6 }}>
+          {pitchClocks.expiry ? <Text>Listing expiry: {new Date(pitchClocks.expiry).toLocaleString()}</Text> : null}
+          {pitchClocks.confirmationDue ? <Text>Availability confirmation due: {new Date(pitchClocks.confirmationDue).toLocaleString()}</Text> : null}
+          {pitchClocks.availabilityExpiry ? <Text>Availability expires: {new Date(pitchClocks.availabilityExpiry).toLocaleString()}</Text> : null}
+          <Text>These actions apply to your saved pitch, not unsaved edits.</Text>
+          {pitchClockNotice ? <Text accessibilityLiveRegion="polite">{pitchClockNotice}</Text> : null}
+          <Button onPress={onRenewPitch} disabled={!onRenewPitch || pitchSaving || deleteBusy || deleteConfirmOpen}>Renew listing for 30 days</Button>
+          {pitchClocks.confirmationDue && Date.parse(pitchClocks.confirmationDue) <= Date.now() ? <Button onPress={onConfirmAvailability} disabled={!onConfirmAvailability || pitchSaving || deleteBusy || deleteConfirmOpen}>Confirm current availability</Button> : null}
+        </View> : null}
         <SegmentedButtons
           value={String(tabIndex)}
           onValueChange={(v) => setTabIndex(Number(v))}

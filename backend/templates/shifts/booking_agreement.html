@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Agreed shift terms</title>
+<style>
+  @page { size: A4; margin: 19mm 17mm 20mm; @bottom-left { content: "ChemistTasker | Agreed shift terms"; font-size: 8pt; color: #64748b; } @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #64748b; } }
+  body { font-family: sans-serif; font-size: 10pt; line-height: 1.45; color: #17253d; }
+  h1 { font-size: 25pt; margin: 0 0 4mm; letter-spacing: -.5pt; }
+  h2 { font-size: 13pt; margin: 7mm 0 2mm; color: #334e80; break-after: avoid; }
+  p { margin: 0 0 3mm; overflow-wrap: anywhere; }
+  .brand { font-size: 10pt; font-weight: bold; letter-spacing: 1.5pt; color: #526bb4; margin-bottom: 7mm; }
+  .muted { color: #64748b; font-size: 9pt; }
+  .reference { font-family: monospace; font-size: 8pt; overflow-wrap: anywhere; }
+  .record { border-top: 2pt solid #526bb4; padding-top: 4mm; }
+  table { width: 100%; border-collapse: collapse; margin: 3mm 0; table-layout: fixed; }
+  th { background: #edf1f8; text-align: left; font-size: 9pt; }
+  td, th { border-bottom: .5pt solid #d8dfea; padding: 2.5mm; vertical-align: top; overflow-wrap: anywhere; }
+  tr { break-inside: avoid; }
+  .facts th { width: 30%; }
+  .dates th:nth-child(1) { width: 21%; } .dates th:nth-child(2) { width: 30%; }
+  .note { background: #f4f6fa; padding: 3mm; border-left: 2pt solid #8798c8; }
+</style></head>
+<body>
+  <div class="brand">CHEMISTTASKER</div>
+  <h1>Agreed shift terms</h1>
+  <p class="muted">Booking {{ snapshot.offer_id }} | Shift {{ snapshot.shift_id }}</p>
+  <div class="record">
+    <p>This is a copy of the terms accepted for this booking. Check the current booking in ChemistTasker for confirmation, later changes or cancellation.</p>
+    <p class="muted">Terms accepted: {{ snapshot.accepted_at }}</p>
+    <p class="reference">Agreement version: {{ agreement.version }}</p>
+  </div>
+
+  <h2>Parties and work</h2>
+  <table class="facts">
+    <tr><th>Pharmacy</th><td>{{ terms.pharmacy_name }}{% if terms.pharmacy_abn %}<br>ABN {{ terms.pharmacy_abn }}{% endif %}</td></tr>
+    <tr><th>Worker / provider</th><td>{{ terms.worker_name }}{% if terms.provider_entity_name %}<br>{{ terms.provider_entity_name }}{% endif %}{% if terms.provider_abn %}<br>ABN {{ terms.provider_abn }}{% endif %}</td></tr>
+    <tr><th>Role</th><td>{{ role_label }}</td></tr>
+    <tr><th>Agreed location</th><td>{{ snapshot.booking_site.street_address }}{% if snapshot.booking_site.suburb %}, {{ snapshot.booking_site.suburb }}{% endif %} {{ snapshot.booking_site.state }} {{ snapshot.booking_site.postcode }}</td></tr>
+    <tr><th>Time zone</th><td>{{ snapshot.booking_site.timezone }}</td></tr>
+    <tr><th>Engagement</th><td>{{ engagement_label }}{% if employment_label %} / {{ employment_label }}{% endif %}</td></tr>
+    <tr><th>Settlement at acceptance</th><td>{{ terms.payment_preference }} / {{ settlement_label }}</td></tr>
+    {% if terms.award_code %}<tr><th>Award and pay basis</th><td>{{ terms.award_code }} / {{ terms.award_classification }}<br>{{ pay_basis_label }}</td></tr>{% endif %}
+    {% if terms.provider_abn %}<tr><th>GST registration recorded</th><td>{{ terms.gst_registered|yesno:"Yes,No" }}</td></tr>{% endif %}
+  </table>
+
+  <h2>Accepted dates and rates</h2>
+  <table class="dates"><thead><tr><th>Date</th><th>Local time</th><th>Agreed hourly rate (AUD)</th><th>Recorded break / notes</th></tr></thead><tbody>
+    {% for row in snapshot.occurrences %}<tr>
+      <td>{{ row.date }}</td><td>{{ row.start_time }}<br>to {{ row.end_time }}</td>
+      <td>{% if row.agreed_rate %}${{ row.agreed_rate }}{% else %}Refer to accepted employment terms{% endif %}{% if row.award_review_required %}<br>Payroll review required{% endif %}</td>
+      <td>{% if row.unpaid_break_minutes != None %}{{ row.unpaid_break_minutes }} unpaid minutes{% elif row.break_minutes != None %}{{ row.break_minutes }} unpaid minutes{% else %}Not separately recorded{% endif %}{% if row.notes %}<br>{{ row.notes }}{% endif %}</td>
+    </tr>{% if row.award_review_reason %}<tr><td colspan="4">{{ row.award_review_reason }}</td></tr>{% endif %}{% endfor %}
+  </tbody></table>
+  {% if snapshot.amendments %}
+    <h2>Accepted changes included in this version</h2>
+    {% for change in snapshot.amendments %}<p>{{ change.date }}: {{ change.start_time }} to {{ change.end_time }}, break {{ change.break_minutes }} minutes.{% if change.notes %} {{ change.notes }}{% endif %}<br><span class="reference">Change reference: {{ change.version }}</span></p>{% endfor %}
+  {% endif %}
+  {% if terms.cancellation_compensation %}
+    <h2>Pharmacy cancellation pay</h2>
+    <p class="reference">Cancellation policy version: {{ terms.cancellation_compensation.policy_version }}</p>
+    <table><thead><tr><th>Notice before start</th><th>Percentage of agreed pay</th></tr></thead><tbody>
+      {% for band in terms.cancellation_compensation.notice_bands %}<tr><td>At least {{ band.minimum_notice_hours }} hours{% if not forloop.first %}, below the preceding band{% endif %}</td><td>{{ band.percent }}%</td></tr>{% endfor %}
+      {% with lowest=terms.cancellation_compensation.notice_bands|last %}<tr><td>Less than {{ lowest.minimum_notice_hours }} hours before start</td><td>{{ terms.cancellation_compensation.before_start_percent }}%</td></tr>{% endwith %}
+      <tr><td>At or after start</td><td>{{ terms.cancellation_compensation.at_or_after_start_percent }}%</td></tr>
+    </tbody></table>
+    <p>This is the compensation policy recorded with the accepted shift terms, not a payment receipt or confirmation of cancellation compensation.</p>
+  {% elif terms.cancellation_policy %}
+    <h2>Pharmacy cancellation pay</h2>
+    <p class="reference">Cancellation policy version: {{ terms.cancellation_policy.version }}</p>
+    <table><thead><tr><th>Notice</th><th>Percentage of agreed pay</th></tr></thead><tbody>
+      {% for band in terms.cancellation_policy.bands %}<tr><td>{{ band.notice }}</td><td>{{ band.percent }}%</td></tr>{% endfor %}
+    </tbody></table>
+    {% if snapshot.manager_cancellation_acknowledgement %}
+      <p>Pharmacy manager accepted this cancellation policy on {{ snapshot.manager_cancellation_acknowledgement.accepted_at }}.</p>
+    {% endif %}
+  {% endif %}
+  <h2>Recorded terms and notices</h2>
+  {% if terms.facilitator_notice %}<p>{{ terms.facilitator_notice }}</p>{% endif %}
+  {% if terms.relationship_notice %}<p>{{ terms.relationship_notice }}</p>{% endif %}
+  {% if terms.super_notice %}<p>{{ terms.super_notice }}</p>{% endif %}
+  {% if terms.invoice_notice %}<p>{{ terms.invoice_notice }}</p>{% endif %}
+  {% if terms.payroll_setup_notice %}<p>{{ terms.payroll_setup_notice }}</p>{% endif %}
+  {% if terms.notice %}<p>{{ terms.notice }}</p>{% endif %}
+  {% if terms.legal_review_notice %}<p>{{ terms.legal_review_notice }}</p>{% endif %}
+  <p class="note">This document records agreed terms. It is not an invoice, a payment receipt or a calculation of final payroll entitlements.</p>
+</body></html>

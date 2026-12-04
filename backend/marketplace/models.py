@@ -100,6 +100,8 @@ class MarketplaceListing(TimeStamped):
     seller_context = models.CharField(max_length=16, choices=SellerContext.choices)
     pharmacy = models.ForeignKey("client_profile.Pharmacy", null=True, blank=True, on_delete=models.PROTECT, related_name="marketplace_listings")
     category = models.ForeignKey(MarketplaceCategory, on_delete=models.PROTECT, related_name="listings")
+    catalogue_product = models.ForeignKey("MarketplaceCatalogueProduct", null=True, blank=True,
+                                         on_delete=models.PROTECT, related_name="listings")
     mode = models.CharField(max_length=8, choices=Mode.choices)
     title = models.CharField(max_length=140)
     description = models.TextField()
@@ -128,6 +130,11 @@ class MarketplaceListing(TimeStamped):
     def clean(self):
         if self.category_id and self.category.is_medicine:
             raise ValidationError("Medicines belong to the private ethical marketplace.")
+        if self.catalogue_product_id:
+            product = self.catalogue_product
+            if (product.status != "APPROVED" or product.is_medicine
+                    or product.category_id != self.category_id or not product.category.is_active):
+                raise ValidationError({"catalogue_product": "Choose an approved ordinary product in this category."})
         if self.mode == self.Mode.SWAP and not self.desired_swap.strip():
             raise ValidationError({"desired_swap": "Swap terms are required."})
 
@@ -348,6 +355,13 @@ class MarketplaceCatalogueProduct(TimeStamped):
     is_medicine = models.BooleanField(default=False, db_index=True)
     provenance = models.CharField(max_length=255)
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    proposed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.PROTECT, related_name="marketplace_catalogue_proposals")
+    rights_attested = models.BooleanField(default=False)
+    proposal_key = models.CharField(max_length=64, null=True, blank=True, unique=True)
+    review_note = models.CharField(max_length=1000, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
 
 
 class MarketplaceCatalogueIdentifier(models.Model):

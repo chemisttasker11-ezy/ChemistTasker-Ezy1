@@ -7,11 +7,13 @@ from django.http import HttpResponse
 from django.utils import timezone
 
 from .models import StripeWebhookEvent
-from .payment_events import handle_charge_refunded, handle_payment_checkout
+from .payment_events import handle_charge_refunded, handle_payment_checkout, REFUND_RETRY_PENDING
 from .paid_fulfillment import PAYROLL_CORRECTION_PENDING
 from .stripe_support import stripe
+from .platform_invoices import handle_platform_invoice_paid
 from .subscription_events import (
     handle_invoice_paid,
+    handle_invoice_payment_failed,
     handle_subscription_checkout,
     handle_subscription_deleted,
     handle_subscription_updated,
@@ -29,15 +31,30 @@ def _process_stripe_event(event):
         if session.mode == 'subscription':
             handle_subscription_checkout(session, metadata, subscription_kind)
         elif session.mode == 'payment' and session.payment_status == 'paid':
-            return handle_payment_checkout(session, metadata)
+            if metadata.get('type') == 'posting_purchase':
+                from .posting_purchase_events import handle_posting_payment
+                return handle_posting_payment(session)
+            return handle_payment_checkout(session, metadata, completed_at=event.get('created'))
     elif event.type == 'customer.subscription.updated':
         handle_subscription_updated(event)
     elif event.type == 'invoice.paid':
-        handle_invoice_paid(event)
+        from .posting_purchase_events import handle_posting_invoice_paid
+        if not handle_posting_invoice_paid(event) and not handle_platform_invoice_paid(event):
+            handle_invoice_paid(event)
+    elif event.type in ('invoice.payment_failed', 'invoice.payment_action_required'):
+        handle_invoice_payment_failed(event)
     elif event.type == 'charge.refunded':
-        handle_charge_refunded(event)
+        from .posting_purchase_events import handle_posting_refund
+        if not handle_posting_refund(event):
+            handle_charge_refunded(event)
     elif event.type == 'customer.subscription.deleted':
         handle_subscription_deleted(event)
+    elif event.type in ('refund.created', 'refund.updated', 'refund.failed'):
+        from .recruitment_refunds import reconcile_publication_refund
+        if not reconcile_publication_refund(event.data.object):
+            from .cancellation_bundle_refunds import reconcile_bundle_refund
+
+            reconcile_bundle_refund(event.data.object, webhook_livemode=event.get('livemode'))
 
 
 
@@ -76,10 +93,10 @@ def receive_stripe_webhook(payload, sig_header):
             delivery.failed_at = None
             delivery.save(update_fields=['event_type', 'status', 'failed_at'])
 
-            pending_correction = _process_stripe_event(event) == PAYROLL_CORRECTION_PENDING
-            if pending_correction:
+            pending_retry = _process_stripe_event(event) in (PAYROLL_CORRECTION_PENDING, REFUND_RETRY_PENDING)
+            if pending_retry:
                 # Commit the paid ledger and retained reservation, but let Stripe
-                # retry this exact event after the existing audited correction.
+                # retry when payroll correction or a refund submission is pending.
                 delivery.status = StripeWebhookEvent.Status.FAILED
                 delivery.failed_at = timezone.now()
                 delivery.processed_at = None
@@ -106,4 +123,4 @@ def receive_stripe_webhook(payload, sig_header):
                 delivery.save(update_fields=['status', 'failed_at'])
         return HttpResponse(status=500)
 
-    return HttpResponse(status=503 if pending_correction else 200)
+    return HttpResponse(status=503 if pending_retry else 200)

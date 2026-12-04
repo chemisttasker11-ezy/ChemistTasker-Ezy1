@@ -1,0 +1,730 @@
+Sanitized result excerpt from 7072f043-full-isolated-postgres-resume.log. Retained 728 of 31506 original lines.
+
+#4 [ 1/10] FROM docker.io/library/python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f
+#4 resolve docker.io/library/python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f 0.0s done
+#15 exporting manifest sha256:16d33ac8888c9777bfc3ec55316a3a512b014ba694b89b3192b573c3135613b6 done
+#15 exporting config sha256:c4a482a44806c10806dddadc4680a420051bd6145522c14264599204cec61411 done
+#15 exporting attestation manifest sha256:96c0c27442e68d92aee176e179c8a5be2d3a00f138bdecb85caed5d39f74dc7a 0.0s done
+#15 exporting manifest list sha256:e6e9d29e15c9c20afaea4cd246103770bb75645d0cc2e678267f618f3f1a5c90 0.0s done
+== PostgreSQL migration / concurrency QA ==
+  Applying contenttypes.0001_initial... OK
+  Applying contenttypes.0002_remove_content_type_name... OK
+  Applying auth.0001_initial... OK
+  Applying auth.0002_alter_permission_name_max_length... OK
+  Applying auth.0003_alter_user_email_max_length... OK
+  Applying auth.0004_alter_user_username_opts... OK
+  Applying auth.0005_alter_user_last_login_null... OK
+  Applying auth.0006_require_contenttypes_0002... OK
+  Applying auth.0007_alter_validators_add_error_messages... OK
+  Applying auth.0008_alter_user_username_max_length... OK
+  Applying auth.0009_alter_user_last_name_max_length... OK
+  Applying auth.0010_alter_group_name_max_length... OK
+  Applying auth.0011_update_proxy_permissions... OK
+  Applying auth.0012_alter_user_first_name_max_length... OK
+  Applying client_profile.0001_squashed_baseline... OK
+  Applying users.0001_squashed_baseline... OK
+  Applying admin.0001_initial... OK
+  Applying admin.0002_logentry_remove_auto_add... OK
+  Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying client_profile.0044_roster_v2_and_attendance_v1... OK
+  Applying client_profile.0045_roster_slot_ownership... OK
+  Applying client_profile.0046_kiosk_offline_protocol... OK
+  Applying client_profile.0047_kiosk_event_preserve_unresolved_worker... OK
+  Applying client_profile.0048_kiosk_pairing_authorization... OK
+  Applying client_profile.0049_reclassify_existing_native_kiosks... OK
+  Applying client_profile.0050_align_kiosk_schema_state... OK
+  Applying workforce.0001_initial... OK
+  Applying workforce.0002_employmentengagement... OK
+  Applying workforce.0003_employmentengagement_award_snapshot... OK
+  Applying workforce.0004_employmentengagement_ordinary_hours_pattern... OK
+  Applying worker_finance.0001_initial... OK
+  Applying worker_finance.0002_alter_invoicerecord_parent... OK
+  Applying worker_finance.0003_invoice_revisions_and_review... OK
+  Applying worker_finance.0004_portable_revision_constraint... OK
+  Applying client_profile.0051_kiosk_pairing_recovery_attempt... OK
+  Applying client_profile.0052_membershipapplication_date_of_birth... OK
+  Applying client_profile.0053_shift_engagement_routing... OK
+  Applying client_profile.0054_membership_application_review_payroll_optin... OK
+  Applying client_profile.0055_shift_casual_employment_type... OK
+  Applying client_profile.0056_payroll_activation_invoice_source_snapshot... OK
+  Applying client_profile.0057_shift_roster_container... OK
+  Applying client_profile.0058_ratingreport... OK
+  Applying client_profile.0059_invoice_finance_workspace_state... OK
+  Applying workforce.0005_consolidate_legacy_leave... OK
+  Applying worker_finance.0005_consolidate_invoice_record... OK
+  Applying worker_finance.0006_remove_invoice_record... OK
+  Applying client_profile.0060_owner_marketplace_identity... OK
+  Applying rewards.0001_initial... OK
+  Applying client_profile.0061_move_rewards_out... OK
+  Applying ratings.0001_initial... OK
+  Applying client_profile.0062_move_ratings_out... OK
+  Applying talent.0001_initial... OK
+  Applying client_profile.0063_move_talent_out... OK
+  Applying team_calendar.0001_initial... OK
+  Applying client_profile.0064_move_team_calendar_out... OK
+  Applying notifications.0001_initial... OK
+  Applying client_profile.0065_move_notifications_out... OK
+  Applying chat.0001_initial... OK
+  Applying client_profile.0066_move_chat_out... OK
+  Applying pharmacy_hub.0001_initial... OK
+  Applying client_profile.0067_move_pharmacy_hub_out... OK
+  Applying invoicing.0001_initial... OK
+  Applying worker_finance.0007_repoint_invoicing_relations... OK
+  Applying client_profile.0068_move_invoicing_out... OK
+  Applying attendance.0001_initial... OK
+  Applying workforce.0006_repoint_attendance_relations... OK
+  Applying client_profile.0069_move_attendance_out... OK
+  Applying workforce.0007_move_roster_in... OK
+  Applying client_profile.0070_move_roster_out... OK
+  Applying client_profile.0071_abn_details_for... OK
+  Applying client_profile.0072_shiftslot_unpublished_at... OK
+  Applying client_profile.0073_pharmacy_profile_and_shift_support... OK
+  Applying client_profile.0074_otherstaffonboarding_dispensary_qualification_and_more... OK
+  Applying client_profile.0075_otherstaff_intern_ahpra... OK
+  Applying client_profile.0076_role_labels_pharmacy_team... OK
+  Applying client_profile.0077_new_to_pharmacy_profile... OK
+  Applying client_profile.0078_board_reports... OK
+  Applying client_profile.0079_work_rights... OK
+ OK
+  Applying client_profile.0081_ahpra_check... OK
+  Applying client_profile.0082_ahpra_check_stages... OK
+  Applying client_profile.0083_owner_ahpra_switched_to_manager... OK
+  Applying client_profile.0084_ahpra_check_public_recheck... OK
+  Applying client_profile.0085_ahpra_check_type_not_accepted... OK
+  Applying client_profile.0086_pharmacy_create_idempotency... OK
+  Applying client_profile.0087_pharmacy_idempotency_fingerprint... OK
+  Applying client_profile.0088_pharmacy_public_holiday_region... OK
+  Applying client_profile.0089_shiftsubmissionreceipt... OK
+  Applying client_profile.0090_shiftoffer_pay_by_at... OK
+  Applying client_profile.0091_gov_id_check_result... OK
+  Applying client_profile.0092_indemnity_cover... OK
+  Applying client_profile.0093_membership_direct_invited_at... OK
+  Applying client_profile.0094_pharmacy_marketplace_review... OK
+  Applying client_profile.0095_shiftoffer_reduced_date_proposal... OK
+  Applying client_profile.0096_suspension_repost_credit... OK
+  Applying client_profile.0097_shiftslotassignment_booking_amendment... OK
+  Applying client_profile.0098_goviddeletionjob... OK
+  Applying attendance.0002_clean_table_and_index_names... OK
+  Applying attendance.0003_clean_constraint_names... OK
+  Applying attendance.0004_favourite_cover... OK
+  Applying attendance.0005_kiosk_manager_review... OK
+  Applying attendance.0006_attendanceevent_request_id... OK
+  Applying attendance.0007_unbooked_locum_cover... OK
+  Applying attendance.0008_workershiftevidence... OK
+  Applying attendance.0009_attendanceevent_clock_out_note... OK
+  Applying attendance.0010_attendanceevent_break_kind... OK
+  Applying attendance.0011_location_clock_receipt... OK
+  Applying axes.0001_initial... OK
+  Applying axes.0002_auto_20151217_2044... OK
+  Applying axes.0003_auto_20160322_0929... OK
+  Applying axes.0004_auto_20181024_1538... OK
+  Applying axes.0005_remove_accessattempt_trusted... OK
+  Applying axes.0006_remove_accesslog_trusted... OK
+  Applying axes.0007_alter_accessattempt_unique_together... OK
+  Applying axes.0008_accessfailurelog... OK
+  Applying axes.0009_add_session_hash... OK
+  Applying client_profile.0099_assignment_cover_history... OK
+  Applying client_profile.0100_pharmacy_proprietor... OK
+  Applying client_profile.0101_shiftpostingdraft... OK
+  Applying client_profile.0102_booking_agreement... OK
+  Applying client_profile.0103_shift_offer_withdrawal... OK
+  Applying client_profile.0104_team_cover_consent... OK
+  Applying client_profile.0105_shift_opportunity_closure... OK
+  Applying client_profile.0106_shiftslot_planned_breaks... OK
+  Applying client_profile.0107_offer_requirement_revisions... OK
+  Applying client_profile.0109_booking_information_notes... OK
+  Applying client_profile.0108_shift_post_lifecycle... OK
+  Applying client_profile.0110_merge_post_lifecycle_booking_notes... OK
+  Applying client_profile.0111_explorer_upgrade_consent... OK
+  Applying client_profile.0112_profile_file_erasure... OK
+  Applying client_profile.0113_chain_owner_account_choice... OK
+  Applying client_profile.0114_ahpra_provider_stages... OK
+  Applying billing.0001_squashed_baseline... OK
+  Applying billing.0002_stripewebhookevent... OK
+  Applying billing.0003_shiftpayment_refunds... OK
+  Applying billing.0004_stripe_payment_intent_unique... OK
+  Applying billing.0005_shiftpayment_reconciliation_reason_and_more... OK
+  Applying billing.0006_competing_checkout_reservations... OK
+  Applying billing.0007_posted_trial_usage... OK
+  Applying billing.0008_shiftpayment_stripe_refund_id... OK
+  Applying billing.0009_subscription_renewal_grace... OK
+  Applying billing.0010_subscription_cancellation... OK
+  Applying billing.0011_subscription_purchase_receipts... OK
+  Applying billing.0012_subscription_payment_receipts... OK
+  Applying billing.0013_account_financial_identity... OK
+  Applying billing.0014_posting_purchase... OK
+  Applying billing.0015_locum_fee_confirmation... OK
+  Applying billing.0016_recruitment_entitlement... OK
+  Applying chat.0002_clean_table_and_index_names... OK
+  Applying chat.0003_clean_constraint_names... OK
+  Applying chat.0004_preserve_message_history... OK
+  Applying chat.0005_message_moderation... OK
+  Applying chat.0006_full_emoji_reactions... OK
+  Applying chat.0007_message_reaction_revision... OK
+  Applying chat.0008_chat_report... OK
+  Applying chat.0009_chat_block... OK
+  Applying chat.0010_private_scanned_attachments... OK
+  Applying chat.0011_durable_attachment_cleanup_and_moderation... OK
+  Applying client_profile.0115_regional_escalation_policy... OK
+  Applying ethical_marketplace.0001_initial... OK
+  Applying ethical_marketplace.0002_ethicalrequestreceipt... OK
+  Applying invoicing.0002_clean_table_and_index_names... OK
+  Applying invoicing.0003_clean_constraint_names... OK
+  Applying invoicing.0004_invoice_payment_status_change... OK
+  Applying marketplace.0001_initial... OK
+  Applying marketplace.0002_marketplacecatalogueimport_and_more... OK
+  Applying marketplace.0003_catalogue_proposals... OK
+  Applying memberships.0001_initial... OK
+  Applying notifications.0002_clean_table_and_index_names... OK
+  Applying notifications.0003_clean_constraint_names... OK
+  Applying notifications.0004_notificationpushpreference... OK
+  Applying notifications.0005_scrub_kiosk_notice_secrets... OK
+  Applying notifications.0006_alert_foundation... OK
+  Applying notifications.0007_alertevent_action_url... OK
+  Applying notifications.0008_chat_notification_mute... OK
+  Applying onboarding.0001_referee_requests... OK
+  Applying otp_static.0001_initial... OK
+  Applying otp_static.0002_throttling... OK
+  Applying otp_static.0003_add_timestamps... OK
+  Applying otp_totp.0001_initial... OK
+  Applying otp_totp.0002_auto_20190420_0723... OK
+  Applying otp_totp.0003_add_timestamps... OK
+  Applying pharmacy_hub.0002_clean_table_and_index_names... OK
+  Applying pharmacy_hub.0003_clean_constraint_names... OK
+  Applying pharmacy_hub.0004_role_labels_pharmacy_team... OK
+  Applying public_hub.0001_initial... OK
+  Applying public_hub.0002_article_body_document_communityreport_and_more... OK
+  Applying public_hub.0003_contentmedia... OK
+  Applying public_hub.0004_backfill_editorial_documents... OK
+  Applying public_hub.0005_board_reports... OK
+  Applying ratings.0002_clean_table_and_index_names... OK
+  Applying ratings.0003_clean_constraint_names... OK
+  Applying ratings.0004_ratingworkagain... OK
+  Applying ratings.0005_pharmacyworkerblock... OK
+  Applying ratings.0006_shiftcompletionreview... OK
+  Applying rewards.0002_clean_table_and_index_names... OK
+  Applying rewards.0003_clean_constraint_names... OK
+  Applying sessions.0001_initial... OK
+  Applying shifts.0001_booking_cancellation... OK
+  Applying shifts.0002_protect_cancellation_action_history... OK
+  Applying shifts.0004_worker_cancellation_approval... OK
+  Applying shifts.0003_account_intent_closure... OK
+  Applying shifts.0005_join_account_intents_worker_approval... OK
+  Applying shifts.0006_cancellation_replacement_occurrence... OK
+  Applying support.0001_admin_action... OK
+  Applying support.0002_admin_action_selection... OK
+  Applying support.0003_domain_action... OK
+  Applying talent.0002_clean_table_and_index_names... OK
+  Applying talent.0003_clean_constraint_names... OK
+  Applying talent.0004_role_labels_pharmacy_team... OK
+  Applying talent.0005_board_reports... OK
+  Applying talent.0006_savedprofessionalcontact... OK
+  Applying talent.0007_pitchcreaterequest... OK
+  Applying talent.0008_explorerpost_renewed_at... OK
+  Applying talent.0009_explorerpost_availability_confirmed_at... OK
+  Applying talent.0010_availabilityofflinechange... OK
+  Applying talent.0011_pharmacyunavailability... OK
+  Applying talent.0012_availabilityreview... OK
+  Applying talent.0013_availabilityreview_last_changed_at... OK
+  Applying talent.0014_useravailability_dates_off... OK
+  Applying talent.0015_daily_post_views... OK
+  Applying talent.0016_personal_calendar... OK
+  Applying team_calendar.0002_clean_table_and_index_names... OK
+  Applying team_calendar.0003_clean_constraint_names... OK
+  Applying team_calendar.0004_calendarchange... OK
+  Applying token_blacklist.0001_initial... OK
+  Applying token_blacklist.0002_outstandingtoken_jti_hex... OK
+  Applying token_blacklist.0003_auto_20171017_2007... OK
+  Applying token_blacklist.0004_auto_20171017_2013... OK
+  Applying token_blacklist.0005_remove_outstandingtoken_jti... OK
+  Applying token_blacklist.0006_auto_20171017_2113... OK
+  Applying token_blacklist.0007_auto_20171017_2214... OK
+  Applying token_blacklist.0008_migrate_to_bigautofield... OK
+  Applying token_blacklist.0010_fix_migrate_to_bigautofield... OK
+  Applying token_blacklist.0011_linearizes_history... OK
+  Applying token_blacklist.0012_alter_outstandingtoken_user... OK
+  Applying token_blacklist.0013_alter_blacklistedtoken_options_and_more... OK
+  Applying two_factor.0001_squashed_0008_delete_phonedevice... OK
+  Applying users.0002_onboarded_pharmacy_managers... OK
+  Applying users.0003_pharmacy_manager_account_type... OK
+  Applying users.0004_role_labels_pharmacy_team... OK
+  Applying users.0005_mobile_check_skipped... OK
+  Applying users.0006_websocketticket_session_id... OK
+  Applying users.0007_revokedsession_websocketticket_access_expires_at... OK
+  Applying users.0008_two_factor_device_sessions... OK
+  Applying users.0009_user_pending_mobile_number... OK
+  Applying users.0010_legal_agreements... OK
+  Applying users.0011_account_lifecycle... OK
+  Applying worker_finance.0008_remove_stale_invoice_record_contenttype... OK
+  Applying worker_finance.0009_invoice_reminder_delivery... OK
+  Applying worker_finance.0010_payment_notice_binding... OK
+  Applying workforce.0008_clean_roster_table_and_index_names... OK
+  Applying workforce.0009_clean_roster_constraint_names... OK
+  Applying workforce.0010_roster_shift_republish_audit... OK
+  Applying workforce.0011_leave_staffing_decisions... OK
+  Applying workforce.0012_roster_cover_vacancy... OK
+  Applying workforce.0013_timesheet_correction_context... OK
+  Applying workforce.0014_leave_pay_treatment_snapshot... OK
+  Applying workforce.0015_leavebalancepolicy_leavebalancescope_and_more... OK
+  Applying workforce.0016_standalone_leave_authority... OK
+  Applying workforce.0017_certified_leave_accrual... OK
+  Applying workforce.0018_leaveaccrualrun... OK
+  Applying workforce.0019_leave_corrections_dated_hours... OK
+Found 2454 test(s).
+RuntimeError: synthetic timeout
+/usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+NATIVE_PACKAGE_C_DISPUTE_DECLINE_SCOPE_NO_FINANCE=PASS case=3be3a885-1605-4441-bd19-225c3ef1a001 request=3be3a885-1605-4441-bd19-225c3ef1a002
+[WARNING 2026-12-02 23:12:33 1] onboarding.verification.server AHPRA provider unavailable check_id=24 error_type=TimeoutError
+./usr/local/lib/python3.12/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 18 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+..[WARNING 2026-12-02 23:17:07 1] billing.checkout_reservations Could not confirm expiry for checkout d600e9d7-0b3a-40a2-be5f-52a344e186cd (TimeoutError); retaining its holds
+TimeoutError: Unknown provider outcome
+ERROR: test_candidate_rehearsal_seeds_every_recovered_domain (core.test_recovery_package_c.RecoveryPackageCTests.test_candidate_rehearsal_seeds_every_recovered_domain)
+ERROR: test_changed_foundation_relationship_does_not_pass_its_recorded_history (core.test_recovery_package_c.RecoveryPackageCTests.test_changed_foundation_relationship_does_not_pass_its_recorded_history)
+ERROR: test_lost_or_reassigned_busy_time_is_not_accepted_as_a_restore (core.test_recovery_package_c.RecoveryPackageCTests.test_lost_or_reassigned_busy_time_is_not_accepted_as_a_restore)
+ERROR: test_missing_history_trigger_is_not_accepted_as_a_restore (core.test_recovery_package_c.RecoveryPackageCTests.test_missing_history_trigger_is_not_accepted_as_a_restore)
+ERROR: test_missing_referee_request_is_not_accepted_as_a_restore (core.test_recovery_package_c.RecoveryPackageCTests.test_missing_referee_request_is_not_accepted_as_a_restore)
+ERROR: test_populated_records_retain_database_immutability (core.test_recovery_package_c.RecoveryPackageCTests.test_populated_records_retain_database_immutability)
+ERROR: test_referee_identity_and_calendar_interval_constraints_stay_live (core.test_recovery_package_c.RecoveryPackageCTests.test_referee_identity_and_calendar_interval_constraints_stay_live)
+ERROR: test_candidate_seed_supplies_the_client_host_without_test_runner_setup (core.test_recovery_engines.RecoveryEngineOmissionTests.test_candidate_seed_supplies_the_client_host_without_test_runner_setup)
+ERROR: test_skipping_only_the_leave_seed_cannot_pass_the_candidate_rehearsal (core.test_recovery_engines.RecoveryEngineOmissionTests.test_skipping_only_the_leave_seed_cannot_pass_the_candidate_rehearsal)
+ERROR: test_skipping_the_engine_seed_cannot_pass_the_candidate_rehearsal (core.test_recovery_engines.RecoveryEngineOmissionTests.test_skipping_the_engine_seed_cannot_pass_the_candidate_rehearsal)
+ERROR: test_candidate_contains_both_purchase_outcomes_and_append_only_leave_history (core.test_recovery_engines.RecoveryEngineTests.test_candidate_contains_both_purchase_outcomes_and_append_only_leave_history)
+ERROR: test_changed_opening_row_receipt_or_approved_state_is_not_accepted (core.test_recovery_engines.RecoveryEngineTests.test_changed_opening_row_receipt_or_approved_state_is_not_accepted)
+ERROR: test_changed_policy_pointer_and_entry_fingerprint_are_not_accepted (core.test_recovery_engines.RecoveryEngineTests.test_changed_policy_pointer_and_entry_fingerprint_are_not_accepted)
+ERROR: test_engine_verification_is_read_only_and_needs_no_policy_or_provider_adapter (core.test_recovery_engines.RecoveryEngineTests.test_engine_verification_is_read_only_and_needs_no_policy_or_provider_adapter)
+ERROR: test_late_payment_reconciliation_cannot_be_silently_cleared (core.test_recovery_engines.RecoveryEngineTests.test_late_payment_reconciliation_cannot_be_silently_cleared)
+ERROR: test_lost_payment_invoice_or_publication_is_not_accepted (core.test_recovery_engines.RecoveryEngineTests.test_lost_payment_invoice_or_publication_is_not_accepted)
+ERROR: test_missing_opening_receipt_cannot_masquerade_as_a_known_balance (core.test_recovery_engines.RecoveryEngineTests.test_missing_opening_receipt_cannot_masquerade_as_a_known_balance)
+ERROR: test_missing_posting_request_is_not_accepted (core.test_recovery_engines.RecoveryEngineTests.test_missing_posting_request_is_not_accepted)
+ERROR: test_missing_reversal_is_not_replaced_by_a_recomputed_opening (core.test_recovery_engines.RecoveryEngineTests.test_missing_reversal_is_not_replaced_by_a_recomputed_opening)
+ERROR: test_populated_request_and_leave_commitment_database_constraints_remain_live (core.test_recovery_engines.RecoveryEngineTests.test_populated_request_and_leave_commitment_database_constraints_remain_live)
+ERROR: test_rebound_attempt_or_modified_provider_parameters_are_not_accepted (core.test_recovery_engines.RecoveryEngineTests.test_rebound_attempt_or_modified_provider_parameters_are_not_accepted)
+ERROR: test_whole_inventory_rejects_even_same_length_raw_request_fingerprint_corruption (core.test_recovery_engines.RecoveryEngineTests.test_whole_inventory_rejects_even_same_length_raw_request_fingerprint_corruption)
+ERROR: test_both_canonical_directions_remain_pending_consent_and_verifier_passes (testing.test_native_profile_qr_fixture.NativeProfileQrFixtureTests.test_both_canonical_directions_remain_pending_consent_and_verifier_passes)
+ERROR: test_missing_owner_notification_cannot_certify_application_delivery (testing.test_native_profile_qr_fixture.NativeProfileQrFixtureTests.test_missing_owner_notification_cannot_certify_application_delivery)
+ERROR: test_one_direction_cannot_certify_two_way_networking (testing.test_native_profile_qr_fixture.NativeProfileQrFixtureTests.test_one_direction_cannot_certify_two_way_networking)
+ERROR: test_seed_only_supplies_synthetic_discovery_and_requires_actual_actions (testing.test_native_profile_qr_fixture.NativeProfileQrFixtureTests.test_seed_only_supplies_synthetic_discovery_and_requires_actual_actions)
+ERROR: test_changed_flow_or_accepted_booking_cannot_satisfy_native_verification (testing.test_native_location_fixture.NativeLocationFixtureContracts.test_changed_flow_or_accepted_booking_cannot_satisfy_native_verification)
+ERROR: test_mocked_fix_stays_refused_and_api_only_error_does_not_forge_installed_negative_evidence (testing.test_native_location_fixture.NativeLocationFixtureContracts.test_mocked_fix_stays_refused_and_api_only_error_does_not_forge_installed_negative_evidence)
+ERROR: test_open_partial_session_cannot_count_as_completed_native_acceptance (testing.test_native_location_fixture.NativeLocationFixtureContracts.test_open_partial_session_cannot_count_as_completed_native_acceptance)
+ERROR: test_read_only_server_evidence_is_never_reported_as_successful_gps_clocking (testing.test_native_location_fixture.NativeLocationFixtureContracts.test_read_only_server_evidence_is_never_reported_as_successful_gps_clocking)
+ERROR: test_server_contract_pair_creates_real_canonical_events_and_keeps_response_audit_private (testing.test_native_location_fixture.NativeLocationFixtureContracts.test_server_contract_pair_creates_real_canonical_events_and_keeps_response_audit_private)
+ERROR: test_synthetic_midnight_booking_and_non_gps_history_are_current_private_and_explicit (testing.test_native_location_fixture.NativeLocationFixtureContracts.test_synthetic_midnight_booking_and_non_gps_history_are_current_private_and_explicit)
+ERROR: test_buyer_cancellation_and_seller_acceptance_have_one_valid_winner (marketplace.test_relist.RelistCancellationRaces.test_buyer_cancellation_and_seller_acceptance_have_one_valid_winner)
+ERROR: test_relist_and_accept_never_end_with_accepted_available_stock (marketplace.test_relist.RelistCancellationRaces.test_relist_and_accept_never_end_with_accepted_available_stock)
+ERROR: test_relist_and_accept_never_end_with_accepted_available_stock (marketplace.test_relist.RelistCancellationRaces.test_relist_and_accept_never_end_with_accepted_available_stock)
+ERROR: test_same_key_concurrent_relist_commits_one_version_and_notice (marketplace.test_relist.RelistCancellationRaces.test_same_key_concurrent_relist_commits_one_version_and_notice)
+ERROR: test_same_key_concurrent_relist_commits_one_version_and_notice (marketplace.test_relist.RelistCancellationRaces.test_same_key_concurrent_relist_commits_one_version_and_notice)
+ERROR: test_relist_and_receiving_consent_never_release_authorised_transfer_stock (marketplace.test_relist.RelistReceivingRace.test_relist_and_receiving_consent_never_release_authorised_transfer_stock)
+ERROR: test_relist_and_receiving_consent_never_release_authorised_transfer_stock (marketplace.test_relist.RelistReceivingRace.test_relist_and_receiving_consent_never_release_authorised_transfer_stock)
+ERROR: test_concurrent_same_proposal_key_has_one_version_and_delivery_acceptance_is_replayable (marketplace.test_agreement_terms.MarketplaceAgreementRaces.test_concurrent_same_proposal_key_has_one_version_and_delivery_acceptance_is_replayable)
+ERROR: test_concurrent_same_proposal_key_has_one_version_and_delivery_acceptance_is_replayable (marketplace.test_agreement_terms.MarketplaceAgreementRaces.test_concurrent_same_proposal_key_has_one_version_and_delivery_acceptance_is_replayable)
+ERROR: test_counterproposal_and_acceptance_have_one_winner_and_exact_agreed_snapshot (marketplace.test_agreement_terms.MarketplaceAgreementRaces.test_counterproposal_and_acceptance_have_one_winner_and_exact_agreed_snapshot)
+ERROR: test_counterproposal_and_acceptance_have_one_winner_and_exact_agreed_snapshot (marketplace.test_agreement_terms.MarketplaceAgreementRaces.test_counterproposal_and_acceptance_have_one_winner_and_exact_agreed_snapshot)
+ERROR: test_negative_control_cached_permission_reproduces_the_unauthorized_write (team_calendar.test_concurrency.CalendarRevocationPostgresTests.test_negative_control_cached_permission_reproduces_the_unauthorized_write)
+ERROR: test_revoked_manager_cannot_delete_after_waiting_for_event_lock (team_calendar.test_concurrency.CalendarRevocationPostgresTests.test_revoked_manager_cannot_delete_after_waiting_for_event_lock)
+ERROR: test_revoked_manager_cannot_edit_after_waiting_for_event_lock (team_calendar.test_concurrency.CalendarRevocationPostgresTests.test_revoked_manager_cannot_edit_after_waiting_for_event_lock)
+ERROR: test_account_deactivation_while_waiting_refuses_the_pending_mutation (shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_account_deactivation_while_waiting_refuses_the_pending_mutation)
+ERROR: test_confirmation_waits_for_withdrawal_and_cannot_book_the_lost_offer (shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_confirmation_waits_for_withdrawal_and_cannot_book_the_lost_offer)
+ERROR: test_parallel_reasons_cannot_replace_the_committed_worker_message (shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_parallel_reasons_cannot_replace_the_committed_worker_message)
+ERROR: test_parallel_reasons_cannot_replace_the_committed_worker_message (shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_parallel_reasons_cannot_replace_the_committed_worker_message)
+ERROR: test_withdrawal_waits_for_confirmation_and_cannot_cancel_confirmed_work (shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_withdrawal_waits_for_confirmation_and_cannot_cancel_confirmed_work)
+ERROR: test_concurrent_delete_blocks_delayed_save_and_create_replay (shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_concurrent_delete_blocks_delayed_save_and_create_replay)
+ERROR: test_parallel_create_retries_make_one_private_draft (shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_parallel_create_retries_make_one_private_draft)
+ERROR: test_waiting_stale_save_sees_the_committed_newer_revision (shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_waiting_stale_save_sees_the_committed_newer_revision)
+ERROR: test_parallel_delivery_tasks_have_one_committed_smtp_claim (shifts.test_agreement_delivery_postgres.AgreementDeliveryPostgresTests.test_parallel_delivery_tasks_have_one_committed_smtp_claim)
+ERROR: test_price_edit_and_acceptance_serialize_without_changing_an_accepted_deal (marketplace.test_owner_publication.PriceAcceptanceConcurrencyTests.test_price_edit_and_acceptance_serialize_without_changing_an_accepted_deal)
+ERROR: test_price_edit_and_acceptance_serialize_without_changing_an_accepted_deal (marketplace.test_owner_publication.PriceAcceptanceConcurrencyTests.test_price_edit_and_acceptance_serialize_without_changing_an_accepted_deal)
+ERROR: test_negative_control_without_common_listing_lock_allows_double_consent (marketplace.test_receiving_manager.ReceivingManagerConcurrencyTests.test_negative_control_without_common_listing_lock_allows_double_consent)
+ERROR: test_negative_control_without_common_listing_lock_allows_double_consent (marketplace.test_receiving_manager.ReceivingManagerConcurrencyTests.test_negative_control_without_common_listing_lock_allows_double_consent)
+ERROR: test_two_receiving_managers_cannot_reserve_the_same_listing (marketplace.test_receiving_manager.ReceivingManagerConcurrencyTests.test_two_receiving_managers_cannot_reserve_the_same_listing)
+ERROR: test_two_receiving_managers_cannot_reserve_the_same_listing (marketplace.test_receiving_manager.ReceivingManagerConcurrencyTests.test_two_receiving_managers_cannot_reserve_the_same_listing)
+ERROR: test_accept_waits_for_suspension_and_is_refused (client_profile.test_postgres_concurrency.AhpraSuspensionAcceptRacePostgresTests.test_accept_waits_for_suspension_and_is_refused)
+ERROR: test_concurrent_invoice_creation_bills_assignment_once (client_profile.test_postgres_concurrency.InvoicePostgresConcurrencyTests.test_concurrent_invoice_creation_bills_assignment_once)
+ERROR: test_concurrent_invoice_creation_bills_assignment_once (client_profile.test_postgres_concurrency.InvoicePostgresConcurrencyTests.test_concurrent_invoice_creation_bills_assignment_once)
+ERROR: test_same_identity_concurrent_submission_creates_one_pending_application (client_profile.test_postgres_concurrency.MembershipApplicationPostgresConcurrencyTests.test_same_identity_concurrent_submission_creates_one_pending_application)
+ERROR: test_same_identity_concurrent_submission_creates_one_pending_application (client_profile.test_postgres_concurrency.MembershipApplicationPostgresConcurrencyTests.test_same_identity_concurrent_submission_creates_one_pending_application)
+ERROR: test_generic_reactivation_locks_user_then_membership_before_cap_check (client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_generic_reactivation_locks_user_then_membership_before_cap_check)
+ERROR: test_generic_reactivation_locks_user_then_membership_before_cap_check (client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_generic_reactivation_locks_user_then_membership_before_cap_check)
+ERROR: test_immediate_invite_locks_existing_user_before_counting_active_memberships (client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_immediate_invite_locks_existing_user_before_counting_active_memberships)
+ERROR: test_immediate_invite_locks_existing_user_before_counting_active_memberships (client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_immediate_invite_locks_existing_user_before_counting_active_memberships)
+ERROR: test_worker_accept_locks_user_and_membership_before_enforcing_limit (client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_worker_accept_locks_user_and_membership_before_enforcing_limit)
+ERROR: test_worker_accept_locks_user_and_membership_before_enforcing_limit (client_profile.test_postgres_concurrency.MembershipLimitPostgresLockingTests.test_worker_accept_locks_user_and_membership_before_enforcing_limit)
+ERROR: test_different_users_racing_same_key_never_receive_each_others_pharmacy (client_profile.test_postgres_concurrency.PharmacyCreatePostgresConcurrencyTests.test_different_users_racing_same_key_never_receive_each_others_pharmacy)
+ERROR: test_different_users_racing_same_key_never_receive_each_others_pharmacy (client_profile.test_postgres_concurrency.PharmacyCreatePostgresConcurrencyTests.test_different_users_racing_same_key_never_receive_each_others_pharmacy)
+ERROR: test_same_user_key_concurrently_creates_once_and_replays (client_profile.test_postgres_concurrency.PharmacyCreatePostgresConcurrencyTests.test_same_user_key_concurrently_creates_once_and_replays)
+ERROR: test_same_user_key_concurrently_creates_once_and_replays (client_profile.test_postgres_concurrency.PharmacyCreatePostgresConcurrencyTests.test_same_user_key_concurrently_creates_once_and_replays)
+ERROR: test_builder_locks_period_before_timesheet (client_profile.test_postgres_concurrency.TimesheetTransitionPostgresLockingTests.test_builder_locks_period_before_timesheet)
+ERROR: test_builder_locks_period_before_timesheet (client_profile.test_postgres_concurrency.TimesheetTransitionPostgresLockingTests.test_builder_locks_period_before_timesheet)
+ERROR: test_submit_locks_only_timesheet_with_nullable_membership (client_profile.test_postgres_concurrency.TimesheetTransitionPostgresLockingTests.test_submit_locks_only_timesheet_with_nullable_membership)
+ERROR: test_submit_locks_only_timesheet_with_nullable_membership (client_profile.test_postgres_concurrency.TimesheetTransitionPostgresLockingTests.test_submit_locks_only_timesheet_with_nullable_membership)
+ERROR: test_concurrent_confirmed_block_requests_keep_one_record (ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_concurrent_confirmed_block_requests_keep_one_record)
+ERROR: test_concurrent_confirmed_block_requests_keep_one_record (ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_concurrent_confirmed_block_requests_keep_one_record)
+ERROR: test_pending_acceptance_waits_for_block_and_rechecks_after_commit (ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_pending_acceptance_waits_for_block_and_rechecks_after_commit)
+ERROR: test_pending_acceptance_waits_for_block_and_rechecks_after_commit (ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_pending_acceptance_waits_for_block_and_rechecks_after_commit)
+ERROR: test_save_waiting_for_shift_does_not_hold_worker_admission_lock (ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_save_waiting_for_shift_does_not_hold_worker_admission_lock)
+ERROR: test_save_waiting_for_shift_does_not_hold_worker_admission_lock (ratings.test_private_blocks.PrivateBlockConcurrencyTests.test_save_waiting_for_shift_does_not_hold_worker_admission_lock)
+ERROR: test_subscription_change_while_waiting_requires_new_fee_confirmation (billing.test_fulfillment_fee_postgres.FulfillmentFeeConcurrencyTests.test_subscription_change_while_waiting_requires_new_fee_confirmation)
+ERROR: test_subscription_change_while_waiting_requires_new_fee_confirmation (billing.test_fulfillment_fee_postgres.FulfillmentFeeConcurrencyTests.test_subscription_change_while_waiting_requires_new_fee_confirmation)
+ERROR: test_separate_invoice_deliveries_wait_for_payment_lock_and_bind_once (billing.test_platform_invoices_postgres.PlatformInvoiceConcurrencyTests.test_separate_invoice_deliveries_wait_for_payment_lock_and_bind_once)
+ERROR: test_separate_invoice_deliveries_wait_for_payment_lock_and_bind_once (billing.test_platform_invoices_postgres.PlatformInvoiceConcurrencyTests.test_separate_invoice_deliveries_wait_for_payment_lock_and_bind_once)
+ERROR: test_cancellation_committed_between_seat_review_and_prepare_prevents_purchase (billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_cancellation_committed_between_seat_review_and_prepare_prevents_purchase)
+ERROR: test_competing_retry_recovers_unknown_response_without_new_provider_key (billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_competing_retry_recovers_unknown_response_without_new_provider_key)
+ERROR: test_concurrent_requests_wait_and_return_the_same_checkout (billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_concurrent_requests_wait_and_return_the_same_checkout)
+ERROR: test_concurrent_requests_wait_and_return_the_same_checkout (billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_concurrent_requests_wait_and_return_the_same_checkout)
+ERROR: test_purchase_committed_before_waiting_cancellation_prevents_false_success (billing.test_subscription_purchase_postgres.SubscriptionPurchaseConcurrencyTests.test_purchase_committed_before_waiting_cancellation_prevents_false_success)
+ERROR: test_concurrent_provider_retries_share_one_deadline_and_one_warning (billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_concurrent_provider_retries_share_one_deadline_and_one_warning)
+ERROR: test_concurrent_provider_retries_share_one_deadline_and_one_warning (billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_concurrent_provider_retries_share_one_deadline_and_one_warning)
+ERROR: test_expiry_commits_before_waiting_payment_and_recovery_restores_entitlement (billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_expiry_commits_before_waiting_payment_and_recovery_restores_entitlement)
+ERROR: test_expiry_commits_before_waiting_payment_and_recovery_restores_entitlement (billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_expiry_commits_before_waiting_payment_and_recovery_restores_entitlement)
+ERROR: test_recovery_commits_before_waiting_expiry_and_prevents_false_expired_warning (billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_recovery_commits_before_waiting_expiry_and_prevents_false_expired_warning)
+ERROR: test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component (billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component)
+ERROR: test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation (billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation)
+ERROR: test_booking_revocation_commit_wins_before_waiting_evidence_request (attendance.test_offline_evidence_postgres.OfflineEvidenceConcurrencyTests.test_booking_revocation_commit_wins_before_waiting_evidence_request)
+ERROR: test_booking_revocation_commit_wins_before_waiting_evidence_request (attendance.test_offline_evidence_postgres.OfflineEvidenceConcurrencyTests.test_booking_revocation_commit_wins_before_waiting_evidence_request)
+ERROR: test_offline_update_waits_for_newer_committed_edit_then_returns_conflict (attendance.test_offline_evidence_postgres.OfflineEvidenceConcurrencyTests.test_offline_update_waits_for_newer_committed_edit_then_returns_conflict)
+ERROR: test_offline_update_waits_for_newer_committed_edit_then_returns_conflict (attendance.test_offline_evidence_postgres.OfflineEvidenceConcurrencyTests.test_offline_update_waits_for_newer_committed_edit_then_returns_conflict)
+ERROR: test_parallel_availability_create_has_one_mutation_and_one_immutable_receipt (attendance.test_offline_evidence_postgres.OfflineEvidenceConcurrencyTests.test_parallel_availability_create_has_one_mutation_and_one_immutable_receipt)
+ERROR: test_parallel_availability_create_has_one_mutation_and_one_immutable_receipt (attendance.test_offline_evidence_postgres.OfflineEvidenceConcurrencyTests.test_parallel_availability_create_has_one_mutation_and_one_immutable_receipt)
+ERROR: test_parallel_personal_notes_replay_once_with_identical_server_result (attendance.test_offline_evidence_postgres.OfflineEvidenceConcurrencyTests.test_parallel_personal_notes_replay_once_with_identical_server_result)
+ERROR: test_parallel_personal_notes_replay_once_with_identical_server_result (attendance.test_offline_evidence_postgres.OfflineEvidenceConcurrencyTests.test_parallel_personal_notes_replay_once_with_identical_server_result)
+ERROR: test_concurrent_first_claims_create_one_event_and_award (rewards.test_rewards.PillReferralConcurrencyTests.test_concurrent_first_claims_create_one_event_and_award)
+ERROR: test_concurrent_first_claims_create_one_event_and_award (rewards.test_rewards.PillReferralConcurrencyTests.test_concurrent_first_claims_create_one_event_and_award)
+ERROR: test_concurrent_offer_spends_cannot_overdraw (rewards.test_rewards.PillSpendPostgresConcurrencyTests.test_concurrent_offer_spends_cannot_overdraw)
+ERROR: test_concurrent_offer_spends_cannot_overdraw (rewards.test_rewards.PillSpendPostgresConcurrencyTests.test_concurrent_offer_spends_cannot_overdraw)
+ERROR: test_b10_two_shift_pill_debits_cannot_overdraw_one_balance (billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b10_two_shift_pill_debits_cannot_overdraw_one_balance)
+ERROR: test_b10_two_shift_pill_debits_cannot_overdraw_one_balance (billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b10_two_shift_pill_debits_cannot_overdraw_one_balance)
+ERROR: test_b57_concurrent_partial_and_full_refund_is_monotonic (billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b57_concurrent_partial_and_full_refund_is_monotonic)
+ERROR: test_b57_concurrent_partial_and_full_refund_is_monotonic (billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b57_concurrent_partial_and_full_refund_is_monotonic)
+ERROR: test_b69_distinct_stripe_webhooks_same_payment_intent_have_one_debit (billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b69_distinct_stripe_webhooks_same_payment_intent_have_one_debit)
+ERROR: test_b69_distinct_stripe_webhooks_same_payment_intent_have_one_debit (billing.test_pr201_finance_pg.FinancePostgresConcurrency.test_b69_distinct_stripe_webhooks_same_payment_intent_have_one_debit)
+ERROR: test_accept_and_finalize_on_different_shifts (billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_accept_and_finalize_on_different_shifts)
+ERROR: test_accept_and_finalize_on_different_shifts (billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_accept_and_finalize_on_different_shifts)
+ERROR: test_multi_worker_fulfillments_in_opposite_offer_order (billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_multi_worker_fulfillments_in_opposite_offer_order)
+ERROR: test_multi_worker_fulfillments_in_opposite_offer_order (billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_multi_worker_fulfillments_in_opposite_offer_order)
+ERROR: test_suspension_and_paid_finalize (billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_suspension_and_paid_finalize)
+ERROR: test_suspension_and_paid_finalize (billing.test_checkout_reservations_postgres.BookingLockOrderTests.test_suspension_and_paid_finalize)
+ERROR: test_different_candidate_overlap_cannot_prepare_second_provider_request (billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_different_candidate_overlap_cannot_prepare_second_provider_request)
+ERROR: test_different_candidate_overlap_cannot_prepare_second_provider_request (billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_different_candidate_overlap_cannot_prepare_second_provider_request)
+ERROR: test_identical_inflight_requests_share_provider_idempotency_key (billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_identical_inflight_requests_share_provider_idempotency_key)
+ERROR: test_identical_inflight_requests_share_provider_idempotency_key (billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_identical_inflight_requests_share_provider_idempotency_key)
+ERROR: test_platform_competitor_sees_reservation_while_first_provider_request_is_in_flight (billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_platform_competitor_sees_reservation_while_first_provider_request_is_in_flight)
+ERROR: test_platform_competitor_sees_reservation_while_first_provider_request_is_in_flight (billing.test_checkout_reservations_postgres.CheckoutReservationConcurrencyTests.test_platform_competitor_sees_reservation_while_first_provider_request_is_in_flight)
+ERROR: test_distinct_sequential_requests_cannot_reserve_two_lots (ethical_marketplace.test_pr201_b31_pg.B31ListingReservationPostgres.test_distinct_sequential_requests_cannot_reserve_two_lots)
+ERROR: test_distinct_sequential_requests_cannot_reserve_two_lots (ethical_marketplace.test_pr201_b31_pg.B31ListingReservationPostgres.test_distinct_sequential_requests_cannot_reserve_two_lots)
+ERROR: test_receipt_uuid_is_json_safe_and_same_key_replays (ethical_marketplace.test_pr201_b31_pg.B31ListingReservationPostgres.test_receipt_uuid_is_json_safe_and_same_key_replays)
+ERROR: test_receipt_uuid_is_json_safe_and_same_key_replays (ethical_marketplace.test_pr201_b31_pg.B31ListingReservationPostgres.test_receipt_uuid_is_json_safe_and_same_key_replays)
+ERROR: test_two_connections_different_lots_only_one_accepted (ethical_marketplace.test_pr201_b31_pg.B31ListingReservationPostgres.test_two_connections_different_lots_only_one_accepted)
+ERROR: test_two_connections_different_lots_only_one_accepted (ethical_marketplace.test_pr201_b31_pg.B31ListingReservationPostgres.test_two_connections_different_lots_only_one_accepted)
+ERROR: test_identical_concurrent_enquiries_create_one_negotiation (marketplace.tests.MarketplaceEnquiryConcurrencyTests.test_identical_concurrent_enquiries_create_one_negotiation)
+ERROR: test_identical_concurrent_enquiries_create_one_negotiation (marketplace.tests.MarketplaceEnquiryConcurrencyTests.test_identical_concurrent_enquiries_create_one_negotiation)
+ERROR: test_concurrent_approval_creates_one_backfill (attendance.test_approval_locking.ApprovalLockingPostgresContracts.test_concurrent_approval_creates_one_backfill)
+ERROR: test_concurrent_approval_creates_one_backfill (attendance.test_approval_locking.ApprovalLockingPostgresContracts.test_concurrent_approval_creates_one_backfill)
+ERROR: test_for_update_targets_only_the_review_and_session (attendance.test_approval_locking.ApprovalLockingPostgresContracts.test_for_update_targets_only_the_review_and_session)
+ERROR: test_for_update_targets_only_the_review_and_session (attendance.test_approval_locking.ApprovalLockingPostgresContracts.test_for_update_targets_only_the_review_and_session)
+ERROR: test_simultaneous_redemption_creates_one_device (attendance.test_kiosk_pairing.PairingConsumptionPostgresTests.test_simultaneous_redemption_creates_one_device)
+ERROR: test_simultaneous_redemption_creates_one_device (attendance.test_kiosk_pairing.PairingConsumptionPostgresTests.test_simultaneous_redemption_creates_one_device)
+ERROR: test_concurrent_break_committed_during_approval_prevents_earlier_clock_out (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_concurrent_break_committed_during_approval_prevents_earlier_clock_out)
+ERROR: test_concurrent_break_committed_during_approval_prevents_earlier_clock_out (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_concurrent_break_committed_during_approval_prevents_earlier_clock_out)
+ERROR: test_device_lock_timeout_returns_retryable_conflict (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_device_lock_timeout_returns_retryable_conflict)
+ERROR: test_device_lock_timeout_returns_retryable_conflict (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_device_lock_timeout_returns_retryable_conflict)
+ERROR: test_distinct_authorized_managers_simultaneous_approvals_commit_once (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_distinct_authorized_managers_simultaneous_approvals_commit_once)
+ERROR: test_distinct_authorized_managers_simultaneous_approvals_commit_once (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_distinct_authorized_managers_simultaneous_approvals_commit_once)
+ERROR: test_pin_clock_out_and_review_complete_without_device_fk_deadlock (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_pin_clock_out_and_review_complete_without_device_fk_deadlock)
+ERROR: test_pin_clock_out_and_review_complete_without_device_fk_deadlock (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_pin_clock_out_and_review_complete_without_device_fk_deadlock)
+ERROR: test_revocation_committing_while_approval_is_in_flight_refuses_attendance (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_revocation_committing_while_approval_is_in_flight_refuses_attendance)
+ERROR: test_revocation_committing_while_approval_is_in_flight_refuses_attendance (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_revocation_committing_while_approval_is_in_flight_refuses_attendance)
+ERROR: test_separate_process_evidence_lock_returns_conflict_without_local_in_flight_state (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_separate_process_evidence_lock_returns_conflict_without_local_in_flight_state)
+ERROR: test_separate_process_evidence_lock_returns_conflict_without_local_in_flight_state (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_separate_process_evidence_lock_returns_conflict_without_local_in_flight_state)
+ERROR: test_session_lock_timeout_returns_retryable_conflict (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_session_lock_timeout_returns_retryable_conflict)
+ERROR: test_session_lock_timeout_returns_retryable_conflict (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_session_lock_timeout_returns_retryable_conflict)
+ERROR: test_simultaneous_approvals_commit_once_and_return_one_conflict (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_simultaneous_approvals_commit_once_and_return_one_conflict)
+ERROR: test_simultaneous_approvals_commit_once_and_return_one_conflict (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_simultaneous_approvals_commit_once_and_return_one_conflict)
+ERROR: test_simultaneous_conflicting_decisions_commit_only_the_winner (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_simultaneous_conflicting_decisions_commit_only_the_winner)
+ERROR: test_simultaneous_conflicting_decisions_commit_only_the_winner (attendance.test_kiosk_review.KioskReviewPostgresRaceContracts.test_simultaneous_conflicting_decisions_commit_only_the_winner)
+ERROR: test_concurrent_clock_out_after_setup_precheck_cannot_consume_otp_then_reject (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_concurrent_clock_out_after_setup_precheck_cannot_consume_otp_then_reject)
+ERROR: test_concurrent_clock_out_after_setup_precheck_cannot_consume_otp_then_reject (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_concurrent_clock_out_after_setup_precheck_cannot_consume_otp_then_reject)
+ERROR: test_concurrent_pin_setups_cannot_reuse_otp_between_commit_and_callbacks (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_concurrent_pin_setups_cannot_reuse_otp_between_commit_and_callbacks)
+ERROR: test_concurrent_pin_setups_cannot_reuse_otp_between_commit_and_callbacks (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_concurrent_pin_setups_cannot_reuse_otp_between_commit_and_callbacks)
+ERROR: test_manager_after_commit_rebuild_racing_qr_clock_out_finishes_without_fk_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_manager_after_commit_rebuild_racing_qr_clock_out_finishes_without_fk_deadlock)
+ERROR: test_manager_after_commit_rebuild_racing_qr_clock_out_finishes_without_fk_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_manager_after_commit_rebuild_racing_qr_clock_out_finishes_without_fk_deadlock)
+ERROR: test_manager_missing_punch_post_racing_online_qr_clock_out_finishes_without_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_manager_missing_punch_post_racing_online_qr_clock_out_finishes_without_deadlock)
+ERROR: test_manager_missing_punch_post_racing_online_qr_clock_out_finishes_without_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_manager_missing_punch_post_racing_online_qr_clock_out_finishes_without_deadlock)
+ERROR: test_manager_missing_punch_query_locks_only_session (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_manager_missing_punch_query_locks_only_session)
+ERROR: test_manager_missing_punch_query_locks_only_session (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_manager_missing_punch_query_locks_only_session)
+ERROR: test_online_clock_in_racing_review_and_sync_finishes_without_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_online_clock_in_racing_review_and_sync_finishes_without_deadlock)
+ERROR: test_online_clock_in_racing_review_and_sync_finishes_without_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_online_clock_in_racing_review_and_sync_finishes_without_deadlock)
+ERROR: test_online_clock_out_racing_sync_and_review_finishes_without_join_or_fk_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_online_clock_out_racing_sync_and_review_finishes_without_join_or_fk_deadlock)
+ERROR: test_online_clock_out_racing_sync_and_review_finishes_without_join_or_fk_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_online_clock_out_racing_sync_and_review_finishes_without_join_or_fk_deadlock)
+ERROR: test_pin_setup_clock_in_validation_400_commits_pin_and_confirmation (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_setup_clock_in_validation_400_commits_pin_and_confirmation)
+ERROR: test_pin_setup_clock_in_validation_400_commits_pin_and_confirmation (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_setup_clock_in_validation_400_commits_pin_and_confirmation)
+ERROR: test_pin_setup_commit_failure_keeps_otp_usable_and_rolls_back_pin_and_attendance (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_setup_commit_failure_keeps_otp_usable_and_rolls_back_pin_and_attendance)
+ERROR: test_pin_setup_commit_failure_keeps_otp_usable_and_rolls_back_pin_and_attendance (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_setup_commit_failure_keeps_otp_usable_and_rolls_back_pin_and_attendance)
+ERROR: test_pin_setup_confirmation_failure_preserves_committed_pin_and_attendance (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_setup_confirmation_failure_preserves_committed_pin_and_attendance)
+ERROR: test_pin_setup_confirmation_failure_preserves_committed_pin_and_attendance (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_setup_confirmation_failure_preserves_committed_pin_and_attendance)
+ERROR: test_pin_setup_enclosing_transaction_rollback_keeps_otp_usable (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_setup_enclosing_transaction_rollback_keeps_otp_usable)
+ERROR: test_pin_setup_enclosing_transaction_rollback_keeps_otp_usable (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_setup_enclosing_transaction_rollback_keeps_otp_usable)
+ERROR: test_pin_verification_racing_online_pin_clock_in_finishes_without_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_verification_racing_online_pin_clock_in_finishes_without_deadlock)
+ERROR: test_pin_verification_racing_online_pin_clock_in_finishes_without_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_verification_racing_online_pin_clock_in_finishes_without_deadlock)
+ERROR: test_pin_verification_racing_online_pin_setup_finishes_without_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_verification_racing_online_pin_setup_finishes_without_deadlock)
+ERROR: test_pin_verification_racing_online_pin_setup_finishes_without_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_verification_racing_online_pin_setup_finishes_without_deadlock)
+ERROR: test_pin_verification_takes_no_user_lock_and_locks_only_pin (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_verification_takes_no_user_lock_and_locks_only_pin)
+ERROR: test_pin_verification_takes_no_user_lock_and_locks_only_pin (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_pin_verification_takes_no_user_lock_and_locks_only_pin)
+ERROR: test_separate_timesheet_rebuild_racing_qr_clock_out_finishes_without_fk_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_separate_timesheet_rebuild_racing_qr_clock_out_finishes_without_fk_deadlock)
+ERROR: test_separate_timesheet_rebuild_racing_qr_clock_out_finishes_without_fk_deadlock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_separate_timesheet_rebuild_racing_qr_clock_out_finishes_without_fk_deadlock)
+ERROR: test_successful_pin_setup_commit_consumes_otp_and_rejects_reuse (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_successful_pin_setup_commit_consumes_otp_and_rejects_reuse)
+ERROR: test_successful_pin_setup_commit_consumes_otp_and_rejects_reuse (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_successful_pin_setup_commit_consumes_otp_and_rejects_reuse)
+ERROR: test_verified_review_clock_in_and_out_take_no_user_lock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_verified_review_clock_in_and_out_take_no_user_lock)
+ERROR: test_verified_review_clock_in_and_out_take_no_user_lock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_verified_review_clock_in_and_out_take_no_user_lock)
+ERROR: test_verified_review_close_after_setup_precheck_keeps_otp_usable_and_pin_unchanged_on_409 (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_verified_review_close_after_setup_precheck_keeps_otp_usable_and_pin_unchanged_on_409)
+ERROR: test_verified_review_close_after_setup_precheck_keeps_otp_usable_and_pin_unchanged_on_409 (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_verified_review_close_after_setup_precheck_keeps_otp_usable_and_pin_unchanged_on_409)
+ERROR: test_verified_sync_clock_in_and_out_take_no_user_lock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_verified_sync_clock_in_and_out_take_no_user_lock)
+ERROR: test_verified_sync_clock_in_and_out_take_no_user_lock (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_verified_sync_clock_in_and_out_take_no_user_lock)
+ERROR: test_verified_sync_close_after_setup_precheck_keeps_otp_usable_and_pin_unchanged_on_409 (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_verified_sync_close_after_setup_precheck_keeps_otp_usable_and_pin_unchanged_on_409)
+ERROR: test_verified_sync_close_after_setup_precheck_keeps_otp_usable_and_pin_unchanged_on_409 (attendance.test_clock_locking.ClockLockOrderPostgresTests.test_verified_sync_close_after_setup_precheck_keeps_otp_usable_and_pin_unchanged_on_409)
+ERROR: test_a1_manager_patch_overlapping_acceptance_keeps_frozen_consent (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_a1_manager_patch_overlapping_acceptance_keeps_frozen_consent)
+ERROR: test_a1_manager_patch_overlapping_acceptance_keeps_frozen_consent (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_a1_manager_patch_overlapping_acceptance_keeps_frozen_consent)
+ERROR: test_a1_manager_transfer_overlapping_acceptance_is_refused (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_a1_manager_transfer_overlapping_acceptance_is_refused)
+ERROR: test_a1_manager_transfer_overlapping_acceptance_is_refused (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_a1_manager_transfer_overlapping_acceptance_is_refused)
+ERROR: test_a1_rate_refresh_from_stale_instance_cannot_reprice_after_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_a1_rate_refresh_from_stale_instance_cannot_reprice_after_acceptance)
+ERROR: test_a1_rate_refresh_from_stale_instance_cannot_reprice_after_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_a1_rate_refresh_from_stale_instance_cannot_reprice_after_acceptance)
+ERROR: test_concurrent_accepts_freeze_one_snapshot_under_held_postgres_locks (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_concurrent_accepts_freeze_one_snapshot_under_held_postgres_locks)
+ERROR: test_concurrent_accepts_freeze_one_snapshot_under_held_postgres_locks (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_concurrent_accepts_freeze_one_snapshot_under_held_postgres_locks)
+ERROR: test_gap1_assign_worker_cannot_erase_concurrent_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_gap1_assign_worker_cannot_erase_concurrent_acceptance)
+ERROR: test_gap1_assign_worker_cannot_erase_concurrent_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_gap1_assign_worker_cannot_erase_concurrent_acceptance)
+ERROR: test_gap1_legacy_shift_patch_cannot_erase_concurrent_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_gap1_legacy_shift_patch_cannot_erase_concurrent_acceptance)
+ERROR: test_gap1_legacy_shift_patch_cannot_erase_concurrent_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_gap1_legacy_shift_patch_cannot_erase_concurrent_acceptance)
+ERROR: test_gap1_manual_assign_cannot_erase_concurrent_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_gap1_manual_assign_cannot_erase_concurrent_acceptance)
+ERROR: test_gap1_manual_assign_cannot_erase_concurrent_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_gap1_manual_assign_cannot_erase_concurrent_acceptance)
+ERROR: test_gap1_move_shift_cannot_erase_concurrent_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_gap1_move_shift_cannot_erase_concurrent_acceptance)
+ERROR: test_gap1_move_shift_cannot_erase_concurrent_acceptance (attendance.test_cover_terms_concurrency.CoverTermsConcurrencyTests.test_gap1_move_shift_cannot_erase_concurrent_acceptance)
+ERROR: test_both_http_mark_paid_actions_wait_for_the_actor_before_taking_invoice (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_both_http_mark_paid_actions_wait_for_the_actor_before_taking_invoice)
+ERROR: test_both_http_mark_paid_actions_wait_for_the_actor_before_taking_invoice (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_both_http_mark_paid_actions_wait_for_the_actor_before_taking_invoice)
+ERROR: test_committed_recipient_revocation_during_emission_preserves_payment_and_status (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_committed_recipient_revocation_during_emission_preserves_payment_and_status)
+ERROR: test_committed_recipient_revocation_during_emission_preserves_payment_and_status (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_committed_recipient_revocation_during_emission_preserves_payment_and_status)
+ERROR: test_different_payers_racing_mark_paid_record_only_one_remaining_payment (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_different_payers_racing_mark_paid_record_only_one_remaining_payment)
+ERROR: test_different_payers_racing_mark_paid_record_only_one_remaining_payment (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_different_payers_racing_mark_paid_record_only_one_remaining_payment)
+ERROR: test_opposite_actors_can_record_and_notify_each_other_without_fk_deadlock (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_opposite_actors_can_record_and_notify_each_other_without_fk_deadlock)
+ERROR: test_opposite_actors_can_record_and_notify_each_other_without_fk_deadlock (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_opposite_actors_can_record_and_notify_each_other_without_fk_deadlock)
+ERROR: test_opposite_legacy_status_actors_can_notify_each_other (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_opposite_legacy_status_actors_can_notify_each_other)
+ERROR: test_opposite_legacy_status_actors_can_notify_each_other (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_opposite_legacy_status_actors_can_notify_each_other)
+ERROR: test_payment_waits_for_save_actor_before_taking_invoice_and_binds_resulting_revision (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_payment_waits_for_save_actor_before_taking_invoice_and_binds_resulting_revision)
+ERROR: test_payment_waits_for_save_actor_before_taking_invoice_and_binds_resulting_revision (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_payment_waits_for_save_actor_before_taking_invoice_and_binds_resulting_revision)
+ERROR: test_revoked_manager_after_invoice_wait_cannot_change_legacy_or_finance_status (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_revoked_manager_after_invoice_wait_cannot_change_legacy_or_finance_status)
+ERROR: test_revoked_manager_after_invoice_wait_cannot_change_legacy_or_finance_status (invoicing.test_payment_notifications_postgres.InvoicePaymentNoticeRaces.test_revoked_manager_after_invoice_wait_cannot_change_legacy_or_finance_status)
+ERROR: test_legacy_and_finance_racing_for_accepted_cover_create_one_invoice_without_deadlock (invoicing.test_assignment_terms_postgres.MixedInvoiceRouteConcurrencyTests.test_legacy_and_finance_racing_for_accepted_cover_create_one_invoice_without_deadlock)
+ERROR: test_legacy_and_finance_racing_for_accepted_cover_create_one_invoice_without_deadlock (invoicing.test_assignment_terms_postgres.MixedInvoiceRouteConcurrencyTests.test_legacy_and_finance_racing_for_accepted_cover_create_one_invoice_without_deadlock)
+ERROR: test_contending_legacy_tasks_send_once_and_later_redelivery_does_not_resend (invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_contending_legacy_tasks_send_once_and_later_redelivery_does_not_resend)
+ERROR: test_contending_legacy_tasks_send_once_and_later_redelivery_does_not_resend (invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_contending_legacy_tasks_send_once_and_later_redelivery_does_not_resend)
+ERROR: test_finance_completion_does_not_lock_delivery_before_waiting_for_invoice (invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_completion_does_not_lock_delivery_before_waiting_for_invoice)
+ERROR: test_finance_completion_does_not_lock_delivery_before_waiting_for_invoice (invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_completion_does_not_lock_delivery_before_waiting_for_invoice)
+ERROR: test_finance_send_completion_preserves_payment_recorded_during_smtp (invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_send_completion_preserves_payment_recorded_during_smtp)
+ERROR: test_finance_send_completion_preserves_payment_recorded_during_smtp (invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_send_completion_preserves_payment_recorded_during_smtp)
+ERROR: test_finance_send_completion_preserves_receipt_payment_recorded_during_smtp (invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_send_completion_preserves_receipt_payment_recorded_during_smtp)
+ERROR: test_finance_send_completion_preserves_receipt_payment_recorded_during_smtp (invoicing.test_delivery_postgres.InvoiceDeliveryConcurrencyTests.test_finance_send_completion_preserves_receipt_payment_recorded_during_smtp)
+ERROR: test_concurrent_manual_and_scheduler_reservations_only_allow_one_pending_intent (worker_finance.test_reminders.InvoiceReminderConcurrencyTests.test_concurrent_manual_and_scheduler_reservations_only_allow_one_pending_intent)
+ERROR: test_concurrent_manual_and_scheduler_reservations_only_allow_one_pending_intent (worker_finance.test_reminders.InvoiceReminderConcurrencyTests.test_concurrent_manual_and_scheduler_reservations_only_allow_one_pending_intent)
+ERROR: test_two_concurrent_retries_share_one_receipt (worker_finance.test_reminders.InvoiceReminderConcurrencyTests.test_two_concurrent_retries_share_one_receipt)
+ERROR: test_two_concurrent_retries_share_one_receipt (worker_finance.test_reminders.InvoiceReminderConcurrencyTests.test_two_concurrent_retries_share_one_receipt)
+ERROR: test_actual_smtp_mime_pdf_note_and_retry_receipt (worker_finance.test_reminders.InvoiceReminderSMTPTests.test_actual_smtp_mime_pdf_note_and_retry_receipt)
+ERROR: test_actual_smtp_mime_pdf_note_and_retry_receipt (worker_finance.test_reminders.InvoiceReminderSMTPTests.test_actual_smtp_mime_pdf_note_and_retry_receipt)
+ERROR: test_real_lost_ack_blocks_same_intent_new_intent_and_scheduler_without_downgrading_invoice (worker_finance.test_reminders.InvoiceReminderSMTPTests.test_real_lost_ack_blocks_same_intent_new_intent_and_scheduler_without_downgrading_invoice)
+ERROR: test_real_lost_ack_blocks_same_intent_new_intent_and_scheduler_without_downgrading_invoice (worker_finance.test_reminders.InvoiceReminderSMTPTests.test_real_lost_ack_blocks_same_intent_new_intent_and_scheduler_without_downgrading_invoice)
+ERROR: test_automatic_reminder_is_exactly_four_days_after_acceptance_and_only_once (worker_finance.test_reminders.InvoiceReminderTests.test_automatic_reminder_is_exactly_four_days_after_acceptance_and_only_once)
+ERROR: test_automatic_reminder_is_exactly_four_days_after_acceptance_and_only_once (worker_finance.test_reminders.InvoiceReminderTests.test_automatic_reminder_is_exactly_four_days_after_acceptance_and_only_once)
+ERROR: test_automatic_reminder_skips_paid_inactive_and_unsent_records (worker_finance.test_reminders.InvoiceReminderTests.test_automatic_reminder_skips_paid_inactive_and_unsent_records)
+ERROR: test_automatic_reminder_skips_paid_inactive_and_unsent_records (worker_finance.test_reminders.InvoiceReminderTests.test_automatic_reminder_skips_paid_inactive_and_unsent_records)
+ERROR: test_definite_preparation_failure_retries_once_with_new_attempt_identity (worker_finance.test_reminders.InvoiceReminderTests.test_definite_preparation_failure_retries_once_with_new_attempt_identity)
+ERROR: test_definite_preparation_failure_retries_once_with_new_attempt_identity (worker_finance.test_reminders.InvoiceReminderTests.test_definite_preparation_failure_retries_once_with_new_attempt_identity)
+ERROR: test_foreign_issuer_and_explorer_cannot_send_reminders (worker_finance.test_reminders.InvoiceReminderTests.test_foreign_issuer_and_explorer_cannot_send_reminders)
+ERROR: test_foreign_issuer_and_explorer_cannot_send_reminders (worker_finance.test_reminders.InvoiceReminderTests.test_foreign_issuer_and_explorer_cannot_send_reminders)
+ERROR: test_manual_note_is_optional_and_recipient_cannot_be_overridden (worker_finance.test_reminders.InvoiceReminderTests.test_manual_note_is_optional_and_recipient_cannot_be_overridden)
+ERROR: test_manual_note_is_optional_and_recipient_cannot_be_overridden (worker_finance.test_reminders.InvoiceReminderTests.test_manual_note_is_optional_and_recipient_cannot_be_overridden)
+ERROR: test_manual_reminder_is_available_immediately_with_note_and_actual_invoice_pdf (worker_finance.test_reminders.InvoiceReminderTests.test_manual_reminder_is_available_immediately_with_note_and_actual_invoice_pdf)
+ERROR: test_manual_reminder_is_available_immediately_with_note_and_actual_invoice_pdf (worker_finance.test_reminders.InvoiceReminderTests.test_manual_reminder_is_available_immediately_with_note_and_actual_invoice_pdf)
+ERROR: test_missing_confirmation_invalid_key_and_oversized_note_create_nothing (worker_finance.test_reminders.InvoiceReminderTests.test_missing_confirmation_invalid_key_and_oversized_note_create_nothing)
+ERROR: test_missing_confirmation_invalid_key_and_oversized_note_create_nothing (worker_finance.test_reminders.InvoiceReminderTests.test_missing_confirmation_invalid_key_and_oversized_note_create_nothing)
+ERROR: test_new_unsent_revision_cannot_be_published_by_reminder (worker_finance.test_reminders.InvoiceReminderTests.test_new_unsent_revision_cannot_be_published_by_reminder)
+ERROR: test_new_unsent_revision_cannot_be_published_by_reminder (worker_finance.test_reminders.InvoiceReminderTests.test_new_unsent_revision_cannot_be_published_by_reminder)
+ERROR: test_original_uniqueness_and_reminder_request_uniqueness_remain_database_enforced (worker_finance.test_reminders.InvoiceReminderTests.test_original_uniqueness_and_reminder_request_uniqueness_remain_database_enforced)
+ERROR: test_original_uniqueness_and_reminder_request_uniqueness_remain_database_enforced (worker_finance.test_reminders.InvoiceReminderTests.test_original_uniqueness_and_reminder_request_uniqueness_remain_database_enforced)
+ERROR: test_outer_atomic_does_not_allow_an_uncommitted_smtp_claim (worker_finance.test_reminders.InvoiceReminderTests.test_outer_atomic_does_not_allow_an_uncommitted_smtp_claim)
+ERROR: test_outer_atomic_does_not_allow_an_uncommitted_smtp_claim (worker_finance.test_reminders.InvoiceReminderTests.test_outer_atomic_does_not_allow_an_uncommitted_smtp_claim)
+ERROR: test_paid_and_void_invoices_cannot_be_reminded (worker_finance.test_reminders.InvoiceReminderTests.test_paid_and_void_invoices_cannot_be_reminded)
+ERROR: test_paid_and_void_invoices_cannot_be_reminded (worker_finance.test_reminders.InvoiceReminderTests.test_paid_and_void_invoices_cannot_be_reminded)
+ERROR: test_payment_while_pdf_is_prepared_cancels_before_smtp_claim (worker_finance.test_reminders.InvoiceReminderTests.test_payment_while_pdf_is_prepared_cancels_before_smtp_claim)
+ERROR: test_payment_while_pdf_is_prepared_cancels_before_smtp_claim (worker_finance.test_reminders.InvoiceReminderTests.test_payment_while_pdf_is_prepared_cancels_before_smtp_claim)
+ERROR: test_same_request_replay_is_one_email_and_different_note_is_rejected (worker_finance.test_reminders.InvoiceReminderTests.test_same_request_replay_is_one_email_and_different_note_is_rejected)
+ERROR: test_same_request_replay_is_one_email_and_different_note_is_rejected (worker_finance.test_reminders.InvoiceReminderTests.test_same_request_replay_is_one_email_and_different_note_is_rejected)
+ERROR: test_unadopted_legacy_sent_invoice_uses_canonical_pdf_without_adoption (worker_finance.test_reminders.InvoiceReminderTests.test_unadopted_legacy_sent_invoice_uses_canonical_pdf_without_adoption)
+ERROR: test_unadopted_legacy_sent_invoice_uses_canonical_pdf_without_adoption (worker_finance.test_reminders.InvoiceReminderTests.test_unadopted_legacy_sent_invoice_uses_canonical_pdf_without_adoption)
+ERROR: test_void_after_reservation_cancels_without_a_stuck_preparing_receipt (worker_finance.test_reminders.InvoiceReminderTests.test_void_after_reservation_cancels_without_a_stuck_preparing_receipt)
+ERROR: test_void_after_reservation_cancels_without_a_stuck_preparing_receipt (worker_finance.test_reminders.InvoiceReminderTests.test_void_after_reservation_cancels_without_a_stuck_preparing_receipt)
+ERROR: test_concurrent_claims_leave_one_owner (onboarding.test_verification_transitions.AhpraConcurrentClaimTests.test_concurrent_claims_leave_one_owner)
+ERROR: test_concurrent_claims_leave_one_owner (onboarding.test_verification_transitions.AhpraConcurrentClaimTests.test_concurrent_claims_leave_one_owner)
+ERROR: test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence)
+ERROR: test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_b54_only_one_simultaneous_worker_reserves_or_books_the_occurrence)
+ERROR: test_bulk_assignment_commits_when_finalization_waits_for_its_locks (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_bulk_assignment_commits_when_finalization_waits_for_its_locks)
+ERROR: test_bulk_assignment_commits_when_finalization_waits_for_its_locks (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_bulk_assignment_commits_when_finalization_waits_for_its_locks)
+ERROR: test_finalization_commits_when_bulk_roster_reports_a_retryable_lock_conflict (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_bulk_roster_reports_a_retryable_lock_conflict)
+ERROR: test_finalization_commits_when_bulk_roster_reports_a_retryable_lock_conflict (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_bulk_roster_reports_a_retryable_lock_conflict)
+ERROR: test_finalization_commits_when_slot_patch_reports_a_retryable_lock_conflict (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_slot_patch_reports_a_retryable_lock_conflict)
+ERROR: test_finalization_commits_when_slot_patch_reports_a_retryable_lock_conflict (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalization_commits_when_slot_patch_reports_a_retryable_lock_conflict)
+ERROR: test_finalize_and_manual_assignment_serialize_on_the_same_occurrence (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalize_and_manual_assignment_serialize_on_the_same_occurrence)
+ERROR: test_finalize_and_manual_assignment_serialize_on_the_same_occurrence (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_finalize_and_manual_assignment_serialize_on_the_same_occurrence)
+ERROR: test_manual_assignment_commits_when_finalization_waits_for_its_locks (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_manual_assignment_commits_when_finalization_waits_for_its_locks)
+ERROR: test_manual_assignment_commits_when_finalization_waits_for_its_locks (shifts.test_shift_actions_contract.OfferConfirmationRaceTests.test_manual_assignment_commits_when_finalization_waits_for_its_locks)
+ERROR: test_announcements_wait_for_outer_commit (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_announcements_wait_for_outer_commit)
+ERROR: test_announcements_wait_for_outer_commit (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_announcements_wait_for_outer_commit)
+ERROR: test_notification_outage_keeps_committed_offer_and_email_attempt (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_notification_outage_keeps_committed_offer_and_email_attempt)
+ERROR: test_notification_outage_keeps_committed_offer_and_email_attempt (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_notification_outage_keeps_committed_offer_and_email_attempt)
+ERROR: test_queue_outage_keeps_committed_offer_and_notice (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_queue_outage_keeps_committed_offer_and_notice)
+ERROR: test_queue_outage_keeps_committed_offer_and_notice (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_queue_outage_keeps_committed_offer_and_notice)
+ERROR: test_repeated_requests_preserve_existing_offer_and_announcement_behavior (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_repeated_requests_preserve_existing_offer_and_announcement_behavior)
+ERROR: test_repeated_requests_preserve_existing_offer_and_announcement_behavior (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_repeated_requests_preserve_existing_offer_and_announcement_behavior)
+ERROR: test_rollback_discards_offer_notice_and_external_callbacks (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_rollback_discards_offer_notice_and_external_callbacks)
+ERROR: test_rollback_discards_offer_notice_and_external_callbacks (shifts.test_shift_actions_contract.OfferNotificationCommitTests.test_rollback_discards_offer_notice_and_external_callbacks)
+ERROR: test_concurrent_approvals_publish_one_vacancy (shifts.test_shift_actions_contract.UnlinkedCoverApprovalPostgresTests.test_concurrent_approvals_publish_one_vacancy)
+ERROR: test_concurrent_approvals_publish_one_vacancy (shifts.test_shift_actions_contract.UnlinkedCoverApprovalPostgresTests.test_concurrent_approvals_publish_one_vacancy)
+ERROR: test_concurrent_rate_change_invalidates_previously_reviewed_offer (shifts.test_offer_terms_version_postgres.OfferTermsVersionPostgresTests.test_concurrent_rate_change_invalidates_previously_reviewed_offer)
+ERROR: test_concurrent_rate_change_invalidates_previously_reviewed_offer (shifts.test_offer_terms_version_postgres.OfferTermsVersionPostgresTests.test_concurrent_rate_change_invalidates_previously_reviewed_offer)
+ERROR: test_global_operation_collision_is_a_conflict_not_a_500_or_second_publication (workforce.tests.test_publication_contract.PublicationConcurrencyContracts.test_global_operation_collision_is_a_conflict_not_a_500_or_second_publication)
+ERROR: test_global_operation_collision_is_a_conflict_not_a_500_or_second_publication (workforce.tests.test_publication_contract.PublicationConcurrencyContracts.test_global_operation_collision_is_a_conflict_not_a_500_or_second_publication)
+ERROR: test_same_operation_and_period_publish_once_under_concurrency (workforce.tests.test_publication_contract.PublicationConcurrencyContracts.test_same_operation_and_period_publish_once_under_concurrency)
+ERROR: test_same_operation_and_period_publish_once_under_concurrency (workforce.tests.test_publication_contract.PublicationConcurrencyContracts.test_same_operation_and_period_publish_once_under_concurrency)
+ERROR: test_edit_and_republish_cannot_leave_an_editable_published_row_or_lose_identity (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_edit_and_republish_cannot_leave_an_editable_published_row_or_lose_identity)
+ERROR: test_edit_and_republish_cannot_leave_an_editable_published_row_or_lose_identity (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_edit_and_republish_cannot_leave_an_editable_published_row_or_lose_identity)
+ERROR: test_http_edit_locks_period_before_worker_shift_slot_and_assignment (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_http_edit_locks_period_before_worker_shift_slot_and_assignment)
+ERROR: test_http_edit_locks_period_before_worker_shift_slot_and_assignment (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_http_edit_locks_period_before_worker_shift_slot_and_assignment)
+ERROR: test_opposite_cross_week_moves_take_the_same_period_lock_order (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_opposite_cross_week_moves_take_the_same_period_lock_order)
+ERROR: test_opposite_cross_week_moves_take_the_same_period_lock_order (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_opposite_cross_week_moves_take_the_same_period_lock_order)
+ERROR: test_roster_lock_does_not_hide_unrelated_database_failures (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_roster_lock_does_not_hide_unrelated_database_failures)
+ERROR: test_roster_lock_does_not_hide_unrelated_database_failures (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_roster_lock_does_not_hide_unrelated_database_failures)
+ERROR: test_whole_week_unpublish_serializes_with_single_slot_republish (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_whole_week_unpublish_serializes_with_single_slot_republish)
+ERROR: test_whole_week_unpublish_serializes_with_single_slot_republish (workforce.tests.test_roster_slot_concurrency.RosterSlotConcurrencyTests.test_whole_week_unpublish_serializes_with_single_slot_republish)
+ERROR: test_concurrent_overlapping_approvals_approve_one (workforce.tests.test_timesheets.LeaveOverlapApprovalPostgresTests.test_concurrent_overlapping_approvals_approve_one)
+ERROR: test_concurrent_overlapping_approvals_approve_one (workforce.tests.test_timesheets.LeaveOverlapApprovalPostgresTests.test_concurrent_overlapping_approvals_approve_one)
+ERROR: test_activation_wins_then_freeze_requires_recalculation (workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_activation_wins_then_freeze_requires_recalculation)
+ERROR: test_activation_wins_then_freeze_requires_recalculation (workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_activation_wins_then_freeze_requires_recalculation)
+ERROR: test_freeze_wins_then_activation_is_rolled_back (workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_freeze_wins_then_activation_is_rolled_back)
+ERROR: test_freeze_wins_then_activation_is_rolled_back (workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_freeze_wins_then_activation_is_rolled_back)
+ERROR: test_two_activation_requests_keep_one_timestamp_and_one_rebuild (workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_two_activation_requests_keep_one_timestamp_and_one_rebuild)
+ERROR: test_two_activation_requests_keep_one_timestamp_and_one_rebuild (workforce.tests.test_payroll_activation_locking.PayrollFreezePostgresContracts.test_two_activation_requests_keep_one_timestamp_and_one_rebuild)
+ERROR: test_abn_cover_approval_preserves_its_existing_recording_workflow_after_freeze (workforce.tests.test_assignment_freeze_postgres.CoverAssignmentFreezePostgresTests.test_abn_cover_approval_preserves_its_existing_recording_workflow_after_freeze)
+ERROR: test_abn_cover_approval_preserves_its_existing_recording_workflow_after_freeze (workforce.tests.test_assignment_freeze_postgres.CoverAssignmentFreezePostgresTests.test_abn_cover_approval_preserves_its_existing_recording_workflow_after_freeze)
+ERROR: test_abn_worker_cover_acceptance_keeps_existing_behavior_and_frozen_manifest (workforce.tests.test_assignment_freeze_postgres.CoverAssignmentFreezePostgresTests.test_abn_worker_cover_acceptance_keeps_existing_behavior_and_frozen_manifest)
+ERROR: test_abn_worker_cover_acceptance_keeps_existing_behavior_and_frozen_manifest (workforce.tests.test_assignment_freeze_postgres.CoverAssignmentFreezePostgresTests.test_abn_worker_cover_acceptance_keeps_existing_behavior_and_frozen_manifest)
+ERROR: test_freeze_wins_and_paid_intent_is_retained_for_correction (workforce.tests.test_assignment_freeze_postgres.PaidFulfillmentFreezePostgresTests.test_freeze_wins_and_paid_intent_is_retained_for_correction)
+ERROR: test_freeze_wins_and_paid_intent_is_retained_for_correction (workforce.tests.test_assignment_freeze_postgres.PaidFulfillmentFreezePostgresTests.test_freeze_wins_and_paid_intent_is_retained_for_correction)
+ERROR: test_fulfillment_wins_and_freeze_requires_recalculation (workforce.tests.test_assignment_freeze_postgres.PaidFulfillmentFreezePostgresTests.test_fulfillment_wins_and_freeze_requires_recalculation)
+ERROR: test_fulfillment_wins_and_freeze_requires_recalculation (workforce.tests.test_assignment_freeze_postgres.PaidFulfillmentFreezePostgresTests.test_fulfillment_wins_and_freeze_requires_recalculation)
+ERROR: test_changed_payload_race (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_changed_payload_race)
+ERROR: test_changed_payload_race (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_changed_payload_race)
+ERROR: test_delete_racing_replay_never_resurrects (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_delete_racing_replay_never_resurrects)
+ERROR: test_delete_racing_replay_never_resurrects (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_delete_racing_replay_never_resurrects)
+ERROR: test_deletion_after_eligibility_refuses_create (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_deletion_after_eligibility_refuses_create)
+ERROR: test_deletion_after_eligibility_refuses_create (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_deletion_after_eligibility_refuses_create)
+ERROR: test_different_authors_same_key_are_private (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_different_authors_same_key_are_private)
+ERROR: test_different_authors_same_key_are_private (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_different_authors_same_key_are_private)
+ERROR: test_expired_cleanup_racing_replay_never_reopens_key (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_expired_cleanup_racing_replay_never_reopens_key)
+ERROR: test_expired_cleanup_racing_replay_never_reopens_key (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_expired_cleanup_racing_replay_never_reopens_key)
+ERROR: test_newcomer_different_keys_still_create_once (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_newcomer_different_keys_still_create_once)
+ERROR: test_newcomer_different_keys_still_create_once (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_newcomer_different_keys_still_create_once)
+ERROR: test_professional_different_keys_create_only_one_live_post (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_professional_different_keys_create_only_one_live_post)
+ERROR: test_professional_different_keys_create_only_one_live_post (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_professional_different_keys_create_only_one_live_post)
+ERROR: test_same_key_race_and_lost_response (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_same_key_race_and_lost_response)
+ERROR: test_same_key_race_and_lost_response (talent.test_pitch_idempotency.PitchPostgresConcurrencyTests.test_same_key_race_and_lost_response)
+ERROR: test_committed_lost_response_replays_one_offer_interest_and_response (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_committed_lost_response_replays_one_offer_interest_and_response)
+ERROR: test_committed_lost_response_replays_one_offer_interest_and_response (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_committed_lost_response_replays_one_offer_interest_and_response)
+ERROR: test_counter_offer_interest_is_atomic_and_email_waits_for_commit (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_counter_offer_interest_is_atomic_and_email_waits_for_commit)
+ERROR: test_counter_offer_interest_is_atomic_and_email_waits_for_commit (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_counter_offer_interest_is_atomic_and_email_waits_for_commit)
+ERROR: test_current_non_explorer_dedicated_worker_can_counter_without_membership (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_current_non_explorer_dedicated_worker_can_counter_without_membership)
+ERROR: test_current_non_explorer_dedicated_worker_can_counter_without_membership (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_current_non_explorer_dedicated_worker_can_counter_without_membership)
+ERROR: test_current_role_eligibility_is_rechecked_before_replay (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_current_role_eligibility_is_rechecked_before_replay)
+ERROR: test_current_role_eligibility_is_rechecked_before_replay (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_current_role_eligibility_is_rechecked_before_replay)
+ERROR: test_deactivation_after_authentication_refuses_replay_and_new_offer (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_deactivation_after_authentication_refuses_replay_and_new_offer)
+ERROR: test_deactivation_after_authentication_refuses_replay_and_new_offer (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_deactivation_after_authentication_refuses_replay_and_new_offer)
+ERROR: test_explorer_cannot_counter_community_work_through_legacy_or_dedicated_scope (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_explorer_cannot_counter_community_work_through_legacy_or_dedicated_scope)
+ERROR: test_explorer_cannot_counter_community_work_through_legacy_or_dedicated_scope (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_explorer_cannot_counter_community_work_through_legacy_or_dedicated_scope)
+ERROR: test_mismatch_in_rate_slot_or_target_returns_409_without_writes (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_mismatch_in_rate_slot_or_target_returns_409_without_writes)
+ERROR: test_mismatch_in_rate_slot_or_target_returns_409_without_writes (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_mismatch_in_rate_slot_or_target_returns_409_without_writes)
+ERROR: test_new_keys_allow_another_slot_and_second_intentional_offer (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_new_keys_allow_another_slot_and_second_intentional_offer)
+ERROR: test_new_keys_allow_another_slot_and_second_intentional_offer (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_new_keys_allow_another_slot_and_second_intentional_offer)
+ERROR: test_public_verification_is_rechecked_before_replay (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_public_verification_is_rechecked_before_replay)
+ERROR: test_public_verification_is_rechecked_before_replay (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_public_verification_is_rechecked_before_replay)
+ERROR: test_replay_does_not_repeat_interest_work (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_replay_does_not_repeat_interest_work)
+ERROR: test_replay_does_not_repeat_interest_work (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_replay_does_not_repeat_interest_work)
+ERROR: test_replay_does_not_send_second_notification (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_replay_does_not_send_second_notification)
+ERROR: test_replay_does_not_send_second_notification (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_replay_does_not_send_second_notification)
+ERROR: test_revoked_membership_is_rechecked_before_replay (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_revoked_membership_is_rechecked_before_replay)
+ERROR: test_revoked_membership_is_rechecked_before_replay (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_revoked_membership_is_rechecked_before_replay)
+ERROR: test_revoked_membership_on_primary_route_is_not_replayed (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_revoked_membership_on_primary_route_is_not_replayed)
+ERROR: test_revoked_membership_on_primary_route_is_not_replayed (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_revoked_membership_on_primary_route_is_not_replayed)
+ERROR: test_same_key_for_two_workers_is_independent (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_same_key_for_two_workers_is_independent)
+ERROR: test_same_key_for_two_workers_is_independent (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_same_key_for_two_workers_is_independent)
+ERROR: test_same_user_key_is_independent_between_create_and_counter_offer (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_same_user_key_is_independent_between_create_and_counter_offer)
+ERROR: test_same_user_key_is_independent_between_create_and_counter_offer (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_same_user_key_is_independent_between_create_and_counter_offer)
+ERROR: test_saved_receipt_does_not_restore_a_foreign_dedicated_audience (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_saved_receipt_does_not_restore_a_foreign_dedicated_audience)
+ERROR: test_saved_receipt_does_not_restore_a_foreign_dedicated_audience (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_saved_receipt_does_not_restore_a_foreign_dedicated_audience)
+ERROR: test_unkeyed_admission_rechecks_role_scope_and_credentials_after_user_lock_wait (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_admission_rechecks_role_scope_and_credentials_after_user_lock_wait)
+ERROR: test_unkeyed_admission_rechecks_role_scope_and_credentials_after_user_lock_wait (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_admission_rechecks_role_scope_and_credentials_after_user_lock_wait)
+ERROR: test_unkeyed_counteroffer_rechecks_dedication_after_shift_lock_wait (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_counteroffer_rechecks_dedication_after_shift_lock_wait)
+ERROR: test_unkeyed_counteroffer_rechecks_dedication_after_shift_lock_wait (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_counteroffer_rechecks_dedication_after_shift_lock_wait)
+ERROR: test_unkeyed_deactivation_and_deleted_actor_refuse_new_work_or_saved_replay (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_deactivation_and_deleted_actor_refuse_new_work_or_saved_replay)
+ERROR: test_unkeyed_deactivation_and_deleted_actor_refuse_new_work_or_saved_replay (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_deactivation_and_deleted_actor_refuse_new_work_or_saved_replay)
+ERROR: test_unkeyed_offers_remain_repeatable (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_offers_remain_repeatable)
+ERROR: test_unkeyed_offers_remain_repeatable (shifts.test_submission_replay.CounterOfferSubmissionReplayTests.test_unkeyed_offers_remain_repeatable)
+ERROR: test_every_inherited_create_route_replays_one_shift_and_exact_response (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_every_inherited_create_route_replays_one_shift_and_exact_response)
+ERROR: test_every_inherited_create_route_replays_one_shift_and_exact_response (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_every_inherited_create_route_replays_one_shift_and_exact_response)
+ERROR: test_keyed_shift_announcement_waits_for_commit (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_keyed_shift_announcement_waits_for_commit)
+ERROR: test_keyed_shift_announcement_waits_for_commit (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_keyed_shift_announcement_waits_for_commit)
+ERROR: test_mismatch_returns_conflict_and_original_shift_without_writes (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_mismatch_returns_conflict_and_original_shift_without_writes)
+ERROR: test_mismatch_returns_conflict_and_original_shift_without_writes (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_mismatch_returns_conflict_and_original_shift_without_writes)
+ERROR: test_new_key_allows_second_intent_with_identical_payload (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_new_key_allows_second_intent_with_identical_payload)
+ERROR: test_new_key_allows_second_intent_with_identical_payload (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_new_key_allows_second_intent_with_identical_payload)
+ERROR: test_primary_routes_announce_once_after_commit (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_primary_routes_announce_once_after_commit)
+ERROR: test_primary_routes_announce_once_after_commit (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_primary_routes_announce_once_after_commit)
+ERROR: test_primary_routes_replay_one_slot_set (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_primary_routes_replay_one_slot_set)
+ERROR: test_primary_routes_replay_one_slot_set (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_primary_routes_replay_one_slot_set)
+ERROR: test_replay_does_not_send_second_notification (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_replay_does_not_send_second_notification)
+ERROR: test_replay_does_not_send_second_notification (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_replay_does_not_send_second_notification)
+ERROR: test_revoked_pharmacy_access_refuses_replay_without_saved_outcome (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_revoked_pharmacy_access_refuses_replay_without_saved_outcome)
+ERROR: test_revoked_pharmacy_access_refuses_replay_without_saved_outcome (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_revoked_pharmacy_access_refuses_replay_without_saved_outcome)
+ERROR: test_same_key_for_two_authorized_users_is_independent (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_same_key_for_two_authorized_users_is_independent)
+ERROR: test_same_key_for_two_authorized_users_is_independent (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_same_key_for_two_authorized_users_is_independent)
+ERROR: test_unkeyed_authorized_web_creates_still_return_201_on_every_route (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_unkeyed_authorized_web_creates_still_return_201_on_every_route)
+ERROR: test_unkeyed_authorized_web_creates_still_return_201_on_every_route (shifts.test_submission_replay.ShiftSubmissionReplayTests.test_unkeyed_authorized_web_creates_still_return_201_on_every_route)
+ERROR: test_identical_keys_parallel_create_one_counter_offer (shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_identical_keys_parallel_create_one_counter_offer)
+ERROR: test_identical_keys_parallel_create_one_counter_offer (shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_identical_keys_parallel_create_one_counter_offer)
+ERROR: test_identical_keys_parallel_create_one_shift (shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_identical_keys_parallel_create_one_shift)
+ERROR: test_identical_keys_parallel_create_one_shift (shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_identical_keys_parallel_create_one_shift)
+ERROR: test_leave_creation_and_keyed_counter_offer_both_finish (shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_leave_creation_and_keyed_counter_offer_both_finish)
+ERROR: test_leave_creation_and_keyed_counter_offer_both_finish (shifts.test_submission_replay_postgres.SubmissionReplayPostgresTests.test_leave_creation_and_keyed_counter_offer_both_finish)
+ERROR: test_receipt_exists_and_migrates_forward_back_forward_without_backfill (client_profile.test_shift_submission_receipt.ShiftSubmissionReceiptMigrationTests.test_receipt_exists_and_migrates_forward_back_forward_without_backfill)
+ERROR: test_receipt_exists_and_migrates_forward_back_forward_without_backfill (client_profile.test_shift_submission_receipt.ShiftSubmissionReceiptMigrationTests.test_receipt_exists_and_migrates_forward_back_forward_without_backfill)
+ERROR: test_audience_versus_patch_has_no_lost_update (marketplace.test_replay.MarketplaceReplayConcurrency.test_audience_versus_patch_has_no_lost_update)
+ERROR: test_audience_versus_patch_has_no_lost_update (marketplace.test_replay.MarketplaceReplayConcurrency.test_audience_versus_patch_has_no_lost_update)
+ERROR: test_audience_versus_submit_has_no_lost_update (marketplace.test_replay.MarketplaceReplayConcurrency.test_audience_versus_submit_has_no_lost_update)
+ERROR: test_audience_versus_submit_has_no_lost_update (marketplace.test_replay.MarketplaceReplayConcurrency.test_audience_versus_submit_has_no_lost_update)
+ERROR: test_same_key_patch_retries_in_parallel_commit_once (marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_patch_retries_in_parallel_commit_once)
+ERROR: test_same_key_patch_retries_in_parallel_commit_once (marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_patch_retries_in_parallel_commit_once)
+ERROR: test_same_key_submit_retries_in_parallel_commit_once (marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_submit_retries_in_parallel_commit_once)
+ERROR: test_same_key_submit_retries_in_parallel_commit_once (marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_submit_retries_in_parallel_commit_once)
+ERROR: test_same_key_upload_retries_in_parallel_store_one_photo (marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_upload_retries_in_parallel_store_one_photo)
+ERROR: test_same_key_upload_retries_in_parallel_store_one_photo (marketplace.test_replay.MarketplaceReplayConcurrency.test_same_key_upload_retries_in_parallel_store_one_photo)
+ERROR: test_simultaneous_uploads_at_five_photos_never_exceed_six (marketplace.test_replay.MarketplaceReplayConcurrency.test_simultaneous_uploads_at_five_photos_never_exceed_six)
+ERROR: test_simultaneous_uploads_at_five_photos_never_exceed_six (marketplace.test_replay.MarketplaceReplayConcurrency.test_simultaneous_uploads_at_five_photos_never_exceed_six)
+ERROR: test_delete_and_upload_at_six_photos_leave_consistent_count (marketplace.test_replay.MarketplaceReplayGateRaces.test_delete_and_upload_at_six_photos_leave_consistent_count)
+ERROR: test_delete_and_upload_at_six_photos_leave_consistent_count (marketplace.test_replay.MarketplaceReplayGateRaces.test_delete_and_upload_at_six_photos_leave_consistent_count)
+ERROR: test_escalation_and_keyed_audience_finish_without_deadlock (marketplace.test_replay.MarketplaceReplayGateRaces.test_escalation_and_keyed_audience_finish_without_deadlock)
+ERROR: test_escalation_and_keyed_audience_finish_without_deadlock (marketplace.test_replay.MarketplaceReplayGateRaces.test_escalation_and_keyed_audience_finish_without_deadlock)
+ERROR: test_revoked_user_waiting_for_receipt_lock_cannot_replay (marketplace.test_replay.MarketplaceReplayGateRaces.test_revoked_user_waiting_for_receipt_lock_cannot_replay)
+ERROR: test_revoked_user_waiting_for_receipt_lock_cannot_replay (marketplace.test_replay.MarketplaceReplayGateRaces.test_revoked_user_waiting_for_receipt_lock_cannot_replay)
+FAIL: test_revoked_manager_cannot_delete_after_waiting_for_event_lock (team_calendar.test_concurrency.CalendarRevocationPostgresTests.test_revoked_manager_cannot_delete_after_waiting_for_event_lock)
+FAIL: test_revoked_manager_cannot_edit_after_waiting_for_event_lock (team_calendar.test_concurrency.CalendarRevocationPostgresTests.test_revoked_manager_cannot_edit_after_waiting_for_event_lock)
+FAIL: test_withdrawal_waits_for_confirmation_and_cannot_cancel_confirmed_work (shifts.test_offer_withdrawals_postgres.OfferWithdrawalPostgresTests.test_withdrawal_waits_for_confirmation_and_cannot_cancel_confirmed_work)
+FAIL: test_parallel_create_retries_make_one_private_draft (shifts.test_posting_drafts_postgres.PostingDraftPostgresTests.test_parallel_create_retries_make_one_private_draft)
+FAIL: test_recovery_commits_before_waiting_expiry_and_prevents_false_expired_warning (billing.test_subscription_grace_postgres.SubscriptionGraceConcurrencyTests.test_recovery_commits_before_waiting_expiry_and_prevents_false_expired_warning)
+FAIL: test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component (billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_duplicate_confirmations_serialize_to_one_request_and_one_mutation_per_component)
+FAIL: test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation (billing.test_subscription_cancellation_postgres.SubscriptionCancellationConcurrencyTests.test_intent_is_committed_and_visible_to_another_connection_before_provider_mutation)
+Ran 2454 tests in 1008.453s

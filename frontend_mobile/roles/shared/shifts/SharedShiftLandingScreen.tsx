@@ -4,12 +4,13 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, Compass, LogIn, Search, UserPlus } from 'lucide-react-native';
-import { getViewSharedShift, type Shift } from '@chemisttasker/shared-core';
+import { getViewSharedShift, sharedShiftManagementContext, type Shift } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { Button, ContentState, ScalePressable } from '@/components/ui';
 import { colors, font, radius, space, type } from '@/constants/tokens';
 import { ShiftSummary } from './ShiftSummary';
+import { publicApplicationRoleReason } from './publicApplicationEligibility';
 import {
   type RouteDecision,
   type RouteDecisionInput,
@@ -59,15 +60,20 @@ export function SharedShiftLandingScreen() {
   const [shift, setShift] = useState<Shift | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [requiresLogin, setRequiresLogin] = useState(false);
+  const [loadedScope, setLoadedScope] = useState('');
   const requestGenRef = useRef(0);
+  const requestScope = `${token}:${user?.id || ''}:${user?.role || ''}`;
 
 
   const loadShift = useCallback(async () => {
     const gen = ++requestGenRef.current;
     setShift(null);
+    setRequiresLogin(false);
     if (!token) {
       setError('No shift token provided in link.');
       setLoading(false);
+      setLoadedScope(requestScope);
       return;
     }
     setLoading(true);
@@ -80,11 +86,13 @@ export function SharedShiftLandingScreen() {
       setShift(mapPublicShift(raw));
     } catch (err: any) {
       if (gen !== requestGenRef.current) return;
-      setError(err?.response?.data?.detail || err?.message || 'This shift link is invalid or has expired.');
+      const detail = err?.payload ?? err?.response?.data;
+      setRequiresLogin(detail?.code === 'shared_shift_login_required');
+      setError(detail?.detail || err?.message || 'This shift link is invalid or has expired.');
     } finally {
-      if (gen === requestGenRef.current) setLoading(false);
+      if (gen === requestGenRef.current) { setLoading(false); setLoadedScope(requestScope); }
     }
-  }, [token]);
+  }, [token, requestScope]);
 
   useEffect(() => { void loadShift(); }, [loadShift]);
 
@@ -96,10 +104,17 @@ export function SharedShiftLandingScreen() {
 
   useEffect(() => {
     let active = true;
-    if (!authLoading && !workspaceLoading && user && shift?.id) {
+    if (!authLoading && !workspaceLoading && user && shift?.id && loadedScope === requestScope) {
+      const management = sharedShiftManagementContext(shift);
+      const readOnlyPublic = shift.visibility === 'PLATFORM' && Boolean(publicApplicationRoleReason(shift));
       void resolvePublicShiftHandoffRoute({
         user,
         shiftId: shift.id,
+        targetPharmacyId: management?.pharmacyId,
+        canManageShift: Boolean(management),
+        managementPersona: management?.persona,
+        allowWorkerHandoff: !readOnlyPublic,
+        isCurrent: () => active,
         isHydrated: !workspaceLoading,
         selectedPharmacyId,
         hasCapability,
@@ -111,15 +126,15 @@ export function SharedShiftLandingScreen() {
     return () => {
       active = false;
     };
-  }, [authLoading, hasCapability, router, selectedPharmacyId, shift?.id, user, workspaceLoading]);
+  }, [authLoading, hasCapability, router, selectedPharmacyId, shift, user, workspaceLoading, loadedScope, requestScope]);
 
-  const authParams = buildReferralAuthParams({
+  const authParams = { ...buildReferralAuthParams({
     referral_code: referralCode,
     referral_event_id: referralEventId,
     referral_shift_id: shift?.id ? String(shift.id) : referralShiftId,
-  });
+  }), ...(token ? { returnTo: `/shifts/link?token=${encodeURIComponent(token)}` } : {}) };
 
-  if (loading || (authLoading && !error) || (user && workspaceLoading && !error)) {
+  if (loading || loadedScope !== requestScope || (authLoading && !error) || (user && workspaceLoading && !error)) {
     return (
       <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
         <View style={styles.centerBox}>
@@ -143,6 +158,7 @@ export function SharedShiftLandingScreen() {
         <View style={styles.contentWrap}>
           <ContentState actionLabel="Try again" description={error || 'This shift link is invalid or has expired.'} kind="error" onAction={loadShift} title="Shift Link Unavailable" />
           <View style={styles.errorActions}>
+            {requiresLogin && !user && <Button icon={<LogIn />} label="Sign in to view" onPress={() => router.push({ pathname: '/login', params: authParams })} variant="primary" />}
             <Button icon={<Search />} label="Browse available shifts" onPress={() => router.push({ pathname: '/shifts/public-board', params: authParams })} variant="outlined" />
           </View>
         </View>
@@ -151,6 +167,8 @@ export function SharedShiftLandingScreen() {
   }
 
   const roleName = shift.roleNeeded || shift.roleLabel || 'Pharmacy Shift';
+  const eligibilityNotice = user && shift.visibility === 'PLATFORM'
+    ? publicApplicationRoleReason(shift) : undefined;
   const locationLabel = [shift.uiLocationCity, shift.uiLocationState].filter(Boolean).join(', ');
 
   return (
@@ -184,11 +202,13 @@ export function SharedShiftLandingScreen() {
         ) : null}
 
         <View style={styles.actionCard}>
-          <Text style={styles.actionHeading}>Ready to apply?</Text>
-          <Text style={styles.actionBody}>Sign in or create a ChemistTasker account to apply, submit counter-offers, and access verified roster details.</Text>
+          <Text style={styles.actionHeading}>{user ? 'Shared opportunity' : 'Ready to apply?'}</Text>
+          <Text style={styles.actionBody}>{eligibilityNotice ?? (user ? 'You can review this shared opportunity. Applications require an eligible worker account.' : 'Sign in or create a ChemistTasker account to apply, submit counter-offers, and access verified roster details.')}</Text>
           <View style={styles.buttonStack}>
-            <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => router.push({ pathname: '/register', params: authParams })} variant="primary" />
-            <Button icon={<LogIn />} label="Sign in" onPress={() => router.push({ pathname: '/login', params: authParams })} variant="outlined" />
+            {!user && <>
+              <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => router.push({ pathname: '/register', params: authParams })} variant="primary" />
+              <Button icon={<LogIn />} label="Sign in" onPress={() => router.push({ pathname: '/login', params: authParams })} variant="outlined" />
+            </>}
             <Button icon={<Search />} label="Browse more shifts" onPress={() => router.push({ pathname: '/shifts/public-board', params: authParams })} variant="outlined" />
           </View>
         </View>

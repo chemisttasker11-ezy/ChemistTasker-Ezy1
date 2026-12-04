@@ -85,6 +85,10 @@ class Payment(models.Model):
     gst = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     sales = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     reference = models.CharField(max_length=120, blank=True)
+    # Null/blank means a historical receipt whose exact revision is unknown.
+    # New receipts bind once while the invoice is locked; never guess a backfill.
+    invoice_version = models.PositiveIntegerField(null=True, blank=True)
+    notice_fingerprint = models.CharField(max_length=64, blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -97,11 +101,17 @@ class Delivery(models.Model):
     version = models.PositiveIntegerField()
     status = models.CharField(max_length=16, default='preparing')
     recipient = models.EmailField()
+    purpose = models.CharField(max_length=16, default='invoice', choices=[('invoice', 'Invoice'), ('reminder', 'Reminder')])
+    request_key = models.CharField(max_length=80, blank=True, default='')
+    note = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['invoice', 'version'], name='finance_delivery_version')]
+        constraints = [
+            models.UniqueConstraint(fields=['invoice', 'version'], condition=models.Q(purpose='invoice'), name='finance_delivery_version'),
+            models.UniqueConstraint(fields=['invoice', 'request_key'], condition=models.Q(purpose='reminder'), name='finance_reminder_request'),
+        ]
         ordering = ['-created_at']
 
 

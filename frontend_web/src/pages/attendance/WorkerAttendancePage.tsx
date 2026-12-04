@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -20,7 +20,7 @@ import moment from "moment";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { attendance, rosterV2, formatAttendanceMinutes } from "@chemisttasker/shared-core";
-import type { ShiftOffer, WorkerCoverTerms } from "@chemisttasker/shared-core";
+import type { ShiftOffer, WorkerCoverTerms, PlannedRosterBreakApi } from "@chemisttasker/shared-core";
 import ShiftEngagementTermsDialog from "../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog";
 import PageHeader from "../../components/ui/PageHeader";
 import IconTile from "../../components/ui/IconTile";
@@ -28,6 +28,7 @@ import DashboardContentState from "../../components/dashboard/DashboardContentSt
 import { Hint } from "../../components/ui/Hint";
 import { Pill } from "../../components/ui/Pill";
 import { humanizeEnum } from "../../utils/labels";
+import { getSessionGeneration } from "../../../landing_next/shared/browser-session";
 
 const cardSx = { borderRadius: "var(--ct-card-radius)", border: "1px solid var(--ct-border-color)", boxShadow: "none", bgcolor: "var(--ct-surface-bg)", overflow: "hidden" };
 const cardTitleSx = { fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 19, lineHeight: 1.25, color: "var(--ct-text-primary)" };
@@ -35,6 +36,8 @@ const PAGE_SUBTITLE = "Clock in at the pharmacy counter, manage your kiosk PIN a
 
 
 export interface WorkerRosterShift {
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_break_minutes?: number;
   assignment_id: number;
   period_id: number | null;
   pharmacy_id: number;
@@ -44,7 +47,11 @@ export interface WorkerRosterShift {
   end_time: string;
   role: string;
   is_acknowledged: boolean;
+  can_acknowledge?: boolean;
+  published_at?: string | null;
 }
+
+type RenderedWorkerRoster = { account: string; generation: number; verifiedWorker: boolean; shifts: WorkerRosterShift[] };
 
 // The cover-terms API is snake_case; the shared terms dialog reads the camelCase offer preview.
 const camelize = (value: unknown): unknown =>
@@ -62,6 +69,10 @@ const canAcceptCover = (cover: WorkerCoverTerms) => {
 export default function WorkerAttendancePage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const accountKey = String(user?.id ?? user?.email ?? user?.role ?? '');
+  const accountRef = useRef(accountKey);
+  accountRef.current = accountKey;
+  const clockBusy = useRef(false);
   const roleSegment = user?.role === "OTHER_STAFF" ? "otherstaff" : user?.role === "PHARMACIST" ? "pharmacist" : null;
   const openPaymentProfile = roleSegment ? () => navigate(`/dashboard/${roleSegment}/onboarding?step=payment`) : undefined;
   const [loading, setLoading] = useState(true);
@@ -94,8 +105,17 @@ export default function WorkerAttendancePage() {
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [scanAction, setScanAction] = useState<"CLOCK_IN" | "CLOCK_OUT">("CLOCK_IN");
   const [qrInputToken, setQrInputToken] = useState("");
-  const [confirmDialog, setConfirmDialog] = useState<{ message: string; action: "CLOCK_IN" | "CLOCK_OUT"; token: string; observedSessionId: number } | null>(null);
+  const [clockOutNote, setClockOutNote] = useState("");
+  const [clockSessionId, setClockSessionId] = useState<number | undefined>();
+  const [confirmDialog, setConfirmDialog] = useState<{ message: string; action: "CLOCK_IN" | "CLOCK_OUT"; token: string; observedSessionId: number; note: string } | null>(null);
   const [submittingAction, setSubmittingAction] = useState(false);
+
+  useEffect(() => {
+    setClockOutNote('');
+    setClockSessionId(undefined);
+    setConfirmDialog(null);
+    setScanModalOpen(false);
+  }, [accountKey, statusInfo?.session_id]);
 
   // Kiosk PIN self-service state
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -136,11 +156,18 @@ export default function WorkerAttendancePage() {
   }, [pinModalOpen]);
 
   // Published Roster Shifts state
-  const [rosterShifts, setRosterShifts] = useState<WorkerRosterShift[]>([]);
+  const rosterGeneration = getSessionGeneration();
+  const [renderedRoster, setRenderedRoster] = useState<RenderedWorkerRoster | null>(null);
+  const rosterRef = useRef<RenderedWorkerRoster | null>(null);
+  const rosterRequest = useRef(0);
+  const ackInFlight = useRef<symbol | null>(null);
+  const currentRoster = renderedRoster?.account === accountKey && renderedRoster.generation === rosterGeneration ? renderedRoster : null;
+  const rosterShifts = currentRoster?.shifts ?? [];
   const [loadingShifts, setLoadingShifts] = useState(false);
   const [shiftsFailed, setShiftsFailed] = useState(false);
   const [statusFailed, setStatusFailed] = useState(false);
   const [acknowledgingPeriodId, setAcknowledgingPeriodId] = useState<number | null>(null);
+  const [rosterNotice, setRosterNotice] = useState<{ severity: 'info' | 'error' | 'success'; text: string } | null>(null);
 
   const handleUpdatePin = async () => {
     if (!pinPharmacyId) { setPinSaveError('Select a pharmacy.'); return; }
@@ -186,16 +213,32 @@ export default function WorkerAttendancePage() {
 
   // Fetch published roster shifts for the worker
   const fetchRosterShifts = async () => {
+    if (accountRef.current !== accountKey || getSessionGeneration() !== rosterGeneration) return;
+    const request = ++rosterRequest.current;
+    rosterRef.current = null;
+    const isCurrent = () => request === rosterRequest.current && accountRef.current === accountKey && getSessionGeneration() === rosterGeneration;
     try {
       setLoadingShifts(true);
-      const data = await rosterV2.getWorkerRoster({});
-      setRosterShifts((data as any)?.shifts || []);
+      const data = await rosterV2.getWorkerRoster({}) as { worker_id?: number; shifts?: WorkerRosterShift[] };
+      if (!isCurrent()) return;
+      if (!Array.isArray(data?.shifts) || data.shifts.some(row => typeof row?.start_time !== 'string' || typeof row?.end_time !== 'string' || typeof row?.slot_date !== 'string') ||
+        (user?.id != null && String(data.worker_id) !== String(user.id))) throw new Error('Unexpected roster response');
+      const next = {
+        account: accountKey, generation: rosterGeneration,
+        verifiedWorker: user?.id != null && String(data?.worker_id) === String(user.id),
+        shifts: data.shifts,
+      };
+      rosterRef.current = next;
+      setRenderedRoster(next);
       setShiftsFailed(false);
-    } catch (err: any) {
-      console.error("Failed to load worker published roster", err);
-      setShiftsFailed(true);
+      return next;
+    } catch {
+      if (isCurrent()) {
+        setRenderedRoster(null);
+        setShiftsFailed(true);
+      }
     } finally {
-      setLoadingShifts(false);
+      if (isCurrent()) setLoadingShifts(false);
     }
   };
 
@@ -235,28 +278,66 @@ export default function WorkerAttendancePage() {
     }
   };
 
-  // Acknowledge a published roster period
-  const handleAcknowledgePeriod = async (periodId: number) => {
+  // Send only the version this worker could review in the fully rendered roster.
+  const handleAcknowledgePeriod = async (periodId: number, publishedAt: string, snapshot: RenderedWorkerRoster | null) => {
+    if (!snapshot || !snapshot.verifiedWorker || rosterRef.current !== snapshot || ackInFlight.current ||
+      accountRef.current !== snapshot.account || getSessionGeneration() !== snapshot.generation) return;
+    const action = Symbol();
+    ackInFlight.current = action;
+    const isCurrent = () => ackInFlight.current === action && accountRef.current === snapshot.account && getSessionGeneration() === snapshot.generation;
+    setAcknowledgingPeriodId(periodId);
+    setRosterNotice(null);
     try {
-      setAcknowledgingPeriodId(periodId);
-      await rosterV2.acknowledge({
-        period_id: periodId,
-        notes: "Acknowledged via Worker Attendance Dashboard",
-      });
-      setSuccessMsg("Roster shifts acknowledged successfully!");
-      await fetchRosterShifts();
+      const receipt = await rosterV2.acknowledge({ period_id: periodId, published_at: publishedAt }) as { status?: string; period_id?: number };
+      if (!isCurrent()) return;
+      if (receipt?.status !== 'ACKNOWLEDGED' || receipt.period_id !== periodId) {
+        setRosterNotice({ severity: 'error', text: 'We could not confirm your acknowledgement. Check the updated roster before trying again.' });
+        await fetchRosterShifts();
+        return;
+      }
+      const refreshed = await fetchRosterShifts();
+      if (!isCurrent() || !refreshed || rosterRef.current !== refreshed) return;
+      const reviewedRows = refreshed.shifts.filter((row) => row.period_id === periodId);
+      if (reviewedRows.length && reviewedRows.every((row) => row.published_at === publishedAt && row.is_acknowledged)) {
+        setRosterNotice({ severity: 'success', text: 'Roster acknowledged.' });
+      } else {
+        setRosterNotice({ severity: 'info', text: 'Your roster changed. Review the updated shifts before acknowledging this week.' });
+      }
     } catch (err: any) {
-      setErrorMsg(err?.message || "Failed to acknowledge shifts.");
+      if (!isCurrent()) return;
+      if (err?.status === 409) {
+        setRosterNotice({ severity: 'info', text: 'Your roster changed. Review the updated shifts before acknowledging this week.' });
+        await fetchRosterShifts();
+      } else if ([401, 403, 404].includes(err?.status)) {
+        rosterRef.current = null;
+        setRenderedRoster(null);
+        setShiftsFailed(true);
+      } else {
+        setRosterNotice({ severity: 'error', text: 'We could not confirm your acknowledgement. Check your connection and try again.' });
+      }
     } finally {
-      setAcknowledgingPeriodId(null);
+      if (isCurrent()) {
+        ackInFlight.current = null;
+        setAcknowledgingPeriodId(null);
+      }
     }
   };
 
   useEffect(() => {
     fetchStatus();
-    fetchRosterShifts();
     fetchCovers();
   }, []);
+
+  useEffect(() => {
+    setRosterNotice(null);
+    setAcknowledgingPeriodId(null);
+    void fetchRosterShifts();
+    return () => {
+      rosterRequest.current++;
+      rosterRef.current = null;
+      ackInFlight.current = null;
+    };
+  }, [accountKey, rosterGeneration]);
 
   // Live stopwatch timer
   useEffect(() => {
@@ -278,11 +359,11 @@ export default function WorkerAttendancePage() {
   }, [statusInfo]);
 
   // Handle Break Start
-  const handleStartBreak = async () => {
+  const handleStartBreak = async (kind: 'PAID' | 'UNPAID') => {
     try {
       setSubmittingAction(true);
       setErrorMsg(null);
-      await attendance.breakStart();
+      await attendance.breakStart(kind);
       setSuccessMsg("Break started.");
       await fetchStatus();
     } catch (err: any) {
@@ -312,11 +393,15 @@ export default function WorkerAttendancePage() {
     setScanAction(action);
     setQrInputToken("");
     setErrorMsg(null);
+    setClockSessionId(statusInfo?.session_id ?? undefined);
     setScanModalOpen(true);
   };
 
   // Submit Clock In / Out
   const handleQrSubmit = async (confirmOpposite = false) => {
+    if (clockBusy.current) return;
+    const requestedAccount = accountKey;
+    const stillCurrent = () => accountRef.current === requestedAccount;
     const token = confirmDialog?.token || qrInputToken.trim();
     if (!token) {
       setErrorMsg("Please scan or paste the kiosk QR code token.");
@@ -324,26 +409,36 @@ export default function WorkerAttendancePage() {
     }
 
     setSubmittingAction(true);
+    clockBusy.current = true;
     setErrorMsg(null);
 
     const action = confirmDialog?.action || scanAction;
+    const note = confirmDialog?.note ?? clockOutNote;
 
     try {
       if (action === "CLOCK_IN") {
         const data = await attendance.clockIn(token, confirmOpposite ? { confirm_opposite: true, expected_action: action, observed_session_id: confirmDialog?.observedSessionId } : undefined) as any;
+        if (!stillCurrent()) return;
         setSuccessMsg(
           data.is_provisional
             ? `Clocked in provisionally at ${data.pharmacy_name}. Pending manager review.`
             : `Clocked in successfully at ${data.pharmacy_name}.`
         );
       } else {
-        const data = await attendance.clockOut(token, confirmOpposite ? { confirm_opposite: true, expected_action: action, observed_session_id: confirmDialog?.observedSessionId } : undefined) as any;
+        const data = await attendance.clockOut(token, {
+          note,
+          observed_session_id: confirmDialog?.observedSessionId ?? clockSessionId,
+          ...(confirmOpposite ? { confirm_opposite: true, expected_action: action } : {}),
+        }) as any;
+        if (!stillCurrent()) return;
         setSuccessMsg(`Clocked out successfully from ${data.pharmacy_name}.`);
+        setClockOutNote('');
       }
       setScanModalOpen(false);
       setConfirmDialog(null);
       await fetchStatus();
     } catch (err: any) {
+      if (!stillCurrent()) return;
       // shared-core ApiError carries the server body in `payload`.
       const errData = err?.payload;
       const is409 = err?.status === 409 && errData?.code === 'CONFIRM_OPPOSITE_ACTION';
@@ -353,6 +448,7 @@ export default function WorkerAttendancePage() {
           action,
           token,
           observedSessionId: errData.observed_session_id,
+          note,
         });
         return;
       }
@@ -364,7 +460,8 @@ export default function WorkerAttendancePage() {
       }
       setErrorMsg(err?.payload?.error || err?.message || "QR verification or clock transition failed.");
     } finally {
-      setSubmittingAction(false);
+      clockBusy.current = false;
+      if (stillCurrent()) setSubmittingAction(false);
     }
   };
 
@@ -379,13 +476,26 @@ export default function WorkerAttendancePage() {
 
   const isClockedIn = statusInfo?.has_active_session;
   const isOnBreak = statusInfo?.is_on_break;
-  const toAcknowledge = rosterShifts.filter((shift) => !shift.is_acknowledged).length;
-  // One acknowledgement covers the whole published week, so offer it once per week.
-  const firstShiftOfPeriod = new Set(
-    rosterShifts
-      .filter((shift, index) => shift.period_id && rosterShifts.findIndex((s) => s.period_id === shift.period_id) === index)
-      .map((shift) => shift.assignment_id),
-  );
+  const shiftsByPeriod = new Map<number, WorkerRosterShift[]>();
+  for (const shift of rosterShifts) {
+    if (shift.period_id == null) continue;
+    const group = shiftsByPeriod.get(shift.period_id) ?? [];
+    group.push(shift);
+    shiftsByPeriod.set(shift.period_id, group);
+  }
+  const acknowledgementByAssignment = new Map<number, { periodId: number; publishedAt: string }>();
+  if (currentRoster?.verifiedWorker) {
+    for (const [periodId, shifts] of shiftsByPeriod) {
+      const first = shifts[0];
+      const publishedAt = first.published_at;
+      if (typeof publishedAt === 'string' && Number.isFinite(Date.parse(publishedAt)) &&
+        shifts.every(row => row.can_acknowledge === true && !row.is_acknowledged && row.published_at === publishedAt)) {
+        acknowledgementByAssignment.set(first.assignment_id, { periodId, publishedAt });
+      }
+    }
+  }
+  const toAcknowledge = acknowledgementByAssignment.size;
+
   const shownCovers = covers.filter((cover) =>
     cover.status === "APPROVED"
     && (cover.engagement_terms_accepted_at || cover.engagement_terms_preview.payment_profile_incomplete
@@ -489,17 +599,18 @@ export default function WorkerAttendancePage() {
                           End break
                         </Button>
                       ) : (
-                        <Button
+                        <Stack spacing={1}><Button
                           fullWidth
                           variant="outlined"
                           color="warning"
                           startIcon={submittingAction ? <CircularProgress size={16} color="inherit" /> : <Pause size={18} />}
-                          onClick={handleStartBreak}
+                          onClick={() => void handleStartBreak('PAID')}
                           disabled={submittingAction}
                           sx={{ minHeight: 48 }}
                         >
-                          Start break
+                          Paid break (10 min)
                         </Button>
+                        <Button fullWidth variant="outlined" disabled={submittingAction} onClick={() => void handleStartBreak('UNPAID')}>Unpaid break (30 min)</Button></Stack>
                       )}
                       <Button
                         fullWidth
@@ -661,6 +772,7 @@ export default function WorkerAttendancePage() {
         </Stack>
 
         <Box>
+          {currentRoster && rosterNotice && <Alert severity={rosterNotice.severity} sx={{ mb: 1.25 }}>{rosterNotice.text}</Alert>}
           {loadingShifts && rosterShifts.length === 0 ? (
             <DashboardContentState compact kind="loading" title="Loading your published shifts…" />
           ) : shiftsFailed ? (
@@ -685,6 +797,7 @@ export default function WorkerAttendancePage() {
               {rosterShifts.map((shift) => {
                 const timeBand = `${shift.start_time.slice(0, 5)} – ${shift.end_time.slice(0, 5)}`;
                 const isAck = shift.is_acknowledged;
+                const acknowledgement = acknowledgementByAssignment.get(shift.assignment_id);
                 const acknowledging = acknowledgingPeriodId === shift.period_id;
 
                 return (
@@ -712,6 +825,7 @@ export default function WorkerAttendancePage() {
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, fontVariantNumeric: "tabular-nums" }}>
                           {moment(shift.slot_date).format("ddd D MMM YYYY")} · {timeBand}
                         </Typography>
+                        {shift.planned_breaks?.map((row,index)=><Typography key={index} variant="body2">Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time} (pharmacy local time)</Typography>)}
                       </Box>
                     </Stack>
 
@@ -720,15 +834,15 @@ export default function WorkerAttendancePage() {
                         <Pill tone="green" label="Acknowledged" />
                       ) : (
                         <>
-                          <Pill tone="amber" label="Not acknowledged" />
-                          {shift.period_id && firstShiftOfPeriod.has(shift.assignment_id) && (
+                          {shift.can_acknowledge === false ? <Pill tone="neutral" label="Read-only roster" /> : <Pill tone="amber" label="Not acknowledged" />}
+                          {acknowledgement && (
                             <Hint title="Tells your manager you've seen this week's roster.">
                               <span>
                                 <Button
                                   variant="contained"
                                   size="small"
-                                  onClick={() => handleAcknowledgePeriod(shift.period_id!)}
-                                  disabled={acknowledging}
+                                  onClick={() => void handleAcknowledgePeriod(acknowledgement.periodId, acknowledgement.publishedAt, currentRoster)}
+                                  disabled={loadingShifts || acknowledgingPeriodId !== null}
                                   startIcon={acknowledging ? <CircularProgress size={14} color="inherit" /> : undefined}
                                   sx={{ minHeight: 40 }}
                                 >
@@ -774,6 +888,13 @@ export default function WorkerAttendancePage() {
             autoFocus
             sx={{ mt: 1 }}
           />
+          {scanAction === 'CLOCK_OUT' && <TextField
+            label="Clock-out note (optional)" value={clockOutNote}
+            onChange={(event) => setClockOutNote(event.target.value)}
+            helperText="Explain an early or late finish, or another attendance concern. Your manager can see this note."
+            inputProps={{ maxLength: 1000 }} disabled={submittingAction || Boolean(confirmDialog)}
+            multiline minRows={2} fullWidth sx={{ mt: 2 }}
+          />}
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
           <Button onClick={() => setScanModalOpen(false)} disabled={submittingAction}>Cancel</Button>

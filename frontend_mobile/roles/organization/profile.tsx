@@ -1,3 +1,4 @@
+import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
 import { createFriendPillReferralService } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '@/utils/authSession';
 import { fetchPillBalanceService } from '@chemisttasker/shared-core';
@@ -8,24 +9,23 @@ import {
   Avatar,
   Button,
   Card,
-  Dialog,
   Divider,
   IconButton,
   List,
-  Portal,
   Surface,
   Switch,
   Text,
-  TextInput,
 } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
-import { deleteAccount } from '@chemisttasker/shared-core';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
 import apiClient from '@/utils/apiClient';
+import OrganizationBillingScreen from './billing';
+import RegionalEscalationPolicy from '../shared/pharmacies/RegionalEscalationPolicy';
 
 const webBaseUrl = 'https://www.chemisttasker.com.au';
 
@@ -44,11 +44,10 @@ const getOrganizationName = (user: any) => {
 
 export default function OrganizationProfileScreen() {
   const router = useRouter();
+  const { billing } = useLocalSearchParams<{ billing?: string }>();
   const { user, logout } = useAuth();
   const can = orgCapabilities(user);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deleteText, setDeleteText] = useState('');
-  const [deleting, setDeleting] = useState(false);
+  const canManageBilling = getOrganizationMembership(user)?.role === 'ORG_ADMIN';
   const [referralLoading, setReferralLoading] = useState(false);
   const referralLifetime = useRef(0);
   useEffect(() => () => { referralLifetime.current += 1; }, []);
@@ -109,6 +108,7 @@ export default function OrganizationProfileScreen() {
   };
 
   const menuItems = [
+    { title: 'Profile QR', description: 'Connect workers with pharmacies you can manage', icon: 'qrcode-scan', route: '/profile/network', visible: can.pharmacies },
     {
       title: 'Invite Staff',
       description: 'Manage organization members, roles, and pharmacy access',
@@ -132,9 +132,13 @@ export default function OrganizationProfileScreen() {
     },
   ].filter((item) => item.visible);
 
+  if (billing === '1') return <OrganizationBillingScreen />;
+
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView style={styles.scrollView}>
+        {getOrganizationMembership(user)?.organization_id && ['ORG_ADMIN', 'CHIEF_ADMIN'].includes(getOrganizationMembership(user)?.role || '') &&
+          <RegionalEscalationPolicy key={`${user?.id}:${getOrganizationMembership(user)?.organization_id}`} organizationId={Number(getOrganizationMembership(user)?.organization_id)} />}
         <Card style={styles.heroCard} mode="contained">
           <LinearGradient
             colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}
@@ -248,6 +252,9 @@ export default function OrganizationProfileScreen() {
 
         <View style={styles.section}>
           <Text variant="titleSmall" style={styles.sectionTitle}>Billing</Text>
+          {canManageBilling && <Button mode="outlined" onPress={() => router.push('/organization/profile?billing=1' as any)}>
+            Billing &amp; subscription
+          </Button>}
           <Card style={styles.menuCard} onPress={() => router.push('/organization/pills' as any)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
@@ -265,82 +272,14 @@ export default function OrganizationProfileScreen() {
         </View>
 
         <View style={styles.logoutContainer}>
-          <Text variant="bodySmall" style={styles.deleteDescription}>
-            Deleting your account is permanent. You will be signed out immediately, and verification
-            documents are removed within 7 days.
-          </Text>
-          <Button
-            mode="outlined"
-            textColor="#EF4444"
-            style={styles.logoutButton}
-            icon="delete"
-            onPress={() => setDeleteDialogOpen(true)}
-          >
-            Delete My Account
-          </Button>
+          <AccountLifecyclePanel />
           <Text variant="bodySmall" style={styles.versionText}>
             Version {appVersion || 'N/A'}
           </Text>
         </View>
       </ScrollView>
 
-      <Portal>
-        <Dialog
-          visible={deleteDialogOpen}
-          onDismiss={() => {
-            if (deleting) return;
-            setDeleteDialogOpen(false);
-            setDeleteText('');
-          }}
-        >
-          <Dialog.Title>Delete account</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodySmall" style={{ marginBottom: 12 }}>
-              This action cannot be undone. Type DELETE to confirm.
-            </Text>
-            <TextInput
-              label="Type DELETE to confirm"
-              value={deleteText}
-              onChangeText={setDeleteText}
-              autoCapitalize="characters"
-              disabled={deleting}
-            />
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button
-              onPress={() => {
-                if (deleting) return;
-                setDeleteDialogOpen(false);
-                setDeleteText('');
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              textColor="#DC2626"
-              onPress={async () => {
-                if (deleteText.trim().toUpperCase() !== 'DELETE' || deleting) return;
-                setDeleting(true);
-                try {
-                  await deleteAccount();
-                  await logout();
-                  setDeleteDialogOpen(false);
-                  setDeleteText('');
-                  Alert.alert('Account deletion requested/completed.');
-                  router.replace('/login' as any);
-                } catch (err: any) {
-                  Alert.alert('Error', err?.message || 'Failed to delete account.');
-                } finally {
-                  setDeleting(false);
-                }
-              }}
-              disabled={deleteText.trim().toUpperCase() !== 'DELETE' || deleting}
-            >
-              {deleting ? 'Deleting...' : 'Confirm Delete'}
-            </Button>
-          </Dialog.Actions>
-        </Dialog>
-      </Portal>
+
     </SafeAreaView>
   );
 }

@@ -2,6 +2,7 @@
 import json
 from datetime import timedelta
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -199,7 +200,7 @@ class RealCoverRoutingReviewTests(RealCoverRoutingFixture, TestCase):
         shown = self.shown_version(assignment)
         self.assertTrue(shown)
         # The pharmacy reprices before the worker presses accept on the $68.25 preview.
-        self.pharmacy.default_fixed_rate = self.pharmacy.rate_weekday = Decimal("40.00")
+        self.pharmacy.default_fixed_rate = self.pharmacy.rate_weekday = Decimal("55.00")
         self.pharmacy.save()
         response = self.accept(assignment, payload={**CONSENT, "terms_version": shown})
         self.assertEqual((response.status_code, response.json().get("code")), (409, "TERMS_CHANGED"))
@@ -208,10 +209,10 @@ class RealCoverRoutingReviewTests(RealCoverRoutingFixture, TestCase):
         for payload in ({**CONSENT}, {**CONSENT, "terms_version": None}):
             with self.subTest(payload=payload):
                 self.assertEqual(self.accept(assignment, payload={**payload, "terms_version": payload.get("terms_version")}).status_code, 409)
-        response = self.accept(assignment)  # Reviews the refreshed $40 terms, then accepts them.
+        response = self.accept(assignment)  # Reviews the refreshed eligible $55 terms, then accepts them.
         self.assertEqual(response.status_code, 200, response.content[:300])
         assignment.refresh_from_db()
-        self.assertEqual(assignment.engagement_terms_snapshot["occurrences"][0]["agreed_rate"], "40.00")
+        self.assertEqual(assignment.engagement_terms_snapshot["occurrences"][0]["agreed_rate"], "55.00")
         # Accepted replay returns the frozen terms even with the stale version.
         self.assertEqual(self.accept(assignment, payload={**CONSENT, "terms_version": shown}).status_code, 200)
 
@@ -232,6 +233,50 @@ class RealCoverRoutingReviewTests(RealCoverRoutingFixture, TestCase):
         assignment.rate_reason = {"source": "ManagerConfigured"}
         assignment.save(update_fields=["unit_rate", "rate_reason"])
         self.assert_rate_refused_without_stamping(assignment)
+
+    def test_manager_recorded_rate_below_commercial_floor_cannot_be_frozen(self):
+        self.pharmacy_rate()
+        assignment = self.approve_real(self.real_review("UNBOOKED_LOCUM_COVER"))
+        assignment.unit_rate = Decimal("49.99")
+        assignment.rate_reason = {"source": "ManagerConfigured"}
+        assignment.save(update_fields=["unit_rate", "rate_reason"])
+        self.assert_rate_refused_without_stamping(assignment)
+
+    def test_acceptance_prices_once_and_freezes_the_exact_validated_rate(self):
+        self.pharmacy_rate()
+        assignment = self.approve_real(self.real_review("UNBOOKED_LOCUM_COVER"))
+        shown = self.shown_version(assignment)
+        with patch("shifts.pricing.get_locked_rate_for_slot", side_effect=[
+            (Decimal("68.25"), {"source": "Pharmacy"}),
+            (Decimal("49.99"), {"source": "ConcurrentReprice"}),
+        ]) as price:
+            response = self.accept(assignment, payload={**CONSENT, "terms_version": shown})
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        price.assert_called_once()
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.unit_rate, Decimal("68.25"))
+        self.assertEqual(assignment.engagement_terms_snapshot["occurrences"][0]["agreed_rate"], "68.25")
+
+    def test_provider_average_cannot_hide_a_segment_below_commercial_floor(self):
+        self.pharmacy_rate()
+        assignment = self.approve_real(self.real_review("UNBOOKED_LOCUM_COVER"))
+        with patch("shifts.pricing.get_locked_rate_for_slot", return_value=(
+            Decimal("68.25"), {"source": "Pharmacy", "segments": [{"rate": "49.99"}, {"rate": "86.51"}]},
+        )):
+            self.assert_rate_refused_without_stamping(assignment)
+
+    def test_explicit_manager_rate_remains_authoritative_when_provider_changes(self):
+        assignment = self.cover().backfill_assignment
+        self.pharmacy.rate_weekday = Decimal("49.99")
+        self.pharmacy.save(update_fields=["rate_weekday"])
+        with patch("shifts.pricing.get_locked_rate_for_slot", side_effect=AssertionError(
+            "The recorded manager rate must not be replaced by provider defaults."
+        )):
+            response = self.accept(assignment)
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.unit_rate, Decimal("73.50"))
+        self.assertEqual(assignment.engagement_terms_snapshot["occurrences"][0]["agreed_rate"], "73.50")
 
     def assert_local_payroll_abn_notice(self):
         self.pharmacy_rate()

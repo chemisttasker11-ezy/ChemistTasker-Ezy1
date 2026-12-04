@@ -1,8 +1,7 @@
-import { resolvePersonaSelection, type Shift } from '@chemisttasker/shared-core';
+import { resolvePersonaSelection, resolveSharedShiftDestination, sharedShiftDestinationPath, type SharedShiftManagementPersona, type Shift } from '@chemisttasker/shared-core';
 import { shiftPersonaFromRole, shiftRoute, type ShiftPersona } from './shiftSurface';
 import {
-  getAssignmentPharmacyId,
-  getSelectedAdminAssignment,
+  selectAdminPersona,
   readPersonaSelection,
 } from '@/utils/mobilePersona';
 
@@ -124,36 +123,37 @@ export interface ResolveShiftHandoffOptions {
   user: any;
   shiftId: number | string;
   isHydrated: boolean;
-  selectedPharmacyId?: number | null;
+  targetPharmacyId?: number | null;
+  canManageShift?: boolean;
+  managementPersona?: SharedShiftManagementPersona | null;
+  allowWorkerHandoff?: boolean;
+  selectedPharmacyId?: number | null; // display selection alone grants no authority
   hasCapability?: (capability: string, pharmacyId?: number | null) => boolean;
-  resolvePersona?: (user: any) => Promise<ShiftPersona | null> | ShiftPersona | null;
-  resolveAdminAssignment?: (user: any) => Promise<any> | any;
+  isCurrent?: () => boolean;
+  selectAdminAssignment?: (user: any, assignmentId: number) => Promise<any>;
 }
 
 export async function resolvePublicShiftHandoffRoute(
   options: ResolveShiftHandoffOptions,
 ): Promise<string | null> {
-  if (!options.isHydrated || !options.user) {
+  if (!options.isHydrated || !options.user || options.isCurrent?.() === false) return null;
+  const destination = resolveSharedShiftDestination(options);
+  if (!destination) return null;
+  if (options.allowWorkerHandoff === false && !['owner', 'admin', 'organization'].includes(destination.persona)) {
     return null;
   }
-
-  const resolvePersona = options.resolvePersona ?? resolveActiveShiftPersona;
-  const persona = await resolvePersona(options.user);
-
-  let adminPharmacyId: number | null = null;
-  const resolveAssignment = options.resolveAdminAssignment ?? getSelectedAdminAssignment;
-  const adminAssignment = await resolveAssignment(options.user);
-  if (adminAssignment) {
-    adminPharmacyId = getAssignmentPharmacyId(adminAssignment);
+  if (destination.persona === 'admin') {
+    if (!destination.adminAssignmentId || !destination.pharmacyId ||
+        (options.hasCapability && !options.hasCapability('MANAGE_ROSTER', destination.pharmacyId))) return null;
+    // Public/cancellation entry points sit outside the admin shell. Persist the
+    // exact target assignment before its provider mounts; never inherit another
+    // pharmacy's current selection. Storage remains scoped to this account.
+    const select = options.selectAdminAssignment ?? selectAdminPersona;
+    if (options.isCurrent?.() === false) return null;
+    const selected = await select(options.user, destination.adminAssignmentId);
+    if (!selected || options.isCurrent?.() === false) return null;
   }
-  if (adminPharmacyId == null && typeof options.selectedPharmacyId === 'number') {
-    adminPharmacyId = options.selectedPharmacyId;
-  }
-
-  const adminCan = (capability: string) =>
-    Boolean(adminPharmacyId && options.hasCapability?.(capability, adminPharmacyId));
-
-  return resolvePostAuthShiftRoute(options.user.role, options.shiftId, { persona, adminCan });
+  return options.isCurrent?.() === false ? null : sharedShiftDestinationPath(destination, 'native');
 }
 
 export function buildReferralAuthParams(params: {

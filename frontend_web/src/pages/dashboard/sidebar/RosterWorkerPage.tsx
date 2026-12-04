@@ -40,6 +40,7 @@ import {
   createWorkerShiftRequestService,
   updateWorkerShiftRequestService,
   deleteWorkerShiftRequestService,
+  workerRequestTimingState,
 } from '@chemisttasker/shared-core';
 import {
   type Pharmacy,
@@ -56,6 +57,8 @@ import {
 import RosterWorkerDialogs from './RosterWorkerDialogs';
 import RosterWorkerAgenda from '../../../components/roster/RosterWorkerAgenda';
 import RosterWorkerAcknowledgements from '../../../components/roster/RosterWorkerAcknowledgements';
+import PharmacyUnavailability from '../../../features/workforce/PharmacyUnavailability';
+import TeamCover from '../../../features/workforce/TeamCover';
 import PageHeader from '../../../components/ui/PageHeader';
 import DashboardContentState from '../../../components/dashboard/DashboardContentState';
 import { CalendarDays } from 'lucide-react';
@@ -322,6 +325,7 @@ const reloadAssignments = async () => {
         isOpenShift: false,
         originalShiftId: undefined,
         swap_request: req,
+        request_timing: req.request_timing,
       };
     });
     const normalizedAssignments: Assignment[] = assignments.map((a: Assignment) => ({
@@ -385,6 +389,10 @@ const reloadAssignments = async () => {
   // --- UI HANDLERS ---
   const handleSelectEvent = (event: { resource: Assignment }) => {
     const assignment = event.resource;
+    if (assignment.cover_released_at) {
+      setSnackbar({ open: true, message: 'This assignment is retained as leave or cover history. It is no longer current work.', severity: 'info' });
+      return;
+    }
     const isMyShift = assignment.user === currentUserId;
     // Store the clicked assignment
     setSelectedAssignment(assignment);
@@ -496,6 +504,11 @@ const handleSubmitLeaveRequest = async () => {
     }
   };
   const handleSubmitSwapRequest = async () => {
+    const timing = workerRequestTimingState(selectedAssignment?.request_timing || selectedAssignment?.swap_request?.request_timing);
+    if (!timing.canSubmit) {
+      setSnackbar({ open: true, message: timing.message, severity: 'warning' });
+      return;
+    }
     if (!selectedPharmacyId || !selectedSlotDate || !selectedStart || !selectedEnd) {
       setSnackbar({ open: true, message: "Missing date or time information for this request.", severity: "warning" });
       return;
@@ -540,11 +553,13 @@ const handleSubmitLeaveRequest = async () => {
         note: swapNote,
       };
       if (isUpdate && existingSwap?.id) {
-        await updateWorkerShiftRequestService(existingSwap.id, payload);
-        setSnackbar({ open: true, message: "Cover request updated successfully.", severity: "success" });
+        const result = await updateWorkerShiftRequestService(existingSwap.id, payload) as any;
+        const latest = workerRequestTimingState(result?.requestTiming);
+        setSnackbar({ open: true, message: latest.message || "Cover request updated successfully.", severity: latest.message ? 'warning' : "success" });
       } else {
-        await createWorkerShiftRequestService(payload);
-        setSnackbar({ open: true, message: "Cover request submitted successfully.", severity: "success" });
+        const result = await createWorkerShiftRequestService(payload);
+        const latest = workerRequestTimingState(result?.requestTiming);
+        setSnackbar({ open: true, message: latest.message || "Cover request submitted successfully.", severity: latest.message ? 'warning' : "success" });
       }
       setIsSwapDialogOpen(false);
       setIsEditingSwapRequest(false);
@@ -768,6 +783,8 @@ const handleSubmitLeaveRequest = async () => {
         {pharmacies.map(p => <Tab key={p.id} label={p.name} value={p.id} />)}
       </Tabs>
       <RosterWorkerAcknowledgements pharmacyId={selectedPharmacyId} calendarDate={calendarDate} />
+      <PharmacyUnavailability key={`${currentUserId}:${selectedPharmacyId}`} pharmacyId={selectedPharmacyId} />
+      <TeamCover pharmacyId={selectedPharmacyId} />
       <Box sx={{ display: { xs: 'block', md: 'none' }, mb: 2.5 }}>
         <ToggleButtonGroup fullWidth exclusive size="small" value={mobileRosterView} onChange={(_, next: 'AGENDA' | 'CALENDAR' | null) => { if (next) setMobileRosterView(next); }} aria-label="Choose roster view" sx={{ bgcolor: 'var(--ct-subtle-bg)', borderRadius: '10px', p: 0.5, '& .MuiToggleButton-root': { flex: 1, minHeight: 44, border: 0, borderRadius: '8px !important', fontWeight: 600, textTransform: 'none', color: 'var(--ct-text-secondary)', '&.Mui-selected': { bgcolor: 'var(--ct-surface-bg)', color: 'var(--ct-accent-strong)', boxShadow: '0 2px 8px rgba(6,18,58,.08)' } } }}>
           <ToggleButton value="AGENDA">My agenda</ToggleButton>

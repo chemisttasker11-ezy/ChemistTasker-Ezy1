@@ -1,0 +1,702 @@
+{
+  "schema_version": 1,
+  "observed_at": "2026-12-01T10:02:39.007Z",
+  "repository": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+  "source": {
+    "published_head": "edb52d657308e2d64079cd9d819fa513f4a5bfe2",
+    "actual_checkout": "edb52d657308e2d64079cd9d819fa513f4a5bfe2",
+    "tree": "d9a3572e658815b6f22edcd29a9a3a534558468f",
+    "checkout_evidence_log_line": 569
+  },
+  "workflow": {
+    "path": ".github/workflows/full_isolated_qa.yml",
+    "sha256": "b3db0550f8a1f2b949a7a56fce8b9e50eb90ab94f3a443dfdb9e5f347cd66c02",
+    "run_id": 46607213572,
+    "run_attempt": 1,
+    "status": "completed",
+    "conclusion": "success",
+    "updated_at": "2026-12-01T10:01:57Z",
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46607213572"
+  },
+  "job": {
+    "id": 142502934015,
+    "name": "full-isolated-qa",
+    "status": "completed",
+    "conclusion": "success",
+    "started_at": "2026-12-01T08:28:15Z",
+    "completed_at": "2026-12-01T10:01:56Z",
+    "url": "https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/46607213572/job/142502934015"
+  },
+  "main_step": {
+    "name": "Full isolated staging QA on exact source",
+    "command": "bash scripts/run-staging-qa.sh",
+    "started_at": "2026-12-01T08:28:46Z",
+    "completed_at": "2026-12-01T10:01:54Z",
+    "conclusion": "success",
+    "exit_code": 0,
+    "exit_evidence": "GitHub reports this required shell step completed successfully; the set -euo pipefail script reached its final QA_SUITE=PASS marker. No separate numeric shell-exit line is printed in the raw log.",
+    "terminal_marker": "QA_SUITE=PASS",
+    "terminal_marker_timestamp": "2026-12-01T10:01:50.1255146Z",
+    "terminal_marker_log_line": 38691
+  },
+  "script": {
+    "path": "scripts/run-staging-qa.sh",
+    "sha256": "a474a998c651688581d27961514791d1ad8f12493678203db01d08722cfcc855",
+    "command_extraction": "Commands are taken from the immutable script, with backslash-newline continuation whitespace normalized. Source hashes retain exact original bytes.",
+    "runtime_boundary": "JavaScript and Rust execute in disposable copies within containers; backend uses the built production Docker image and the PostgreSQL 16 workflow service. This is isolated hosted QA, not a deployed staging or installed-device test."
+  },
+  "django_commands": [
+    {
+      "sequence": 1,
+      "working_directory": "/app",
+      "command": "python manage.py test billing.test_locum_subscription_pricing billing.test_recruitment_policy billing.test_recruitment_access billing.test_recruitment_fulfillment billing.test_recruitment_replay_review users.tests users.test_task_dispatch_boundary users.test_membership_read_boundary users.test_organization_boundary billing.tests billing.test_posting_purchases billing.test_posting_purchase_lifecycle billing.test_posting_purchase_recovery billing.test_cancellation_policy_evidence shifts.test_operational_outages billing.test_checkout_reservations --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 16,
+      "labels": [
+        "billing.test_locum_subscription_pricing",
+        "billing.test_recruitment_policy",
+        "billing.test_recruitment_access",
+        "billing.test_recruitment_fulfillment",
+        "billing.test_recruitment_replay_review",
+        "users.tests",
+        "users.test_task_dispatch_boundary",
+        "users.test_membership_read_boundary",
+        "users.test_organization_boundary",
+        "billing.tests",
+        "billing.test_posting_purchases",
+        "billing.test_posting_purchase_lifecycle",
+        "billing.test_posting_purchase_recovery",
+        "billing.test_cancellation_policy_evidence",
+        "shifts.test_operational_outages",
+        "billing.test_checkout_reservations"
+      ],
+      "result": {
+        "tests_run": 241,
+        "skips": 1,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 53.221,
+        "summary": "OK (skipped=1)",
+        "summary_timestamp": "2026-12-01T08:44:43.3845980Z",
+        "log_summary_line": 18523,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 2,
+      "working_directory": "/app",
+      "command": "python manage.py test shifts.test_dependency_boundary core.test_task_dispatch_registration core.test_task_contracts --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 3,
+      "labels": [
+        "shifts.test_dependency_boundary",
+        "core.test_task_dispatch_registration",
+        "core.test_task_contracts"
+      ],
+      "result": {
+        "tests_run": 80,
+        "skips": 0,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 23.402,
+        "summary": "OK",
+        "summary_timestamp": "2026-12-01T08:48:07.0798220Z",
+        "log_summary_line": 18605,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 3,
+      "working_directory": "/app",
+      "command": "python manage.py test chat.test_api.ChatAttachmentTests core.test_client_profile_api_composition core.test_serializer_values_boundary core.test_encrypted_field_boundary core.test_runtime_ownership_cleanup core.test_serializer_runtime_boundary users.test_cross_client_authority_contract users.test_worker_organization_boundary --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 8,
+      "labels": [
+        "chat.test_api.ChatAttachmentTests",
+        "core.test_client_profile_api_composition",
+        "core.test_serializer_values_boundary",
+        "core.test_encrypted_field_boundary",
+        "core.test_runtime_ownership_cleanup",
+        "core.test_serializer_runtime_boundary",
+        "users.test_cross_client_authority_contract",
+        "users.test_worker_organization_boundary"
+      ],
+      "result": {
+        "tests_run": 73,
+        "skips": 0,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 20.364,
+        "summary": "OK",
+        "summary_timestamp": "2026-12-01T08:51:23.1242595Z",
+        "log_summary_line": 18783,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 4,
+      "working_directory": "/app",
+      "command": "python manage.py test organizations memberships client_profile.test_admin_invitations client_profile.test_characterization_chains client_profile.test_characterization_claims --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 5,
+      "labels": [
+        "organizations",
+        "memberships",
+        "client_profile.test_admin_invitations",
+        "client_profile.test_characterization_chains",
+        "client_profile.test_characterization_claims"
+      ],
+      "result": {
+        "tests_run": 427,
+        "skips": 81,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 47.75,
+        "summary": "OK (skipped=81)",
+        "summary_timestamp": "2026-12-01T08:55:16.5436550Z",
+        "log_summary_line": 19986,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 5,
+      "working_directory": "/app",
+      "command": "python manage.py test users.test_current_user_newcomer_contract shifts.test_shift_listing_contract.AssignedProfileTests --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 2,
+      "labels": [
+        "users.test_current_user_newcomer_contract",
+        "shifts.test_shift_listing_contract.AssignedProfileTests"
+      ],
+      "result": {
+        "tests_run": 7,
+        "skips": 0,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 1.064,
+        "summary": "OK",
+        "summary_timestamp": "2026-12-01T08:58:17.5846405Z",
+        "log_summary_line": 20011,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 6,
+      "working_directory": "/app",
+      "command": "python manage.py test marketplace.tests ethical_marketplace.tests --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 2,
+      "labels": [
+        "marketplace.tests",
+        "ethical_marketplace.tests"
+      ],
+      "result": {
+        "tests_run": 39,
+        "skips": 1,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 2.148,
+        "summary": "OK (skipped=1)",
+        "summary_timestamp": "2026-12-01T09:01:15.8444111Z",
+        "log_summary_line": 20060,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 7,
+      "working_directory": "/app",
+      "command": "python manage.py test public_hub.tests --settings=public_hub.test_settings",
+      "settings": "public_hub.test_settings",
+      "label_count": 1,
+      "labels": [
+        "public_hub.tests"
+      ],
+      "result": {
+        "tests_run": 18,
+        "skips": 0,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 0.782,
+        "summary": "OK",
+        "summary_timestamp": "2026-12-01T09:04:11.3726955Z",
+        "log_summary_line": 20109,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 8,
+      "working_directory": "/app",
+      "command": "python manage.py test client_profile.test_membership_application_integrity invoicing.test_integrity worker_finance.test_preview_source worker_finance.test_error_privacy invoicing.test_smtp_protocol core.test_invoice_acceptance_fixture testing.test_package_c_native_fixture testing.test_native_engine_fixture --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 8,
+      "labels": [
+        "client_profile.test_membership_application_integrity",
+        "invoicing.test_integrity",
+        "worker_finance.test_preview_source",
+        "worker_finance.test_error_privacy",
+        "invoicing.test_smtp_protocol",
+        "core.test_invoice_acceptance_fixture",
+        "testing.test_package_c_native_fixture",
+        "testing.test_native_engine_fixture"
+      ],
+      "result": {
+        "tests_run": 134,
+        "skips": 0,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 22.984,
+        "summary": "OK",
+        "summary_timestamp": "2026-12-01T09:07:35.4414279Z",
+        "log_summary_line": 21513,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 9,
+      "working_directory": "/app",
+      "command": "python manage.py test shifts.test_locum_commercial_rates shifts.test_recruitment_terms shifts.test_post_lifecycle shifts.test_post_lifecycle_producers shifts.test_booking_notes --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 5,
+      "labels": [
+        "shifts.test_locum_commercial_rates",
+        "shifts.test_recruitment_terms",
+        "shifts.test_post_lifecycle",
+        "shifts.test_post_lifecycle_producers",
+        "shifts.test_booking_notes"
+      ],
+      "result": {
+        "tests_run": 61,
+        "skips": 0,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 13.468,
+        "summary": "OK",
+        "summary_timestamp": "2026-12-01T09:10:48.2683481Z",
+        "log_summary_line": 21630,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 10,
+      "working_directory": "/app",
+      "command": "python manage.py test billing.test_posted_booking_policy client_profile.tests core.test_serializer_decomposition notifications.test_delivery_isolation onboarding.test_ahpra_access onboarding.test_review3_fixes talent.test_availability_api --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 7,
+      "labels": [
+        "billing.test_posted_booking_policy",
+        "client_profile.tests",
+        "core.test_serializer_decomposition",
+        "notifications.test_delivery_isolation",
+        "onboarding.test_ahpra_access",
+        "onboarding.test_review3_fixes",
+        "talent.test_availability_api"
+      ],
+      "result": {
+        "tests_run": 93,
+        "skips": 0,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 12.23,
+        "summary": "OK",
+        "summary_timestamp": "2026-12-01T09:14:03.8417495Z",
+        "log_summary_line": 21885,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 11,
+      "working_directory": "/app",
+      "command": "python manage.py test workforce.tests worker_finance.tests --settings=core.contract_test_settings",
+      "settings": "core.contract_test_settings",
+      "label_count": 2,
+      "labels": [
+        "workforce.tests",
+        "worker_finance.tests"
+      ],
+      "result": {
+        "tests_run": 621,
+        "skips": 126,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 62.679,
+        "summary": "OK (skipped=126)",
+        "summary_timestamp": "2026-12-01T09:18:09.4776050Z",
+        "log_summary_line": 22502,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 12,
+      "working_directory": "/app",
+      "command": "python manage.py test worker_finance.tests --settings=worker_finance.tests.settings",
+      "settings": "worker_finance.tests.settings",
+      "label_count": 1,
+      "labels": [
+        "worker_finance.tests"
+      ],
+      "result": {
+        "tests_run": 57,
+        "skips": 8,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 1.037,
+        "summary": "OK (skipped=8)",
+        "summary_timestamp": "2026-12-01T09:18:13.1142658Z",
+        "log_summary_line": 22550,
+        "exit_code": 0
+      }
+    },
+    {
+      "sequence": 13,
+      "working_directory": "/app",
+      "command": "python manage.py test  billing.test_locum_subscription_pricing  billing.test_locum_pricing_postgres  billing.test_recruitment_policy  billing.test_recruitment_postgres  billing.test_recruitment_access  billing.test_recruitment_fulfillment billing.test_recruitment_replay_review  shifts.test_locum_commercial_rates  shifts.test_recruitment_terms  organizations.test_publication_policy  organizations.test_publication_policy_postgres  workforce.tests.test_leave_administration  workforce.tests.test_leave_administration_postgres  workforce.tests.test_standalone_leave  workforce.tests.test_standalone_leave_postgres  workforce.tests.test_leave_accrual_jobs  workforce.tests.test_leave_receipt_identity  workforce.tests.test_leave_corrections  workforce.tests.test_leave_corrections_postgres  workforce.tests.test_leave_dated_hours  billing.test_posting_purchases  billing.test_posting_purchase_lifecycle  billing.test_posting_purchase_recovery  billing.test_posting_purchases_postgres  billing.test_posting_purchase_recovery_postgres  workforce.tests.test_leave_balances  workforce.tests.test_leave_balances_postgres  billing.test_cancellation_finance  core.test_referee_log_privacy  core.test_recovery_package_c  core.test_recovery_engines  testing.test_package_c_native_fixture  testing.test_native_profile_qr_fixture  testing.test_native_location_fixture  worker_finance.test_error_privacy  organizations.test_proprietor_verification  users.test_email_log_privacy  organizations.test_explorer_authority_inventory  organizations.test_claim_foundation_postgres  organizations.test_claim_creation_postgres  shifts.test_cancellation_accepted_breaks  shifts.test_cancellation_replacements  memberships.test_account_lifecycle_fences  memberships.test_profile_qr  memberships.test_profile_qr_postgres  memberships.test_profile_qr_approval_freshness_postgres  attendance.test_location_attendance  attendance.test_location_attendance_postgres  onboarding.test_account_erasure_fences  onboarding.test_admin_erasure_postgres  onboarding.test_referee_requests  onboarding.test_referee_recipient_postgres  onboarding.test_provider_configuration  onboarding.test_ahpra_provider_lifecycle  onboarding.test_ahpra_server_providers  onboarding.test_ahpra_server_postgres  onboarding.test_ahpra_provider_handover  onboarding.test_role_tabs_contract  onboarding.test_tab_capabilities_contract  onboarding.test_profile_draft_postgres  organizations.test_claim_delivery  organizations.test_claim_delivery_postgres  organizations.test_authority_mutation_postgres  organizations.test_admin_authority  organizations.test_admin_authority_postgres  organizations.test_foundation_admin  organizations.test_foundation_admin_postgres  organizations.test_org_admin_api_postgres  organizations.test_explorer_runtime_authority  shifts.test_account_intents  shifts.test_booking_cancellation  shifts.test_booking_cancellation_postgres  shifts.test_cancellation_admin  shifts.test_cancellation_admin_routes  shifts.test_cancellation_referrals  shifts.test_public_sitemap  shifts.test_public_newcomer_board  shifts.test_worker_cancellation_approval  support.test_domain_admin  support.test_domain_admin_routes  support.test_domain_history  support.test_domain_history_postgres  users.test_account_lifecycle  users.test_contact_erasure  users.test_composed_account_erasure  users.test_private_write_erasure_postgres  notifications.test_account_erasure_postgres  users.test_calendar_logout  worker_finance.test_cancellation_access  core.test_package_c_composition  shifts.test_post_lifecycle  shifts.test_post_lifecycle_producers  shifts.test_booking_notes  workforce.tests.test_leave_pay_treatment  shifts.test_post_lifecycle_postgres  shifts.test_booking_notes_postgres  workforce.tests.test_leave_pay_treatment_postgres  workforce.tests.test_leave_roster_concurrency  workforce.tests.test_roster_escalation_lock  workforce.tests.test_rostered_corrections  workforce.tests.test_roster_hours_comparison  shifts.test_offer_requirements  workforce.tests.test_correction_context  workforce.tests.test_correction_context_postgres  workforce.tests.test_planned_breaks  attendance.test_break_kind  billing.test_money_alerts  shifts.test_credential_alerts  onboarding.test_credential_alerts  rewards.test_ledger_alerts  workforce.tests.test_award_updates  ratings.test_completion_reviews  workforce.tests.test_member_removal  shifts.test_clashing_intents  shifts.test_unfilled_reminders  shifts.test_next_24_hours  shifts.test_applicant_ordering  talent.test_availability_review  talent.test_availability_dates_off  talent.test_pharmacy_unavailability  attendance.test_clock_out_notes  attendance.test_rostered_corrections  workforce.tests.test_employment_lifecycle  workforce.tests.test_worker_request_timing  workforce.tests.test_rostered_recovery  workforce.tests.test_team_cover  workforce.tests.test_team_cover_alert_delivery  marketplace.test_catalogue_proposals  marketplace.test_notification_producers  marketplace.test_relist  marketplace.test_agreement_terms  marketplace.test_current_trade_policy  team_calendar  shifts.test_offer_withdrawals  shifts.test_withdrawal_checkout  shifts.test_offer_withdrawals_postgres  shifts.test_posting_drafts_postgres  shifts.test_agreement_delivery_postgres  shifts.test_agreements  notifications.test_rating_receipt_navigation  marketplace.test_owner_publication  marketplace.test_receiving_manager  users.test_legal_agreements  users.test_access_requests  shifts.test_posting_drafts  ratings.test_notifications  client_profile.test_postgres_concurrency  ratings.test_private_blocks  ratings.test_private_block_cover  shifts.test_owner_worker_offers  shifts.test_opportunity_delivery  billing.test_fulfillment_fee_postgres  billing.test_platform_invoices_postgres  billing.test_subscription_purchase_postgres  billing.test_subscription_grace_postgres  billing.test_subscription_cancellation_postgres  attendance.test_offline_evidence_postgres  rewards.test_rewards  billing.test_pr201_finance_pg  billing.test_checkout_reservations_postgres  worker_finance.test_preview_source  ethical_marketplace.test_pr201_b31_pg  marketplace.tests  marketplace.test_pr201_b24_b25  marketplace.test_m4_submission  attendance.test_approval_locking  attendance.test_kiosk_pairing  attendance.test_kiosk_review  attendance.test_clock_locking  attendance.test_pin_eligibility  attendance.test_unbooked_locum_cover  attendance.test_cover_terms_acceptance  attendance.test_cover_terms_concurrency  attendance.test_cover_terms_review  invoicing.test_payment_notifications  invoicing.test_payment_notifications_postgres  invoicing.test_assignment_terms_postgres  invoicing.test_delivery_postgres  invoicing.test_serializer_runtime  worker_finance.test_reminders  workforce.tests.test_leave_staffing  workforce.tests.test_cover_terms_authority  workforce.tests.test_locum_approval_gate  attendance_tests.test_double_clock_guard  onboarding.test_verification_transitions  shifts.test_shift_actions_contract  shifts.test_offer_terms_version_postgres  shifts.test_m5_posting_scope  shifts.test_posting_date_window  workforce.tests.test_sibling_posting_window  workforce.tests.test_publication_contract  workforce.tests.test_roster_slot_concurrency  workforce.tests.test_payroll_export  workforce.tests.test_timesheets  workforce.tests.test_timesheet_state_machine  workforce.tests.test_payroll_activation_locking  workforce.tests.test_assignment_freeze  workforce.tests.test_assignment_freeze_postgres  client_profile.test_membership_application_integrity.DeferredPayrollActivationTests  talent.test_pitch_idempotency  shifts.test_submission_replay  shifts.test_submission_replay_postgres  client_profile.test_shift_submission_receipt  marketplace.test_replay  --settings=core.postgres_test_settings",
+      "settings": "core.postgres_test_settings",
+      "label_count": 204,
+      "labels": [
+        "billing.test_locum_subscription_pricing",
+        "billing.test_locum_pricing_postgres",
+        "billing.test_recruitment_policy",
+        "billing.test_recruitment_postgres",
+        "billing.test_recruitment_access",
+        "billing.test_recruitment_fulfillment",
+        "billing.test_recruitment_replay_review",
+        "shifts.test_locum_commercial_rates",
+        "shifts.test_recruitment_terms",
+        "organizations.test_publication_policy",
+        "organizations.test_publication_policy_postgres",
+        "workforce.tests.test_leave_administration",
+        "workforce.tests.test_leave_administration_postgres",
+        "workforce.tests.test_standalone_leave",
+        "workforce.tests.test_standalone_leave_postgres",
+        "workforce.tests.test_leave_accrual_jobs",
+        "workforce.tests.test_leave_receipt_identity",
+        "workforce.tests.test_leave_corrections",
+        "workforce.tests.test_leave_corrections_postgres",
+        "workforce.tests.test_leave_dated_hours",
+        "billing.test_posting_purchases",
+        "billing.test_posting_purchase_lifecycle",
+        "billing.test_posting_purchase_recovery",
+        "billing.test_posting_purchases_postgres",
+        "billing.test_posting_purchase_recovery_postgres",
+        "workforce.tests.test_leave_balances",
+        "workforce.tests.test_leave_balances_postgres",
+        "billing.test_cancellation_finance",
+        "core.test_referee_log_privacy",
+        "core.test_recovery_package_c",
+        "core.test_recovery_engines",
+        "testing.test_package_c_native_fixture",
+        "testing.test_native_profile_qr_fixture",
+        "testing.test_native_location_fixture",
+        "worker_finance.test_error_privacy",
+        "organizations.test_proprietor_verification",
+        "users.test_email_log_privacy",
+        "organizations.test_explorer_authority_inventory",
+        "organizations.test_claim_foundation_postgres",
+        "organizations.test_claim_creation_postgres",
+        "shifts.test_cancellation_accepted_breaks",
+        "shifts.test_cancellation_replacements",
+        "memberships.test_account_lifecycle_fences",
+        "memberships.test_profile_qr",
+        "memberships.test_profile_qr_postgres",
+        "memberships.test_profile_qr_approval_freshness_postgres",
+        "attendance.test_location_attendance",
+        "attendance.test_location_attendance_postgres",
+        "onboarding.test_account_erasure_fences",
+        "onboarding.test_admin_erasure_postgres",
+        "onboarding.test_referee_requests",
+        "onboarding.test_referee_recipient_postgres",
+        "onboarding.test_provider_configuration",
+        "onboarding.test_ahpra_provider_lifecycle",
+        "onboarding.test_ahpra_server_providers",
+        "onboarding.test_ahpra_server_postgres",
+        "onboarding.test_ahpra_provider_handover",
+        "onboarding.test_role_tabs_contract",
+        "onboarding.test_tab_capabilities_contract",
+        "onboarding.test_profile_draft_postgres",
+        "organizations.test_claim_delivery",
+        "organizations.test_claim_delivery_postgres",
+        "organizations.test_authority_mutation_postgres",
+        "organizations.test_admin_authority",
+        "organizations.test_admin_authority_postgres",
+        "organizations.test_foundation_admin",
+        "organizations.test_foundation_admin_postgres",
+        "organizations.test_org_admin_api_postgres",
+        "organizations.test_explorer_runtime_authority",
+        "shifts.test_account_intents",
+        "shifts.test_booking_cancellation",
+        "shifts.test_booking_cancellation_postgres",
+        "shifts.test_cancellation_admin",
+        "shifts.test_cancellation_admin_routes",
+        "shifts.test_cancellation_referrals",
+        "shifts.test_public_sitemap",
+        "shifts.test_public_newcomer_board",
+        "shifts.test_worker_cancellation_approval",
+        "support.test_domain_admin",
+        "support.test_domain_admin_routes",
+        "support.test_domain_history",
+        "support.test_domain_history_postgres",
+        "users.test_account_lifecycle",
+        "users.test_contact_erasure",
+        "users.test_composed_account_erasure",
+        "users.test_private_write_erasure_postgres",
+        "notifications.test_account_erasure_postgres",
+        "users.test_calendar_logout",
+        "worker_finance.test_cancellation_access",
+        "core.test_package_c_composition",
+        "shifts.test_post_lifecycle",
+        "shifts.test_post_lifecycle_producers",
+        "shifts.test_booking_notes",
+        "workforce.tests.test_leave_pay_treatment",
+        "shifts.test_post_lifecycle_postgres",
+        "shifts.test_booking_notes_postgres",
+        "workforce.tests.test_leave_pay_treatment_postgres",
+        "workforce.tests.test_leave_roster_concurrency",
+        "workforce.tests.test_roster_escalation_lock",
+        "workforce.tests.test_rostered_corrections",
+        "workforce.tests.test_roster_hours_comparison",
+        "shifts.test_offer_requirements",
+        "workforce.tests.test_correction_context",
+        "workforce.tests.test_correction_context_postgres",
+        "workforce.tests.test_planned_breaks",
+        "attendance.test_break_kind",
+        "billing.test_money_alerts",
+        "shifts.test_credential_alerts",
+        "onboarding.test_credential_alerts",
+        "rewards.test_ledger_alerts",
+        "workforce.tests.test_award_updates",
+        "ratings.test_completion_reviews",
+        "workforce.tests.test_member_removal",
+        "shifts.test_clashing_intents",
+        "shifts.test_unfilled_reminders",
+        "shifts.test_next_24_hours",
+        "shifts.test_applicant_ordering",
+        "talent.test_availability_review",
+        "talent.test_availability_dates_off",
+        "talent.test_pharmacy_unavailability",
+        "attendance.test_clock_out_notes",
+        "attendance.test_rostered_corrections",
+        "workforce.tests.test_employment_lifecycle",
+        "workforce.tests.test_worker_request_timing",
+        "workforce.tests.test_rostered_recovery",
+        "workforce.tests.test_team_cover",
+        "workforce.tests.test_team_cover_alert_delivery",
+        "marketplace.test_catalogue_proposals",
+        "marketplace.test_notification_producers",
+        "marketplace.test_relist",
+        "marketplace.test_agreement_terms",
+        "marketplace.test_current_trade_policy",
+        "team_calendar",
+        "shifts.test_offer_withdrawals",
+        "shifts.test_withdrawal_checkout",
+        "shifts.test_offer_withdrawals_postgres",
+        "shifts.test_posting_drafts_postgres",
+        "shifts.test_agreement_delivery_postgres",
+        "shifts.test_agreements",
+        "notifications.test_rating_receipt_navigation",
+        "marketplace.test_owner_publication",
+        "marketplace.test_receiving_manager",
+        "users.test_legal_agreements",
+        "users.test_access_requests",
+        "shifts.test_posting_drafts",
+        "ratings.test_notifications",
+        "client_profile.test_postgres_concurrency",
+        "ratings.test_private_blocks",
+        "ratings.test_private_block_cover",
+        "shifts.test_owner_worker_offers",
+        "shifts.test_opportunity_delivery",
+        "billing.test_fulfillment_fee_postgres",
+        "billing.test_platform_invoices_postgres",
+        "billing.test_subscription_purchase_postgres",
+        "billing.test_subscription_grace_postgres",
+        "billing.test_subscription_cancellation_postgres",
+        "attendance.test_offline_evidence_postgres",
+        "rewards.test_rewards",
+        "billing.test_pr201_finance_pg",
+        "billing.test_checkout_reservations_postgres",
+        "worker_finance.test_preview_source",
+        "ethical_marketplace.test_pr201_b31_pg",
+        "marketplace.tests",
+        "marketplace.test_pr201_b24_b25",
+        "marketplace.test_m4_submission",
+        "attendance.test_approval_locking",
+        "attendance.test_kiosk_pairing",
+        "attendance.test_kiosk_review",
+        "attendance.test_clock_locking",
+        "attendance.test_pin_eligibility",
+        "attendance.test_unbooked_locum_cover",
+        "attendance.test_cover_terms_acceptance",
+        "attendance.test_cover_terms_concurrency",
+        "attendance.test_cover_terms_review",
+        "invoicing.test_payment_notifications",
+        "invoicing.test_payment_notifications_postgres",
+        "invoicing.test_assignment_terms_postgres",
+        "invoicing.test_delivery_postgres",
+        "invoicing.test_serializer_runtime",
+        "worker_finance.test_reminders",
+        "workforce.tests.test_leave_staffing",
+        "workforce.tests.test_cover_terms_authority",
+        "workforce.tests.test_locum_approval_gate",
+        "attendance_tests.test_double_clock_guard",
+        "onboarding.test_verification_transitions",
+        "shifts.test_shift_actions_contract",
+        "shifts.test_offer_terms_version_postgres",
+        "shifts.test_m5_posting_scope",
+        "shifts.test_posting_date_window",
+        "workforce.tests.test_sibling_posting_window",
+        "workforce.tests.test_publication_contract",
+        "workforce.tests.test_roster_slot_concurrency",
+        "workforce.tests.test_payroll_export",
+        "workforce.tests.test_timesheets",
+        "workforce.tests.test_timesheet_state_machine",
+        "workforce.tests.test_payroll_activation_locking",
+        "workforce.tests.test_assignment_freeze",
+        "workforce.tests.test_assignment_freeze_postgres",
+        "client_profile.test_membership_application_integrity.DeferredPayrollActivationTests",
+        "talent.test_pitch_idempotency",
+        "shifts.test_submission_replay",
+        "shifts.test_submission_replay_postgres",
+        "client_profile.test_shift_submission_receipt",
+        "marketplace.test_replay"
+      ],
+      "result": {
+        "tests_run": 2417,
+        "skips": 0,
+        "failures": 0,
+        "errors": 0,
+        "duration_seconds": 2014.594,
+        "summary": "OK",
+        "summary_timestamp": "2026-12-01T09:57:31.4117177Z",
+        "log_summary_line": 36366,
+        "exit_code": 0
+      }
+    }
+  ],
+  "compiled_shared_core": {
+    "working_directory": "/work/shared-core",
+    "command": "npm run test:ci",
+    "test_files_passed": 127,
+    "tests_passed": 1115,
+    "skips": 0,
+    "failures": 0,
+    "exit_code": 0
+  },
+  "compiled_client_commands": [
+    {
+      "name": "web-vite",
+      "working_directory": "/work/frontend_web",
+      "command": "node --test  scripts/account-lifecycle.test.mjs  src/features/cancellations/cancellations.test.mjs  src/features/cancellations/routes.test.mjs  landing_next/shared/referees/referees.test.mjs  landing_next/shared/publicNewcomerBoard.test.mjs  landing_next/shared/explorerLearning.test.mjs  scripts/explorer-invitation-consent.test.mjs  scripts/shared-shift-audience.test.mjs  scripts/personal-calendar-busy.test.mjs  scripts/auth-flow.test.mjs  scripts/legal-agreements.test.mjs  scripts/ws-url.test.mjs  src/pages/ShareQrPage.test.mjs  src/pages/attendance/KioskEvidenceReview.test.mjs  src/pages/attendance/KioskPairingDialog.test.mjs  src/pages/attendance/KioskDoubleClock.test.mjs  src/pages/attendance/WorkerDoubleClock.test.mjs  src/pages/attendance/WorkerAttendancePinGuidance.test.mjs  src/pages/attendance/KioskLocumGuidance.test.mjs  src/pages/attendance/ManagerLocumReview.test.mjs  src/pages/attendance/WorkerCoverTerms.test.mjs  src/features/ratings/ShiftCompletionReviewsPage.test.mjs  src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs  src/features/shifts/postLifecycle.test.mjs  src/features/booking-notes/bookingNotes.test.mjs  src/pages/marketplaceAlerts.test.mjs  src/features/workforce/TimesheetRosteredRecoveryDialog.test.mjs  scripts/post-shift-time-validation.test.mjs  scripts/talent-storage.test.mjs  shared/postShift/m4CalendarPreview.test.mjs  shared/postShift/m4CalendarTimezoneIsolation.test.mjs  src/layouts/m4TopBarAccountRace.test.mjs  src/pages/attendance/m4Correction.test.mjs  src/pages/dashboard/shiftCenter/m4Explorer.test.mjs  src/pages/m4PublicDiscovery.test.mjs  src/pages/finance/m4Finance.test.mjs  src/pages/finance/m4WorksheetDownload.test.mjs  src/features/offers/offerRequirements.test.mjs  src/features/workforce/myHoursHistory.test.mjs  src/pages/finance/invoiceReminders.test.mjs  src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs  src/pages/dashboard/sidebar/owner/subscriptionCancellation.test.mjs  src/pages/dashboard/sidebar/owner/organizationBillingScope.test.mjs  scripts/post-shift-window.test.mjs  scripts/manager-leave-staffing.test.mjs  scripts/roster-cover-actions.test.mjs",
+      "result": {
+        "tests_run": 608,
+        "passed": 608,
+        "failures": 0,
+        "cancelled": 0,
+        "skips": 0,
+        "duration_ms": 44689.029444,
+        "log_summary_line": 4910,
+        "exit_code": 0
+      }
+    },
+    {
+      "name": "web-next",
+      "working_directory": "/work/frontend_web/landing_next",
+      "command": "node --test  lib/api-root.test.mjs  migrated/components/accessRequest.test.mjs  lib/public-route-contract.test.mjs  shared/mobile-store-links.test.mjs  features/marketplace/relistCancellation.test.mjs  features/marketplace/agreementTerms.test.mjs  features/marketplace/catalogueProposals.test.mjs  features/marketplace/m4Review.test.mjs  features/marketplace/receivingTransfers.test.mjs  app/hubs/m4Community.test.mjs  lib/platform-proxy.test.mjs",
+      "result": {
+        "tests_run": 62,
+        "passed": 62,
+        "failures": 0,
+        "cancelled": 0,
+        "skips": 0,
+        "duration_ms": 4488.625855,
+        "log_summary_line": 5632,
+        "exit_code": 0
+      }
+    },
+    {
+      "name": "mobile",
+      "working_directory": "/work/frontend_mobile",
+      "command": "node --test  scripts/booking-cancellations.test.cjs  roles/shared/shifts/publicShiftRoute.test.mjs  features/referees/referees.test.cjs  scripts/referee-notification-routing.test.cjs  app/kiosk-link.test.mjs  scripts/personal-calendar*.test.cjs  scripts/location-attendance.test.cjs  scripts/profile-qr*.test.cjs  scripts/legacy-interests-routing.test.cjs  scripts/membership-review-scope.test.cjs  scripts/standalone-leave-administration.test.cjs  scripts/leave-pending-web.test.cjs  scripts/leave-pending-native.test.cjs  scripts/leave-pay-treatment.test.cjs  scripts/leave-balance-presentation.test.cjs  scripts/posting-purchase-clients.test.cjs  scripts/workforce-request-isolation.test.cjs  scripts/roster-hours-warning.test.cjs  scripts/m4-attendance.test.cjs  scripts/my-roster-global-scope.test.cjs  utils/authReturnRoute.test.mjs  scripts/contact-navigation.test.cjs  scripts/auth-root-shared-aliases.test.cjs  scripts/explorer-finance-access.test.cjs  scripts/shift-board-timezone.test.cjs  scripts/m5-board-counter-offer.test.cjs  scripts/admin-workspace-refresh.test.cjs  scripts/calendar-request-budget.test.cjs  scripts/calendar-operations.test.cjs  scripts/attendance-double-clock.test.cjs  scripts/planned-breaks.test.cjs  scripts/attendance-pin-guidance.test.cjs  scripts/invoice-generation.test.cjs  scripts/native-file-bytes.test.cjs  scripts/transport-session.test.cjs  scripts/m4-finance.test.cjs  scripts/invoice-pdf-auth.test.cjs  scripts/finance-revision-history.test.cjs  scripts/marketplace-parity.test.cjs  scripts/marketplace-terms.test.cjs  scripts/ethical-scope.test.cjs  features/parity/marketplaceBrowseModel.test.mjs  features/support/contactModel.test.mjs  scripts/worker-roster-ack.test.cjs  scripts/timesheet-workspace-scope.test.cjs  roles/shared/timesheets/timesheetDetailPolicy.test.mjs  roles/shared/timesheets/timesheetDetailRoutes.test.mjs  roles/shared/timesheets/timesheetAdjustmentPolicy.test.mjs  roles/shared/messages/messageHistory.test.mjs  roles/shared/messages/messageHistoryRoutes.test.mjs  scripts/chat-attachment-auth.test.cjs  roles/shared/chat/pharmacyChats.test.mjs  roles/explorer/explorerHomeModel.test.mjs  roles/explorer/explorerDashboardRoutes.test.mjs  roles/explorer/explorerHomeAndLearning.test.cjs  roles/pharmacist/learningSearch.test.mjs  features/parity/attendanceLocum.test.mjs  features/parity/attendanceCoverTerms.test.mjs  roles/shared/pharmacies/membershipApi.test.mjs  roles/shared/pharmacies/organizationClaims.test.mjs  roles/shared/calendar/calendarScope.test.mjs  roles/shared/availability/availabilityModel.test.mjs  roles/shared/shifts/activeShifts.test.mjs  roles/shared/shifts/confirmedPayroll.test.mjs  roles/shared/shifts/workerShiftPermissions.test.mjs  roles/shared/memberships/magicApply.test.mjs  scripts/member-removal-review.test.cjs  scripts/employment-lifecycle.test.cjs  scripts/applicant-pagination.test.cjs  scripts/shift-board-next24.test.cjs  scripts/marketplace-relist.test.cjs  scripts/marketplace-agreement.test.cjs  scripts/marketplace-notifications.test.cjs  scripts/catalogue-proposals.test.cjs  scripts/team-cover-notification-routing.test.cjs  scripts/marketplace-price.test.cjs  scripts/marketplace-transfers.test.cjs  scripts/receipt-session-race.test.cjs  scripts/m5-post-shift.test.cjs  features/parity/marketplaceReviewAccountRace.test.mjs  features/parity/marketplaceReviewSubmission.test.mjs  scripts/m4-marketplace-step-races.test.cjs  roles/shared/shifts/PostShiftScreen.replay.test.mjs  roles/shared/shifts/ShiftsBoard/hooks/useCounterOffers.replay.test.mjs  features/parity/marketplaceReplay.test.mjs  scripts/public-hub-browser-handoff.test.cjs  scripts/m4-public-hubs.test.cjs  features/explore/webLinks.test.mjs  utils/notificationHubRouting.test.mjs  scripts/received-ratings.test.cjs  features/nextShift/offlineShiftMarkers.test.mjs  features/nextShift/offlineActions.test.mjs  scripts/offline-banner.test.cjs  scripts/brand-status-strip.test.cjs  scripts/gm01-auth-clients.test.cjs  scripts/auth-startup.test.cjs scripts/login-biometric-prompt.test.cjs  scripts/availability-unsaved-guard.test.cjs  scripts/availability-delete-confirmation.test.cjs  scripts/billing-notification-routing.test.cjs  scripts/m4-notifications.test.cjs  scripts/pharmacy-worker-block.test.cjs  scripts/m5-active-shifts.test.cjs  scripts/m5-assigned-boards.test.cjs  scripts/m6-posting-fee-preview.test.cjs  scripts/m5-post-shift-components.test.cjs  features/nextShift/nextShiftModel.test.mjs  features/nextShift/offlineConfirmedShifts.test.mjs  features/share/shareCode.test.mjs  utils/appLock.test.mjs  scripts/mobile-settings.test.cjs  scripts/notification-push-preferences.test.cjs  scripts/saved-contact-sync.test.cjs  scripts/app-lock-settings.test.cjs  scripts/next-shifts-access.test.cjs  scripts/public-worker-qr.test.cjs  scripts/public-articles.test.cjs  scripts/public-community.test.cjs  scripts/w8-legal-and-editorial.test.cjs  scripts/parity-p2-navigation.test.cjs  scripts/parity-p2-qr.test.cjs  scripts/parity-p2-roster.test.cjs",
+      "result": {
+        "tests_run": 1401,
+        "passed": 1401,
+        "failures": 0,
+        "cancelled": 0,
+        "skips": 0,
+        "duration_ms": 113558.085903,
+        "log_summary_line": 15312,
+        "exit_code": 0
+      }
+    }
+  ],
+  "rust": {
+    "working_directory": "/work",
+    "command": "CARGO_TARGET_DIR=/tmp/chemisttasker-cargo-target /usr/local/cargo/bin/cargo test --locked",
+    "tests_passed": 5,
+    "failures": 0,
+    "ignored": 0,
+    "additional_zero_test_targets": 2,
+    "exit_code": 0
+  },
+  "other_required_checks": [
+    {
+      "command": "node scripts/audit-shared-core-boundary.mjs --strict",
+      "result": "success; before main step and again within JavaScript container"
+    },
+    {
+      "command": "node scripts/audit-architecture-boundaries.mjs",
+      "result": "success"
+    },
+    {
+      "working_directory": "/work/shared-core",
+      "commands": [
+        "npm run typecheck",
+        "npm run build",
+        "npm pack --pack-destination ../.qa-artifacts"
+      ],
+      "result": "success"
+    },
+    {
+      "working_directory": "/work/frontend_web",
+      "commands": [
+        "npx tsc -p tsconfig.app.json --noEmit",
+        "VITE_API_URL=http://127.0.0.1:8000 VITE_API_BASE_URL=http://127.0.0.1:8000 npx vite build"
+      ],
+      "result": "success"
+    },
+    {
+      "working_directory": "/work/frontend_web/landing_next",
+      "commands": [
+        "npm run typecheck",
+        "npm run build"
+      ],
+      "result": "success"
+    },
+    {
+      "working_directory": "/work/frontend_mobile",
+      "commands": [
+        "npm run lint",
+        "npx tsc --noEmit"
+      ],
+      "result": "success"
+    },
+    {
+      "working_directory": "/app",
+      "commands": [
+        "python manage.py check --settings=core.contract_test_settings",
+        "python manage.py makemigrations --check --dry-run --settings=core.contract_test_settings",
+        "python manage.py migrate --noinput --settings=core.postgres_test_settings"
+      ],
+      "result": "success"
+    }
+  ],
+  "evidence": {
+    "job_log_sha256": "819faa1ee25a4bdcf1c1b0a23c2cd09621622f03ca04039a89eab33478e5cf1c",
+    "job_log_bytes": 4015024,
+    "artifact_boundary": "This workflow has no upload-artifact step. Its complete terminal job log is retained locally; no raw log is committed."
+  },
+  "limitations": [
+    "Counts describe separate command executions and are not added or deduplicated across overlapping cohorts.",
+    "Django tests_run includes any stated skips; the 204-label PostgreSQL command has zero skips.",
+    "This result closes Full Isolated QA for edb52d65 only. Later local source and workflow corrections require affected acceptance on their own source.",
+    "Compiled-client tests are distinct from real browser, installed native, provider, physical-device and deployed-environment acceptance."
+  ]
+}

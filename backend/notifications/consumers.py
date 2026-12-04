@@ -6,6 +6,7 @@ from channels.db import database_sync_to_async
 from django.contrib.auth import get_user_model
 
 from notifications.services import USER_GROUP_FMT
+from notifications.delivery_port import CURRENT_ACCESS_KINDS
 from users.jwt_ws import websocket_credentials_valid
 
 log = logging.getLogger(__name__)
@@ -54,7 +55,32 @@ class NotificationConsumer(AsyncJsonWebsocketConsumer):
             await self.disconnect(self._authorization_close_code)
             await self.close(code=self._authorization_close_code)
             return
+        if content.get('type') in {'notification.created', 'notification.updated'}:
+            allowed, notification = await self._current_private_notification(
+                content.get('notification'), dispatch=content['type'] == 'notification.created',
+            )
+            if not allowed:
+                return
+            content = {**content, 'notification': notification}
         await super().send_json(content, close=close)
+
+    @database_sync_to_async
+    def _current_private_notification(self, payload, *, dispatch=False):
+        """A queued channel-layer message is not continuing domain access."""
+        from notifications.models import Notification
+        from notifications.services import _serialize_notification, notification_is_authorized
+
+        kind = payload.get('payload', {}).get('kind') if isinstance(payload, dict) and isinstance(payload.get('payload'), dict) else None
+        if kind not in CURRENT_ACCESS_KINDS:
+            return True, payload
+        notification_id = payload.get('id')
+        if not isinstance(notification_id, int) or isinstance(notification_id, bool):
+            return False, None
+        notification = Notification.objects.filter(pk=notification_id, user_id=self.user_id).first()
+        if notification is None or not notification_is_authorized(notification, dispatch=dispatch):
+            return False, None
+        # Use the durable row, never the earlier message's copy of private data.
+        return True, _serialize_notification(notification)
 
     async def receive_json(self, content, **kwargs):
         if not await self._still_authorized():

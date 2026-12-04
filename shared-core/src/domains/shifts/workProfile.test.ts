@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mapShiftMemberStatus, mapShiftInterest } from './mappers';
-import { normalizeShiftWorkProfile } from './workProfile';
+import { candidateIndemnityLabel, normalizeShiftWorkProfile } from './workProfile';
 import { normalizeVerification, skillEvidenceState, verificationRows, evidenceExplainer } from '../onboarding/verification';
 
 describe('candidate profile contracts', () => {
@@ -23,6 +23,15 @@ describe('candidate profile contracts', () => {
     expect(member.userDetail).toEqual(interest.userDetail);
     expect(member.userDetail?.dispensaryQualificationVerified).toBe(false);
     expect(normalizeShiftWorkProfile(detail)?.roleLabel).toBe('Technician');
+  });
+  it('labels only the server-supplied optional cover status', () => {
+    expect(candidateIndemnityLabel(normalizeShiftWorkProfile({ indemnity_status: 'shown' })?.indemnityStatus))
+      .toBe('Indemnity cover: shown');
+    expect(candidateIndemnityLabel('expired')).toBe('Indemnity cover: expired');
+    expect(candidateIndemnityLabel('missing')).toBe('Indemnity cover: not shown');
+    for (const status of [undefined, null, 'verified', 'pending']) {
+      expect(candidateIndemnityLabel(status)).toBeNull();
+    }
   });
   it('keeps anonymous profiles empty', () => {
     expect(normalizeShiftWorkProfile(null)).toBeNull();

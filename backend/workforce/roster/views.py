@@ -18,7 +18,7 @@ from rest_framework.decorators import action
 from django.shortcuts import get_object_or_404
 from django.db.models import Count, Q
 from shifts.pricing import get_locked_rate_for_slot
-from shifts.limits import enforce_public_shift_daily_limit
+from shifts.limits import enforce_public_shift_daily_limit, first_publication_values
 from shifts.posting import validate_posting_window
 from shifts.notifications import notify_shift_users
 from shifts.engagement import keep_accepted_terms, staff_assignment_defaults
@@ -28,7 +28,7 @@ from django.db import transaction
 from datetime import timedelta
 from users.models import User
 from organizations.access import managed_pharmacies as managed_pharmacies_for, user_can_manage_pharmacy
-from shifts.escalation import PUBLIC_LEVEL, apply_escalation, resolve_current_index
+from shifts.escalation import PUBLIC_LEVEL, apply_escalation, resolve_current_index, validate_visibility
 from shifts.history import _protect_assignment_history
 from shifts.deletion import protect_shift_payment_deletion
 
@@ -174,6 +174,19 @@ class RosterOwnerViewSet(viewsets.ModelViewSet):
         with transaction.atomic():
             _guard_booked_occurrences(instance, instance.slot_date, serializer.validated_data.get("slot_date", instance.slot_date))
             target_user = serializer.validated_data.get("user")
+            if (not instance.source_offer_id and not instance.cover_released_at and (
+                    (target_user is not None and target_user.pk != instance.user_id)
+                    or serializer.validated_data.get('slot_date', instance.slot_date) != instance.slot_date)):
+                from workforce.roster.admission import guard_internal_roster_assignment
+                try:
+                    guard_internal_roster_assignment(
+                        worker=target_user or instance.user, pharmacy=instance.shift.pharmacy,
+                        work_date=serializer.validated_data.get('slot_date', instance.slot_date) or instance.slot.date,
+                        start_time=instance.slot.start_time, end_time=instance.slot.end_time,
+                        role=instance.shift.role_needed, exclude_assignment_id=instance.pk,
+                    )
+                except DjangoValidationError as exc:
+                    raise DRFValidationError({'detail': exc.messages}) from exc
             if ((target_user is not None and target_user.pk != instance.user_id)
                     or serializer.validated_data.get("slot_date", instance.slot_date) != instance.slot_date):
                 _protect_removed_assignments([instance])
@@ -200,7 +213,7 @@ class RosterOwnerViewSet(viewsets.ModelViewSet):
         controlled_pharmacies_query = managed_pharmacies_for(user)
 
         qs = Membership.objects.filter(
-            is_active=True,
+            Q(is_active=True, status=Membership.Status.ACCEPTED) | Membership.roster_invite_filter(),
             pharmacy__in=controlled_pharmacies_query
         )
 
@@ -409,6 +422,7 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
         return Response(payload)
 
     @action(detail=False, methods=['post'], url_path='create-open-shift')
+    @transaction.atomic
     def create_open_shift(self, request):
         """
         Allows an owner/admin to create an unassigned community shift for others to claim.
@@ -469,16 +483,31 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
             else:
                 start_visibility = 'LOCUM_CASUAL'
 
+        from organizations.publication_scope import current_publication_pharmacy
+        from organizations.proprietor_publication import require_public_pharmacist_verification
+        from users.authority_lock import lock_authority_users, current_authority_actor
+        pharmacy = current_publication_pharmacy(pharmacy)
+        requesting_user = current_authority_actor(lock_authority_users([requesting_user.pk]), requesting_user)
+        if not managed_pharmacies_for(requesting_user).filter(pk=pharmacy.pk).exists():
+            return Response({'detail': 'Permission denied.'}, status=status.HTTP_403_FORBIDDEN)
+        validate_visibility(pharmacy, start_visibility, self.serializer_class.build_allowed_tiers(pharmacy))
+        require_public_pharmacist_verification(pharmacy, role_needed, start_visibility)
+        from organizations.regional_escalation import validate_region_selection
+        region_data = {'visibility': start_visibility, 'escalation_region': request.data.get('escalation_region', '')}
+        validate_region_selection(pharmacy, region_data)
+        publication = first_publication_values(pharmacy) if start_visibility == PUBLIC_LEVEL else {}
         new_shift = Shift.objects.create(
             pharmacy=pharmacy,
             role_needed=role_needed,
             # Open shifts should be treated as locum/casual so they don't require pay bands
             employment_type='LOCUM',
             visibility=start_visibility,
+            escalation_region=region_data.get('escalation_region', ''),
             single_user_only=True,
             created_by=requesting_user,
             description=description,
             **rate_kwargs,
+            **publication,
         )
 
         new_slot = ShiftSlot.objects.create(
@@ -501,8 +530,8 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def escalate(self, request, pk=None):
         """
-        Escalate a roster-managed shift while clearing any existing assignments.
-        The request is validated first: a refused escalation leaves the assignments in place.
+        Open linked cover for internal staff without erasing the original roster.
+        Existing posted vacancies continue through the canonical escalation path.
         """
         shift = self.get_object()
 
@@ -516,6 +545,8 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
 
         target_visibility = request.data.get('target_visibility')
         if target_visibility:
+            if target_visibility == PUBLIC_LEVEL:
+                validate_visibility(shift.pharmacy, target_visibility, allowed_tiers)
             if target_visibility not in allowed_tiers:
                 return Response(
                     {'detail': f"Invalid target_visibility. Must be one of {allowed_tiers}."},
@@ -531,23 +562,46 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'Already at the highest escalation level.'}, status=status.HTTP_400_BAD_REQUEST)
 
         next_visibility = allowed_tiers[target_index]
+        current = list(shift.slot_assignments.filter(cover_released_at__isnull=True))
+        if current:
+            from workforce.roster.cover_vacancies import open_roster_cover, serialize_vacancy
+            if len(current) != 1:
+                raise DRFValidationError({'detail': 'Review cover for each roster occurrence individually.'})
+            try:
+                vacancy = open_roster_cover(request.user, current[0].pk,
+                    visibility=next_visibility, fixed_rate=request.data.get('fixed_rate'))
+            except DjangoValidationError as exc:
+                raise DRFValidationError(getattr(exc, 'message_dict', {'detail': exc.messages})) from exc
+            return Response({'detail': 'Cover prepared on the same shift; republish the roster change.',
+                             'cover_vacancy': serialize_vacancy(vacancy)}, status=status.HTTP_200_OK)
+        if shift.roster_cover_vacancies.exists():
+            from shifts.escalation import escalate_shift
+            visibility = escalate_shift(shift, allowed_tiers=allowed_tiers, target_visibility=next_visibility, actor=request.user)
+            return Response({'detail': f'Shift escalated to {visibility}.'}, status=status.HTTP_200_OK)
         if next_visibility == PUBLIC_LEVEL:
             enforce_public_shift_daily_limit(shift.pharmacy)
 
         try:
-            with transaction.atomic():   # the assignments are cleared together with the escalation, or not at all
-                # Lock like offer finalization (shift, then its slots) so no booking lands between guard and delete.
-                Shift.objects.select_for_update(of=("self",)).get(pk=shift.pk)
+            with transaction.atomic():
+                # An initially empty shift must still be empty under the booking lock.
+                shift = Shift.objects.select_for_update(of=("self",)).get(pk=shift.pk)
+                from organizations.publication_scope import current_publication_pharmacy
+                from shifts.booking import lock_booking_participants, require_current_booking_manager
+                shift.pharmacy = current_publication_pharmacy(shift.pharmacy)
+                lock_booking_participants(shift, [request.user.pk])
+                require_current_booking_manager(shift, request.user)
+                allowed_tiers = self.serializer_class.build_allowed_tiers(shift.pharmacy)
+                validate_visibility(shift.pharmacy, next_visibility, allowed_tiers)
+                target_index = allowed_tiers.index(next_visibility)
+                if target_index <= resolve_current_index(shift, allowed_tiers):
+                    raise DjangoValidationError('The audience changed. Refresh before escalating.')
                 list(ShiftSlot.objects.select_for_update(of=("self",)).filter(shift=shift).order_by("pk"))
                 removed = list(shift.slot_assignments.select_related('user', 'slot', 'shift__pharmacy'))
-                _protect_removed_assignments(removed)
-                for assignment in removed:
-                    _guard_booked_occurrences(assignment, assignment.slot_date)
-                shift.slot_assignments.all().delete()
+                if removed:
+                    raise DjangoValidationError('The assignments changed. Refresh before opening cover.')
                 visibility = apply_escalation(shift, allowed_tiers, target_index)
         except DjangoValidationError as exc:   # e.g. the shift belongs to a published roster
             raise DRFValidationError(getattr(exc, "message_dict", {"detail": exc.messages})) from exc
-        _notify_unassigned(removed)
         detail_prefix = f'Shift escalated to {visibility}'.rstrip('.')
         return Response({'detail': f'{detail_prefix} and is now unassigned.'}, status=status.HTTP_200_OK)
 
@@ -555,6 +609,7 @@ class RosterShiftManageViewSet(viewsets.ModelViewSet):
 class CreateShiftAndAssignView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @transaction.atomic
     def post(self, request, *args, **kwargs):
         pharmacy_id = request.data.get('pharmacy_id')
         role_needed = request.data.get('role_needed')
@@ -583,6 +638,11 @@ class CreateShiftAndAssignView(APIView):
             return Response({'detail': 'Permission denied: Not authorized to create shifts for this pharmacy.'}, status=status.HTTP_403_FORBIDDEN)
 
         try:
+            from workforce.roster.admission import guard_internal_roster_assignment
+            guard_internal_roster_assignment(
+                worker=candidate_user, pharmacy=pharmacy, work_date=slot_date,
+                start_time=start_time, end_time=end_time, role=role_needed,
+            )
             assignment_defaults = staff_assignment_defaults(
                 user=candidate_user,
                 pharmacy=pharmacy,
@@ -608,15 +668,16 @@ class CreateShiftAndAssignView(APIView):
 
         new_shift = Shift.objects.create(**shift_data)
 
-        new_slot = ShiftSlot.objects.create(
-            shift=new_shift,
-            date=slot_date,
-            start_time=start_time,
-            end_time=end_time,
-            is_recurring=False,
-            recurring_days=[],
-            recurring_end_date=None
-        )
+        try:
+            new_slot = ShiftSlot.objects.create(
+                shift=new_shift, date=slot_date, start_time=start_time, end_time=end_time,
+                is_recurring=False, recurring_days=[], recurring_end_date=None,
+                planned_breaks=request.data.get('planned_breaks', []),
+                planned_break_minutes=request.data.get('planned_break_minutes', 0),
+            )
+        except DjangoValidationError as exc:
+            # Raising through the atomic command prevents an orphan shift.
+            raise DRFValidationError(getattr(exc, "message_dict", {"detail": exc.messages})) from exc
 
         rate, rate_reason = get_locked_rate_for_slot(
             slot=new_slot,

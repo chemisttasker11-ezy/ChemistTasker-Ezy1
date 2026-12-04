@@ -1,6 +1,9 @@
 // The worker's booked shifts (Shift Centre Confirmed and History), in the owner Shift Centre style: one card per shift
 // with the pharmacy, role, rate and dates, and the actions that fit the moment (pharmacy details before the shift;
 // invoice and rating after it). The pharmacy details dialog is shared by both.
+import { BookingChanges } from './BookingChanges';
+import { BookingAgreements } from './BookingAgreements';
+import { BookingNotes } from '../../../features/booking-notes/BookingNotes';
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Pagination, Rating, Skeleton, Stack, Typography } from "@mui/material";
 import { Building2, CalendarCheck, Clock, FileText, History, MapPin, Receipt, Star, Store } from "lucide-react";
@@ -32,7 +35,11 @@ const dateBits = (raw?: string | null) => {
 };
 const clock = (raw?: string | null) => (raw ? String(raw).slice(0, 5) : "--");
 
-/** The pay the worker sees: pharmacist rate type, or the award with any owner bonus. */
+function bookedTimeZoneLabel(displayTimezone: unknown): string | undefined {
+  if (displayTimezone === null) return "Pharmacy time zone unavailable";
+  if (typeof displayTimezone === "string" && displayTimezone) return `Pharmacy time zone: ${displayTimezone}`;
+  return undefined;
+}
 
 export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, actions }: {
   mode: "confirmed" | "history";
@@ -65,7 +72,22 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
         const pharmacy = shift.pharmacyDetail;
         const address = pharmacyAddress(pharmacy);
         const rating = pharmacy?.id ? ratings[pharmacy.id] : undefined;
-        const slots = shift.slots ?? [];
+        const assigned = mode === "confirmed" ? shift.assignedOccurrences : undefined;
+        const dates = assigned?.map(occurrence => ({
+          ...occurrence,
+          key: `${occurrence.slotId}:${occurrence.date}`,
+          // Older servers omit the display field; never use the operational fallback as a display zone.
+          timeZoneLabel: bookedTimeZoneLabel("displayTimezone" in occurrence ? occurrence.displayTimezone : undefined),
+        })) ?? (shift.slots ?? []).map(slot => ({
+          ...slot, key: `${slot.id}:${slot.date}`, timeZoneLabel: undefined,
+        }));
+        const datesByKey = new Map(dates.map(date => [date.key, date]));
+        const changes = mode === "confirmed" ? (shift.bookingChanges ?? []).filter(
+          change => assigned === undefined || datesByKey.has(change.occurrenceId),
+        ) : [];
+        const changeKeys = new Set(changes.map(change => change.occurrenceId));
+        const datesWithNoChange = dates.filter(date => !changeKeys.has(date.key));
+        const dateCount = assigned === undefined ? dates.length : new Set(assigned.map(date => date.date)).size;
         return (
           <Box key={shift.id} component="article" aria-label={pharmacy?.name || "Shift"}
             sx={{ borderRadius: "var(--ct-card-radius)", border: "1px solid var(--ct-border-color)", bgcolor: "var(--ct-surface-bg)", overflow: "hidden" }}>
@@ -100,18 +122,19 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
               )}
             </Stack>
 
-            {slots.length > 0 && (
+            {datesWithNoChange.length > 0 && (
               <Box sx={{ px: { xs: 2, md: 3 }, pb: 2, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 1 }}>
-                {slots.map(slot => {
+                {datesWithNoChange.map(slot => {
                   const bits = dateBits(slot.date);
                   return (
-                    <Stack key={slot.id} direction="row" spacing={1.25} alignItems="center" sx={{ p: 1.25, borderRadius: "12px", border: "1px solid var(--ct-border-color)" }}>
+                    <Stack key={slot.key} direction="row" spacing={1.25} alignItems="center" sx={{ p: 1.25, borderRadius: "12px", border: "1px solid var(--ct-border-color)" }}>
                       <Box sx={{ minWidth: 0 }}>
                         <Typography sx={{ fontSize: 11.5, fontWeight: 600, color: "var(--ct-text-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>{bits.day}</Typography>
                         <Typography sx={{ fontSize: 14.5, fontWeight: 600, color: "var(--ct-text-primary)" }}>{bits.date}</Typography>
                         <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: "var(--ct-text-secondary)", "& svg": { width: 13, height: 13 } }}>
                           <Clock aria-hidden /><Typography sx={{ fontSize: 12.5, color: "inherit", fontVariantNumeric: "tabular-nums" }}>{clock(slot.startTime)} – {clock(slot.endTime)}</Typography>
                         </Stack>
+                        {slot.timeZoneLabel && <Typography sx={{ fontSize: 12.5, color: "var(--ct-text-secondary)" }}>{slot.timeZoneLabel}</Typography>}
                       </Box>
                     </Stack>
                   );
@@ -119,11 +142,15 @@ export function WorkerBookedShiftBoard({ mode, shifts, loading, ratings = {}, ac
               </Box>
             )}
 
+            {changes.map(change => (
+              <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
+                change={change} side="worker" timeZoneLabel={datesByKey.get(change.occurrenceId)?.timeZoneLabel} />
+            ))}
             <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center" justifyContent="space-between"
               sx={{ px: { xs: 2, md: 3 }, py: 1.25, borderTop: "1px solid var(--ct-border-color)", bgcolor: "var(--ct-subtle-bg)" }}>
               <Pill tone={mode === "history" ? "neutral" : "green"} icon={mode === "history" ? <History /> : <CalendarCheck />}
-                label={`${mode === "history" ? "Worked" : "Confirmed"} · ${slots.length} ${slots.length === 1 ? "date" : "dates"}`} />
-              <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">{actions(shift)}</Stack>
+                label={`${mode === "history" ? "Worked" : "Confirmed"} · ${dateCount} ${dateCount === 1 ? "date" : "dates"}`} />
+              <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap"><BookingAgreements shiftId={shift.id} /><BookingNotes shiftId={shift.id} readOnly />{actions(shift)}</Stack>
             </Stack>
           </Box>
         );

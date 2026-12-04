@@ -5,6 +5,12 @@ import { randomUUID } from 'node:crypto';
 import vm from 'node:vm';
 import ts from 'typescript';
 
+const helperExports = {};
+const helper = readFileSync(new URL('../../../../shared-core/src/domains/shifts/postingWindow.ts', import.meta.url), 'utf8');
+vm.runInNewContext(ts.transpileModule(helper, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText, { exports: helperExports });
+
 // Same dependency-free hook/JSX approach as the existing attendance component tests.
 // Run the real page handlers; replace only platform/UI boundaries and the clock.
 function nodes(node, type) {
@@ -22,8 +28,14 @@ function text(node) {
   return text(node.props?.children);
 }
 
-async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, offline = false, timers } = {}) {
-  let now = Date.parse('2026-10-28T00:00:00Z');
+async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0,
+  clockStart = '2026-10-28T00:00:00Z', initialQrZone, initialDesktopZone, pinReceipt, localCapturedAt } = {}) {
+  let now = Date.parse(clockStart);
+  let qrZone = initialQrZone;
+  let desktopZone = initialDesktopZone;
+  let resolveBrowserQr, rejectBrowserQr;
+  let holdBrowserQr = false;
+  let desktopInstallation = 'synthetic-a';
   class ControlledDate extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
     static now() { return now; }
@@ -52,20 +64,35 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
       if (!equal(deps[index], next)) { deps[index] = next; effects.push(fn); }
     },
   };
-  const calls = [], setupCalls = [], captures = [], prepared = [], receipts = [], networkCalls = [];
+  const calls = [], setupCalls = [], captures = [], prepared = [], receipts = [], networkCalls = [], pairingCalls = [];
   let serverPending = false;
   const unresolvedRequest = new Promise(() => {});
   let setupPending = true;
   let serverReachable = !offline;
   const network = { onLine: !offline };
-  const qr = () => ({ qr_token: 'qr', expires_at: new ControlledDate(now + 30000).toISOString(), pharmacy_name: 'CLOCK Pharmacy' });
+  const qr = () => ({ qr_token: 'qr', expires_at: new ControlledDate(now + 30000).toISOString(), pharmacy_name: 'CLOCK Pharmacy', pharmacy_id: 17,
+    ...(qrZone === undefined ? {} : { pharmacy_timezone: qrZone }) });
   const runtime = {
     KIOSK_TOKEN_KEY: 'token', KIOSK_PHARMACY_NAME_KEY: 'name', KIOSK_PHARMACY_ID_KEY: 'pharmacy',
     kioskClient: { async post(url, body, config) {
       networkCalls.push(url);
       if (serverPending) return unresolvedRequest;
       if (!serverReachable) throw new Error('Network unavailable');
-      if (url.endsWith('/qr/')) return { data: qr() };
+      if (url.endsWith('/pairing/request/')) {
+        pairingCalls.push(structuredClone(body));
+        return { data: pairingReply };
+      }
+      if (url.endsWith('/pairing/pair/')) return { data: {
+        device_token: 'new-browser-token', pharmacy_name: 'CLOCK Pharmacy', pharmacy_id: 17,
+        installation_id: 'synthetic-browser', pharmacy_timezone: 'Australia/Sydney',
+      } };
+      if (url.endsWith('/qr/')) {
+        if (holdBrowserQr) {
+          holdBrowserQr = false;
+          return new Promise((resolve, reject) => { resolveBrowserQr = resolve; rejectBrowserQr = reject; });
+        }
+        return { data: qr() };
+      }
       if (url.endsWith('/worker-pin/status/')) return { data: {
         status: 'NEEDS_SETUP', worker_name: 'Casey', masked_email: 'c***@example.test',
       } };
@@ -89,25 +116,30 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
           message: lastAction === 'CLOCK_IN' ? 'You just clocked in. Clock out now?' : 'You just clocked out. Clock in now?',
         } } };
       }
-      return { data: { action: lastAction === 'CLOCK_IN' ? 'CLOCKED_OUT' : 'CLOCKED_IN', worker_name: 'Casey', session_id: 8 } };
+      return { data: { action: lastAction === 'CLOCK_IN' ? 'CLOCKED_OUT' : 'CLOCKED_IN', worker_name: 'Casey', session_id: 8, ...pinReceipt } };
     } },
   };
+  let syncCount = 0;
   const bridge = {
     isDesktopKiosk: () => desktop,
-    getDesktopKioskStatus: async () => ({ paired: true, pharmacy_name: 'CLOCK Pharmacy' }),
+    getDesktopKioskStatus: async () => ({ paired, pharmacy_id: 17, installation_id: desktopInstallation, pharmacy_name: 'CLOCK Pharmacy',
+      ...(desktopZone === undefined ? {} : { pharmacy_timezone: desktopZone }) }),
     getDesktopOnlineQr: async () => {
       networkCalls.push('native/qr');
       if (serverPending) return unresolvedRequest;
       if (!serverReachable) throw new Error('Network unavailable');
       return qr();
-    }, getDesktopPendingCount: async () => 0,
+    },
+    getDesktopPendingCount: async () => syncCount > 0 ? pendingAfterSync : 0,
+    verifyDesktopDashboardPin: async (pin) => pin === '135790',
+    syncDesktopNow: async () => { syncCount++; return desktopSync(); },
     prepareDesktopCaptureRequest: async (identifier, action) => {
       const id = randomUUID(); prepared.push({ identifier, action, id }); return id;
     },
-    captureDesktopPinAttendance: async (identifier, pin, action, requestId) => {
-      captures.push({ identifier, pin, action, requestId });
+    captureDesktopPinAttendance: async (identifier, pin, action, requestId, breakKind) => {
+      captures.push({ identifier, pin, action, requestId, breakKind });
       return { action: action === 'CLOCK_IN' ? 'CLOCKED_IN' : action === 'CLOCK_OUT' ? 'CLOCKED_OUT' : action,
-        worker_name: 'Casey', event: { event_id: randomUUID(), captured_at: new ControlledDate().toISOString() } };
+        worker_name: 'Casey', event: { event_id: randomUUID(), captured_at: localCapturedAt ?? new ControlledDate().toISOString() } };
     },
     confirmDesktopCaptureReceipt: async (requestId, eventId) => { receipts.push({ requestId, eventId }); },
   };
@@ -115,12 +147,13 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
   const imports = {
     react: hooks,
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+    '@chemisttasker/shared-core': helperExports,
     '@mui/material': uiNames, 'qrcode.react': uiNames,
     '../../kiosk/desktopBridge': bridge, './KioskPage.runtime': runtime,
     '../../constants/api': { API_BASE_URL: '/api/v1' }, '../../utils/tokenService': { clearTokens() {} },
     '../../kiosk/KioskSetup': 'KioskSetup', './KioskActivationView': 'KioskActivationView', './KioskBreakDialog': 'KioskBreakDialog',
   };
-  const storage = new Map([['token', 'device-token'], ['name', 'CLOCK Pharmacy']]);
+  const storage = new Map(paired ? [['token', 'device-token'], ['name', 'CLOCK Pharmacy']] : []);
   const { outputText } = ts.transpileModule(readFileSync(new URL('./KioskPage.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   });
@@ -175,8 +208,24 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
     return { type: 'Dialog', props: found };
   }
   const ui = {
-    calls, setupCalls, captures, prepared, receipts, networkCalls, flush, dialog,
+    calls, setupCalls, captures, prepared, receipts, networkCalls, pairingCalls, flush, dialog,
+    get activation() { return nodes(tree, 'KioskActivationView')[0]; },
+    get nativeSetup() { return nodes(tree, 'KioskSetup')[0]; },
     network, requestQr: bridge.getDesktopOnlineQr,
+    changeQrZone(value) { qrZone = value; },
+    holdNextBrowserQr() { holdBrowserQr = true; },
+    finishOldBrowserQr(isUnauthorized) {
+      assert.ok(resolveBrowserQr && rejectBrowserQr, 'Expected an in-flight browser QR refresh');
+      if (isUnauthorized) rejectBrowserQr({ response: { status: 401 } });
+      else resolveBrowserQr({ data: { ...qr(), qr_token: 'stale-qr', pharmacy_name: 'Previous Pharmacy', pharmacy_id: 2, pharmacy_timezone: 'Australia/Perth' } });
+    },
+    async removeBrowserKiosk() {
+      const [settings] = nodes(tree, 'IconButton');
+      assert.ok(settings);
+      await settings.onClick(); await flush();
+      await click(/^Remove Browser Kiosk$/);
+    },
+    changeDesktopZone(value, installation = 'synthetic-a') { desktopZone = value; desktopInstallation = installation; },
     disconnectServer() { serverReachable = false; },
     hangServer() { serverPending = true; },
     get cachedQrToken() { return nodes(tree, 'QRCodeSVG')[0]?.value; },
@@ -208,13 +257,206 @@ async function kiosk({ desktop = false, lastAction = 'CLOCK_IN', reject = true, 
     async confirmWithoutWaiting() {
       return clickWithoutWaiting(/^(confirm(?: clock (?:in|out))?|clock (?:in|out)(?: now)?|yes(?:,? clock (?:in|out))?)$/i, dialog());
     },
-    async choose(action) { await click(new RegExp(`^${action}$`, 'i')); },
+    async choose(action) { await click(new RegExp(`^${action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')); },
     async confirm() { await click(/^(confirm(?: clock (?:in|out))?|clock (?:in|out)(?: now)?|yes(?:,? clock (?:in|out))?)$/i, dialog()); },
     async cancel() { await click(/^cancel$|^no$|keep/i, dialog()); },
+    async openSettings() {
+      const [settings] = nodes(tree, 'IconButton');
+      assert.ok(settings, 'Kiosk settings control');
+      await settings.onClick(); await flush();
+      const field = nodes(tree, 'TextField').find((props) => props.label === 'Dashboard PIN');
+      assert.ok(field, 'Manager access requires dashboard PIN');
+      field.onChange({ target: { value: '135790' } }); await flush();
+      await click(/^Unlock Settings$/);
+    },
+    async sync() {
+      await click(/^Sync Now$/);
+      const activeDialog = nodes(tree, 'Dialog').find((props) => /Kiosk Terminal Settings/.test(text(props.children)));
+      assert.ok(activeDialog);
+      return nodes(activeDialog.children, 'Alert').map((props) => [props.severity, text(props.children)]);
+    },
   };
   await flush();
   return ui;
 }
+
+test('browser pharmacy clock preserves an omitted QR timezone and clears an explicit null', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const ui = await kiosk({ initialQrZone: 'Australia/Sydney', clockStart: '2026-12-03T13:30:00Z', timers: t.mock.timers });
+  assert.match(ui.text, /Fri, 4 Dec 2026, 12:30 am AEDT/);
+  ui.changeQrZone(undefined); ui.advance(30); await ui.flush();
+  assert.match(ui.text, /Fri, 4 Dec 2026, 12:30 am AEDT/);
+  ui.changeQrZone(null); ui.advance(30); await ui.flush();
+  assert.match(ui.text, /Pharmacy time unavailable/);
+  assert.doesNotMatch(ui.text, /AEDT/);
+});
+
+test('new browser pairing accepts same-site QR timezone updates even though QR has no installation id', async () => {
+  const ui = await kiosk({ paired: false, initialQrZone: 'Australia/Brisbane', clockStart: '2026-12-03T13:30:00Z' });
+  ui.activation.setPairingCode('123456'); await ui.flush();
+  await ui.activation.handlePairWithCode(); await ui.flush();
+  assert.match(ui.text, /Thu, 3 Dec 2026, 11:30 pm AEST/);
+  assert.doesNotMatch(ui.text, /AEDT/);
+});
+
+for (const isUnauthorized of [false, true]) {
+  test(`old browser QR ${isUnauthorized ? '401' : 'success'} cannot change a re-paired kiosk`, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+    const ui = await kiosk({ initialQrZone: 'Australia/Brisbane', clockStart: '2026-12-03T13:30:00Z', timers: t.mock.timers });
+    ui.holdNextBrowserQr(); ui.advance(30); await ui.flush();
+    await ui.removeBrowserKiosk();
+    ui.activation.setPairingCode('123456'); await ui.flush();
+    await ui.activation.handlePairWithCode(); await ui.flush();
+    ui.finishOldBrowserQr(isUnauthorized); await ui.flush();
+    assert.equal(ui.activation, undefined, 'Old request must not drop the new pairing');
+    assert.equal(ui.cachedQrToken, 'qr', 'A fresh QR must not be blocked or overwritten by the old request');
+    assert.match(ui.text, /AEST/);
+    assert.doesNotMatch(ui.text, /Previous Pharmacy|AWST/);
+  });
+}
+
+test('browser clock-out displays the received finish rather than device time or session start', async () => {
+  const ui = await kiosk({ initialQrZone: 'Australia/Brisbane', reject: false,
+    clockStart: '2026-12-03T14:30:00Z', pinReceipt: {
+      started_at: '2026-12-03T02:00:00Z', ended_at: '2026-12-03T13:30:00Z',
+    } });
+  await ui.enter(); await ui.submit();
+  assert.match(ui.text, /Recorded time: Thu, 3 Dec 2026, 11:30 pm AEST/);
+  assert.equal(ui.calls.length, 1);
+});
+
+test('offline terminal formats the actual local capture receipt in its cached pharmacy zone and never requires a zone to record', async () => {
+  for (const [zone, expected] of [
+    ['Australia/Sydney', /Recorded time: Fri, 4 Dec 2026, 12:30 am AEDT/],
+    [undefined, /Recorded time unavailable/],
+  ]) {
+    const ui = await kiosk({ desktop: true, offline: true, initialDesktopZone: zone,
+      clockStart: '2026-12-03T14:30:00Z', localCapturedAt: '2026-12-03T13:30:00Z' });
+    const count = ui.networkCalls.length;
+    await ui.enter(); await ui.submit();
+    assert.match(ui.text, expected);
+    assert.equal(ui.captures.length, 1);
+    assert.equal(ui.receipts.length, 1);
+    assert.equal(ui.networkCalls.length, count);
+  }
+});
+
+test('native successful QR refresh rereads its paired local clock metadata without an extra network request', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const ui = await kiosk({ desktop: true, initialDesktopZone: 'Australia/Sydney', clockStart: '2026-12-03T13:30:00Z', timers: t.mock.timers });
+  assert.match(ui.text, /Fri, 4 Dec 2026, 12:30 am AEDT/);
+  ui.changeDesktopZone('Australia/Brisbane', 'another-installation');
+  const count = ui.networkCalls.length;
+  ui.advance(30); await ui.flush();
+  assert.match(ui.text, /Fri, 4 Dec 2026, 12:30 am AEDT/);
+  ui.changeDesktopZone('Australia/Brisbane');
+  ui.advance(30); await ui.flush();
+  assert.match(ui.text, /Thu, 3 Dec 2026, 11:31 pm AEST/);
+  assert.equal(ui.networkCalls.length, count + 2);
+});
+
+test('break station renders the worker’s actual pharmacy-local start or an honest unavailable label', () => {
+  const uiNames = new Proxy({}, { get: (_, name) => String(name) });
+  const exports = {};
+  const source = readFileSync(new URL('./KioskBreakDialog.tsx', import.meta.url), 'utf8');
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
+  }}).outputText, { exports, require(name) {
+    if (name === '@chemisttasker/shared-core') return helperExports;
+    if (name === '@mui/material') return uiNames;
+    if (name === 'react/jsx-runtime') {
+      const jsx = (type, props) => ({ type, props });
+      return { jsx, jsxs: jsx };
+    }
+    if (name.startsWith('@mui/')) return 'Icon';
+    throw Error('Unexpected break station dependency: ' + name);
+  } });
+  const selected = [];
+  const staff = { worker_id: 7, worker_name: 'Casey', role: 'Pharmacist',
+    started_at: '2026-12-03T13:30:00Z', is_on_break: false, has_pin: false };
+  const props = { breakDialogOpen: true, breakActionType: 'TEA_10', activeStaffList: [staff],
+    selectedStaffForBreak: null, breakConfirmPin: '', handleSelectStaffForBreak: row => selected.push(row.worker_id) };
+  const local = exports.default({ ...props, pharmacyTimeZone: 'Australia/Sydney' });
+  assert.match(text(local), /Clocked in at Fri, 4 Dec 2026, 12:30 am AEDT/);
+  nodes(local, 'Paper').find(props => text(props.children).includes('Casey')).onClick();
+  assert.deepEqual(selected, [7]);
+  const unavailable = exports.default({ ...props, pharmacyTimeZone: null });
+  assert.match(text(unavailable), /Clock-in time unavailable/);
+  assert.doesNotMatch(text(unavailable), /AEDT/);
+});
+
+const syncReceipt = (results, deviceRevoked = false) => ({
+  device_id: 'synthetic-terminal', acknowledged_through: results.length, server_time: '2026-10-28T00:00:00Z',
+  device_revoked: deviceRevoked,
+  results: results.map((result, i) => ({
+    event_id: `synthetic-event-${i}`, device_seq: i + 1, event_hash: `synthetic-hash-${i}`,
+    result, reason: 'INTERNAL SYNTHETIC RECEIPT DETAIL',
+  })),
+});
+
+for (const [name, receipt, pending, severity, lines] of [
+  ['clean', syncReceipt(['accepted', 'accepted']), 0, 'success', [/2 attendance events accepted by ChemistTasker/i]],
+  ['review', syncReceipt(['needs_review']), 0, 'warning', [/1 attendance event needs manager review/i]],
+  ['rejected', syncReceipt(['rejected']), 0, 'warning', [/1 attendance event was rejected and was not applied/i, /ask a manager/i]],
+  ['mixed and pending', syncReceipt(['accepted', 'needs_review', 'rejected', 'already_received']), 2, 'warning', [
+    /1 attendance event accepted/i, /1 attendance event needs manager review/i,
+    /1 attendance event was rejected and was not applied/i, /1 attendance event was already received/i,
+    /2 attendance events still waiting to upload/i,
+  ]],
+  ['previously received', syncReceipt(['already_received']), 0, 'info', [/1 attendance event was already received/i, /status was not confirmed/i]],
+  ['no new results', syncReceipt([]), 0, 'info', [/no new attendance results from this sync/i]],
+  ['no receipt', undefined, 1, 'warning', [/sync results could not be confirmed/i, /1 attendance event still waiting to upload/i]],
+  ['revocation with retained evidence', syncReceipt(['needs_review'], true), 0, 'warning', [
+    /kiosk registration was revoked/i, /1 attendance event needs manager review/i,
+  ]],
+]) test(`kiosk reports ${name} sync receipts without treating an empty queue as applied attendance`, async () => {
+  const ui = await kiosk({ desktop: true, desktopSync: () => receipt, pendingAfterSync: pending });
+  await ui.openSettings();
+  const [[level, summary], ...other] = await ui.sync();
+  assert.equal(level, severity);
+  for (const line of lines) assert.match(summary, line);
+  if (pending === 0) assert.ok(other.some(([, content]) => /no attendance events waiting to upload/i.test(content)));
+  assert.doesNotMatch(ui.text, /Attendance on this kiosk is up to date|Attendance evidence is fully uploaded|INTERNAL SYNTHETIC RECEIPT DETAIL/);
+});
+
+test('unpaired browser kiosk requests a code bound to WEB_ONLINE from its real page handler', async () => {
+  const ui = await kiosk({ paired: false });
+  assert.ok(ui.activation);
+  ui.activation.setActivationPharmacyId('17');
+  ui.activation.setActivationDeviceName('Synthetic browser terminal');
+  await ui.flush();
+  await ui.activation.handleRequestPairingNotification();
+  await ui.flush();
+  assert.deepEqual(ui.pairingCalls, [{ pharmacy_id: 17, device_name: 'Synthetic browser terminal', client_kind: 'WEB_ONLINE' }]);
+  assert.deepEqual(structuredClone(ui.activation.requestNotificationFeedback), {
+    severity: 'info', text: 'Check the signed-in dashboard or mobile app for the pairing code.',
+  });
+});
+
+for (const [status, severity, text] of [
+  ['FAILED', 'warning', "We couldn't send the email. You can still use the pairing code shown here."],
+  ['ACCEPTED', 'info', 'Check your registered email for the pairing code, or use the code shown here.'],
+  [undefined, 'info', 'Your pairing code is ready. Use the code shown here.'],
+]) test(`web kiosk reports ${status ?? 'legacy response'} honestly without discarding the usable code`, async () => {
+  const ui = await kiosk({ paired: false, pairingReply: {
+    pairing_code: '123456', email_delivery: status, message: 'Old transport claimed an owner phone notification',
+  } });
+  ui.activation.setActivationPharmacyId('17');
+  await ui.flush();
+  await ui.activation.handleRequestPairingNotification();
+  await ui.flush();
+  assert.deepEqual(structuredClone(ui.activation.requestNotificationFeedback), { severity, text });
+  assert.equal(ui.activation.pairingCode, '123456');
+  assert.equal(ui.pairingCalls.length, 1);
+  assert.equal(ui.pairingCalls[0].client_kind, 'WEB_ONLINE');
+});
+
+test('unpaired native kiosk uses secure setup without exposing the browser activation flow', async () => {
+  const ui = await kiosk({ paired: false, desktop: true });
+  assert.ok(ui.nativeSetup);
+  assert.equal(ui.activation, undefined);
+  assert.equal(ui.pairingCalls.length, 0);
+});
 
 for (const [lastAction, wording] of [['CLOCK_IN', 'You just clocked in. Clock out now?'], ['CLOCK_OUT', 'You just clocked out. Clock in now?']]) {
   test(`web kiosk ${lastAction}: 409 prompts and explicit confirm resubmits the same request`, async () => {
@@ -303,9 +545,10 @@ test('desktop kiosk recent action is scoped to the worker identifier', async () 
 test('desktop kiosk break capture keeps the last clock action for the 60 s prompt', async () => {
   const ui = await kiosk({ desktop: true });
   await ui.enter(); await ui.submit(); ui.advance(10);
-  await ui.choose('Start Break'); await ui.enter(); await ui.submit(); ui.advance(10);
+  await ui.choose('Paid break (10 min)'); await ui.enter(); await ui.submit(); ui.advance(10);
   await ui.choose('End Break'); await ui.enter(); await ui.submit(); ui.advance(10);
   assert.deepEqual(ui.captures.map((row) => row.action), ['CLOCK_IN', 'BREAK_START', 'BREAK_END']);
+  assert.equal(ui.captures[1].breakKind, 'PAID');
   await ui.choose('Clock Out'); await ui.enter(); await ui.submit();
   assert.equal(ui.captures.length, 3, 'Breaks must not erase the recent clock-in');
   assert.match(text(ui.dialog()), /You just clocked in\. Clock out now\?/);

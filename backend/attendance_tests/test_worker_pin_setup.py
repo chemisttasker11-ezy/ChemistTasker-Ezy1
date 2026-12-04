@@ -14,6 +14,7 @@ Verifies:
 from datetime import date, datetime, time, timedelta
 import os
 import unittest
+from unittest.mock import patch
 
 import django
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "attendance_tests.settings")
@@ -30,12 +31,15 @@ from rest_framework.test import APIClient
 User = get_user_model()
 security_cache = caches["security"]
 
-from users.models import DeviceToken
+from users.models import DeviceToken, RevokedSession, UserSession
 from client_profile.models import (
     Chain,
     Membership,
     Organization,
     OwnerOnboarding,
+    PharmacistOnboarding,
+    OtherStaffOnboarding,
+    ExplorerOnboarding,
     Pharmacy,
     PharmacyAdmin,
     Shift,
@@ -51,7 +55,7 @@ from attendance.models import (
     ProvisionalAttendance,
     WorkerPIN,
 )
-from notifications.models import Notification
+from notifications.models import AlertEvent, Notification, NotificationPushPreference
 from attendance.credentials import (
     activate_kiosk_device,
     mask_email,
@@ -64,9 +68,14 @@ from attendance.credentials import (
 
 WORKER_PIN_SCHEMA_MODELS = (
     User,
+    UserSession,
+    RevokedSession,
     DeviceToken,
     Organization,
     OwnerOnboarding,
+    PharmacistOnboarding,
+    OtherStaffOnboarding,
+    ExplorerOnboarding,
     Pharmacy,
     PharmacyAdmin,
     Chain,
@@ -82,6 +91,8 @@ WORKER_PIN_SCHEMA_MODELS = (
     ProvisionalAttendance,
     AttendanceCorrection,
     Notification,
+    AlertEvent,
+    NotificationPushPreference,
 )
 
 
@@ -182,6 +193,8 @@ class WorkerPinSetupTests(unittest.TestCase):
         security_cache.clear()
         with connection.cursor() as cursor:
             for table in (
+                "notifications_notificationpushpreference",
+                "notifications_alertevent",
                 "notifications_notification",
                 "attendance_attendancecorrection",
                 "attendance_attendanceevent",
@@ -198,6 +211,9 @@ class WorkerPinSetupTests(unittest.TestCase):
                 "client_profile_pharmacy",
                 "client_profile_chain",
                 "client_profile_organization",
+                "client_profile_pharmacistonboarding",
+                "client_profile_otherstaffonboarding",
+                "client_profile_exploreronboarding",
                 "client_profile_owneronboarding",
                 "users_devicetoken",
                 "users_user",
@@ -243,6 +259,29 @@ class WorkerPinSetupTests(unittest.TestCase):
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.data["status"], "NEEDS_SETUP")
         self.assertEqual(res.data["worker_name"], "Sarah Connor")
+
+    def test_setup_notification_delivers_and_honours_saved_push_preference(self):
+        """A missing preference table must not silently bypass this transport proof."""
+        DeviceToken.objects.create(
+            user=self.worker_no_pin, platform="android", token="ExponentPushToken[synthetic-pin]",
+        )
+        with patch("notifications.services._send_expo_push") as push:
+            send_worker_pin_setup_code(self.device, self.worker_no_pin.email)
+        setup_notices = Notification.objects.filter(user=self.worker_no_pin, title="Kiosk PIN Setup Code")
+        notification = setup_notices.get()
+        self.assertEqual(notification.title, "Kiosk PIN Setup Code")
+        setup_pushes = [call for call in push.call_args_list if call.kwargs["title"] == "Kiosk PIN Setup Code"]
+        self.assertEqual(len(setup_pushes), 1)
+        self.assertEqual(setup_pushes[0].args[0], ["ExponentPushToken[synthetic-pin]"])
+        self.assertEqual(setup_pushes[0].kwargs["data"]["notification_id"], notification.pk)
+
+        NotificationPushPreference.objects.create(user=self.worker_no_pin, push_tasks=False)
+        security_cache.clear()
+        with patch("notifications.services._send_expo_push") as push:
+            send_worker_pin_setup_code(self.device, self.worker_no_pin.email)
+        push.assert_not_called()
+        # A push preference never suppresses the durable security setup notice.
+        self.assertEqual(setup_notices.count(), 2)
 
     def test_worker_status_with_existing_pin(self):
         """Worker who already has a PIN returns READY_FOR_PIN without sending OTP."""

@@ -1,3 +1,4 @@
+import { LOCUM_STANDARD_BOOKING_FEE_TEXT, LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT, LOCUM_BOOKING_HISTORY_TEXT } from '@chemisttasker/shared-core';
 import React, { useEffect, useState } from 'react';
 import {
     AppBar, Box, Button, Container, IconButton, Menu, MenuItem, ThemeProvider,
@@ -186,7 +187,7 @@ function PricingPage() {
                                             Pay As You Go
                                         </Typography>
                                         <Typography variant="body1" color="text.secondary" sx={{ mb: 4, minHeight: '48px' }}>
-                                            For occasional shift coverage. Only pay when a shift is successfully filled.
+                                            For occasional shift coverage. Review the exact platform fee before confirming a booking.
                                         </Typography>
 
                                         <Typography variant="h3" sx={{ mb: 1 }}>
@@ -196,19 +197,19 @@ function PricingPage() {
                                         <Box sx={{ mt: 4, mb: 4 }}>
                                             <Divider sx={{ mb: 3 }} />
                                             <Typography variant="subtitle1" fontWeight={700} sx={{ mb: 2 }}>
-                                                Shift Fulfillment Fees:
+                                                Booking and recruitment fees:
                                             </Typography>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <CheckCircleIcon sx={{ color: 'primary.main', mr: 2 }} />
-                                                <Typography><strong>$30</strong> per Locum Shift</Typography>
+                                                <Typography>{LOCUM_STANDARD_BOOKING_FEE_TEXT}</Typography>
                                             </Box>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <CheckCircleIcon sx={{ color: 'primary.main', mr: 2 }} />
-                                                <Typography><strong>$80</strong> per Part/Full Time Job</Typography>
+                                                <Typography><strong>AUD80 upfront</strong> per advertised part-time or full-time vacancy. Includes 30 days of advertising from first publication and no later successful-hire platform fee.</Typography>
                                             </Box>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <CheckCircleIcon sx={{ color: 'primary.main', mr: 2 }} />
-                                                <Typography color="text.secondary">No fee if shift goes unfilled</Typography>
+                                                <Typography color="text.secondary">Internal staff-only recruitment is free. An unsuccessful external recruitment search is not automatically refundable.</Typography>
                                             </Box>
                                         </Box>
 
@@ -242,7 +243,7 @@ function PricingPage() {
                                             Owner Subscription
                                         </Typography>
                                         <Typography variant="body1" color="text.secondary" sx={{ mb: 4, minHeight: '48px' }}>
-                                            Best for active pharmacies. Get 50% off all your shift fulfillment fees.
+                                            {LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT}
                                         </Typography>
 
                                         <Typography variant="h3" sx={{ mb: 1 }}>
@@ -264,12 +265,16 @@ function PricingPage() {
                                             </Box>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <CheckCircleIcon sx={{ color: 'secondary.main', mr: 2 }} />
-                                                <Typography fontWeight="bold">50% off public shift fees</Typography>
+                                                <Typography fontWeight="bold">Subscriber booking fees</Typography>
                                             </Box>
                                             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                                                 <Typography sx={{ ml: 5, color: 'text.secondary', fontSize: '0.9rem' }}>
-                                                    ($15 Locum / $40 Part/Full time)
+                                                    {LOCUM_BOOKING_HISTORY_TEXT}
                                                 </Typography>
+                                            </Box>
+                                            <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+                                                <CheckCircleIcon sx={{ color: 'secondary.main', mr: 2 }} />
+                                                <Typography><strong>AUD40 upfront</strong> per advertised permanent vacancy, with 30 days of advertising and no later successful-hire platform fee.</Typography>
                                             </Box>
                                         </Box>
 

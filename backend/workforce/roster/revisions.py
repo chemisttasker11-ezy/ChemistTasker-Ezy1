@@ -3,19 +3,18 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 
 from shifts.models import ShiftSlotAssignment
-from workforce.models import RosterPeriod
+from workforce.models import RosterOperation, RosterPeriod, RosterRevisionState
 from workforce.roster.services import get_roster_period_grid, publish_roster_period, validate_roster_period
-from workforce.roster.validation import work_interval
-
-from workforce.models import CoverageRequirement, RosterOperation, RosterRevisionState
+from workforce.roster.coverage import coverage_for_week, coverage_warnings
 from workforce.permissions import require_manage_pharmacy
 from workforce.roster.publication_contract import RosterCommandConflict, warning_key
 
@@ -61,49 +60,6 @@ def bump_for_assignment(assignment: ShiftSlotAssignment):
         bump_roster_revision(period.pk)
 
 
-def _coverage_for_week(pharmacy, week_start: date, assignments: list[ShiftSlotAssignment]):
-    requirements = list(CoverageRequirement.objects.filter(pharmacy=pharmacy, active=True).order_by("weekday", "start_time", "role"))
-    if not requirements:
-        return []
-
-    by_day_role = defaultdict(list)
-    for assignment in assignments:
-        work_date = assignment.slot_date or assignment.slot.date
-        start, end = work_interval(
-            assignment.shift.pharmacy,
-            work_date,
-            assignment.slot.start_time,
-            assignment.slot.end_time,
-        )
-        by_day_role[(work_date, assignment.shift.role_needed)].append((start, end, assignment.pk))
-
-    rows = []
-    for offset in range(7):
-        work_date = week_start + timedelta(days=offset)
-        for requirement in [r for r in requirements if r.weekday == work_date.weekday()]:
-            req_start, req_end = work_interval(pharmacy, work_date, requirement.start_time, requirement.end_time)
-            hits = [(start, end, assignment_id)
-                    for start, end, assignment_id in by_day_role[(work_date, requirement.role)]
-                    if start < req_end and req_start < end]
-            overlapping = [assignment_id for _, _, assignment_id in hits]
-            # Staffing is the lowest headcount at any moment of the window, not anyone touching it.
-            edges = sorted({req_start, req_end, *(max(s, req_start) for s, _, _ in hits), *(min(e, req_end) for _, e, _ in hits)})
-            staffed = min(sum(1 for s, e, _ in hits if s <= a and b <= e) for a, b in zip(edges, edges[1:]))
-            rows.append({
-                "requirement_id": requirement.pk,
-                "date": str(work_date),
-                "role": requirement.role,
-                "start_time": requirement.start_time.isoformat(timespec="minutes"),
-                "end_time": requirement.end_time.isoformat(timespec="minutes"),
-                "minimum_staff": requirement.minimum_staff,
-                "scheduled_staff": staffed,
-                "assignment_ids": overlapping,
-                "is_covered": staffed >= requirement.minimum_staff,
-                "shortfall": max(requirement.minimum_staff - staffed, 0),
-            })
-    return rows
-
-
 def serialize_workspace(pharmacy, week_start: date):
     week_end = week_start + timedelta(days=6)
     period = RosterPeriod.objects.filter(pharmacy=pharmacy, week_start=week_start).first()
@@ -120,10 +76,11 @@ def serialize_workspace(pharmacy, week_start: date):
             is_rostered=True,
         ).select_related("slot", "shift", "shift__pharmacy", "user")
     )
-    validation = validate_roster_period(period) if period else {
+    coverage = coverage_for_week(pharmacy, week_start, roster_assignments, include_adjacent=True)
+    validation = validate_roster_period(period, coverage_rows=coverage) if period else {
         "is_valid": True,
         "errors": [],
-        "warnings": [],
+        "warnings": coverage_warnings(coverage),
         "total_assignments": 0,
         "total_workers": 0,
     }
@@ -141,12 +98,13 @@ def serialize_workspace(pharmacy, week_start: date):
         "validated_revision": state.validated_revision if state else None,
         "validation": validation,
         "grid": grid,
-        "coverage_view": _coverage_for_week(pharmacy, week_start, roster_assignments),
+        "removed_member_work": grid["removed_member_work"],
+        "coverage_view": coverage,
         "summary": {
             "staff_count": len({a.user_id for a in roster_assignments}),
             "shift_count": len(roster_assignments),
             "vacancy_count": len(grid.get("vacant_slots", [])),
-            "coverage_shortfalls": sum(1 for row in _coverage_for_week(pharmacy, week_start, roster_assignments) if not row["is_covered"]),
+            "coverage_shortfalls": sum(1 for row in coverage if not row["is_covered"]),
         },
     }
 
@@ -252,10 +210,32 @@ def publish_period_command(*, user, period: RosterPeriod, expected_revision: int
             )
         # The underlying publication service validates the exact current warning
         # keys after acquiring the period and worker locks. No force-warnings escape.
+        already_published = locked_period.status == RosterPeriod.Status.PUBLISHED
+        previous_revision = state.published_revision
         published, validation = publish_roster_period(
             locked_period, published_by=user, acknowledged_warning_keys=keys,
         )
         validation = {**validation, "warnings": [{**w, "warning_key": warning_key(w)} for w in validation.get("warnings", [])]}
+        if already_published and state.draft_revision != previous_revision:
+            # Live-week reconciliation needs its own immutable publication ID,
+            # just as draft-to-published transitions do.
+            from workforce.models import RosterPublicationAudit
+            from workforce.roster.periods import get_roster_period_assignments
+            from workforce.roster.publication import notify_roster_publication
+            last = locked_period.publication_audits.order_by('-revision_number').first()
+            publication_revision = last.revision_number + 1 if last else 1
+            published.published_at = timezone.now()
+            published.save(update_fields=["published_at", "updated_at"])
+            RosterPublicationAudit.objects.create(
+                roster_period=locked_period, published_by=user, revision_number=publication_revision,
+                total_assignments=validation['total_assignments'], validation_snapshot=validation,
+            )
+            # Confirmed external offers can be marked rostered for attendance,
+            # but are not part of the staff roster publication audience.
+            workers = list(get_roster_period_assignments(locked_period).filter(
+                Q(source_offer__isnull=True) | Q(engagement_kind='STAFF_EMPLOYMENT'),
+            ).values_list('user_id', flat=True).distinct())
+            notify_roster_publication(locked_period.pk, workers, publication_revision)
         state.published_revision = state.draft_revision
         state.validated_revision = state.draft_revision
         state.validation_snapshot = validation
@@ -272,3 +252,6 @@ def publish_period_command(*, user, period: RosterPeriod, expected_revision: int
         operation.result_json = result
         operation.save(update_fields=["result_json"])
         return result
+
+
+

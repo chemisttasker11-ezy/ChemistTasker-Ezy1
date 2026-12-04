@@ -10,11 +10,14 @@ from django.db import transaction
 from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
-from .assignment_terms import InvalidAssignmentTerms, resolve_invoice_assignment_facts
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from .assignment_terms import InvalidAssignmentTerms, accepted_gst_on_top_ids, resolve_invoice_assignment_facts
 from .delivery_states import PUBLISHED_DELIVERY_STATUSES, public_delivery_status
 
 from .calculations import calculate_invoice, CalculationError, allocate_payment, ZERO
+from . import events
+from .payment_receipts import bind_payment_revision
+from .payment_access import lock_payment_actor
 from .models import (
     Customer,
     CatalogueItem,
@@ -77,7 +80,7 @@ def calculate(data, lines):
             super_rate=data["super_rate"],
         )
     except CalculationError as exc:
-        raise ValidationError({"lines": str(exc)}) from exc
+        raise ValidationError({"lines": exc.public_detail}) from None
 
 
 def _system_item(owner, category):
@@ -297,6 +300,13 @@ def _source_snapshot(assignments):
     }
 
 
+def _accepted_gst_ids(assignment_terms, issuer_abn):
+    try:
+        return accepted_gst_on_top_ids(assignment_terms, issuer_abn)
+    except InvalidAssignmentTerms as exc:
+        raise ValidationError({exc.field: str(exc)}) from None
+
+
 def internal_invoice_prefill(owner, assignment_ids):
     ids = [int(value) for value in assignment_ids]
     assignments = list(_assignment_queryset(owner, ids))
@@ -322,6 +332,10 @@ def internal_invoice_prefill(owner, assignment_ids):
     today = timezone.localdate()
     onboarding = _worker_onboarding(owner)
     gst_registered = bool(defaults["gst_registered"])
+    agreed_gst_ids = _accepted_gst_ids(
+        ((assignment.pk, assignment.engagement_terms_snapshot or {}) for assignment in assignments),
+        defaults["issuer_abn"],
+    )
     lines = []
     for assignment in assignments:
         facts = _assignment_facts(assignment)
@@ -338,7 +352,7 @@ def internal_invoice_prefill(owner, assignment_ids):
                 "quantity": str(facts.hours),
                 "unit_price": str(facts.rate.quantize(Decimal("0.01"))),
                 "discount": "0.00",
-                "tax_code": "GST" if gst_registered else "OUT_OF_SCOPE",
+                "tax_code": "GST" if gst_registered or assignment.pk in agreed_gst_ids else "OUT_OF_SCOPE",
                 "super_eligible": facts.super_payable_confirmed,
                 "worked_on": str(facts.occurrence_date),
                 "source_assignment_id": assignment.id,
@@ -355,7 +369,7 @@ def internal_invoice_prefill(owner, assignment_ids):
         "issuer_entity_type": "sole_trader",
         "issuer_abn": defaults["issuer_abn"],
         "issuer_address": defaults["issuer_address"],
-        "gst_registered": gst_registered,
+        "gst_registered": gst_registered or bool(agreed_gst_ids),
         "price_mode": "exclusive",
         "super_mode": "none",
         "super_rate": defaults["super_rate"],
@@ -520,7 +534,7 @@ def calculate_generated_internal_invoice(invoice, canonical_lines):
 
 @transaction.atomic
 def adopt_internal_invoice(owner, invoice):
-    owner.__class__.objects.select_for_update().get(pk=owner.pk)
+    owner.__class__.objects.select_for_update(no_key=True).get(pk=owner.pk)
     # The pharmacy link is nullable for external invoices. Keep the lock query
     # on the invoice row so PostgreSQL does not reject a nullable outer join.
     invoice = Invoice.objects.select_related(None).select_for_update().get(pk=invoice.pk)
@@ -593,12 +607,18 @@ def save_draft(owner, data, record_id=None, source="external"):
     Before Save there is no Invoice. Once saved, every later Save creates a
     new immutable InvoiceRevision, even when the live invoice had been sent/paid.
     """
-    owner.__class__.objects.select_for_update().get(pk=owner.pk)
+    from worker_finance.cancellation_access import (require_cancellation_invoice_access,
+        require_cancellation_customer_access, validate_cancellation_revision, lock_cancellation_issuer)
+    scope_id = record_id or Invoice.objects.filter(user=owner, request_key=data['request_key']).values_list('pk', flat=True).first()
+    if scope_id is not None:
+        lock_cancellation_issuer(scope_id, actor=owner)
+    owner = lock_payment_actor(owner)
     data = dict(data)
     submitted_customer = json_safe(data.pop("customer", {}) or {})
     source_assignment_ids = [int(v) for v in data.pop("source_assignment_ids", [])]
     existing = Invoice.objects.filter(user=owner, request_key=data["request_key"]).first()
     if record_id is None and existing:
+        require_cancellation_invoice_access(existing, owner)
         return existing
 
     assignments = []
@@ -609,6 +629,7 @@ def save_draft(owner, data, record_id=None, source="external"):
             pk=record_id,
             user=owner,
         )
+        require_cancellation_invoice_access(record, owner)
         check_version(record, data.get("version"))
         # Capture the outgoing live state before creating the next revision.
         _record_revision(record)
@@ -650,8 +671,22 @@ def save_draft(owner, data, record_id=None, source="external"):
         raise ValidationError("Shift source identities are server-managed.")
 
     customer = get_object_or_404(Customer, pk=data["customer_id"], owner=owner, active=True)
+    require_cancellation_customer_access(customer, owner)
     lines = snapshot_lines(owner, data)
+    if source == "internal":
+        accepted_terms = (record.source_snapshot or {}) if record_id is not None else source_snapshot
+        agreed_gst_ids = _accepted_gst_ids(
+            ((row["assignment_id"], row["terms"]) for row in accepted_terms.get("accepted_terms", [])),
+            data["issuer_abn"],
+        )
+        if agreed_gst_ids and (
+            not data["gst_registered"] or data["price_mode"] != "exclusive"
+            or any(line["tax_code"] != "GST" for line in lines if line.get("source_assignment_id") in agreed_gst_ids)
+        ):
+            raise ValidationError({"lines": "An accepted shift with GST on top needs a GST-exclusive taxable service line."})
     calc = calculate(data, lines)
+    if record_id is not None:
+        validate_cancellation_revision(record, data, calc)
     if Decimal(calc["payable"]) <= 0:
         raise ValidationError("An invoice needs a positive worker-payable amount.")
     payload = json_safe(data)
@@ -725,7 +760,7 @@ def serialize_revision(record, revision):
     document = serialize_record(record)
     payments = list(record.payments.all())
     paid = sum((payment.amount for payment in payments), ZERO)
-    delivery = record.deliveries.filter(version=revision.version).first()
+    delivery = record.deliveries.filter(version=revision.version, purpose="invoice").first()
     payable = Decimal(str(revision.calculation.get("payable") or "0.00"))
     document.update({
         "version": revision.version,
@@ -754,7 +789,7 @@ def serialize_owner_revision(record, revision):
     document = serialize_revision(record, revision)
     visible_versions = set(
         record.deliveries
-        .filter(status__in=PUBLISHED_DELIVERY_STATUSES)
+        .filter(purpose="invoice", status__in=PUBLISHED_DELIVERY_STATUSES)
         .values_list("version", flat=True)
     )
     if (
@@ -779,6 +814,7 @@ def owner_visible_document(record):
     but it also must not make the previously sent invoice disappear from history.
     """
     current_delivery = record.deliveries.filter(
+        purpose="invoice",
         version=record.version,
         status__in=PUBLISHED_DELIVERY_STATUSES,
     ).first()
@@ -791,7 +827,7 @@ def owner_visible_document(record):
     )
     visible_versions = set(
         record.deliveries
-        .filter(status__in=PUBLISHED_DELIVERY_STATUSES)
+        .filter(purpose="invoice", status__in=PUBLISHED_DELIVERY_STATUSES)
         .values_list("version", flat=True)
     )
     if current_is_visible:
@@ -800,7 +836,7 @@ def owner_visible_document(record):
     else:
         delivered = (
             record.deliveries
-            .filter(status__in=PUBLISHED_DELIVERY_STATUSES)
+            .filter(purpose="invoice", status__in=PUBLISHED_DELIVERY_STATUSES)
             .order_by("-version")
             .first()
         )
@@ -825,7 +861,7 @@ def serialize_record(record):
     payments = list(record.payments.all())
     paid = sum((payment.amount for payment in payments), ZERO)
     invoice = record
-    delivery = next((item for item in record.deliveries.all() if item.version == record.version), None)
+    delivery = next((item for item in record.deliveries.all() if item.version == record.version and item.purpose == "invoice"), None)
     companion = getattr(record, "super_document", None)
     revisions = list(record.revisions.all()[:20])
     requests = list(record.review_requests.all()[:20])
@@ -882,7 +918,13 @@ def serialize_record(record):
 
 @transaction.atomic
 def duplicate(owner, record_id, request_key):
+    from worker_finance.cancellation_access import cancellation_case, require_cancellation_invoice_access, lock_cancellation_issuer
+    lock_cancellation_issuer(record_id, actor=owner)
+    owner = lock_payment_actor(owner)
     source_record = get_object_or_404(Invoice, pk=record_id, user=owner, kind="invoice")
+    require_cancellation_invoice_access(source_record, owner)
+    if cancellation_case(source_record) is not None:
+        raise ValidationError('Cancellation pay stays linked to its original case. Review that invoice instead of duplicating it.')
     data = dict(source_record.payload)
     data["request_key"] = request_key
     data.pop("version", None)
@@ -903,9 +945,15 @@ def duplicate(owner, record_id, request_key):
 
 @transaction.atomic
 def make_super_document(owner, record_id, version):
+    from worker_finance.cancellation_access import require_cancellation_invoice_access, cancellation_case, lock_cancellation_issuer
+    lock_cancellation_issuer(record_id, actor=owner)
+    owner = lock_payment_actor(owner)
     record = get_object_or_404(
         Invoice.objects.select_for_update(), pk=record_id, user=owner, kind="invoice"
     )
+    require_cancellation_invoice_access(record, owner)
+    if cancellation_case(record) is not None:
+        raise ValidationError('No super applies to cancellation pay.')
     check_version(record, version)
     existing = Invoice.objects.filter(parent=record, voided_at__isnull=True).first()
     if existing:
@@ -964,8 +1012,22 @@ def make_super_document(owner, record_id, version):
 
 
 @transaction.atomic
-def record_payment(owner, record_id, data):
+def record_payment(owner, record_id, data, *, actor=None):
+    from worker_finance.cancellation_access import (require_cancellation_invoice_access, lock_cancellation_issuer,
+        require_cancellation_invoice_publishable)
+    lock_cancellation_issuer(record_id, actor=actor or owner)
+    actor = lock_payment_actor(actor or owner)
     record = get_object_or_404(Invoice.objects.select_for_update(), pk=record_id, user=owner)
+    require_cancellation_invoice_access(record, actor)
+    require_cancellation_invoice_publishable(record)
+    # The account is locked, but a pharmacy assignment may have been revoked
+    # while waiting for the invoice. Ask the current scope owner after that wait.
+    if actor.pk != record.user_id and not any(
+        answer is True for _, answer in events.received_payment_authorized.send(
+            sender=record_payment, actor=actor, invoice=record,
+        )
+    ):
+        raise PermissionDenied('You can no longer record a payment for this invoice.')
     if record.voided_at:
         raise ValidationError("Payments cannot be recorded against a void document.")
     if record.kind == "super_request" and not data.get("fund_payment_confirmed"):
@@ -982,6 +1044,8 @@ def record_payment(owner, record_id, data):
             or existing.reference != data.get("reference", "")
         ):
             raise ValidationError("This payment request key was already used for different payment details.")
+        if existing.invoice_version is not None and existing.notice_fingerprint:
+            events.payment_recorded.send(sender=record_payment, payment=existing)
         return record
     paid = record.payments.aggregate(value=Sum("amount"))["value"] or ZERO
     # Mark-paid settles only the remaining balance through the normal receipt path.
@@ -1004,8 +1068,8 @@ def record_payment(owner, record_id, data):
             component=record.calculation["sales_gross"],
         )
     except CalculationError as exc:
-        raise ValidationError(str(exc)) from exc
-    Payment.objects.create(
+        raise ValidationError(exc.public_detail) from None
+    payment = Payment.objects.create(
         invoice=record,
         request_key=request_key,
         date=payment_date,
@@ -1014,7 +1078,9 @@ def record_payment(owner, record_id, data):
         sales=sales,
         reference=data.get("reference", ""),
     )
+    bind_payment_revision(payment, record)
     if paid + amount == Decimal(record.calculation["payable"]):
         record.status = "paid"
         record.save(update_fields=["status"])
+    events.payment_recorded.send(sender=record_payment, payment=payment)
     return record

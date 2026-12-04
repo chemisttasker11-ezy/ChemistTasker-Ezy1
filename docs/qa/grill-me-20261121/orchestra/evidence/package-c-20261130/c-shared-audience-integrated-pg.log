@@ -1,0 +1,47 @@
+SOURCE_START 81ff3345e48bb11ff2833435ddcae06c9ff1d343; lane=integrated-c; postgres=16; delta_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+[INFO 2026-11-30 19:25:15 26] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_chemisttasker_ci')...
+Found 8 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, onboarding, organizations, rest_framework, rest_framework_simplejwt, shifts, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-11-30 19:25:17 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-11-30 19:25:17 26] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-11-30 19:25:17 26] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-11-30 19:25:17 26] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-11-30 19:25:17 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-11-30 19:25:17 26] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_anonymous_private_link_requests_sign_in_without_details (shifts.test_shared_access.SharedShiftAudienceTests.test_anonymous_private_link_requests_sign_in_without_details) ... System check identified no issues (0 silenced).
+[WARNING 2026-11-30 19:25:18 26] django.request Forbidden: /api/v1/view-shared-shift/
+ok
+test_cumulative_owner_and_organization_audiences_use_current_membership (shifts.test_shared_access.SharedShiftAudienceTests.test_cumulative_owner_and_organization_audiences_use_current_membership) ... [WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+[WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+ok
+test_current_membership_status_is_rechecked_on_each_request (shifts.test_shared_access.SharedShiftAudienceTests.test_current_membership_status_is_rechecked_on_each_request) ... [WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+[WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+[WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+ok
+test_dedicated_link_is_only_for_its_current_worker_and_manager (shifts.test_shared_access.SharedShiftAudienceTests.test_dedicated_link_is_only_for_its_current_worker_and_manager) ... [WARNING 2026-11-30 19:25:18 26] django.request Forbidden: /api/v1/view-shared-shift/
+[WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+ok
+test_explorer_legacy_membership_cannot_open_community_link_even_if_dedicated (shifts.test_shared_access.SharedShiftAudienceTests.test_explorer_legacy_membership_cannot_open_community_link_even_if_dedicated) ... [WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+ok
+test_inactive_or_deleted_actor_and_unknown_audience_fail_closed (shifts.test_shared_access.SharedShiftAudienceTests.test_inactive_or_deleted_actor_and_unknown_audience_fail_closed) ... [WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+ok
+test_public_sharing_is_free_but_internal_and_hidden_rows_are_never_shared (shifts.test_shared_access.SharedShiftAudienceTests.test_public_sharing_is_free_but_internal_and_hidden_rows_are_never_shared) ... [WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+[WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+[WARNING 2026-11-30 19:25:18 26] django.request Not Found: /api/v1/view-shared-shift/
+ok
+test_share_projection_does_not_disclose_internal_identity_or_documents (shifts.test_shared_access.SharedShiftAudienceTests.test_share_projection_does_not_disclose_internal_identity_or_documents) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.992s
+
+OK
+Preserving test database for alias 'default' ('test_chemisttasker_ci')...
+SOURCE_END 81ff3345e48bb11ff2833435ddcae06c9ff1d343; unchanged=True; exit=0

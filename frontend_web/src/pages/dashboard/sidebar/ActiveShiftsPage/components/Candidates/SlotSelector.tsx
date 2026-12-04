@@ -3,6 +3,7 @@ import { Box, ButtonBase, Stack, Typography } from '@mui/material';
 import { Clock, Users } from 'lucide-react';
 import { NewActivityBadge } from '../../../../shiftCenter/ShiftCentreParts';
 import { Hint, InfoHint } from '../../../../../../components/ui/Hint';
+import { formatShiftDate } from '../../../../../../utils/shiftDisplay';
 import { toneColors, type StatusTone } from '../../../../../../components/ui/tone';
 
 type SlotStatusCounts = {
@@ -30,14 +31,11 @@ const STATUS_PARTS: Array<{ key: keyof SlotStatusCounts; label: string; tone: St
 
 const formatTime = (time?: string | null) => (time ? time.slice(0, 5) : '');
 
-const formatParts = (slot: any) => {
-    const date = new Date(slot.date);
-    return {
-        day: date.toLocaleDateString('en-AU', { weekday: 'short' }),
-        date: date.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }),
-        time: `${formatTime(slot.startTime ?? slot.start_time)} – ${formatTime(slot.endTime ?? slot.end_time)}`,
-    };
-};
+const formatParts = (slot: any) => ({
+    day: formatShiftDate(slot.date, { weekday: 'short' }) ?? '',
+    date: formatShiftDate(slot.date, { day: 'numeric', month: 'short' }) ?? '',
+    time: `${formatTime(slot.startTime ?? slot.start_time)} – ${formatTime(slot.endTime ?? slot.end_time)}`,
+});
 
 export const SlotSelector: React.FC<SlotSelectorProps> = ({
     slots,

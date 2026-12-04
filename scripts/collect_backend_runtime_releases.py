@@ -13,12 +13,16 @@ import sys
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
+from packaging.tags import sys_tags
+from packaging.utils import parse_wheel_filename
 from packaging.version import InvalidVersion, Version
 
 
 MAX_BYTES = 12 * 1024 * 1024
 PYTHON_VERSION = ".".join(map(str, sys.version_info[:3]))
+SUPPORTED_TAGS = frozenset(sys_tags())
 
 
 def fetch_json(name, version=None):
@@ -37,21 +41,68 @@ def fetch_json(name, version=None):
 
 
 def compatible_artifacts(files):
-    return [item for item in files if not item.get("yanked") and
-            PYTHON_VERSION in SpecifierSet(item.get("requires_python") or "")]
+    compatible = []
+    for item in files:
+        if item.get("yanked") or PYTHON_VERSION not in SpecifierSet(item.get("requires_python") or ""):
+            continue
+        filename = item.get("filename", "")
+        if filename.endswith(".whl"):
+            _, _, _, tags = parse_wheel_filename(filename)
+            if not SUPPORTED_TAGS.intersection(tags):
+                continue
+        elif item.get("packagetype") != "sdist":
+            continue
+        compatible.append(item)
+    return compatible
+
+
+def pinned_requirements(path):
+    """Read the production pin manifest without importing the application."""
+    packages = []
+    for number, line in enumerate(path.read_text().splitlines(), start=1):
+        text = line.split("#", 1)[0].strip()
+        if not text:
+            continue
+        requirement = Requirement(text)
+        pins = list(requirement.specifier)
+        if requirement.url or len(pins) != 1 or pins[0].operator != "==" or "*" in pins[0].version:
+            raise ValueError(f"Expected one exact runtime pin at {path}:{number}")
+        if requirement.marker and not requirement.marker.evaluate():
+            continue
+        packages.append({"name": requirement.name, "version": pins[0].version, "vulns": []})
+    return packages
+
+
+def release_details(name, version):
+    metadata, source = fetch_json(name, version)
+    files = compatible_artifacts(metadata.get("urls", []))
+    if not files or Version(metadata.get("info", {}).get("version", "0")) != Version(version):
+        raise ValueError(f"No non-yanked compatible artifact confirms {name}=={version}")
+    return {
+        "version": version, "source": source,
+        "requires_python": metadata["info"].get("requires_python"),
+        "requires_dist": metadata["info"].get("requires_dist") or [],
+        "artifact_count": len(files),
+        "compatible_wheels": sorted(item["filename"] for item in files if item["filename"].endswith(".whl")),
+        "source_build_required": not any(item["filename"].endswith(".whl") for item in files),
+        "first_upload": min(item["upload_time_iso_8601"] for item in files),
+    }
 
 
 def collect(package):
     name = package["name"]
     findings = package.get("vulns", [])
     result = {
-        "package": name, "installed": package["version"],
+        "package": name, "selected_version": package["version"],
         "advisory_entries": len(findings),
         "unique_advisory_ids": sorted({item["id"] for item in findings}),
         "reported_fix_versions": sorted({version for item in findings for version in item.get("fix_versions", [])}),
         "findings_without_reported_fix": sorted({item["id"] for item in findings if not item.get("fix_versions")}),
     }
     try:
+        result["selected_release"] = release_details(name, package["version"])
+        if not findings:
+            return result
         project, source = fetch_json(name)
         releases = []
         for text, files in project.get("releases", {}).items():
@@ -74,40 +125,34 @@ def collect(package):
         result["unavailable_reported_fixes"] = sorted(set(result["reported_fix_versions"]) - available)
         result["candidates"] = []
         for version in sorted(candidates, key=Version):
-            metadata, version_source = fetch_json(name, version)
-            files = compatible_artifacts(metadata.get("urls", []))
-            if not files or metadata.get("info", {}).get("version") != version:
-                raise ValueError("Version-specific metadata did not confirm the candidate")
-            result["candidates"].append({
-                "version": version, "source": version_source,
-                "requires_python": metadata["info"].get("requires_python"),
-                "requires_dist": metadata["info"].get("requires_dist", []),
-                "artifact_count": len(files),
-                "first_upload": min(item["upload_time_iso_8601"] for item in files),
-            })
+            result["candidates"].append(release_details(name, version))
     except Exception as exc:
         result["metadata_error"] = f"{type(exc).__name__}: {exc}"
     return result
 
 
-def main():
-    directory = Path("runtime-evidence")
+def main(directory=Path("runtime-evidence"), requirements=Path("backend/requirements.txt")):
+    directory.mkdir(parents=True, exist_ok=True)
     report = directory / "advisories.json"
-    if not report.is_file():
-        print("No audit report; cannot infer release-update candidates.")
-        return
-    packages = [item for item in json.loads(report.read_text())["dependencies"] if item.get("vulns")]
+    audit_available = report.is_file()
+    if audit_available:
+        packages = json.loads(report.read_text())["dependencies"]
+    else:
+        print("No audit report: verifying requested pins only; installation and vulnerability acceptance remain unverified.")
+        packages = pinned_requirements(requirements)
     with ThreadPoolExecutor(max_workers=4) as executor:
         results = list(executor.map(collect, packages))
     output = {
         "collected_at": datetime.now(timezone.utc).isoformat(),
         "python": PYTHON_VERSION,
+        "selection_source": "resolved_audit" if audit_available else "requested_pins",
+        "audit_available": audit_available,
         "policy": "Read-only evidence. No requirement updates, advisory suppression or audit-result overrides.",
         "packages": results,
     }
     (directory / "release-metadata.json").write_text(json.dumps(output, indent=2) + "\n")
     for item in results:
-        print(item["package"], item["installed"], "latest=", item.get("latest_compatible_stable"),
+        print(item["package"], item["selected_version"], "latest=", item.get("latest_compatible_stable"),
               "unavailable_fixes=", item.get("unavailable_reported_fixes"),
               "unfixed=", item["findings_without_reported_fix"], item.get("metadata_error", ""))
     if any(item.get("metadata_error") for item in results):

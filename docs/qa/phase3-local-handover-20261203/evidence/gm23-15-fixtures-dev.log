@@ -1,0 +1,6 @@
+Sanitized result excerpt from gm23-15-fixtures-dev.log. Retained 4 of 210 original lines.
+
+✔ C platform callbacks pass the selected shift, offer and slot without crossing dates (32.4536ms)
+ℹ pass 181
+ℹ fail 0
+exit=0

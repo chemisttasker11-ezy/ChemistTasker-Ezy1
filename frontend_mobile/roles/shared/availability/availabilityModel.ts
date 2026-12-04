@@ -145,7 +145,8 @@ export function availabilitySlotKey(row: Record<string, any>): string {
   const until = recurring ? String(row.recurringEndDate ?? row.recurring_end_date ?? '').trim() : '';
   const notify = Boolean(row.notifyNewShifts ?? row.notify_new_shifts) ? '1' : '0';
   const notes = String(row.notes ?? '').trim();
-  return [date, start, end, isAllDay ? '1' : '0', recurring ? '1' : '0', days, until, notify, notes].join('|');
+  const key = [date, start, end, isAllDay ? '1' : '0', recurring ? '1' : '0', days, until, notify, notes].join('|');
+  return (row.isUnavailable ?? row.is_unavailable) === true ? `date-off|${key}` : key;
 }
 
 export function unsavedAvailabilityPayloads(
@@ -164,7 +165,7 @@ export function computeMonthAvailabilityDates(
   const [mStart, mEnd] = [`${year}-${String(month + 1).padStart(2, '0')}-01`, `${year}-${String(month + 1).padStart(2, '0')}-${String(daysInMonth).padStart(2, '0')}`];
 
   entries.forEach((entry) => {
-    if (!entry.date) return;
+    if (!entry.date || (entry.isUnavailable ?? entry.is_unavailable) === true) return;
     const isRecurring = Boolean(entry.isRecurring ?? entry.is_recurring);
     const endDate = String(entry.recurringEndDate ?? entry.recurring_end_date ?? '');
     const days = Array.isArray(entry.recurringDays ?? entry.recurring_days) ? (entry.recurringDays ?? entry.recurring_days) : [];
@@ -187,6 +188,7 @@ export function computeMonthAvailabilityDates(
       }
     }
   });
+  entries.filter(entry => (entry.isUnavailable ?? entry.is_unavailable) === true).forEach(entry => dates.delete(entry.date));
   return dates;
 }
 

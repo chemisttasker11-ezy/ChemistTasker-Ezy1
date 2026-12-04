@@ -12,7 +12,6 @@ import {
   Gift,
   GraduationCap,
   HardHat,
-  Heart,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -20,7 +19,6 @@ import {
   MessageSquare,
   ReceiptText,
   Search,
-  ShieldCheck,
   ShoppingBag,
   Star,
   Store,
@@ -85,6 +83,7 @@ export function useWorkerShell(persona: 'pharmacist' | 'otherstaff') {
           { label: 'Attendance PIN', icon: KeyRound, route: '/attendance-pin' },
           { label: 'My hours', icon: Clock, route: '/my-hours' },
           { label: 'My leave', icon: CalendarOff, route: '/my-leave' },
+          { label: 'Leave balances', icon: CalendarCheck, route: '/workforce/leave-balances' },
           { label: 'Calendar', icon: CalendarDays, route: `${p}/calendar` },
         ],
       },
@@ -122,7 +121,6 @@ export function useWorkerShell(persona: 'pharmacist' | 'otherstaff') {
           { label: 'Pharmacy Hub', icon: Users, route: `${p}/hub` },
           { label: 'Learning', icon: GraduationCap, route: `${p}/learning` },
           { label: 'Marketplace', icon: ShoppingBag, route: '/marketplace' },
-          { label: 'Ethical Marketplace', icon: ShieldCheck, route: '/marketplace/ethical/access' },
         ],
       },
     ];
@@ -131,7 +129,6 @@ export function useWorkerShell(persona: 'pharmacist' | 'otherstaff') {
   const account = useMemo<MoreItem[]>(
     () => [
       { label: 'Profile', icon: UserRound, route: `/${persona}/profile` },
-      { label: 'Interests', icon: Heart, route: `/${persona}/interests` },
       { label: 'My ratings', icon: Star, route: '/profile/ratings' },
       { label: 'Help & support', icon: LifeBuoy, route: '/contact' },
     ],

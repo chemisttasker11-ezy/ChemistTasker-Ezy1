@@ -36,7 +36,7 @@ function load(relative, imports) {
   }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
-    module, exports: module.exports, console, Date, Set, Map,
+    module, exports: module.exports, console, Date, Set, Map, URLSearchParams,
     require(name) {
       if (!Object.prototype.hasOwnProperty.call(imports, name)) {
         throw new Error('Unmocked import ' + name + ' in ' + relative);
@@ -64,7 +64,8 @@ function textOf(node) {
   if (typeof node.type === 'function') return textOf(node.type(node.props));
   return textOf(node.props && node.props.children);
 }
-function boardHarness(screenWidth = 360, fontScale = 1) {
+function boardHarness(screenWidth = 360, fontScale = 1, actor = null) {
+  const navigation = [];
   const slots = [];
   let index = 0;
   const react = {
@@ -81,6 +82,16 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
   function Card(props) { return jsx('Card', props); }
   Card.Content = 'Card.Content';
   paper.Card = Card;
+  const cancellation = load('features/cancellations/CancellationLink.tsx', {
+    '@chemisttasker/shared-core': load('../shared-core/src/policy/accessPolicy.ts', {
+      '../constants/capabilities': load('../shared-core/src/constants/capabilities.ts', {}),
+      '../constants/roles': load('../shared-core/src/constants/roles.ts', {}),
+    }),
+    '@/context/AuthContext': { useAuth: () => ({ user: actor }) },
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native-paper': paper,
+    'expo-router': { useRouter: () => ({ push: target => navigation.push(target) }) },
+  });
   const actual = load('roles/shared/shifts/OwnerAssignedShiftBoard.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': {
@@ -91,10 +102,14 @@ function boardHarness(screenWidth = 360, fontScale = 1) {
     'react-native-paper': paper,
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': roleIcons, '@/constants/tokens': tokens,
+    './BookingChanges': { BookingChanges: 'BookingChanges' },
+    './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+    '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
+    '@/features/cancellations/CancellationLink': cancellation,
   });
   return {
     render(props) { index = 0; return actual.default(props); },
-    find, textOf,
+    find, textOf, navigation,
   };
 }
 const sample = {
@@ -132,6 +147,50 @@ function openCard(harness, mode, options) {
   harness.find(tree, x => x.type === 'Card')[0].props.onPress();
   return harness.render(p);
 }
+
+test('confirmed and historical assigned boards expose booking notes beside the agreement for their own post', () => {
+  for (const mode of ['confirmed', 'history']) {
+    const h = boardHarness();
+    assert.equal(h.find(h.render(props(mode)), node => node.type === 'BookingNotes').length, 0);
+    const tree = openDates(h, mode);
+    const controls = h.find(tree, node => node.type === 'BookingNotes');
+    assert.equal(controls.length, 1); assert.equal(controls[0].props.shiftId, sample.id);
+    assert.equal(Boolean(controls[0].props.readOnly), false);
+    assert.equal(h.find(tree, node => node.type === 'BookingAgreements').length, 1);
+  }
+});
+
+test('assigned boards execute the real cancellation control with the current pharmacy context', () => {
+  for (const mode of ['confirmed', 'history']) {
+    for (const pharmacyId of [undefined, 7, 19]) {
+      const h = boardHarness();
+      const options = { shifts: [{ ...sample, pharmacyId }] };
+      const label = 'Review cancellations and incidents';
+      assert.equal(buttons(h.render(props(mode, options)), label).length, 0);
+      const tree = openDates(h, mode, options);
+      const controls = buttons(tree, label);
+      assert.equal(controls.length, 1);
+      assert.equal(h.find(tree, node => node.type === 'BookingNotes').length, 1);
+      assert.equal(h.find(tree, node => node.type === 'BookingAgreements').length, 1);
+      controls[0].props.onPress();
+      assert.deepEqual(h.navigation, [pharmacyId
+        ? `/booking-cancellations?pharmacy_id=${pharmacyId}`
+        : '/booking-cancellations']);
+    }
+  }
+});
+
+test('the actual native shift card opens a direct no-show report only for its owner', () => {
+  const owner = { id: 91, role: 'OWNER', memberships: [{ pharmacy_id: 7, role: 'OWNER' }] };
+  const h = boardHarness(360, 1, owner);
+  const actions = buttons(openDates(h, 'confirmed'), 'Report a no-show');
+  assert.equal(actions.length, 1);
+  actions[0].props.onPress();
+  assert.deepEqual(h.navigation, ['/booking-cancellations?pharmacy_id=7&shift_id=12&intent=report_no_show']);
+  assert.equal(buttons(openDates(boardHarness(360, 1, owner), 'history'), 'Report a no-show').length, 0);
+  const other = boardHarness(360, 1, { ...owner, memberships: [{ pharmacy_id: 8, role: 'OWNER' }] });
+  assert.equal(buttons(openDates(other, 'confirmed'), 'Report a no-show').length, 0);
+});
 
 test('R status_pill: exact confirmed and partially booked history summaries before expanding', () => {
   const h = boardHarness();
@@ -224,7 +283,8 @@ test('C profile_rate: existing callbacks keep the exact user and slot ids and ra
 
 // Exercise the complete containers, preserving hook state and effect cleanup across renders.
 function containerHarness(mode, overrides = {}) {
-  const state = { surface: { scopeKey: 'a', persona: 'owner', scopedPharmacyId: null }, user: { role: 'OWNER' } };
+  const state = { surface: { scopeKey: 'a', persona: 'owner', scopedPharmacyId: null, ready: true, canManageShifts: true },
+    user: { role: 'OWNER', id: 1 }, session: 0, focused: true, allowed: [7] };
   const slots = [], effects = [];
   let cursor = 0;
   const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
@@ -244,6 +304,8 @@ function containerHarness(mode, overrides = {}) {
     fetchDeferredPayrollOffersService: async () => [],
     activateShiftOfferPayrollService: async id => calls.activation.push(id),
     viewAssignedShiftProfileService: async args => { calls.profile.push(args); return { id: args.userId }; },
+    getRepeatWorkPrompt: async () => ({ mode: 'initial' }),
+    submitRepeatWorkResponse: async args => { calls.saved.push(args); },
     fetchMyRatingForTargetService: async args => { calls.rating.push(args); return { stars: 4, comment: 'Great' }; },
     createRatingService: async args => { calls.saved.push(args); }, ...overrides,
   };
@@ -260,8 +322,14 @@ function containerHarness(mode, overrides = {}) {
     '@/components/ui': { ContentState: 'ContentState' }, '@/constants/tokens': tokens,
     './OwnerAssignedShiftBoard': { default: 'Board' }, './useShiftSurface': { useShiftSurface: () => state.surface },
     './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
-    './confirmedPayroll': payroll, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
-    'expo-router': { useRouter: () => ({ push: x => calls.navigation.push(x) }) },
+    '@/features/ratings/PharmacyWorkerBlockControl': { default: 'PharmacyWorkerBlockControl' },
+    '@/utils/authSession': { getSessionGeneration: () => state.session },
+    './confirmedPayroll': payroll, '@/context/AuthContext': { useAuth: () => ({ user: state.user,
+      hasCapability: (cap, id) => cap === 'MANAGE_ROSTER' && state.allowed.includes(id) }) },
+    'expo-router': { useRouter: () => ({ push: x => calls.navigation.push(x) }),
+      useFocusEffect: action => react.useEffect(() => state.focused ? action() : undefined, [action, state.focused]) },
+    './historyShiftCopyRoute': load('roles/shared/shifts/historyShiftCopyRoute.ts', {}),
+    './BookingHistoryOutcomes': { BookingHistorySections: ({ children }) => children },
     '@/utils/chatRoutes': load('utils/chatRoutes.ts', {}),
     '../chat/hooks': { startDirectChat: args => { calls.chats.push(args); return overrides.chat(args); } },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
@@ -459,10 +527,18 @@ function shiftsScreenHarness(who) {
   const calls = {}, mounted = [];
   const count = name => async () => { calls[name] = (calls[name] || 0) + 1; return []; };
   const core = Object.fromEntries(['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts',
-    'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService',
+    'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService', 'getRepeatWorkPrompt', 'submitRepeatWorkResponse',
     'createRatingService', 'viewAssignedShiftProfileService', 'activateShiftOfferPayrollService'].map(name => [name, count(name)]));
+  if (who.confirmedResponses) core.fetchMyConfirmedShifts = async () => {
+    const index = calls.fetchMyConfirmedShifts || 0;
+    calls.fetchMyConfirmedShifts = index + 1;
+    const response = who.confirmedResponses[index];
+    if (response instanceof Error) throw response;
+    return response ?? [];
+  };
   const router = { push() {}, setParams() {} };
   const expo = { useRouter: () => router, usePathname: () => who.pathname,
+    useFocusEffect: action => react.useEffect(action, [action]),
     useLocalSearchParams: () => ({ section: who.section }) };
   const workspace = { workspace: who.workspace ?? 'internal', canUsePlatform: true, selectedPharmacyId: 7, isLoading: false };
   const policy = load('roles/shared/shifts/shiftSurface.ts', {});
@@ -489,6 +565,10 @@ function shiftsScreenHarness(who) {
     '@/components/ui': { ContentState: 'ContentState', IconTile: 'IconTile', ScalePressable: 'ScalePressable', tabPanelProps: () => ({}) },
     '@/constants/tokens': screenTokens, './OwnerAssignedShiftBoard': { default: 'Board' },
     './useShiftSurface': surfaceHook, './WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
+    './historyShiftCopyRoute': load('roles/shared/shifts/historyShiftCopyRoute.ts', {}),
+    './BookingHistoryOutcomes': { BookingHistorySections: ({ children }) => children },
+    '@/features/ratings/PharmacyWorkerBlockControl': { default: 'PharmacyWorkerBlockControl' },
+    '@/utils/authSession': { getSessionGeneration: () => 0 },
     './confirmedPayroll': load('roles/shared/shifts/confirmedPayroll.ts', {}),
     '@/context/AuthContext': { useAuth: () => ({ user: { role: who.role, id: 91 } }) },
     '@/context/WorkspaceContext': { useWorkspace: () => workspace },
@@ -503,6 +583,19 @@ function shiftsScreenHarness(who) {
   };
   common['./ConfirmedShiftsView'] = load('roles/shared/shifts/ConfirmedShiftsView.tsx', common);
   common['./HistoryShiftsView'] = load('roles/shared/shifts/HistoryShiftsView.tsx', common);
+  if (who.realWorkerCards) {
+    const booked = load('roles/shared/shifts/WorkerBookedShifts.tsx', {
+      ...common, 'react-native': { ...common['react-native'], Platform: { select: urls => urls.default }, Linking: {} },
+      '@/features/cancellations/CancellationLink': { default: 'CancellationLink' },
+      '@/features/booking-notes/BookingNotes': { BookingNotes: 'BookingNotes' },
+      './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
+      './BookingChanges': { BookingChanges: 'BookingChanges' },
+      './ShiftTermsSummary': { ShiftTermsSummary: 'ShiftTermsSummary' },
+      '@chemisttasker/shared-core': { ...core, bookedShiftRateLabel: () => 'Agreed rate', hasVisibleBookedShiftBonus: () => false },
+      '../../../features/nextShift/confirmedShiftTimezone': load('features/nextShift/confirmedShiftTimezone.ts', {}),
+    });
+    common['./WorkerBookedShifts'] = { ...booked, PharmacyDetailsDialog: 'PharmacyDetailsDialog' };
+  }
   common['./WorkerConfirmedShiftsView'] = load('roles/shared/shifts/WorkerConfirmedShiftsView.tsx', common);
   common['./WorkerHistoryShiftsView'] = load('roles/shared/shifts/WorkerHistoryShiftsView.tsx', common);
   const board = name => ({ default: function Board() { mounted.push(name); return jsx('Board', { name }); } });
@@ -524,8 +617,51 @@ function shiftsScreenHarness(who) {
     }
     return tree;
   }
-  return { calls, mounted, open };
+  return { calls, mounted, open, renderWorkerHistoryCard(shift) {
+    const card = common['./WorkerBookedShifts'].WorkerBookedShiftCard;
+    return expand(jsx(card, { shift, mode: 'history', actions: jsx('Button', { children: 'Rate your shift' }) }));
+  } };
 }
+
+test('worker Confirmed route shows exact assigned wall dates and changes rather than recurring templates', async () => {
+  const slots = [{ id: 55, date: '2026-01-01', startTime: '08:00', endTime: '16:00' }];
+  const assignedOccurrences = [
+    { assignmentId: 71, slotId: 55, date: '2027-01-08', startTime: '19:00', endTime: '08:00', timezone: 'Australia/Brisbane', displayTimezone: null },
+    { assignmentId: 72, slotId: 55, date: '2027-01-10', startTime: '10:00', endTime: '18:00', timezone: 'Australia/Brisbane', displayTimezone: 'Australia/Sydney' },
+    { assignmentId: 73, slotId: 55, date: '2027-01-16', startTime: '11:00', endTime: '20:00', timezone: 'Australia/Brisbane', displayTimezone: null },
+  ];
+  const bookingChanges = [
+    { assignmentId: 72, occurrenceId: '55:2027-01-10', date: '2027-01-10', version: 'frozen-known' },
+    { assignmentId: 73, occurrenceId: '55:2027-01-16', date: '2027-01-16', version: 'frozen-unknown' },
+    { assignmentId: 72, occurrenceId: '55:2026-01-01', date: '2026-01-01', version: 'template-mismatch' },
+  ];
+  const who = { role: 'PHARMACIST', pathname: '/pharmacist/shifts', section: 'confirmed', realWorkerCards: true };
+  const row = { id: 109, pharmacy: 7, pharmacyDetail: { id: 7, name: 'Test site' }, slots, bookingChanges };
+  const h = shiftsScreenHarness({ ...who, confirmedResponses: [[{ ...row, assignedOccurrences }]] });
+  const tree = await h.open();
+  const text = textOf(tree);
+  assert.match(text, /8 Jan 2027.*19:00.*08:00/);
+  assert.match(text, /Pharmacy time zone unavailable/);
+  assert.match(text, /Pharmacy time zone: Australia\/Sydney/);
+  assert.match(text, /Confirmed.*3.*dates/);
+  assert.doesNotMatch(text, /1 Jan 2026|Australia\/Brisbane|16:00/);
+  assert.deepEqual(find(tree, x => x.type === 'BookingChanges').map(x => x.props.change.version), ['frozen-known', 'frozen-unknown']);
+  assert.match(text, /Pharmacy details/);
+  for (const type of ['BookingAgreements', 'BookingNotes', 'CancellationLink']) {
+    assert.equal(find(tree, x => x.type === type).length, 1, type);
+  }
+
+  const unknown = shiftsScreenHarness({ ...who, confirmedResponses: [[{ ...row, assignedOccurrences: [] }]] });
+  assert.doesNotMatch(textOf(await unknown.open()), /1 Jan 2026/);
+  const older = shiftsScreenHarness({ ...who, confirmedResponses: [[{ ...row, bookingChanges: [] }]] });
+  assert.match(textOf(await older.open()), /1 Jan 2026/);
+
+  const history = h.renderWorkerHistoryCard({ ...row, assignedOccurrences });
+  assert.match(textOf(history), /1 Jan 2026.*08:00.*16:00.*Worked.*1.*date/);
+  assert.match(textOf(history), /Rate your shift/);
+  assert.doesNotMatch(textOf(history), /Jan 2027|Pharmacy time zone unavailable/);
+  assert.equal(find(history, x => x.type === 'BookingChanges').length, 0, 'terminal History never mounts live change actions');
+});
 const POSTER_REQUESTS = ['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts'];
 const sam = { role: 'PHARMACIST', pathname: '/admin/shifts' };
 
@@ -568,4 +704,124 @@ test('C Shifts tab: owner, org admin with manage_roster and an admin with MANAGE
   await board.open();
   assert.deepEqual(board.mounted, ['community'], 'pharmacist worker board');
   for (const h of [confirmed, history, board]) assert.deepEqual(POSTER_REQUESTS.filter(name => h.calls[name]), []);
+});
+
+
+test('worker confirmed shifts hide raw read errors, allow retry and retain the list on refresh failure', async () => {
+  const internalText = 'Internal upstream transport detail';
+  const failure = Object.assign(new Error('Internal transport exception'), {
+    response: { data: { detail: internalText } },
+  });
+  const h = shiftsScreenHarness({ role: 'PHARMACIST', pathname: '/pharmacist/shifts',
+    section: 'confirmed', confirmedResponses: [failure, [{ id: 109, pharmacy: 7 }], failure] });
+  let tree = await h.open();
+  const state = find(tree, x => x.type === 'ContentState')[0];
+  assert.equal(state?.props.kind, 'error');
+  assert.equal(state.props.title, 'Could not load confirmed shifts');
+  assert.equal(state.props.description, 'Try again to check your confirmed shifts.');
+  assert.doesNotMatch(JSON.stringify(tree), /Internal (upstream|transport)/);
+  state.props.onAction();
+  tree = await h.open();
+  assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
+  assert.equal(find(tree, x => x.type === 'Snackbar')[0]?.props.visible, false);
+  const scrollView = find(tree, x => x.type === 'ScrollView')[0];
+  scrollView.props.refreshControl.props.onRefresh();
+  tree = await h.open();
+  assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
+  const notice = find(tree, x => x.type === 'Snackbar')[0];
+  assert.equal(notice.props.visible, true);
+  assert.equal(textOf(notice), 'Could not refresh your confirmed shifts.');
+  assert.doesNotMatch(JSON.stringify(tree), /Internal (upstream|transport)/);
+  assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 3 });
+});
+
+test('manager exposes booked-change controls only on confirmed board with the real assignment identity', () => {
+  const change = { assignmentId: 31, version: 'v1', offerId: 52, date: '2026-11-08' };
+  const h = boardHarness();
+  const shifts = [{ ...sample, bookingChanges: [change] }];
+  const tree = openCard(h, 'confirmed', { shifts });
+  const controls = h.find(tree, x => x.type === 'BookingChanges');
+  assert.equal(controls.length, 1);
+  assert.equal(controls[0].props.change.assignmentId, 31);
+  assert.equal(controls[0].props.change.offerId, 52);
+  assert.equal(controls[0].props.side, 'manager');
+  const history = boardHarness();
+  assert.equal(history.find(openCard(history, 'history', { shifts }), x => x.type === 'BookingChanges').length, 0);
+});
+
+const copyLabel = 'Copy to new draft';
+const copyable = { ...sample, canCopyForNewPost: true };
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('native copy control is History-only and does not expand a card or alter the original', () => {
+  const board = boardHarness(390);
+  const copied = [];
+  const copyProps = { shifts: [copyable, { ...sample, id: 71, canCopyForNewPost: false }, { ...sample, id: 72 }],
+    onCopyShift: row => copied.push(row.id), canCopyShift: row => row.canCopyForNewPost === true };
+  const history = board.render(props('history', copyProps));
+  assert.equal(buttons(history, copyLabel).length, 1);
+  let stopped = false;
+  buttons(history, copyLabel)[0].props.onPress({ stopPropagation() { stopped = true; } });
+  assert.deepEqual(copied, [copyable.id]);
+  assert.equal(stopped, true);
+  assert.equal(buttons(board.render(props('confirmed', copyProps)), copyLabel).length, 0);
+});
+
+test('authorized manager History entry opens the correct existing copy wizard via IDs and never writes', async () => {
+  for (const persona of ['owner', 'organization', 'admin']) {
+    const harness = containerHarness('history', { fetchHistoryShifts: async () => [
+      copyable, { ...sample, id: 71, canCopyForNewPost: false }, { ...sample, id: 72 },
+    ] });
+    harness.state.surface = { ...harness.state.surface, persona, scopedPharmacyId: persona === 'admin' ? 7 : null };
+    harness.render(); await flush();
+    const board = one(harness.render(), 'Board').props;
+    const [allowed, denied, unknown] = board.shifts;
+    assert.equal(board.canCopyShift(allowed), true);
+    assert.equal(board.canCopyShift(denied), false);
+    assert.equal(board.canCopyShift(unknown), false);
+    board.onCopyShift(denied); board.onCopyShift(unknown);
+    board.onCopyShift(allowed); board.onCopyShift(allowed);
+    assert.deepEqual(plain(harness.calls.navigation), [{
+      pathname: persona === 'admin' ? '/admin/[pharmacyId]/post-shift' : '/' + persona + '/post-shift',
+      params: { copyFromShiftId: String(copyable.id), pharmacyId: '7' },
+    }]);
+    assert.deepEqual(harness.calls.saved, []);
+    assert.deepEqual(harness.calls.activation, []);
+    harness.unmount();
+  }
+});
+
+test('held native copy actions cannot bypass missing site rights, blur or renewed session', async () => {
+  for (const change of ['rights', 'focus', 'session', 'account', 'site', 'worker']) {
+    const h = containerHarness('history', { fetchHistoryShifts: async () => [copyable] });
+    h.render(); await flush();
+    const original = one(h.render(), 'Board').props;
+    assert.ok(original.canCopyShift(copyable));
+    if (change === 'rights') h.state.allowed = [];
+    if (change === 'focus') h.state.focused = false;
+    if (change === 'session') h.state.session++;
+    if (change === 'account') h.state.user = { ...h.state.user, id: 99 };
+    if (change === 'site') h.state.surface = { ...h.state.surface, scopedPharmacyId: 88 };
+    if (change === 'worker') h.state.surface = { ...h.state.surface, persona: 'pharmacist' };
+    if (change !== 'session') h.render();
+    original.onCopyShift(copyable);
+    assert.deepEqual(h.calls.navigation, [], change);
+  }
+});
+
+test('copy route accepts only its strict canonical IDs and rejects duplicate or mixed form/checkout params', () => {
+  const { readHistoryShiftCopyParams } = load('roles/shared/shifts/historyShiftCopyRoute.ts', {});
+  assert.equal(readHistoryShiftCopyParams({ pharmacyId: '7' }), null);
+  assert.deepEqual(plain(readHistoryShiftCopyParams({ copyFromShiftId: '12', pharmacyId: '7' })), {
+    kind: 'history', sourceId: 12, pharmacyId: 7,
+  });
+  for (const invalid of [
+    { copyFromShiftId: ['12', '13'] }, { copyFromShiftId: '../12' }, { copyFromShiftId: '012' },
+    { pharmacyId: ['7'] }, { pharmacyId: '9007199254740992' },
+    { pharmacy_id: '8' }, { edit: '12' }, { dates: '2026-12-12' }, { embedded: '1' },
+    { start: '10:00' }, { employment_type: 'LOCUM' }, { role: 'PHARMACIST' }, { visibility: 'PLATFORM' },
+    { dedicated_user: '91' }, { posting_checkout: '1' }, { posting_purchase_id: 'some-purchase-ref' }, { patternId: 'abc' },
+  ]) {
+    assert.equal(readHistoryShiftCopyParams({ copyFromShiftId: '12', pharmacyId: '7', ...invalid }).kind, 'invalid');
+  }
 });

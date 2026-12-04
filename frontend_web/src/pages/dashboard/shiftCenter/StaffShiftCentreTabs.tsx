@@ -3,6 +3,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import SegmentTabs, { type SegmentTab } from "../../../components/ui/SegmentTabs";
 import { useAuth } from "../../../contexts/AuthContext";
+import { workerShiftWorkspaceHref } from "../../../layouts/dashboardShell/useDashboardWorkspaceScope";
 
 export type StaffSection = "public" | "community" | "confirmed" | "history";
 
@@ -25,10 +26,19 @@ export function StaffShiftCentreTabs({ value }: { value: StaffSection }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
+  const tabs = user?.role === 'EXPLORER' ? TABS.slice(0, 1) : TABS;
+  const selected = tabs.some(tab => tab.value === value) ? value : 'public';
   // /dashboard/pharmacist/shifts/public -> /dashboard/pharmacist/shifts; keeps the workspace query (scope) as it is.
   const base = /^(\/dashboard\/[a-z-]+(?:\/\d+)?\/shifts)/.exec(pathname)?.[1] ?? pathname.replace(/\/[^/]*$/, "");
   return (
-    <SegmentTabs label="Shift Centre sections" idPrefix="staff-shift-centre" tabs={user?.role === 'EXPLORER' ? TABS.slice(0, 2) : TABS} value={value}
-      onChange={next => navigate(`${base}/${next}${search}`)} />
+    <SegmentTabs label="Shift Centre sections" idPrefix="staff-shift-centre" tabs={tabs} value={selected}
+      onChange={next => {
+        if (!tabs.some(tab => tab.value === next)) return;
+        if ((user?.role === "PHARMACIST" || user?.role === "OTHER_STAFF") && (next === "public" || next === "community")) {
+          navigate(workerShiftWorkspaceHref(base, next, new URLSearchParams(search)));
+          return;
+        }
+        navigate(`${base}/${next}${search}`);
+      }} />
   );
 }

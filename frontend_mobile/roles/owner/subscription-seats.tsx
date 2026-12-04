@@ -1,238 +1,220 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button, Card, HelperText, Surface, Text, TextInput } from 'react-native-paper';
+import { Button, Card, HelperText, Surface, Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
-import { createSubscriptionCheckout, getCurrentSubscription, updateSubscriptionSeats } from '@chemisttasker/shared-core';
+import { LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT, LOCUM_BOOKING_HISTORY_TEXT, getCurrentSubscription, type BillingSubscriptionSnapshot, type SubscriptionCancellationScope } from '@chemisttasker/shared-core';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { getSessionGeneration } from '@/utils/authSession';
+import { useAuth } from '@/context/AuthContext';
+import { publicWebOrigin } from '@/features/explore/webLinks';
+import { colors, radius, space, touch } from '@/constants/tokens';
+import SubscriptionCancellationDialog from './SubscriptionCancellationDialog';
 
-type SubscriptionState = {
-  active: boolean;
-  status: string;
-  staffCount: number;
-  extraSeatCount: number;
-  accountName?: string;
-  stripeSubscriptionId?: string | null;
-  currentPeriodEnd?: string | null;
-};
+function subscriptionWebsiteUrl(pharmacyId?: number) {
+  const origin = publicWebOrigin();
+  return pharmacyId === undefined
+    ? `${origin}/dashboard/owner/overview?view=billing`
+    : `${origin}/dashboard/organization/overview?billing=1&pharmacy_id=${encodeURIComponent(String(pharmacyId))}`;
+}
 
-const defaultSubscription: SubscriptionState = {
-  active: false,
-  status: 'inactive',
-  staffCount: 5,
-  extraSeatCount: 0,
-  accountName: '',
-  stripeSubscriptionId: null,
-  currentPeriodEnd: null,
-};
+function validSubscription(data: BillingSubscriptionSnapshot) {
+  return data && typeof data.active === 'boolean' && typeof data.status === 'string' && data.status.trim()
+    && Number.isSafeInteger(data.staffCount) && data.staffCount >= 0
+    && Number.isSafeInteger(data.extraSeatCount) && data.extraSeatCount >= 0;
+}
 
-export default function OwnerSubscriptionSeatsScreen() {
+export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = '/owner/subscription-seats', isBillingScopeCurrent }: {
+  pharmacyId?: number; returnPath?: string; isBillingScopeCurrent?: () => boolean;
+} = {}) {
   const router = useRouter();
   const { checkout } = useLocalSearchParams<{ checkout?: string }>();
-  const [subscription, setSubscription] = useState<SubscriptionState>(defaultSubscription);
-  const [targetStaffCount, setTargetStaffCount] = useState('5');
-  const [targetExtraSeats, setTargetExtraSeats] = useState('0');
+  const { user, isLoading } = useAuth();
+  const session = getSessionGeneration();
+  const scope = JSON.stringify([user?.id, user?.role, session, pharmacyId]);
+  const validSite = pharmacyId === undefined || (Number.isSafeInteger(pharmacyId) && pharmacyId > 0);
+  const available = !isLoading && user?.id != null && validSite;
+  const liveScope = useRef<string | null>(null);
+  liveScope.current = available ? scope : null;
+  const mounted = useRef(false);
+  const loadGeneration = useRef(0);
+  const openingRequest = useRef<object | null>(null);
+  const current = useCallback(() => available && mounted.current && liveScope.current === scope
+    && session === getSessionGeneration() && (isBillingScopeCurrent?.() ?? true), [available, isBillingScopeCurrent, scope, session]);
+  const [result, setResult] = useState<{ scope: string; subscription: BillingSubscriptionSnapshot } | null>(null);
+  const authoritative = useRef<BillingSubscriptionSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
+  const [cancellation, setCancellation] = useState<{ scope: string; selection: SubscriptionCancellationScope } | null>(null);
+  const subscription = available && result?.scope === scope ? result.subscription : null;
+  const canAct = () => current() && subscription != null && authoritative.current === subscription;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; loadGeneration.current++; openingRequest.current = null; };
+  }, []);
 
   const loadSubscription = useCallback(async () => {
+    if (!current()) return;
+    const request = ++loadGeneration.current;
+    const owns = () => current() && request === loadGeneration.current;
+    authoritative.current = null;
+    setResult(null);
     setLoading(true);
     setError('');
     try {
-      const data = await getCurrentSubscription();
-      const nextState: SubscriptionState = {
-        active: !!data?.active,
-        status: data?.status || 'inactive',
-        staffCount: data?.staffCount ?? 5,
-        extraSeatCount: data?.extraSeatCount ?? 0,
-        accountName: data?.accountName ?? '',
-        stripeSubscriptionId: data?.stripeSubscriptionId ?? null,
-        currentPeriodEnd: data?.currentPeriodEnd ?? null,
-      };
-      setSubscription(nextState);
-      setTargetStaffCount(String(Math.max(nextState.staffCount, 5)));
-      setTargetExtraSeats(String(Math.max(nextState.extraSeatCount, 0)));
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || 'Failed to load subscription.');
+      const data = await getCurrentSubscription(pharmacyId);
+      if (!owns()) return;
+      if (!validSubscription(data)) throw new Error('Invalid subscription status');
+      authoritative.current = data;
+      setResult({ scope, subscription: data });
+    } catch {
+      if (owns()) setError('Could not load your subscription. Check your connection and try again.');
     } finally {
-      setLoading(false);
+      if (owns()) setLoading(false);
     }
-  }, []);
+  }, [current, pharmacyId, scope]);
 
   useEffect(() => {
+    openingRequest.current = null;
+    setOpening(false);
+    setCancellation(null);
     void loadSubscription();
   }, [loadSubscription]);
 
   useEffect(() => {
-    if (!checkout) return;
-
-    if (checkout === 'success') {
-      Alert.alert('Subscription', 'Stripe checkout completed. Refreshing your subscription now.');
+    if (!checkout || !current()) return;
+    if (checkout === 'success' || checkout === 'seat_success') {
+      Alert.alert(checkout === 'success' ? 'Subscription' : 'Extra seats', 'Checking your current subscription status.');
       void loadSubscription();
-    } else if (checkout === 'cancel') {
-      Alert.alert('Subscription', 'Stripe checkout was cancelled.');
-    } else if (checkout === 'seat_success') {
-      Alert.alert('Extra seats', 'Stripe checkout completed. Refreshing your subscription now.');
-      void loadSubscription();
-    } else if (checkout === 'seat_cancel') {
-      Alert.alert('Extra seats', 'Stripe checkout was cancelled.');
+    } else if (checkout === 'cancel' || checkout === 'seat_cancel') {
+      Alert.alert(checkout === 'cancel' ? 'Subscription' : 'Extra seats', 'Checkout was cancelled.');
     }
+    router.replace(returnPath as any);
+  }, [checkout, current, loadSubscription, router, returnPath]);
 
-    router.replace('/owner/subscription-seats' as any);
-  }, [checkout, loadSubscription, router]);
-
-  const parsedTarget = Math.max(parseInt(targetStaffCount || '5', 10) || 5, 5);
-  const parsedExtraSeats = Math.max(parseInt(targetExtraSeats || '0', 10) || 0, 0);
-  const monthlyTotal = useMemo(
-    () => 30 + (subscription.active ? parsedExtraSeats : 0) * 5,
-    [parsedExtraSeats, parsedTarget, subscription.active],
-  );
-  const periodText = subscription.currentPeriodEnd
-    ? new Date(subscription.currentPeriodEnd).toLocaleDateString()
-    : 'Not available yet';
-
-  const handleStartSubscription = async () => {
-    setSaving(true);
+  const openSubscriptionWebsite = async () => {
+    if (!canAct() || openingRequest.current) return;
+    const request = {};
+    openingRequest.current = request;
+    setOpening(true);
+    setError('');
     try {
-      const res: any = await createSubscriptionCheckout({
-        staffCount: 5,
-        paymentMethod: 'card',
-        platform: 'mobile',
-      });
-      if (res?.url) {
-        await Linking.openURL(res.url);
-      } else if (res?.message) {
-        Alert.alert('Subscription', res.message);
-        await loadSubscription();
-      } else {
-        Alert.alert('Error', 'Unexpected response from server.');
-      }
-    } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to start subscription.');
+      // Normal browser and first-party Vite route; no native session or checkout data is transferred.
+      await Linking.openURL(subscriptionWebsiteUrl(pharmacyId));
+    } catch {
+      if (current() && openingRequest.current === request) setError('Could not open the website. Try again.');
     } finally {
-      setSaving(false);
+      if (current() && openingRequest.current === request) {
+        openingRequest.current = null;
+        setOpening(false);
+      }
     }
   };
 
-  const handleUpdateSeats = async () => {
-    const desiredStaffCount = 5 + parsedExtraSeats;
-    if (desiredStaffCount === subscription.staffCount) {
-      Alert.alert('No changes', 'No seat change detected.');
-      return;
-    }
-    setSaving(true);
-    try {
-      const data = await updateSubscriptionSeats({ staffCount: desiredStaffCount, platform: 'mobile' });
-      if (data?.url) {
-        await Linking.openURL(data.url);
-      } else {
-        Alert.alert('Updated', data?.message || 'Redirecting to Stripe checkout.');
-      }
-    } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.detail || err?.message || 'Failed to update seats.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (loading) {
+  if (isLoading || (available && loading && !subscription)) {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.center}>
-          <ActivityIndicator />
-          <Text style={styles.loadingText}>Loading subscription...</Text>
+          <ActivityIndicator accessibilityLabel="Loading subscription" />
+          <Text style={styles.loadingText}>Loading subscription…</Text>
         </View>
       </SafeAreaView>
     );
   }
 
+  const periodText = subscription?.currentPeriodEnd
+    ? new Date(subscription.currentPeriodEnd).toLocaleDateString('en-AU')
+    : 'Not available yet';
+  const seatChangesPaused = Object.values(subscription?.cancellation ?? {}).some(details => details?.scheduled || details?.pendingRequestKey);
+
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
-        {error ? <HelperText type="error">{error}</HelperText> : null}
+        {error ? <HelperText type="error" accessibilityRole="alert">{error}</HelperText> : null}
+        {!available ? <Text accessibilityRole="alert">This subscription is not available for your current account or pharmacy.</Text> : null}
+        {subscription?.cancellation && <Card style={styles.card}><Card.Content>
+          {Object.entries(subscription.cancellation).map(([component, details]) => details?.scheduled && <Text key={component}>
+            {component === 'base' ? 'Base subscription' : 'Extra seats'} renewal cancellation is scheduled{details.endsAt ? ` for ${new Date(details.endsAt).toLocaleString()}` : ''}.
+          </Text>)}
+          {subscription.cancellation.base && (!subscription.cancellation.base.scheduled || subscription.cancellation.base.pendingRequestKey) && <Button onPress={() => {
+            if (canAct()) setCancellation({ scope, selection: 'subscription' });
+          }}>Cancel subscription at renewal</Button>}
+          {subscription.cancellation.extra_seats && (!subscription.cancellation.extra_seats.scheduled || subscription.cancellation.extra_seats.pendingRequestKey) && <Button onPress={() => {
+            if (canAct()) setCancellation({ scope, selection: 'extra_seats' });
+          }}>Cancel extra seats at renewal</Button>}
+        </Card.Content></Card>}
+        {subscription?.renewalPayments?.map(payment => <Card key={payment.component} style={styles.card}>
+          <Card.Content>
+            <Text accessibilityRole="alert">{payment.component === 'extra_seats' ? 'Extra-seat' : 'Subscription'} renewal payment is overdue. The seven-day grace deadline is {new Date(payment.graceUntil).toLocaleString()}. Affected benefits end at that time if payment remains unpaid.</Text>
+            {payment.paymentUrl && <Button onPress={() => {
+              if (!canAct()) return;
+              void Linking.openURL(payment.paymentUrl!).catch(() => {
+                if (canAct()) setError('Could not open the renewal invoice. Try again.');
+              });
+            }}>Pay renewal on the website</Button>}
+          </Card.Content>
+        </Card>)}
 
         <Card style={styles.card}>
-          <Card.Content>
-            <Text variant="titleLarge" style={styles.title}>
-              Subscription and seats
-            </Text>
-            <Text variant="bodyMedium" style={styles.subtitle}>
-              {subscription.active
-                ? 'Your owner subscription is active. Add or reduce extra seats below.'
-                : 'You do not have an active owner subscription yet. Start the subscription first, then manage extra seats here.'}
-            </Text>
+          <Card.Content style={styles.group}>
+            <Text variant="titleLarge" accessibilityRole="header">Subscription and seats</Text>
+            <Text variant="bodyMedium" style={styles.sectionCopy}>View your plan and seat counts here. To subscribe or change seats, open the ChemistTasker website.</Text>
           </Card.Content>
         </Card>
 
-        {subscription.active ? (
-          <>
-            <Surface style={styles.summary}>
-              <Text variant="labelLarge" style={styles.summaryLabel}>Status</Text>
-              <Text variant="titleMedium" style={styles.summaryValue}>{subscription.status}</Text>
-              <Text variant="bodySmall" style={styles.summaryMeta}>Billing account: {subscription.accountName || 'Owner account'}</Text>
-              <Text variant="bodySmall" style={styles.summaryMeta}>Current seats: {subscription.staffCount}</Text>
-              <Text variant="bodySmall" style={styles.summaryMeta}>Extra seats: {subscription.extraSeatCount}</Text>
-              <Text variant="bodySmall" style={styles.summaryMeta}>Next period end: {periodText}</Text>
-            </Surface>
-
-            <Card style={styles.card}>
-              <Card.Content>
-                <Text variant="titleMedium" style={styles.sectionTitle}>Add seats</Text>
-                <Text variant="bodySmall" style={styles.sectionCopy}>
-                  Base subscription includes 5 seats. Each extra seat is billed at $5 per month.
-                </Text>
-                <TextInput
-                  mode="outlined"
-                  label="Extra seats"
-                  keyboardType="numeric"
-                  value={targetExtraSeats}
-                  onChangeText={setTargetExtraSeats}
-                  style={styles.input}
-                />
-                <Text variant="bodyMedium" style={styles.totalText}>New monthly total: ${monthlyTotal} AUD</Text>
-                <Button mode="contained" onPress={handleUpdateSeats} loading={saving} disabled={saving || parsedExtraSeats < 1}>
-                  Buy extra seats
-                </Button>
-                <Button mode="text" onPress={() => void loadSubscription()} disabled={saving}>
-                  Refresh status
-                </Button>
-              </Card.Content>
-            </Card>
-          </>
-        ) : (
+        {subscription && <>
+          {(subscription.active || subscription.exists) && <Surface style={styles.summary}>
+            <Text variant="labelLarge" style={styles.summaryLabel}>Status</Text>
+            <Text variant="titleMedium" style={styles.summaryValue}>{subscription.status.replace(/_/g, ' ')}</Text>
+            <Text variant="bodySmall" style={styles.summaryMeta}>Billing account: {subscription.accountName || (pharmacyId === undefined ? 'Owner account' : 'Organization account')}</Text>
+            <Text variant="bodySmall" style={styles.summaryMeta}>Current seats: {subscription.staffCount}</Text>
+            <Text variant="bodySmall" style={styles.summaryMeta}>Extra seats: {subscription.extraSeatCount}</Text>
+            <Text variant="bodySmall" style={styles.summaryMeta}>Next period end: {periodText}</Text>
+          </Surface>}
           <Card style={styles.card}>
-            <Card.Content>
-              <Text variant="titleMedium" style={styles.sectionTitle}>Start subscription</Text>
-              <Text variant="bodySmall" style={styles.sectionCopy}>
-                Start the fixed owner subscription first. It includes 5 seats for $30/month. Extra seats are purchased later as a separate add-on.
-              </Text>
-              <Text variant="bodyMedium" style={styles.totalText}>Monthly total: ${monthlyTotal} AUD</Text>
-              <Button mode="contained" onPress={handleStartSubscription} loading={saving} disabled={saving}>
-                Subscribe with card
+            <Card.Content style={styles.group}>
+              {!subscription.active && <Text variant="titleMedium">No active subscription</Text>}
+              <Text variant="bodySmall" style={styles.sectionCopy}>The base plan includes 5 seats for AUD $30 a month. Extra seats are AUD $5 each a month.</Text>
+              {seatChangesPaused && <Text variant="bodySmall">Seat changes are paused while renewal cancellation is scheduled or awaiting confirmation.</Text>}
+              <Button mode="contained" contentStyle={styles.action} onPress={() => void openSubscriptionWebsite()} loading={opening} disabled={opening}>
+                Open subscription on the website
               </Button>
+              <Text variant="bodySmall" style={styles.sectionCopy}>Sign in with your ChemistTasker account. After making changes, return here and refresh your status.</Text>
             </Card.Content>
           </Card>
-        )}
+        </>}
+
+        {available && <Button mode="text" contentStyle={styles.action} onPress={() => void loadSubscription()}>Refresh status</Button>}
+        <Card style={styles.card}>
+          <Card.Content style={styles.group}>
+            <Text variant="titleMedium">Locum booking fees</Text>
+            <Text variant="bodySmall" style={styles.sectionCopy}>{LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT}</Text>
+            <Text variant="bodySmall" style={styles.sectionCopy}>{LOCUM_BOOKING_HISTORY_TEXT}</Text>
+            <Text variant="bodySmall" style={styles.sectionCopy}>Permanent recruitment: AUD40 upfront per advertised vacancy with an eligible subscription (AUD80 standard). Includes 30 days from first publication and no later successful-hire platform fee. Internal staff-only recruitment is free.</Text>
+          </Card.Content>
+        </Card>
       </ScrollView>
+      {subscription && cancellation?.scope === scope && <SubscriptionCancellationDialog key={`${scope}:${cancellation.selection}`} scope={cancellation.selection} pharmacyId={pharmacyId}
+        onClose={() => { if (current()) setCancellation(null); }} onComplete={message => {
+          if (current()) { Alert.alert('Subscription', message); void loadSubscription(); }
+        }} />}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
-  content: { padding: 16, gap: 16, paddingBottom: 32 },
+  container: { flex: 1, backgroundColor: colors.pageBg },
+  content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { marginTop: 12, color: '#6B7280' },
-  card: { borderRadius: 16, backgroundColor: '#FFFFFF' },
-  title: { fontWeight: '700', color: '#111827' },
-  subtitle: { color: '#6B7280', marginTop: 8 },
-  sectionTitle: { fontWeight: '700', color: '#111827', marginBottom: 8 },
-  sectionCopy: { color: '#6B7280', marginBottom: 16 },
-  input: { marginBottom: 16 },
-  totalText: { color: '#111827', fontWeight: '700', marginBottom: 16 },
-  summary: { borderRadius: 16, padding: 16, backgroundColor: '#FFFFFF', elevation: 0 },
-  summaryLabel: { color: '#6B7280', marginBottom: 4 },
-  summaryValue: { color: '#4F46E5', fontWeight: '700', marginBottom: 8 },
-  summaryMeta: { color: '#4B5563', marginBottom: 4 },
+  loadingText: { marginTop: space.md, color: colors.textSecondary },
+  card: { borderRadius: radius.card, backgroundColor: colors.surfaceBg },
+  group: { gap: space.sm },
+  sectionCopy: { color: colors.textSecondary },
+  action: { minHeight: touch.min },
+  summary: { borderRadius: radius.card, padding: space.lg, backgroundColor: colors.surfaceBg, elevation: 0 },
+  summaryLabel: { color: colors.textSecondary, marginBottom: space.xs },
+  summaryValue: { color: colors.primary, fontWeight: '700', marginBottom: space.sm },
+  summaryMeta: { color: colors.textSecondary, marginBottom: space.xs },
 });

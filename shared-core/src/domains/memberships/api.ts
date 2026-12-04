@@ -1,6 +1,7 @@
 import type { MembershipApplicationApi } from '../../types';
 import type { MembershipRecordApi, MembershipInviteLinkApi } from '../../contracts/membershipRecords';
 import type { Collection } from '../../contracts/common';
+import type { MembershipRemovalImpact } from '../../contracts/workforce';
 /** Domain-owned operations extracted from the established shared API. */
 import { fetchApi } from '../../transport/application';
 import { buildQuery, camelCaseKeysDeep, fetchAllPages } from '../../utils/serialization';
@@ -27,11 +28,15 @@ export async function bulkInviteMembersService(payload: unknown) {
     const data = await bulkInviteMembers(payload);
     return data;
 }
-export function deleteMembership(id: number | string) {
-    return fetchApi(`/memberships/${id}/`, { method: 'DELETE' });
+export function getMembershipRemovalImpact(id: number | string) {
+    return fetchApi<MembershipRemovalImpact>(`/memberships/${id}/removal-impact/`);
 }
-export async function deleteMembershipService(membershipId: number | string) {
-    await deleteMembership(membershipId);
+export function deleteMembership(id: number | string, confirmedBookings?: 'keep', removalReview?: string) {
+    const query = buildQuery({ confirmed_bookings: confirmedBookings, removal_review: removalReview });
+    return fetchApi(`/memberships/${id}/${query}`, { method: 'DELETE' });
+}
+export async function deleteMembershipService(membershipId: number | string, confirmedBookings?: 'keep', removalReview?: string) {
+    await deleteMembership(membershipId, confirmedBookings, removalReview);
 }
 export function getMembershipInviteLinks(params?: Record<string, unknown>) {
     const query = buildQuery(params);
@@ -111,6 +116,12 @@ export async function rejectMembershipApplicationService(applicationId: number |
 /** Accepted, rejected and quit membership decisions stay server-owned.
  * Preserve the historical bodyless POST; do not conflate with admin invitations.
  */
-export function respondToMyMembership(id: number | string, action: 'accept' | 'reject' | 'quit') {
-    return fetchApi(`/my-memberships/${id}/${action}/`, { method: 'POST' });
+export function respondToMyMembership(id: number | string, action: 'accept' | 'reject' | 'quit',
+    upgrade?: { acceptUpgrade: true; consentToken: string }) {
+    return fetchApi(`/my-memberships/${id}/${action}/`, {
+        method: 'POST',
+        ...(action === 'accept' && upgrade ? {
+            body: JSON.stringify({ accept_upgrade: upgrade.acceptUpgrade, upgrade_consent_token: upgrade.consentToken }),
+        } : {}),
+    });
 }

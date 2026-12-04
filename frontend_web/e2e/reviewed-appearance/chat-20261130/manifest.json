@@ -1,0 +1,14 @@
+{
+  "reviewed_source": "30facc8bf663f983959ac373a7c3810d45ff3473",
+  "approved_main_source": "25ef200f0c32b2b6fc764a4d05a648b604038794",
+  "workflow_run": 46286993233,
+  "artifact_id": 15320274528,
+  "artifact_sha256": "e99f06eaea11011887b3f3efbd761871b60ce5fc356071fcc5b394a90829a90c",
+  "review": "docs/qa/grill-me-20261121/orchestra/CHAT_APPEARANCE_REVIEW_20261130.md",
+  "files": {
+    "chat-light-390-chromium-win32.png": "98d0b96d09fd2c6c78bf9dc64a551309e1f8221c4c1dd6c5faf2e0f0512c8389",
+    "chat-light-1440-chromium-win32.png": "d585b035446bd08829242f164a850497292bea9c1c96d2ef8ed29e99320d32dd",
+    "chat-dark-390-chromium-win32.png": "cfd2678c66e82ac93b2fec5e6761e2ddbe59bb2b24dbeb0746be4380140d1ca1",
+    "chat-dark-1440-chromium-win32.png": "1c5b779b0f468dbe1aa7107d89fce9552c6d41d8e95444ee64f767d9abcaf308"
+  }
+}

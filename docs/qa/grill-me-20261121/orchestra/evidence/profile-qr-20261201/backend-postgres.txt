@@ -1,0 +1,434 @@
+[INFO 2026-12-01 14:51:04 15] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+[INFO 2026-12-01 14:51:05 15] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-12-01 14:51:05 15] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-12-01 14:51:05 15] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-12-01 14:51:05 15] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-12-01 14:51:05 15] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-12-01 14:51:05 15] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+Using existing test database for alias 'default' ('test_ct_qr')...
+test_account_erasure_removes_codes_and_consumed_request_keys (memberships.test_profile_qr.ProfileQRTests.test_account_erasure_removes_codes_and_consumed_request_keys) ... Found 156 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, messages, organizations, rest_framework, rest_framework_simplejwt, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, memberships, notifications, onboarding, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, shifts, support, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+System check identified no issues (0 silenced).
+[INFO 2026-12-01 14:51:08 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join QR Pharmacy
+ok
+test_application_missing_identity_uses_canonical_required_field_validation (memberships.test_profile_qr.ProfileQRTests.test_application_missing_identity_uses_canonical_required_field_validation) ... [WARNING 2026-12-01 14:51:08 15] django.request Bad Request: /api/v1/profile-qr/apply/
+ok
+test_application_replay_after_rejection_never_reapplies (memberships.test_profile_qr.ProfileQRTests.test_application_replay_after_rejection_never_reapplies) ... ok
+test_application_respects_the_existing_membership_limit_at_intake (memberships.test_profile_qr.ProfileQRTests.test_application_respects_the_existing_membership_limit_at_intake) ... [WARNING 2026-12-01 14:51:09 15] django.request Bad Request: /api/v1/profile-qr/apply/
+ok
+test_authenticated_application_approval_cannot_follow_reassigned_email (memberships.test_profile_qr.ProfileQRTests.test_authenticated_application_approval_cannot_follow_reassigned_email) ... [WARNING 2026-12-01 14:51:09 15] django.request Bad Request: /api/v1/membership-applications/70/approve/
+ok
+test_canonical_application_refusal_returns_original_status_without_orphan (memberships.test_profile_qr.ProfileQRTests.test_canonical_application_refusal_returns_original_status_without_orphan) ... [WARNING 2026-12-01 14:51:10 15] django.request Gone: /api/v1/profile-qr/apply/
+ok
+test_changed_request_id_payload_is_a_conflict_without_new_application (memberships.test_profile_qr.ProfileQRTests.test_changed_request_id_payload_is_a_conflict_without_new_application) ... [WARNING 2026-12-01 14:51:10 15] django.request Conflict: /api/v1/profile-qr/apply/
+ok
+test_client_cannot_override_identity_role_membership_or_activation (memberships.test_profile_qr.ProfileQRTests.test_client_cannot_override_identity_role_membership_or_activation) ... [WARNING 2026-12-01 14:51:10 15] django.request Bad Request: /api/v1/profile-qr/invite/
+[WARNING 2026-12-01 14:51:10 15] django.request Bad Request: /api/v1/profile-qr/invite/
+[WARNING 2026-12-01 14:51:10 15] django.request Bad Request: /api/v1/profile-qr/invite/
+[WARNING 2026-12-01 14:51:10 15] django.request Bad Request: /api/v1/profile-qr/invite/
+[WARNING 2026-12-01 14:51:10 15] django.request Bad Request: /api/v1/profile-qr/apply/
+ok
+test_different_request_ids_reuse_identical_pending_application_and_invitation (memberships.test_profile_qr.ProfileQRTests.test_different_request_ids_reuse_identical_pending_application_and_invitation) ... [INFO 2026-12-01 14:51:10 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join QR Pharmacy
+ok
+test_existing_membership_refusal_rolls_back_internal_link (memberships.test_profile_qr.ProfileQRTests.test_existing_membership_refusal_rolls_back_internal_link) ... [WARNING 2026-12-01 14:51:11 15] django.request Bad Request: /api/v1/profile-qr/apply/
+ok
+test_existing_qr_invitation_preserves_canonical_acceptance_after_manager_scope_removal (memberships.test_profile_qr.ProfileQRTests.test_existing_qr_invitation_preserves_canonical_acceptance_after_manager_scope_removal) ... [INFO 2026-12-01 14:51:11 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join QR Pharmacy
+ok
+test_existing_receipt_does_not_bypass_revocation (memberships.test_profile_qr.ProfileQRTests.test_existing_receipt_does_not_bypass_revocation) ... [INFO 2026-12-01 14:51:11 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join QR Pharmacy
+[WARNING 2026-12-01 14:51:11 15] django.request Not Found: /api/v1/profile-qr/invite/
+ok
+test_invalid_tokens_and_request_ids_are_validation_errors (memberships.test_profile_qr.ProfileQRTests.test_invalid_tokens_and_request_ids_are_validation_errors) ... [WARNING 2026-12-01 14:51:11 15] django.request Bad Request: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:11 15] django.request Bad Request: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:11 15] django.request Bad Request: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:11 15] django.request Bad Request: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:11 15] django.request Bad Request: /api/v1/profile-qr/invite/
+[WARNING 2026-12-01 14:51:11 15] django.request Bad Request: /api/v1/profile-qr/invite/
+[WARNING 2026-12-01 14:51:11 15] django.request Bad Request: /api/v1/profile-qr/
+ok
+test_invitation_replay_after_rejection_never_reinvites_or_repeats_notifications (memberships.test_profile_qr.ProfileQRTests.test_invitation_replay_after_rejection_never_reinvites_or_repeats_notifications) ... [INFO 2026-12-01 14:51:11 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join QR Pharmacy
+ok
+test_new_request_with_changed_application_preserves_the_submitted_record (memberships.test_profile_qr.ProfileQRTests.test_new_request_with_changed_application_preserves_the_submitted_record) ... [WARNING 2026-12-01 14:51:11 15] django.request Conflict: /api/v1/profile-qr/apply/
+ok
+test_organization_scoped_manager_sees_only_permitted_pharmacy (memberships.test_profile_qr.ProfileQRTests.test_organization_scoped_manager_sees_only_permitted_pharmacy) ... ok
+test_other_staff_qr_uses_shift_hero_and_existing_decline_workflow (memberships.test_profile_qr.ProfileQRTests.test_other_staff_qr_uses_shift_hero_and_existing_decline_workflow) ... [INFO 2026-12-01 14:51:12 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join QR Pharmacy
+ok
+test_own_read_is_pure_and_explicit_creation_is_stable_across_sessions (memberships.test_profile_qr.ProfileQRTests.test_own_read_is_pure_and_explicit_creation_is_stable_across_sessions) ... ok
+test_owner_must_choose_pharmacies_and_cannot_expose_another_owners_pharmacy (memberships.test_profile_qr.ProfileQRTests.test_owner_must_choose_pharmacies_and_cannot_expose_another_owners_pharmacy) ... [WARNING 2026-12-01 14:51:12 15] django.request Forbidden: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:12 15] django.request Bad Request: /api/v1/profile-qr/
+[WARNING 2026-12-01 14:51:12 15] django.request Forbidden: /api/v1/profile-qr/apply/
+ok
+test_owner_scan_targets_exact_worker_and_preserves_acceptance_and_notification (memberships.test_profile_qr.ProfileQRTests.test_owner_scan_targets_exact_worker_and_preserves_acceptance_and_notification) ... [INFO 2026-12-01 14:51:12 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join QR Pharmacy
+[WARNING 2026-12-01 14:51:12 15] django.request Not Found: /api/v1/my-memberships/203/accept/
+ok
+test_receipt_contains_only_digest_and_result_and_rolls_back_with_the_action (memberships.test_profile_qr.ProfileQRTests.test_receipt_contains_only_digest_and_result_and_rolls_back_with_the_action) ... [ERROR 2026-12-01 14:51:12 15] django.request Internal Server Error: /api/v1/profile-qr/invite/
+Traceback (most recent call last):
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-qr/backend/memberships/profile_qr_api.py", line 106, in post
+    return Response(invite_from_code(request.user, validated(InviteInput, request.data), request), status=200)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py", line 81, in inner
+    return func(*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-qr/backend/memberships/profile_qr_actions.py", line 111, in invite_from_code
+    return receipt_response(save_receipt(actor, values, digest, membership, "invitation", pharmacy), replayed=False)
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+RuntimeError: synthetic receipt failure
+[INFO 2026-12-01 14:51:12 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join QR Pharmacy
+ok
+test_rotated_disabled_paused_and_deleted_profiles_are_unresolvable_and_unusable (memberships.test_profile_qr.ProfileQRTests.test_rotated_disabled_paused_and_deleted_profiles_are_unresolvable_and_unusable) ... [WARNING 2026-12-01 14:51:13 15] django.request Not Found: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:13 15] django.request Not Found: /api/v1/profile-qr/invite/
+[WARNING 2026-12-01 14:51:13 15] django.request Not Found: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:13 15] django.request Not Found: /api/v1/profile-qr/resolve/
+ok
+test_scoped_manager_resolution_and_actions_honor_current_revocation (memberships.test_profile_qr.ProfileQRTests.test_scoped_manager_resolution_and_actions_honor_current_revocation) ... [WARNING 2026-12-01 14:51:13 15] django.request Forbidden: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:13 15] django.request Forbidden: /api/v1/profile-qr/apply/
+ok
+test_self_explorer_anonymous_and_worker_to_worker_scans_are_refused (memberships.test_profile_qr.ProfileQRTests.test_self_explorer_anonymous_and_worker_to_worker_scans_are_refused) ... [WARNING 2026-12-01 14:51:13 15] django.request Bad Request: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:13 15] django.request Forbidden: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:13 15] django.request Unauthorized: /api/v1/profile-qr/resolve/
+[WARNING 2026-12-01 14:51:13 15] django.request Forbidden: /api/v1/profile-qr/
+[WARNING 2026-12-01 14:51:13 15] django.request Forbidden: /api/v1/profile-qr/resolve/
+ok
+test_under_18_identity_uses_first_name_and_never_exposes_private_details (memberships.test_profile_qr.ProfileQRTests.test_under_18_identity_uses_first_name_and_never_exposes_private_details) ... ok
+test_worker_code_cannot_be_used_to_invite_into_unrelated_pharmacy (memberships.test_profile_qr.ProfileQRTests.test_worker_code_cannot_be_used_to_invite_into_unrelated_pharmacy) ... [WARNING 2026-12-01 14:51:13 15] django.request Forbidden: /api/v1/profile-qr/invite/
+ok
+test_worker_scan_submits_canonical_application_and_owner_approval_creates_favourite (memberships.test_profile_qr.ProfileQRTests.test_worker_scan_submits_canonical_application_and_owner_approval_creates_favourite) ... ok
+test_approval_refusals_and_rejection (memberships.test_membership_workflows_contract.ApplicationDecisionTests.test_approval_refusals_and_rejection) ... [WARNING 2026-12-01 14:51:13 15] django.request Bad Request: /api/v1/membership-applications/75/approve/
+[WARNING 2026-12-01 14:51:13 15] django.request Not Found: /api/v1/membership-applications/75/approve/
+[WARNING 2026-12-01 14:51:13 15] django.request Bad Request: /api/v1/membership-applications/75/award-preview/
+[WARNING 2026-12-01 14:51:13 15] django.request Bad Request: /api/v1/membership-applications/75/reject/
+ok
+test_approving_a_favourite_creates_an_active_membership_for_a_new_account (memberships.test_membership_workflows_contract.ApplicationDecisionTests.test_approving_a_favourite_creates_an_active_membership_for_a_new_account) ... [INFO 2026-12-01 14:51:14 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[WARNING 2026-12-01 14:51:14 15] django.request Bad Request: /api/v1/membership-applications/76/approve/
+ok
+test_generic_application_post_cannot_bypass_the_magic_link (memberships.test_membership_workflows_contract.ApplicationDecisionTests.test_generic_application_post_cannot_bypass_the_magic_link) ... [WARNING 2026-12-01 14:51:14 15] django.request Method Not Allowed: /api/v1/membership-applications/
+[WARNING 2026-12-01 14:51:14 15] django.request Method Not Allowed: /api/v1/membership-applications/
+[WARNING 2026-12-01 14:51:14 15] django.request Gone: /api/v1/magic/memberships/2279bba4-f5e4-41b6-b5cb-dbe69af7b4b7/apply/
+[WARNING 2026-12-01 14:51:14 15] django.request Method Not Allowed: /api/v1/membership-applications/
+[WARNING 2026-12-01 14:51:14 15] django.request Gone: /api/v1/magic/memberships/00e2179a-f7dd-43e8-859b-b34b7405534c/apply/
+ok
+test_org_admin_visibility_keeps_separately_owned_pharmacies (memberships.test_membership_workflows_contract.ApplicationDecisionTests.test_org_admin_visibility_keeps_separately_owned_pharmacies) ... ok
+test_scoped_region_admin_can_see_and_decide_assigned_pharmacy_applications (memberships.test_membership_workflows_contract.ApplicationDecisionTests.test_scoped_region_admin_can_see_and_decide_assigned_pharmacy_applications) ... [INFO 2026-12-01 14:51:14 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+ok
+test_staff_application_requires_the_tfn_pathway (memberships.test_membership_workflows_contract.ApplicationDecisionTests.test_staff_application_requires_the_tfn_pathway) ... [WARNING 2026-12-01 14:51:14 15] django.request Bad Request: /api/v1/membership-applications/80/approve/
+ok
+test_who_sees_applications (memberships.test_membership_workflows_contract.ApplicationDecisionTests.test_who_sees_applications) ... ok
+test_link_scope_is_immutable_but_owner_can_update_expiry (memberships.test_membership_workflows_contract.InviteLinkTests.test_link_scope_is_immutable_but_owner_can_update_expiry) ... [WARNING 2026-12-01 14:51:14 15] django.request Bad Request: /api/v1/membership-invite-links/129/
+[WARNING 2026-12-01 14:51:14 15] django.request Bad Request: /api/v1/membership-invite-links/129/
+[WARNING 2026-12-01 14:51:14 15] django.request Bad Request: /api/v1/membership-invite-links/129/
+[WARNING 2026-12-01 14:51:14 15] django.request Bad Request: /api/v1/membership-invite-links/129/
+ok
+test_links_are_created_by_those_who_may_invite_and_resolved_by_anyone (memberships.test_membership_workflows_contract.InviteLinkTests.test_links_are_created_by_those_who_may_invite_and_resolved_by_anyone) ... [WARNING 2026-12-01 14:51:14 15] django.request Forbidden: /api/v1/membership-invite-links/
+[WARNING 2026-12-01 14:51:14 15] django.request Bad Request: /api/v1/membership-invite-links/
+/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/pagination.py:198: UnorderedObjectListWarning: Pagination may yield inconsistent results with an unordered object_list: <class 'memberships.models.MembershipInviteLink'> QuerySet.
+  paginator = self.django_paginator_class(queryset, page_size)
+[WARNING 2026-12-01 14:51:14 15] django.request Not Found: /api/v1/magic/memberships/not-a-uuid/
+[WARNING 2026-12-01 14:51:14 15] django.request Gone: /api/v1/magic/memberships/cf192046-9c17-412a-b408-abd09fb5f239/
+ok
+test_removing_a_link_preserves_applications_and_disables_the_token (memberships.test_membership_workflows_contract.InviteLinkTests.test_removing_a_link_preserves_applications_and_disables_the_token) ... [WARNING 2026-12-01 14:51:14 15] django.request Not Found: /api/v1/membership-invite-links/131/
+[WARNING 2026-12-01 14:51:14 15] django.request Gone: /api/v1/magic/memberships/1bd48d4e-68a0-4f20-9a0a-46df3eeea0b3/
+ok
+test_a_pharmacy_may_give_a_different_team_role_inside_its_own_team (memberships.test_membership_workflows_contract.InviteTests.test_a_pharmacy_may_give_a_different_team_role_inside_its_own_team) ... [INFO 2026-12-01 14:51:15 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[INFO 2026-12-01 14:51:15 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+ok
+test_bulk_invite_reports_each_row (memberships.test_membership_workflows_contract.InviteTests.test_bulk_invite_reports_each_row) ... [INFO 2026-12-01 14:51:15 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[INFO 2026-12-01 14:51:15 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/bulk_invite/
+ok
+test_expired_direct_invite_can_be_reissued_and_withdrawn (memberships.test_membership_workflows_contract.InviteTests.test_expired_direct_invite_can_be_reissued_and_withdrawn) ... [INFO 2026-12-01 14:51:15 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-12-01 14:51:15 15] django.request Gone: /api/v1/my-memberships/213/accept/
+[WARNING 2026-12-01 14:51:15 15] django.request Forbidden: /api/v1/magic/memberships/direct-WzIxMywiMjAyNi0xMS0yNFQwMzo1MToxNS4zMzU4MjcrMDA6MDAiXQ:1xYEtf:G1KNb02XSxcRJh5ptGiAoKaDarbkDfAt0r3p-Cw2_pA/apply/
+[INFO 2026-12-01 14:51:15 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/my-memberships/213/accept/
+ok
+test_expired_invitee_can_submit_an_application_without_joining (memberships.test_membership_workflows_contract.InviteTests.test_expired_invitee_can_submit_an_application_without_joining) ... [INFO 2026-12-01 14:51:15 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+ok
+test_invite_refusals (memberships.test_membership_workflows_contract.InviteTests.test_invite_refusals) ... [WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:15 15] django.request Not Found: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+ok
+test_inviting_an_existing_worker_is_pending_until_they_respond (memberships.test_membership_workflows_contract.InviteTests.test_inviting_an_existing_worker_is_pending_until_they_respond) ... [INFO 2026-12-01 14:51:15 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-12-01 14:51:15 15] django.request Bad Request: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:16 15] django.request Bad Request: /api/v1/memberships/
+ok
+test_new_invitee_joins_only_after_setting_a_password (memberships.test_membership_workflows_contract.InviteTests.test_new_invitee_joins_only_after_setting_a_password) ... [INFO 2026-12-01 14:51:16 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[INFO 2026-12-01 14:51:16 15] axes.handlers.database AXES: Reset 0 access attempts from database.
+ok
+test_who_may_invite (memberships.test_membership_workflows_contract.InviteTests.test_who_may_invite) ... [INFO 2026-12-01 14:51:16 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[INFO 2026-12-01 14:51:16 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[INFO 2026-12-01 14:51:16 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[WARNING 2026-12-01 14:51:16 15] django.request Forbidden: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:16 15] django.request Forbidden: /api/v1/memberships/
+[INFO 2026-12-01 14:51:16 15] users.tasks Dispatched in-app notification for 1 user(s): You’re invited to join a pharmacy on ChemistTasker
+[WARNING 2026-12-01 14:51:16 15] django.request Forbidden: /api/v1/memberships/
+[WARNING 2026-12-01 14:51:16 15] django.request Forbidden: /api/v1/memberships/
+ok
+test_manager_cannot_activate_a_pending_invitation (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_manager_cannot_activate_a_pending_invitation) ... [WARNING 2026-12-01 14:51:16 15] django.request Bad Request: /api/v1/memberships/226/
+ok
+test_membership_identity_cannot_be_reassigned_by_patch (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_membership_identity_cannot_be_reassigned_by_patch) ... [WARNING 2026-12-01 14:51:16 15] django.request Bad Request: /api/v1/memberships/227/
+[WARNING 2026-12-01 14:51:16 15] django.request Bad Request: /api/v1/memberships/227/
+ok
+test_organization_filter_does_not_expand_an_ordinary_member_to_sibling_pharmacies (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_organization_filter_does_not_expand_an_ordinary_member_to_sibling_pharmacies) ... ok
+test_owner_membership_cannot_be_mutated_through_generic_membership_endpoint (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_owner_membership_cannot_be_mutated_through_generic_membership_endpoint) ... [WARNING 2026-12-01 14:51:17 15] django.request Forbidden: /api/v1/memberships/230/
+[WARNING 2026-12-01 14:51:17 15] django.request Forbidden: /api/v1/memberships/230/
+[WARNING 2026-12-01 14:51:17 15] django.request Forbidden: /api/v1/memberships/230/
+[WARNING 2026-12-01 14:51:17 15] django.request Forbidden: /api/v1/memberships/230/
+ok
+test_owner_removal_revokes_admin_access_when_history_protects_membership (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_owner_removal_revokes_admin_access_when_history_protects_membership) ... ok
+test_owner_removal_revokes_admin_access_without_affecting_other_admins (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_owner_removal_revokes_admin_access_without_affecting_other_admins) ... /workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/pagination.py:198: UnorderedObjectListWarning: Pagination may yield inconsistent results with an unordered object_list: <class 'organizations.models.PharmacyAdmin'> QuerySet.
+  paginator = self.django_paginator_class(queryset, page_size)
+ok
+test_removing_a_member (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_removing_a_member) ... ok
+test_removing_a_member_requires_an_explicit_decision_to_keep_confirmed_work (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_removing_a_member_requires_an_explicit_decision_to_keep_confirmed_work) ... [WARNING 2026-12-01 14:51:17 15] django.request Conflict: /api/v1/memberships/234/
+ok
+test_who_sees_and_who_may_change_the_pharmacy_members (memberships.test_membership_workflows_contract.MembershipVisibilityTests.test_who_sees_and_who_may_change_the_pharmacy_members) ... [WARNING 2026-12-01 14:51:18 15] django.request Forbidden: /api/v1/memberships/235/
+[WARNING 2026-12-01 14:51:18 15] django.request Forbidden: /api/v1/memberships/235/
+ok
+test_accept_reject_and_quit_notify_the_pharmacy (memberships.test_membership_workflows_contract.MyMembershipTests.test_accept_reject_and_quit_notify_the_pharmacy) ... ok
+test_listing_keeps_the_owner_membership_a_valid_contact (memberships.test_membership_workflows_contract.MyMembershipTests.test_listing_keeps_the_owner_membership_a_valid_contact) ... ok
+test_refusals_and_owner_membership (memberships.test_membership_workflows_contract.MyMembershipTests.test_refusals_and_owner_membership) ... [WARNING 2026-12-01 14:51:19 15] django.request Bad Request: /api/v1/my-memberships/242/accept/
+[WARNING 2026-12-01 14:51:19 15] django.request Not Found: /api/v1/my-memberships/242/quit/
+[WARNING 2026-12-01 14:51:19 15] django.request Bad Request: /api/v1/my-memberships/243/quit/
+[WARNING 2026-12-01 14:51:19 15] django.request Bad Request: /api/v1/my-memberships/244/accept/
+ok
+test_revoked_inviter_receives_no_worker_responses (memberships.test_membership_workflows_contract.MyMembershipTests.test_revoked_inviter_receives_no_worker_responses) ... ok
+test_staff_reinvite_does_not_restore_an_old_admin_assignment (memberships.test_membership_workflows_contract.MyMembershipTests.test_staff_reinvite_does_not_restore_an_old_admin_assignment) ... [INFO 2026-12-01 14:51:19 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-12-01 14:51:20 15] django.request Not Found: /api/v1/pharmacy-admins/76/accept-invitation/
+[INFO 2026-12-01 14:51:20 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+[WARNING 2026-12-01 14:51:20 15] django.request Not Found: /api/v1/pharmacy-admins/77/accept-invitation/
+ok
+test_member_without_ahpra_number_expresses_interest_and_claims_internal_shift (memberships.test_ahpra_optional_membership.AhpraOptionalMembershipTests.test_member_without_ahpra_number_expresses_interest_and_claims_internal_shift) ... ok
+test_org_admin_invitation_accepted_without_ahpra_number_gives_internal_access (memberships.test_ahpra_optional_membership.AhpraOptionalMembershipTests.test_org_admin_invitation_accepted_without_ahpra_number_gives_internal_access) ... [INFO 2026-12-01 14:51:20 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+ok
+test_owner_invitation_accepted_without_ahpra_number_gives_internal_access (memberships.test_ahpra_optional_membership.AhpraOptionalMembershipTests.test_owner_invitation_accepted_without_ahpra_number_gives_internal_access) ... [INFO 2026-12-01 14:51:21 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Members Pharmacy
+ok
+test_suspended_member_cannot_complete_public_onboarding_but_keeps_internal_access (memberships.test_ahpra_optional_membership.AhpraOptionalMembershipTests.test_suspended_member_cannot_complete_public_onboarding_but_keeps_internal_access) ... [WARNING 2026-12-01 14:51:21 15] django.request Forbidden: /api/v1/shifts/60/express_interest/
+ok
+test_acceptance_uses_canonical_upgrade_preserves_cv_and_is_idempotent (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_acceptance_uses_canonical_upgrade_preserves_cv_and_is_idempotent) ... ok
+test_contact_and_cv_only_revealed_to_current_connection_managers_after_consent (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_contact_and_cv_only_revealed_to_current_connection_managers_after_consent) ... ok
+test_deactivated_inviter_cannot_authorize_upgrade_through_owner_shortcut (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_deactivated_inviter_cannot_authorize_upgrade_through_owner_shortcut) ... [WARNING 2026-12-01 14:51:22 15] django.request Bad Request: /api/v1/my-memberships/263/accept/
+ok
+test_expired_and_fourth_membership_never_partially_upgrade (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_expired_and_fourth_membership_never_partially_upgrade) ... [WARNING 2026-12-01 14:51:22 15] django.request Bad Request: /api/v1/my-memberships/264/accept/
+[WARNING 2026-12-01 14:51:22 15] django.request Gone: /api/v1/my-memberships/264/accept/
+ok
+test_explicit_versioned_consent_is_required_and_wrong_account_denied (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_explicit_versioned_consent_is_required_and_wrong_account_denied) ... [WARNING 2026-12-01 14:51:22 15] django.request Bad Request: /api/v1/my-memberships/268/accept/
+[WARNING 2026-12-01 14:51:22 15] django.request Bad Request: /api/v1/my-memberships/268/accept/
+[WARNING 2026-12-01 14:51:22 15] django.request Bad Request: /api/v1/my-memberships/268/accept/
+[WARNING 2026-12-01 14:51:22 15] django.request Bad Request: /api/v1/my-memberships/268/accept/
+[WARNING 2026-12-01 14:51:22 15] django.request Not Found: /api/v1/my-memberships/268/accept/
+ok
+test_inviter_cannot_activate_upgrade_and_password_setup_cannot_accept_it (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_inviter_cannot_activate_upgrade_and_password_setup_cannot_accept_it) ... ok
+test_legacy_admin_assignment_at_another_pharmacy_added_after_invitation_cannot_revive (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_legacy_admin_assignment_at_another_pharmacy_added_after_invitation_cannot_revive) ... [WARNING 2026-12-01 14:51:22 15] django.request Bad Request: /api/v1/my-memberships/270/accept/
+ok
+test_legacy_explorer_admin_rows_are_unchanged_by_upgrade_invitation (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_legacy_explorer_admin_rows_are_unchanged_by_upgrade_invitation) ... [WARNING 2026-12-01 14:51:22 15] django.request Bad Request: /api/v1/memberships/
+ok
+test_legacy_membership_does_not_give_explorer_community_shift_access (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_legacy_membership_does_not_give_explorer_community_shift_access) ... [WARNING 2026-12-01 14:51:22 15] django.request Not Found: /api/v1/community-shifts/63/
+[INFO 2026-12-01 14:51:22 15] shifts.browse Shift claim refused: reason=shift_lookup_refused user_id=935 shift_id=None context={'shift_pk': '63'}
+[WARNING 2026-12-01 14:51:22 15] django.request Forbidden: /api/v1/community-shifts/63/claim-shift/
+ok
+test_legacy_organization_assignment_after_invitation_cannot_revive (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_legacy_organization_assignment_after_invitation_cannot_revive) ... [WARNING 2026-12-01 14:51:23 15] django.request Bad Request: /api/v1/my-memberships/272/accept/
+ok
+test_reissued_invitation_does_not_accept_an_old_consent (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_reissued_invitation_does_not_accept_an_old_consent) ... [WARNING 2026-12-01 14:51:23 15] django.request Bad Request: /api/v1/my-memberships/273/accept/
+ok
+test_revoked_inviter_permission_prevents_upgrade (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_revoked_inviter_permission_prevents_upgrade) ... [WARNING 2026-12-01 14:51:23 15] django.request Bad Request: /api/v1/my-memberships/274/accept/
+ok
+test_upgrade_failure_rolls_back_role_profile_receipt_and_membership (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_upgrade_failure_rolls_back_role_profile_receipt_and_membership) ... [ERROR 2026-12-01 14:51:23 15] django.request Internal Server Error: /api/v1/my-memberships/275/accept/
+Traceback (most recent call last):
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/viewsets.py", line 124, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/workspace/scratch/56f2a681d560/ct-venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/56f2a681d560/ct-qr/backend/memberships/views.py", line 476, in accept
+    membership.save(update_fields=['status', 'is_active', 'responded_at', 'updated_at'])
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+RuntimeError: simulated interrupted acceptance
+ok
+test_upgrade_receipt_survives_membership_removal (memberships.test_explorer_upgrade_invites.ExplorerStaffInvitationTests.test_upgrade_receipt_survives_membership_removal) ... ok
+test_activation_before_fulfillment_is_copied_to_later_assignment (client_profile.test_membership_application_integrity.DeferredPayrollActivationTests.test_activation_before_fulfillment_is_copied_to_later_assignment) ... ok
+test_activation_invalidates_open_timesheet_settlement_routing (client_profile.test_membership_application_integrity.DeferredPayrollActivationTests.test_activation_invalidates_open_timesheet_settlement_routing) ... ok
+test_activation_refuses_locked_timesheet_without_enqueueing_rebuild (client_profile.test_membership_application_integrity.DeferredPayrollActivationTests.test_activation_refuses_locked_timesheet_without_enqueueing_rebuild) ... ok
+test_activation_retry_preserves_first_timestamp_and_does_not_invalidate_again (client_profile.test_membership_application_integrity.DeferredPayrollActivationTests.test_activation_retry_preserves_first_timestamp_and_does_not_invalidate_again) ... ok
+test_activation_survives_rebuild_queue_outage_with_durable_dirty_marker (client_profile.test_membership_application_integrity.DeferredPayrollActivationTests.test_activation_survives_rebuild_queue_outage_with_durable_dirty_marker) ... ok
+test_activation_waits_for_tfn_and_super_but_does_not_change_accepted_terms (client_profile.test_membership_application_integrity.DeferredPayrollActivationTests.test_activation_waits_for_tfn_and_super_but_does_not_change_accepted_terms) ... ok
+test_durable_invalidation_failure_rolls_back_activation (client_profile.test_membership_application_integrity.DeferredPayrollActivationTests.test_durable_invalidation_failure_rolls_back_activation) ... ok
+test_abn_external_shift_is_invoice_routed_with_frozen_agreed_rate (client_profile.test_membership_application_integrity.ExternalShiftSettlementRoutingTests.test_abn_external_shift_is_invoice_routed_with_frozen_agreed_rate) ... ok
+test_other_staff_tfn_uses_onboarding_classification_and_owner_bonus (client_profile.test_membership_application_integrity.ExternalShiftSettlementRoutingTests.test_other_staff_tfn_uses_onboarding_classification_and_owner_bonus) ... ok
+test_pharmacist_tfn_must_be_above_applicable_award_floor (client_profile.test_membership_application_integrity.ExternalShiftSettlementRoutingTests.test_pharmacist_tfn_must_be_above_applicable_award_floor) ... ok
+test_tfn_external_shift_can_defer_payroll_setup_without_blocking_acceptance (client_profile.test_membership_application_integrity.ExternalShiftSettlementRoutingTests.test_tfn_external_shift_can_defer_payroll_setup_without_blocking_acceptance) ... ok
+test_tfn_external_shift_routes_to_payroll_when_profile_is_ready (client_profile.test_membership_application_integrity.ExternalShiftSettlementRoutingTests.test_tfn_external_shift_routes_to_payroll_when_profile_is_ready) ... ok
+test_tfn_external_shift_routes_to_timesheet_only_when_payroll_disabled (client_profile.test_membership_application_integrity.ExternalShiftSettlementRoutingTests.test_tfn_external_shift_routes_to_timesheet_only_when_payroll_disabled) ... ok
+test_only_accepted_invoice_routed_assignment_can_enter_internal_invoice (client_profile.test_membership_application_integrity.InvoiceSettlementBoundaryTests.test_only_accepted_invoice_routed_assignment_can_enter_internal_invoice) ... ok
+test_payroll_or_timesheet_assignment_cannot_enter_internal_invoice (client_profile.test_membership_application_integrity.InvoiceSettlementBoundaryTests.test_payroll_or_timesheet_assignment_cannot_enter_internal_invoice) ... ok
+test_approval_rejects_explicit_invalid_employment_type (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_approval_rejects_explicit_invalid_employment_type) ... ok
+test_favourite_application_does_not_require_award_classification (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_favourite_application_does_not_require_award_classification) ... ok
+test_owner_review_edit_queues_applicant_notification (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_owner_review_edit_queues_applicant_notification) ... ok
+test_payment_profile_summary_is_safe_and_reports_tfn_readiness (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_payment_profile_summary_is_safe_and_reports_tfn_readiness) ... ok
+test_payroll_enabled_staff_requires_award_classification (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_payroll_enabled_staff_requires_award_classification) ... ok
+test_public_application_succeeds_when_notification_queue_is_unavailable (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_public_application_succeeds_when_notification_queue_is_unavailable) ... [INFO 2026-12-01 14:51:24 15] users.tasks Preparing email template=emails/membership_application_submitted.html recipients=1 cc=0
+[INFO 2026-12-01 14:51:24 15] users.tasks Email sent successfully.
+[INFO 2026-12-01 14:51:24 15] celery.app.trace Task client_profile.tasks.email_membership_application_submitted[deb3a9de-0a17-4e81-a03d-e9e8b083dc4a] succeeded in 0.04870283600007497s: None
+[INFO 2026-12-01 14:51:24 15] users.tasks Dispatched in-app notification for 1 user(s): New membership application: Integrity Pharmacy
+ok
+test_review_locks_identifiers_and_audits_employment_changes (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_review_locks_identifiers_and_audits_employment_changes) ... ok
+test_same_email_cannot_create_two_pending_applications_for_pharmacy (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_same_email_cannot_create_two_pending_applications_for_pharmacy) ... ok
+test_same_mobile_and_dob_cannot_create_second_pending_identity (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_same_mobile_and_dob_cannot_create_second_pending_identity) ... ok
+test_staff_approval_rejects_abn_source_profile (client_profile.test_membership_application_integrity.MembershipApplicationIntegrityTests.test_staff_approval_rejects_abn_source_profile) ... ok
+test_full_time_candidate_post_still_requires_advertised_pay (client_profile.test_membership_application_integrity.PayrollOptInRosterRoutingTests.test_full_time_candidate_post_still_requires_advertised_pay) ... ok
+test_payroll_off_direct_staff_assignment_does_not_require_engagement_or_rates (client_profile.test_membership_application_integrity.PayrollOptInRosterRoutingTests.test_payroll_off_direct_staff_assignment_does_not_require_engagement_or_rates) ... ok
+test_payroll_on_keeps_strict_payment_profile_and_engagement_path (client_profile.test_membership_application_integrity.PayrollOptInRosterRoutingTests.test_payroll_on_keeps_strict_payment_profile_and_engagement_path) ... ok
+test_roster_assignment_exposes_frozen_settlement_and_timesheet_context (client_profile.test_membership_application_integrity.PayrollOptInRosterRoutingTests.test_roster_assignment_exposes_frozen_settlement_and_timesheet_context) ... ok
+test_actual_account_route_and_unmodified_production_ports_complete_after_thirty_days (users.test_composed_account_erasure.ComposedAccountErasureTests.test_actual_account_route_and_unmodified_production_ports_complete_after_thirty_days) ... ok
+test_complete_invoice_snapshot_needs_no_extra_personal_identity_archive (users.test_composed_account_erasure.ComposedAccountErasureTests.test_complete_invoice_snapshot_needs_no_extra_personal_identity_archive) ... ok
+test_failure_after_retention_rolls_back_identity_archive_and_all_private_erasure (users.test_composed_account_erasure.ComposedAccountErasureTests.test_failure_after_retention_rolls_back_identity_archive_and_all_private_erasure) ... ok
+test_financial_identity_is_minimal_encrypted_and_existing_records_are_unchanged (users.test_composed_account_erasure.ComposedAccountErasureTests.test_financial_identity_is_minimal_encrypted_and_existing_records_are_unchanged) ... ok
+test_paid_subscription_and_checkout_keep_existing_provider_facts_and_minimal_owner_identity (users.test_composed_account_erasure.ComposedAccountErasureTests.test_paid_subscription_and_checkout_keep_existing_provider_facts_and_minimal_owner_identity) ... ok
+test_payroll_and_legacy_assignment_identity_is_preserved_with_accepted_snapshots (users.test_composed_account_erasure.ComposedAccountErasureTests.test_payroll_and_legacy_assignment_identity_is_preserved_with_accepted_snapshots) ... ok
+test_private_contacts_availability_calendars_bookmarks_and_inbox_are_erased_only_for_subject (users.test_composed_account_erasure.ComposedAccountErasureTests.test_private_contacts_availability_calendars_bookmarks_and_inbox_are_erased_only_for_subject) ... ok
+test_private_finance_templates_are_removed_and_linked_financial_customer_is_preserved (users.test_composed_account_erasure.ComposedAccountErasureTests.test_private_finance_templates_are_removed_and_linked_financial_customer_is_preserved) ... ok
+test_shared_chat_history_is_preserved_under_the_explicit_owner_policy (users.test_composed_account_erasure.ComposedAccountErasureTests.test_shared_chat_history_is_preserved_under_the_explicit_owner_policy) ... ok
+test_unpurchased_subscription_does_not_create_an_identity_archive (users.test_composed_account_erasure.ComposedAccountErasureTests.test_unpurchased_subscription_does_not_create_an_identity_archive) ... ok
+test_late_reminder_and_cached_profile_cannot_reissue_to_erased_nominee (users.test_composed_account_erasure.ComposedReferenceErasureTests.test_late_reminder_and_cached_profile_cannot_reissue_to_erased_nominee) ... ok
+test_legacy_email_only_nominee_without_request_is_erased (users.test_composed_account_erasure.ComposedReferenceErasureTests.test_legacy_email_only_nominee_without_request_is_erased) ... ok
+test_received_reference_erases_nominee_and_narrative_but_preserves_completed_outcome (users.test_composed_account_erasure.ComposedReferenceErasureTests.test_received_reference_erases_nominee_and_narrative_but_preserves_completed_outcome) ... ok
+test_replacement_nominee_and_its_response_are_not_erased_by_stale_invitation_binding (users.test_composed_account_erasure.ComposedReferenceErasureTests.test_replacement_nominee_and_its_response_are_not_erased_by_stale_invitation_binding) ... ok
+test_missing_shift_precedes_json_parsing (billing.test_decomposition_boundaries.BillingHttpBoundaryContracts.test_missing_shift_precedes_json_parsing) ... [WARNING 2026-12-01 14:51:27 15] django.request Not Found: /api/v1/billing/charge-fulfillment/1077/
+[WARNING 2026-12-01 14:51:27 15] django.request Not Found: /api/v1/billing/charge-penalty/1077/
+ok
+test_permitted_shift_actor_still_gets_json_validation_before_provider_call (billing.test_decomposition_boundaries.BillingHttpBoundaryContracts.test_permitted_shift_actor_still_gets_json_validation_before_provider_call) ... [WARNING 2026-12-01 14:51:27 15] django.request Bad Request: /api/v1/billing/charge-fulfillment/78/
+[WARNING 2026-12-01 14:51:27 15] django.request Bad Request: /api/v1/billing/charge-penalty/78/
+ok
+test_seat_validation_precedes_missing_account_context (billing.test_decomposition_boundaries.BillingHttpBoundaryContracts.test_seat_validation_precedes_missing_account_context) ... [WARNING 2026-12-01 14:51:27 15] django.request Bad Request: /api/v1/billing/subscription/seats/
+ok
+test_shift_authority_precedes_json_parsing (billing.test_decomposition_boundaries.BillingHttpBoundaryContracts.test_shift_authority_precedes_json_parsing) ... [WARNING 2026-12-01 14:51:27 15] django.request Forbidden: /api/v1/billing/charge-fulfillment/80/
+[WARNING 2026-12-01 14:51:27 15] django.request Forbidden: /api/v1/billing/charge-penalty/80/
+ok
+test_subscription_checkout_retains_earlier_json_parsing (billing.test_decomposition_boundaries.BillingHttpBoundaryContracts.test_subscription_checkout_retains_earlier_json_parsing) ... [WARNING 2026-12-01 14:51:27 15] django.request Bad Request: /api/v1/billing/subscribe/
+ok
+test_application_decisions_recheck_manager_authority_after_user_lock_wait (memberships.test_profile_qr_postgres.ProfileQRConcurrencyTests.test_application_decisions_recheck_manager_authority_after_user_lock_wait) ... [WARNING 2026-12-01 14:51:28 15] django.request Forbidden: /api/v1/membership-applications/93/approve/
+[WARNING 2026-12-01 14:51:28 15] django.request Forbidden: /api/v1/membership-applications/93/reject/
+ok
+test_approval_waits_for_pharmacy_without_holding_application_lock (memberships.test_profile_qr_postgres.ProfileQRConcurrencyTests.test_approval_waits_for_pharmacy_without_holding_application_lock) ... ok
+test_identical_simultaneous_applications_create_one_application_link_and_notification (memberships.test_profile_qr_postgres.ProfileQRConcurrencyTests.test_identical_simultaneous_applications_create_one_application_link_and_notification) ... ok
+test_identical_simultaneous_invitations_create_one_canonical_membership_and_notification (memberships.test_profile_qr_postgres.ProfileQRConcurrencyTests.test_identical_simultaneous_invitations_create_one_canonical_membership_and_notification) ... ok
+test_manager_revocation_while_application_waits_refuses_current_scope (memberships.test_profile_qr_postgres.ProfileQRConcurrencyTests.test_manager_revocation_while_application_waits_refuses_current_scope) ... [WARNING 2026-12-01 14:51:40 15] django.request Forbidden: /api/v1/profile-qr/apply/
+ok
+test_pharmacy_selection_wait_does_not_hold_user_lock_needed_by_invitation (memberships.test_profile_qr_postgres.ProfileQRConcurrencyTests.test_pharmacy_selection_wait_does_not_hold_user_lock_needed_by_invitation) ... ok
+test_rotation_while_an_invitation_waits_invalidates_old_code_before_write (memberships.test_profile_qr_postgres.ProfileQRConcurrencyTests.test_rotation_while_an_invitation_waits_invalidates_old_code_before_write) ... [WARNING 2026-12-01 14:51:45 15] django.request Not Found: /api/v1/profile-qr/invite/
+ok
+test_payroll_enabled_during_pharmacy_lock_wait_rechecks_readiness_and_required_terms (memberships.test_profile_qr_approval_freshness_postgres.ApplicationApprovalFreshnessTests.test_payroll_enabled_during_pharmacy_lock_wait_rechecks_readiness_and_required_terms) ... [WARNING 2026-12-01 14:51:47 15] django.request Bad Request: /api/v1/membership-applications/96/approve/
+[WARNING 2026-12-01 14:51:47 15] django.request Bad Request: /api/v1/membership-applications/97/approve/
+ok
+test_review_role_changed_during_pharmacy_lock_wait_uses_current_default_employment (memberships.test_profile_qr_approval_freshness_postgres.ApplicationApprovalFreshnessTests.test_review_role_changed_during_pharmacy_lock_wait_uses_current_default_employment) ... [INFO 2026-12-01 14:51:50 15] users.tasks Dispatched in-app notification for 1 user(s): Application updated: Current approval pharmacy
+[INFO 2026-12-01 14:51:50 15] users.tasks Preparing email template=emails/membership_application_review_updated.html recipients=1 cc=0
+[INFO 2026-12-01 14:51:50 15] users.tasks Email sent successfully.
+[INFO 2026-12-01 14:51:50 15] celery.app.trace Task client_profile.tasks.email_membership_application_review_updated[23f582d5-ac08-42b1-9dbb-ce51237e7363] succeeded in 0.03927324500000395s: None
+ok
+test_duplicate_requests_commit_one_role_transition_and_one_consent (memberships.test_explorer_upgrade_invites.ConcurrentExplorerAcceptanceTests.test_duplicate_requests_commit_one_role_transition_and_one_consent) ... ok
+test_magic_paths_keep_client_profile_namespace (memberships.test_urls.MembershipUrlOwnershipTests.test_magic_paths_keep_client_profile_namespace) ... ok
+test_router_groups_preserve_canonical_membership_contract (memberships.test_urls.MembershipUrlOwnershipTests.test_router_groups_preserve_canonical_membership_contract) ... ok
+test_acceptance_rechecks_inviter_pause_before_upgrading_or_connecting (memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_acceptance_rechecks_inviter_pause_before_upgrading_or_connecting) ... [INFO 2026-12-01 14:51:54 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Characterization Pharmacy
+[INFO 2026-12-01 14:51:54 15] users.tasks Preparing email template=emails/pharmacy_invite_existing_user.html recipients=1 cc=0
+[INFO 2026-12-01 14:51:54 15] users.tasks Email sent successfully.
+[INFO 2026-12-01 14:51:54 15] celery.app.trace Task users.tasks.send_email_task[16bcf7f3-cb32-4832-8829-fae7bed2d4d3] succeeded in 0.04595797699994364s: None
+[WARNING 2026-12-01 14:51:54 15] django.request Forbidden: /api/v1/my-memberships/290/accept/
+ok
+test_invite_rechecks_the_inviter_after_waiting_on_the_lifecycle_lock (memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_invite_rechecks_the_inviter_after_waiting_on_the_lifecycle_lock) ... [WARNING 2026-12-01 14:51:56 15] django.request Bad Request: /api/v1/memberships/
+ok
+test_reciprocal_connections_lock_users_in_one_order_without_deadlock (memberships.test_account_lifecycle_fences.MembershipLifecycleConcurrencyTests.test_reciprocal_connections_lock_users_in_one_order_without_deadlock) ... [INFO 2026-12-01 14:51:59 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Characterization Pharmacy
+[INFO 2026-12-01 14:51:59 15] users.tasks Preparing email template=emails/pharmacy_invite_existing_user.html recipients=1 cc=0
+[INFO 2026-12-01 14:51:59 15] users.tasks Dispatched in-app notification for 1 user(s): Invitation to join Characterization Pharmacy
+[INFO 2026-12-01 14:51:59 15] users.tasks Preparing email template=emails/pharmacy_invite_existing_user.html recipients=1 cc=0
+[INFO 2026-12-01 14:51:59 15] users.tasks Email sent successfully.
+[INFO 2026-12-01 14:51:59 15] users.tasks Email sent successfully.
+[INFO 2026-12-01 14:51:59 15] celery.app.trace Task users.tasks.send_email_task[e1739e4e-444a-411d-9406-5ff20da6c9a1] succeeded in 0.04122862500003066s: None
+[INFO 2026-12-01 14:51:59 15] celery.app.trace Task users.tasks.send_email_task[ba26005c-8cab-4ac5-9ff9-f61eab62f6d5] succeeded in 0.04461400800005322s: None
+ok
+test_callables_referenced_by_migrations_stay_importable (core.test_backend_ownership_boundaries.IdentityPreservationTests.test_callables_referenced_by_migrations_stay_importable) ... ok
+test_legacy_celery_task_names_stay_registered (core.test_backend_ownership_boundaries.IdentityPreservationTests.test_legacy_celery_task_names_stay_registered) ... ok
+test_legacy_helper_paths_resolve_to_their_owners (core.test_backend_ownership_boundaries.IdentityPreservationTests.test_legacy_helper_paths_resolve_to_their_owners) ... ok
+test_legacy_model_imports_are_the_registered_models (core.test_backend_ownership_boundaries.IdentityPreservationTests.test_legacy_model_imports_are_the_registered_models) ... ok
+test_model_tables_and_owning_modules_are_unchanged (core.test_backend_ownership_boundaries.IdentityPreservationTests.test_model_tables_and_owning_modules_are_unchanged) ... ok
+test_kernel_code_does_not_grow (core.test_backend_ownership_boundaries.KernelContractionRatchetTests.test_kernel_code_does_not_grow) ... ok
+test_kernel_defines_no_models (core.test_backend_ownership_boundaries.KernelContractionRatchetTests.test_kernel_defines_no_models) ... ok
+test_no_new_kernel_definitions (core.test_backend_ownership_boundaries.KernelContractionRatchetTests.test_no_new_kernel_definitions) ... ok
+test_no_new_kernel_modules (core.test_backend_ownership_boundaries.KernelContractionRatchetTests.test_no_new_kernel_modules) ... ok
+test_every_allowed_legacy_import_has_a_reason (core.test_backend_ownership_boundaries.LegacyImportBoundaryTests.test_every_allowed_legacy_import_has_a_reason) ... ok
+test_no_new_mutual_app_dependencies (core.test_backend_ownership_boundaries.LegacyImportBoundaryTests.test_no_new_mutual_app_dependencies) ... ok
+test_runtime_code_outside_the_kernel_does_not_import_it (core.test_backend_ownership_boundaries.LegacyImportBoundaryTests.test_runtime_code_outside_the_kernel_does_not_import_it) ... ok
+test_string_references_to_the_kernel_are_labels_tasks_or_allowed (core.test_backend_ownership_boundaries.LegacyImportBoundaryTests.test_string_references_to_the_kernel_are_labels_tasks_or_allowed) ... ok
+test_views_and_serializers_use_membership_owned_models (memberships.test_internal_ownership.MembershipInternalOwnershipTests.test_views_and_serializers_use_membership_owned_models) ... ok
+test_django_labels_remain_client_profile_in_code_ownership_phase (memberships.test_model_code_ownership.MembershipModelCodeOwnershipTests.test_django_labels_remain_client_profile_in_code_ownership_phase) ... ok
+test_membership_model_source_is_owned_by_memberships_module (memberships.test_model_code_ownership.MembershipModelCodeOwnershipTests.test_membership_model_source_is_owned_by_memberships_module) ... ok
+
+----------------------------------------------------------------------
+Ran 156 tests in 63.453s
+
+OK
+Preserving test database for alias 'default' ('test_ct_qr')...

@@ -17,12 +17,16 @@ from django.urls import reverse
 from rest_framework import serializers
 
 from onboarding.models import AhpraCheck
+from onboarding.services.account_access import profile_accepts_verification
 from onboarding.verification.ahpra import _update_ahpra_fields, evaluate_ahpra_record
 from onboarding.verification.ahpra_numbers import full_registration_number
 
 logger = logging.getLogger(__name__)
 
 PROFILE_MODELS = ('PharmacistOnboarding', 'OwnerOnboarding', 'OtherStaffOnboarding')
+# Pharmacy nominations use the same register decision, without worker/account
+# transitions. Their immutable row identity fences a replaced nomination.
+VERIFICATION_MODELS = PROFILE_MODELS + ('PharmacyProprietor',)
 
 
 def verifier_seen(kind):
@@ -89,6 +93,8 @@ def valid_result(payload):
 def enqueue_check(profile, number, reason, *, register_data=None):
     if settings.AHPRA_SOURCE != 'desktop' and profile._meta.object_name != 'AhpraTestLookup':
         return None
+    if not profile_accepts_verification(profile):
+        return None
     check, created = AhpraCheck.objects.get_or_create(
         model_name=profile._meta.object_name, object_pk=profile.pk, registration_number=number,
         status__in=['pending', 'sent'], defaults={
@@ -97,6 +103,12 @@ def enqueue_check(profile, number, reason, *, register_data=None):
             'stage': 'extension' if extension_verifier_present() else 'bridge',
         },
     )
+    if check.stage not in ('extension', 'bridge'):
+        # Requests may already hold User/Profile while the old server worker
+        # owns Check. Transfer only after commit, in the worker's lock order.
+        from onboarding.verification.server import _handover_selected_check
+        transaction.on_commit(lambda: _handover_selected_check(check.pk, 'desktop', reason), robust=True)
+        return check
     # A user's Re-check takes over a queued automatic one, lifting its failure hold.
     if not created and reason == 'recheck' and check.reason == 'public_recheck':
         check.reason = reason
@@ -141,7 +153,15 @@ def claim_checks(check_id=None, stage='extension', limit=None):
         checks = checks.filter(pk=check_id)
     messages = []
     for check in checks:
-        if AhpraCheck.objects.filter(eligible, pk=check.pk, stage=stage).update(status='sent', sent_at=now):
+        with transaction.atomic():
+            check = AhpraCheck.objects.select_for_update().filter(eligible, pk=check.pk, stage=stage).first()
+            if check is None:
+                continue
+            profile = check_profile(check)
+            if check.model_name in PROFILE_MODELS and (profile is None or not profile_accepts_verification(profile)):
+                _close_account_check(check)
+                continue
+            AhpraCheck.objects.filter(pk=check.pk).update(status='sent', sent_at=now)
             messages.append({'type': 'check', 'check_id': check.pk, 'registration_number': check.registration_number})
             if limit is not None and len(messages) >= limit:
                 break
@@ -149,9 +169,21 @@ def claim_checks(check_id=None, stage='extension', limit=None):
 
 
 def check_profile(check):
-    if check.model_name not in PROFILE_MODELS:
+    if check.model_name not in VERIFICATION_MODELS:
         return None
-    return apps.get_model('client_profile', check.model_name).objects.select_for_update().select_related('user').filter(pk=check.object_pk).first()
+    query = apps.get_model('client_profile', check.model_name).objects.select_for_update(of=('self',))
+    if check.model_name in PROFILE_MODELS:
+        query = query.select_related('user')
+    return query.filter(pk=check.object_pk).first()
+
+
+def _close_account_check(check):
+    """An erased account cannot receive a late provider/repair payload."""
+    check.status, check.completed_at, check.needs_attention = 'done', timezone.now(), False
+    check.register_data = {}
+    check.note = check.extension_error = check.repair_summary = check.repair_branch = ''
+    check.save(update_fields=['status', 'completed_at', 'needs_attention', 'register_data', 'note',
+                              'extension_error', 'repair_summary', 'repair_branch'])
 
 
 def renew_lease(check_id, stage):
@@ -162,16 +194,22 @@ def renew_lease(check_id, stage):
 
 
 @transaction.atomic
-def apply_ahpra_result(check, payload):
+def apply_ahpra_result(check, payload, *, provider='desktop'):
     if not valid_result(payload):
         return False
     check = AhpraCheck.objects.select_for_update().filter(pk=check.pk).exclude(status='done').first()
     if check is None:
         return False
-    if settings.AHPRA_SOURCE != 'desktop' and check.model_name != 'AhpraTestLookup':
+    if provider == 'desktop':
+        if settings.AHPRA_SOURCE != 'desktop' and check.model_name != 'AhpraTestLookup':
+            return False
+        if check.stage not in ('extension', 'bridge'):
+            return False
+    elif (provider not in ('scrapingbee', 'scrapling') or settings.AHPRA_SOURCE != provider
+            or check.stage != provider or check.model_name not in PROFILE_MODELS):
         return False
     # Non-profile checks are diagnostic only, including after the lookup page is removed.
-    if check.model_name not in PROFILE_MODELS:
+    if check.model_name not in VERIFICATION_MODELS:
         inputs = check.register_data.get('_test_input', {})
         record = payload['register'] or {}
         outcome, note = payload['outcome'], payload['error']
@@ -192,8 +230,11 @@ def apply_ahpra_result(check, payload):
         check.save(update_fields=['register_data', 'status', 'outcome', 'note', 'completed_at'])
         return True
     profile = check_profile(check)
+    if check.model_name in PROFILE_MODELS and (profile is None or not profile_accepts_verification(profile)):
+        _close_account_check(check)
+        return False
     from onboarding.verification.state import ahpra_state, apply_state_transition
-    previous = ahpra_state(profile)
+    previous = ahpra_state(profile) if check.model_name in PROFILE_MODELS else None
     outcome = payload['outcome']
     record = payload['register']
     note = payload['error']
@@ -209,24 +250,32 @@ def apply_ahpra_result(check, payload):
         outcome, note = evaluate_ahpra_record(
             {**record, 'practitioner_name': record['name'],
              'expiry_date': date.fromisoformat(record['expiry_date']) if record['expiry_date'] else None},
-            first_name=profile.user.first_name, last_name=profile.user.last_name,
+            first_name=(profile.user if check.model_name in PROFILE_MODELS else profile).first_name,
+            last_name=(profile.user if check.model_name in PROFILE_MODELS else profile).last_name,
             # An owner AHPRA switched to MANAGER is still checked as the pharmacist they were.
             role=_resolve_ahpra_role(profile, model_name=check.model_name,
                                      role_override='pharmacist' if getattr(profile, 'ahpra_switched_to_manager', False) else None),
         )
         if outcome in ('review', 'rejected'):
             note = ('Rejected: ' if outcome == 'rejected' else 'Needs review: ') + note
-        _update_ahpra_fields(check.model_name, check.object_pk, outcome == 'verified', note,
-                             reg_type=record['registration_type'], reg_status=record['registration_status'],
-                             expiry_date=date.fromisoformat(record['expiry_date']) if record['expiry_date'] else None)
+        if check.model_name in PROFILE_MODELS:
+            _update_ahpra_fields(check.model_name, check.object_pk, outcome == 'verified', note,
+                                 reg_type=record['registration_type'], reg_status=record['registration_status'],
+                                 expiry_date=date.fromisoformat(record['expiry_date']) if record['expiry_date'] else None)
     elif outcome == 'not_found':
         note = 'Registration number not found on the AHPRA register'
-        _update_ahpra_fields(check.model_name, check.object_pk, False, note)
+        if check.model_name in PROFILE_MODELS:
+            _update_ahpra_fields(check.model_name, check.object_pk, False, note)
     check.status, check.outcome, check.note = 'done', outcome, note
     check.register_data = record or {}
     check.completed_at = timezone.now()
     check.save()
-    if (outcome not in ('error', 'blocked') and profile is not None
+    if check.model_name == 'PharmacyProprietor' and profile is not None and full_registration_number(profile.ahpra_number) == check.registration_number:
+        _update_ahpra_fields(check.model_name, check.object_pk, outcome == 'verified',
+                             note or ('Registration check unavailable. Please retry.' if outcome in ('error', 'blocked') else ''),
+                             reg_type=(record or {}).get('registration_type'), reg_status=(record or {}).get('registration_status'),
+                             expiry_date=date.fromisoformat(record['expiry_date']) if record and record.get('expiry_date') else None)
+    if (check.model_name in PROFILE_MODELS and outcome not in ('error', 'blocked') and profile is not None
             and full_registration_number(profile.ahpra_number) == check.registration_number):
         apply_state_transition(profile, previous)
     return True
@@ -250,6 +299,13 @@ def handle_verifier_result(payload, kind):
         return True
     if check.stage != kind:
         return False
+    # Extension failures also write provider detail and enqueue fallback work.
+    # Fence them before any write, not only the final bridge result path.
+    if check.model_name in PROFILE_MODELS:
+        profile = check_profile(check)
+        if profile is None or not profile_accepts_verification(profile):
+            _close_account_check(check)
+            return False
     if payload['outcome'] == 'error' and kind == 'extension':
         check.stage, check.status = 'bridge', 'pending'
         check.extension_error = payload['error']
@@ -289,6 +345,10 @@ def store_repair_report(payload):
         pk=payload['check_id'], model_name__in=PROFILE_MODELS, needs_attention=True, reviewed_at__isnull=True,
     ).first()
     if check is None:
+        return False
+    profile = check_profile(check)
+    if profile is None or not profile_accepts_verification(profile):
+        _close_account_check(check)
         return False
     if check.repair_reported_at is not None:
         return True

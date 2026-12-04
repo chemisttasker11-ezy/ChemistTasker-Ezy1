@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FC, useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { Box, Typography, Button, Divider, IconButton, Tooltip, TextField, InputAdornment } from '@mui/material';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -20,11 +21,11 @@ type Membership = {
 type SidebarFilter = 'all' | 'group' | 'dm' | 'shift';
 
 interface ChatSidebarProps {
+  notificationControl?: ReactNode;
   rooms: ChatRoom[];
   pharmacies: PharmacyRef[];
   myMemberships: Membership[];
   activeRoomId: number | null;
-  currentUserId?: number;
   onSelectRoom: (details: { type: 'dm' | 'group'; id: number } | { type: 'pharmacy'; id: number }) => void;
   participantCache: Record<number, CachedMember & { is_admin?: boolean }>;
   memberCache: MemberCache;
@@ -87,6 +88,7 @@ const initialsFromParts = (first?: string | null, last?: string | null, fallback
 };
 
 export const ChatSidebar: FC<ChatSidebarProps> = ({
+  notificationControl,
   rooms,
   pharmacies,
   myMemberships,
@@ -102,7 +104,6 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
   onDelete,
   canCreateChat,
   onTogglePinConversation,
-  currentUserId,
   initialFilter,
   shiftContacts,
   onSelectShiftContact,
@@ -276,104 +277,6 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
     },
     [],
   );
-
-  // Only group admins can edit/delete.
-  // Custom groups (no pharmacy): creator OR my participant admin flag.
-  const isRoomAdmin = useCallback((room: ChatRoom): boolean => {
-    // No edit/delete for DMs
-    if (room.type !== 'GROUP') return false;
-    // Show for creator OR my participant admin flag (pharmacy or not)
-    const resolveCreatorId = (r: any): number | undefined => {
-      const candidates = [
-        r?.created_by_user_id,
-        r?.createdByUserId,
-        r?.created_by,
-        r?.createdBy,
-        r?.created_by_user,
-        r?.createdByUser,
-        // Some payloads carry membership and not user; try to resolve via cache below
-        r?.created_by_membership_id,
-        r?.createdByMembershipId,
-        r?.created_by_membership,
-        r?.createdByMembership,
-        r?.creator,
-        r?.creator_id,
-        r?.creatorId,
-        r?.owner,
-        r?.owner_id,
-        r?.ownerId,
-      ];
-      const dynamicMatches =
-        r && typeof r === 'object'
-          ? Object.entries(r)
-              .filter(([k]) => {
-                const key = k.toLowerCase();
-                return key.includes('creator') || key.includes('owner') || key.includes('created_by');
-              })
-              .map(([, v]) => v)
-          : [];
-
-      for (const c of [...candidates, ...dynamicMatches]) {
-        if (typeof c === 'number') return c;
-        if (typeof c === 'string' && c.trim() && !Number.isNaN(Number(c))) return Number(c);
-        if (c && typeof c === 'object' && 'id' in c) {
-          const idVal = (c as any).id;
-          if (typeof idVal === 'number') return idVal;
-          if (typeof idVal === 'string' && idVal.trim() && !Number.isNaN(Number(idVal))) {
-            return Number(idVal);
-          }
-        }
-      }
-      return undefined;
-    };
-
-    const creatorUserIdFromRoom = resolveCreatorId(room as any);
-
-    // If creator is stored as membership id, try to translate to user id via caches
-    const resolveMembershipUserId = (membershipId: number | undefined | null): number | undefined => {
-      if (!membershipId) return undefined;
-      const cached = participantCache[membershipId]?.details;
-      if (cached?.id) return cached.id;
-      for (const pid in memberCache) {
-        const rec = memberCache[Number(pid)]?.[membershipId]?.details;
-        if (rec?.id) return rec.id;
-      }
-      return undefined;
-    };
-
-    const creatorUserId =
-      creatorUserIdFromRoom ??
-      resolveMembershipUserId((room as any)?.created_by_membership_id ?? (room as any)?.createdByMembershipId);
-
-    // Fallback: if creator user id is missing, infer from earliest participant membership id.
-    let inferredCreatorMembershipId: number | null = null;
-    if (!creatorUserId && Array.isArray(room.participant_ids) && room.participant_ids.length > 0) {
-      inferredCreatorMembershipId = room.participant_ids.reduce((min, id) => (id < min ? id : min), room.participant_ids[0]);
-    }
-    const inferredCreatorUserId = creatorUserId ? undefined : resolveMembershipUserId(inferredCreatorMembershipId);
-
-    const isCreator =
-      currentUserId !== null &&
-      currentUserId !== undefined &&
-      creatorUserId !== undefined &&
-      Number(creatorUserId) === Number(currentUserId);
-    const isInferredCreator =
-      currentUserId !== null &&
-      currentUserId !== undefined &&
-      inferredCreatorUserId !== undefined &&
-      Number(inferredCreatorUserId) === Number(currentUserId);
-
-    let myMembershipId: number | null = null;
-    if (typeof room.my_membership_id === 'number') {
-      myMembershipId = room.my_membership_id;
-    } else if (Array.isArray(room.participant_ids) && room.participant_ids.length) {
-      const mine = myMemberships.find((m) => room.participant_ids?.includes(m.id));
-      myMembershipId = mine?.id ?? null;
-    }
-    const amParticipantAdmin = myMembershipId ? participantCache[myMembershipId]?.is_admin === true : false;
-
-    return Boolean(isCreator || isInferredCreator || amParticipantAdmin);
-  }, [currentUserId, myMemberships, participantCache]);
 
   const resolveParticipants = useCallback(
     (room: ChatRoom): { myMembershipId: number | null; partnerMembershipId: number | null } => {
@@ -725,6 +628,7 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
               </Typography>
             )}
         </Box>
+        {!isCollapsed && notificationControl}
         {!isCollapsed && canCreateChat && (
           <Tooltip title="Start a conversation">
             <IconButton
@@ -793,7 +697,6 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
             {chatsToDisplay.pinnedChats.map(room => {
               const displayName = getDisplayName(room);
               const avatar = getRoomAvatar(room, displayName);
-              const allowEditDelete = !room.pharmacy && isRoomAdmin(room);
               return (
                 <ChatListItem
                   key={`pinned-${room.id}`}
@@ -805,10 +708,8 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
                   avatarUrl={avatar.url}
                   avatarLabel={avatar.label}
                   isCollapsed={isCollapsed}
-                  currentUserId={currentUserId}
                   onEdit={onEdit}
                   onDelete={onDelete}
-                  canEditDelete={allowEditDelete}
                   onTogglePin={onTogglePinConversation}
                 />
               );
@@ -849,10 +750,8 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
                   avatarUrl={user.profile_photo_url}
                   avatarLabel={avatarLabel}
                   isCollapsed={isCollapsed}
-                  currentUserId={currentUserId}
                   onEdit={() => {}}
                   onDelete={() => {}}
-                  canEditDelete={false}
                   onTogglePin={() => {}}
                 />
               );
@@ -864,7 +763,6 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
             {chatsToDisplay.shiftChats.map(room => {
               const displayName = getDisplayName(room);
               const avatar = getRoomAvatar(room, displayName);
-              const allowEditDelete = !room.pharmacy && isRoomAdmin(room);
               return (
                 <ChatListItem
                   key={`shift-${room.id}`}
@@ -876,10 +774,8 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
                   avatarUrl={avatar.url}
                   avatarLabel={avatar.label}
                   isCollapsed={isCollapsed}
-                  currentUserId={currentUserId}
                   onEdit={onEdit}
                   onDelete={onDelete}
-                  canEditDelete={allowEditDelete}
                   onTogglePin={onTogglePinConversation}
                 />
               );
@@ -893,7 +789,6 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
             {chatsToDisplay.groupChats.map(room => {
               const displayName = getDisplayName(room);
               const avatar = getRoomAvatar(room, displayName);
-              const allowEditDelete = !room.pharmacy && isRoomAdmin(room);
               return (
                 <ChatListItem
                   key={`group-${room.id}`}
@@ -905,10 +800,8 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
                   avatarUrl={avatar.url}
                   avatarLabel={avatar.label}
                   isCollapsed={isCollapsed}
-                  currentUserId={currentUserId}
                   onEdit={onEdit}
                   onDelete={onDelete}
-                  canEditDelete={allowEditDelete}
                   onTogglePin={onTogglePinConversation}
                 />
               );
@@ -922,7 +815,6 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
             {chatsToDisplay.dmChats.map(room => {
               const displayName = getDisplayName(room);
               const avatar = getRoomAvatar(room, displayName);
-              const allowEditDelete = !room.pharmacy && isRoomAdmin(room);
               return (
                 <ChatListItem
                   key={`dm-${room.id}`}
@@ -934,10 +826,8 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
                   avatarUrl={avatar.url}
                   avatarLabel={avatar.label}
                   isCollapsed={isCollapsed}
-                  currentUserId={currentUserId}
                   onEdit={onEdit}
                   onDelete={onDelete}
-                  canEditDelete={allowEditDelete}
                   onTogglePin={onTogglePinConversation}
                 />
               );

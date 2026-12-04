@@ -4,7 +4,7 @@
 import React from 'react';
 import { View, StyleSheet, Text } from 'react-native';
 import { Calendar, Info, Square, SquareCheck } from 'lucide-react-native';
-import { Shift } from '@chemisttasker/shared-core';
+import { Shift, isLocumPharmacistWork, locumPharmacistRateError, LOCUM_PHARMACIST_RATE_NOTICE } from '@chemisttasker/shared-core';
 import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplete';
 import { BottomSheet, Button, ScalePressable, TextField } from '@/components/ui';
 import { colors, font, radius, space, touch, type } from '@/constants/tokens';
@@ -74,6 +74,7 @@ const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                     )}
                     {counterOfferShift && (
                         <View style={styles.formContainer}>
+                            {isLocumPharmacistWork(counterOfferShift) && <Text style={styles.infoText}>{LOCUM_PHARMACIST_RATE_NOTICE}</Text>}
                             <View style={styles.infoCard}>
                                 <Info size={18} color={colors.accentStrong} strokeWidth={2} />
                                 <Text style={styles.infoText}>
@@ -112,6 +113,7 @@ const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                                     </View>
                                     <TextField
                                         label="Rate ($/hr)"
+                                        error={locumPharmacistRateError(counterOfferShift, slot.rate) ?? undefined}
                                         value={slot.rate}
                                         onChangeText={(value) => onCounterSlotChange(idx, 'rate', value)}
                                         disabled={!getShiftNegotiable(counterOfferShift)}

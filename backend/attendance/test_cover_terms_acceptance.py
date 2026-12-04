@@ -379,6 +379,8 @@ for _tier in TIERS:
 
 class CoverTermsExistingControls(CoverTermsFixture, TestCase):
     def seed_existing_accepted_assignment(self):
+        self.pharmacy.rate_weekday = Decimal("73.50")
+        self.pharmacy.save(update_fields=["rate_weekday"])
         assignment = self.cover().backfill_assignment
         assignment.engagement_terms_accepted_at = self.now
         assignment.engagement_terms_snapshot = {
@@ -433,6 +435,8 @@ class CoverTermsExistingControls(CoverTermsFixture, TestCase):
 
     @override_settings(AHPRA_ENFORCEMENT_ENABLED=True)
     def test_booked_abn_offer_acceptance_still_records_consent_and_invoice_sources(self):
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         shift, slot, assignment = make_assignment(self.pharmacy, self.owner, self.worker, self.now.date() + timedelta(days=2))
         assignment.delete()
         shift.role_needed = "PHARMACIST"
@@ -464,8 +468,31 @@ class CoverTermsExistingControls(CoverTermsFixture, TestCase):
         self.assertEqual(response.status_code, 200, response.content[:300])
         offer.refresh_from_db()
         self.assertIsNotNone(offer.engagement_terms_accepted_at)
-        # Offer acceptance reserves first; existing finalization owns assignment creation.
+        # Acceptance is not a reservation under M1. An explicit manager request
+        # requires current indemnity for every booked date at confirmation,
+        # while ordinary unrequested document badges stay optional.
+        from uuid import uuid4
+        requested = client_for(self.owner).post(f'/api/v1/shift-offers/{offer.pk}/requirements/', {
+            'request_id': str(uuid4()), 'expected_version': 0,
+            'requirements': [{'code': 'INDEMNITY', 'mode': 'SHOWN'}],
+        }, format='json')
+        self.assertEqual(requested.status_code, 201, requested.data)
+        reviewed = client_for(self.worker).post(f'/api/v1/shift-offers/{offer.pk}/review-requirements/',
+            {'version': 1}, format='json')
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
         from shifts.finalize import finalize_shift_offer
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(source_offer=offer).exists())
+        with self.assertRaises(FinanceValidationError) as refusal:
+            finalize_shift_offer(offer)
+        self.assertEqual(str(refusal.exception.detail["code"]), "worker_requirements_unmet")
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(source_offer=offer).exists())
+        self.profile.indemnity_certificate = "test-fixtures/synthetic-indemnity.pdf"
+        self.profile.indemnity_expiry = slot.date + timedelta(days=30)
+        self.profile.save(update_fields=["indemnity_certificate", "indemnity_expiry"])
+        offer.refresh_from_db()
         with self.captureOnCommitCallbacks(execute=True):
             finalize_shift_offer(offer)
         booked = ShiftSlotAssignment.objects.get(source_offer=offer)

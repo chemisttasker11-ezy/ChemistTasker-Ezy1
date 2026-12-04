@@ -9,6 +9,7 @@ from django.utils import timezone
 from infrastructure.encrypted_fields import EncryptedTextField
 from infrastructure.uploads import unique_upload_path as _unique_upload_path
 from onboarding.qualifications import DISPENSARY_QUALIFICATION_CHOICES
+from onboarding.referee_models import RefereeRequest  # noqa: F401 -- owning app model registration
 
 
 # `client_profile.models.common` re-exports this under the same name.
@@ -42,6 +43,10 @@ def owner_gov_id_upload_path(instance, filename):
 
 def owner_secondary_id_upload_path(instance, filename):
     return onboarding_upload_path(instance, filename, "gov_ids_secondary")
+
+
+def indemnity_certificate_upload_path(instance, filename):
+    return onboarding_upload_path(instance, filename, "indemnity_certificates")
 
 
 def pharmacist_profile_photo_upload_path(instance, filename):
@@ -102,7 +107,7 @@ class AhpraCheck(models.Model):
     registration_number = models.CharField(max_length=13)
     reason = models.CharField(max_length=16, choices=[(v, v) for v in ('onboarding', 'recheck', 'public_recheck')])
     status = models.CharField(max_length=8, default='pending', choices=[(v, v) for v in ('pending', 'sent', 'done')])
-    stage = models.CharField(max_length=9, default='extension', choices=[(v, v) for v in ('extension', 'bridge')])
+    stage = models.CharField(max_length=11, default='extension', choices=[(v, v) for v in ('extension', 'bridge', 'scrapingbee', 'scrapling')])
     needs_attention = models.BooleanField(default=False)
     extension_error = models.TextField(blank=True)
     repair_summary = models.TextField(blank=True)
@@ -148,7 +153,56 @@ class OnboardingNotification(models.Model):
         return f"{self.onboarding} – {self.notification_type} sent at {self.sent_at}"
 
 
-class OwnerOnboarding(models.Model):
+class GovIdCheckMethod(models.TextChoices):
+    AUTOMATIC_OCR = "automatic_ocr", "Automatic OCR"
+    ADMIN_REVIEW = "admin_review", "Admin review"
+
+
+class GovIdDeletionJob(models.Model):
+    """Durable deletion intent for evidence with a newly recorded check result.
+
+    The storage key is encrypted, never sent to Celery, and removed with the
+    job after deletion. No historical documents are enrolled automatically.
+    """
+    key_digest = models.CharField(max_length=64, unique=True, editable=False)
+    source_model = models.CharField(max_length=40)
+    field_name = models.CharField(max_length=32)
+    storage_name = EncryptedTextField(editable=False)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        app_label = "client_profile"
+
+
+class ProfileFileErasureJob(models.Model):
+    """Durable account erasure for CV/photos; never government ID or retained proof."""
+    subject_reference = models.PositiveBigIntegerField(db_index=True)
+    key_digest = models.CharField(max_length=64, unique=True, editable=False)
+    source_model = models.CharField(max_length=40)
+    field_name = models.CharField(max_length=32)
+    storage_name = EncryptedTextField(editable=False)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        app_label = 'client_profile'
+
+
+class GovIdResult(models.Model):
+    gov_id_checked_at = models.DateTimeField(blank=True, null=True, editable=False)
+    gov_id_check_method = models.CharField(
+        max_length=16, choices=GovIdCheckMethod.choices, blank=True, db_default="", editable=False,
+    )
+    gov_id_checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True, editable=False, related_name="+",
+    )
+
+    class Meta:
+        abstract = True
+
+
+class OwnerOnboarding(GovIdResult):
     ROLE_CHOICES = [
         ("MANAGER", "Pharmacy Manager"),
         ("PHARMACIST", "Pharmacist"),
@@ -230,7 +284,7 @@ class OwnerOnboarding(models.Model):
         return max(years, 0)
 
 
-class PharmacistOnboarding(models.Model):
+class PharmacistOnboarding(GovIdResult):
     REFEREE_REL_CHOICES = [
     ('manager', 'Manager'),
     ('supervisor', 'Supervisor'),
@@ -248,6 +302,9 @@ class PharmacistOnboarding(models.Model):
     ]
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    indemnity_insurer = models.CharField(max_length=255, blank=True)
+    indemnity_expiry = models.DateField(blank=True, null=True)
+    indemnity_certificate = models.FileField(upload_to=indemnity_certificate_upload_path, blank=True, null=True)
 
     profile_photo = models.ImageField(upload_to=pharmacist_profile_photo_upload_path, blank=True, null=True)
     government_id = models.FileField(upload_to=pharmacist_gov_id_upload_path, blank=True, null=True)
@@ -362,7 +419,7 @@ class PharmacistOnboarding(models.Model):
 
 
 
-class OtherStaffOnboarding(models.Model):
+class OtherStaffOnboarding(GovIdResult):
     ROLE_CHOICES = [
         ("INTERN", "Intern Pharmacist"),
         ("TECHNICIAN", "Dispensary Technician"),
@@ -399,6 +456,9 @@ class OtherStaffOnboarding(models.Model):
 
     # --- Core ---
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    indemnity_insurer = models.CharField(max_length=255, blank=True)
+    indemnity_expiry = models.DateField(blank=True, null=True)
+    indemnity_certificate = models.FileField(upload_to=indemnity_certificate_upload_path, blank=True, null=True)
 
     profile_photo = models.ImageField(upload_to=otherstaff_profile_photo_upload_path, blank=True, null=True)
 
@@ -538,7 +598,7 @@ class OtherStaffOnboarding(models.Model):
 
 
 
-class ExplorerOnboarding(models.Model):
+class ExplorerOnboarding(GovIdResult):
     # "New to pharmacy": which kind of newcomer, asked once at sign-up (codes kept from the Explorer profile).
     ROLE_CHOICES = [
         ("OVERSEAS", "Overseas-qualified"),

@@ -22,7 +22,7 @@ const ID_PREFIX = 'shift-centre';
  * The Shifts tab for all six personas, from one policy (useShiftSurface): posters get the Shift Centre
  * (Active, Confirmed, History), with Public/Community discovery for owner and organization;
  * pharmacists and other staff get their workspace's board (Community or
- * Public) with Confirmed and History; explorers get Public and Community only.
+ * Public) with Confirmed and History; explorers use Public and can browse all public roles separately.
  * The section comes from ?section= (links land there); ?tab=accepted opens the board on Offers.
  */
 export default function ShiftsScreen() {
@@ -89,6 +89,22 @@ export default function ShiftsScreen() {
         ) : null}
         <ShiftSectionTabs sections={sections} value={section} onChange={select} label="Shift Centre sections" idPrefix={ID_PREFIX} />
         <Text style={styles.subtitle}>{shiftSectionSubtitle(section, surface.persona)}</Text>
+        {surface.persona === 'explorer' ? (
+          <ScalePressable
+            static
+            pressBg
+            onPress={() => router.push('/shifts/public-board')}
+            accessibilityRole="link"
+            accessibilityLabel="Browse all public shifts"
+            style={styles.rosterLink}
+          >
+            <View style={styles.rosterCopy}>
+              <Text style={styles.rosterTitle}>Browse all public shifts</Text>
+              <Text style={styles.rosterDetail}>See other roles. You can apply for New to Pharmacy shifts.</Text>
+            </View>
+            <ChevronRight size={18} color={colors.textMuted} strokeWidth={1.75} />
+          </ScalePressable>
+        ) : null}
         {rosterRoute ? (
           <ScalePressable
             static

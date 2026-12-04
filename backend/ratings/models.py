@@ -134,3 +134,52 @@ class RatingReport(models.Model):
 
     def __str__(self):
         return f"Rating report #{self.pk} for rating #{self.rating_id}"
+
+
+class RatingWorkAgain(models.Model):
+    """Private, occurrence-specific repeat-work response; only totals are public."""
+
+    rating = models.ForeignKey(Rating, on_delete=models.CASCADE, related_name="work_again_responses")
+    # Stable occurrence identity, rather than a cascading FK to a mutable assignment.
+    occurrence_key = models.CharField(max_length=100)
+    assignment_id = models.PositiveBigIntegerField()
+    would_work_again = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["rating", "occurrence_key"],
+                                                name="uniq_rating_repeat_occurrence")]
+
+
+class PharmacyWorkerBlock(models.Model):
+    """A private pharmacy preference for future posted work, never a rating."""
+
+    pharmacy = models.ForeignKey("client_profile.Pharmacy", on_delete=models.CASCADE,
+                                 related_name="private_worker_blocks")
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                               related_name="private_pharmacy_blocks")
+    blocked = models.BooleanField(default=True)
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                   null=True, related_name="pharmacy_blocks_managed")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["pharmacy", "worker"],
+                                                name="uniq_private_pharmacy_worker_block")]
+
+
+class ShiftCompletionReview(models.Model):
+    """Private, explicit manager review; does not settle attendance or money."""
+    assignment_id = models.PositiveBigIntegerField()
+    reviewed_version = models.CharField(max_length=64)
+    occurrence_key = models.CharField(max_length=100)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='shift_completion_reviews')
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='completion_reviews_recorded')
+    confirmed_worked = models.BooleanField()
+    note = models.TextField(blank=True, max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['assignment_id', 'reviewed_version'], name='unique_shift_completion_version')]

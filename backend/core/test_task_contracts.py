@@ -7,6 +7,7 @@ implementation moves to its owning app. Known defects are pinned as they are (``
 by a dedicated behaviour-fix commit.
 """
 import inspect
+from contextlib import nullcontext
 from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_timezone
 from types import SimpleNamespace
@@ -65,7 +66,7 @@ LEGACY_BEAT = {
     "calendar-birthdays-daily": ("client_profile.calendar_tasks.generate_all_birthday_events", {"queue": "notifications"}),
     "calendar-work-notes-hourly": ("client_profile.calendar_tasks.send_shift_start_work_note_notifications", {"queue": "notifications"}),
     "calendar-work-notes-9am-fallback": ("client_profile.calendar_tasks.send_9am_work_note_fallback", {"queue": "notifications"}),
-    "shift-reminders-hourly": ("client_profile.tasks.send_shift_reminders", {"queue": "notifications"}),
+    "booking-reminders-every-five-minutes": ("shifts.tasks.send_due_booking_reminders", {"queue": "notifications"}),
     "publish-editorial-revisions": ("public_hub.tasks.publish_scheduled_content", {}),
 }
 
@@ -92,7 +93,15 @@ def impl(task_name, name):
 
 
 def patch_impl(task_name, **names):
-    """Patch module-level names in the module that defines the task implementation."""
+    """Patch the task implementation's collaborators with the supplied fixture.
+
+    Pure provider/log fixtures have no database row. Their existing fetch stub
+    also supplies the new row-lock boundary; real PostgreSQL tests exercise its
+    account-state and contention guarantees in onboarding.test_account_erasure_fences.
+    """
+    if 'fetch_instance_with_retries' in names and 'locked_verification_profile' not in names:
+        fetch = names['fetch_instance_with_retries']
+        names['locked_verification_profile'] = lambda model, pk: nullcontext(fetch(model, pk))
     return mock.patch.dict(task(task_name).run.__globals__, names)
 
 
@@ -196,7 +205,31 @@ class TaskIdentityContractTests(SimpleTestCase):
         beat = celery_app().conf.beat_schedule
         expected = {
             **LEGACY_BEAT,
+            "optional-availability-review-reminders": ("talent.tasks.send_due_availability_reviews", {"queue": "notifications"}),
+            "completed-shift-manager-reviews": ("ratings.tasks.send_due_completion_reviews", {"queue": "notifications"}),
+            "shift-audience-escalations-every-five-minutes": ("shifts.tasks.process_due_audience_escalations", {"queue": "notifications"}),
+            "unfilled-shift-reminders-every-five-minutes": ("shifts.tasks.send_due_unfilled_reminders", {"queue": "notifications"}),
+            "cancellation-support-deadlines-every-five-minutes": ("shifts.tasks.send_due_cancellation_support_reminders", {"queue": "notifications"}),
+            "retry-booking-cancellation-refunds": ("billing.tasks.retry_booking_cancellation_refunds", {}),
+            "settle-booking-cancellation-reposts": ("billing.tasks.settle_booking_cancellation_reposts", {}),
+            "recover-paid-posting-purchases": ("billing.tasks.recover_paid_posting_purchases", {}),
+            "completed-standalone-leave-service": ("workforce.tasks.post_due_standalone_leave_accruals", {}),
+            "recover-due-account-deletions": ("users.lifecycle_tasks.recover_account_deletions", {}),
+            "retry-profile-file-erasures": ("onboarding.tasks.retry_profile_file_erasures", {}),
+            "retry-recorded-gov-id-deletions": ("onboarding.tasks.retry_gov_id_deletions", {}),
             "cleanup-pitch-receipts-daily": ("talent.tasks.cleanup_expired_pitch_receipts", {}),
+            "talent-reminders-daily": ("talent.tasks.send_due_talent_reminders", {}),
+            "employment-expiry-reminders-daily": ("workforce.tasks.send_due_employment_expiry_reminders", {"queue": "notifications"}),
+            "award-source-update-notices-hourly": ("workforce.tasks.send_award_update_notices", {"queue": "notifications"}),
+            "expire-shift-payment-reservations": ("billing.tasks.expire_payment_reservations", {}),
+            "deliver-pending-alert-emails": ("notifications.tasks.deliver_pending_alert_emails", {"queue": "notifications"}),
+            "recover-marketplace-notifications": ("marketplace.tasks.recover_marketplace_notifications", {"queue": "notifications"}),
+            "retry-subscription-cancellations": ("billing.tasks.retry_subscription_cancellations", {}),
+            "expire-subscription-renewal-grace": ("billing.tasks.expire_subscription_grace", {}),
+            "invoice-four-day-reminders": ("worker_finance.tasks.send_due_invoice_reminders", {"queue": "email"}),
+            "retry-chat-attachment-deletions": ("chat.tasks.retry_attachment_deletions", {}),
+            "deliver-pending-booking-agreements": ("shifts.tasks.deliver_pending_agreements", {"queue": "email"}),
+            "recover-clashing-intents-every-five-minutes": ("shifts.tasks.recover_clashing_intents", {"queue": "notifications"}),
         }
         self.assertEqual(
             {key: (entry["task"], entry.get("options", {})) for key, entry in beat.items()},
@@ -206,6 +239,37 @@ class TaskIdentityContractTests(SimpleTestCase):
             beat["cleanup-pitch-receipts-daily"]["schedule"],
             crontab(hour=2, minute=30),
         )
+        self.assertEqual(beat["talent-reminders-daily"]["schedule"], crontab(hour=9, minute=0))
+        self.assertEqual(beat["employment-expiry-reminders-daily"]["schedule"], crontab(hour=21, minute=0))
+        self.assertIn("workforce.tasks.send_due_employment_expiry_reminders", celery_app().tasks)
+        self.assertIn("workforce.tasks.send_award_update_notices", celery_app().tasks)
+        self.assertEqual(beat['award-source-update-notices-hourly']['schedule'], 3600.0)
+        self.assertEqual(beat['recover-paid-posting-purchases']['schedule'], 300.0)
+        self.assertIn('billing.tasks.recover_paid_posting_purchases', celery_app().tasks)
+        self.assertEqual(beat['completed-standalone-leave-service']['schedule'], 3600.0)
+        self.assertIn('workforce.tasks.post_due_standalone_leave_accruals', celery_app().tasks)
+        self.assertIn("talent.tasks.send_due_talent_reminders", celery_app().tasks)
+        self.assertEqual(beat["retry-recorded-gov-id-deletions"]["schedule"], crontab(minute="*/15"))
+        self.assertIn("onboarding.tasks.retry_gov_id_deletions", celery_app().tasks)
+        self.assertEqual(beat["recover-due-account-deletions"]["schedule"], 300.0)
+        self.assertEqual(beat["retry-profile-file-erasures"]["schedule"], crontab(minute="*/15"))
+        for key in ("recover-due-account-deletions", "retry-profile-file-erasures"):
+            self.assertIn(beat[key]["task"], celery_app().tasks)
+        self.assertEqual(beat["expire-shift-payment-reservations"]["schedule"], 60.0)
+        self.assertIn("billing.tasks.expire_payment_reservations", celery_app().tasks)
+        self.assertEqual(beat["booking-reminders-every-five-minutes"]["schedule"], 300.0)
+        self.assertIn("shifts.tasks.send_due_booking_reminders", celery_app().tasks)
+        self.assertNotIn("shift-reminders-hourly", beat)
+        for key, seconds in {
+            "recover-marketplace-notifications": 60.0,
+            "retry-subscription-cancellations": 300.0,
+            "expire-subscription-renewal-grace": 3600.0,
+            "invoice-four-day-reminders": 3600.0,
+            "retry-chat-attachment-deletions": 300.0,
+            "deliver-pending-booking-agreements": 60.0,
+        }.items():
+            self.assertEqual(beat[key]["schedule"], seconds)
+            self.assertIn(beat[key]["task"], celery_app().tasks)
 
     @override_settings(CELERY_TASK_ALWAYS_EAGER=False)
     def test_string_dispatch_resolves_every_legacy_name(self):
@@ -384,6 +448,8 @@ class ReminderMarkerContractTests(SimpleTestCase):
             save=mock.Mock(),
         )
         with mock.patch.object(emails, "async_task") as sent, \
+                mock.patch("django.db.transaction.on_commit", side_effect=lambda callback: callback()), \
+                mock.patch("onboarding.referee_requests.issue_request", return_value=SimpleNamespace(pk="11111111-1111-4111-8111-111111111111")), \
                 mock.patch("onboarding.verification.reminders.schedule_referee_reminder",
                            side_effect=ConnectionError("broker down")), \
                 self.assertLogs("onboarding.emails", level="ERROR") as logs:
@@ -460,6 +526,7 @@ class FinalEvaluationContractTests(SimpleTestCase):
         with mock.patch("django.apps.apps", fake_apps), \
                 patch_impl(
                     self.TASK,
+                    profile_accepts_verification=lambda profile: True,  # this fixture represents a current account
                     _marker_get=lambda key: marker,
                     _marker_set=lambda key, timeout, **kw: calls.set.append((key, timeout)),
                     _marker_delete=lambda key: calls.delete.append(key),
@@ -647,14 +714,14 @@ class DocumentVerificationContractTests(SimpleTestCase):
             overrides["azure_ocr"] = ocr
         with patch_impl(self.TASK, **overrides):
             task(self.TASK).run(
-                "PharmacistOnboarding", 5, "government_id", "Ann", "Lee", "ann@example.com", "gov_id_verified",
+                "OtherStaffOnboarding", 5, "certificate", "Ann", "Lee", "ann@example.com", "certificate_verified",
                 **kwargs,
             )
 
     def onboarding(self, **values):
         fields = dict(
             user=SimpleNamespace(first_name="Ann", last_name="Lee", email="ann@example.com"),
-            government_id=None, gov_id_verified=None, gov_id_verification_note="",
+            certificate=None, certificate_verified=None, certificate_verification_note="",
         )
         fields.update(values)
         obj = SimpleNamespace(**fields)
@@ -662,15 +729,15 @@ class DocumentVerificationContractTests(SimpleTestCase):
         return obj
 
     def test_existing_note_skips_the_run(self):
-        obj = self.onboarding(gov_id_verification_note="done")
-        self.run_task(obj, note_field="gov_id_verification_note")
+        obj = self.onboarding(certificate_verification_note="done")
+        self.run_task(obj, note_field="certificate_verification_note")
         obj.save.assert_not_called()
 
     def test_missing_file_is_not_verified_with_a_fixed_note(self):
         obj = self.onboarding()
-        self.run_task(obj, note_field="gov_id_verification_note")
-        self.assertIs(obj.gov_id_verified, False)
-        self.assertEqual(obj.gov_id_verification_note, "No file uploaded for this verification.")
+        self.run_task(obj, note_field="certificate_verification_note")
+        self.assertIs(obj.certificate_verified, False)
+        self.assertEqual(obj.certificate_verification_note, "No file uploaded for this verification.")
 
     def test_name_match_and_mismatch(self):
         import tempfile
@@ -678,20 +745,20 @@ class DocumentVerificationContractTests(SimpleTestCase):
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
             handle.write(b"\x89PNG")
             path = handle.name
-        obj = self.onboarding(government_id="file")
-        self.run_task(obj, local_path=path, ocr=lambda p: {"lines": ["ANN LEE"]}, note_field="gov_id_verification_note")
-        self.assertIs(obj.gov_id_verified, True)
-        self.assertEqual(obj.gov_id_verification_note, "")
+        obj = self.onboarding(certificate="file")
+        self.run_task(obj, local_path=path, ocr=lambda p: {"lines": ["ANN LEE"]}, note_field="certificate_verification_note")
+        self.assertIs(obj.certificate_verified, True)
+        self.assertEqual(obj.certificate_verification_note, "")
         import os
 
         self.assertFalse(os.path.exists(path))  # a temporary download is removed
 
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as handle:
             path = handle.name
-        obj = self.onboarding(government_id="file")
-        self.run_task(obj, local_path=path, ocr=lambda p: {"lines": ["SOMEONE ELSE"]}, note_field="gov_id_verification_note")
-        self.assertIs(obj.gov_id_verified, False)
-        self.assertEqual(obj.gov_id_verification_note, "Name mismatch found in your uploaded document")
+        obj = self.onboarding(certificate="file")
+        self.run_task(obj, local_path=path, ocr=lambda p: {"lines": ["SOMEONE ELSE"]}, note_field="certificate_verification_note")
+        self.assertIs(obj.certificate_verified, False)
+        self.assertEqual(obj.certificate_verification_note, "Name mismatch found in your uploaded document")
 
     def test_ocr_failure_note_is_fixed_and_secret_free(self):
         import tempfile
@@ -704,10 +771,10 @@ class DocumentVerificationContractTests(SimpleTestCase):
         def failing(_path):
             raise RuntimeError(f"https://ocr.example/?key={secret}")
 
-        obj = self.onboarding(government_id="file")
+        obj = self.onboarding(certificate="file")
         with self.assertLogs(task(self.TASK).run.__module__, level="WARNING") as logs:
-            self.run_task(obj, local_path=path, ocr=failing, note_field="gov_id_verification_note")
-        self.assertEqual(obj.gov_id_verification_note, "OCR processing failed.")
+            self.run_task(obj, local_path=path, ocr=failing, note_field="certificate_verification_note")
+        self.assertEqual(obj.certificate_verification_note, "OCR processing failed.")
         self.assertNotIn("SECRET-OCR", " ".join(logs.output))
 
     def test_pdf_detection(self):
@@ -836,18 +903,14 @@ class ShiftReminderContractTests(TestCase):
         self.before = assign(date(2026, 1, 5), time(23, 15))   # 11h45 ahead: outside
         self.after = assign(date(2026, 1, 6), time(0, 30))     # 13h00 ahead: outside (window end is exclusive)
 
-    def test_only_assignments_starting_12_to_13_hours_ahead_are_reminded(self):
-        dispatched = []
-        with mock.patch("django.utils.timezone.now", return_value=self.now), \
-                patch_impl(self.TASK, async_task=lambda *a, **kw: dispatched.append((a, kw))):
+    def test_legacy_queued_message_is_noop_after_reminder_cutover(self):
+        from notifications.models import AlertEvent, Notification
+        before = Notification.objects.count()
+        with mock.patch("users.task_dispatch.async_task") as dispatch:
             task(self.TASK).run()
-        self.assertEqual(len(dispatched), 1)
-        args, kwargs = dispatched[0]
-        self.assertEqual(args, ("users.tasks.send_async_email",))
-        self.assertEqual(kwargs["recipient_list"], [self.worker.email])
-        self.assertEqual(kwargs["template_name"], "emails/shift_reminder.html")
-        self.assertEqual(kwargs["subject"], f"Reminder: Your upcoming shift at {self.pharmacy.name}")
-        self.assertEqual(kwargs["context"]["slot_time"], "2026-01-05 23:45–23:59")
+        dispatch.assert_not_called()
+        self.assertEqual(Notification.objects.count(), before)
+        self.assertFalse(AlertEvent.objects.exists())
 
 
 class VerificationConfigurationTests(SimpleTestCase):
@@ -918,10 +981,10 @@ class VerificationConfigurationTests(SimpleTestCase):
         with self.assertRaises(ImproperlyConfigured):
             ahpra_lookup("PHA0001234567", "/tmp/unused.html")
 
-    @override_settings(SCRAPINGBEE_API_KEY="")
+    @override_settings(AHPRA_SOURCE="scrapingbee", SCRAPINGBEE_API_KEY="")
     def test_missing_scrapingbee_key_keeps_the_sanitized_note(self):
         name = "client_profile.tasks.verify_ahpra_task"
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         with patch_impl(
             name,
             fetch_instance_with_retries=lambda model, pk: target,
@@ -929,6 +992,7 @@ class VerificationConfigurationTests(SimpleTestCase):
         ), self.assertLogs(task(name).run.__module__, level="ERROR") as logs:
             task(name).run("PharmacistOnboarding", 1, "1234567", "Ann", "Lee", "ann@example.com")
             update = task(name).run.__globals__["_update_ahpra_fields"]
+        update.assert_called_once()
         self.assertEqual(update.call_args.args[3], "AHPRA lookup failed. Please try again later.")
         self.assertIn("error_type=ImproperlyConfigured", " ".join(logs.output))
 
@@ -944,10 +1008,11 @@ class VerificationArtifactTests(TestCase):
         '</div></div></div>'
     )
 
+    @override_settings(AHPRA_SOURCE="scrapingbee")
     def run_ahpra(self, lookup):
         import os
 
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         update = mock.Mock()
         seen = []
 
@@ -1174,7 +1239,7 @@ class VerificationLogPrivacyTests(SimpleTestCase):
             path = handle.name
         target = SimpleNamespace(
             user=SimpleNamespace(first_name="Ann", last_name="Lee", email="ann@example.com"),
-            government_id="file", gov_id_verified=None, gov_id_verification_note="", save=mock.Mock(),
+            certificate="file", certificate_verified=None, certificate_verification_note="", save=mock.Mock(),
         )
         with patch_impl(
             name,
@@ -1183,44 +1248,53 @@ class VerificationLogPrivacyTests(SimpleTestCase):
             get_local_file_or_download=lambda field: path,
             azure_ocr=lambda p: {"lines": ["ANN LEE"]},
         ), self.assertLogs("onboarding", level="DEBUG") as logs:
-            task(name).run("PharmacistOnboarding", 5, "government_id", "Ann", "Lee", "a@x.test", "gov_id_verified",
-                           note_field="gov_id_verification_note")
+            task(name).run("OtherStaffOnboarding", 5, "certificate", "Ann", "Lee", "a@x.test", "certificate_verified",
+                           note_field="certificate_verification_note")
         self.assert_clean(logs)
 
-        target.gov_id_verification_note = ""
+        target.certificate_verification_note = ""
         with patch_impl(
             name,
             apps=SimpleNamespace(get_model=lambda label, model: mock.Mock()),
             fetch_instance_with_retries=lambda model, pk: target,
             get_local_file_or_download=lambda field: "/tmp/doc-path-missing.png",
         ), self.assertLogs("onboarding", level="DEBUG") as logs:
-            task(name).run("PharmacistOnboarding", 5, "government_id", "Ann", "Lee", "a@x.test", "gov_id_verified",
-                           note_field="gov_id_verification_note")
+            task(name).run("OtherStaffOnboarding", 5, "certificate", "Ann", "Lee", "a@x.test", "certificate_verified",
+                           note_field="certificate_verification_note")
         self.assert_clean(logs)
-        self.assertEqual(target.gov_id_verification_note, "Could not obtain the uploaded file for OCR.")
+        self.assertEqual(target.certificate_verification_note, "Could not obtain the uploaded file for OCR.")
 
+    @override_settings(AHPRA_SOURCE="scrapingbee")
     def test_ahpra_verification_logs_hold_no_names_or_numbers(self):
         name = "client_profile.tasks.verify_ahpra_task"
-        target = SimpleNamespace(ahpra_number="", ahpra_verification_note="", save=lambda **kwargs: None)
+        target = SimpleNamespace(ahpra_number="1234567", ahpra_verification_note="", save=lambda **kwargs: None)
         parsed = {"practitioner_name": "Someone Else", "registration_type": "General",
                   "registration_status": "Registered", "expiry_date": "30/11/2099"}
+        lookup = mock.Mock(side_effect=lambda number, path, api_key=None: path)
+        parse = mock.Mock(return_value=parsed)
+        update = mock.Mock()
         with patch_impl(
             name,
             fetch_instance_with_retries=lambda model, pk: target,
-            ahpra_lookup=lambda number, path, api_key=None: path,
-            parse_ahpra_html=lambda path: parsed,
-            _update_ahpra_fields=mock.Mock(),
+            ahpra_lookup=lookup,
+            parse_ahpra_html=parse,
+            _update_ahpra_fields=update,
         ), self.assertLogs("onboarding", level="DEBUG") as logs:
             task(name).run("PharmacistOnboarding", 5, "1234567", "Ann", "Lee", "a@x.test")
+        lookup.assert_called_once()
+        parse.assert_called_once_with(lookup.call_args.args[1])
+        update.assert_called_once()
         self.assert_clean(logs)
 
     def test_ahpra_result_save_does_not_log_the_note(self):
-        update = impl("client_profile.tasks.verify_ahpra_task", "_update_ahpra_fields")
+        # This assertion covers log content only. The transaction and fresh
+        # account guard have independent real PostgreSQL regression tests.
+        update = inspect.unwrap(impl("client_profile.tasks.verify_ahpra_task", "_update_ahpra_fields"))
         target = SimpleNamespace(save=mock.Mock())
         model = mock.Mock()
+        model.objects.select_for_update.return_value.get.return_value = target
         with mock.patch.dict(update.__globals__, {
             "apps": SimpleNamespace(get_model=lambda label, name: model),
-            "fetch_instance_with_retries": lambda m, pk: target,
         }), self.assertLogs("onboarding", level="DEBUG") as logs:
             update("PharmacistOnboarding", 5, False, "AHPRA name mismatch: 'Ann Lee' vs 'Someone Else'")
         self.assert_clean(logs)

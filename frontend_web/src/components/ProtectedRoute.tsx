@@ -10,6 +10,7 @@ import { hasOrganizationAccess } from "@chemisttasker/shared-core";
 import { resolveDashboardPath } from "../utils/dashboardPath";
 import { canAccessRoute } from "./routeAccess";
 import type { AdminCapability } from "../constants/adminCapabilities";
+import RouteAccessDenied from './RouteAccessDenied';
 
 type ProtectedRouteProps = {
   children: React.ReactElement;
@@ -53,8 +54,6 @@ export default function ProtectedRoute({
     return <div role="status">Opening sign in…</div>;
   }
 
-  if (location.pathname.endsWith('/logout')) return children;
-
   const isAhpraRole = user.role === 'PHARMACIST' || user.role === 'OTHER_STAFF';
   const isFrozen = isAhpraRole && ahpra.summary?.state !== 'review' && Boolean(ahpra.summary?.frozen || ahpra.refusal);
 
@@ -72,7 +71,10 @@ export default function ProtectedRoute({
   // Invitations are never blocked by AHPRA: the invite email links land here.
   const onInvitePage = /^\/dashboard\/((pharmacist|otherstaff)\/memberships|admin-invitations)\/?$/.test(location.pathname);
 
-  if (isFrozen && !onAhpraStep && !onInvitePage) {
+  const onAlertInbox = location.pathname === '/dashboard/alerts';
+  const onExistingCancellation = /^\/dashboard\/booking-cancellations(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\/?$/i.test(location.pathname)
+    || location.pathname === '/dashboard/booking-cancellation-invoice';
+  if (isFrozen && !onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingCancellation) {
     return (
       <Container maxWidth="sm" sx={{ py: 6 }}>
         <Paper elevation={0} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
@@ -136,9 +138,10 @@ export default function ProtectedRoute({
   }
 
   return (
-    <Navigate
-      to={resolveDashboardPath(user.role)}
-      replace
+    <RouteAccessDenied
+      requestedPath={location.pathname}
+      dashboardPath={resolveDashboardPath(user.role)}
+      permissionRequired={capabilityRequirementPresent || requireAdmin}
     />
   );
 }

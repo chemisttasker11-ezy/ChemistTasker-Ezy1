@@ -1,7 +1,7 @@
 """Original accepted assignment facts shared by invoice source adapters.
 
 Callers retain ownership, invoice eligibility and row-lock checks. This reader
-does not reprice work, decide invoice tax defaults or overwrite editable lines.
+does not reprice work or overwrite editable invoice lines.
 It deliberately imports no models so isolated finance contracts can use it.
 """
 from dataclasses import dataclass
@@ -13,6 +13,21 @@ class InvalidAssignmentTerms(ValueError):
     def __init__(self, field, message):
         self.field = field
         super().__init__(message)
+
+
+def accepted_gst_on_top_ids(assignment_terms, issuer_abn):
+    issuer = "".join(str(issuer_abn or "").split())
+    gst_ids = set()
+    for assignment_id, terms in assignment_terms:
+        if terms.get("gst_treatment") != "GST_ON_TOP":
+            continue
+        accepted_issuer = "".join(str(terms.get("provider_abn") or "").split())
+        if not issuer or issuer != accepted_issuer:
+            raise InvalidAssignmentTerms(
+                "issuer_abn", "The issuer ABN does not match the accepted GST terms. Review the agreement before invoicing."
+            )
+        gst_ids.add(assignment_id)
+    return gst_ids
 
 
 @dataclass(frozen=True)

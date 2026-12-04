@@ -1,0 +1,111 @@
+appId: com.chemisttasker.app
+---
+# Additive, after the original invoice/PDF verifier. These are synthetic device
+# coordinates. A mocked fix must stay rejected by the unchanged installed app.
+- setPermissions:
+    permissions:
+      location: __NATIVE_LOCATION_PERMISSION__
+- setLocation:
+    latitude: -27.4698
+    longitude: 153.0251
+- openLink: "frontendmobile://attendance/location?assignment_id=__NATIVE_LOCATION_ASSIGNMENT__"
+- runFlow:
+    when:
+      visible: 'Open in .*ChemistTasker.*'
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Confirmed booking"
+    timeout: 30000
+- assertVisible: "Native GPS Fixture Pharmacy.*"
+- takeScreenshot: native-location-screen-synthetic-booking
+- scrollUntilVisible:
+    element:
+      id: "location-history-__NATIVE_LOCATION_HISTORY__"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertVisible: "CLOCK IN"
+- assertVisible: "CLOCK OUT"
+- assertVisible: ".*Completed"
+- takeScreenshot: native-location-seeded-non-gps-history
+- scrollUntilVisible:
+    element:
+      id: "location-clock-submit"
+    direction: UP
+    timeout: 30000
+    centerElement: true
+- assertVisible:
+    id: "location-clock-submit"
+    text: "Clock in with location"
+    enabled: true
+- tapOn:
+    id: "location-clock-submit"
+- extendedWaitUntil:
+    visible:
+      id: "location-clock-outcome"
+      text: "Clock-in recorded[.] Your attendance session is active[.]|Your device reported a simulated location[.] Use a genuine location fix or the kiosk[.]"
+    timeout: 45000
+- runFlow:
+    when:
+      visible: "Your device reported a simulated location[.] Use a genuine location fix or the kiosk[.]"
+    commands:
+      - assertVisible:
+          id: "location-clock-submit"
+          text: "Clock in with location"
+          enabled: true
+      - takeScreenshot: native-location-mocked-refusal-negative-evidence
+- runFlow:
+    when:
+      visible: "Clock-in recorded[.] Your attendance session is active[.]"
+    commands:
+      - takeScreenshot: native-location-simulator-clocked-in
+      - scrollUntilVisible:
+          element:
+            id: "location-clock-submit"
+          direction: DOWN
+          timeout: 30000
+          centerElement: true
+      - assertVisible:
+          id: "location-clock-submit"
+          text: "Clock out with location"
+          enabled: true
+      - tapOn:
+          id: "location-clock-submit"
+      - extendedWaitUntil:
+          visible:
+            id: "location-clock-outcome"
+            text: "Clock-out recorded[.] Your attendance history has been updated[.]|You recently recorded the opposite clock action[.] Review your session before confirming[.]"
+          timeout: 45000
+      - runFlow:
+          when:
+            visible: "You recently recorded the opposite clock action[.] Review your session before confirming[.]"
+          commands:
+            - tapOn:
+                id: "location-clock-confirm"
+      - extendedWaitUntil:
+          visible:
+            id: "location-clock-outcome"
+            text: "Clock-out recorded[.] Your attendance history has been updated[.]"
+          timeout: 30000
+      - takeScreenshot: native-location-simulator-clocked-out
+      - scrollUntilVisible:
+          element:
+            text: "Attendance history"
+          direction: DOWN
+          timeout: 30000
+          centerElement: true
+      - assertVisible: "CLOCK IN"
+      - assertVisible: "CLOCK OUT"
+      - takeScreenshot: native-location-simulator-canonical-history
+      - scrollUntilVisible:
+          element:
+            id: "location-clock-outcome"
+          direction: UP
+          timeout: 30000
+          centerElement: true
+# Both branches have a mandatory observable outcome. Permission, timeout,
+# inaccurate, stale and outside-area failures cannot silently pass this flow.
+- assertVisible:
+    id: "location-clock-outcome"
+    text: "Clock-out recorded[.] Your attendance history has been updated[.]|Your device reported a simulated location[.] Use a genuine location fix or the kiosk[.]"

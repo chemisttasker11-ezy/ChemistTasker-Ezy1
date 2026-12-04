@@ -1,4 +1,4 @@
-import React, { type ReactNode, type Ref, useEffect, useState } from 'react';
+import React, { type ReactNode, type Ref, useEffect, useLayoutEffect, useState } from 'react';
 import {
   AccessibilityInfo,
   BackHandler,
@@ -56,6 +56,14 @@ export function useBrandTopRow() {
 export function BrandStatusStrip({ topRowEnd }: { topRowEnd: Point }) {
   const { top } = useSafeAreaInsets();
   const focused = useIsFocused();
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'ios' || !focused) return;
+    // The native stack's view controller owns iOS status-bar appearance. The Expo
+    // component alone changes the root controller's style, which the stack overrides.
+    navigation.setOptions({ statusBarStyle: 'light' });
+    return () => navigation.setOptions({ statusBarStyle: undefined });
+  }, [focused, navigation]);
   return (
     <>
       {/* Only the focused screen sets the style: auth screens stay mounted under the dashboard after sign-in. */}

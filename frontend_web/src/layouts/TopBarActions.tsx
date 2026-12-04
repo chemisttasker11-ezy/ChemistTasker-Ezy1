@@ -1,5 +1,6 @@
 import * as React from "react";
 import Stack from "@mui/material/Stack";
+import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import Badge from "@mui/material/Badge";
@@ -43,7 +44,10 @@ import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useDashboardNavigation } from "../contexts/DashboardNavigationContext";
 import { addDashboardScopeParams, normalizeDashboardSegment } from "./dashboardRouteScope";
 import { fetchNotifications, markNotificationsRead, NotificationItem } from "../api/notifications";
-import { fetchRooms, getOnboarding, hasOrganizationAccess } from "@chemisttasker/shared-core";
+import { fetchRooms, getOnboarding, getAlertById, hasOrganizationAccess } from "@chemisttasker/shared-core";
+import { useLegalAgreementPrompt } from '../components/LegalAgreementsPanel';
+import { getSessionGeneration } from '../../landing_next/shared/browser-session';
+import { marketplaceAlertPath } from '../features/notifications/marketplaceNotification';
 import { API_BASE_URL } from "../constants/api";
 import { dashboardGreetingName } from "../utils/displayName";
 import { otherStaffRoleLabel, userRoleLabel } from "../utils/roleLabels";
@@ -91,6 +95,14 @@ export default function TopBarActions({
   const location = useLocation();
   const dashboardNavigation = useDashboardNavigation();
   const { selectedPharmacyId } = useWorkspace();
+  const notificationSession = getSessionGeneration();
+  const alertScope = React.useRef({ user, selectedPharmacyId, activePersona, activeAdminAssignment, pathname: location.pathname });
+  alertScope.current = { user, selectedPharmacyId, activePersona, activeAdminAssignment, pathname: location.pathname };
+  const alertMounted = React.useRef(true);
+  const pendingMarketplace = React.useRef(new Set<string>());
+  const [notificationActionError, setNotificationActionError] = React.useState('');
+  React.useEffect(() => { alertMounted.current = true; return () => { alertMounted.current = false; }; }, []);
+  React.useEffect(() => { setNotificationActionError(''); }, [user, selectedPharmacyId, activePersona, activeAdminAssignment]);
   // Below xl the header (beside the full-height sidebar) cannot fit a readable field, so search opens in a dialog.
   const compactSearch = useMediaQuery(theme.breakpoints.down("xl"));
   const [query, setQuery] = React.useState("");
@@ -117,6 +129,7 @@ export default function TopBarActions({
   const [messageSummaries, setMessageSummaries] = React.useState<Record<number, MessageSummary>>({});
   const [unreadMessages, setUnreadMessages] = React.useState(0);
   const [profileAnchor, setProfileAnchor] = React.useState<HTMLElement | null>(null);
+  const legalReview = useLegalAgreementPrompt(user?.id, Boolean(profileAnchor) && location.pathname !== '/dashboard/legal-agreements');
   const [onboardingProfile, setOnboardingProfile] = React.useState<any>(null);
   const wsRef = React.useRef<WebSocket | null>(null);
   const otherStaffRoleType =
@@ -257,7 +270,7 @@ export default function TopBarActions({
       const list = rawList.filter((item) => !isMessageNotification(item));
       setNotifications(list);
       setNotificationOwner(accountKey);
-      setUnreadNotifications(list.filter((item) => !item.readAt).length);
+      setUnreadNotifications(response.unread ?? list.filter((item) => !item.readAt).length);
     } catch (error) {
       if (!isCurrent()) return;
       console.error("Failed to load notifications", error);
@@ -579,6 +592,7 @@ export default function TopBarActions({
           const payload = JSON.parse(event.data);
           switch (payload.type) {
             case "notification.counter":
+              window.dispatchEvent(new Event("chemisttasker-alert-changed"));
               // Backend counter includes message notifications.
               // Web bell excludes chat notifications, so refresh the filtered list/count.
               loadNotifications({ showLoading: false }).then(() => null);
@@ -747,6 +761,32 @@ export default function TopBarActions({
   const handleNotificationNavigate = React.useCallback(
     (item: NotificationItem) => {
       const payload: any = item.payload ?? {};
+      const marketplace = marketplaceAlertPath(item.actionUrl, payload);
+      if (marketplace !== undefined) {
+        const session = notificationSession;
+        const current = () => alertMounted.current && session === getSessionGeneration()
+          && alertScope.current.user === user && alertScope.current.selectedPharmacyId === selectedPharmacyId
+          && alertScope.current.activePersona === activePersona && alertScope.current.activeAdminAssignment === activeAdminAssignment
+          && alertScope.current.pathname === location.pathname;
+        if (!marketplace || !user?.id || !current() || !Number.isSafeInteger(item.id) || item.id <= 0) return;
+        const key = `${session}:${user.id}:${item.id}`;
+        if (pendingMarketplace.current.has(key)) return;
+        pendingMarketplace.current.add(key);
+        setNotificationActionError('');
+        void (async () => {
+          try {
+            const alert = await getAlertById(item.id);
+            if (!current() || alert.id !== item.id) return;
+            const destination = marketplaceAlertPath(alert.action_url, alert.payload);
+            if (!destination) { setNotificationActionError('This alert no longer has an available destination. Open Alerts to refresh.'); return; }
+            void markNotificationsRead([item.id]).catch(() => undefined);
+            handleCloseNotifications();
+            window.location.assign(destination);
+          } catch { if (current()) setNotificationActionError('This alert is no longer available. Open Alerts to refresh.'); }
+          finally { pendingMarketplace.current.delete(key); }
+        })();
+        return;
+      }
       const shiftId = payload.shift_id ?? payload.shiftId ?? null;
       const slotId =
         payload.slot_id ??
@@ -869,7 +909,7 @@ export default function TopBarActions({
       );
       handleCloseNotifications();
     },
-    [chatRoute, handleCloseNotifications, navigate, user?.role]
+    [chatRoute, handleCloseNotifications, navigate, user, selectedPharmacyId, activePersona, activeAdminAssignment, location.pathname, notificationSession]
   );
   const handleMessageNavigate = React.useCallback(
     (summary: MessageSummary) => {
@@ -1022,6 +1062,8 @@ export default function TopBarActions({
         transformOrigin={{ vertical: "top", horizontal: "right" }}
         PaperProps={{ sx: { width: { xs: "calc(100vw - 24px)", sm: 360 }, maxWidth: 360, maxHeight: 420, p: 0.5 } }}
       >
+        <Button onClick={() => { handleCloseNotifications(); navigate("/dashboard/alerts"); }}>See all alerts</Button>
+        {notificationActionError && <Typography color="error" role="alert" sx={{ px: 2, py: 1 }}>{notificationActionError}</Typography>}
         {notificationsLoading ? (
           <Box sx={{ p: 2, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <CircularProgress size={20} />
@@ -1126,6 +1168,7 @@ export default function TopBarActions({
       <Paper
         component="button"
         type="button"
+        aria-label="profile menu"
         elevation={0}
         onClick={(event: React.MouseEvent<HTMLButtonElement>) => setProfileAnchor(event.currentTarget)}
         sx={{
@@ -1253,6 +1296,13 @@ export default function TopBarActions({
           <ListItemIcon><PersonOutlineIcon fontSize="small" /></ListItemIcon>
           <ListItemText primary="Profile & onboarding" />
         </MenuItem>
+        {user?.id != null && <MenuItem onClick={() => {
+          handleCloseProfileMenu();
+          navigate('/dashboard/legal-agreements');
+        }}>
+          <ListItemIcon><PersonOutlineIcon fontSize="small" /></ListItemIcon>
+          <ListItemText primary="Legal agreements" secondary={legalReview ? 'Please review your Terms of Service and Privacy Policy.' : undefined} />
+        </MenuItem>}
         {showPersonaSwitcher && [
             <Divider key="persona-divider" />,
             <Box key="persona-label" sx={{ px: 2, pt: 1, pb: 0.5 }}>
@@ -1278,3 +1328,6 @@ export default function TopBarActions({
     </Stack>
   );
 }
+
+
+

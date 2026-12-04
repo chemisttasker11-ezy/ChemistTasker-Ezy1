@@ -73,6 +73,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
     openCounterOffer,
     rejectActionGuard,
     actionDisabledGuard,
+    applicationUnavailableReason,
     userRatePreference,
     pharmacyRatings,
     slotFilterMode,
@@ -101,6 +102,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
                 const allSlots = getUpcomingSlotsForDisplay(rawSlots as ShiftSlot[], shift.pharmacyDetail);
                 const mode = slotFilterMode ?? 'all';
                 const actionsDisabled = actionDisabledGuard ? actionDisabledGuard(shift) : false;
+                const applicationBlocked = applicationUnavailableReason?.(shift);
                 const isShiftApplied = appliedShiftIds.has(shift.id);
                 const isShiftRejected = rejectedShiftIds.has(shift.id);
                 const counterInfo = counterOffers[shift.id];
@@ -152,19 +154,25 @@ const ShiftList: React.FC<ShiftListProps> = ({
                         .filter((slotId) => Number.isFinite(slotId))
                 );
                 const isOffersMode = applyLabel === 'Confirm';
+                // Label the posting's explicit classification, not inferred employment or frozen offer terms.
+                const postedClassification = showPublishedRates && !isOffersMode
+                    ? shift.paymentPreference === 'TFN' ? 'Posted as employee' : shift.paymentPreference === 'ABN' ? 'Posted as contractor' : null
+                    : null;
+                const applyBlocked = Boolean(applicationBlocked) && !isOffersMode;
                 const hasPendingOffer = !isOffersMode || shiftOfferStatus === 'PENDING' || Object.values(offerStatusBySlot).some(
                     (status) => String(status).toUpperCase() === 'PENDING'
                 );
                 const hasAwaitingPaymentSlots = awaitingPaymentSlotIds.size > 0 || shiftOfferStatus === 'ACCEPTED_AWAITING_PAYMENT';
                 const flexibleTime = getShiftFlexibleTime(shift);
-                const showCounter = !hideCounterOffer && (getShiftFlexibleTime(shift) || getShiftNegotiable(shift)) && !isRejectedShift;
+                const showCounter = !applicationBlocked && !hideCounterOffer && (getShiftFlexibleTime(shift) || getShiftNegotiable(shift)) && !isRejectedShift;
                 const isSaved = savedShiftIds.has(shift.id);
                 const allSlotsApplied = allSlots.length > 0 && allSlots.every((slot) => appliedSlotIds.has(slot.id));
                 const isApplied = isShiftApplied || allSlotsApplied;
                 const hasRejectedSlots = allSlots.some((slot) => rejectedSlotIds.has(slot.id));
                 const slotRejected = (slotId: number) => rejectedSlotIds.has(slotId) || isRejectedShift;
                 const allowPartial = getShiftAllowPartial(shift);
-                const canSelectSlots = !shift.singleUserOnly && isMulti && (allowPartial || isOffersMode) && !disableSlotActions;
+                const allDatesRequired = allSlots.length > 1 && !allowPartial;
+                const canSelectSlots = !applyBlocked && !shift.singleUserOnly && isMulti && (allowPartial || isOffersMode) && !disableSlotActions;
                 const shiftLevelLocked = isShiftApplied || isRejectedShift || hasShiftLevelCounter;
                 const slotLevelLocked = isShiftApplied || isRejectedShift;
                 const interactionLocked = shiftLevelLocked || hasSlotActions;
@@ -181,7 +189,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
                 // The date list with checkboxes and per-date actions, when there is something to pick or a per-date state.
                 const showSlotPicker = slots.length > 0 && (isMulti || slotRejectAllowed || isOffersMode || hasSlotActions || isRejectedShift);
                 const applyDisabled =
-                    shiftActionsDisabled
+                    applyBlocked || shiftActionsDisabled
                     || (!shift.singleUserOnly && hasRejectedSlots)
                     || (isOffersMode && (!hasPendingOffer || hasAwaitingPaymentSlots));
 
@@ -255,8 +263,10 @@ const ShiftList: React.FC<ShiftListProps> = ({
                         status={saveToggle}
                         footer={actions}
                     >
-                        {isRejectedShift || hasVisibleCounterOffer || hasAwaitingPaymentSlots || flexibleTime || (ratingSummary && ratingSummary.count > 0) || (!slots.length && isFullOrPartTime) ? (
+                        {postedClassification || allDatesRequired || isRejectedShift || hasVisibleCounterOffer || hasAwaitingPaymentSlots || flexibleTime || (ratingSummary && ratingSummary.count > 0) || (!slots.length && isFullOrPartTime) ? (
                             <View style={styles.pillRow}>
+                                {postedClassification ? <Pill label={postedClassification} accessibilityLabel={postedClassification} outlined /> : null}
+                                {allDatesRequired ? <Pill label="All dates required" outlined /> : null}
                                 {isRejectedShift ? <Pill label="Rejected" tone="red" /> : null}
                                 {hasAwaitingPaymentSlots ? <Pill label="Waiting for owner payment" tone="amber" /> : null}
                                 {!slots.length && isFullOrPartTime ? <Pill label={getEmploymentLabel(shift)} outlined /> : null}
@@ -278,6 +288,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
                         {isPharmacistProvided ? (
                             <Text style={styles.note}>Rate set by your rate preference. Update your profile rates to improve matches.</Text>
                         ) : null}
+                        {applicationBlocked ? <Text style={styles.note}>{applicationBlocked}</Text> : null}
                         {!slots.length && !isFullOrPartTime ? <Text style={styles.note}>Dates to be announced.</Text> : null}
 
                         {isExpanded ? (
@@ -366,7 +377,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
                                             <View style={styles.actions}>
                                                 <Button
                                                     label={isOffersMode ? `Confirm ${selection.size} selected` : `Apply for ${selection.size} selected`}
-                                                    disabled={slotActionsDisabled || isRejectedShift}
+                                                    disabled={applyBlocked || slotActionsDisabled || isRejectedShift}
                                                     haptic="light"
                                                     onPress={async () => {
                                                         await handleApplySlots(shift, Array.from(selection));

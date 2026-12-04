@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
 from attendance.approvals import get_effective_session_timeline
 from attendance.models import AttendanceEvent, AttendanceSession
+from organizations.models import Pharmacy
 from organizations.timezone import get_pharmacy_timezone
 
 from .models import ManagerAttendanceEventAudit, Timesheet, TimesheetPeriod
@@ -33,16 +35,22 @@ def append_missing_punch(*, timesheet: Timesheet, manager, session_id: int, even
     with transaction.atomic():
         session = (
             AttendanceSession.objects.select_for_update(of=("self",))
-            .select_related("pharmacy", "user")
+            .select_related("user")
             .prefetch_related("events__corrections")
             .get(pk=session_id)
         )
         if session.pharmacy_id != timesheet.period.pharmacy_id or session.user_id != timesheet.user_id:
             raise PermissionDenied("Attendance session does not belong to this timesheet.")
+        # A manager can lose account or pharmacy authority while waiting for the session.
+        current_manager = get_user_model().objects.filter(pk=manager.pk).first()
+        # Only the session was locked; read the pharmacy (including its owner) after the wait.
+        pharmacy = Pharmacy.objects.select_related("owner").get(pk=session.pharmacy_id)
+        require_manage_pharmacy(current_manager, pharmacy)
+        session.pharmacy = pharmacy
         if session.events.filter(event_type=event_type).exists():
             raise ValidationError(f"A {event_type} event already exists. Correct the existing event instead of adding another.")
 
-        tz = get_pharmacy_timezone(session.pharmacy)
+        tz = get_pharmacy_timezone(pharmacy)
         local_date = occurred_at.astimezone(tz).date()
         if local_date < timesheet.period.start_date - timedelta(days=1) or local_date > timesheet.period.end_date + timedelta(days=1):
             raise ValidationError("The missing punch is outside this timesheet period.")

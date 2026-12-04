@@ -51,6 +51,7 @@ async function worker({ active = false, saveError = null, status = {} } = {}) {
       }];
     },
     useMemo(fn) { return fn(); },
+    useRef(initial) { const index = cursor++; return state[index] ??= { current: initial }; },
     useEffect(fn, next) {
       const index = cursor++;
       if (!deps[index] || next.some((value, i) => !Object.is(value, deps[index][i]))) {
@@ -82,6 +83,7 @@ async function worker({ active = false, saveError = null, status = {} } = {}) {
     '../../components/dashboard/DashboardContentState': 'DashboardContentState',
     '../../components/ui/Hint': { Hint: 'Hint' }, '../../components/ui/Pill': { Pill: 'Pill' },
     '../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0 },
     '../../contexts/AuthContext': { useAuth: () => ({ user: { role: 'PHARMACIST' } }) },
     '../../utils/labels': { humanizeEnum: value => value },
   }, { Date: ControlledDate, setInterval(fn) { timer = fn; return 1; }, clearInterval() {} });

@@ -1,0 +1,17 @@
+Sanitized original receipt from m1-visual-followup-m5-audience.log. Retained 15 of 15 original lines.
+
+✔ C web audience levels retain existing labels, reach, scope, order, icons and lookup (341.0657ms)
+✔ M1 Vite no-fee booking requires explicit confirmation, keeps exact dates, and fences old scope (286.5126ms)
+✔ approved covered_days keeps Vite explicit confirmation and the exact selection without a provider redirect (110.0859ms)
+✔ approved posting_purchase keeps Vite explicit confirmation and the exact selection without a provider redirect (62.127ms)
+✔ approved internal_recruitment keeps Vite explicit confirmation and the exact selection without a provider redirect (74.1361ms)
+✔ M6 Vite reviews the server fee before charging, then requires confirmation again after a price change (138.7553ms)
+✔ M6 Vite ignores a fee preview returned after account change (53.4396ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2130.5874

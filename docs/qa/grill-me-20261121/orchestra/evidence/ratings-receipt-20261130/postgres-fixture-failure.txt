@@ -1,0 +1,40 @@
+waiting for server to start.... done
+server started
+SOURCE_HEAD=88ec1f575b4c272f2638e19777e10767320d8b00 POSTGRES_PORT=33463 SYNTHETIC_CLUSTER=/workspace/scratch/c35bd99709d5/browser-pg-cluster
+SOURCE_WORKTREE_SHA256=ae5d2da46f14758d7cb2eb070c5e53fe64af037f48c173b8130ffc41d8465b7f
+[INFO 2026-11-30 11:01:49 19] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default' ('test_chemisttasker_ci')...
+Found 1 test(s).
+Operations to perform:
+  Synchronize unmigrated apps: channels, composition, corsheaders, daphne, dashboards, django_otp, drf_spectacular, memberships, messages, onboarding, organizations, rest_framework, rest_framework_simplejwt, shifts, staticfiles, storages
+  Apply all migrations: admin, attendance, auth, axes, billing, chat, client_profile, contenttypes, ethical_marketplace, invoicing, marketplace, notifications, otp_static, otp_totp, pharmacy_hub, public_hub, ratings, rewards, sessions, talent, team_calendar, token_blacklist, two_factor, users, worker_finance, workforce
+Synchronizing apps without migrations:
+  Creating tables...
+    Running deferred SQL...
+Running migrations:
+  No migrations to apply.
+[INFO 2026-11-30 11:01:51 19] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-11-30 11:01:51 19] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-11-30 11:01:51 19] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-11-30 11:01:51 19] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-11-30 11:01:52 19] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-11-30 11:01:52 19] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+test_alert_detail_returns_only_the_current_accounts_stored_destination (notifications.test_rating_receipt_navigation.RatingReceiptNavigationTests.test_alert_detail_returns_only_the_current_accounts_stored_destination) ... ERROR
+
+======================================================================
+ERROR: test_alert_detail_returns_only_the_current_accounts_stored_destination (notifications.test_rating_receipt_navigation.RatingReceiptNavigationTests.test_alert_detail_returns_only_the_current_accounts_stored_destination)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c35bd99709d5/browser-lane/backend/notifications/test_rating_receipt_navigation.py", line 14, in test_alert_detail_returns_only_the_current_accounts_stored_destination
+    type=Notification.Type.SYSTEM, payload={'kind': 'rating_received'}, action_url='/dashboard/ratings')
+         ^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: type object 'Type' has no attribute 'SYSTEM'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.017s
+
+FAILED (errors=1)
+Preserving test database for alias 'default' ('test_chemisttasker_ci')...
+System check identified no issues (0 silenced).
+waiting for server to shut down.... done
+server stopped

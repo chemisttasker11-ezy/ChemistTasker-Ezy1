@@ -231,6 +231,8 @@ class RosterAssignmentProtectionTests(TestCase):
 
     def test_single_plain_rostered_assignment_stays_editable(self):
         target = self.next_week()
+        Membership.objects.create(user=self.other, pharmacy=self.pharmacy, role='PHARMACIST',
+                                  employment_type='FULL_TIME', status='ACCEPTED', is_active=True)
         row = ShiftSlotAssignment.objects.create(shift=self.shift, slot=self.slot, slot_date=self.day,
                                                  user=self.worker, is_rostered=True)
         url = f"/api/v1/roster-owner/{row.pk}/"
@@ -333,6 +335,9 @@ class RosterAssignmentProtectionTests(TestCase):
                                                   user=self.worker, is_rostered=True, source_offer=offer)
 
     def reset(self):
+        # Test-fixture cleanup only; production retains this protected evidence.
+        from workforce.models import RosterCoverVacancy
+        RosterCoverVacancy.objects.all().delete()
         ShiftSlotAssignment.objects.all().delete()
         ShiftOffer.objects.all().delete()
 
@@ -396,10 +401,18 @@ class RosterAssignmentProtectionTests(TestCase):
                                              target_user=swap_to, details={"request_id": req.pk})
         return req
 
-    def manager_actions(self, row):
+    def manager_actions(self, row, *, with_consent=False):
+        def requested(swap=False):
+            req = self.worker_request(row, swap_to=self.other if swap else None)
+            if with_consent:
+                from workforce.roster.team_cover import invite_colleague, preview_response, respond
+                invite_colleague(req, self.owner, self.other)
+                preview = preview_response(req, self.other)
+                respond(req, self.other, decision='ACCEPTED', expected_version=preview['version'])
+            return req
         return {
-            "swap": lambda: approve_direct_swap(self.worker_request(row, swap_to=self.other), self.owner),
-            "cover": lambda: approve_cover_replacement(self.worker_request(row), self.other, self.owner),
+            "swap": lambda: approve_direct_swap(requested(True), self.owner),
+            "cover": lambda: approve_cover_replacement(requested(), self.other, self.owner),
             "release": lambda: release_worker_from_assignment(self.worker_request(row), self.owner),
         }
 
@@ -426,10 +439,13 @@ class RosterAssignmentProtectionTests(TestCase):
         for name in ("swap", "cover", "release"):
             row = self.row("plain")
             with self.subTest(action=name):
-                self.manager_actions(row)[name]()
-                remaining = ShiftSlotAssignment.objects.filter(pk=row.pk)
+                self.manager_actions(row, with_consent=True)[name]()
+                remaining = ShiftSlotAssignment.objects.filter(slot=row.slot, cover_released_at__isnull=True)
                 self.assertEqual(list(remaining.values_list("user_id", flat=True)),
                                  [] if name == "release" else [self.other.pk])
+                row.refresh_from_db()
+                self.assertEqual(row.user_id, self.worker.pk)
+                self.assertIsNotNone(row.cover_released_at)
             self.reset()
 
     def test_escalate_refuses_booked_or_pending_occurrences(self):
@@ -444,6 +460,9 @@ class RosterAssignmentProtectionTests(TestCase):
                 self.assertTrue(ShiftSlotAssignment.objects.filter(pk=row.pk).exists())
             self.reset()
         row = self.row("plain")
-        response = client_for(self.owner).post(url, {}, format="json")
+        response = client_for(self.owner).post(url, {"fixed_rate": "70.00"}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
-        self.assertFalse(ShiftSlotAssignment.objects.filter(pk=row.pk).exists())
+        row.refresh_from_db()
+        self.assertEqual(row.user_id, self.worker.pk)
+        self.assertIsNotNone(row.cover_released_at)
+        self.assertFalse(ShiftSlotAssignment.objects.filter(slot=row.slot, cover_released_at__isnull=True).exists())

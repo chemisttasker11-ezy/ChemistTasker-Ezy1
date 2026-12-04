@@ -50,15 +50,20 @@ export function getInterestDisplayName(interest: any, userObj?: any): string {
 }
 
 export function findInterestForOffer(offer: any, tabData: any, slotId: number | null): any {
-    if (!tabData?.interestsAll) return null;
+    if (!Array.isArray(tabData?.interestsAll)) return null;
 
-    const offerUserId = typeof offer.user === 'object' ? offer.user?.id : offer.user;
+    const offerUserId = typeof offer?.user === 'object' ? offer.user?.id : offer?.user;
+    if (offerUserId == null) return null;
 
-    return tabData.interestsAll.find((i: any) => {
+    const interests = tabData.interestsAll.filter((i: any) => {
         const iUserId = i.userId ?? i.user?.id ?? null;
-        const slotMatch = slotId == null || i.slotId == null || i.slotId === slotId;
-        return iUserId === offerUserId && slotMatch;
+        return iUserId === offerUserId;
     });
+    // Match the reveal endpoint: this slot first, then the whole-shift interest.
+    // A different dated interest never supplies the candidate's reveal state.
+    return (slotId != null ? interests.find((i: any) => i.slotId === slotId) : null)
+        ?? interests.find((i: any) => i.slotId == null)
+        ?? null;
 }
 
 export function findOfferForMemberInShift(

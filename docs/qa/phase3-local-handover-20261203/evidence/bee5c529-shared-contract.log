@@ -1,0 +1,14 @@
+Sanitized original receipt from bee5c529-shared-contract.log. Retained 12 of 12 original lines.
+
+SHA bee5c5290a83a8a5da8f3008db3f9bc263f43697
+npm exec -- vitest run src/domains/domainContracts.test.ts src/domains/shifts/api.test.ts --maxWorkers=1
+
+ RUN  v4.1.11 <tested-checkout>/shared-core
+
+
+ Test Files  2 passed (2)
+      Tests  48 passed (48)
+   Start at  15:01:40
+   Duration  2.73s (transform 776ms, setup 0ms, import 1.79s, tests 177ms, environment 1ms)
+
+exit=0

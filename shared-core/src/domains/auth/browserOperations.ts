@@ -12,9 +12,13 @@ import { fetchApi } from '../../transport/application';
 import type { CurrentUserApi } from '../../contracts/accounts';
 import type { ExplorerPostApi } from '../../types';
 import type { Collection } from '../../contracts/common';
+import { SESSION_SECURITY_ROUTES } from './sessionSecurity';
+import type { CompleteTwoFactorLogin, EmailCodeSent, LoginCredentials, LoginSession } from './sessionSecurity';
+import { logoutSession } from './api';
+import { parseRefereeRequestContext, parseRefereeMutationContext, refereePathToken, refereeUsesAccount } from '../onboarding/referees';
+import { browserSessionIsSignedOut, createBrowserLogoutQueue, withBrowserSessionLock } from './browserSession';
 
 export type BrowserIdentityTransport = { baseUrl: string; fetchImpl?: typeof fetch };
-type BrowserSessionResponse = { access: string; refresh?: string; user: any };
 const client = (options: BrowserIdentityTransport, credentials: RequestCredentials = 'same-origin', bearer?: string | null) =>
   createApiClient({
     baseUrl: options.baseUrl,
@@ -26,25 +30,70 @@ const publicRequest = { auth: false, retryAuth: false } as const;
 const browserLabel = { 'X-Client-Platform': 'web' };
 export async function browserCsrfToken(options: BrowserIdentityTransport): Promise<string> {
   const result = await client(options, 'include').get<{ csrfToken: string }>(
-    '/users/csrf/', undefined, { ...publicRequest, headers: browserLabel },
+    '/users/csrf/', undefined, { ...publicRequest, headers: browserLabel, cache: 'no-store', signal: AbortSignal.timeout?.(15000) },
   );
   if (!result?.csrfToken) throw new Error('Browser CSRF bootstrap did not return a token.');
   return result.csrfToken;
 }
 export async function browserLoginSession(
-  options: BrowserIdentityTransport, payload: { email: string; password: string; remember_me: boolean },
-): Promise<BrowserSessionResponse> {
+  options: BrowserIdentityTransport, payload: Omit<LoginCredentials, 'device_name' | 'trusted_device_token'>,
+): Promise<LoginSession> {
+  return browserLogoutQueue.login(
+    () => browserCsrfToken(options),
+    csrf => client(options, 'include').post<LoginSession>(API_ENDPOINTS.login, payload, {
+      ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf }, signal: AbortSignal.timeout?.(20000),
+    }),
+  );
+}
+export async function browserCompleteTwoFactorLogin(
+  options: BrowserIdentityTransport, payload: CompleteTwoFactorLogin,
+): Promise<LoginSession> {
+  return browserLogoutQueue.login(
+    () => browserCsrfToken(options),
+    csrf => client(options, 'include').post<LoginSession>(SESSION_SECURITY_ROUTES.completeTwoFactorLogin, payload, {
+      ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf }, signal: AbortSignal.timeout?.(20000),
+    }),
+  );
+}
+export async function browserSendTwoFactorLoginCode(
+  options: BrowserIdentityTransport, challenge_token: string,
+): Promise<EmailCodeSent> {
   const csrf = await browserCsrfToken(options);
-  return client(options, 'include').post<BrowserSessionResponse>(API_ENDPOINTS.login, payload, {
+  return client(options, 'include').post<EmailCodeSent>(SESSION_SECURITY_ROUTES.sendTwoFactorLoginCode, { challenge_token }, {
     ...publicRequest,
     headers: { ...browserLabel, 'X-CSRFToken': csrf },
   });
 }
-export async function browserVerifyEmailOtp(options: BrowserIdentityTransport, email: string, otp: string) {
-  const csrf = await browserCsrfToken(options);
-  return client(options, 'include').post(API_ENDPOINTS.verifyOtp, { email, otp }, {
-    ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf },
+
+export const browserLogoutQueue = createBrowserLogoutQueue(async baseUrl => {
+  const options = { baseUrl };
+  await logoutSession({ isBrowser: true, csrfToken: await browserCsrfToken(options) }, options);
+});
+
+export async function browserRefreshSession(options: BrowserIdentityTransport) {
+  return withBrowserSessionLock(async () => {
+    if (browserSessionIsSignedOut()) throw new ApiError('You have signed out.', 401, null);
+    return client(options, 'include').post<{ access: string; refresh?: string }>('/users/token/refresh/', {}, {
+      ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': await browserCsrfToken(options) },
+      cache: 'no-store', signal: AbortSignal.timeout?.(20000),
+    });
   });
+}
+
+export function startBrowserLogoutRetry(): () => void {
+  const retry = () => { void browserLogoutQueue.retry().catch(() => undefined); };
+  retry();
+  window.addEventListener('online', retry);
+  return () => window.removeEventListener('online', retry);
+}
+
+export async function browserVerifyEmailOtp(options: BrowserIdentityTransport, email: string, otp: string) {
+  return browserLogoutQueue.login(
+    () => browserCsrfToken(options),
+    csrf => client(options, 'include').post(API_ENDPOINTS.verifyOtp, { email, otp }, {
+      ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf }, signal: AbortSignal.timeout?.(20000),
+    }),
+  );
 }
 export async function browserResendEmailOtp(options: BrowserIdentityTransport, email: string) {
   // Preserve the original resend request contract: browser cookie and platform
@@ -54,7 +103,24 @@ export async function browserResendEmailOtp(options: BrowserIdentityTransport, e
   });
 }
 export async function browserRegisterAccount(options: BrowserIdentityTransport, payload: unknown) {
-  return client(options).post(API_ENDPOINTS.register, payload as object, publicRequest);
+  return client(options).post<{ correction_token: string }>(API_ENDPOINTS.register, payload as object, publicRequest);
+}
+let registrationCorrection: { email: string; token: string } | null = null;
+export function rememberRegistrationCorrection(email: string, token: string) {
+  registrationCorrection = { email: email.trim().toLowerCase(), token };
+}
+export function getRegistrationCorrection(email: string) {
+  return registrationCorrection?.email === email.trim().toLowerCase() ? registrationCorrection.token : null;
+}
+export function clearRegistrationCorrection() { registrationCorrection = null; }
+
+export async function browserCorrectRegistrationEmail(
+  options: BrowserIdentityTransport, email: string, new_email: string, correction_token: string,
+): Promise<{ email: string }> {
+  const csrf = await browserCsrfToken(options);
+  return client(options, 'include').post(API_ENDPOINTS.correctRegistrationEmail, { email, new_email, correction_token }, {
+    ...publicRequest, headers: { ...browserLabel, 'X-CSRFToken': csrf },
+  });
 }
 export async function browserRequestPasswordReset(options: BrowserIdentityTransport, email: string) {
   return client(options).post(API_ENDPOINTS.passwordReset, { email }, publicRequest);
@@ -62,12 +128,29 @@ export async function browserRequestPasswordReset(options: BrowserIdentityTransp
 export async function browserSubmitReferee(
   options: BrowserIdentityTransport, invitationToken: string, payload: unknown,
 ) {
-  return client(options).post(API_ENDPOINTS.submitRefereeResponse(invitationToken), payload as object, publicRequest);
+  const account = refereeUsesAccount(invitationToken);
+  const csrf = account ? await browserCsrfToken(options) : undefined;
+  return parseRefereeMutationContext(await client(options, account ? 'include' : 'omit').post(
+    API_ENDPOINTS.submitRefereeResponse(refereePathToken(invitationToken)), payload as object,
+    { ...publicRequest, ...(csrf ? { headers: { ...browserLabel, 'X-CSRFToken': csrf } } : {}) },
+  ));
+}
+export async function browserGetRefereeRequest(options: BrowserIdentityTransport, invitationToken: string) {
+  const account = refereeUsesAccount(invitationToken);
+  return parseRefereeRequestContext(await client(options, account ? 'include' : 'omit').get(
+    API_ENDPOINTS.submitRefereeResponse(refereePathToken(invitationToken)), undefined,
+    { ...publicRequest, cache: 'no-store' },
+  ));
 }
 export async function browserRejectReferee(
   options: BrowserIdentityTransport, invitationToken: string,
-): Promise<{ message?: string }> {
-  return client(options).post(API_ENDPOINTS.refereeRejectByToken(invitationToken), undefined, publicRequest);
+) {
+  const account = refereeUsesAccount(invitationToken);
+  const csrf = account ? await browserCsrfToken(options) : undefined;
+  return parseRefereeMutationContext(await client(options, account ? 'include' : 'omit').post(
+    API_ENDPOINTS.refereeRejectByToken(refereePathToken(invitationToken)), undefined,
+    { ...publicRequest, ...(csrf ? { headers: { ...browserLabel, 'X-CSRFToken': csrf } } : {}) },
+  ));
 }
 export async function browserMagicMembershipInfo<T>(
   options: BrowserIdentityTransport, invitationToken: string,
@@ -85,6 +168,7 @@ export async function browserSubmitMagicMembership(
 export async function browserSessionCurrentUser(
   options: BrowserIdentityTransport, accessToken?: string | null,
 ): Promise<CurrentUserApi | null> {
+  if (browserSessionIsSignedOut()) return null;
   try {
     // A stalled identity check would leave the dashboard hidden: time it out so the Reconnect prompt shows.
     return await client(options, 'include', accessToken).get<CurrentUserApi>('/users/me/', undefined, {
@@ -101,8 +185,9 @@ export async function browserWebSocketTicket(options: BrowserIdentityTransport, 
   );
   return data?.ticket ?? null;
 }
-export function browserPublicTalentFeed(options: BrowserIdentityTransport, page: number, pageSize = 200) {
+export function browserPublicTalentFeed(options: BrowserIdentityTransport, page: number, pageSize = 200,
+  filters: Record<string, unknown> = {}, signal?: AbortSignal) {
   return client(options).get<Collection<ExplorerPostApi>>('/explorer-posts/public-feed/', {
-    page, page_size: pageSize,
-  }, publicRequest);
+    ...filters, page, page_size: pageSize,
+  }, { ...publicRequest, signal });
 }

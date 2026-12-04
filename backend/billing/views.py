@@ -2,6 +2,7 @@
 import logging
 from django.shortcuts import get_object_or_404
 from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.cache import never_cache
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -134,6 +135,51 @@ def update_subscription_seats(request):
     )
 
 
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+@never_cache
+def subscription_cancellation(request):
+    pharmacy_id = request.query_params.get('pharmacy_id') if request.method == 'GET' else request.data.get('pharmacy_id')
+    account, _pharmacy, error = _current_account_for_user(request.user, pharmacy_id=pharmacy_id)
+    if error is not None:
+        return error
+    if request.method == 'GET':
+        return subscription_operations.review_subscription_cancellation(account)
+    return subscription_operations.cancel_subscription_renewal(account=account, user=request.user, data=request.data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ScopedRateThrottle])
+@never_cache
+def preview_shift_posting_fee(request, pharmacy_id):
+    from organizations.access import user_can_manage_pharmacy
+    from organizations.models import Pharmacy
+    from .posting_quotes import preview_posting_fee
+
+    pharmacy = get_object_or_404(Pharmacy, pk=pharmacy_id)
+    if not user_can_manage_pharmacy(request.user, pharmacy):
+        return Response({'error': 'Not authorized to post shifts for this pharmacy.'}, status=status.HTTP_403_FORBIDDEN)
+    return Response(preview_posting_fee(user=request.user, pharmacy=pharmacy, data=request.data))
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ScopedRateThrottle])
+@never_cache
+def preview_shift_fulfillment(request, shift_id):
+    from shifts.models import Shift
+
+    shift = get_object_or_404(Shift, id=shift_id)
+    if not user_can_pay_shift_charge_for_pharmacy(request.user, shift.pharmacy):
+        return Response({'error': 'Not authorized to review charges for this shift.'}, status=status.HTTP_403_FORBIDDEN)
+    account = resolve_billing_account(shift.pharmacy, acting_user=request.user)
+    return shift_payments.charge_shift_fulfillment(
+        user=request.user, shift=shift, shift_id=shift_id, account=account,
+        billing_state=get_billing_state_for_account(account), data=request.data, preview_only=True,
+    )
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 @throttle_classes([ScopedRateThrottle])
@@ -238,3 +284,24 @@ def resume_fulfillment_checkout(request, shift_id, checkout_id):
         return Response({'error': 'Not authorized to pay charges for this shift.'}, status=403)
     attempt = get_object_or_404(FulfillmentCheckout, pk=checkout_id, shift=shift)
     return Response({'url': open_checkout(attempt), 'checkout_id': str(attempt.pk)})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+@throttle_classes([ScopedRateThrottle])
+def fulfillment_checkout_status(request, shift_id, checkout_id):
+    from shifts.models import Shift
+    from .models import FulfillmentCheckout
+    from .paid_fulfillment import checkout_return_status
+
+    shift = get_object_or_404(Shift, pk=shift_id)
+    if not user_can_pay_shift_charge_for_pharmacy(request.user, shift.pharmacy):
+        return Response({'error': 'Not authorized to view charges for this shift.'}, status=403)
+    attempt = get_object_or_404(
+        FulfillmentCheckout.objects.select_related('payment', 'shift'),
+        pk=checkout_id, shift=shift,
+    )
+    outcome, message = checkout_return_status(attempt)
+    response = Response({'status': outcome, 'message': message})
+    response['Cache-Control'] = 'no-store'
+    return response

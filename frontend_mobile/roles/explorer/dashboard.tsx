@@ -1,8 +1,10 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Briefcase, CalendarCheck, Heart, Megaphone, Search, ShieldCheck, Sparkles, Store, UserRound } from 'lucide-react-native';
-import { fetchCommunityShifts, fetchPublicShifts, getExplorerDashboard, getExplorerPosts, getOnboardingDetail } from '@chemisttasker/shared-core';
+import { fetchPublicShifts, getExplorerDashboard, getExplorerPosts, getOnboardingDetail } from '@chemisttasker/shared-core';
 import { ContentState, SectionCard, ViewAllLink } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import getShiftPharmacyName from '@/roles/shared/shifts/utils/getShiftPharmacyName';
 import { BlockLoading, BlockNote, HomeScroll, ItemRow, type NextStep, NextStepCard, Rows } from '@/roles/shared/dashboard/ManagerHome';
 import { formatDay, roleWord, slotStart, timeRange } from '@/roles/shared/dashboard/managerHomeLogic';
@@ -12,16 +14,16 @@ import { explorerDashboardFacts, explorerShiftDisplay, type ExplorerDashboardFac
 type ShiftRow = {
   id: number;
   roleNeeded?: string | null;
-  slots?: Array<{ date?: string | null; startTime?: string | null; endTime?: string | null }> | null;
+  employmentType?: string | null;
+  slots?: { date?: string | null; startTime?: string | null; endTime?: string | null }[] | null;
 };
 type Post = { id: number; headline?: string | null; roleTitle?: string | null; role_title?: string | null };
 type HomeData = {
   dashboard: ExplorerDashboardFacts | null;
   progress: number | null;
   interests: number | null;
-  /** Public and community shifts, null when both boards failed. */
+  /** Public opportunities authorized for the current Explorer. */
   shifts: ShiftRow[] | null;
-  shiftsPartial: boolean;
   posts: Post[] | null;
 };
 
@@ -40,61 +42,67 @@ function nextSlot(shift: ShiftRow, now: Date) {
 
 /** Explorer Home: finish the profile and pick interests, then shifts open to explorers and their Talent Board posts. */
 export default function ExplorerOverviewScreen() {
+  const { user, isLoading } = useAuth();
+  const sessionGeneration = getSessionGeneration();
+  if (isLoading || !user) return <BlockLoading rows={3} />;
+  return <ExplorerOverviewContent key={`${user.id}:${sessionGeneration}`} sessionGeneration={sessionGeneration} />;
+}
+
+function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: number }) {
   const router = useRouter();
   const [data, setData] = useState<HomeData | null>(null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const generation = useRef(0);
-  const go = useCallback((route: string) => router.push(route as any), [router]);
+  const focused = useRef(false);
+  const current = useCallback(() => focused.current && sessionGeneration === getSessionGeneration(), [sessionGeneration]);
+  const go = useCallback((route: string) => { if (current()) router.push(route as any); }, [router, current]);
 
   const load = useCallback(async () => {
+    if (!current()) return;
     const id = ++generation.current;
-    const [onboarding, publicShifts, communityShifts, posts, dashboard] = await Promise.allSettled([
+    const [onboarding, publicShifts, posts, dashboard] = await Promise.allSettled([
       getOnboardingDetail('explorer'),
       fetchPublicShifts({}),
-      fetchCommunityShifts({}),
       getExplorerPosts({ mine: true }),
       getExplorerDashboard(),
     ]);
-    if (id !== generation.current) return;
+    if (!current() || id !== generation.current) return;
     const profile = valueOf(onboarding) as any;
-    const boards = [publicShifts, communityShifts].filter((result) => result.status === 'fulfilled');
     setNow(new Date());
-    setFailed([onboarding, publicShifts, communityShifts, posts, dashboard].every((result) => result.status === 'rejected'));
+    setRefreshing(false);
+    setFailed([onboarding, publicShifts, posts, dashboard].every((result) => result.status === 'rejected'));
     setData({
       dashboard: dashboard.status === 'fulfilled' ? explorerDashboardFacts(dashboard.value) : null,
       progress: profile?.progress_percent ?? null,
       interests: profile ? (Array.isArray(profile.interests) ? profile.interests.length : 0) : null,
-      // A shift on both boards shows once.
-      shifts: boards.length
-        ? [...new Map(boards.flatMap((result) => asList<ShiftRow>((valueOf(result) as any)?.results)).map((shift) => [shift.id, shift])).values()]
-        : null,
-      shiftsPartial: boards.length === 1,
+      shifts: publicShifts.status === 'fulfilled' ? asList<ShiftRow>(publicShifts.value) : null,
       posts: posts.status === 'fulfilled' ? asList<Post>(posts.value) : null,
     });
-  }, []);
+  }, [current]);
 
   useFocusEffect(useCallback(() => {
-    void load();
-    return () => { generation.current += 1; };
+    focused.current = true; void load();
+    return () => { focused.current = false; generation.current += 1; };
   }, [load]));
 
   const refresh = useCallback(async () => {
+    if (!current()) return;
     setRefreshing(true);
     try {
       await load();
     } finally {
-      setRefreshing(false);
+      if (current()) setRefreshing(false);
     }
-  }, [load]);
+  }, [load, current]);
 
   const upcoming = useMemo(
     () =>
       (data?.shifts ?? [])
         .map((shift) => ({ shift, next: nextSlot(shift, now) }))
-        .filter((row) => row.next != null)
-        .sort((a, b) => a.next!.start.getTime() - b.next!.start.getTime()),
+        .filter(({ shift, next }) => next != null || ((shift.slots ?? []).length === 0 && ['FULL_TIME', 'PART_TIME'].includes(shift.employmentType ?? '')))
+        .sort((a, b) => (a.next?.start.getTime() ?? Infinity) - (b.next?.start.getTime() ?? Infinity)),
     [data?.shifts, now],
   );
 
@@ -143,7 +151,7 @@ export default function ExplorerOverviewScreen() {
       shifts: () => ({
         key: 'shifts',
         title: 'Find your next shift',
-        body: 'Shifts open to explorers from pharmacies on ChemistTasker and your community.',
+        body: 'Public opportunities for people new to pharmacy on ChemistTasker.',
         action: 'Browse shifts',
         icon: <Search />,
         onPress: () => go('/explorer/shifts'),
@@ -206,18 +214,17 @@ export default function ExplorerOverviewScreen() {
           <BlockLoading rows={3} />
         ) : data?.shifts == null ? (
           <BlockNote text="Shifts could not load." action="Try again" onAction={refresh} />
-        ) : upcoming.length === 0 && !data.shiftsPartial ? (
-          <BlockNote text="No open opportunities on the loaded boards right now." action="Set availability" onAction={() => go('/explorer/availability')} />
+        ) : upcoming.length === 0 ? (
+          <BlockNote text="No open opportunities right now." action="Set availability" onAction={() => go('/explorer/availability')} />
         ) : (
           <Rows>
-            {data.shiftsPartial ? <BlockNote text="Some shifts could not load. Showing shifts from the board that loaded." action="Try again" onAction={refresh} /> : null}
             {upcoming.slice(0, ROWS).map(({ shift, next }) => (
               <ItemRow
                 key={shift.id}
                 icon={<Store />}
                 tone="blue"
                 label={getShiftPharmacyName(shift)}
-                detail={[roleWord(shift.roleNeeded), `${formatDay(next!.start, now)} ${timeRange(next!.slot.startTime, next!.slot.endTime)}`.trim()].filter(Boolean).join(', ')}
+                detail={[roleWord(shift.roleNeeded), next ? `${formatDay(next.start, now)} ${timeRange(next.slot.startTime, next.slot.endTime)}`.trim() : 'Dates and work details in the posting'].filter(Boolean).join(', ')}
                 onPress={() => go(`/explorer/shifts/${shift.id}`)}
               />
             ))}

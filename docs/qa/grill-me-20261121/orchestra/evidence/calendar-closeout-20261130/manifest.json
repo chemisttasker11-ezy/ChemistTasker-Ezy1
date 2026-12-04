@@ -1,0 +1,44 @@
+{
+  "source_commit": "ca72ec2b0f72fd79b66bb61e779a741b8b69ef02",
+  "artifacts": [
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/evidence/calendar-closeout-20261130/calendar-existing-pg.txt",
+      "sha256": "a26b637bd52b8b7404ea4d1053b443f7bb3dd3f75c03993ed4773a08635381ab"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/evidence/calendar-closeout-20261130/calendar-closeout-pg-first.txt",
+      "sha256": "9c2d9c701556da32ab3a40bcf5296a7807e4cb398fef6cc5a8f36eb30ff9db46"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/evidence/calendar-closeout-20261130/calendar-review-pg.txt",
+      "sha256": "4bdddfe751781724a7f7619dd44feda5cb2a56bb2e93fda40403b4946295ed86"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/evidence/calendar-closeout-20261130/calendar-final-pg.txt",
+      "sha256": "5d43a5769d0b6c2c749001a4174768d187d11a85f20cd9ccc28fce7067c7cd99"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/evidence/calendar-closeout-20261130/calendar-graph-tests.txt",
+      "sha256": "fb53cbf765a9da5972876c67cd23cbc24ceb4092d47e0612f3fc6dd666d38066"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/evidence/calendar-closeout-20261130/calendar-final-graph.txt",
+      "sha256": "a08b80a699fb5faa2db894aa694bb662b3f1694b0c8282b19411125f56a1160d"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/evidence/calendar-closeout-20261130/calendar-final-boundaries.txt",
+      "sha256": "55a42a0421e3fbf4225fdaeb40f7a1dfcbf7391e3773e3ba9771cacba5e8da18"
+    },
+    {
+      "path": "docs/qa/grill-me-20261121/orchestra/evidence/calendar-closeout-20261130/calendar-migrations.txt",
+      "sha256": "1f13c9f6b0d6969d365ad27983b1313dc27b2a04a1b99795eac5db82fceb3084"
+    }
+  ],
+  "status": "backend and transport verified; client controls still in progress",
+  "postgres_final": {
+    "tests": 98,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

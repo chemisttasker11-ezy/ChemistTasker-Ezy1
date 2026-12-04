@@ -15,7 +15,7 @@ from onboarding.models import OtherStaffOnboarding
 from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin
 from organizations.serializers import user_can_view_full_pharmacy
 from shifts.base import BaseShiftViewSet, _shift_roles_visible_to_user, _user_can_perform_shift_role
-from shifts.models import Shift, ShiftInterest, ShiftSlot
+from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.serializers import ShiftSerializer
 from users.models import OrganizationMembership
 
@@ -127,6 +127,10 @@ class ShiftRoleVisibilityTests(TestCase):
 class EscalationRuleTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy("Escalating")
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
+        self.pharmacy.abn_verified = True
+        self.pharmacy.save(update_fields=["abn_verified"])
 
     def shift(self, **values):
         shift = Shift.objects.create(
@@ -161,7 +165,7 @@ class EscalationRuleTests(TestCase):
         self.assertEqual((shift.escalate_to_locum_casual, shift.escalate_to_platform), (stamp, stamp))
 
     def test_due_escalations_apply_when_the_queryset_is_read(self):
-        # CURRENT BEHAVIOUR: BaseShiftViewSet.get_queryset escalates due shifts as a side effect of every read
+        # Decision 5: interest alone must never prevent audience escalation.
         now = timezone.now()
         due = self.shift(escalate_to_locum_casual=now - timedelta(minutes=1))
         not_due = self.shift(escalate_to_locum_casual=now + timedelta(hours=1))
@@ -169,9 +173,65 @@ class EscalationRuleTests(TestCase):
         ShiftInterest.objects.create(shift=with_interest, user=make_user("PHARMACIST"))
         viewset = BaseShiftViewSet()
         viewset._auto_escalate_shifts(now)
-        for shift, expected in ((due, "LOCUM_CASUAL"), (not_due, "FULL_PART_TIME"), (with_interest, "FULL_PART_TIME")):
+        for shift, expected in ((due, "LOCUM_CASUAL"), (not_due, "FULL_PART_TIME"), (with_interest, "LOCUM_CASUAL")):
             shift.refresh_from_db()
             self.assertEqual(shift.visibility, expected)
+
+    def test_pending_payment_and_partially_booked_work_can_escalate(self):
+        now = timezone.now()
+        due = now - timedelta(minutes=1)
+        worker = make_user("PHARMACIST")
+        pending = self.shift(escalate_to_locum_casual=due)
+        ShiftOffer.objects.create(shift=pending, slot=pending.slots.get(), user=worker,
+                                  status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+        partial = self.shift(escalate_to_locum_casual=due)
+        first = partial.slots.get()
+        ShiftSlot.objects.create(shift=partial, date=first.date + timedelta(days=1),
+                                 start_time=time(9), end_time=time(17))
+        accepted = ShiftOffer.objects.create(shift=partial, slot=first, user=worker,
+                                             status=ShiftOffer.Status.ACCEPTED)
+        ShiftSlotAssignment.objects.create(shift=partial, slot=first, slot_date=first.date, user=worker,
+                                          is_rostered=True, source_offer=accepted)
+        BaseShiftViewSet()._auto_escalate_shifts(now)
+        for shift in (pending, partial):
+            shift.refresh_from_db()
+            self.assertEqual(shift.visibility, "LOCUM_CASUAL")
+        self.assertEqual(pending.offers.get().status, ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
+
+    def test_filled_expired_and_private_work_never_escalate(self):
+        now = timezone.now()
+        due = now - timedelta(minutes=1)
+        worker = make_user("PHARMACIST")
+        filled = self.shift(escalate_to_locum_casual=due)
+        slot = filled.slots.get()
+        ShiftSlotAssignment.objects.create(shift=filled, slot=slot, slot_date=slot.date, user=worker)
+        expired = self.shift(escalate_to_locum_casual=due)
+        expired.slots.update(date=now.date() - timedelta(days=2))
+        dedicated = self.shift(escalate_to_locum_casual=due, dedicated_user=worker)
+        roster = self.shift(escalate_to_locum_casual=due, is_roster_container=True)
+        draft = self.shift(escalate_to_locum_casual=due)
+        draft.slots.update(unpublished_at=now)
+        moderated = self.shift(escalate_to_platform=due, public_hidden_at=now)
+        BaseShiftViewSet()._auto_escalate_shifts(now)
+        for shift in (filled, expired, dedicated, roster, draft, moderated):
+            shift.refresh_from_db()
+            self.assertEqual(shift.visibility, "FULL_PART_TIME")
+        self.assertEqual(filled.slot_assignments.count(), 1)
+
+    def test_manual_escalation_rechecks_open_work_under_lock(self):
+        from shifts.access import ShiftActionRefused
+        from shifts.escalation import allowed_tiers, escalate_shift
+
+        shift = self.shift()
+        worker = make_user("PHARMACIST")
+        slot = shift.slots.get()
+        tiers = allowed_tiers(self.pharmacy)
+        ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=slot.date, user=worker)
+        with self.assertRaises(ShiftActionRefused):
+            escalate_shift(shift, allowed_tiers=tiers, target_visibility="LOCUM_CASUAL")
+        shift.refresh_from_db()
+        self.assertEqual(shift.visibility, "FULL_PART_TIME")
+        self.assertEqual(shift.slot_assignments.count(), 1)
 
 
 class CanonicalOwnerIdentityTests(TestCase):

@@ -117,6 +117,10 @@ export default function PitchDialog(props: {
   open: boolean;
   isExplorer: boolean;
   existingPostId: number | null;
+  pitchClocks?: { expiry?: string; confirmationDue?: string | null; availabilityExpiry?: string | null } | null;
+  pitchClockNotice?: string | null;
+  onRenewPitch?: () => void;
+  onConfirmAvailability?: () => void;
   pitchForm: PitchFormState;
   setPitchForm: React.Dispatch<React.SetStateAction<PitchFormState>>;
   pitchError: string | null;
@@ -132,6 +136,10 @@ export default function PitchDialog(props: {
     open,
     isExplorer,
     existingPostId,
+    pitchClocks,
+    pitchClockNotice,
+    onRenewPitch,
+    onConfirmAvailability,
     pitchForm,
     setPitchForm,
     pitchError,
@@ -325,6 +333,17 @@ export default function PitchDialog(props: {
       <DialogTitle>{existingPostId ? "Update Pitch" : "Pitch Yourself"}</DialogTitle>
       <DialogContent>
         {pitchError && <Box role="alert" sx={{ color: "error.main", fontSize: 14, mb: 2 }}>{pitchError}</Box>}
+        {existingPostId && pitchClocks && !saveDisabled && !pendingSave && (
+          <Box sx={{ mb: 2, p: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 2 }}>
+            {pitchClocks.expiry && <Box>Listing expiry: {new Date(pitchClocks.expiry).toLocaleString()}</Box>}
+            {pitchClocks.confirmationDue && <Box>Availability confirmation due: {new Date(pitchClocks.confirmationDue).toLocaleString()}</Box>}
+            {pitchClocks.availabilityExpiry && <Box>Availability expires: {new Date(pitchClocks.availabilityExpiry).toLocaleString()}</Box>}
+            <Box>These actions apply to your saved pitch, not unsaved edits.</Box>
+            {pitchClockNotice && <Box role="status">{pitchClockNotice}</Box>}
+            <Button onClick={onRenewPitch} disabled={!onRenewPitch || pitchSaving}>Renew listing for 30 days</Button>
+            {pitchClocks.confirmationDue && Date.parse(pitchClocks.confirmationDue) <= Date.now() && <Button onClick={onConfirmAvailability} disabled={!onConfirmAvailability || pitchSaving}>Confirm current availability</Button>}
+          </Box>
+        )}
         {onRecover && <Button onClick={onRecover} disabled={pitchSaving}>Review saved pitches</Button>}
         <Box component="fieldset" disabled={pitchSaving || pendingSave || saveDisabled} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
         <Tabs

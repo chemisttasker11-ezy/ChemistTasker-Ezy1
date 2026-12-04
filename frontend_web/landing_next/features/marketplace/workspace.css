@@ -10,3 +10,22 @@
 .inline-upload{display:flex;align-items:center;gap:8px;margin-top:13px}.inline-upload input{max-width:220px;font-size:10px}.inline-upload button{min-height:34px!important}
 @media(max-width:700px){.market-workspace{padding:48px 0 72px}.workspace-form{padding:22px}.workspace-form fieldset,.ethical-overview,.private-listing-grid{grid-template-columns:1fr}.workspace-form .full{grid-column:auto}.workspace-panel{padding:25px}.workspace-panel li{grid-template-columns:1fr;gap:5px}.workspace-header h1{font-size:44px}.transfer-list article{align-items:flex-start;flex-direction:column}}
 .marketplace-terms-form{display:grid;gap:16px;margin-top:26px;padding-top:22px;border-top:1px solid #dfe6ef;font-size:13px;line-height:1.6}.marketplace-terms-form a{color:var(--purple);text-decoration:underline}.marketplace-terms-form label{display:flex;align-items:flex-start;gap:10px}.marketplace-terms-form input{width:18px;height:18px;flex:none;margin-top:2px}.marketplace-terms-form .button{justify-self:start}.marketplace-terms-form .button:disabled{opacity:.55;cursor:not-allowed}
+
+/* Private exchange proposals and immutable agreed snapshots. */
+.agreement-snapshot{margin-top:18px;padding:16px;border:1px solid var(--border);border-radius:10px;background:#f8fafc}
+.agreement-snapshot h4{margin:0 0 12px;font-size:15px}
+.agreement-snapshot dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+.agreement-snapshot dt{font-size:11px;font-weight:700;color:var(--navy)}
+.agreement-snapshot dd{margin:4px 0 0;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--body)}
+.agreement-editor{margin-top:16px}
+.agreement-editor summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--navy)}
+.exchange-list .agreement-form{display:block}
+.agreement-form fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0;padding:16px;border:1px solid var(--border);border-radius:10px;min-width:0}
+.agreement-form legend{padding:0 5px;font-size:13px;font-weight:700}
+.agreement-form label{display:grid;align-content:start;gap:7px;font-size:12px;min-width:0}
+.agreement-form select,.agreement-form textarea{width:100%;min-height:43px;padding:9px 12px;border:1px solid #cbd5e2;border-radius:8px;font:inherit;background:#fff}
+.agreement-form textarea{min-height:78px;resize:vertical}
+.exchange-list .agreement-form input[type=checkbox]{min-height:0;width:18px;height:18px;flex:none}
+.agreement-form .agreement-full{grid-column:1/-1;font-size:12px}
+.agreement-form button{justify-self:start}
+@media(max-width:640px){.agreement-form fieldset,.agreement-snapshot dl{grid-template-columns:minmax(0,1fr)}}

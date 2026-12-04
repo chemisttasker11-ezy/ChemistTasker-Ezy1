@@ -1,0 +1,18 @@
+Sanitized result excerpt from dadb7965-appearance-references.log. Retained 16 of 470 original lines.
+
+SHA dadb79653b430d560b79f156633d6fc993216b67
+✔ only all twelve desktop captures from the independent directory pass report validation (0.4761ms)
+ℹ pass 27
+ℹ fail 0
+warning: unable to access '<user-dir>/.config/git/ignore': Permission denied
+Running 6 tests using 1 worker
+[1/6] [chromium] › frontend-dark-shell-reference.capture.spec.mjs:23:3 › invoices dark 1440px keeps its appearance
+[2/6] [chromium] › frontend-dark-shell-reference.capture.spec.mjs:23:3 › invoice-review dark 1440px keeps its appearance
+[3/6] [chromium] › frontend-dark-shell-reference.capture.spec.mjs:23:3 › pharmacy-overview dark 1440px keeps its appearance
+[4/6] [chromium] › frontend-dark-shell-reference.capture.spec.mjs:23:3 › pharmacy-settings dark 1440px keeps its appearance
+[5/6] [chromium] › frontend-dark-shell-reference.capture.spec.mjs:23:3 › chat dark 1440px keeps its appearance
+[6/6] [chromium] › frontend-dark-shell-reference.capture.spec.mjs:23:3 › shift-filters dark 1440px keeps its appearance
+  6 passed (18.8s)
+warning: unable to access '<user-dir>/.config/git/ignore': Permission denied
+warning: unable to access '<user-dir>/.config/git/ignore': Permission denied
+Error: Command failed: git -C <tested-checkout> rev-parse 16dfed7d3b98104a84003f7517a8aa2661dd2a98^{tree}

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  browserLoginSession, browserVerifyEmailOtp, browserResendEmailOtp,
-  browserRegisterAccount, browserRequestPasswordReset,
+  browserLoginSession, browserCompleteTwoFactorLogin, browserSendTwoFactorLoginCode, browserVerifyEmailOtp, browserResendEmailOtp,
+  browserRegisterAccount, browserRequestPasswordReset, browserCorrectRegistrationEmail,
+  rememberRegistrationCorrection, getRegistrationCorrection, clearRegistrationCorrection,
   browserSubmitReferee, browserRejectReferee, browserMagicMembershipInfo,
   browserSessionCurrentUser, browserWebSocketTicket, browserPublicTalentFeed,
 } from './browserOperations';
@@ -31,6 +32,16 @@ describe('browser identity and public wire contract parity', () => {
     expect(JSON.parse(seen[1].body!)).toEqual({ email: 'test@example.test', password: 'secret', remember_me: true });
     expect(seen.every(s => !s.headers.has('Authorization'))).toBe(true);
   });
+  it('submits the original challenge and trust choice through browser CSRF', async () => {
+    const { seen, options } = make(path => path.endsWith('csrf/') ? { csrfToken: 'csrf' } : { access: 'jwt', user: { id: 7 }, resend_after_seconds: 60 });
+    await browserSendTwoFactorLoginCode(options, 'challenge');
+    await browserCompleteTwoFactorLogin(options, { challenge_token: 'challenge', method: 'backup', code: 'backup-code', remember_device: true });
+    expect(seen[1].path).toBe('/api/v1/users/login/2fa/email/');
+    expect(JSON.parse(seen[1].body!)).toEqual({ challenge_token: 'challenge' });
+    expect(seen[3].path).toBe('/api/v1/users/login/2fa/');
+    expect(JSON.parse(seen[3].body!)).toEqual({ challenge_token: 'challenge', method: 'backup', code: 'backup-code', remember_device: true });
+    expect(seen[3].headers.get('X-CSRFToken')).toBe('csrf');
+  });
   it('email verification has explicit CSRF but resend retains the historical browser-only header', async () => {
     const { seen, options } = make(path => path.endsWith('csrf/') ? { csrfToken: 'csrf' } : {});
     await browserVerifyEmailOtp(options, 'test@example.test', '123456');
@@ -40,20 +51,37 @@ describe('browser identity and public wire contract parity', () => {
     expect(seen[2].headers.get('X-Client-Platform')).toBe('web');
     expect(seen[2].credentials).toBe('include');
   });
+  it('binds a correction token to its current email and sends it with browser CSRF', async () => {
+    rememberRegistrationCorrection('Old@Example.test ', 'signed');
+    expect(getRegistrationCorrection('old@example.test')).toBe('signed');
+    expect(getRegistrationCorrection('other@example.test')).toBeNull();
+    const { seen, options } = make(path => path.endsWith('csrf/') ? { csrfToken: 'csrf' } : { email: 'new@example.test' });
+    await browserCorrectRegistrationEmail(options, 'old@example.test', 'new@example.test', 'signed');
+    expect(JSON.parse(seen[1].body!)).toEqual({ email: 'old@example.test', new_email: 'new@example.test', correction_token: 'signed' });
+    expect(seen[1].headers.get('X-CSRFToken')).toBe('csrf');
+    rememberRegistrationCorrection('new@example.test', 'signed');
+    expect(getRegistrationCorrection('old@example.test')).toBeNull();
+    clearRegistrationCorrection();
+    expect(getRegistrationCorrection('new@example.test')).toBeNull();
+  });
   it('public signup, reset and referee calls never leak bearer or cross-origin cookies', async () => {
-    const { seen, options } = make();
+    const { seen, options } = make(path => path.includes('/onboarding/') ? {
+      state: path.includes('/referee-reject/') ? 'DECLINED' : 'SUBMITTED',
+      candidate_name: 'Synthetic Candidate', position_applied_for: 'Pharmacist', referee_name: 'Synthetic Referee',
+    } : {});
     await browserRegisterAccount(options, { email: 'e@test.invalid' });
     await browserRequestPasswordReset(options, 'e@test.invalid');
-    await browserSubmitReferee(options, 'invite-token', { referee_name: 'John' });
-    await browserRejectReferee(options, 'otherstaffonboarding:7:2:signed-token');
+    expect((await browserSubmitReferee(options, 'invite-token', { referee_name: 'John' })).state).toBe('SUBMITTED');
+    expect((await browserRejectReferee(options, 'otherstaffonboarding:7:2:signed-token')).state).toBe('DECLINED');
     await browserMagicMembershipInfo(options, 'invite-token');
     expect(seen.map(s => s.path)).toEqual([
       '/api/v1/users/register/', '/api/v1/users/password-reset/',
       '/api/v1/onboarding/submit-reference/invite-token/',
-      '/api/v1/onboarding/referee-reject/otherstaffonboarding:7:2:signed-token/',
+      '/api/v1/onboarding/referee-reject/otherstaffonboarding%3A7%3A2%3Asigned-token/',
       '/api/v1/magic/memberships/invite-token/',
     ]);
-    expect(seen.every(s => s.credentials === 'same-origin' && !s.headers.has('Authorization'))).toBe(true);
+    expect(seen.map(s => s.credentials)).toEqual(['same-origin', 'same-origin', 'omit', 'omit', 'same-origin']);
+    expect(seen.every(s => !s.headers.has('Authorization'))).toBe(true);
   });
   it('propagates rejection of a forged decline token without falling back to an unsigned URL', async () => {
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => json({ detail: 'This referee link is invalid or has expired.' }, 403));

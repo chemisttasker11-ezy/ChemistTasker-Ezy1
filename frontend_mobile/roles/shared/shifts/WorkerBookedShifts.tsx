@@ -1,6 +1,10 @@
+import CancellationLink from '@/features/cancellations/CancellationLink';
 // The worker's booked shifts (Shift Centre Confirmed and History), the native twin of web WorkerBookedShifts: one card
 // per shift with the pharmacy, role, rate, address and dates, the actions that fit the moment, and a shared pharmacy
 // details dialog (address, shift documents, reviews).
+import { BookingChanges } from './BookingChanges';
+import { BookingAgreements } from './BookingAgreements';
+import { BookingNotes } from '@/features/booking-notes/BookingNotes';
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Dialog, Portal, Text } from 'react-native-paper';
@@ -18,6 +22,7 @@ import {
 import { ContentState } from '@/components/ui';
 import { colors, radius, space } from '@/constants/tokens';
 import { ShiftTermsSummary } from './ShiftTermsSummary';
+import { confirmedShiftDisplayTimezone, unavailablePharmacyTimezone } from '../../../features/nextShift/confirmedShiftTimezone';
 
 type Pharmacy = NonNullable<Shift['pharmacyDetail']>;
 const INK = colors.textPrimary;
@@ -38,11 +43,11 @@ export const openMap = (address: string) => {
 };
 
 const dateBits = (raw?: string | null) => {
-  const parsed = raw ? new Date(`${raw}T00:00:00`) : null;
+  const parsed = raw ? new Date(`${raw}T00:00:00Z`) : null;
   if (!parsed || Number.isNaN(parsed.getTime())) return { day: '', date: raw || 'Date to confirm' };
   return {
-    day: parsed.toLocaleDateString('en-AU', { weekday: 'short' }),
-    date: parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }),
+    day: parsed.toLocaleDateString('en-AU', { weekday: 'short', timeZone: 'UTC' }),
+    date: parsed.toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
   };
 };
 export const clock = (raw?: string | null) => (raw ? String(raw).slice(0, 5) : '--');
@@ -76,6 +81,9 @@ export function WorkerBookedShiftCard({
   const pharmacy = shift.pharmacyDetail;
   const address = pharmacyAddress(pharmacy);
   const slots = shift.slots ?? [];
+  const assigned = mode === 'confirmed' ? shift.assignedOccurrences : undefined;
+  const bookingChanges = mode === 'confirmed' ? shift.bookingChanges ?? [] : [];
+  const dateCount = assigned?.length ?? slots.length;
   return (
     <View style={styles.card} accessibilityLabel={pharmacy?.name || 'Shift'}>
       <View style={styles.cardBody}>
@@ -113,7 +121,28 @@ export function WorkerBookedShiftCard({
           </View>
         </View>
         <ShiftTermsSummary shift={shift} style={{ marginTop: 4 }} />
-        {slots.map((slot) => {
+        {assigned ? assigned.map((occurrence) => {
+          const occurrenceId = `${occurrence.slotId}:${occurrence.date}`;
+          const zone = confirmedShiftDisplayTimezone(occurrence);
+          const change = bookingChanges.find((candidate) => candidate.occurrenceId === occurrenceId
+            && (occurrence.assignmentId == null || candidate.assignmentId === occurrence.assignmentId));
+          const bits = dateBits(occurrence.date);
+          return (
+            <View key={`${occurrenceId}:${occurrence.assignmentId ?? ''}`} style={styles.slot}>
+              {change ? <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
+                change={change} side="worker" /> : <>
+                <Text style={styles.slotDay}>{bits.day}</Text>
+                <Text style={styles.slotDate}>{bits.date}</Text>
+                <Text style={styles.muted}>{clock(occurrence.startTime)} – {clock(occurrence.endTime)}</Text>
+              </>}
+              {zone !== undefined ? <Text style={styles.muted}>
+                {zone === null ? unavailablePharmacyTimezone : `Pharmacy time zone: ${zone}`}
+              </Text> : null}
+            </View>
+          );
+        }) : slots.filter((slot) => !bookingChanges.some(
+          (change) => change.occurrenceId === `${slot.id}:${slot.date}`,
+        )).map((slot) => {
           const bits = dateBits(slot.date);
           return (
             <View key={slot.id} style={styles.slot}>
@@ -123,12 +152,16 @@ export function WorkerBookedShiftCard({
             </View>
           );
         })}
+        {!assigned && bookingChanges.map((change) => (
+                    <BookingChanges key={`${change.assignmentId}:${change.version}:${change.proposal?.version ?? ''}`}
+                      change={change} side='worker' />
+                ))}
       </View>
       <View style={styles.footer}>
         <Text style={styles.footerLabel}>
-          {mode === 'history' ? 'Worked' : 'Confirmed'} · {slots.length} {slots.length === 1 ? 'date' : 'dates'}
+          {mode === 'history' ? 'Worked' : 'Confirmed'} · {dateCount} {dateCount === 1 ? 'date' : 'dates'}
         </Text>
-        <View style={styles.actions}>{actions}</View>
+        <View style={styles.actions}><BookingAgreements shiftId={shift.id} /><BookingNotes shiftId={shift.id} readOnly /><CancellationLink/>{actions}</View>
       </View>
     </View>
   );

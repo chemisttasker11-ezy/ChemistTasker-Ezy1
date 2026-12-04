@@ -8,6 +8,8 @@ import { Receipt, Star, Store } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import {
   createRatingService,
+  getRepeatWorkPrompt,
+  submitRepeatWorkResponse,
   fetchMyHistoryShifts,
   fetchMyRatingForTargetService,
   fetchRatingsSummaryService,
@@ -25,6 +27,7 @@ import {
 } from './shiftsScreenLogic';
 import { useShiftSurface } from './useShiftSurface';
 import { BookedShiftsState, PharmacyDetailsDialog, WorkerBookedShiftCard } from './WorkerBookedShifts';
+import { BookingHistorySections } from './BookingHistoryOutcomes';
 
 const STAR_WORDS = ['', 'Poor', 'Below expectations', 'Good', 'Very good', 'Excellent'];
 
@@ -53,6 +56,9 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
 
   const [ratingState, setRatingState] = useState(() => createInitialRatingState<{ id: number; name: string }>(null));
   const rateTargetRef = useRef<{ id: number; name: string } | null>(null);
+  const [repeatPrompt, setRepeatPrompt] = useState<Awaited<ReturnType<typeof getRepeatWorkPrompt>> | null>(null);
+  const [repeatAnswer, setRepeatAnswer] = useState<boolean | null>(null);
+  const savingRef = useRef(false);
 
   const loadGenRef = useRef(0);
   const ratingGenRef = useRef(0);
@@ -116,10 +122,14 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
     const target = { id, name };
     rateTargetRef.current = target;
     setRatingState(createInitialRatingState(target));
+      setRepeatPrompt(null);
+      setRepeatAnswer(null);
 
     try {
-      const existing = await fetchMyRatingForTargetService({ targetType: 'pharmacy', targetId: id });
+      const prompt = await getRepeatWorkPrompt({ target_type: 'pharmacy', target_id: id });
+      const existing = prompt.mode === 'initial' ? await fetchMyRatingForTargetService({ targetType: 'pharmacy', targetId: id }) : null;
       if (!shouldApplyRatingResponse(ratingGenRef.current, gen, rateTargetRef.current?.id ?? null, id)) return;
+      setRepeatPrompt(prompt);
       setRatingState((prev) => ({
         ...prev,
         loading: false,
@@ -142,11 +152,13 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
 
   const saveRating = async () => {
     const target = rateTargetRef.current;
-    if (!target || isRatingSaveDisabled({ loading: ratingState.loading, saving: ratingState.saving, stars: ratingState.stars, hasError: Boolean(ratingState.error) })) return;
+    if (!target || savingRef.current || (!repeatPrompt || repeatPrompt.mode === 'complete' || (repeatPrompt.mode === 'followup' ? ratingState.loading || ratingState.saving || Boolean(ratingState.error) || repeatAnswer === null : isRatingSaveDisabled({ loading: ratingState.loading, saving: ratingState.saving, stars: ratingState.stars, hasError: Boolean(ratingState.error) })))) return;
+    savingRef.current = true;
     const gen = ++saveGenRef.current;
     setRatingState((prev) => ({ ...prev, saving: true }));
     try {
-      await createRatingService({ direction: 'WORKER_TO_PHARMACY', ratee_pharmacy: target.id, stars: ratingState.stars, comment: ratingState.comment });
+      if (repeatPrompt?.mode === 'followup' && repeatAnswer !== null) await submitRepeatWorkResponse({ target_type: 'pharmacy', target_id: target.id, assignment_id: repeatPrompt.assignment_id, would_work_again: repeatAnswer });
+      else await createRatingService({ direction: 'WORKER_TO_PHARMACY', ratee_pharmacy: target.id, stars: ratingState.stars, comment: ratingState.comment });
       if (saveGenRef.current !== gen || rateTargetRef.current?.id !== target.id) return;
       await loadRating(target.id, loadGenRef.current);
       if (saveGenRef.current !== gen || rateTargetRef.current?.id !== target.id) return;
@@ -156,6 +168,7 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
       if (saveGenRef.current !== gen || rateTargetRef.current?.id !== target.id) return;
       setMessage('Your rating could not be saved. Try again.');
     } finally {
+      savingRef.current = false;
       if (saveGenRef.current === gen) {
         setRatingState((prev) => ({ ...prev, saving: false }));
       }
@@ -164,20 +177,12 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
 
   const displayedShifts = filterWorkerShiftsByWorkspace(shifts, surface.workspace, selectedPharmacyId);
 
-  if (!loading && error && shifts.length === 0) {
-    return (
-      <ContentState
-        kind="error"
-        title="Could not load shift history"
-        description={error}
-        onAction={() => void loadShifts()}
-      />
-    );
-  }
+  // Worker outcome receipts are account-wide and may be anonymous. Never
+  // display them under a specific internal pharmacy without a server scope.
+  const allowAccountOutcomes = surface.ready && (surface.persona === 'pharmacist' || surface.persona === 'otherstaff')
+    && !(surface.workspace === 'internal' && selectedPharmacyId != null);
 
-  return (
-    <View style={{ flex: 1 }}>
-      {loading && shifts.length === 0 ? (
+  const shiftHistory = loading && shifts.length === 0 ? (
         <ContentState kind="loading" />
       ) : displayedShifts.length === 0 ? (
         <BookedShiftsState mode="history" loading={false} />
@@ -231,7 +236,16 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
             );
           })}
         </ScrollView>
-      )}
+      );
+
+  return (
+    <View style={{ flex: 1 }}>
+      <BookingHistorySections side="worker" scopeKey={surface.scopeKey} enabled={allowAccountOutcomes}>
+        {!loading && error && shifts.length === 0 ? (
+          <ContentState kind="error" title="Could not load shift history" description={error}
+            onAction={() => void loadShifts()} />
+        ) : shiftHistory}
+      </BookingHistorySections>
 
       <PharmacyDetailsDialog pharmacy={pharmacy ?? null} onDismiss={() => setPharmacy(null)} />
 
@@ -249,6 +263,18 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
                 actionLabel="Try again"
                 onAction={() => rateTargetRef.current && void openRating(rateTargetRef.current.id, rateTargetRef.current.name)}
               />
+            ) : repeatPrompt?.mode === 'followup' ? (
+              <View style={{ gap: space.sm }}>
+                <Text>Would you work at this pharmacy again? Completed shift: {repeatPrompt.date}</Text>
+                <Text>Only response totals are shared.</Text>
+                <View style={{ flexDirection: 'row', gap: space.sm }}>
+                  {[true, false].map(answer => <Button key={String(answer)} mode={repeatAnswer === answer ? 'contained' : 'outlined'} accessibilityState={{ selected: repeatAnswer === answer }} disabled={ratingState.saving} onPress={() => setRepeatAnswer(answer)}>{answer ? 'Yes' : 'No'}</Button>)}
+                </View>
+              </View>
+            ) : repeatPrompt?.mode === 'complete' ? (
+              <Text>All eligible feedback is recorded.</Text>
+            ) : !repeatPrompt ? (
+              <Text>Review eligibility could not be loaded.</Text>
             ) : (
               <>
                 <Text style={styles.muted}>Your rating helps other workers choose where to work.</Text>
@@ -289,7 +315,7 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
               mode="contained"
               onPress={saveRating}
               loading={ratingState.saving}
-              disabled={isRatingSaveDisabled({ loading: ratingState.loading, saving: ratingState.saving, stars: ratingState.stars, hasError: Boolean(ratingState.error) })}
+              disabled={(!repeatPrompt || repeatPrompt.mode === 'complete' || (repeatPrompt.mode === 'followup' ? ratingState.loading || ratingState.saving || Boolean(ratingState.error) || repeatAnswer === null : isRatingSaveDisabled({ loading: ratingState.loading, saving: ratingState.saving, stars: ratingState.stars, hasError: Boolean(ratingState.error) })))}
               style={styles.actionBtn}
             >
               Save rating

@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from attendance.credentials import pin_eligible_memberships, verify_signed_pharmacy_qr, worker_update_own_pin
 from attendance.throttles import WorkerClockInThrottle, WorkerClockOutThrottle
 from attendance.transitions import (
+    ClockOutNoteConflict,
     ConfirmOppositeActionRequired,
     StaleConfirmation,
     clock_in,
@@ -113,9 +114,10 @@ class WorkerBreakStartView(APIView):
 
     def post(self, request):
         try:
-            event = start_break(request.user)
+            event = start_break(request.user, break_kind=request.data.get("break_kind", ""))
             return Response({
                 "status": "ON_BREAK",
+                "break_kind": event.break_kind,
                 "event_id": event.id,
                 "started_at": event.occurred_at.isoformat(),
             })
@@ -151,6 +153,11 @@ class WorkerClockOutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     throttle_classes = [WorkerClockOutThrottle]
 
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
     def post(self, request):
         qr_token = request.data.get("qr_token")
         if not qr_token:
@@ -160,12 +167,21 @@ class WorkerClockOutView(APIView):
         confirm_opposite = _confirm_opposite(request)
 
         try:
+            expected_session_id = _confirmation_session_id(request, "CLOCK_OUT")
+            if expected_session_id is None and "observed_session_id" in request.data:
+                observed = request.data.get("observed_session_id")
+                if (isinstance(observed, bool) or not isinstance(observed, (int, str))
+                        or not str(observed).isascii() or not str(observed).isdigit()
+                        or int(observed) <= 0):
+                    raise StaleConfirmation()
+                expected_session_id = int(observed)
             session, out_event = clock_out(
                 user=request.user,
                 signed_qr_token=qr_token,
                 request_id=request_id,
                 confirm_opposite=confirm_opposite,
-                expected_session_id=_confirmation_session_id(request, "CLOCK_OUT"),
+                expected_session_id=expected_session_id,
+                note=request.data.get("note"),
             )
             return Response({
                 "session_id": session.id,
@@ -174,7 +190,13 @@ class WorkerClockOutView(APIView):
                 "started_at": session.started_at.isoformat(),
                 "ended_at": session.ended_at.isoformat() if session.ended_at else None,
                 "status": "CLOCKED_OUT",
+                "clock_out_note": out_event.clock_out_note if out_event else "",
             })
+        except ClockOutNoteConflict:
+            return Response({
+                "code": "CLOCK_OUT_NOTE_CONFLICT",
+                "error": "This session is already clocked out with a different note. Review your recorded attendance.",
+            }, status=status.HTTP_409_CONFLICT)
         except StaleConfirmation:
             return Response(STALE_CONFIRMATION_RESPONSE, status=status.HTTP_409_CONFLICT)
         except ConfirmOppositeActionRequired as e:
@@ -200,7 +222,7 @@ class WorkerUpdatePinView(APIView):
             "id": membership.pharmacy_id,
             "name": membership.pharmacy.name,
             "has_pin": bool(getattr(membership, "worker_pin", None)
-                            and membership.worker_pin.pin_hash),
+                            and membership.worker_pin.has_usable_pin),
         } for membership in memberships]})
 
     def post(self, request):

@@ -80,6 +80,9 @@ class CoverAssignmentFreezePostgresTests(CoverTermsFixture, TransactionTestCase)
         return period, lock_period(period, self.manager)
 
     def test_abn_cover_approval_preserves_its_existing_recording_workflow_after_freeze(self):
+        # The positive invoice-routing control needs a priced weekday cover.
+        self.pharmacy.rate_weekday = '73.50'
+        self.pharmacy.save(update_fields=['rate_weekday'])
         _period, manifest = self.freeze_real_period()
         original_hash = manifest.manifest_hash
         review = self.cover(approve=False)

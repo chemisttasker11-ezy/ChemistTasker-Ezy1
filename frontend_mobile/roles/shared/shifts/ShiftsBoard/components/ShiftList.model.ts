@@ -69,6 +69,7 @@ export type ShiftListProps = {
     openCounterOffer: (shift: Shift, selectedSlots?: Set<number>) => void;
     rejectActionGuard?: (shift: Shift) => boolean;
     actionDisabledGuard?: (shift: Shift) => boolean;
+    applicationUnavailableReason?: (shift: Shift) => string | undefined;
     userRatePreference?: RatePreference;
     pharmacyRatings: Record<number, { average: number; count: number }>;
     slotFilterMode?: SlotFilterMode;

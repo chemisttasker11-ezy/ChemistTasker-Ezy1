@@ -13,6 +13,21 @@ const authReturnExports = {};
 vm.runInNewContext(transpile('./authReturnRoute.ts'), { exports: authReturnExports, URLSearchParams });
 const { sanitizeReturnTo } = authReturnExports;
 
+test('offer requirement sign-in restoration reconstructs only a finite exact current-offer route', () => {
+  assert.equal(sanitizeReturnTo('/offer-requirements/18'), '/offer-requirements/18');
+  assert.equal(sanitizeReturnTo('/offer-requirements/18?id=999&action=confirm'), '/offer-requirements/18');
+  for (const path of ['/offer-requirements/0', '/offer-requirements/018', '/offer-requirements/9007199254740992',
+    '/offer-requirements/%31%38', '/offer-requirements/18/', '/offer-requirements/18/confirm', '//evil.test/offer-requirements/18']) {
+    assert.equal(sanitizeReturnTo(path), null, path);
+  }
+});
+
+test('limited share link survives canonical sign-in without permitting arbitrary return routes', () => {
+  assert.equal(sanitizeReturnTo('/shifts/link?token=5bb7b062-c793-40d3-b322-85e13c26e631'), '/shifts/link?token=5bb7b062-c793-40d3-b322-85e13c26e631');
+  assert.equal(sanitizeReturnTo('/shifts/link/other?token=secret'), null);
+  assert.equal(sanitizeReturnTo('/shifts/link?token=ok&redirect=evil'), '/shifts/link?token=ok');
+});
+
 test('allows valid existing membership apply, admin-invitations, and explore routes', () => {
   assert.equal(sanitizeReturnTo('/membership/apply/token123'), '/membership/apply/token123');
   assert.equal(sanitizeReturnTo('/admin-invitations'), '/admin-invitations');
@@ -77,7 +92,7 @@ function loadHarness(sourcePath, modules = {}) {
   modules['expo-router'].useRouter = () => harness.router;
 
   const exports = {};
-  vm.runInNewContext(transpile(sourcePath), { exports, require: (id) => modules[id] || {}, console });
+  vm.runInNewContext(transpile(sourcePath), { exports, React: react, require: (id) => modules[id] || {}, console });
   harness = createComponentHarness(exports.default);
   harness.render();
   return harness;
@@ -135,8 +150,10 @@ test('ResetPasswordScreen actual handler: ackreset/rejectlogout shows honest not
 
 test('VerifyOTPScreen actual handler: web success routes login, native success routes mobile-verify', async () => {
   for (const os of ['web', 'ios']) {
-    let verifiedEmail = '';
+    let verifiedEmail = '', clearedCorrection = 0;
     const modules = {
+      '@chemisttasker/shared-core': { getRegistrationCorrection: () => null, clearRegistrationCorrection: () => { clearedCorrection++; } },
+      '@/utils/authReturnRoute': authReturnExports,
       '../context/AuthContext': { useAuth: () => ({ verifyOTP: async (_, e) => { verifiedEmail = e; } }) },
       'expo-router': { useLocalSearchParams: () => ({ email: 'test@example.com' }) },
       '@/components/ui': { Button: 'Button', TextField: 'TextField' },
@@ -156,10 +173,11 @@ test('VerifyOTPScreen actual handler: web success routes login, native success r
     await new Promise(r => setTimeout(r, 0));
 
     assert.equal(verifiedEmail, 'test@example.com');
+    assert.equal(clearedCorrection, 1);
     if (os === 'web') {
       assert.deepEqual(JSON.parse(JSON.stringify(harness.replaced[0])), { pathname: '/login', params: { email: 'test@example.com', verified: '1' } });
     } else {
-      assert.equal(harness.replaced[0], '/mobile-verify');
+      assert.deepEqual(JSON.parse(JSON.stringify(harness.replaced[0])), { pathname: '/mobile-verify', params: {} });
     }
   }
 });
@@ -175,4 +193,82 @@ test('R #2 QR reference survives native login return while unsafe query values a
   for(const bad of ['https://evil.test/explore/talent-board?reference_code=BEN.PUBLIC-77',
     '//evil.test/explore/talent-board', '/explore/%2e%2e/talent-board'])
     assert.equal(sanitizeReturnTo(bad),null,bad);
+});
+
+test('cancellation receipts and signed replacement tokens survive sign-in only through finite native paths', () => {
+  const id = '826ec7d7-c83f-4d48-a048-ac820087e226';
+  const token = 'eyJjYXNlIjoic3ludGhldGljIn0:1vTest:synthetic_signature';
+  const referral = `/booking-cancellations/referral?token=${encodeURIComponent(token)}`;
+  assert.equal(sanitizeReturnTo(`/booking-cancellations/${id}?worker_id=999`), `/booking-cancellations/${id}`);
+  assert.equal(sanitizeReturnTo('/booking-cancellations?pharmacy_id=999'), '/booking-cancellations');
+  assert.equal(sanitizeReturnTo('/personal-calendar'), '/personal-calendar');
+  assert.equal(sanitizeReturnTo(referral), referral);
+  for (const path of ['/booking-cancellations/not-a-uuid', '/booking-cancellations/referral',
+    '/booking-cancellations/referral?token=bad', `${referral}&token=other`,
+    '/booking-cancellations/referral?token=abc%3A1vTest%3A%2F%2Fevil', '//evil.test/booking-cancellations']) {
+    assert.equal(sanitizeReturnTo(path), null, path);
+  }
+});
+
+test('session return parsing rejects a long invalid suffix without nested-regex backtracking', () => {
+  const attack = '/' + 'a'.repeat(20000) + '!';
+  assert.equal(vm.runInNewContext('sanitizeReturnTo(attack, "session")', { sanitizeReturnTo, attack }, { timeout: 1000 }), null);
+  assert.equal(sanitizeReturnTo('/explorer/shifts/18?tab=confirmed', 'session'), '/explorer/shifts/18?tab=confirmed');
+  assert.equal(sanitizeReturnTo('/explorer//shifts', 'session'), null);
+});
+
+test('session and limited return routes reject Unicode line separators before trimming or fragment removal', () => {
+  for (const separator of ['\u2028', '\u2029']) {
+    for (const value of [`/explore${separator}`, `${separator}/explore`, `/explore?role=EXPLORER${separator}`, `/explore#${separator}`]) {
+      assert.equal(sanitizeReturnTo(value, 'session'), null, JSON.stringify(value));
+      assert.equal(sanitizeReturnTo(value), null, JSON.stringify(value));
+    }
+  }
+});
+
+test('referee capability validation cannot accept a final line terminator', () => {
+  for (const separator of ['\n', '\r', '\u2028', '\u2029']) {
+    assert.equal(authReturnExports.refereeToken(`referee-v2:valid${separator}`), null);
+    assert.equal(authReturnExports.refereeDestination(`referee-v2:valid${separator}`), null);
+  }
+  assert.equal(authReturnExports.refereeToken('referee-v2:valid'), 'referee-v2:valid');
+});
+
+test('unmatched paths are never restored after session expiry; valid routes still preserve query context', () => {
+  const { updateSessionReturnRoute, getSessionReturnRoute } = authReturnExports;
+  updateSessionReturnRoute('/owner/shifts/7', { id: '7', tab: 'active' }, ['owner', 'shifts', '[id]']);
+  assert.equal(getSessionReturnRoute(), '/owner/shifts/7?tab=active');
+  updateSessionReturnRoute('/explore/old-notification', { token: 'synthetic' }, ['+not-found']);
+  assert.equal(getSessionReturnRoute(), null);
+  updateSessionReturnRoute('/personal-calendar', {}, ['personal-calendar']);
+  assert.equal(getSessionReturnRoute(), '/personal-calendar');
+});
+
+test('actual not-found screen has a loading state and explicit guarded canonical recovery for every persona', () => {
+  for (const role of [null, 'OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER', 'ORG_ADMIN', 'PHARMACY_MANAGER']) {
+    let loading = true;
+    let guarded = 0;
+    const modules = {
+      'react-native': { ScrollView: 'ScrollView', StyleSheet: { create: x => x } },
+      'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+      'expo-router': {},
+      '@/components/ui/ContentState': { ContentState: 'ContentState' },
+      '@/constants/tokens': { colors: { pageBg: '#fff' }, space: { xl: 20 } },
+      '@/roles/shared/forms/UnsavedChangesRegistryProvider': { useGuardedNavigation: () => action => { guarded++; action(); } },
+      '../context/AuthContext': { useAuth: () => ({ user: role ? { role } : null, isLoading: loading }) },
+    };
+    const h = loadHarness('../app/+not-found.tsx', modules);
+    const state = () => h.find(h.getTree(), node => node.type === 'ContentState').props;
+    assert.equal(state().kind, 'loading');
+    assert.equal(state().onAction, undefined);
+    loading = false;
+    h.render();
+    assert.equal(state().title, 'Page not found');
+    assert.equal(state().kind, 'error');
+    assert.equal(state().actionLabel, role ? 'Return to my workspace' : 'Return to home');
+    assert.deepEqual(h.replaced, []);
+    state().onAction();
+    assert.equal(guarded, 1);
+    assert.deepEqual(h.replaced, ['/']);
+  }
 });

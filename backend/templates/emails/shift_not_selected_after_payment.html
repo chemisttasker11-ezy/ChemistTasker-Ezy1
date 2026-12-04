@@ -7,8 +7,8 @@
 
 <p>Hi {{ user_first_name }},</p>
 <p>
-    Thanks for confirming your availability for <b>{{ pharmacy_name }}</b>.
-    This shift was finalized with another candidate, so no action is needed from you.
+    Thanks for your interest in this shift at <b>{{ pharmacy_name }}</b>.
+    Another candidate was selected, so no action is needed from you.
 </p>
 
 
@@ -16,8 +16,7 @@
 <p class="meta"><b>Role:</b> {{ role_needed }}</p>
 {% for slot in slot_details %}
 <p class="meta">
-    <b>Shift:</b> {{ slot.date|default:"Date TBC" }}{% if slot.time_range %} {{ slot.time_range }}{% endif %}
-    {% if slot.rate %}<br><b>Rate:</b> ${{ slot.rate }}/hr{% endif %}
+    <b>Advertised shift:</b> {{ slot.date|default:"Date TBC" }}{% if slot.time_range %} {{ slot.time_range }}{% endif %}
 </p>
 {% endfor %}
 <p>

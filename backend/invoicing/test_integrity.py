@@ -1843,6 +1843,30 @@ class InvoiceIssuerProfileTests(TestCase):
             generate_invoice_from_shifts(user=org_staff, pharmacy_id=None, shift_ids=[], custom_lines=[], external=True)
 
 
+class LegacyInvoicePDFHeadingTests(TestCase):
+    def test_download_title_matches_the_persisted_issuer_gst_registration(self):
+        import fitz
+
+        worker = make_user("OTHER_STAFF")
+        client = client_for(worker)
+        for gst_registered, heading in ((False, "Invoice"), (True, "Tax Invoice")):
+            with self.subTest(gst_registered=gst_registered):
+                invoice = Invoice.objects.create(
+                    user=worker, external=True, custom_bill_to_name="Synthetic pharmacy",
+                    issuer_first_name="Synthetic", issuer_last_name="Worker",
+                    invoice_date=date(2026, 10, 29), due_date=date(2026, 11, 12),
+                    gst_registered=gst_registered,
+                )
+                response = client.get(f"/api/v1/invoices/{invoice.pk}/pdf/")
+                self.assertEqual(response.status_code, 200, response.content[:100])
+                self.assertEqual(response["Content-Type"], "application/pdf")
+                with fitz.open(stream=response.content, filetype="pdf") as pdf:
+                    lines = pdf[0].get_text().splitlines()
+                self.assertIn(heading, lines)
+                self.assertNotIn("Invoice" if gst_registered else "Tax Invoice", lines)
+                self.assertIn(f"GST Registered: {'Yes' if gst_registered else 'No'}", lines)
+
+
 class InvoiceTenantIsolationContracts(TestCase):
     def setUp(self):
         self.owner_a, self.a = make_owner_with_pharmacy("PR200 A")

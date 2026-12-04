@@ -1,0 +1,122 @@
+--- a/.github/workflows/native_mobile_acceptance.yml
++++ b/.github/workflows/native_mobile_acceptance.yml
+@@ -808,0 +809,4 @@
++      - name: Compile system share-sheet pixel verifier
++        shell: bash
++        run: swiftc scripts/verify-ios-share-sheet.swift -o /tmp/verify-ios-share-sheet
++
+@@ -924,0 +929,23 @@
++          python3 - <<'PY_IOS_SHARE'
++          import os, subprocess, time
++          deadline = time.monotonic() + 30
++          while True:
++              remaining = deadline - time.monotonic()
++              if remaining <= 0:
++                  raise RuntimeError("Required revision PDF and sharing actions not visible within 30 seconds")
++              image = "/tmp/ct-ios-share-sheet.png"
++              subprocess.run(["xcrun", "simctl", "io", os.environ["SIM_UDID"], "screenshot", image],
++                             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=remaining)
++              remaining = deadline - time.monotonic()
++              if remaining <= 0:
++                  raise RuntimeError("Share-sheet capture exceeded 30-second verification deadline")
++              verified = subprocess.run(["/tmp/verify-ios-share-sheet", "--image", image,
++                                         "--expected-name", "INV-000001-revision-2"],
++                                        capture_output=True, text=True, timeout=remaining)
++              if verified.returncode == 0:
++                  print(verified.stdout.strip())
++                  break
++              if verified.returncode != 2:
++                  raise RuntimeError("System share-sheet pixel verifier failed")
++              time.sleep(min(0.5, max(0, deadline - time.monotonic())))
++          PY_IOS_SHARE
+--- a/frontend_mobile/.maestro/invoice-acceptance.yaml
++++ b/frontend_mobile/.maestro/invoice-acceptance.yaml
+@@ -96,3 +96,10 @@
+-- extendedWaitUntil:
+-    visible: "Copy|Save to Files|Quick Share|Bluetooth|Nearby Share"
+-    timeout: 30000
++# iOS system sharing controls are rendered in a separate service that Maestro
++# 2.11.0 omits from its hierarchy. The workflow verifies actual screen pixels,
++# including the revision filename, PDF type, Copy and Save to Files.
++- runFlow:
++    when:
++      platform: Android
++    commands:
++      - extendedWaitUntil:
++          visible: "Copy|Save to Files|Quick Share|Bluetooth|Nearby Share"
++          timeout: 30000
+--- /dev/null
++++ b/scripts/verify-ios-share-sheet.swift
+@@ -0,0 +1,72 @@
++import Foundation
++import Vision
++import ImageIO
++import CoreGraphics
++
++// Test-only pixel verification for system sharing UI hosted outside the app's
++// accessibility process. Never log recognized text or upload captured pixels.
++func normalized(_ text: String) -> String {
++    return String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) })
++}
++
++func recognizedLines(_ image: CGImage) throws -> [String] {
++    let request = VNRecognizeTextRequest()
++    request.recognitionLevel = .accurate
++    request.recognitionLanguages = ["en-US"]
++    request.usesLanguageCorrection = false
++    try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
++    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
++}
++
++func checks(_ lines: [String], expectedName: String) -> [String: Bool] {
++    let text = lines.map(normalized)
++    let name = normalized(expectedName)
++    return [
++        "expected_revision_file": text.contains(name) || text.contains(name + "pdf"),
++        "pdf_document": text.contains { $0.hasPrefix("pdfdocument") },
++        "copy_action": text.contains("copy"),
++        "save_to_files_action": text.contains("savetofiles"),
++    ]
++}
++
++func matches(_ lines: [String], expectedName: String) -> Bool {
++    return checks(lines, expectedName: expectedName).values.allSatisfy { $0 }
++}
++
++do {
++    var args = Array(CommandLine.arguments.dropFirst())
++    let controls = args.contains("--validate-controls")
++    args.removeAll { $0 == "--validate-controls" }
++    guard args.count == 4, args[0] == "--image", args[2] == "--expected-name",
++          !args[3].isEmpty,
++          let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: args[1]) as CFURL, nil),
++          let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
++        throw NSError(domain: "ShareSheetVerification", code: 1)
++    }
++    let lines = try recognizedLines(image)
++    let result = checks(lines, expectedName: args[3])
++    if controls {
++        guard matches(lines, expectedName: args[3]),
++              !matches(lines, expectedName: args[3] + "-incorrect-revision"),
++              let cropped = image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: image.height / 3)),
++              !matches(try recognizedLines(cropped), expectedName: args[3]),
++              let blank = CGContext(data: nil, width: 320, height: 600,
++                  bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
++                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
++            throw NSError(domain: "ShareSheetControls", code: 1)
++        }
++        blank.setFillColor(CGColor(gray: 1, alpha: 1))
++        blank.fill(CGRect(x: 0, y: 0, width: 320, height: 600))
++        guard let blankImage = blank.makeImage(),
++              !matches(try recognizedLines(blankImage), expectedName: args[3]) else {
++            throw NSError(domain: "ShareSheetControls", code: 2)
++        }
++        print("SHARE_SHEET_POSITIVE_AND_NEGATIVE_CONTROLS=PASS")
++    }
++    print(String(data: try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys]), encoding: .utf8)!)
++    exit(result.values.allSatisfy { $0 } ? 0 : 2)
++} catch {
++    // No image path, OCR content, invoice value or provider data in logs.
++    fputs("SHARE_SHEET_VERIFICATION_ERROR\n", stderr)
++    exit(1)
++}

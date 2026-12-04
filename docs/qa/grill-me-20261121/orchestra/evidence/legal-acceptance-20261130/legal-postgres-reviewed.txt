@@ -1,0 +1,296 @@
+waiting for server to start.... done
+server started
+SOURCE_HEAD=18a37495d85893a97a36b0fea1f4a3434e282bf6 POSTGRES_PORT=45159 SYNTHETIC_CLUSTER=/workspace/scratch/c35bd99709d5/root-pg
+SOURCE_WORKTREE_SHA256=ba762fbd12cf5b23ef1620150d6442174db28da5b55500b78d02576a87ccb4df
+[INFO 2026-11-30 10:53:53 19] axes.apps AXES: BEGIN version 7.1.0, blocking by combination of username and ip_address
+Using existing test database for alias 'default'...
+Found 69 test(s).
+[INFO 2026-11-30 10:53:55 19] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[WARNING 2026-11-30 10:53:55 19] weasyprint Invalid or unsupported selector, '::note-call '
+[WARNING 2026-11-30 10:53:55 19] weasyprint Invalid or unsupported selector, '::note-marker '
+[WARNING 2026-11-30 10:53:55 19] weasyprint Invalid or unsupported selector, '::note-callback '
+[INFO 2026-11-30 10:53:55 19] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+[INFO 2026-11-30 10:53:55 19] weasyprint.progress Step 2 - Fetching and parsing CSS - CSS string
+System check identified no issues (0 silenced).
+[ERROR 2026-11-30 10:53:56 19] django.request Internal Server Error: /api/v1/users/register/
+Traceback (most recent call last):
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/django/core/handlers/exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/django/core/handlers/base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/django/views/decorators/csrf.py", line 65, in _view_wrapper
+    return view_func(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/django/views/generic/base.py", line 105, in view
+    return self.dispatch(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/views.py", line 526, in dispatch
+    response = self.handle_exception(exc)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/views.py", line 474, in handle_exception
+    self.raise_uncaught_exception(exc)
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/views.py", line 485, in raise_uncaught_exception
+    raise exc
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/views.py", line 523, in dispatch
+    response = handler(request, *args, **kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/generics.py", line 194, in post
+    return self.create(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/chemisttasker/backend/users/api_auth.py", line 60, in create
+    return super().create(request, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/mixins.py", line 19, in create
+    self.perform_create(serializer)
+  File "/workspace/scratch/c35bd99709d5/chemisttasker/backend/users/api_auth.py", line 63, in perform_create
+    user = serializer.save()
+           ^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/rest_framework/serializers.py", line 210, in save
+    self.instance = self.create(validated_data)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/contextlib.py", line 81, in inner
+    return func(*args, **kwds)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c35bd99709d5/chemisttasker/backend/users/serializers.py", line 186, in create
+    record_legal_agreements(user=user, versions=legal_versions, source="registration")
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1139, in __call__
+    return self._mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1143, in _mock_call
+    return self._execute_mock_call(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/unittest/mock.py", line 1198, in _execute_mock_call
+    raise effect
+django.db.utils.IntegrityError: synthetic
+.[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/legal/agreements/
+[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/legal/agreements/
+.[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/legal/agreements/
+[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/legal/agreements/
+[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/legal/agreements/
+[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/legal/agreements/
+...[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/legal/agreements/
+.[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/legal/agreements/
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/legal/agreements/
+....[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/register/
+.[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.267588+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: New login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Created new record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+.[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.286681+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: New login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Created new record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.298439+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.310568+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:56 19] django.request Bad Request: /api/v1/users/login/
+/workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 31 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+  return self._jws.encode(
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: Reset 1 access attempts from database.
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.365540+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: New login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Created new record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+.[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.384484+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: New login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Created new record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.397884+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.408515+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.420788+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.432100+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Locking out {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"} after repeated login failures.
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.445898+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: New login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Created new record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.460212+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.469915+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.483243+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.495103+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Locking out {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"} after repeated login failures.
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+.[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.544695+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: New login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Created new record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.563877+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.579266+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.590759+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.601743+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Locking out {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"} after repeated login failures.
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.631154+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: New login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Created new record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.643387+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.655605+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.668571+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: User login failed, running database handler for failure.
+[INFO 2026-11-30 10:53:56 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:56.681093+00:00
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Repeated login failure by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"}. Updated existing record in the database.
+[WARNING 2026-11-30 10:53:56 19] axes.handlers.database AXES: Locking out {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "/api/v1/users/login/"} after repeated login failures.
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+[INFO 2026-11-30 10:53:56 19] axes.handlers.database AXES: Reset 1 access attempts from database.
+[WARNING 2026-11-30 10:53:56 19] django.request Too Many Requests: /api/v1/users/login/
+./workspace/scratch/c35bd99709d5/backend-venv/lib/python3.12/site-packages/jwt/api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 31 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+  decoded = self.decode_complete(
+[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/token/refresh/
+.[WARNING 2026-11-30 10:53:56 19] django.request Unauthorized: /api/v1/users/token/refresh/
+.....[WARNING 2026-11-30 10:53:57 19] django.request Unauthorized: /api/v1/users/login/
+[WARNING 2026-11-30 10:53:57 19] django.request Bad Request: /api/v1/users/verify-otp/
+[WARNING 2026-11-30 10:53:57 19] django.request Bad Request: /api/v1/users/verify-otp/
+[WARNING 2026-11-30 10:53:57 19] django.request Bad Request: /api/v1/users/change-registration-email/
+.[WARNING 2026-11-30 10:53:57 19] django.request Bad Request: /api/v1/users/password-reset-confirm/
+.[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/password-reset-confirm/
+.[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/password-reset-confirm/
+.[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/change-registration-email/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/change-registration-email/
+[ERROR 2026-11-30 10:53:58 19] django.request Bad Gateway: /api/v1/users/change-registration-email/
+...[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/verify-otp/
+.[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/verify-otp/
+.[INFO 2026-11-30 10:53:58 19] users.tasks === EMAIL SEND ENTRY ===
+[INFO 2026-11-30 10:53:58 19] users.tasks Subject: Your ChemistTasker Verification Code
+[INFO 2026-11-30 10:53:58 19] users.tasks Recipient List: ['char8@example.com']
+[INFO 2026-11-30 10:53:58 19] users.tasks Template Name: emails/otp_email.html
+[INFO 2026-11-30 10:53:58 19] users.tasks Text Template: emails/otp_email.txt
+[INFO 2026-11-30 10:53:58 19] users.tasks Safe Recipient List: ['char8@example.com']
+[INFO 2026-11-30 10:53:58 19] users.tasks Email sent successfully.
+..[ERROR 2026-11-30 10:53:58 19] django.request Bad Gateway: /api/v1/users/mobile/request-otp/
+[ERROR 2026-11-30 10:53:58 19] django.request Bad Gateway: /api/v1/users/mobile/resend-otp/
+.[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/request-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/request-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/request-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Too Many Requests: /api/v1/users/mobile/request-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Too Many Requests: /api/v1/users/mobile/resend-otp/
+.[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Too Many Requests: /api/v1/users/mobile/verify-otp/
+[WARNING 2026-11-30 10:53:58 19] django.request Too Many Requests: /api/v1/users/mobile/verify-otp/
+..[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/register/
+.[INFO 2026-11-30 10:53:58 19] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 10:53:58 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:58.576489+00:00
+[INFO 2026-11-30 10:53:58 19] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 10:53:58 19] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-11-30 10:53:58 19] axes.handlers.database AXES: Reset 0 access attempts from database.
+[WARNING 2026-11-30 10:53:58 19] django.request Unauthorized: /api/v1/users/token/refresh/
+..[INFO 2026-11-30 10:53:58 19] notifications.views Registering device token
+..[INFO 2026-11-30 10:53:58 19] users.tasks === EMAIL SEND ENTRY ===
+[INFO 2026-11-30 10:53:58 19] users.tasks Subject: Reset your password
+[INFO 2026-11-30 10:53:58 19] users.tasks Recipient List: ['char20@example.com']
+[INFO 2026-11-30 10:53:58 19] users.tasks Template Name: emails/password_reset_email.html
+[INFO 2026-11-30 10:53:58 19] users.tasks Text Template: emails/password_reset_email.txt
+[INFO 2026-11-30 10:53:58 19] users.tasks Safe Recipient List: ['char20@example.com']
+[INFO 2026-11-30 10:53:58 19] users.tasks Email sent successfully.
+.[INFO 2026-11-30 10:53:58 19] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 10:53:58 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:58.754227+00:00
+[INFO 2026-11-30 10:53:58 19] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 10:53:58 19] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-11-30 10:53:58 19] axes.handlers.database AXES: Successful login by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"}.
+[INFO 2026-11-30 10:53:58 19] axes.attempts AXES: Cleaned up 0 expired access attempts from database that were older than 2026-11-29 22:53:58.761311+00:00
+[INFO 2026-11-30 10:53:58 19] axes.attempts AXES: Reset 0 access attempts from database.
+[INFO 2026-11-30 10:53:58 19] axes.handlers.database AXES: Deleted 0 failed login attempts by {username: "********************", ip_address: "********************", user_agent: "<unknown>", path_info: "<unknown>"} from database.
+[INFO 2026-11-30 10:53:58 19] axes.handlers.database AXES: Reset 0 access attempts from database.
+[WARNING 2026-11-30 10:53:58 19] django.request Unauthorized: /api/v1/users/token/refresh/
+.[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/mobile/verify-otp/
+..[INFO 2026-11-30 10:53:58 19] users.tasks === EMAIL SEND ENTRY ===
+[INFO 2026-11-30 10:53:58 19] users.tasks Subject: Reset your password
+[INFO 2026-11-30 10:53:58 19] users.tasks Recipient List: ['char26@example.com']
+[INFO 2026-11-30 10:53:58 19] users.tasks Template Name: emails/password_reset_email.html
+[INFO 2026-11-30 10:53:58 19] users.tasks Text Template: emails/password_reset_email.txt
+[INFO 2026-11-30 10:53:58 19] users.tasks Safe Recipient List: ['char26@example.com']
+[INFO 2026-11-30 10:53:58 19] users.tasks Email sent successfully.
+[INFO 2026-11-30 10:53:58 19] users.tasks Dispatched in-app notification for 1 user(s): Reset your password
+.[WARNING 2026-11-30 10:53:58 19] django.request Unauthorized: /api/v1/users/ws-ticket/
+.[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/register/
+[WARNING 2026-11-30 10:53:58 19] django.request Bad Request: /api/v1/users/register/
+.[WARNING 2026-11-30 10:53:59 19] django.request Forbidden: /api/v1/users/mobile/skip-overseas/
+[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/mobile/skip-overseas/
+.[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/explorer-posts/
+..[WARNING 2026-11-30 10:53:59 19] django.request Forbidden: /api/v1/explorer-posts/
+.[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/me/account-type/
+[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/me/account-type/
+..[WARNING 2026-11-30 10:53:59 19] users.migrations.0002_onboarded_pharmacy_managers Onboarding Chief Admin membership 19 kept: its pharmacies do not all have an active admin assignment
+.[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/me/account-type/
+[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/me/account-type/
+[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/me/account-type/
+...[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/me/account-type/
+.[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/me/account-type/
+....[WARNING 2026-11-30 10:53:59 19] django.request Forbidden: /api/v1/owner-onboarding/claim/
+....[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/register/
+[WARNING 2026-11-30 10:53:59 19] django.request Bad Request: /api/v1/users/register/
+..
+----------------------------------------------------------------------
+Ran 69 tests in 6.047s
+
+OK
+Preserving test database for alias 'default'...
+waiting for server to shut down.... done
+server stopped

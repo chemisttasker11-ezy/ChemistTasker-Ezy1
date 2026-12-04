@@ -1,9 +1,9 @@
 """Shift pricing: award rates, public holidays, day types, slot expansion and locked rates."""
 from datetime import datetime, timedelta, date, time
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
 from onboarding.models import PharmacistOnboarding
-from shifts.pricing_data import award_rates
+from shifts.pricing_data import PricingDataError, award_rates
 from shifts.holidays import (
     day_type as classify_day, holiday_boundaries, normalize_state, resolve_public_holiday,
 )
@@ -453,7 +453,7 @@ def get_locked_rate_for_slot(slot, shift, user, override_date=None, *, staff_ter
             shift,
             rate_preference=rate_preference,
         )
-    except (KeyError, ValidationError) as exc:
+    except (KeyError, ValidationError, PricingDataError, InvalidOperation, ValueError) as exc:
         return DECIMAL_ZERO, {'error': str(exc)}
 
 
@@ -465,15 +465,19 @@ def calculate_shift_rates(shift, slot_date, start_time, end_time):
     sees the same effective hourly rate that the backend will later lock in.
     """
     rate_preference = getattr(shift, 'rate_preference', None) or {}
+    from shifts.commercial_rates import validate_commercial_rate
+    from rest_framework.exceptions import ValidationError as ApiValidationError
     try:
-        return _price_shift_segments(
+        rate, reason = _price_shift_segments(
             slot_date,
             start_time,
             end_time,
             shift,
             rate_preference=rate_preference,
         )
-    except (KeyError, ValidationError) as exc:
+        validate_commercial_rate(rate, shift=shift, required=True, reason=reason)
+        return rate, reason
+    except (KeyError, ValidationError, ApiValidationError, PricingDataError, InvalidOperation, ValueError) as exc:
         return DECIMAL_ZERO, {'error': str(exc)}
 
 

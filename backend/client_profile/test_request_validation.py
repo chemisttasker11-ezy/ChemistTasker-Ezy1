@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from client_profile.characterization_support import BASE, client_for, make_owner_with_pharmacy, make_user
 from shifts.limits import MAX_PUBLIC_SHIFTS_PER_DAY
-from client_profile.models import PharmacistOnboarding, RefereeResponse, Shift, WorkerShiftRequest
+from client_profile.models import PharmacistOnboarding, RefereeResponse, Shift, ShiftSlot, WorkerShiftRequest
 
 
 class QueryParameterValidationTests(TestCase):
@@ -74,12 +74,19 @@ class PublicShiftQuotaTests(TestCase):
 
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy()
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
+        self.pharmacy.abn_verified = True
+        self.pharmacy.save(update_fields=["abn_verified"])
         for _ in range(MAX_PUBLIC_SHIFTS_PER_DAY):
             self.shift(visibility="PLATFORM")
 
     def shift(self, **extra):
-        return Shift.objects.create(
+        shift = Shift.objects.create(
             pharmacy=self.pharmacy, created_by=self.owner, role_needed="PHARMACIST", employment_type="LOCUM", **extra)
+        ShiftSlot.objects.create(shift=shift, date=timezone.localdate() + timedelta(days=5),
+                                 start_time="09:00", end_time="17:00")
+        return shift
 
     def test_shift_lists_keep_working_and_the_due_escalation_waits(self):
         due = self.shift(visibility="LOCUM_CASUAL", escalate_to_platform=timezone.now() - timedelta(hours=1))
@@ -98,6 +105,27 @@ class PublicShiftQuotaTests(TestCase):
             {"detail": f"Maximum of {MAX_PUBLIC_SHIFTS_PER_DAY} public shifts per day reached for {self.pharmacy.name}."})
         shift.refresh_from_db()
         self.assertEqual(shift.visibility, "LOCUM_CASUAL")
+
+    def test_open_work_can_escalate_below_quota_but_empty_work_cannot(self):
+        # Remove one fixture from the quota so the open-work guard is tested
+        # independently of the daily public limit.
+        Shift.objects.filter(pharmacy=self.pharmacy, visibility="PLATFORM").first().delete()
+        empty = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
+                                     role_needed="PHARMACIST", employment_type="LOCUM",
+                                     visibility="LOCUM_CASUAL")
+        opened = self.shift(visibility="LOCUM_CASUAL")
+        api = client_for(self.owner)
+        def escalate(shift):
+            return api.post(BASE + f"shifts/{shift.id}/escalate/",
+                            {"target_visibility": "PLATFORM"}, format="json")
+        rejected = escalate(empty)
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        self.assertEqual(rejected.json(), {"detail": "Only open posted work can be escalated."})
+        accepted = escalate(opened)
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        empty.refresh_from_db()
+        opened.refresh_from_db()
+        self.assertEqual((empty.visibility, opened.visibility), ("LOCUM_CASUAL", "PLATFORM"))
 
 
 class RefereeResponseValidationTests(TestCase):

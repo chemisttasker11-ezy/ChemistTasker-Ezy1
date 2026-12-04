@@ -1,8 +1,8 @@
 import RouteLoadingState from '../components/ui/RouteLoadingState';
 import { AhpraProvider } from './AhpraContext';
-import { Box, Button, Stack } from '@mui/material';
+import { Box } from '@mui/material';
 import DashboardContentState from '../components/dashboard/DashboardContentState';
-import {announceSession, bearerBelongsToDifferentUser, claimUserBrowserStorage, logoutSession, watchSession} from '../../landing_next/shared/browser-session';
+import {announceSession, bearerBelongsToDifferentUser, claimUserBrowserStorage, expireBrowserSession, getSessionGeneration, logoutSession, watchSession} from '../../landing_next/shared/browser-session';
 // src/contexts/AuthContext.tsx
 
 import {
@@ -30,6 +30,7 @@ import { AdminCapability } from "../constants/adminCapabilities";
 import { API_BASE_URL } from "../constants/api";
 import { browserSessionCurrentUser } from '@chemisttasker/shared-core';
 import { clearPharmacyPageCache } from "../utils/pharmacyPageCache";
+import { resolveDashboardPath } from "../utils/dashboardPath";
 import { setTokens, clearTokens, refreshCookieSession, restoreTokensFromStorage, getAccessToken, getRefreshToken, AUTH_TOKENS_CLEARED_EVENT, AUTH_TOKENS_UPDATED_EVENT } from "../utils/tokenService";
 
 export interface OrgMembership {
@@ -169,7 +170,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const fetchSessionUser = useCallback(async (): Promise<User | null> => {
+    const generation = getSessionGeneration();
     const cookieUser = await fetchCurrentUser(true);
+    if (generation !== getSessionGeneration()) return null;
     const existingBearer = getAccessToken();
 
     if (cookieUser) {
@@ -177,6 +180,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // cookies, so discard a Bearer only when both identities are known and differ.
       if (existingBearer) {
         const bearerUser = await fetchCurrentUser();
+        if (generation !== getSessionGeneration()) return null;
         if (bearerBelongsToDifferentUser(bearerUser?.id, cookieUser.id)) {
           clearTokens();
         }
@@ -187,6 +191,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // No cookie identity was established. Fall back to the existing browser
     // token lifecycle: current Bearer/cookie request, then the established refresh.
     let currentUser = await fetchCurrentUser();
+    if (generation !== getSessionGeneration()) return null;
     if (!currentUser) {
       const refreshed = await refreshCookieSession(true);
       if (refreshed) currentUser = await fetchCurrentUser();
@@ -218,11 +223,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   useEffect(() => {
     const bootstrap = async () => {
+      const generation = getSessionGeneration();
       try {
         await restoreTokensFromStorage();
         const parsedUser = await fetchSessionUser();
 
+        if (generation !== getSessionGeneration()) return;
         if (!parsedUser) {
+          expireBrowserSession();
           clearTokens();
           clearLocalAuthState();
           setIsLoading(false);
@@ -234,7 +242,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setRefresh(getRefreshToken());
         setUser(parsedUser);
       } catch {
-        setSessionError('Unable to connect to your account. Please retry.');
+        if (generation === getSessionGeneration()) setSessionError('Unable to connect to your account. Please retry.');
       } finally {
         setIsLoading(false);
       }
@@ -253,25 +261,28 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // A check already in flight may have read the cookie before another tab's login: run once more after it.
       if (inFlight) { again = true; return; }
       inFlight = true;
+      const generation = getSessionGeneration();
       // A background re-check on focus/visibility must not toggle isLoading: ProtectedRoute would replace the
       // dashboard with a spinner and unmount every page, losing open chats, forms and dialogs.
       try {
         // The cookie is shared by the Next site, Vite dashboard and playground.
         // A cached Bearer token can still belong to the previously opened user.
         const current = await fetchSessionUser();
-        if (!active) return;
+        if (!active || generation !== getSessionGeneration()) return;
         if (!current) {
+          expireBrowserSession();
           clearTokens();
           clearLocalAuthState();
         } else {
           claimUserBrowserStorage(current.id);
           // Keeping the mounted page is safe only while the authenticated identity is unchanged.
           // A different account can be established in another tab / the shared Next site while this
-          // dashboard is still open. Reload before rendering that identity so no account-scoped
-          // chat, form or dialog state from the previous user survives into the new session.
+          // dashboard is still open. Replace the whole document at the new account's
+          // own home so no old form/chat state or old persona URL survives the switch.
           if (user?.id != null && current.id != null && user.id !== current.id) {
             reloading = true;
-            window.location.reload();
+            setIdentityPending(true);
+            window.location.replace(resolveDashboardPath(current.role));
             return;
           }
           setAccess(getAccessToken());
@@ -451,14 +462,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const logout = useCallback(async () => {
-    const previousUserId=user?.id;
-    try {
-      await logoutSession(API_BASE_URL);
-      clearLocalAuthState();clearTokens();
-      if(previousUserId)localStorage.removeItem(personaStorageKey(previousUserId));
-      return true;
-    } catch {setSessionError('Could not log out. Check your connection and retry.');return false;}
-  }, [clearLocalAuthState,user?.id]);
+    setSessionError('');
+    await logoutSession(API_BASE_URL);
+    return true;
+  }, []);
 
   useEffect(()=>{const sync=()=>{setAccess(getAccessToken());setRefresh(getRefreshToken());};window.addEventListener(AUTH_TOKENS_UPDATED_EVENT,sync);return()=>window.removeEventListener(AUTH_TOKENS_UPDATED_EVENT,sync);},[]);
 
@@ -501,7 +508,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setActivePersona,
       }}
     >
-      {sessionError?<Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 640, mx: 'auto' }}><Stack spacing={2}><DashboardContentState kind="error" title={sessionError} actionLabel="Reconnect" onAction={()=>window.location.reload()} /><Button variant="outlined" sx={{ minHeight: 44 }} onClick={()=>{setSessionError('');void logout();}}>Retry logout</Button></Stack></Box>:<>{identityPending && <RouteLoadingState label="Checking your session…" />}<div style={{display:identityPending?'none':'contents'}}><AhpraProvider key={`${user?.id}:${user?.role}`} user={user}>{children}</AhpraProvider></div></>}
+      {sessionError?<Box sx={{ p: { xs: 2, sm: 3 }, maxWidth: 640, mx: 'auto' }}><DashboardContentState kind="error" title={sessionError} actionLabel="Reconnect" onAction={()=>window.location.reload()} /></Box>:<>{identityPending && <RouteLoadingState label="Checking your session…" />}<div style={{display:identityPending?'none':'contents'}}><AhpraProvider key={`${user?.id}:${user?.role}`} user={user}>{children}</AhpraProvider></div></>}
     </AuthContext.Provider>
   );
 }

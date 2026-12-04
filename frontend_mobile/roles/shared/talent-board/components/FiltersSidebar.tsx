@@ -5,18 +5,10 @@ import { GuardedDatePickerModal as DatePickerModal } from '@/components/security
 import skillsRegistry from '@chemisttasker/shared-core/skills_registry.json';
 import { findSkill, skillLabel, softwareSubgroups } from '@chemisttasker/shared-core';
 import { SkillIcon } from '../../../../components/SkillIcon';
+import type { TalentFilters } from '@chemisttasker/shared-core';
+import DiscoveryPreferences from './DiscoveryPreferences';
 
-export type TalentFilterState = {
-  search: string;
-  roles: string[];
-  workTypes: string[];
-  states: string[];
-  skills: string[];
-  willingToTravel: boolean;
-  placementSeeker: boolean;
-  availabilityStart: string | null;
-  availabilityEnd: string | null;
-};
+export type TalentFilterState = TalentFilters;
 
 const toggleList = (list: string[], value: string) =>
   list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
@@ -40,6 +32,7 @@ export default function FiltersSidebar({
   softwareOptions,
   expandedRoleSkills,
   onToggleRoleSkillExpand,
+  allowSaved = true,
 }: {
   visible: boolean;
   onDismiss: () => void;
@@ -52,6 +45,7 @@ export default function FiltersSidebar({
   softwareOptions: string[];
   expandedRoleSkills: Record<string, boolean>;
   onToggleRoleSkillExpand: (role: string) => void;
+  allowSaved?: boolean;
 }) {
   const [startPickerOpen, setStartPickerOpen] = useState(false);
   const [endPickerOpen, setEndPickerOpen] = useState(false);
@@ -84,6 +78,7 @@ export default function FiltersSidebar({
             />
           </FilterSection>
 
+          <DiscoveryPreferences filters={filters} onChange={onChange} allowSaved={allowSaved} />
           <FilterSection title="Role Type & Skills">
             {roleOptions.map((role) => {
               const hasSkills = (roleSkillOptions[role] || []).length > 0;

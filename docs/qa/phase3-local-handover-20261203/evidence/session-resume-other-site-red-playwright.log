@@ -1,0 +1,57 @@
+Sanitized original receipt from session-resume-other-site-red-playwright.log. Retained 55 of 55 original lines.
+
+
+Running 1 test using 1 worker
+
+(node:26296) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [chromium] › frontend-posting-purchases.spec.mjs:260:1 › expired posting retains a different authorized pharmacy and its edited locum rate
+  1) [chromium] › frontend-posting-purchases.spec.mjs:260:1 › expired posting retains a different authorized pharmacy and its edited locum rate 
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator:  getByRole('spinbutton', { name: 'Weekday', exact: true })
+    Expected: "83"
+    Received: "65"
+    Timeout:  8000ms
+
+    Call log:
+      - Expect "toHaveValue" getByRole('spinbutton', { name: 'Weekday', exact: true }) with timeout 8000ms
+      - waiting for getByRole('spinbutton', { name: 'Weekday', exact: true })
+        14 × locator resolved to <input min="0" value="65" id="_r_4m_" step="0.01" type="number" inputmode="decimal" aria-invalid="false" class="MuiInputBase-input MuiOutlinedInput-input MuiInputBase-inputSizeSmall MuiInputBase-inputAdornedStart MuiInputBase-inputAdornedEnd css-1277oni"/>
+           - unexpected value "65"
+
+
+      287 |   await page.getByRole('button', { name: 'Login', exact: true }).click();
+      288 |   await expect(page).toHaveURL(url => url.pathname + url.search === destination);
+    > 289 |   await expect(weekday).toHaveValue('83');
+          |                         ^
+      290 |   await expect(page.getByRole('radio', { name: /Fixed rate/ })).toBeChecked();
+      291 |   await page.getByRole('button', { name: 'Details, done', exact: true }).click();
+      292 |   await expect(page.getByRole('combobox', { name: 'Pharmacy', exact: true })).toHaveText('Selected Pharmacy');
+        at <tested-checkout>\frontend_web\e2e\frontend-posting-purchases.spec.mjs:289:25
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\frontend-posting-purchases-6392c-y-and-its-edited-locum-rate-chromium\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results\frontend-posting-purchases-6392c-y-and-its-edited-locum-rate-chromium\video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\frontend-posting-purchases-6392c-y-and-its-edited-locum-rate-chromium\error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\frontend-posting-purchases-6392c-y-and-its-edited-locum-rate-chromium\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\frontend-posting-purchases-6392c-y-and-its-edited-locum-rate-chromium\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › frontend-posting-purchases.spec.mjs:260:1 › expired posting retains a different authorized pharmacy and its edited locum rate 
+exit=1

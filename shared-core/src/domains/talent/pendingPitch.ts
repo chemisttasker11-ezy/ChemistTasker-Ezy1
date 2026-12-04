@@ -68,6 +68,17 @@ function intentStore<T extends PendingIntent>(storage: PitchIntentStorage, lock:
     read, update,
     acquire: (exactPayload: Record<string, unknown>, extra: Partial<T> = {}) => lock(scope, async () =>
       (await read()) ?? write({ version: 1, key: newKey(), exactPayload, createdAt: new Date().toISOString(), ...extra } as T)),
+    acquireForDispatch: <R>(exactPayload: Record<string, unknown>, extra: Partial<T>,
+      start: (intent: T, existing: boolean) => R | undefined) => lock(scope, async () => {
+      const previous = await read();
+      const intent = previous ?? await write({ version: 1, key: newKey(), exactPayload, createdAt: new Date().toISOString(), ...extra } as T);
+      // The synchronous callback may start transport only after storage is durable.
+      // An obsolete, newly written intent can still be removed while no other caller
+      // could have acquired it. Never remove an older, potentially attempted request.
+      const started = start(intent, previous !== null);
+      if (started === undefined && previous === null) await storage.removeItem(scope);
+      return { intent, existing: previous !== null, started };
+    }),
     remove: (key: string, allowed: (intent: T) => boolean) => lock(scope, async () => {
       const intent = await read();
       if (!intent || intent.key !== key || !allowed(intent)) throw new Error(`Review the pending ${kind} before starting another one.`);
@@ -105,6 +116,9 @@ export function createPendingIntentStore({ storage, lock, environment, userId, o
   return {
     scope, load: store.read, recoverCorruptAfterReview: store.recoverCorruptAfterReview,
     acquire: (payload: Record<string, unknown>, roleAtSubmission?: string) => store.acquire(payload, isPitch ? { roleAtSubmission } as Partial<PendingPitch> : {}),
+    acquireForDispatch: <R>(payload: Record<string, unknown>,
+      start: (intent: PendingIntent, existing: boolean) => R | undefined, roleAtSubmission?: string) =>
+      store.acquireForDispatch(payload, isPitch ? { roleAtSubmission } as Partial<PendingPitch> : {}, start),
     settle: async (key: string, resultId: number) => {
       if (!Number.isSafeInteger(resultId) || resultId <= 0) throw new Error('Invalid result ID.');
       return store.update(key, { resultId });

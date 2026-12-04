@@ -1,3 +1,4 @@
+import MembershipRemovalDialog from "../../../../features/workforce/MembershipRemovalDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -36,13 +37,11 @@ import {
 } from "./inviteUtils";
 import {
   createMembershipInviteLinkService,
-  deleteMembershipService,
   bulkInviteMembersService,
 } from "@chemisttasker/shared-core";
 import MembershipApplicationsPanel, { PendingDirectInvitationsPanel } from "./MembershipApplicationsPanel";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { EmptyTeam, InviteLinkDialog, MemberRow, TeamList, TeamListSkeleton, TeamSection, TeamToolbar, actionButtonSx, employmentLabel, formatDate, membershipClassification, membershipPhoto, membershipUserId, roleLabel, roleTone } from "./teamUi";
-import { ConfirmDialog } from "../../../../components/ui/ConfirmDialog";
 
 const EMPLOYMENT_TYPES = ["FULL_TIME", "PART_TIME", "CASUAL"] as const;
 const employmentNeedsJobTitle = (value: string) =>
@@ -205,10 +204,11 @@ export default function StaffManager({
     },
     []
   );
-  const [deleteLoadingId, setDeleteLoadingId] = useState<string | number | null>(null);
+
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkExpiry, setLinkExpiry] = useState("14");
   const [linkValue, setLinkValue] = useState("");
+  const [linkExpiryError, setLinkExpiryError] = useState('');
   const [linkSubmitting, setLinkSubmitting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<Staff | null>(null);
 
@@ -238,7 +238,7 @@ export default function StaffManager({
         updated.error = null;
       }
       if (field === "role") {
-        updated.error = describeRoleMismatch(value as Role, updated.existingUserRole);
+        updated.error = describeRoleMismatch(value as Role, updated.existingUserRole, true);
       }
       if (field === "employment_type" && !employmentNeedsJobTitle(value)) {
         updated = { ...updated, job_title: "" };
@@ -289,7 +289,7 @@ export default function StaffManager({
             ...row,
             checking: false,
             existingUserRole: fetchedRole,
-            error: describeRoleMismatch(row.role, fetchedRole),
+            error: describeRoleMismatch(row.role, fetchedRole, true),
           };
           return next;
         });
@@ -322,14 +322,21 @@ export default function StaffManager({
 
   const openLinkDialog = () => {
     setLinkExpiry("14");
+    setLinkExpiryError('');
     setLinkValue("");
     setLinkOpen(true);
   };
 
   const handleGenerateLink = async () => {
+    const rawDays = linkExpiry.trim();
+    const expires = Number(rawDays);
+    if (!/^\d+$/.test(rawDays) || !Number.isSafeInteger(expires) || expires < 1) {
+        setLinkExpiryError('Enter a whole number of at least 1 day.');
+        return;
+    }
+    setLinkExpiryError('');
     setLinkSubmitting(true);
     try {
-      const expires = Number(linkExpiry) || 14;
       const response = await createMembershipInviteLinkService({
         pharmacy: pharmacyId,
         category: "FULL_PART_TIME",
@@ -393,7 +400,7 @@ export default function StaffManager({
         }
       }
 
-      const mismatch = describeRoleMismatch(row.role, userRole);
+      const mismatch = describeRoleMismatch(row.role, userRole, true);
       if (mismatch) {
         hasErrors = true;
       }
@@ -485,20 +492,6 @@ export default function StaffManager({
     }
   };
 
-  const handleRemoveMembership = async (id: string | number) => {
-    if (!id) return;
-    setDeleteLoadingId(id);
-    try {
-      await deleteMembershipService(String(id));
-      setToast({ message: "Removed from the team.", severity: "success" });
-      onMembershipsChanged();
-    } catch (error: any) {
-      setToast({ message: error?.response?.data?.detail || "Failed to remove", severity: "error" });
-    } finally {
-      setDeleteLoadingId(null);
-      setConfirmRemove(null);
-    }
-  };
 
   const rowDetails = (item: Staff) => {
     const m = item.membership;
@@ -510,6 +503,9 @@ export default function StaffManager({
       { label: "Award classification", value: membershipClassification(m) },
       { label: "Member since", value: joined },
       { label: "Invited by", value: typeof user?.id === "number" && invitedBy === user.id ? "You" : "" },
+      { label: "Contact shared after Explorer upgrade", value: (m as any).explorer_connection?.mobile_number || "" },
+      { label: "CV shared after Explorer upgrade", value: (m as any).explorer_connection?.resume
+        ? <Box component="a" href={(m as any).explorer_connection.resume} target="_blank" rel="noopener noreferrer">Open CV</Box> : "" },
       { label: "Email", value: item.email ? <Box component="a" href={`mailto:${item.email}`} sx={{ color: "var(--ct-accent-strong)" }}>{item.email}</Box> : "" },
     ];
   };
@@ -594,7 +590,6 @@ export default function StaffManager({
                         color="error"
                         startIcon={<UserMinus size={16} />}
                         onClick={() => setConfirmRemove(item)}
-                        disabled={deleteLoadingId === item.id}
                         sx={actionButtonSx}
                       >
                         Remove from pharmacy
@@ -613,20 +608,7 @@ export default function StaffManager({
         title="Invitations sent"
       />
 
-      <ConfirmDialog
-        open={Boolean(confirmRemove)}
-        title={confirmRemove ? `Remove ${confirmRemove.name}?` : "Remove team member?"}
-        body={
-          <>
-            They'll lose access to {pharmacyName || "this pharmacy"}'s roster, chat and hub. Their past shifts and timesheets stay on record. You can invite them again later.
-          </>
-        }
-        confirmLabel="Remove"
-        busyLabel="Removing…"
-        busy={Boolean(deleteLoadingId)}
-        onConfirm={() => confirmRemove && handleRemoveMembership(confirmRemove.id)}
-        onClose={() => setConfirmRemove(null)}
-      />
+      {confirmRemove && <MembershipRemovalDialog membershipId={confirmRemove.id} pharmacyId={pharmacyId} name={confirmRemove.name} onClose={() => setConfirmRemove(null)} onRemoved={() => { setConfirmRemove(null); setToast({ message: "Membership removed; reviewed work retained.", severity: "success" }); onMembershipsChanged(); }} />}
 
       <Dialog open={inviteOpen} onClose={() => !inviteSubmitting && setInviteOpen(false)} fullWidth maxWidth="sm" aria-labelledby="invite-staff-title">
         <DialogTitle id="invite-staff-title" sx={{ fontWeight: 600 }}>
@@ -667,6 +649,7 @@ export default function StaffManager({
                 fullWidth
                 sx={inviteTextFieldSx}
               />
+              {row.existingUserRole === 'EXPLORER' ? <Alert severity="info">This person will be asked to agree to a staff account upgrade. Their membership, CV and contact sharing begin after they accept.</Alert> : null}
               <FormControl fullWidth error={Boolean(row.error)}>
                 <InputLabel id={`role-${idx}`}>Role</InputLabel>
                 <Select labelId={`role-${idx}`} label="Role" value={row.role} onChange={(e) => handleInviteFieldChange(idx, "role", e.target.value as Role)}>
@@ -676,7 +659,7 @@ export default function StaffManager({
                       requiredRole !== null &&
                       row.existingUserRole !== undefined &&
                       row.existingUserRole !== null &&
-                      row.existingUserRole !== requiredRole;
+                      row.existingUserRole !== requiredRole && row.existingUserRole !== 'EXPLORER';
                     return (
                       <MenuItem key={opt.value} value={opt.value} disabled={disableOption}>
                         {opt.label}
@@ -736,7 +719,8 @@ export default function StaffManager({
         title="Invite link for staff"
         audience={`Anyone with this link can apply to join ${pharmacyName || "this pharmacy"} as staff. You review every application before they join.`}
         expiry={linkExpiry}
-        onExpiry={setLinkExpiry}
+        expiryError={linkExpiryError}
+        onExpiry={value => { setLinkExpiry(value); setLinkExpiryError(''); }}
         link={linkValue}
         generating={linkSubmitting}
         onGenerate={handleGenerateLink}

@@ -6,9 +6,9 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from chat.models import Conversation, Message, Participant
-from chat.realtime import ROOM_GROUP_FMT, USER_GROUP_FMT, participant_can_receive_chat_updates
+from chat.realtime import ROOM_GROUP_FMT, USER_GROUP_FMT, participant_can_receive_chat_updates, writable_participant
 from memberships.models import Membership
-from chat.text import sanitize_chat_text
+from chat.text import sanitize_chat_text, chat_display_name
 from users.jwt_ws import websocket_credentials_valid
 
 log = logging.getLogger(__name__)
@@ -84,6 +84,9 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
         if not await self._membership_still_authorized():
             await self.close(code=self._authorization_close_code)
             return
+        if not await self._can_write():
+            await self.close(code=4403)
+            return
         if content.get("type") == "typing":
             if not getattr(self, "membership", None):
                 return
@@ -100,7 +103,7 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
             user = getattr(self.membership, "user", None)
             name = ""
             if user:
-                name = user.get_full_name() or user.email or ""
+                name = chat_display_name(user)
             await self.channel_layer.group_send(
                 self.group_name,
                 {
@@ -192,6 +195,7 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
             "type": "reaction.updated",
             "message_id": event.get("message_id"),
             "reactions": event.get("reactions"),
+            "reaction_revision": event.get("reaction_revision"),
         })
 
     async def typing_update(self, event):
@@ -246,9 +250,18 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
         return True
 
     @database_sync_to_async
+    def _can_write(self):
+        part = writable_participant(self.room_id, self.scope['user'].pk)
+        return bool(part and part.membership_id == self.membership.pk)
+
+    @database_sync_to_async
     def _create_message(self, conversation_id: int, membership: Membership, body: str):
         from django.db import transaction
         with transaction.atomic():
+            from chat.private_blocks import lock_dm_write_scope
+            conversation = Conversation.objects.filter(pk=conversation_id).first()
+            if not conversation or not lock_dm_write_scope(conversation, membership.user_id):
+                return None
             # Serialize against an ordinary membership.save() revocation.
             locked = Membership.objects.select_for_update().filter(pk=membership.pk).first()
             participant = (
@@ -257,6 +270,9 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
                 .first()
             )
             if not locked or not participant or not participant_can_receive_chat_updates(participant):
+                return None
+            from chat.policy import dm_is_writable
+            if not dm_is_writable(participant.conversation, locked.user_id):
                 return None
             msg = Message.objects.create(
                 conversation_id=conversation_id,

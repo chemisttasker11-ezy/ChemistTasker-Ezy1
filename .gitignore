@@ -21,6 +21,7 @@ Docker_Redis_Celery_VPS_Workflow.md
 
 # Django media/static
 backend/media/
+backend/private_chat_files/
 backend/static/
 backend/staticfiles/
 JSM_Global_Security_Audit_ChemistTasker_v1.1.pdf
@@ -63,6 +64,12 @@ Security_Audit_Tracking.md
 !backend/invoicing/migrations/*.py
 !backend/attendance/migrations/
 !backend/attendance/migrations/*.py
+!backend/support/migrations/
+!backend/support/migrations/*.py
+!backend/shifts/migrations/
+!backend/shifts/migrations/*.py
+!backend/memberships/migrations/
+!backend/memberships/migrations/*.py
 
 # Management scripts (if you want to keep these local)
 management/
@@ -79,6 +86,9 @@ backend/onboarding/management/*
 !backend/onboarding/management/commands/
 backend/onboarding/management/commands/*
 !backend/onboarding/management/commands/ahpra_e2e.py
+!backend/onboarding/management/commands/ahpra_provider_inventory.py
+!backend/onboarding/management/commands/ahpra_provider_probe.py
+!backend/onboarding/management/commands/delete_recorded_gov_id_files.py
 !backend/onboarding/management/commands/__init__.py
 !backend/onboarding/management/commands/reevaluate_verification.py
 

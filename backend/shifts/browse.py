@@ -4,14 +4,12 @@ shared shift links.
 The manager lists and shift detail live in shifts.lifecycle, a worker's own shifts in shifts.my_shifts and
 description templates in shifts.description_templates; their historical names are re-exported here."""
 from rest_framework import generics, permissions, status
-from organizations.models import Pharmacy
 from memberships.models import (
     FAVORITE_STAFF_EMPLOYMENT_TYPES,
     Membership,
-    PHARMACY_STAFF_EMPLOYMENT_TYPES,
 )
 from onboarding.models import OtherStaffOnboarding
-from shifts.models import Shift, ShiftInterest, ShiftRejection, ShiftSlot, ShiftSlotAssignment
+from shifts.models import Shift, ShiftInterest, ShiftRejection, ShiftSlot, ShiftSlotAssignment, SuspensionRepostCredit
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import NotFound, PermissionDenied as DRFPermissionDenied, ValidationError
@@ -19,12 +17,12 @@ from rest_framework.decorators import action
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied, ValidationError as DjangoValidationError
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from django.db.models import Count, F, Q
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.utils import timezone
 from shifts.pricing import get_locked_rate_for_slot
 from shifts.engagement import staff_assignment_defaults
 from shifts.assignment import slot_locked_for_shift_offer
-from shifts.selectors import _future_or_current_slot_q, slot_not_ended_q
+from shifts.selectors import _future_or_current_slot_q, community_membership_q, slot_not_ended_q
 from shifts.access import staff_membership_can_claim_role
 from shifts.emails import build_roster_email_link, build_shift_email_context
 from users.task_dispatch import async_task
@@ -36,10 +34,13 @@ from shifts.access import (
     _user_can_perform_shift_role,
 )
 from django.db import transaction
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 import uuid
 from shifts.base import BaseShiftViewSet
 from shifts.escalation import COMMUNITY_LEVELS, PUBLIC_LEVEL
 from shifts.serializers import SharedShiftSerializer
+from shifts.discovery import ShiftDiscoveryPagination, starting_in_next_24_hours
 import logging
 
 logger = logging.getLogger(__name__)
@@ -57,73 +58,11 @@ def _claim_refused(request, shift, reason, detail, code, status_code=status.HTTP
     return Response({"detail": detail, "code": code}, status=status_code)
 
 
-def community_membership_q(user):
-    return (
-        # 1. Full/part time at this pharmacy
-        Q(
-            visibility='FULL_PART_TIME',
-            pharmacy__memberships__user=user,
-            pharmacy__memberships__employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
-            pharmacy__memberships__is_active=True,
-            pharmacy__memberships__status=Membership.Status.ACCEPTED,
-        )
-        |
-        # 2. Any active member at this pharmacy (for locum_casual)
-        Q(
-            visibility='LOCUM_CASUAL',
-            pharmacy__memberships__user=user,
-            pharmacy__memberships__employment_type__in=FAVORITE_STAFF_EMPLOYMENT_TYPES,
-            pharmacy__memberships__is_active=True,
-            pharmacy__memberships__status=Membership.Status.ACCEPTED,
-        )
-        |
-        Q(
-            visibility='LOCUM_CASUAL',
-            post_anonymously=False,
-            pharmacy__memberships__user=user,
-            pharmacy__memberships__employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
-            pharmacy__memberships__is_active=True,
-            pharmacy__memberships__status=Membership.Status.ACCEPTED,
-        )
-        |
-        Q(
-            visibility=PUBLIC_LEVEL,
-            post_anonymously=False,
-            pharmacy__memberships__user=user,
-            pharmacy__memberships__employment_type__in=(
-                PHARMACY_STAFF_EMPLOYMENT_TYPES + FAVORITE_STAFF_EMPLOYMENT_TYPES
-            ),
-            pharmacy__memberships__is_active=True,
-            pharmacy__memberships__status=Membership.Status.ACCEPTED,
-        )
-        |
-        # 3. Any active member at any pharmacy with the same owner as the shift’s pharmacy
-        Q(
-            visibility='OWNER_CHAIN',
-            pharmacy__owner__in=Pharmacy.objects.filter(
-                memberships__user=user,
-                memberships__is_active=True,
-                memberships__status=Membership.Status.ACCEPTED,
-                memberships__employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
-            ).values_list('owner', flat=True)
-        )
-        |
-        # 4. Any active member at any pharmacy in the same organization as the shift’s pharmacy
-        Q(
-            visibility='ORG_CHAIN',
-            pharmacy__organization__in=Pharmacy.objects.filter(
-                memberships__user=user,
-                memberships__is_active=True,
-                memberships__status=Membership.Status.ACCEPTED,
-                memberships__employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
-            ).values_list('organization', flat=True)
-        )
-    )
-
-
 class CommunityShiftViewSet(BaseShiftViewSet):
     """Community‐level shifts, only for users who are active members of that pharmacy."""
+    pagination_class = ShiftDiscoveryPagination
     def get_queryset(self):
+        now = timezone.now()
         user = self.request.user
         # _dbg(f"get_queryset: user_id={getattr(user,'id',None)} email={getattr(user,'email',None)} top_role={getattr(user,'role',None)}")
 
@@ -138,7 +77,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
             slot_count=Count('slots', distinct=True)
         ).filter(
             Q(employment_type__in=['FULL_TIME', 'PART_TIME'], slot_count=0) |
-            _future_or_current_slot_q(timezone.now(), date.today(), prefix="slots__")
+            _future_or_current_slot_q(now, date.today(), prefix="slots__")
         )
         # Scope by pharmacy when requested
         pharmacy_id = self.request.query_params.get('pharmacy')
@@ -171,7 +110,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
         # NEW: Filter by 'unassigned' query parameter
         unassigned_param = self.request.query_params.get('unassigned')
         if unassigned_param and unassigned_param.lower() == 'true':
-            qs = qs.annotate(assigned_slot_count=Count('slots__assignments', distinct=True)).filter(assigned_slot_count=0)
+            qs = qs.annotate(assigned_slot_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True)).filter(assigned_slot_count=0)
 
         # Q filters for all escalation levels:
         eligible_q = community_membership_q(user)
@@ -211,7 +150,9 @@ class CommunityShiftViewSet(BaseShiftViewSet):
         if states:
             qs = qs.filter(pharmacy__state__in=states)
         if only_urgent:
-            qs = qs.filter(is_urgent=True)
+            qs = qs.filter(Q(is_urgent=True) | Exists(SuspensionRepostCredit.objects.filter(
+                shift_id=OuterRef('pk'), used_at__isnull=True, work_date__gte=timezone.localdate(),
+            )))
         if negotiable_only:
             qs = qs.filter(rate_type='FLEXIBLE')
         if flexible_only:
@@ -247,7 +188,9 @@ class CommunityShiftViewSet(BaseShiftViewSet):
             if time_q:
                 qs = qs.filter(Q(slot_count=0) | time_q)
 
-        return qs.distinct()
+        if params.get('next_24_hours') == 'true':
+            qs = starting_in_next_24_hours(qs, now=now)
+        return qs.distinct().order_by('-created_at', '-pk')
 
     @action(detail=True, methods=['post'], url_path='claim-shift')
     def claim_shift(self, request, pk=None):
@@ -285,6 +228,9 @@ class CommunityShiftViewSet(BaseShiftViewSet):
         # membership update from making that queryset and the favorite-worker handling observe different tiers.
         with transaction.atomic():
             from onboarding.verification.state import lock_public_ahpra
+            # Use the locked row itself: the audience can have changed since
+            # the initial lookup, including escalation to a public post.
+            shift = Shift.objects.select_for_update().get(pk=shift.pk)
             lock_public_ahpra(user, shift)
             # --- 1. Membership verification (reachable through OWNER_CHAIN / ORG_CHAIN visibility) ---
             membership = Membership.objects.select_for_update().filter(
@@ -308,6 +254,13 @@ class CommunityShiftViewSet(BaseShiftViewSet):
                 return _claim_refused(
                     request, shift, "not_eligible_visibility",
                     "You do not have permission to perform this action.", "shift_not_visible",
+                )
+
+            if shift.visibility == PUBLIC_LEVEL and not shift.is_roster_container:
+                return _claim_refused(
+                    request, shift, 'public_booking_requires_offer',
+                    'Express interest in this public shift so the manager can confirm your booking.',
+                    'public_booking_requires_offer', status.HTTP_400_BAD_REQUEST,
                 )
 
             # --- 3. Tier handling ---
@@ -354,7 +307,6 @@ class CommunityShiftViewSet(BaseShiftViewSet):
                 )
 
             # --- 5. Check if shift already taken ---
-            Shift.objects.select_for_update().get(pk=shift.pk)
             any_assigned = shift.single_user_only and ShiftSlotAssignment.objects.filter(shift=shift).exists()
             if any_assigned:
                 return Response({"detail": "This shift is no longer available."}, status=status.HTTP_400_BAD_REQUEST)
@@ -377,7 +329,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
             # --- 7. Create assignments ---
             assignment_ids = []
             for slot in slots_to_claim:
-                taken = slot_locked_for_shift_offer(shift=shift, slot=slot, slot_date=slot.date)
+                taken = slot_locked_for_shift_offer(shift=shift, slot=slot, slot_date=slot.date, include_pending=True)
                 if taken:
                     continue
 
@@ -444,6 +396,7 @@ class CommunityShiftViewSet(BaseShiftViewSet):
 
 class PublicShiftViewSet(BaseShiftViewSet):
     """Platform‐public shifts, filtered by the user’s exact clinical role."""
+    pagination_class = ShiftDiscoveryPagination
     def get_queryset(self):
         now = timezone.now()
         today = date.today()
@@ -497,7 +450,9 @@ class PublicShiftViewSet(BaseShiftViewSet):
         if states:
             qs = qs.filter(pharmacy__state__in=states)
         if only_urgent:
-            qs = qs.filter(is_urgent=True)
+            qs = qs.filter(Q(is_urgent=True) | Exists(SuspensionRepostCredit.objects.filter(
+                shift_id=OuterRef('pk'), used_at__isnull=True, work_date__gte=timezone.localdate(),
+            )))
         if negotiable_only:
             qs = qs.filter(rate_type='FLEXIBLE')
         if flexible_only:
@@ -544,13 +499,16 @@ class PublicShiftViewSet(BaseShiftViewSet):
             except ValueError:
                 pass
 
-        return qs.distinct()
+        if params.get('next_24_hours') == 'true':
+            qs = starting_in_next_24_hours(qs, now=now)
+        return qs.distinct().order_by('-created_at', '-pk')
 
 
 class PublicJobBoardView(generics.ListAPIView):
     """ Lists all available shifts with PLATFORM visibility for the public job board. """
     serializer_class = SharedShiftSerializer
     permission_classes = [permissions.AllowAny]
+    pagination_class = ShiftDiscoveryPagination
 
     def get_queryset(self):
         """
@@ -558,8 +516,10 @@ class PublicJobBoardView(generics.ListAPIView):
         """
         qs = Shift.objects.filter(
             visibility='PLATFORM',
+            is_roster_container=False,
             dedicated_user__isnull=True,
             public_hidden_at__isnull=True,
+            withdrawn_at__isnull=True,
         ).exclude(slots__unpublished_at__isnull=False)
 
         org_param = self.request.query_params.get("organization")
@@ -574,7 +534,7 @@ class PublicJobBoardView(generics.ListAPIView):
         today = date.today()
         qs = qs.annotate(
             slot_count=Count('slots', distinct=True),
-            assigned_count=Count('slots__assignments', distinct=True)
+            assigned_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True)
         ).filter(
             Q(employment_type__in=['FULL_TIME', 'PART_TIME'], slot_count=0) |  # slotless FT/PT roles
             Q(assigned_count__lt=F('slot_count'))                              # open, unassigned slots
@@ -619,7 +579,9 @@ class PublicJobBoardView(generics.ListAPIView):
         if states:
             qs = qs.filter(pharmacy__state__in=states)
         if only_urgent:
-            qs = qs.filter(is_urgent=True)
+            qs = qs.filter(Q(is_urgent=True) | Exists(SuspensionRepostCredit.objects.filter(
+                shift_id=OuterRef('pk'), used_at__isnull=True, work_date__gte=timezone.localdate(),
+            )))
         if negotiable_only:
             qs = qs.filter(rate_type='FLEXIBLE')
         if flexible_only:
@@ -666,23 +628,29 @@ class PublicJobBoardView(generics.ListAPIView):
             except ValueError:
                 pass
 
-        return qs.distinct().order_by('-created_at')
+        from shifts.private_blocks import filter_shift_opportunities
+        qs = filter_shift_opportunities(qs, self.request.user)
+        if params.get('next_24_hours') == 'true':
+            qs = starting_in_next_24_hours(qs, now=now)
+        return qs.distinct().order_by('-created_at', '-pk')
 
 
+@method_decorator(never_cache, name='dispatch')
 class SharedShiftDetailView(APIView):
     """
-    Provides a read-only, public view for a single shared shift,
-    fetched by a secure share token.
+    Read a shared opportunity only within its current public/member audience.
     """
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, *args, **kwargs):
         shift = None
         token = request.query_params.get('token')
-        base_qs = Shift.objects.annotate(
+        base_qs = Shift.objects.exclude(slots__unpublished_at__isnull=False).annotate(
             slot_count=Count('slots', distinct=True),
-            assigned_count=Count('slots__assignments', distinct=True),
+            assigned_count=Count('slots__assignments', filter=Q(slots__assignments__cover_released_at__isnull=True), distinct=True),
         )
+        from shifts.private_blocks import filter_shift_opportunities
+        base_qs = filter_shift_opportunities(base_qs, request.user, preserve_existing=True)
 
         if token:
             try:
@@ -696,6 +664,18 @@ class SharedShiftDetailView(APIView):
                 raise NotFound("This share link is invalid or has expired.")
         else:
             return Response({"error": "A share token is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        from shifts.shared_access import shared_shift_for_user
+        authorized_shift = shared_shift_for_user(shift, request.user)
+        if authorized_shift is None:
+            if (not request.user.is_authenticated and (shift.visibility in COMMUNITY_LEVELS or shift.dedicated_user_id)
+                    and not shift.is_roster_container and not shift.public_hidden_at):
+                return Response({
+                    'detail': 'Sign in to check whether this shift is available to your account.',
+                    'code': 'shared_shift_login_required',
+                }, status=status.HTTP_403_FORBIDDEN)
+            raise NotFound('This share link is unavailable to your account.')
+        shift = authorized_shift  # Serialize the same publication snapshot that passed audience checks.
 
         tz = get_pharmacy_timezone(shift.pharmacy)
         try:
@@ -712,7 +692,8 @@ class SharedShiftDetailView(APIView):
         has_open_slots = shift.slot_count > 0 and shift.assigned_count < shift.slot_count
         is_closed = not (is_slotless_ftpt or (has_future_slots and has_open_slots))
 
-        data = SharedShiftSerializer(shift).data
+        data = SharedShiftSerializer(shift, context={'request': request}).data
+        data['is_public_share'] = shift.visibility == PUBLIC_LEVEL and shift.dedicated_user_id is None
         if is_closed:
             data['is_closed'] = True
             data['closed_reason'] = "This shift doesn't accept candidates anymore."

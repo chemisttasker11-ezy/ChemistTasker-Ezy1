@@ -29,6 +29,8 @@ def assert_can_create_shift_charge(charge_type):
     flags = {
         "fulfillment": "BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED",
         "cancellation": "BILLING_LIVE_SHIFT_PENALTY_ENABLED",
+        "posting": "BILLING_LIVE_POSTING_PURCHASE_ENABLED",
+        "posting_refund": "BILLING_LIVE_POSTING_REFUND_ENABLED",
     }
     if charge_type not in flags:
         raise LiveCollectionRestricted("collection_kind_invalid", "Unsupported shift collection operation.")

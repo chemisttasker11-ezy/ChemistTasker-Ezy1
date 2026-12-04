@@ -37,6 +37,7 @@ from attendance.models import AttendanceSession
 
 from attendance.api_support import _get_kiosk_device_from_request, _unexpected_error_response  # noqa: F401
 from attendance.kiosk_api import (  # noqa: F401  (historical import path)
+    KioskNoticeCodeView,
     KioskActivateView,
     KioskRequestPairingCodeView,
     KioskPairWithCodeView,
@@ -44,6 +45,7 @@ from attendance.kiosk_api import (  # noqa: F401  (historical import path)
     KioskConfigView,
     KioskSelfRevokeView,
     ManagerKioskDevicesView,
+    ManagerWorkerPinsView,
     KioskWorkerEnrolView,
     KioskQRView,
     KioskPinClockView,
@@ -255,6 +257,11 @@ class ManagerSessionTimelineView(APIView):
     Authorized manager views the full effective timeline and correction audit history.
     """
     permission_classes = [permissions.IsAuthenticated]
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     def get(self, request, session_id):
         session = get_object_or_404(AttendanceSession, pk=session_id)

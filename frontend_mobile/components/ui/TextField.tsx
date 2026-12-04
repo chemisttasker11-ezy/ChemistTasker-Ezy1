@@ -15,6 +15,8 @@ import { ScalePressable } from './ScalePressable';
 
 export type TextFieldProps = Omit<TextInputProps, 'style'> & {
   label: string;
+  /** Optional native-event focus observation; never derived from the field value. */
+  focusedTestID?: string;
   /** Shown under the field in red and read with the label; replaces `hint` while present. */
   error?: string;
   hint?: string;
@@ -33,6 +35,7 @@ export type TextFieldProps = Omit<TextInputProps, 'style'> & {
 export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function TextField(
   {
     label,
+    focusedTestID,
     error,
     hint,
     required = false,
@@ -76,6 +79,7 @@ export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function 
           selectionColor={colors.primary}
           cursorColor={colors.primary}
           {...input}
+          testID={focused && focusedTestID ? focusedTestID : input.testID}
           editable={!locked}
           secureTextEntry={hidable && !revealed}
           accessibilityLabel={accessibilityLabel ?? (required ? `${label}, required` : label)}

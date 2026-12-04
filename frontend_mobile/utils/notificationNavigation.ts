@@ -5,6 +5,7 @@ import {
   shiftRoute,
   type ShiftPersona,
 } from '@/roles/shared/shifts/shiftSurface';
+import { publicHubNativeRoute } from '@/features/explore/publicHubRoutes';
 
 type NotificationPayload = Record<string, any>;
 
@@ -12,6 +13,8 @@ type ResolveRouteInput = {
   actionUrl?: string | null;
   payload?: NotificationPayload | null;
   userRole?: string | null;
+  /** Organization membership from the authenticated user, never the notice payload. */
+  organizationRole?: string | null;
   /** The active shell (shiftPersonaFromPath); wins over userRole so a delegated admin stays in /admin. */
   persona?: ShiftPersona | null;
   /** useAdminCan(): the capability check on the active admin pharmacy. /admin wins only when it allows the destination. */
@@ -56,6 +59,7 @@ const ROLE_MEMBERSHIP_ROUTE_MAP: Record<string, string> = {
   owner: '/owner/pharmacies',
   pharmacist: '/pharmacist/memberships',
   otherstaff: '/otherstaff/memberships',
+  explorer: '/explorer/memberships',
   organization: '/organization/pharmacies',
   admin: '/admin/pharmacies',
 };
@@ -70,6 +74,131 @@ const normalizeRoleSlug = (rawRole?: string | null): string | null => {
   if (upper.startsWith('ORG_')) return 'organization';
   if (upper === 'ORG_ADMIN') return 'organization';
   return rawRole.toLowerCase();
+};
+
+/** Undefined is unrelated; null quarantines unsupported marketplace notices from legacy fallbacks. */
+export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: ResolveRouteInput): string | null | undefined => {
+  const kind = typeof payload?.kind === 'string' ? payload.kind : '';
+  const known = ['marketplace_update', 'marketplace_terms_changed', 'marketplace_moderation'].includes(kind);
+  if (!known && !kind.startsWith('marketplace_') && payload?.category !== 'marketplace') return undefined;
+  if (!known || typeof actionUrl !== 'string' || ![
+    '/marketplace', '/marketplace/mine', '/marketplace/exchanges', '/marketplace/transfers',
+    '/marketplace/catalogue', '/terms-of-service',
+  ].includes(actionUrl)) return null;
+  // Marketplace owns native terms acceptance; there is no independent native legal editor.
+  return actionUrl === '/terms-of-service' ? '/marketplace' : actionUrl;
+};
+
+export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
+  ['referee_request', 'booking_cancellation_update', 'booking_reliability_warning', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+
+/** Finite account destinations also use the authenticated receipt lookup before opening. */
+export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
+  const { actionUrl, payload, userRole } = input;
+  if (String(payload?.kind).startsWith('booking_cancellation') || payload?.kind === 'booking_reliability_warning') {
+    if (payload?.kind === 'booking_reliability_warning') return actionUrl === '/dashboard/booking-cancellations/' ? '/booking-cancellations' : null;
+    if (payload?.kind !== 'booking_cancellation_update' || typeof actionUrl !== 'string') return null;
+    const match = /^\/dashboard\/booking-cancellations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(actionUrl);
+    return match ? `/booking-cancellations/${match[1]}` : null;
+  }
+  if (String(payload?.kind).startsWith('referee_')) {
+    const match = typeof actionUrl === 'string' && /^\/referee\/questionnaire\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(actionUrl);
+    return payload?.kind === 'referee_request' && match
+      && payload?.invitation_id === match[1] ? `/referee/questionnaire/${match[1]}` : null;
+  }
+  if (String(payload?.kind).startsWith('booking_note_')) {
+    return payload?.kind === 'booking_note_added' && actionUrl === '/dashboard/alerts' ? '/notifications' : null;
+  }
+  if (String(payload?.kind).startsWith('offer_requirements_')) {
+    const match = typeof actionUrl === 'string' && /^\/dashboard\/offer-requirements\/([1-9]\d*)$/.exec(actionUrl);
+    return payload?.kind === 'offer_requirements_changed' && match && Number.isSafeInteger(Number(match[1]))
+      && (payload?.offer_id == null || String(payload.offer_id) === match[1]) ? `/offer-requirements/${match[1]}` : null;
+  }
+  if (['timesheet_correction_requested', 'timesheet_correction_responded'].includes(String(payload?.kind))) {
+    const manager = payload?.kind === 'timesheet_correction_requested';
+    const path = manager ? '/dashboard/workforce/timesheets' : '/dashboard/my-hours';
+    const match = typeof actionUrl === 'string' ? actionUrl.match(/^(.+)\?timesheet=([1-9]\d*)$/) : null;
+    return match && actionUrl === `${path}?timesheet=${match[2]}` && Number.isSafeInteger(Number(match[2])) ? `${manager ? '/workforce-timesheets' : '/my-hours'}/${match[2]}` : null;
+  }
+  const postKind = String(payload?.kind);
+  if (postKind.startsWith('shift_post_') || postKind === 'shift_interest_withdrawn') {
+    return ['shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn'].includes(postKind)
+      && actionUrl === '/dashboard/alerts' ? '/notifications' : null;
+  }
+  if (['platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind))) return actionUrl === '/dashboard/alerts' ? '/notifications' : null;
+  if (payload?.kind === 'pill_balance_changed') return actionUrl === '/dashboard/rewards/pills' ? '/rewards/pills' : null;
+  if (payload?.kind === 'credential_problem') {
+    if (actionUrl === '/dashboard/alerts') return '/notifications';
+    const paths: Record<string, readonly [string, string]> = {
+      OWNER: ['/dashboard/owner/onboarding', '/owner/onboarding/step2'],
+      PHARMACIST: ['/onboarding/pharmacist?step=basic', '/pharmacist/profile-basic-info'],
+      OTHER_STAFF: ['/onboarding/otherstaff?step=regulatory%20docs', '/otherstaff/profile-regulatory'],
+    };
+    const pair = paths[String(userRole || '').toUpperCase()];
+    return pair && actionUrl === pair[0] ? pair[1] : null;
+  }
+  return resolveMarketplaceNotificationRoute(input);
+};
+
+/** Reconstruct a receipt destination only. The receipt API rechecks current pharmacy authority. */
+export const resolveRatingNotificationRoute = ({ actionUrl, payload }: ResolveRouteInput): string | null | undefined => {
+  const known = ['rating_received', 'rating_updated', 'repeat_feedback_received'].includes(String(payload?.kind || ''));
+  if (typeof actionUrl !== 'string' || !actionUrl) return known ? null : undefined;
+  let url: URL;
+  try { url = new URL(actionUrl, 'https://chemisttasker.com.au'); }
+  catch { return known ? null : undefined; }
+  if (url.pathname !== '/dashboard/ratings') return known ? null : undefined;
+  if (actionUrl !== actionUrl.trim() || /[\\\s]/.test(actionUrl) || actionUrl.startsWith('//')
+    || (!actionUrl.startsWith('/') && !actionUrl.startsWith('https://')) || url.protocol !== 'https:'
+    || !['chemisttasker.com.au', 'www.chemisttasker.com.au'].includes(url.hostname)
+    || url.username || url.password || url.port || url.hash) return null;
+  const ids = url.searchParams.getAll('pharmacy_id');
+  if ([...url.searchParams.keys()].some(key => key !== 'pharmacy_id') || ids.length > 1) return null;
+  if (!ids.length) return payload?.pharmacy_id == null ? '/ratings' : null;
+  if (!/^[1-9]\d*$/.test(ids[0]) || !Number.isSafeInteger(Number(ids[0]))) return null;
+  if (payload?.pharmacy_id != null && String(payload.pharmacy_id) !== ids[0]) return null;
+  return `/ratings?pharmacy_id=${ids[0]}`;
+};
+
+/** Undefined is unrelated; null is a recognized billing notice that must not fall through to a calendar. */
+export const resolveBillingNotificationRoute = ({ actionUrl, payload, userRole, organizationRole }: ResolveRouteInput): string | null | undefined => {
+  const billingKind = ['subscription_payment_failed', 'subscription_grace_ended'].includes(String(payload?.kind || ''));
+  const ownerPath = '/dashboard/owner/overview';
+  const orgPath = '/dashboard/organization/overview';
+  const role = String(userRole || '').toUpperCase();
+  const organizationAdmin = String(organizationRole || (role === 'ORG_ADMIN' ? role : '')).toUpperCase() === 'ORG_ADMIN';
+  const pharmacyId = (value: unknown): number | null => {
+    if (typeof value !== 'number' && (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))) return null;
+    const id = Number(value);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  };
+  if (!actionUrl) {
+    if (!billingKind) return undefined;
+    if (role === 'OWNER') return '/owner/subscription-seats';
+    const id = pharmacyId(payload?.pharmacy_id);
+    return organizationAdmin && id ? `/organization/profile?billing=1&pharmacy_id=${id}` : null;
+  }
+  let url: URL;
+  try { url = new URL(actionUrl, 'https://chemisttasker.com.au'); }
+  catch { return billingKind ? null : undefined; }
+  const owner = url.pathname === ownerPath && url.searchParams.get('view') === 'billing';
+  const org = url.pathname === orgPath && url.searchParams.get('billing') === '1';
+  if (!billingKind && !owner && !org) return undefined;
+  if (actionUrl !== actionUrl.trim() || /[\\\s]/.test(actionUrl)
+    || (!actionUrl.startsWith('/') && !actionUrl.startsWith('https://')) || actionUrl.startsWith('//') || url.protocol !== 'https:'
+    || !['chemisttasker.com.au', 'www.chemisttasker.com.au'].includes(url.hostname)
+    || url.username || url.password || url.port || url.hash) return null;
+  if (owner && role === 'OWNER' && [...url.searchParams.keys()].join(',') === 'view') {
+    return '/owner/subscription-seats';
+  }
+  const id = pharmacyId(url.searchParams.get('pharmacy_id'));
+  if (org && payload?.pharmacy_id != null && pharmacyId(payload.pharmacy_id) !== id) return null;
+  if (org && organizationAdmin && id && url.searchParams.getAll('billing').length === 1
+    && url.searchParams.getAll('pharmacy_id').length === 1
+    && [...url.searchParams.keys()].every(key => ['billing', 'pharmacy_id'].includes(key))) {
+    return `/organization/profile?billing=1&pharmacy_id=${id}`;
+  }
+  return null;
 };
 
 const parseShiftFromActionUrl = (actionUrl?: string | null) => {
@@ -176,6 +305,10 @@ const parseHubFromActionUrl = (actionUrl?: string | null) => {
   if (!actionUrl) return null;
   try {
     const url = new URL(actionUrl, 'http://localhost');
+    const publicPost = url.pathname.match(/^\/(?:explore\/)?hubs\/(?:posts|post)\/([^/]+)\/?$/);
+    if (publicPost) return { scope: 'platform', postId: publicPost[1] };
+    const publicHub = url.pathname.match(/^\/(?:explore\/)?hubs(?:\/([^/]+))?\/?$/);
+    if (publicHub) return { scope: 'platform', platformHub: publicHub[1] || null };
     if (!url.pathname.includes('/dashboard/pharmacy-hub')) return null;
     return {
       scope: url.searchParams.get('scope') || null,
@@ -249,6 +382,11 @@ export const resolveShiftNotificationRoute = ({
   persona,
   adminCan,
 }: ResolveRouteInput): string | null => {
+  if (String(payload?.kind).startsWith('shift_post_') || payload?.kind === 'shift_interest_withdrawn') return null;
+  // These private receipts must pass their own current-account lookup and finite route check.
+  if (String(payload?.kind).startsWith('offer_requirements_') || String(payload?.kind).startsWith('booking_note_') || String(payload?.kind).startsWith('referee_')) return null;
+  // These notices must retain their pharmacy scope in the team-cover screen.
+  if (String(payload?.kind).startsWith('offer_requirements_') || ['roster_cover_invited', 'roster_cover_responded', 'employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) return null;
   const actionMatch = parseShiftFromActionUrl(actionUrl);
   const shiftId = actionMatch?.shiftId ?? parseShiftIdFromPayload(payload);
   const offerId = actionMatch?.offerId ?? parseOfferIdFromPayload(payload);
@@ -291,6 +429,40 @@ export const resolveWorkforceNotificationRoute = ({
   payload,
   canManageRoster,
 }: ResolveRouteInput & { canManageRoster?: ((pharmacyId: number) => boolean) | null }): string | null | undefined => {
+  if (payload?.kind === 'availability_review_due') {
+    const match = typeof actionUrl === 'string' && /^\/dashboard\/(pharmacist|otherstaff|explorer)\/availability$/.exec(actionUrl);
+    return match ? `/${match[1]}/availability` : null;
+  }
+  if (['employment_terms_expiring', 'award_rates_updated'].includes(String(payload?.kind || ''))) {
+    // The receipt is pharmacy scoped. Never replace it with the currently
+    // selected workspace, or accept another destination from push metadata.
+    const match = typeof actionUrl === 'string'
+      ? /^\/dashboard\/workforce\/settings\?pharmacy_id=([1-9]\d*)&tab=employment$/.exec(actionUrl) : null;
+    if (!match || !Number.isSafeInteger(Number(match[1]))
+        || (payload?.pharmacy_id != null && String(payload.pharmacy_id) !== match[1])) return null;
+    return `/workforce/employment-engagements?pharmacy_id=${match[1]}`;
+  }
+  if (payload?.kind === 'shift_completion_review_due') {
+    const match = typeof actionUrl === 'string' && /^\/dashboard\/shift-reviews\?pharmacy_id=([1-9]\d*)$/.exec(actionUrl);
+    return match && Number.isSafeInteger(Number(match[1])) ? `/shift-reviews?pharmacy_id=${match[1]}` : null;
+  }
+  if (['roster_cover_invited', 'roster_cover_responded'].includes(String(payload?.kind || ''))) {
+    if (typeof actionUrl !== 'string' || actionUrl !== actionUrl.trim() || /[\\\s]/.test(actionUrl) || actionUrl.startsWith('//')) return null;
+    try {
+      const url = new URL(actionUrl, 'https://chemisttasker.com.au');
+      if ((!actionUrl.startsWith('/') && !actionUrl.startsWith('https://')) || url.protocol !== 'https:'
+          || !['chemisttasker.com.au', 'www.chemisttasker.com.au'].includes(url.hostname)
+          || url.username || url.password || url.port || url.hash
+          || url.pathname !== '/dashboard/team-cover'
+          || [...url.searchParams.keys()].join(',') !== 'pharmacy_id') return null;
+      const id = url.searchParams.get('pharmacy_id') || '';
+      if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) return null;
+      if (payload?.pharmacy_id != null && String(payload.pharmacy_id) !== id) return null;
+      // A deep link is not authority. The private API rechecks the current
+      // account's own team or manager scope before returning any request.
+      return `/team-cover?pharmacy_id=${id}`;
+    } catch { return null; }
+  }
   let timesheetId = Number(payload?.timesheet_id ?? payload?.timesheetId);
   if (!(timesheetId > 0) && actionUrl) {
     try {
@@ -357,15 +529,6 @@ export const resolveHubNotificationRoute = ({
   persona,
   adminCan,
 }: ResolveRouteInput): string | null => {
-  const roleSlug = normalizeRoleSlug(userRole);
-  const permittedShell = activeShell(persona, adminCan, 'hub');
-  // A delegated admin stays in /admin only when the current pharmacy allows
-  // communications. Without that grant fall back to their actual worker role.
-  const baseRoute = permittedShell && ROLE_HUB_ROUTE_MAP[permittedShell]
-    ? ROLE_HUB_ROUTE_MAP[permittedShell]
-    : roleSlug ? ROLE_HUB_ROUTE_MAP[roleSlug] : null;
-  if (!baseRoute) return null;
-
   const actionParams = parseHubFromActionUrl(actionUrl);
   const payloadParams = parseHubFromPayload(payload);
   const merged = {
@@ -378,6 +541,20 @@ export const resolveHubNotificationRoute = ({
   };
 
   if (!merged.scope && !merged.postId) return null;
+  // Wider community is public and browser-owned for every persona, including
+  // Explorers without an internal Hub shell. Never route it through team context.
+  if (merged.scope === 'platform') {
+    try { return publicHubNativeRoute(merged.platformHub, merged.postId); }
+    catch { return null; }
+  }
+
+  const roleSlug = normalizeRoleSlug(userRole);
+  const permittedShell = activeShell(persona, adminCan, 'hub');
+  // Internal pharmacy, organization and group hubs keep their current native scope.
+  const baseRoute = permittedShell && ROLE_HUB_ROUTE_MAP[permittedShell]
+    ? ROLE_HUB_ROUTE_MAP[permittedShell]
+    : roleSlug ? ROLE_HUB_ROUTE_MAP[roleSlug] : null;
+  if (!baseRoute) return null;
 
   const params = new URLSearchParams();
   if (merged.scope) params.set('scope', String(merged.scope));

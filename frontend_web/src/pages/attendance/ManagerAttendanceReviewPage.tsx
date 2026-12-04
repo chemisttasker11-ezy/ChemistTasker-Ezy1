@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
@@ -33,11 +33,13 @@ import { Check, ClipboardCheck, History, PencilLine, RefreshCw, X } from "lucide
 import { attendance, correctionTimestamp, fetchPharmaciesService, formatAttendanceMinutes } from "@chemisttasker/shared-core";
 import PageHeader from "../../components/ui/PageHeader";
 import KioskEvidenceReview from "./KioskEvidenceReview";
+import ManagerWorkerPins from "./ManagerWorkerPins";
 import DashboardContentState from "../../components/dashboard/DashboardContentState";
 import { InitialsAvatar } from "../../components/ui/InitialsAvatar";
 import { Pill } from "../../components/ui/Pill";
 import { type StatusTone } from "../../components/ui/tone";
 import { humanizeEnum } from "../../utils/labels";
+import { getSessionGeneration, watchSession } from "../../../landing_next/shared/browser-session";
 
 
 dayjs.extend(utc);
@@ -69,6 +71,7 @@ type PendingReview = {
 };
 
 type TimelineEvent = {
+  break_kind?: 'PAID' | 'UNPAID' | '';
   event_id: number;
   event_type: string;
   original_timestamp: string;
@@ -89,10 +92,14 @@ type SessionTimelineData = {
   timeline: TimelineEvent[];
 };
 
+const clockOutRequired = "The worker needs to clock out before you can approve these hours.";
+const hasRecordedClockOut = (row: PendingReview) => typeof row.ended_at === "string" && Number.isFinite(Date.parse(row.ended_at));
+
 export default function ManagerAttendanceReviewPage() {
 
   const [pharmacies, setPharmacies] = useState<{ id: number; name: string }[]>([]);
-  const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | "">("");
+  const [selection, setSelection] = useState<{ pharmacyId: number | ""; epoch: number }>({ pharmacyId: "", epoch: 0 });
+  const { pharmacyId: selectedPharmacyId, epoch: scopeEpoch } = selection;
 
   const [pendingReviews, setPendingReviews] = useState<PendingReview[]>([]);
   const [loadingReviews, setLoadingReviews] = useState(false);
@@ -124,125 +131,200 @@ export default function ManagerAttendanceReviewPage() {
   const [correctionReason, setCorrectionReason] = useState("");
   const [submittingCorrection, setSubmittingCorrection] = useState(false);
 
-  // Fetch pharmacies managed by this user
+  const selectedRef = useRef(selection);
+  const pharmacyRequest = useRef(0);
+  const pendingRequest = useRef(0);
+  const currentApprovalRows = useRef<PendingReview[]>([]);
+  const timelineRequest = useRef(0);
+  const writeInFlight = useRef(false);
+  const mounted = useRef(false);
+  const [sessionGeneration] = useState(getSessionGeneration);
+  const [sessionInvalidated, setSessionInvalidated] = useState(false);
+  const sessionIsCurrent = useCallback(() => mounted.current && getSessionGeneration() === sessionGeneration, [sessionGeneration]);
+  const scopeIsCurrent = useCallback(() => sessionIsCurrent() && selectedRef.current.pharmacyId === selectedPharmacyId
+    && selectedRef.current.epoch === scopeEpoch, [selectedPharmacyId, scopeEpoch, sessionIsCurrent]);
+
+  const clearTimeline = useCallback(() => {
+    timelineRequest.current++;
+    setTimelineSessionId(null);
+    setTimelineData(null);
+    setLoadingTimeline(false);
+    setTimelineFailed(false);
+    setEditingEventId(null);
+    setCorrectedTimestamp("");
+    setCorrectionReason("");
+  }, []);
+
+  const selectPharmacy = useCallback((pharmacyId: number | "") => {
+    if (!sessionIsCurrent() || writeInFlight.current || selectedRef.current.pharmacyId === pharmacyId) return;
+    const next = { pharmacyId, epoch: selectedRef.current.epoch + 1 };
+    selectedRef.current = next;
+    pendingRequest.current++;
+    currentApprovalRows.current = [];
+    setSelection(next);
+    setPendingReviews([]);
+    setLoadingReviews(Boolean(pharmacyId));
+    setReviewsFailed(false);
+    setAlertMsg(null);
+    setApprovingItem(null);
+    setApprovalReason("");
+    setRejectingItem(null);
+    setRejectionReason("");
+    clearTimeline();
+  }, [clearTimeline, sessionIsCurrent]);
+
+  // Fetch pharmacies managed by this user.
   const loadPharmacies = useCallback(async () => {
+    if (!sessionIsCurrent()) return;
+    const request = ++pharmacyRequest.current;
+    const mayApply = () => sessionIsCurrent() && request === pharmacyRequest.current;
     setPharmaciesLoading(true);
     setPharmaciesFailed(false);
     try {
       const list = await fetchPharmaciesService({}) as Array<{ id: number; name: string }>;
+      if (!mayApply()) return;
       setPharmacies(list);
-      if (list.length > 0) {
-        setSelectedPharmacyId(list[0].id);
-      }
-    } catch (err) {
-      setPharmaciesFailed(true);
+      if (!list.some(({ id }) => id === selectedRef.current.pharmacyId)) selectPharmacy(list[0]?.id ?? "");
+    } catch {
+      if (mayApply()) setPharmaciesFailed(true);
     } finally {
-      setPharmaciesLoading(false);
+      if (mayApply()) setPharmaciesLoading(false);
     }
-  }, []);
+  }, [selectPharmacy, sessionIsCurrent]);
 
   useEffect(() => {
+    mounted.current = true;
+    const stopWatching = watchSession(() => {
+      if (getSessionGeneration() !== sessionGeneration) setSessionInvalidated(true);
+    });
     void loadPharmacies();
-  }, [loadPharmacies]);
+    return () => {
+      stopWatching();
+      mounted.current = false;
+      pharmacyRequest.current++;
+      pendingRequest.current++;
+      currentApprovalRows.current = [];
+      timelineRequest.current++;
+    };
+  }, [loadPharmacies, sessionGeneration]);
 
-  // Fetch pending provisional attendances for the selected pharmacy
   const fetchPending = useCallback(async (clearAlert = true) => {
-    if (!selectedPharmacyId) return;
+    if (!selectedPharmacyId || !scopeIsCurrent()) return;
+    const request = ++pendingRequest.current;
+    currentApprovalRows.current = [];
+    setApprovingItem(null);
+    setApprovalReason("");
+    const mayApply = () => scopeIsCurrent() && request === pendingRequest.current;
     try {
       setLoadingReviews(true);
-      if (clearAlert) {
-        setAlertMsg(null);
-      }
-      const rows = await attendance.getManagerPending(Number(selectedPharmacyId));
-      setPendingReviews(rows as PendingReview[]);
+      if (clearAlert) setAlertMsg(null);
+      const rows = await attendance.getManagerPending(selectedPharmacyId);
+      if (!mayApply()) return;
+      if (!Array.isArray(rows)) throw new Error();
+      currentApprovalRows.current = rows as PendingReview[];
+      setPendingReviews(currentApprovalRows.current);
       setReviewsFailed(false);
-    } catch (err: any) {
+    } catch {
+      if (!mayApply()) return;
       setReviewsFailed(true);
-      setAlertMsg({
-        type: "error",
-        text: err?.message || "Failed to load pending attendance reviews.",
-      });
+      setAlertMsg({ type: "error", text: "We couldn't refresh attendance for this pharmacy. Try again." });
     } finally {
-      setLoadingReviews(false);
+      if (mayApply()) setLoadingReviews(false);
     }
-  }, [selectedPharmacyId]);
+  }, [selectedPharmacyId, scopeIsCurrent]);
 
   useEffect(() => {
-    if (selectedPharmacyId) {
-      fetchPending();
-    }
+    if (selectedPharmacyId) void fetchPending();
   }, [selectedPharmacyId, fetchPending]);
 
   // Handle Approval
+  const approvalRead = pendingRequest.current;
+  const canApprove = (row: PendingReview) => scopeIsCurrent() && approvalRead === pendingRequest.current
+    && hasRecordedClockOut(row) && currentApprovalRows.current.includes(row);
   const handleConfirmApproval = async () => {
-    if (!approvingItem) return;
+    if (!approvingItem || !canApprove(approvingItem) || writeInFlight.current) return;
+    writeInFlight.current = true;
     setIsApproving(true);
     try {
       await attendance.approve(
         approvingItem.provisional_id,
         approvalReason.trim() || "Approved cover shift by pharmacy manager."
       );
+      if (!scopeIsCurrent()) return;
       setAlertMsg({
         type: "success",
-        text: `Successfully approved shift for ${approvingItem.worker_name}. Retroactive shift backfilled.`,
+        text: `Approved hours for ${approvingItem.worker_name}.`,
       });
       setApprovingItem(null);
       setApprovalReason("");
       void fetchPending(false);
     } catch (err: any) {
+      if (!scopeIsCurrent()) return;
       setAlertMsg({
         type: "error",
         text: err?.message || "Failed to approve attendance.",
       });
     } finally {
-      setIsApproving(false);
+      writeInFlight.current = false;
+      if (scopeIsCurrent()) setIsApproving(false);
     }
   };
 
   // Handle Rejection
   const handleConfirmRejection = async () => {
-    if (!rejectingItem || !rejectionReason.trim()) return;
+    if (!rejectingItem || !rejectionReason.trim() || !scopeIsCurrent() || writeInFlight.current) return;
+    writeInFlight.current = true;
     setIsRejecting(true);
     try {
       await attendance.reject(rejectingItem.provisional_id, rejectionReason.trim());
+      if (!scopeIsCurrent()) return;
       setAlertMsg({
         type: "success",
-        text: `Rejected attendance for ${rejectingItem.worker_name}. Raw audit records retained.`,
+        text: `Rejected hours for ${rejectingItem.worker_name}. The original clock records are unchanged.`,
       });
       setRejectingItem(null);
       setRejectionReason("");
       void fetchPending(false);
     } catch (err: any) {
+      if (!scopeIsCurrent()) return;
       setAlertMsg({
         type: "error",
         text: err?.message || "Failed to reject attendance.",
       });
     } finally {
-      setIsRejecting(false);
+      writeInFlight.current = false;
+      if (scopeIsCurrent()) setIsRejecting(false);
     }
   };
 
   // Open Timeline
   const openTimeline = async (sessionId: number) => {
+    if (!scopeIsCurrent()) return;
+    const request = ++timelineRequest.current;
+    const mayApply = () => scopeIsCurrent() && request === timelineRequest.current;
     setTimelineSessionId(sessionId);
     setLoadingTimeline(true);
     setTimelineFailed(false);
     setTimelineData(null);
+    setEditingEventId(null);
     try {
-      const data = await attendance.getManagerTimeline(sessionId);
-      setTimelineData(data as SessionTimelineData);
-    } catch (err: any) {
-      setTimelineFailed(true);
+      const data = await attendance.getManagerTimeline(sessionId) as SessionTimelineData;
+      if (!mayApply()) return;
+      if (data.pharmacy_id === selectedPharmacyId && data.session_id === sessionId) setTimelineData(data);
+      else setTimelineFailed(true);
+    } catch {
+      if (mayApply()) setTimelineFailed(true);
     } finally {
-      setLoadingTimeline(false);
+      if (mayApply()) setLoadingTimeline(false);
     }
   };
 
   // Submit Manual Event Correction
   const handleSubmitCorrection = async () => {
-    if (!editingEventId || !correctedTimestamp || !correctionReason.trim()) return;
+    if (!editingEventId || !correctedTimestamp || !correctionReason.trim() || !scopeIsCurrent() || writeInFlight.current) return;
     const original = timelineData?.timeline.find((event) => event.event_id === editingEventId)?.effective_timestamp;
     if (!original || !pharmacyTimezone) return;
+    writeInFlight.current = true;
     setSubmittingCorrection(true);
     try {
       await attendance.correct(
@@ -250,9 +332,10 @@ export default function ManagerAttendanceReviewPage() {
         correctionTimestamp(correctedTimestamp, original, pharmacyTimezone),
         correctionReason.trim()
       );
+      if (!scopeIsCurrent()) return;
       setAlertMsg({
         type: "success",
-        text: "Manual correction appended to audit history.",
+        text: "Clock time corrected. The original record is unchanged.",
       });
       setEditingEventId(null);
       setCorrectedTimestamp("");
@@ -262,19 +345,33 @@ export default function ManagerAttendanceReviewPage() {
         openTimeline(timelineSessionId);
       }
     } catch (err: any) {
+      if (!scopeIsCurrent()) return;
       setAlertMsg({
         type: "error",
         text: err?.message || "Failed to save correction.",
       });
     } finally {
-      setSubmittingCorrection(false);
+      writeInFlight.current = false;
+      if (scopeIsCurrent()) setSubmittingCorrection(false);
     }
   };
+
+  // A same-user sign-in can keep this route mounted. Do not rebind its old
+  // approvals or dialogs to that new browser session.
+  if (sessionInvalidated || getSessionGeneration() !== sessionGeneration) {
+    return <DashboardContentState
+      kind="error"
+      title="Your session changed"
+      description="Reload to check attendance approvals."
+      actionLabel="Reload"
+      onAction={() => window.location.reload()}
+    />;
+  }
 
   const pharmacyPicker = pharmacies.length > 1 ? (
     <FormControl sx={{ minWidth: 240 }} size="small">
       <InputLabel>Pharmacy</InputLabel>
-      <Select value={selectedPharmacyId} label="Pharmacy" onChange={(e) => setSelectedPharmacyId(Number(e.target.value))}>
+      <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => selectPharmacy(Number(e.target.value))}>
         {pharmacies.map((p) => (
           <MenuItem key={p.id} value={p.id}>
             {p.name}
@@ -289,10 +386,11 @@ export default function ManagerAttendanceReviewPage() {
       <Button size="small" variant="outlined" startIcon={<History size={16} />} onClick={() => openTimeline(row.session_id)} sx={{ minHeight: 40 }}>
         Clock times
       </Button>
-      <Button size="small" variant="contained" color="success" startIcon={<Check size={16} />} onClick={() => setApprovingItem(row)} sx={{ minHeight: 40 }}>
+      <Button size="small" variant="contained" color="success" startIcon={<Check size={16} />} disabled={!canApprove(row)}
+        onClick={() => { if (canApprove(row) && !writeInFlight.current) setApprovingItem(row); }} sx={{ minHeight: 40 }}>
         Approve
       </Button>
-      <Button size="small" variant="outlined" color="error" startIcon={<X size={16} />} onClick={() => setRejectingItem(row)} sx={{ minHeight: 40 }}>
+      <Button size="small" variant="outlined" color="error" startIcon={<X size={16} />} onClick={() => { if (scopeIsCurrent() && !writeInFlight.current) setRejectingItem(row); }} sx={{ minHeight: 40 }}>
         Reject
       </Button>
     </Stack>
@@ -368,6 +466,9 @@ export default function ManagerAttendanceReviewPage() {
                     {row.worker_email}
                     {row.source_pharmacy_name ? ` · usually at ${row.source_pharmacy_name}` : ""}
                   </Typography>
+                  {!hasRecordedClockOut(row) && (
+                    <Typography variant="body2" color="text.secondary">{clockOutRequired}</Typography>
+                  )}
                   {row.cover_type === "UNBOOKED_LOCUM_COVER" && (
                     <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
                       {cover.hint}
@@ -427,7 +528,7 @@ export default function ManagerAttendanceReviewPage() {
       {body}
 
       {selectedPharmacyId && !pharmaciesLoading && (
-        <KioskEvidenceReview key={selectedPharmacyId} pharmacyId={Number(selectedPharmacyId)} />
+        <><KioskEvidenceReview key={selectedPharmacyId} pharmacyId={Number(selectedPharmacyId)} /><ManagerWorkerPins key={`pins-${selectedPharmacyId}`} pharmacyId={Number(selectedPharmacyId)} /></>
       )}
 
       {/* Approval Confirmation Dialog */}
@@ -454,7 +555,7 @@ export default function ManagerAttendanceReviewPage() {
             variant="contained"
             color="success"
             onClick={handleConfirmApproval}
-            disabled={isApproving}
+            disabled={isApproving || !approvingItem || !canApprove(approvingItem)}
             startIcon={isApproving ? <CircularProgress size={16} color="inherit" /> : undefined}
           >
             Approve hours
@@ -496,7 +597,7 @@ export default function ManagerAttendanceReviewPage() {
       </Dialog>
 
       {/* Timeline and Corrections Modal */}
-      <Dialog open={!!timelineSessionId} onClose={() => setTimelineSessionId(null)} maxWidth="md" fullWidth>
+      <Dialog open={!!timelineSessionId} onClose={submittingCorrection ? undefined : clearTimeline} maxWidth="md" fullWidth>
         <DialogTitle sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
           <span>Clock times</span>
           {timelineData && (
@@ -540,6 +641,7 @@ export default function ManagerAttendanceReviewPage() {
                       <TableRow key={ev.event_id}>
                         <TableCell>
                           <Pill tone={EVENT_TONES[ev.event_type] ?? "amber"} label={humanizeEnum(ev.event_type)} />
+                          {ev.event_type === "BREAK_START" && <Typography variant="body2">{ev.break_kind === 'PAID' ? 'Paid' : ev.break_kind === 'UNPAID' ? 'Unpaid' : 'Legacy untyped'}</Typography>}
                         </TableCell>
                         <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>{timeOf(ev.original_timestamp, pharmacyTimezone)}</TableCell>
                         <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>
@@ -625,7 +727,7 @@ export default function ManagerAttendanceReviewPage() {
           )}
         </DialogContent>
         <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setTimelineSessionId(null)}>Close</Button>
+          <Button onClick={clearTimeline} disabled={submittingCorrection}>Close</Button>
         </DialogActions>
       </Dialog>
     </Box>

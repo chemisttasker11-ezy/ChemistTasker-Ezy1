@@ -13,7 +13,7 @@ from django.test import TestCase, override_settings
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
 from onboarding.models import PharmacistOnboarding, OtherStaffOnboarding
-from organizations.models import PharmacyAdmin
+from organizations.models import Chain, Organization, Pharmacy, PharmacyAdmin
 from shifts.models import Shift, ShiftProfileAccessAudit, ShiftSlot, ShiftSlotAssignment
 
 API = "/api/v1/"
@@ -24,6 +24,8 @@ PAST = date.today() - timedelta(days=7)
 class ShiftVisibilitySafetyTests(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy('Visibility safety')
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.worker = make_user('PHARMACIST')
         PharmacistOnboarding.objects.create(user=self.worker, verified=True)
         self.shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, role_needed='PHARMACIST',
@@ -35,12 +37,50 @@ class ShiftVisibilitySafetyTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         return response.data.get('results', []) if isinstance(response.data, dict) else response.data
 
+    def test_widening_through_five_audiences_keeps_earlier_members(self):
+        org = Organization.objects.create(name='Five audience organization')
+        self.pharmacy.organization = org
+        self.pharmacy.save(update_fields=['organization'])
+        same_owner = Pharmacy.objects.create(name='Chain pharmacy', owner=self.pharmacy.owner)
+        _, same_org = make_owner_with_pharmacy('Organization pharmacy')
+        same_org.organization = org
+        same_org.save(update_fields=['organization'])
+        chain = Chain.objects.create(name='Owner chain', owner=self.pharmacy.owner)
+        chain.pharmacies.add(self.pharmacy, same_owner)
+
+        audience = (
+            ('FULL_PART_TIME', self.pharmacy, 'FULL_TIME'),
+            ('LOCUM_CASUAL', self.pharmacy, 'LOCUM'),
+            ('OWNER_CHAIN', same_owner, 'FULL_TIME'),
+            ('ORG_CHAIN', same_org, 'FULL_TIME'),
+            ('PLATFORM', None, None),
+        )
+        for entry_tier, pharmacy, employment in audience:
+            worker = make_user('PHARMACIST')
+            if pharmacy:
+                Membership.objects.create(user=worker, pharmacy=pharmacy, role='PHARMACIST', employment_type=employment)
+            eligible = False
+            for visibility, _, _ in audience:
+                eligible = eligible or visibility == entry_tier
+                for anonymous in (False, True):
+                    with self.subTest(entry_tier=entry_tier, visibility=visibility, anonymous=anonymous):
+                        self.shift.visibility, self.shift.post_anonymously = visibility, anonymous
+                        self.shift.save(update_fields=['visibility', 'post_anonymously'])
+                        endpoint = 'public-shifts/' if visibility == 'PLATFORM' else 'community-shifts/'
+                        self.assertEqual(any(row['id'] == self.shift.id for row in self.rows(worker, endpoint)), eligible)
+                        if visibility == 'PLATFORM' and not anonymous:
+                            community_ids = {row['id'] for row in self.rows(worker, 'community-shifts/')}
+                            self.assertEqual(self.shift.id in community_ids, entry_tier != 'PLATFORM')
+                        response = client_for(worker).get(f'{API}shifts/{self.shift.id}/')
+                        self.assertEqual(response.status_code, 200 if eligible else 404)
+
     def test_f01_n1_only_manager_and_the_worker_see_booking_identities(self):
         from shifts.models import ShiftOffer
         booked = make_user('PHARMACIST')
         pending = make_user('PHARMACIST')
         ShiftSlotAssignment.objects.create(shift=self.shift, slot=self.slot, slot_date=SOON, user=booked)
-        ShiftOffer.objects.create(shift=self.shift, slot=self.slot, user=pending,
+        pay_by = datetime.combine(SOON, time(8), timezone.utc)
+        ShiftOffer.objects.create(shift=self.shift, slot=self.slot, user=pending, pay_by_at=pay_by,
                                   status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT)
         for viewer, assigned, awaiting in [(self.worker, [], []), (booked, [booked.id], []),
                                            (pending, [], [pending.id]), (self.owner, [booked.id], [pending.id])]:
@@ -48,6 +88,8 @@ class ShiftVisibilitySafetyTests(TestCase):
             self.assertEqual(response.status_code, 200, response.data)
             self.assertEqual([row['user_id'] for row in response.data['slot_assignments']], assigned)
             self.assertEqual([row['candidate_user_id'] for row in response.data['payment_options']], awaiting)
+            self.assertEqual([row['pay_by_at'] for row in response.data['payment_options']],
+                             [pay_by.isoformat()] if awaiting else [])
 
     def test_c021_n6_public_detail_hides_internal_documents_from_browsers(self):
         self.pharmacy.sops = 'private/sop.pdf'
@@ -130,8 +172,43 @@ class ShiftVisibilitySafetyTests(TestCase):
         self.assertEqual(occurrences[0]['start_time'], '10:00:00')
         self.assertEqual(occurrences[0]['end_time'], '18:00:00')
         self.assertTrue(all(item['timezone'] == 'Australia/Sydney' for item in occurrences))
-        self.assertTrue(all(set(item) == {'slot_id','date','start_time','end_time','timezone'} for item in occurrences))
+        self.assertTrue(all(item['display_timezone'] == 'Australia/Sydney' for item in occurrences))
+        self.assertTrue(all(set(item) == {'assignment_id','arrival_stamp_available','slot_id','date',
+                                         'start_time','end_time','timezone','display_timezone'} for item in occurrences))
+        self.assertEqual({item['assignment_id'] for item in occurrences},
+                         set(ShiftSlotAssignment.objects.filter(user=self.worker, shift=self.shift)
+                             .values_list('pk', flat=True)))
+        self.assertTrue(all(item['arrival_stamp_available'] is True for item in occurrences))
         self.assertNotIn(str(PAST), [item['date'] for item in occurrences])
+
+    @override_settings(TIME_ZONE='Australia/Brisbane')
+    def test_confirmed_display_zone_distinguishes_sealed_unknown_and_known_booked_locations(self):
+        self.pharmacy.timezone = 'Australia/Sydney'
+        self.pharmacy.save(update_fields=['timezone'])
+        self.slot.date = PAST
+        self.slot.is_recurring = True
+        self.slot.recurring_days = list(range(7))
+        self.slot.recurring_end_date = SOON + timedelta(days=7)
+        self.slot.save()
+        for day, site in (
+            (SOON, {'street_address': 'Unknown historical synthetic site'}),
+            (SOON + timedelta(days=1), {'timezone': 'Australia/Perth'}),
+        ):
+            ShiftSlotAssignment.objects.create(
+                shift=self.shift, slot=self.slot, slot_date=day, user=self.worker,
+                engagement_terms_snapshot={'booking_site': site, 'occurrences': [{
+                    'slot_id': self.slot.pk, 'date': str(day),
+                    'start_time': '10:00:00', 'end_time': '18:00:00',
+                }]},
+            )
+        rows = self.rows(self.worker, 'my-confirmed-shifts/')
+        occurrences = next(row['assigned_occurrences'] for row in rows if row['id'] == self.shift.id)
+        self.assertEqual([row['date'] for row in occurrences], [str(SOON), str(SOON + timedelta(days=1))])
+        self.assertEqual([row['display_timezone'] for row in occurrences], [None, 'Australia/Perth'])
+        # Keep the existing calculation and accepted wall-time contract intact.
+        self.assertEqual([row['timezone'] for row in occurrences], ['Australia/Brisbane', 'Australia/Perth'])
+        self.assertEqual([(row['start_time'], row['end_time']) for row in occurrences],
+                         [('10:00:00', '18:00:00'), ('10:00:00', '18:00:00')])
 
     def test_c021_n5_boards_and_lifecycle_use_each_pharmacy_clock(self):
         from datetime import datetime, timezone as dt_timezone
@@ -258,6 +335,8 @@ class ShiftListingFixture(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.owner, cls.pharmacy = make_owner_with_pharmacy("Listing Pharmacy")
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(cls.pharmacy, cls.owner)
         cls.users = {"owner": cls.owner, "anonymous": None}
         cls.users["roster_admin"] = make_user("OWNER")
         PharmacyAdmin.objects.create(user=cls.users["roster_admin"], pharmacy=cls.pharmacy,

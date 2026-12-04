@@ -14,13 +14,15 @@ function getTs() {
 }
 const ts = getTs();
 
-function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, useProductionGuard = false, calendarToday = null) {
+function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, useProductionGuard = false, calendarToday = null, offlineOptions = {}) {
   let currentUser = initialUser;
   let capturedGuard = null;
   let fetchAvailability = async () => [];
   let deleteAvailability = async () => {};
   let updateLocation = async () => ({});
   let preventRemove = null;
+  let offline = Boolean(offlineOptions.offline);
+  const createCalls = [];
   const stateSlots = [];
   const refSlots = [];
   const effectSlots = [];
@@ -119,6 +121,30 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
   });
   vm.runInContext(modelCompiled, modelContext);
   const availabilityModel = modelContext.module.exports;
+  const queueDisk = new Map();
+  const queueStorage = {
+    getItemAsync: async key => queueDisk.get(key) ?? null,
+    setItemAsync: async (key, value) => { queueDisk.set(key, value); },
+    deleteItemAsync: async key => { queueDisk.delete(key); },
+  };
+  function loadOffline(file, imports) {
+    const exports = {};
+    const source = fs.readFileSync(path.resolve(__dirname, file), 'utf8');
+    const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    vm.runInNewContext(compiled, { exports, require: name => { assert.ok(name in imports, name); return imports[name]; }, console, Date });
+    return exports;
+  }
+  const offlineModule = loadOffline('../features/nextShift/offlineActions.ts', {
+    'expo-secure-store': queueStorage, '@chemisttasker/shared-core': {},
+    '../parity/utils': { idempotencyKey: require('node:crypto').randomUUID },
+  });
+  const capturedUser = initialUser.id;
+  const offlineScope = offlineOptions.enabled ? offlineModule.offlineActions.scope(capturedUser, () => currentUser?.id === capturedUser) : null;
+  const offlineAvailability = loadOffline('../roles/shared/availability/offlineAvailability.ts', {
+    '../../../features/nextShift/offlineActions': offlineModule,
+    '../../../features/parity/utils': { idempotencyKey: require('node:crypto').randomUUID },
+    './availabilityModel': availabilityModel,
+  });
 
   const mockGuardHook = (value, options) => {
     let baseline = capturedGuard?.baseline ?? null;
@@ -201,7 +227,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
     },
     '@chemisttasker/shared-core': {
       fetchUserAvailabilityService: async () => fetchAvailability(),
-      createUserAvailabilityService: async (payload) => payload,
+      createUserAvailabilityService: async (payload) => { createCalls.push(payload); return payload; },
       deleteUserAvailabilityService: async (...args) => deleteAvailability(...args),
       getOnboarding: async () => ({
         street_address: '100 Queen St',
@@ -224,7 +250,13 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
     },
     '../pharmacies/GooglePlacesInput': () => null,
     './AvailabilityRadiusMap': () => null,
+    './AvailabilityReviewPanel': () => null,
+    './AvailabilityDatesOffPanel': () => null,
+    '@/features/personalCalendar/PersonalCalendarLink': () => null,
     './availabilityModel': availabilityModel,
+    '@/features/nextShift/useOfflineActions': { useOfflineActions: () => ({ scope: offlineScope, drafts: [], online: !offline, offline }) },
+    '@/features/nextShift/OfflineActionsPanel': () => null,
+    './offlineAvailability': offlineAvailability,
     '../forms/useUnsavedChangesGuard': {
       useUnsavedChangesGuard: guardHook,
     },
@@ -277,6 +309,9 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
     stateSlots,
     availabilityModel,
     getPreventRemove: () => preventRemove,
+    getQueued: () => offlineModule.offlineActions.list(offlineScope),
+    createCalls, setOffline: value => { offline = value; },
+    setCurrentUser: value => { currentUser = value; },
   };
 }
 
@@ -290,6 +325,22 @@ test('availability unsaved guard: initial readonly load produces no spurious dir
   assert.ok(guard, 'Guard must be registered');
   assert.equal(guard.options.saving, false, 'Initial load must not set saving/busy flag');
   assert.equal(guard.options.title, 'Discard changes?');
+});
+
+test('dates off override calendar availability and stay out of positive-slot edits and dedup', async () => {
+  const harness = createTestHarness();
+  const positive = { id: 1, date: '2030-01-02', startTime: '00:00', endTime: '23:59', isAllDay: true,
+    isRecurring: false, recurringDays: [], notifyNewShifts: false, notes: '' };
+  const off = { ...positive, id: 8, isUnavailable: true };
+  const next = { ...positive, id: 2, date: '2030-01-03' };
+  harness.setFetchAvailability(async () => [positive, off, next]);
+  harness.render(); await harness.runEffects(); const tree = harness.render();
+  assert.equal(harness.find(tree, node => node.props?.testID === 'availability-slot-delete-8'), null);
+  assert.ok(harness.find(tree, node => node.props?.testID === 'availability-slot-delete-1'));
+  const dates = harness.availabilityModel.computeMonthAvailabilityDates([positive, off, next], new Date(2030, 0, 1));
+  assert.equal(dates.has('2030-01-02'), false);
+  assert.equal(dates.has('2030-01-03'), true);
+  assert.equal(harness.availabilityModel.unsavedAvailabilityPayloads([positive], [off]).length, 1);
 });
 
 test('availability unsaved guard: draft Keep editing/Discard callback restores clean baseline without network', async () => {
@@ -639,4 +690,63 @@ test('invalid repeat range blocks submit and accepts a corrected end date', asyn
   await h.find(tree, n => n.props?.children === 'Add Time Slot').props.onPress();
   h.render();
   assert.equal(h.getGuard().value.slotDraft.currentEntry.date, '');
+});
+
+test('offline availability uses the real encrypted safe queue when the initial live load fails', async () => {
+  const h = createTestHarness(undefined, false, null, { enabled: true, offline: true });
+  h.setFetchAvailability(async () => { throw Error('offline'); });
+  h.render(); await h.runEffects();
+  let tree = h.render();
+  h.find(tree, n => n.props?.children === 'Repeating').props.onPress(); tree = h.render();
+  const day = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  const end = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+  h.find(tree, n => n.props?.label === 'Start date').props.onChangeText(day); tree = h.render();
+  h.find(tree, n => n.props?.label === 'End Date').props.onChangeText(end); tree = h.render();
+  h.find(tree, n => n.props?.children === 'Mon').props.onPress(); tree = h.render();
+  h.find(tree, n => n.props?.label === 'Notes').props.onChangeText('Available after training'); tree = h.render();
+  const save = h.find(tree, n => n.props?.children === 'Save time slot for sync');
+  assert.equal(save.props.disabled, false);
+  await save.props.onPress(); tree = h.render();
+  const [draft] = await h.getQueued();
+  assert.equal(draft.state, 'pending');
+  assert.equal(draft.action.kind, 'availability');
+  assert.equal(draft.action.payload.operation, 'create');
+  assert.equal(draft.action.payload.values.notes, 'Available after training');
+  assert.equal(draft.action.payload.values.start_time, '09:00');
+  assert.equal('startTime' in draft.action.payload.values, false, 'Only the canonical server payload is stored.');
+  assert.equal(h.createCalls.length, 0, 'An offline save never uses the ordinary live create endpoint.');
+  assert.equal(h.getGuard().value.slotDraft.currentEntry.date, '');
+});
+
+test('native edits and offline deletes keep the original row/version without claiming the server already changed', async () => {
+  const h = createTestHarness(undefined, false, null, { enabled: true, offline: true });
+  const row = { id: 41, date: new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10),
+    startTime: '09:00', endTime: '17:00', isAllDay: false, isRecurring: false, recurringDays: [],
+    recurringEndDate: '', notifyNewShifts: false, notes: 'Original note', updatedAt: new Date().toISOString() };
+  h.setFetchAvailability(async () => [row]);
+  h.render(); await h.runEffects(); let tree = h.render();
+  h.find(tree, n => n.props?.children === 'Edit').props.onPress(); tree = h.render();
+  h.find(tree, n => n.props?.label === 'Notes').props.onChangeText('My offline edit'); tree = h.render();
+  await h.find(tree, n => n.props?.children === 'Save slot changes').props.onPress(); tree = h.render();
+  const [edited] = await h.getQueued();
+  assert.equal(edited.action.payload.operation, 'update');
+  assert.equal(edited.action.payload.id, row.id);
+  assert.equal(edited.action.payload.expected_updated_at, row.updatedAt);
+  assert.equal(edited.action.payload.values.notes, 'My offline edit');
+  assert.ok(h.find(tree, n => n.props?.children === 'Original note'), 'Live row stays authoritative until reconciliation.');
+  h.find(tree, n => n.props?.testID === 'availability-slot-delete-41').props.onPress(); tree = h.render();
+  await h.find(tree, n => n.props?.confirmTestID === 'availability-delete-confirm').props.onConfirm(); tree = h.render();
+  const queued = await h.getQueued();
+  assert.equal(queued[1].action.payload.operation, 'delete');
+  assert.equal(queued[1].action.payload.expected_updated_at, row.updatedAt);
+  assert.ok(h.find(tree, n => n.props?.testID === 'availability-slot-delete-41'), 'Queued delete does not hide the current slot.');
+});
+
+test('legacy availability without a server version cannot enable an offline replacement edit', async () => {
+  const h = createTestHarness(undefined, false, null, { enabled: true, offline: true });
+  h.setFetchAvailability(async () => [{ id: 41, date: '2027-01-01', startTime: '09:00', endTime: '17:00',
+    isAllDay: false, isRecurring: false, recurringDays: [], notes: 'Legacy slot' }]);
+  h.render(); await h.runEffects(); const tree = h.render();
+  assert.equal(h.find(tree, n => n.props?.children === 'Edit').props.disabled, true);
+  assert.equal((await h.getQueued()).length, 0);
 });

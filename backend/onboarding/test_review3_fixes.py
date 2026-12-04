@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from client_profile.characterization_support import client_for, make_assignment, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
+from notifications.models import AlertEvent
 from onboarding.middleware import AhpraFreezeMiddleware
 from onboarding.models import AhpraCheck, OwnerOnboarding
 from onboarding.test_ahpra_desktop import NUMBER, TEST_CACHES, check_fixture, profile_fixture, result
@@ -32,6 +33,8 @@ from users.models import OrganizationMembership
                    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', ADMINS=[])
 class Review3FixTests(TestCase):
     def setUp(self):
+        self.enterContext(patch('notifications.alerts.queue_alert_email'))
+        self.transport = self.enterContext(patch('notifications.alerts.deliver_created_notification'))
         caches['ahpra'].clear()
         caches['verifier_presence'].clear()
         self.profile = profile_fixture()
@@ -39,6 +42,8 @@ class Review3FixTests(TestCase):
         self.user.is_otp_verified = self.user.is_mobile_verified = True
         self.user.save(update_fields=['is_otp_verified', 'is_mobile_verified'])
         self.owner, self.pharmacy = make_owner_with_pharmacy()
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
         self.shift, self.slot, self.booking = make_assignment(
             self.pharmacy, self.owner, self.user, timezone.localdate() + timedelta(days=2))
         self.shift.role_needed = 'PHARMACIST'
@@ -86,10 +91,11 @@ class Review3FixTests(TestCase):
     def test_review_removes_public_access_keeps_member_work_and_hourly_recheck(self):
         client = client_for(self.user)
         offer = ShiftOffer.objects.create(shift=self.shift, slot=self.slot, user=self.user)
-        Membership.objects.create(user=self.user, pharmacy=self.pharmacy, role='PHARMACIST', employment_type='FULL_TIME')
-        internal, _, _ = make_assignment(self.pharmacy, self.owner, self.user, timezone.localdate() + timedelta(days=3))
-        internal.role_needed = 'PHARMACIST'
-        internal.save(update_fields=['role_needed'])
+        owner, pharmacy = make_owner_with_pharmacy('Employer pharmacy')
+        Membership.objects.create(user=self.user, pharmacy=pharmacy, role='PHARMACIST', employment_type='FULL_TIME')
+        internal, _, _ = make_assignment(pharmacy, owner, self.user, timezone.localdate() + timedelta(days=3))
+        internal.role_needed, internal.visibility = 'PHARMACIST', 'FULL_PART_TIME'
+        internal.save(update_fields=['role_needed', 'visibility'])
         records = [{'name': 'Someone Else'}, {'conditions': True}, {'undertakings': True},
                    {'reprimands': True}, {'expiry_date': '2000-01-01'}, {'expiry_date': None}]
         for record in records:
@@ -200,19 +206,22 @@ class Review3FixTests(TestCase):
                 with patch('notifications.services.notify_users') as notify, patch('users.task_dispatch.async_task') as email, \
                         patch('shifts.cancellation.notify_shift_managers', return_value=[]):
                     with self.captureOnCommitCallbacks(execute=True):
-                        self.apply(registration_status=status)
+                        check = self.apply(registration_status=status)
+                        before_delivery = self.transport.call_count
                         notify.assert_not_called()
                         email.assert_not_called()
                     with self.captureOnCommitCallbacks(execute=True):
                         self.apply(registration_status=status)
-                    notices = [call for call in notify.call_args_list if call.kwargs['payload']['code'] == 'ahpra_member_suspended']
-                    self.assertEqual(len(notices), 1)
-                    self.assertEqual(set(notices[0].args[0]), {self.owner.pk, admin.pk})
-                    expected = f"Your team member Jane Doe's AHPRA registration now shows as {status}"
-                    self.assertEqual(notices[0].kwargs['body'], expected)
-                    emails = [call for call in email.call_args_list if call.kwargs.get('context', {}).get('message') == expected]
-                    self.assertEqual(len(emails), 1)
-                    self.assertEqual(set(emails[0].kwargs['recipient_list']), {self.owner.email, admin.email})
+                    notices = AlertEvent.objects.filter(kind='credential_problem', event_key__startswith=f'credential:{check.pk}:')
+                    self.assertEqual(set(notices.values_list('user_id', flat=True)), {self.user.pk, self.owner.pk, admin.pk})
+                    self.assertEqual(notices.filter(notification__isnull=False, email_status='pending').count(), 3)
+                    for event in notices.exclude(user=self.user):
+                        self.assertIn('Jane Doe', event.notification.body)
+                        self.assertIn('registration is paused', event.notification.body)
+                        self.assertIn(self.pharmacy.name, event.notification.body)
+                    notify.assert_not_called()
+                    email.assert_not_called()
+                    self.assertGreater(self.transport.call_count, before_delivery)
                 membership.refresh_from_db()
                 self.assertTrue(membership.is_active)
                 self.assertEqual(membership.status, Membership.Status.ACCEPTED)

@@ -1,0 +1,23 @@
+✔ AuthGate AST bundle extracts genuine production functions containing invoices alias (175.410497ms)
+✔ Authenticated roles (OWNER, PHARMACIST, OTHER_STAFF) on root invoices, notifications, and app-preferences allow access without redirect (124.898728ms)
+✔ Negative proof: removing invoices from allowAuthenticatedAccess causes AuthGate to deny the unavailable route for authenticated users (77.439678ms)
+✔ Guest navigating to /invoices redirects to login with returnTo=/invoices (45.248444ms)
+✔ Mobile-unverified PHARMACIST navigating to /invoices redirects to /mobile-verify (58.255182ms)
+✔ Frozen AHPRA registration redirects PHARMACIST to /pharmacist/profile-basic-info (29.661116ms)
+✔ User without MANAGE_ROSTER capability navigating to manager route receives an access explanation (caps preserved) (30.958783ms)
+✔ rating notices map only canonical self or pharmacy receipts; malformed destinations cannot fall through (2.541864ms)
+✔ actual native inbox opens a rating receipt and does not turn a malformed rating notice into calendar navigation (546.95511ms)
+✔ actual native receipt uses current-self API, paginates, and clears private rows when refreshed authority is denied (45.118685ms)
+✔ actual native pharmacy receipt rechecks scope changes and rejects another target or a late old account response (19.218517ms)
+✔ invalid native pharmacy parameters do not issue a receipt request (122.367005ms)
+✔ cold-start rating response waits for restored authentication, verifies ownership and deduplicates the live event (22.334947ms)
+✔ retained rating from another account cannot navigate; a late previous-account detail response is ignored (16.574084ms)
+✔ root rating push listener fences delayed unsaved navigation and allows a cancelled request to be retried (19.305754ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1834.384977

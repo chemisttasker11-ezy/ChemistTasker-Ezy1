@@ -17,18 +17,18 @@ test('public organization 404 shows the message without a useless Retry', () => 
 });
 const {talentHarness,datum,collect} = require('./m4-discovery-behaviour.cjs');
 
-test('C native public talent browsing consumes all public pages, preserves QR scope and gates contact',async()=>{
+test('native public talent sends QR scope to server and reads only the requested page',async()=>{
   const app=talentHarness('REF-22');
-  app.queue.push({count:2,next:'/api/v1/explorer-posts/public-feed/?page=2',results:[datum(11)]});
-  app.queue.push({count:2,next:null,results:[datum(22,{role_title:'Pharmacist',phone_number:'Personal phone 0412345678',date_of_birth:'Private date of birth 1990-01-01'})]});
+  app.queue.push({count:1,next:null,results:[datum(22,{role_title:'Pharmacist',phone_number:'Personal phone 0412345678',date_of_birth:'Private date of birth 1990-01-01'})]});
   const tree=await app.render();
-  assert.deepEqual(app.calls.map(x=>x.page),[1,2],
-    'the public list fetches every page using the real shared-core loader');
+  assert.deepEqual(app.calls.map(x=>x.page),[1]);
+  assert.equal(app.calls[0].page_size,10);
+  assert.equal(app.calls[0].reference_code,'REF-22');
   assert.deepEqual(collect(tree,'Card').map(x=>x.key??'Card').length,1);
   const titles=collect(tree,'Text').map(x=>String(x.children)).join(' ');
   assert.match(titles,/Pharmacist/);
   assert.doesNotMatch(titles,/Personal phone|Private date of birth/);
-  const signIn=collect(tree,'Button').find(x=>x.children==='Sign in to contact talent');
+  const signIn=collect(tree,'Button').find(x=>x.children==='Sign in to continue.');
   assert.ok(signIn,'anonymous users are offered only a login handoff');
   signIn.onPress();
   assert.equal(app.routes.length,1);

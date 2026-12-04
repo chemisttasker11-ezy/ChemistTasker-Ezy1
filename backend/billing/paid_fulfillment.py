@@ -1,5 +1,6 @@
 """Reconcile one recorded paid selection; retry only a known payroll-lock refusal."""
 from shifts.models import ShiftOffer, ShiftSlotAssignment
+from .checkout_reservations import BOOKING_POLICY
 from .fulfillment import _finalize_pending_offers_for_shift
 
 PAYROLL_CORRECTION_PENDING = 'payroll_correction_pending'
@@ -15,7 +16,34 @@ def _selection_is_fulfilled(shift, attempt):
     return bool(reserved) and actual == reserved
 
 
-def finalize_paid_selection(shift, payment, attempt, metadata, *, created, finalize=_finalize_pending_offers_for_shift, log=None):
+def checkout_return_status(attempt):
+    """Read the recorded checkout outcome; a return URL never finalizes work.
+
+    A completed payment is distinct from an exact committed booking. Do not
+    present a partial/cancelled selection or a refund as a successful booking.
+    """
+    payment = attempt.payment
+    if payment and payment.status == "refunded":
+        return "refunded", "The payment has been refunded. Review your bookings before taking further action."
+    if payment and (payment.reconciliation_required or payment.status != "paid"):
+        return "reconciliation", "Payment requires reconciliation. Do not pay again until it is resolved."
+    if attempt.state == "expired" and payment is None:
+        return "expired", "This checkout expired unpaid. Review current availability before starting another checkout."
+    if attempt.state != "complete" or payment is None:
+        if attempt.state == "complete":
+            return "reconciliation", "The booking outcome could not be verified. Do not pay again until it is resolved."
+        return "pending", "Booking is not yet confirmed. Refresh this status before taking further payment action."
+    # Every original occurrence must still belong to the selected offers.
+    # Released reservations must not turn a partially cancelled booking into
+    # an apparent complete selection.
+    if attempt.shift_id and not attempt.reservations.filter(active=False).exists():
+        if _selection_is_fulfilled(attempt.shift, attempt):
+            return "booked", "Booking confirmed for the selected dates."
+    return "reconciliation", "Payment was recorded, but the complete current booking could not be verified. Review bookings before paying again."
+
+
+def finalize_paid_selection(shift, payment, attempt, metadata, *, created, payment_completed_at,
+                            finalize=_finalize_pending_offers_for_shift, log=None):
     previous_reason = payment.reconciliation_reason
     correcting = not created
     unbookable = []
@@ -28,17 +56,20 @@ def finalize_paid_selection(shift, payment, attempt, metadata, *, created, final
         count, finalized = finalize(shift,
             candidate_id=metadata.get('candidate_id'), slot_id=metadata.get('slot_id'),
             slot_ids=metadata.get('slot_ids'), offer_ids=offer_ids,
-            return_offers=True, unbookable=unbookable,
+            return_offers=True, unbookable=unbookable, payment_completed_at=payment_completed_at,
             **({'checkout_id': attempt.pk} if attempt is not None else {}))
     if correcting and _selection_is_fulfilled(shift, attempt):
         payment.reconciliation_required = False
         payment.save(update_fields=['reconciliation_required'])
     elif unbookable or not count:
-        payment.reconciliation_required = True
-        payment.reconciliation_reason = ('locked_payroll_period' if attempt is not None and any(
-            getattr(offer, '_fulfillment_refusal_code', '') == 'locked_payroll_period'
-            for offer in unbookable) else 'paid_work_unavailable')
-        payment.save(update_fields=['reconciliation_required', 'reconciliation_reason'])
+        refusal_codes = {getattr(offer, '_fulfillment_refusal_code', '') for offer in unbookable}
+        if 'payment_deadline_passed' in refusal_codes:
+            reason = 'payment_deadline_passed'
+        elif attempt is not None and metadata.get('booking_policy') != BOOKING_POLICY and 'locked_payroll_period' in refusal_codes:
+            reason = 'locked_payroll_period'
+        else:
+            reason = 'paid_work_unavailable'
+        payment.flag_for_reconciliation(reason)
         if created or previous_reason != payment.reconciliation_reason:
             if log is not None:
                 log.error('Paid shift checkout %s could not book offers %s: refund or manual action required.',
@@ -56,4 +87,7 @@ def finalize_paid_selection(shift, payment, attempt, metadata, *, created, final
                 deliver_on_commit=True)
     pending = (attempt is not None and payment.reconciliation_required
                and payment.reconciliation_reason == 'locked_payroll_period')
+    if not payment.reconciliation_required and (count or (correcting and _selection_is_fulfilled(shift, attempt))):
+        from .locum_fees import record_paid_locum_coverage
+        record_paid_locum_coverage(attempt)
     return count, finalized, pending

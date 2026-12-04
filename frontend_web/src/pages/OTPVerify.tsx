@@ -11,7 +11,7 @@ import {
   Stack,
 } from '@mui/material';
 import { API_BASE_URL } from '../constants/api';
-import { browserVerifyEmailOtp, browserResendEmailOtp } from '@chemisttasker/shared-core';
+import { browserVerifyEmailOtp, browserResendEmailOtp, browserCorrectRegistrationEmail, getRegistrationCorrection, rememberRegistrationCorrection, clearRegistrationCorrection } from '@chemisttasker/shared-core';
 import AuthLayout from '../layouts/AuthLayout'; // Import the new layout
 import PublicLogoTopBar from '../components/PublicLogoTopBar';
 
@@ -22,6 +22,8 @@ export default function OTPVerify() {
   const emailFromState = location.state?.email || '';
   const [email, setEmail] = useState(emailFromState);
   const [otp, setOtp] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [correcting, setCorrecting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -33,6 +35,7 @@ export default function OTPVerify() {
     setLoading(true);
     try {
       await browserVerifyEmailOtp({ baseUrl: API_BASE_URL }, email, otp);
+      clearRegistrationCorrection();
       setStatus('Verification successful! Redirecting...');
       setTimeout(() => navigate('/login', { state: { email } }), 800);
 
@@ -45,6 +48,20 @@ export default function OTPVerify() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCorrection = async () => {
+    const token = getRegistrationCorrection(email);
+    if (!token || !newEmail.trim()) return;
+    setLoading(true); setError(''); setStatus('');
+    try {
+      const result = await browserCorrectRegistrationEmail({ baseUrl: API_BASE_URL }, email, newEmail.trim(), token);
+      rememberRegistrationCorrection(result.email, token);
+      setEmail(result.email); setNewEmail(''); setOtp(''); setCorrecting(false);
+      setStatus('A new code has been sent to the corrected email address.');
+    } catch (err: any) {
+      setError((Array.isArray(err?.payload?.new_email) ? err.payload.new_email[0] : err?.payload?.new_email) || err?.payload?.detail || 'Could not change email. Please try again.');
+    } finally { setLoading(false); }
   };
 
   const handleResend = async () => {
@@ -100,6 +117,15 @@ export default function OTPVerify() {
             Resend Code
           </Link>
         </Box>
+        {getRegistrationCorrection(email) && (
+          <Box mt={2}>
+            {!correcting ? <Button onClick={() => setCorrecting(true)} disabled={loading}>Change email address</Button> : <>
+              <TextField fullWidth label="Correct email address" type="email" value={newEmail} onChange={e => setNewEmail(e.target.value)} disabled={loading} />
+              <Button onClick={handleCorrection} disabled={loading || !newEmail.trim()}>Send code to corrected email</Button>
+              <Button onClick={() => setCorrecting(false)} disabled={loading}>Cancel</Button>
+            </>}
+          </Box>
+        )}
         <Typography variant="body2" mt={3} textAlign="center">
           Back to{' '}
           <Link component={RouterLink} to="/login" fontWeight="bold" color="#00a99d">

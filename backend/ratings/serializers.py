@@ -56,6 +56,9 @@ class RatingSummarySerializer(serializers.Serializer):
     """
     average = serializers.FloatField()
     count = serializers.IntegerField()
+    would_work_again_yes = serializers.IntegerField()
+    would_work_again_no = serializers.IntegerField()
+    reliability = serializers.JSONField(required=False)
 
 
 class MyRatingSerializer(serializers.Serializer):

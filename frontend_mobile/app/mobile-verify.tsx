@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, type TextInputInstance, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { getSessionGeneration } from '@/utils/authSession';
 import { Globe } from 'lucide-react-native';
 import {
     mobileRequestOtp,
@@ -38,10 +39,21 @@ export default function MobileVerifyScreen() {
     const lastNameRef = useRef<TextInputInstance | null>(null);
     const usernameRef = useRef<TextInputInstance | null>(null);
     const mobileRef = useRef<TextInputInstance | null>(null);
+    const lifecycle = useRef(0), mounted = useRef(true);
+    const renderedSession = getSessionGeneration();
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; lifecycle.current++; };
+    }, []);
+    const activeSession = () => mounted.current && renderedSession === getSessionGeneration();
+    const captureCurrent = () => {
+        const instance = lifecycle.current;
+        return () => instance === lifecycle.current && activeSession();
+    };
     // Which button shows the spinner; `loading` still locks every action as before.
     const [pending, setPending] = useState<PendingAction | null>(null);
     const run = (action: PendingAction, handler: () => Promise<void>) => {
-        if (loading) return;
+        if (loading || !activeSession()) return;
         setPending(action);
         void handler();
     };
@@ -99,27 +111,31 @@ export default function MobileVerifyScreen() {
             setError('Please enter the complete 6-digit code.');
             return;
         }
+        const current = captureCurrent();
         setLoading(true);
         try {
             await mobileVerifyOtp({ otp });
+            if (!current()) return;
             await markMobileVerified({
                 first_name: firstName,
                 last_name: lastName,
                 username,
                 mobile_number: mobile,
             });
+            if (!current()) return;
             setIdentityLocked(true);
-            setStatus('Mobile verified! Redirecting...');
-            const destination = fromProfile
-                ? (user?.role === 'OTHER_STAFF' ? '/otherstaff/profile-basic-info'
-                    : user?.role === 'PHARMACIST' ? '/pharmacist/profile-basic-info'
-                    : getRoleHome(user?.role))
-                : getRoleHome(user?.role);
-            setTimeout(() => router.replace(destination as any), 800);
+            setStatus('Mobile verified.');
+            // The root auth gate chooses setup, a validated return link, or the saved workspace.
+            // Only a profile-initiated verification owns a local round-trip.
+            if (fromProfile) {
+                const destination = user?.role === 'OTHER_STAFF' ? '/otherstaff/profile-basic-info'
+                    : user?.role === 'PHARMACIST' ? '/pharmacist/profile-basic-info' : getRoleHome(user?.role);
+                router.replace(destination as any);
+            }
         } catch (err: any) {
-            setError(err?.message || 'Verification failed.');
+            if (current()) setError(err?.message || 'Verification failed.');
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     };
 
@@ -131,17 +147,20 @@ export default function MobileVerifyScreen() {
             setError('Please enter your first name, last name and username first.');
             return;
         }
+        const current = captureCurrent();
         setLoading(true);
         try {
             await skipMobileOverseas({ first_name: firstName, last_name: lastName, username });
+            if (!current()) return;
             await markMobileCheckSkipped({ first_name: firstName, last_name: lastName, username });
+            if (!current()) return;
             setIdentityLocked(true);
             setStatus('Done. Next, upload photo ID to verify your profile.');
-            setTimeout(() => router.replace('/explorer/profile-identity' as any), 800);
+            router.replace('/explorer/profile-identity' as any);
         } catch (err: any) {
-            setError(err?.message || 'Could not skip the mobile check.');
+            if (current()) setError(err?.message || 'Could not skip the mobile check.');
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     };
 

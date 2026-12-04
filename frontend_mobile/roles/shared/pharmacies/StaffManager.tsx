@@ -1,10 +1,11 @@
+import MembershipRemovalDialog from "@/features/workforce/MembershipRemovalDialog";
 // Staff Manager - Mobile
 // Complete staff management with filters, invite, and remove functionality
 // Exact web parity with all hooks and API calls
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { FlatList, StyleSheet, View, ScrollView } from 'react-native';
+import { FlatList, StyleSheet, View, ScrollView, Linking } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { ShareQr } from '@/features/parity/ShareQr';
 import {
@@ -15,6 +16,7 @@ import {
   Portal,
   Modal,
   TextInput,
+  HelperText,
   Snackbar,
   IconButton,
   Menu,
@@ -30,7 +32,6 @@ import {
     coerceWorkType,
     requiredUserRoleForMembership,
     createMembershipInviteLinkService,
-    deleteMembershipService,
     bulkInviteMembersService,
 } from '@chemisttasker/shared-core';
 import {
@@ -99,6 +100,7 @@ type Staff = {
     role: Role;
     workType: WorkType;
     jobTitle?: string | null;
+    membership: MembershipDTO;
 };
 
 type StaffManagerProps = {
@@ -207,6 +209,7 @@ export default function StaffManager({
                     role: safeRole,
                     workType: safeType,
                     jobTitle: m.job_title ?? null,
+                    membership: m,
                 };
             });
     }, [memberships, user?.id, user?.email]);
@@ -246,11 +249,12 @@ export default function StaffManager({
     const [showInviteQr, setShowInviteQr] = useState(false);
     const [linkExpiry, setLinkExpiry] = useState('14');
     const [linkValue, setLinkValue] = useState('');
+    const [linkExpiryError, setLinkExpiryError] = useState('');
     const [linkSubmitting, setLinkSubmitting] = useState(false);
 
     // Delete state
     const [confirmRemove, setConfirmRemove] = useState<Staff | null>(null);
-    const [deleteLoadingId, setDeleteLoadingId] = useState<string | number | null>(null);
+
 
     // Toast
     const [toast, setToast] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
@@ -285,7 +289,7 @@ export default function StaffManager({
                 updated.error = null;
             }
             if (field === 'role') {
-                updated.error = describeRoleMismatch(value as Role, updated.existingUserRole);
+                updated.error = describeRoleMismatch(value as Role, updated.existingUserRole, true);
             }
             if (field === 'employment_type' && !employmentNeedsJobTitle(value)) {
                 updated = { ...updated, job_title: '' };
@@ -328,7 +332,7 @@ export default function StaffManager({
                         ...row,
                         checking: false,
                         existingUserRole: fetchedRole,
-                        error: describeRoleMismatch(row.role, fetchedRole),
+                        error: describeRoleMismatch(row.role, fetchedRole, true),
                     };
                     return next;
                 });
@@ -359,6 +363,7 @@ export default function StaffManager({
 
     const openLinkDialog = () => {
         setLinkExpiry('14');
+        setLinkExpiryError('');
         setLinkValue('');
         setShowInviteQr(false);
         setLinkOpen(true);
@@ -398,7 +403,7 @@ export default function StaffManager({
                 }
             }
 
-            const mismatch = describeRoleMismatch(row.role, userRole);
+            const mismatch = describeRoleMismatch(row.role, userRole, true);
             if (mismatch) hasErrors = true;
 
             if (employmentNeedsJobTitle(row.employment_type) && !row.job_title.trim()) {
@@ -490,9 +495,15 @@ export default function StaffManager({
 
     // Link generation
     const handleGenerateLink = async () => {
+        const rawDays = linkExpiry.trim();
+        const expires = Number(rawDays);
+        if (!/^\d+$/.test(rawDays) || !Number.isSafeInteger(expires) || expires < 1) {
+            setLinkExpiryError('Enter a whole number of at least 1 day.');
+            return;
+        }
+        setLinkExpiryError('');
         setLinkSubmitting(true);
         try {
-            const expires = Number(linkExpiry) || 14;
             const response = await createMembershipInviteLinkService({
                 pharmacy: pharmacyId,
                 category: 'FULL_PART_TIME',
@@ -522,20 +533,6 @@ export default function StaffManager({
     };
 
     // Remove staff
-    const handleRemoveMembership = async (id: string | number) => {
-        if (!id) return;
-        setDeleteLoadingId(id);
-        try {
-            await deleteMembershipService(String(id));
-            setToast({ message: 'Staff removed', severity: 'success' });
-            onMembershipsChanged();
-        } catch (error: any) {
-            setToast({ message: error?.response?.data?.detail || 'Failed to remove', severity: 'error' });
-        } finally {
-            setDeleteLoadingId(null);
-            setConfirmRemove(null);
-        }
-    };
 
     const renderStaffItem = useCallback(
         ({ item }: { item: Staff }) => (
@@ -567,9 +564,13 @@ export default function StaffManager({
                         iconColor={surfaceTokens.error}
                         size={20}
                         onPress={() => setConfirmRemove(item)}
-                        disabled={deleteLoadingId === item.id}
                         style={styles.deleteButton}
                     />
+                    {(item.membership as any)?.explorerConnection || (item.membership as any)?.explorer_connection ? <View>
+                      <Text style={styles.staffDetails}>{((item.membership as any).explorerConnection ?? (item.membership as any).explorer_connection).mobileNumber ?? ((item.membership as any).explorer_connection?.mobile_number || '')}</Text>
+                      {((item.membership as any).explorerConnection ?? (item.membership as any).explorer_connection)?.resume ? <Button
+                        onPress={() => void Linking.openURL(((item.membership as any).explorerConnection ?? (item.membership as any).explorer_connection).resume).catch(() => setToast({ message: 'The CV could not be opened. Please try again.', severity: 'error' }))}>Open shared CV</Button> : null}
+                    </View> : null}
                     <View style={styles.cardActions}>
                         {onMessageMember ? (
                             <Button
@@ -586,7 +587,7 @@ export default function StaffManager({
                 </Card.Content>
             </Card>
         ),
-        [deleteLoadingId, messagingMemberId, onMessageMember]
+        [messagingMemberId, onMessageMember]
     );
 
     return (
@@ -718,6 +719,7 @@ export default function StaffManager({
                                     error={!!row.error}
                                 />
 
+                                {row.existingUserRole === 'EXPLORER' ? <Text style={styles.staffDetails}>This person will be asked to agree to a staff account upgrade. Membership, CV and contact sharing begin after acceptance.</Text> : null}
                                 <View style={styles.rowInputs}>
                                     <View style={{ flex: 1 }}>
                                         <Menu
@@ -815,11 +817,14 @@ export default function StaffManager({
                     <TextInput
                         label="Expiry (days)"
                         value={linkExpiry}
-                        onChangeText={setLinkExpiry}
+                        onChangeText={value => { setLinkExpiry(value); setLinkExpiryError(''); }}
+                        error={!!linkExpiryError}
+                        disabled={linkSubmitting}
                         keyboardType="numeric"
                         mode="outlined"
                         style={styles.input}
                     />
+                    {linkExpiryError && <HelperText type="error" visible accessibilityLiveRegion="polite">{linkExpiryError}</HelperText>}
                     {linkValue && (
                         <TextInput
                             label="Invite Link"
@@ -863,38 +868,7 @@ export default function StaffManager({
                 </Modal>
 
                 {/* Delete Confirmation */}
-                <Modal
-                    visible={!!confirmRemove}
-                    onDismiss={() => !deleteLoadingId && setConfirmRemove(null)}
-                    contentContainerStyle={styles.modal}
-                >
-                    <Text style={styles.modalTitle}>Remove Member</Text>
-                    <Text>
-                        {confirmRemove
-                            ? `Remove ${confirmRemove.name} from this pharmacy? This action can't be undone.`
-                            : "This action can't be undone."}
-                    </Text>
-                    <View style={styles.modalActions}>
-                        <Button
-                            mode="outlined"
-                            onPress={() => setConfirmRemove(null)}
-                            disabled={!!deleteLoadingId}
-                            style={styles.modalActionButton}
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            mode="contained"
-                            buttonColor={surfaceTokens.error}
-                            onPress={() => confirmRemove && handleRemoveMembership(confirmRemove.id)}
-                            loading={deleteLoadingId === confirmRemove?.id}
-                            disabled={!!deleteLoadingId}
-                            style={styles.modalActionButton}
-                        >
-                            {deleteLoadingId === confirmRemove?.id ? 'Removing...' : 'Delete'}
-                        </Button>
-                    </View>
-                </Modal>
+                {confirmRemove && <MembershipRemovalDialog membershipId={confirmRemove.id} pharmacyId={pharmacyId} name={confirmRemove.name} onClose={() => setConfirmRemove(null)} onRemoved={() => { setConfirmRemove(null); setToast({ message: "Membership removed; reviewed work retained.", severity: "success" }); onMembershipsChanged(); }} />}
             </Portal>
 
             {/* Snackbar */}

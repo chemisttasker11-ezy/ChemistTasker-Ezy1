@@ -7,7 +7,7 @@ import logging
 from django.utils import timezone
 from django.contrib.sessions.models import Session
 from django.db import transaction
-from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+from users.device_sessions import sign_out_everywhere
 
 
 def _delete_storage_path(storage, name, *, field_name, user_id):
@@ -72,32 +72,21 @@ def _delete_verification_docs_for_user(user):
 
 
 def _revoke_user_sessions(user):
-    try:
-        active_sessions = Session.objects.filter(expire_date__gte=timezone.now())
-        for session in active_sessions:
-            data = session.get_decoded()
-            if str(data.get("_auth_user_id")) == str(user.id):
-                session.delete()
-    except Exception:
-        logging.getLogger("users.views").exception("Failed to revoke Django sessions for user %s", user.id)
+    # A failed security revocation rolls the lifecycle transition back. Never
+    # acknowledge a pause/deletion while a known session could remain usable.
+    for session in Session.objects.filter(expire_date__gte=timezone.now()).iterator():
+        if str(session.get_decoded().get('_auth_user_id')) == str(user.id):
+            session.delete()
 
 
-def _revoke_user_tokens(user):
-    try:
-        for token in OutstandingToken.objects.filter(user=user):
-            BlacklistedToken.objects.get_or_create(token=token)
-    except Exception:
-        logging.getLogger("users.views").exception("Failed to revoke JWT tokens for user %s", user.id)
-    from users.models import WebSocketTicket
-    from users.tokens import notify_auth_changed
-    WebSocketTicket.objects.filter(user=user).delete()
-    transaction.on_commit(lambda: notify_auth_changed(user.id))
+_revoke_user_tokens = sign_out_everywhere
 
 
 @transaction.atomic
 def _anonymize_user(user):
     user = type(user).objects.select_for_update().get(pk=user.pk)
     user_features().delete_talent_posts(user)
+    user_features().delete_private_shift_evidence(user)
     original_email = (user.email or "").strip()
     update_fields = ["is_active", "deleted_at"]
 
@@ -122,6 +111,24 @@ def _anonymize_user(user):
     update_fields.extend(
         ["mobile_number", "mobile_otp_code", "mobile_otp_created_at", "is_mobile_verified"]
     )
+
+    for field in ('otp_code', 'otp_created_at', 'otp_locked_until', 'pending_mobile_number', 'mobile_otp_locked_until', 'last_login'):
+        setattr(user, field, None)
+        update_fields.append(field)
+    for field in ('otp_failed_attempts', 'mobile_otp_failed_attempts'):
+        setattr(user, field, 0)
+        update_fields.append(field)
+    for field in ('is_otp_verified', 'mobile_check_skipped', 'is_staff', 'is_superuser'):
+        setattr(user, field, False)
+        update_fields.append(field)
+    from django_otp.plugins.otp_static.models import StaticDevice
+    from django_otp.plugins.otp_totp.models import TOTPDevice
+    from users.models import UserTwoFactor
+    UserTwoFactor.objects.filter(user=user).delete()
+    StaticDevice.objects.filter(user=user).delete()
+    TOTPDevice.objects.filter(user=user).delete()
+    user.groups.clear()
+    user.user_permissions.clear()
 
     user.save(update_fields=sorted(set(update_fields)))
     return original_email

@@ -12,13 +12,14 @@ from decimal import Decimal
 from unittest import mock
 
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
-from notifications.models import Notification
+from notifications.models import AlertEvent, Notification
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
-from organizations.models import Chain
-from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot
+from organizations.models import Chain, Organization
+from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from talent.models import UserAvailability
 
 API = "/api/v1/"
@@ -44,9 +45,12 @@ def queued_emails():
 class ShiftPostingFixture(TestCase):
     def setUp(self):
         self.owner, self.pharmacy = make_owner_with_pharmacy("Posting Pharmacy")
+        from organizations.proprietor_test_support import verified_publication_proprietor
+        verified_publication_proprietor(self.pharmacy, self.owner)
+        self.pharmacy.abn_verified = True
         self.pharmacy.state = "NSW"
         self.pharmacy.suburb = "Parramatta"
-        self.pharmacy.save(update_fields=["state", "suburb"])
+        self.pharmacy.save(update_fields=["state", "suburb", "abn_verified"])
 
     def member(self, employment_type, *, role="PHARMACIST", user_role="PHARMACIST", pharmacy=None, is_active=True):
         user = make_user(user_role)
@@ -80,6 +84,98 @@ class ShiftPostingFixture(TestCase):
 
 
 class PostedShiftAnnouncementTests(ShiftPostingFixture):
+    def test_widening_uses_saved_choices_and_never_broadcasts_to_organisation(self):
+        org = Organization.objects.create(name='Widening org')
+        self.pharmacy.organization = org
+        self.pharmacy.save(update_fields=['organization'])
+        _, sibling = make_owner_with_pharmacy('Owner chain')
+        sibling.owner = self.pharmacy.owner
+        sibling.save(update_fields=['owner'])
+        chain = Chain.objects.create(owner=self.pharmacy.owner, name='Widening chain')
+        chain.pharmacies.add(self.pharmacy, sibling)
+        _, other = make_owner_with_pharmacy('Organisation only')
+        other.organization = org
+        other.save(update_fields=['organization'])
+        self.member('FULL_TIME')
+        favorite = self.member('LOCUM')
+        chain_worker = self.member('FULL_TIME', pharmacy=sibling)
+        self.member('FULL_TIME', pharmacy=other)
+
+        response, sent = self.post_shift(visibility='FULL_PART_TIME', notify_favorite_staff=True, notify_chain_members=True)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(sent, [])
+        shift = Shift.objects.get(pk=response.data['id'])
+        self.assertIs(shift.widening_notice_choices['notify_favorite_staff'], True)
+        url = f'{API}shifts/{shift.pk}/escalate/'
+        all_events = AlertEvent.objects.filter(kind='member_shift_widened',
+            event_key__startswith=f'member_shift_widened:{shift.pk}:{shift.pharmacy_id}:')
+        for tier, expected in [('LOCUM_CASUAL', [favorite.pk]), ('OWNER_CHAIN', [chain_worker.pk]),
+                               ('ORG_CHAIN', [])]:
+            with self.subTest(tier=tier), queued_emails() as sent, \
+                    mock.patch('notifications.alerts.queue_alert_email') as dispatch, \
+                    self.captureOnCommitCallbacks(execute=True):
+                reply = client_for(self.owner).post(url, {'target_visibility': tier}, format='json')
+                self.assertEqual(reply.status_code, 200, reply.data)
+            tier_events = all_events.filter(event_key__startswith=f'member_shift_widened:{shift.pk}:{shift.pharmacy_id}:{tier}:')
+            self.assertEqual(list(tier_events.values_list('user_id', flat=True)), expected)
+            self.assertEqual([call.args[0] for call in dispatch.call_args_list], list(tier_events.values_list('pk', flat=True)))
+            self.assertEqual(sent, [])  # No second legacy email producer.
+        with queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
+            reply = client_for(self.owner).post(url, {'target_visibility': 'ORG_CHAIN'}, format='json')
+            self.assertEqual(reply.status_code, 400)
+        self.assertCountEqual(list(all_events.values_list('user_id', flat=True)), [favorite.pk, chain_worker.pk])
+        self.assertEqual(sent, [])
+
+    def test_scheduled_public_widening_keeps_availability_opt_in_and_is_retry_safe(self):
+        from shifts.escalation import auto_escalate_due_shifts
+
+        due = timezone.now() + timedelta(hours=2)
+        favorite = self.member('LOCUM')
+        opted_in, opted_out = make_user('PHARMACIST'), make_user('PHARMACIST')
+        for worker, enabled in [(opted_in, True), (opted_out, False)]:
+            PharmacistOnboarding.objects.create(user=worker, open_to_travel=True, travel_states=['NSW'])
+            UserAvailability.objects.create(user=worker, date=DAY, start_time=time(8), end_time=time(18),
+                                            notify_new_shifts=enabled)
+        response, sent = self.post_shift(visibility='FULL_PART_TIME', notify_favorite_staff=True,
+                                         escalate_to_platform=due.isoformat())
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(sent, [])
+        with queued_emails() as sent, mock.patch('notifications.alerts.queue_alert_email') as public_dispatch, \
+                self.captureOnCommitCallbacks(execute=True):
+            auto_escalate_due_shifts(due)
+            auto_escalate_due_shifts(due)
+        self.assertEqual(sent, [])  # Member and public notices both use their own durable receipt.
+        member_events = AlertEvent.objects.filter(kind='member_shift_widened',
+            event_key__startswith=f"member_shift_widened:{response.data['id']}:{self.pharmacy.pk}:PLATFORM:")
+        self.assertEqual(list(member_events.values_list('user_id', flat=True)), [favorite.pk])
+        events = AlertEvent.objects.filter(
+            event_key=f"public-shift-match:{response.data['id']}", kind='public_shift_availability_match',
+        )
+        self.assertEqual(list(events.values_list('user_id', flat=True)), [opted_in.pk])
+        event = events.get()
+        self.assertIsNone(event.notification_id)
+        self.assertEqual(event.email_status, 'pending')
+        self.assertCountEqual([call.args[0] for call in public_dispatch.call_args_list],
+                              [event.pk, member_events.get().pk])
+
+    def test_manager_detail_projects_only_stored_widening_choices_and_partial_edit_keeps_untouched(self):
+        response, _ = self.post_shift(visibility='PLATFORM', notify_favorite_staff=True)
+        self.assertEqual(response.status_code, 201, response.data)
+        url = f"{API}shifts/{response.data['id']}/"
+        owner = client_for(self.owner)
+        manager_detail = owner.get(url)
+        self.assertEqual(manager_detail.status_code, 200, manager_detail.data)
+        self.assertIs(manager_detail.data['widening_notice_choices']['notify_favorite_staff'], True)
+        worker_detail = client_for(make_user('PHARMACIST')).get(url)
+        self.assertIn(worker_detail.status_code, (200, 404))
+        self.assertNotIn('widening_notice_choices', worker_detail.data)
+        edited = owner.patch(url, {'notify_pharmacy_staff': False}, format='json')
+        self.assertEqual(edited.status_code, 200, edited.data)
+        self.assertNotIn('widening_notice_choices', edited.data)
+        choices = owner.get(url).data['widening_notice_choices']
+        self.assertIs(choices['notify_favorite_staff'], True)
+        self.assertIs(choices['notify_pharmacy_staff'], False)
+
     def test_platform_chain_flag_cannot_notify_an_unrelated_chain(self):
         _, sibling = make_owner_with_pharmacy('Elsewhere')
         sibling.owner = self.pharmacy.owner
@@ -252,6 +348,52 @@ class AvailabilityMatchTests(ShiftPostingFixture):
             [((match.email,), "New Pharmacist shift that matches your availability")],
         )
 
+    def test_overnight_public_availability_matches_on_start_date_and_keeps_existing_fences(self):
+        from shifts.announcements import find_availability_matched_shifts
+
+        following = DAY + timedelta(days=1)
+        rows = [
+            (DAY, time(19), time(23)),  # Same-day partial overlap
+            (DAY, time(19), time(22)),  # Inclusive start touch
+            (DAY, time(18), time(21)),  # Ends before shift starts
+            (following, time(1), time(4)),  # No new following-day matching policy
+            (DAY, time(19), time(23)),  # Following date is explicitly off
+            (DAY, time(19), time(23)),  # Existing confirmed booking overlaps
+        ]
+        candidates = []
+        for day, start, end in rows:
+            worker = make_user("PHARMACIST")
+            PharmacistOnboarding.objects.create(user=worker, open_to_travel=True, travel_states=["NSW"])
+            UserAvailability.objects.create(user=worker, date=day, start_time=start, end_time=end,
+                                            notify_new_shifts=True)
+            candidates.append(worker)
+        UserAvailability.objects.create(user=candidates[4], date=following, start_time=time.min,
+                                        end_time=time(23, 59), is_all_day=True, is_unavailable=True)
+        existing = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, role_needed="PHARMACIST")
+        slot = ShiftSlot.objects.create(shift=existing, date=DAY, start_time=time(21), end_time=time(23))
+        ShiftSlotAssignment.objects.create(shift=existing, slot=slot, slot_date=DAY, user=candidates[5])
+
+        response, sent = self.post_shift(visibility="PLATFORM", slots=[
+            {"date": str(DAY), "start_time": "22:00", "end_time": "06:00", "rate": "70"},
+        ])
+        self.assertEqual(response.status_code, 201, response.data)
+        recipients = {
+            address for email in sent if email["template"] == "emails/shift_availability_match.html"
+            for address in email["to"]
+        }
+        self.assertEqual(recipients, {worker.email for worker in candidates[:2]})
+        only_overnight = Shift.objects.filter(pk=response.data["id"])
+        self.assertEqual([bool(find_availability_matched_shifts(worker, only_overnight)) for worker in candidates],
+                         [True, True, False, False, False, False])
+
+    def test_public_overlap_preserves_equal_clock_and_same_day_end_touch(self):
+        from talent.availability_rules import positive_slot_matches
+
+        availability = UserAvailability(date=DAY, start_time=time(19), end_time=time(23))
+        self.assertTrue(positive_slot_matches(availability, DAY, time(22), time(22)))
+        self.assertFalse(positive_slot_matches(availability, DAY, time(18), time(18)))
+        self.assertTrue(positive_slot_matches(availability, DAY, time(18), time(19)))
+
     def test_member_shifts_do_not_email_available_workers(self):
         self.worker_available_on(DAY)
         _, sent = self.post_shift(visibility="LOCUM_CASUAL")
@@ -286,8 +428,31 @@ class AvailabilityMatchTests(ShiftPostingFixture):
 
 
 class PostingDefaultsTests(ShiftPostingFixture):
-    def test_dedicated_booking_partial_edits_keep_privacy_without_visibility_input(self):
+    def dedicated_favourite(self, verified=True):
         worker = self.member('LOCUM')
+        PharmacistOnboarding.objects.create(user=worker, verified=verified)
+        return worker
+
+    def test_dedicated_offer_refuses_unverified_favourite_without_posting(self):
+        worker = self.dedicated_favourite(verified=False)
+
+        response, sent = self.post_shift(dedicated_user=worker.id)
+
+        self.assertEqual((response.status_code, response.data.get('code')), (403, 'candidate_ahpra_ineligible'))
+        self.assertFalse(Shift.objects.filter(dedicated_user=worker).exists())
+        self.assertFalse(ShiftOffer.objects.filter(user=worker).exists())
+        self.assertFalse(Notification.objects.filter(user=worker).exists())
+        self.assertEqual(sent, [])
+
+    def test_dedicated_offer_allows_own_unverified_employee(self):
+        worker = self.member('FULL_TIME')
+        PharmacistOnboarding.objects.create(user=worker, verified=False)
+        response, _ = self.post_shift(dedicated_user=worker.id)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertTrue(ShiftOffer.objects.filter(shift_id=response.data['id'], user=worker).exists())
+
+    def test_dedicated_booking_partial_edits_keep_privacy_without_visibility_input(self):
+        worker = self.dedicated_favourite()
         response, _ = self.post_shift(dedicated_user=worker.id, visibility='LOCUM_CASUAL')
         self.assertEqual(response.status_code, 201, response.data)
         shift_id = response.data['id']
@@ -307,7 +472,7 @@ class PostingDefaultsTests(ShiftPostingFixture):
         self.assertIn(unauthorized.status_code, (403,404))
 
     def test_direct_booking_ignores_widening_and_broadcast_controls(self):
-        worker = self.member('LOCUM')
+        worker = self.dedicated_favourite()
         colleague = self.member('FULL_TIME')
         response, sent = self.post_shift(
             dedicated_user=worker.id, visibility='PLATFORM', notify_pharmacy_staff=True,
@@ -325,7 +490,7 @@ class PostingDefaultsTests(ShiftPostingFixture):
         self.assertEqual(community.status_code, 404)
 
     def test_dedicated_shift_offers_each_slot_to_its_worker(self):
-        worker = self.member("LOCUM")
+        worker = self.dedicated_favourite()
         response, sent = self.post_shift(dedicated_user=worker.id)
         self.assertEqual(response.status_code, 201, response.data)
         shift = Shift.objects.get(pk=response.data["id"])
@@ -338,7 +503,7 @@ class PostingDefaultsTests(ShiftPostingFixture):
         self.assertEqual(Notification.objects.filter(user=worker, title="Shift offer received").count(), 1)
 
     def test_dedicated_offer_notification_delivery_outage_does_not_fail_post_or_email_queue(self):
-        worker = self.member("LOCUM")
+        worker = self.dedicated_favourite()
         with queued_emails() as sent, mock.patch(
             "notifications.services._deliver_notification",
             side_effect=RuntimeError("notification transport offline"),
@@ -357,7 +522,7 @@ class PostingDefaultsTests(ShiftPostingFixture):
         self.assertEqual(Notification.objects.filter(user=worker, title="Shift offer received").count(), 1)
 
     def test_dedicated_offer_email_queue_outage_does_not_fail_post_or_notification(self):
-        worker = self.member("LOCUM")
+        worker = self.dedicated_favourite()
         with mock.patch(
             "shifts.assignment.async_task",
             side_effect=RuntimeError("email queue offline"),
@@ -373,7 +538,7 @@ class PostingDefaultsTests(ShiftPostingFixture):
         self.assertTrue(ShiftOffer.objects.filter(shift_id=response.data["id"], user=worker).exists())
 
     def test_single_user_dedicated_shift_gets_one_shift_level_offer(self):
-        worker = self.member("LOCUM")
+        worker = self.dedicated_favourite()
         response, _ = self.post_shift(dedicated_user=worker.id, single_user_only=True, rate_type="FIXED",
                                       fixed_rate="80.00")
         offer = ShiftOffer.objects.get(shift_id=response.data["id"])
@@ -508,6 +673,8 @@ class ShiftEditTests(ShiftPostingFixture):
         shift = Shift.objects.get(pk=response.data["id"])
         interested = self.member("LOCUM")
         ShiftInterest.objects.create(shift=shift, slot=None, user=interested)
+        follower = self.member("LOCUM")
+        shift.saved_by.create(user=follower)
 
         with queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
             edited = client_for(self.owner).patch(f"{API}shifts/{shift.id}/", {
@@ -524,6 +691,7 @@ class ShiftEditTests(ShiftPostingFixture):
         # the update is announced to workers with interest, counter offers or live offers (not as a new posting)
         self.assertEqual([(e["template"], e["to"]) for e in sent], [("emails/shift_updated.html", (interested.email,))])
         self.assertEqual(Notification.objects.filter(user=interested, title="Shift updated: Posting Pharmacy").count(), 1)
+        self.assertEqual(Notification.objects.filter(user=follower, title="Shift updated").count(), 1)
 
     def test_an_invalid_slot_in_an_edit_changes_nothing(self):
         # Regression: the edit used to save the shift's fields before validating the new slots, so a 400 for a bad
@@ -584,3 +752,45 @@ class ShiftEditTests(ShiftPostingFixture):
         self.assertEqual(shift.description, "Updated instructions")
         self.assertEqual(shift.slot_assignments.count(), 1)
         self.assertEqual(shift.slots.count(), 2)
+
+
+class AbnPublicPostingTests(ShiftPostingFixture):
+    def setUp(self):
+        super().setUp()
+        self.pharmacy.abn_verified = False
+        self.pharmacy.save(update_fields=["abn_verified"])
+
+    def test_public_requires_verified_abn(self):
+        response, _ = self.post_shift(visibility="PLATFORM")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "ABN_NOT_VERIFIED")
+        self.assertEqual(response.data["detail"], "Confirm your pharmacy's ABN to post public shifts.")
+        self.pharmacy.abn_verified = True
+        self.pharmacy.save(update_fields=["abn_verified"])
+        response, _ = self.post_shift(visibility="PLATFORM")
+        self.assertEqual(response.status_code, 201, response.data)
+
+    def test_unverified_chain_and_organization_are_allowed(self):
+        from organizations.models import Organization
+        chain = Chain.objects.create(owner=self.pharmacy.owner, name="ABN chain")
+        chain.pharmacies.add(self.pharmacy)
+        self.pharmacy.organization = Organization.objects.create(name="ABN org", slug="abn-org")
+        self.pharmacy.save(update_fields=["organization"])
+        for tier in ("OWNER_CHAIN", "ORG_CHAIN"):
+            response, _ = self.post_shift(visibility=tier)
+            self.assertEqual(response.status_code, 201, response.data)
+
+    def test_manual_public_refusal_and_auto_stops(self):
+        from django.utils import timezone
+        from shifts.escalation import auto_escalate_due_shifts
+        response, _ = self.post_shift(visibility="LOCUM_CASUAL")
+        shift = Shift.objects.get(pk=response.data["id"])
+        response = client_for(self.owner).post(f"{API}shifts/{shift.pk}/escalate/", {"target_visibility": "PLATFORM"}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["code"], "ABN_NOT_VERIFIED")
+        shift.escalate_to_platform = timezone.now() - timedelta(minutes=1)
+        shift.save(update_fields=["escalate_to_platform"])
+        auto_escalate_due_shifts(timezone.now())
+        auto_escalate_due_shifts(timezone.now())
+        shift.refresh_from_db()
+        self.assertEqual(shift.visibility, "LOCUM_CASUAL")

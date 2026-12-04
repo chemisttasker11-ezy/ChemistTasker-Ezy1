@@ -20,7 +20,7 @@ test('R actual keyed unmount invalidates attempt while fetch is pending', async 
   const h = await ready();
   const read = deferred();
   h.queueLocal('file:///photo-1', read);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('local-fetch').length, 1);
   h.unmount();
@@ -36,7 +36,7 @@ test('R actual keyed unmount invalidates attempt while blob conversion is pendin
   const h = await ready();
   const blob = deferred();
   h.queueLocal('file:///photo-1', { blob: () => blob.promise });
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('upload').length, 0);
   h.unmount();
@@ -52,7 +52,7 @@ test('R durable receipt-store await may complete for old account but may not lau
   // passes and the pause holds the create receipt write that follows it.
   h.pauseNextWrite().resolve();
   const saving = h.pauseNextWrite();
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('create').length, 1);
   assert.equal(h.callsOf('audience').length, 0);
@@ -71,20 +71,20 @@ test('R old upload completion cannot clear or unlock the next account attempt', 
   const h = await ready();
   const uploading = deferred();
   h.queue('upload', uploading);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('upload').length, 1);
   await switchAccount(h);
   const newSubmit = deferred();
   h.queue('create', newSubmit);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('create').length, 2);
   uploading.resolve({ id: 11, moderation_status: 'PENDING' });
   await settle(h);
   assert.equal(h.callsOf('submit').length, 0);
   const pending = h.currentNodes().find(node => node.type === 'Button' &&
-    node.props.children === 'Submit for review');
+    node.props.children === 'Publish listing');
   assert.ok(pending);
   assert.equal(pending.props.disabled, true, 'old completion cannot release Nadia submission mutex');
   newSubmit.resolve({ id: 'a2222222-2222-4222-8222-222222222222', version: 1 });
@@ -97,7 +97,7 @@ test('R old upload completion cannot clear or unlock the next account attempt', 
 test('R failed submit retains durable ID/version and retry can finish using same listing', async () => {
   const h = await ready({ image_uris: [] });
   h.queue('submit', Error('Submission unavailable'));
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('create').length, 1);
   assert.equal(h.callsOf('submit').length, 1);
@@ -105,7 +105,7 @@ test('R failed submit retains durable ID/version and retry can finish using same
   const first = await h.getDraft(1001);
   assert.ok(first.created_listing_id);
   assert.equal(first.created_listing_version, 1);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('create').length, 1);
   // intentional (orchestrator D125): an unchanged draft is not re-saved; the pending submit is resent with its key and version
@@ -121,7 +121,7 @@ test('C pharmacy and personal payloads never mix ownership after a switch', asyn
   const h = await ready({ seller_context: 'PHARMACY', pharmacy: 11, image_uris: [] });
   const pending = deferred();
   h.queue('create', pending);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   await switchAccount(h);
   const nadia = await h.getDraft(2002);
@@ -147,7 +147,7 @@ test('R retained Photos removes a previously uploaded image before retrying subm
   h.env.stack.push('review');
   await h.render();
   h.queue('submit', Error('Submission unavailable'));
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('upload').length, 1);
   assert.equal(h.callsOf('submit').length, 1);
@@ -168,7 +168,7 @@ test('R retained Photos removes a previously uploaded image before retrying subm
   h.click('Review');
   h.env.stack.push('review');
   await h.render();
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('create').length, 1);
   assert.equal(h.callsOf('upload').length, 1);
@@ -193,7 +193,7 @@ test('R retained Photos waits for pending upload metadata before deleting and re
   const uploading = deferred();
   h.queue('upload', uploading);
   h.queue('submit', Error('Submission unavailable'));
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('upload').length, 1);
   const pendingMetadataWrite = h.pauseNextWrite();
@@ -226,7 +226,7 @@ test('R retained Photos waits for pending upload metadata before deleting and re
   h.click('Review');
   h.env.stack.push('review');
   await h.render();
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('create').length, 1, 'retry uses the existing listing receipt');
   assert.equal(h.callsOf('upload').length, 1, 'removed photo is not uploaded again');
@@ -243,7 +243,7 @@ test('R remounted Review retry waits for the pending upload receipt and never re
   const uploading = deferred();
   h.queue('upload', uploading);
   h.queue('upload', { id: 18, moderation_status: 'PENDING' });
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('upload').length, 1);
   const pendingReceiptWrite = h.pauseNextWrite();
@@ -256,7 +256,7 @@ test('R remounted Review retry waits for the pending upload receipt and never re
   await h.render();
   h.env.stack.push('review');
   await h.render();
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('upload').length, 1, 'retry must wait for the pending receipt write');
 
@@ -275,7 +275,7 @@ async function failedSubmitThenBackToAudience() {
   h.env.stack = ['audience', 'review'];
   await h.render();
   h.queue('submit', Error('Submission unavailable'));
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('create').length, 1);
   assert.equal(h.callsOf('submit').length, 1);
@@ -294,7 +294,7 @@ test('R retry after a queued pickup edit sends the settled saved draft, not stal
   // Reopen Review at once: its load reads storage before the edit is saved.
   h.env.stack.push('review');
   await h.render();
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('update').length, 0, 'retry waits for the queued edit');
   pendingEdit.resolve();
@@ -311,7 +311,7 @@ test('C retry with no edit resends the pending submit with the same key', async 
   const h = await failedSubmitThenBackToAudience();
   h.env.stack.push('review');
   await h.render();
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settle(h);
   assert.equal(h.callsOf('create').length, 1);
   // intentional (orchestrator D125): an unchanged draft is not re-saved before the pending submit is resent

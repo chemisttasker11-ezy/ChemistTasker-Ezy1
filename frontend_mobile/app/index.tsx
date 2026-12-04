@@ -7,37 +7,37 @@ import WelcomeScreen from './welcome';
 import { BrandLoader } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { getOwnerSetupStatus } from '../utils/ownerSetup';
-import { hasOrganizationAccess, resolveInitialWorkspace } from '../utils/mobilePersona';
+import { resolveInitialWorkspace } from '../utils/mobilePersona';
 import { colors, space } from '../constants/tokens';
 import { durations } from '../constants/motion';
 
 export default function HomeScreen() {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, expiredSession } = useAuth();
 
   useEffect(() => {
-    if (isLoading || !user) return;
+    // AuthGate owns the return after the authenticated navigation tree remounts.
+    if (isLoading || !user || expiredSession?.returnTo) return;
     let active = true;
     const routeUser = async () => {
-      const role = String(user.role || '').toUpperCase();
-      if (hasOrganizationAccess(user) && !['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER'].includes(role)) {
-        router.replace('/organization/dashboard' as any);
-      } else if (role === 'OWNER') {
-        const setupStatus = await getOwnerSetupStatus(user);
-        if (active) {
-          router.replace((setupStatus.nextPath || '/owner/dashboard') as any);
-        }
-      } else {
-        const workspaceRoute = await resolveInitialWorkspace(user);
-        if (active) router.replace(workspaceRoute as any);
+      if (!user.is_mobile_verified && !user.mobile_check_skipped) {
+        router.replace('/mobile-verify' as any);
+        return;
       }
+      if (String(user.role || '').toUpperCase() === 'OWNER') {
+        const setupStatus = await getOwnerSetupStatus(user);
+        if (!active) return;
+        if (setupStatus.nextPath) { router.replace(setupStatus.nextPath as any); return; }
+      }
+      const workspaceRoute = await resolveInitialWorkspace(user);
+      if (active) router.replace(workspaceRoute as any);
     };
     void routeUser();
     return () => {
       active = false;
     };
-  }, [isLoading, user, router]);
+  }, [isLoading, user, router, expiredSession]);
 
   // Signed out: the one landing (same screen as /welcome).
   if (!isLoading && !user) return <WelcomeScreen />;

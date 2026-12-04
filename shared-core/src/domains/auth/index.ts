@@ -13,9 +13,18 @@ export {
   mobileResendOtp,
   skipMobileOverseas,
   getCurrentUser,
+  getAccountLifecycle,
+  updateAccountLifecycle,
+  deleteAccount,
+  AccountLifecycleState,
+  AccountLifecycleStatus,
+  AccountBookingObligation,
   passwordReset,
   passwordResetConfirm,
 } from './api';
+export * from './sessionSecurity';
+export * from './legal';
+export * from './accessRequest';
 export {
   getOnboarding,
   updateOnboarding,

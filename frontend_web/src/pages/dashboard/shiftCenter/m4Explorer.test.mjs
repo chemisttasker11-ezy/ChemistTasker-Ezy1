@@ -14,7 +14,7 @@ function execute(file, mocks, environment = {}) {
       jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
-    exports: module.exports, module, URL, URLSearchParams, setTimeout: () => 1, clearTimeout() {},
+    exports: module.exports, module, URL, URLSearchParams, AbortController, setTimeout: () => 1, clearTimeout() {},
     console, window: environment.window ?? { location: { pathname: '/dashboard/explorer/shifts/public' } },
     document: { getElementById: () => ({}) },
     require(id) {
@@ -35,7 +35,7 @@ const nodes = (node, predicate, result = []) => {
 
 function createHost(apiOverrides = {}) {
   const session = { role: 'EXPLORER', pathname: '/dashboard/explorer/shifts/public',
-    search: '?ref=notice' };
+    search: '?ref=notice', generation: 1, reloads: 0 };
   const nav = [];
   let stateIndex = 0;
   const state = [];
@@ -47,6 +47,11 @@ function createHost(apiOverrides = {}) {
       return [state[index], update => {
         state[index] = typeof update === 'function' ? update(state[index]) : update;
       }];
+    },
+    useRef(initial) {
+      const index = stateIndex++;
+      if (!(index in state)) state[index] = { current: initial };
+      return state[index];
     },
     useMemo(fn) { stateIndex++; return fn(); },
     useCallback(fn) { stateIndex++; return fn; },
@@ -71,11 +76,18 @@ function createHost(apiOverrides = {}) {
     getOnboardingDetail: async () => ({ verified: true }),
     ...apiOverrides,
   };
+  const workerScope = execute('../../../layouts/dashboardShell/useDashboardWorkspaceScope.ts', {
+    react, 'react-router-dom': router, '../../contexts/AuthContext': auth,
+    '../../contexts/WorkspaceContext': {}, '../dashboardRouteScope': {},
+    '@chemisttasker/shared-core': core, './shellModel': {},
+    '../../../landing_next/shared/browser-session': {},
+  });
   const tabs = execute('./StaffShiftCentreTabs.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-router-dom': router,
     '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs' },
     '../../../contexts/AuthContext': auth,
+    '../../../layouts/dashboardShell/useDashboardWorkspaceScope': workerScope,
   });
   const base = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -85,14 +97,22 @@ function createHost(apiOverrides = {}) {
     '../../../contexts/WorkspaceContext': { useWorkspace: () => ({
       workspace: 'platform', selectedPharmacyId: null }) },
     './ShiftsBoard': { __esModule: true, default: 'ShiftsBoard' },
+    './ShiftsBoard/components/DatedWorkerOffers': { __esModule: true, default: 'DatedWorkerOffers' },
+    './ShiftsBoard/utils/recurringWorkerOffers': execute('../sidebar/ShiftsBoard/utils/recurringWorkerOffers.ts', {
+      '@chemisttasker/shared-core': core,
+    }),
+    './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
+    '../../../features/offers/OfferRequirements': { WorkerOfferRequirementsInbox: 'WorkerOfferRequirementsInbox' },
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },
     '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs' },
     '../shiftCenter/StaffShiftCentreTabs': tabs,
   };
-  const publicBoard = execute('../sidebar/PublicShiftsPage.tsx', base);
-  const communityBoard = execute('../sidebar/CommunityShiftsPage.tsx', base);
+  base['../../../../landing_next/shared/browser-session'] = { getSessionGeneration: () => session.generation, watchSession: () => () => {} };
+  const browser = { window: { location: { pathname: session.pathname, reload: () => { session.reloads++; } } } };
+  const publicBoard = execute('../sidebar/PublicShiftsPage.tsx', base, browser);
+  const communityBoard = execute('../sidebar/CommunityShiftsPage.tsx', base, browser);
   function render(board, reset = false) {
     stateIndex = 0;
     if (reset) state.length = 0;
@@ -113,17 +133,20 @@ function createHost(apiOverrides = {}) {
   return { session, nav, mount, render, settleEffects, publicBoard, communityBoard };
 }
 
-test('R: both Vite Explorer board mounts hide worker Confirmed/History routes', () => {
+test('R: Vite Explorer tab affordances only permit Public even on a stale Community host', () => {
   const ui = createHost();
   for (const [board, suffix] of [
     [ui.publicBoard, 'public'], [ui.communityBoard, 'community'],
   ]) {
     ui.session.pathname = '/dashboard/explorer/shifts/' + suffix;
     const segment = ui.mount(board);
-    assert.deepEqual(Array.from(segment.tabs.map(t => t.value)), ['public', 'community']);
-    segment.onChange(suffix === 'public' ? 'community' : 'public');
-    assert.equal(ui.nav.at(-1)[0],
-      '/dashboard/explorer/shifts/' + (suffix === 'public' ? 'community' : 'public') + '?ref=notice');
+    assert.deepEqual(Array.from(segment.tabs.map(t => t.value)), ['public']);
+    assert.equal(segment.value, 'public');
+    const before = ui.nav.length;
+    segment.onChange('community'); segment.onChange('confirmed'); segment.onChange('history');
+    assert.equal(ui.nav.length, before, 'unavailable tabs must not navigate through a retained callback');
+    segment.onChange('public');
+    assert.equal(ui.nav.at(-1)[0], '/dashboard/explorer/shifts/public?ref=notice');
   }
 });
 
@@ -131,16 +154,22 @@ test('C: both worker roles retain four personal and public/community Vite tabs',
   for (const role of ['PHARMACIST', 'OTHER_STAFF']) {
     const ui = createHost();
     ui.session.role = role;
-    ui.session.pathname = '/dashboard/' + (role === 'PHARMACIST' ? 'pharmacist' : 'otherstaff') + '/shifts/public';
+    const base = '/dashboard/' + (role === 'PHARMACIST' ? 'pharmacist' : 'otherstaff') + '/shifts';
+    ui.session.pathname = base + '/public';
+    ui.session.search = '?ref=notice&workspace=internal&pharmacy_id=101';
     for (const board of [ui.publicBoard, ui.communityBoard]) {
       const section = ui.mount(board);
       assert.deepEqual(Array.from(section.tabs.map(tab => tab.value)),
         ['public', 'community', 'confirmed', 'history']);
+      section.onChange('public');
+      assert.equal(ui.nav.at(-1)[0], base + '/public?ref=notice&workspace=platform');
+      section.onChange('community');
+      assert.equal(ui.nav.at(-1)[0], base + '/community?ref=notice&workspace=internal');
     }
   }
 });
 
-test('R: Vite direct Explorer Confirmed/History routes redirect without mounting personal pages', () => {
+test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Public', () => {
   let registered;
   const react = { lazy: () => 'LazyPage', Suspense: 'Suspense', StrictMode: 'StrictMode' };
   react.default = react;
@@ -159,6 +188,7 @@ test('R: Vite direct Explorer Confirmed/History routes redirect without mounting
     '@mui/x-date-pickers/LocalizationProvider': { LocalizationProvider: 'LocalizationProvider' },
     '@mui/x-date-pickers/AdapterDayjs': { AdapterDayjs: 'AdapterDayjs' },
     './config/api': { initSharedCoreApi() {} },
+    './components/ui/RouteLoadingState': { __esModule: true, default: 'RouteLoadingState' },
     './contexts/AuthContext': { AuthProvider: 'AuthProvider' },
     './contexts/WorkspaceContext': { WorkspaceProvider: 'WorkspaceProvider' },
     './contexts/ToastContext': { ToastProvider: 'ToastProvider' },
@@ -180,11 +210,14 @@ test('R: Vite direct Explorer Confirmed/History routes redirect without mounting
   }
   execute('../../../main.tsx', core);
   assert.ok(registered, 'the real createBrowserRouter must be called');
-  const root = registered[0];
+  const root = registered.find(node => node.children?.some(child => child.path === 'dashboard/explorer'));
+  assert.ok(root, 'dashboard routes must remain inside the application root');
+  assert.equal(root.hydrateFallbackElement?.type, 'RouteLoadingState', 'cold lazy routes retain the public loading status');
   const dashboard = root.children.find(node => node.path === 'dashboard/explorer');
   assert.ok(dashboard);
+  assert.ok(dashboard.children.find(node => node.path === 'learning'), 'Explorer learning remains an available route');
   const shifts = dashboard.children.find(node => node.path === 'shifts');
-  for (const section of ['confirmed', 'history']) {
+  for (const section of ['community', 'confirmed', 'history']) {
     const target = shifts.children.find(node => node.path === section);
     assert.ok(target, 'direct URL retains explicit safe route for ' + section);
     const redirected = typeof target.element.type === 'function'
@@ -240,6 +273,8 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
   const dashboardPath = execute('../../../../landing_next/migrated/utils/dashboardPath.ts', {});
   const gate = execute('../../../../landing_next/app/dashboard/page.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'next/link': { __esModule: true, default: 'Link' },
+    '@chemisttasker/shared-core': { authDomain: { accessRequestHref() { throw Error('Explorer must not be sent to access requests'); } } },
     '@/shared/session-provider': session, '@/shared/browser-session': browser,
     '@/migrated/utils/dashboardPath': dashboardPath,
   }, display);
@@ -277,6 +312,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
     '@chemisttasker/shared-core': { hasOrganizationAccess: () => false },
     '../utils/dashboardPath': { resolveDashboardPath: dashboardPath.resolveDashboardPath },
     './routeAccess': access,
+    './RouteAccessDenied': { __esModule: true, default: 'RouteAccessDenied' },
   }, display);
 
   // Execute the actual Vite Explorer overview host and its read effect.
@@ -367,7 +403,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
   const publicGate = guard.default({ requiredRole: 'EXPLORER', children: publicChild });
   assert.equal(publicGate.type, actual.publicBoard.default, 'the destination is authorized by real canAccessRoute');
   assert.deepEqual(Array.from(actual.mount(actual.publicBoard).tabs.map(t => t.value)),
-    ['public', 'community']);
+    ['public']);
   await actual.settleEffects();
   assert.equal(publicReads, 1, 'mount effects load the public feed');
   assert.equal(personalCalls, 0, 'mount effects do not request worker-only data');
@@ -410,3 +446,75 @@ test('C: Explorer public board failure retains a working refresh; no personal AP
   assert.equal(recovered.props.shifts[0].id, 904);
   assert.equal(personal, 0);
 });
+
+for (const boardKey of ['publicBoard', 'communityBoard']) {
+  test(`GM15-47 ${boardKey} accepts only the fresh own version and never adds assent to an unaffected offer`, async () => {
+    let version = 'reviewed-1', unaffectedVersion = 'unaffected', flag = true;
+    const shift = { id: 310, slots: [], visibility: boardKey === 'publicBoard' ? 'PLATFORM' : 'OWNER_CHAIN' };
+    const details = () => [
+      { id: 93, user: 57, status:'PENDING', shiftDetail:shift, engagementTermsPreview: { termsVersion:version,
+        cancellationPolicyConsentRequired:flag } },
+      { id: 94, user: 57, status:'PENDING', shiftDetail:shift, engagementTermsPreview: { termsVersion:unaffectedVersion } },
+    ];
+    const exact = [], writes = [];
+    const ui = createHost({
+      fetchShiftOffersService: async filter => {
+        if (filter.offerIds) {
+          exact.push(Array.from(filter.offerIds));
+          return details();
+        }
+        if (filter.status === 'ACCEPTED_AWAITING_PAYMENT') return [{id:97, shift:310,
+          user:57, status:'ACCEPTED_AWAITING_PAYMENT', shiftDetail:shift, reducedDateProposal:{
+            version:'only-list-locator', cancellationPolicyReviewMayBeRequired:true, occurrences:[],
+          }}];
+        return filter.status === 'PENDING' ? details() : [];
+      },
+      acceptShiftOfferService: async (id,payload) => { writes.push([id,JSON.parse(JSON.stringify(payload))]); },
+      fetchSavedShifts: async () => [],
+    });
+    ui.session.role = 'PHARMACIST';
+    ui.session.pathname = '/dashboard/pharmacist/shifts/' + (boardKey === 'publicBoard' ? 'public' : 'community');
+    ui.session.search = '?tab=accepted';
+    const host = ui[boardKey], draw = () => ui.render(host);
+    draw(); await ui.settleEffects(); draw(); await ui.settleEffects();
+    const board = () => nodes(draw(), n => n.type === 'ShiftsBoard' && n.props.title === 'Offers')[0].props;
+    const dialog = () => nodes(draw(), n => n.type === 'ShiftEngagementTermsDialog')[0].props;
+    const awaiting = nodes(draw(), n => n.type === 'AwaitingBookingReview')[0].props;
+    assert.equal(awaiting.offers[0].reducedDateProposal.cancellationPolicyReviewMayBeRequired, true);
+    assert.equal(awaiting.offers[0].reducedDateProposal.termsVersion, undefined);
+    assert.match(awaiting.scopeKey, /57:.*:accepted$/);
+    await board().onApplyAll(board().shifts[0]);
+    const first = dialog();
+    assert.ok(first.open);
+    await first.onConfirm({});
+    assert.equal(writes.length, 0);
+    version = 'reviewed-2';
+    await first.onConfirm({cancellationPolicyAccepted:true});
+    assert.equal(writes.length, 0);
+    assert.equal(dialog().open, false, 'updated version never inherits acceptance');
+    await board().onApplyAll(board().shifts[0]);
+    unaffectedVersion = 'updated-unaffected';
+    await dialog().onConfirm({cancellationPolicyAccepted:true});
+    assert.equal(writes.length, 0, 'generic agreement never follows an unseen update to an unaffected row');
+    assert.equal(dialog().open, false);
+    await board().onApplyAll(board().shifts[0]);
+    await dialog().onConfirm({cancellationPolicyAccepted:true});
+    assert.deepEqual(writes, [[93,{termsVersion:'reviewed-2',cancellationPolicyAccepted:true}], [94,{termsVersion:'updated-unaffected'}]]);
+    assert.deepEqual(exact, Array.from({length:6}, () => [93,94]));
+    flag = false;
+    await board().onApplyAll(board().shifts[0]);
+    assert.equal(dialog().open, false, 'absence of required flag retains direct path');
+    assert.deepEqual(writes.slice(2), [[93,{termsVersion:'reviewed-2'}],[94,{termsVersion:'updated-unaffected'}]]);
+    const old = board(); ui.session.generation++;
+    await old.onApplyAll(old.shifts[0]);
+    assert.equal(writes.length,4);
+    assert.equal(exact.length,7,'old callback did not dispatch a fresh read with changed session');
+    const reload = nodes(draw(), n => n.type === 'Alert' && n.props.action?.props?.children === 'Reload page')[0];
+    assert.ok(reload, 'offer host provides an explicit sign-in recovery rather than adopting stale rows');
+    reload.props.action.props.onClick();
+    assert.equal(ui.session.reloads,1);
+    ui.render(host,true); await ui.settleEffects(); draw(); await ui.settleEffects();
+    await board().onApplyAll(board().shifts[0]);
+    assert.equal(writes.length,6,'refreshed authorized route may review its own current offers');
+  });
+}

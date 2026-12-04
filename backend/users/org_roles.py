@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Iterable, Mapping, MutableMapping, Sequence
 
 from access_control.pharmacy_roles import PharmacyAdminPolicy
+from access_control.admin_roles import can_use_admin_authority
 from users.organization_port import organization_reads
 
 
@@ -247,6 +248,9 @@ def role_capabilities(role: str, admin_level: str | None = None) -> set[str]:
 
 
 def membership_capabilities(membership) -> set[str]:
+    actor = getattr(membership, 'user', None)
+    if actor is not None and not can_use_admin_authority(actor):
+        return set()
     return role_capabilities(getattr(membership, "role", None), getattr(membership, "admin_level", None))
 
 
@@ -264,6 +268,9 @@ def membership_visible_pharmacy_ids(membership) -> list[int]:
 
 def membership_covers_pharmacy(membership, pharmacy) -> bool:
     """Resolve organisation scope only; callers retain their actor and action-capability checks."""
+    actor = getattr(membership, 'user', None)
+    if actor is not None and not can_use_admin_authority(actor):
+        return False
     if not membership or not pharmacy:
         return False
     organization_id = getattr(membership, "organization_id", None)

@@ -5,6 +5,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require(path.resolve(__dirname, '../node_modules/typescript'));
 const base = path.resolve(__dirname, '..');
+const { load } = require('./m4-notification-harness.cjs');
+const proprietor = load('../shared-core/src/domains/organizations/proprietor.ts', {
+  '../../transport/application': { getSessionGeneration: () => 1 },
+});
 const node = (type, props, ...children) => ({ type, props: { ...props, children: children.length === 1 ? children[0] : children } });
 const find = (tree, predicate) => {
   if (!tree) return null;
@@ -37,6 +41,7 @@ function harness(relative, initial = {}, extra = {}, exportName) {
   };
   react.default = react;
   const shared = {
+    ...proprietor,
     workerSkillRole: () => 'PHARMACIST', searchRoleSkillGroups: () => groups,
     financeToday: () => '2026-11-06', financeStatus: () => 'Saved', finance: {},
   };
@@ -100,10 +105,12 @@ test('invoice timeframe choices dispatch the selected value', () => {
   assert.equal(selected, '90d');
 });
 test('public board role filter updates selected role', () => {
-  const h = harness('roles/shared/shifts/AnonymousShiftBoardScreen.tsx');
-  let control = find(h.render(), n => n.type === choices);
+  const h = harness('roles/shared/shifts/AnonymousShiftBoardScreen.tsx', {}, {
+    '@/utils/authSession': { getSessionGeneration: () => 1 },
+  }, 'AccountScopedPublicShiftBoard');
+  let control = find(h.render({ sessionGeneration: 1 }), n => n.type === choices);
   control.props.onValueChange('TECHNICIAN');
-  control = find(h.render(), n => n.type === choices);
+  control = find(h.render({ sessionGeneration: 1 }), n => n.type === choices);
   assert.equal(control.props.value, 'TECHNICIAN');
   assert.ok(control.props.buttons.some(b => b.label === 'Technician'));
 });

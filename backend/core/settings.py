@@ -158,6 +158,7 @@ INSTALLED_APPS = [
     "invoicing.apps.InvoicingConfig",
     "memberships.apps.MembershipsConfig",
     "notifications.apps.NotificationsConfig",
+    "support.apps.SupportConfig",
     "organizations.apps.OrganizationsConfig",
     "onboarding.apps.OnboardingConfig",
     "pharmacy_hub.apps.PharmacyHubConfig",
@@ -227,7 +228,7 @@ CELERY_TASK_TRACK_STARTED = env.bool("CELERY_TASK_TRACK_STARTED", default=True)
 CELERY_TASK_SERIALIZER = env("CELERY_TASK_SERIALIZER", default="json")
 CELERY_RESULT_SERIALIZER = env("CELERY_RESULT_SERIALIZER", default="json")
 CELERY_ACCEPT_CONTENT = _clean_env_list("CELERY_ACCEPT_CONTENT", default=["json"])
-CELERY_IMPORTS = ("team_calendar.tasks", "marketplace.tasks", "ethical_marketplace.tasks", "workforce.tasks")
+CELERY_IMPORTS = ("team_calendar.tasks", "marketplace.tasks", "ethical_marketplace.tasks", "workforce.tasks", "pharmacy_hub.tasks")
 EMAIL_TASK_RATE_LIMIT = env("EMAIL_TASK_RATE_LIMIT", default="30/m")
 
 # Marketplace capabilities are independently reversible. Public reads are safe to
@@ -248,18 +249,29 @@ VERIFICATION_EXTRA_REQUIREMENTS = [
 _verification_grace = env("VERIFICATION_GRACE_UNTIL", default="")
 VERIFICATION_GRACE_UNTIL = date.fromisoformat(_verification_grace) if _verification_grace else None
 
-ETHICAL_ACCESS_APPLICATIONS_ENABLED = env.bool("ETHICAL_ACCESS_APPLICATIONS_ENABLED", default=True)
+ETHICAL_ACCESS_APPLICATIONS_ENABLED = env.bool("ETHICAL_ACCESS_APPLICATIONS_ENABLED", default=False)
 ETHICAL_PRIVATE_READ_ENABLED = env.bool("ETHICAL_PRIVATE_READ_ENABLED", default=False)
 ETHICAL_INVENTORY_ENABLED = env.bool("ETHICAL_INVENTORY_ENABLED", default=False)
 ETHICAL_NEW_TRANSFERS_ENABLED = env.bool("ETHICAL_NEW_TRANSFERS_ENABLED", default=False)
 ETHICAL_ESCALATION_ENABLED = env.bool("ETHICAL_ESCALATION_ENABLED", default=False)
 ETHICAL_S8_ENABLED = env.bool("ETHICAL_S8_ENABLED", default=False)
+BILLING_CANCELLATION_REFUNDS_ENABLED = env.bool("BILLING_CANCELLATION_REFUNDS_ENABLED", default=False)
+BILLING_BUNDLE_CANCELLATION_REFUNDS_ENABLED = env.bool("BILLING_BUNDLE_CANCELLATION_REFUNDS_ENABLED", default=False)
 CELERY_TASK_ROUTES = {
     "users.tasks.send_email_task": {"queue": "email"},
+    "pharmacy_hub.tasks.deliver_tag_email": {"queue": "email"},
     "invoicing.tasks.deliver_invoice_email": {"queue": "email"},
+    "worker_finance.tasks.send_due_invoice_reminders": {"queue": "email"},
     "client_profile.tasks.run_all_verifications": {"queue": "default"},
     "client_profile.tasks.final_evaluation": {"queue": "default"},
     "client_profile.tasks.send_shift_reminders": {"queue": "notifications"},
+    "shifts.tasks.send_due_booking_reminders": {"queue": "notifications"},
+    "shifts.tasks.process_due_audience_escalations": {"queue": "notifications"},
+    "shifts.tasks.send_due_unfilled_reminders": {"queue": "notifications"},
+    "shifts.tasks.send_due_cancellation_support_reminders": {"queue": "notifications"},
+    "shifts.tasks.recover_clashing_intents": {"queue": "notifications"},
+    "workforce.tasks.send_award_update_notices": {"queue": "notifications"},
+    "shifts.tasks.deliver_pending_agreements": {"queue": "email"},
     "client_profile.tasks.run_referee_reminder": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_submitted": {"queue": "notifications"},
     "client_profile.tasks.email_membership_application_approved": {"queue": "notifications"},
@@ -269,6 +281,86 @@ CELERY_TASK_ROUTES = {
     "onboarding.tasks.verify_skill_certificate_task": {"queue": "ocr"},
 }
 CELERY_BEAT_SCHEDULE = {
+    'completed-standalone-leave-service': {
+        'task': 'workforce.tasks.post_due_standalone_leave_accruals',
+        'schedule': 3600.0,
+    },
+    'recover-paid-posting-purchases': {
+        'task': 'billing.tasks.recover_paid_posting_purchases',
+        'schedule': 300.0,
+    },
+    'optional-availability-review-reminders': {
+        'task': 'talent.tasks.send_due_availability_reviews',
+        'schedule': 3600.0,
+        'options': {'queue': 'notifications'},
+    },
+    'completed-shift-manager-reviews': {
+        'task': 'ratings.tasks.send_due_completion_reviews',
+        'schedule': 300.0,
+        'options': {'queue': 'notifications'},
+    },
+    'deliver-pending-booking-agreements': {
+        'task': 'shifts.tasks.deliver_pending_agreements',
+        'schedule': 60.0,
+        'options': {'queue': 'email'},
+    },
+    'retry-subscription-cancellations': {
+        'task': 'billing.tasks.retry_subscription_cancellations',
+        'schedule': 300.0,
+    },
+    'expire-subscription-renewal-grace': {
+        'task': 'billing.tasks.expire_subscription_grace',
+        'schedule': 3600.0,
+    },
+    'invoice-four-day-reminders': {
+        'task': 'worker_finance.tasks.send_due_invoice_reminders',
+        'schedule': 3600.0,
+        'options': {'queue': 'email'},
+    },
+    'retry-chat-attachment-deletions': {
+        'task': 'chat.tasks.retry_attachment_deletions',
+        'schedule': 300.0,
+    },
+    'recover-due-account-deletions': {
+        'task': 'users.lifecycle_tasks.recover_account_deletions',
+        'schedule': 300.0,
+    },
+    'retry-profile-file-erasures': {
+        'task': 'onboarding.tasks.retry_profile_file_erasures',
+        'schedule': crontab(minute='*/15'),
+    },
+    'retry-recorded-gov-id-deletions': {
+        'task': 'onboarding.tasks.retry_gov_id_deletions',
+        'schedule': crontab(minute='*/15'),
+    },
+    'recover-marketplace-notifications': {
+        'task': 'marketplace.tasks.recover_marketplace_notifications',
+        'schedule': 60.0,
+        'options': {'queue': 'notifications'},
+    },
+    'deliver-pending-alert-emails': {
+        'task': 'notifications.tasks.deliver_pending_alert_emails',
+        'schedule': 60.0,
+        'options': {'queue': 'notifications'},
+    },
+    'expire-shift-payment-reservations': {
+        'task': 'billing.tasks.expire_payment_reservations',
+        'schedule': 60.0,
+    },
+    'talent-reminders-daily': {
+        'task': 'talent.tasks.send_due_talent_reminders',
+        'schedule': crontab(hour=9, minute=0),
+    },
+    'employment-expiry-reminders-daily': {
+        'task': 'workforce.tasks.send_due_employment_expiry_reminders',
+        'schedule': crontab(hour=21, minute=0),
+        'options': {'queue': 'notifications'},
+    },
+    'award-source-update-notices-hourly': {
+        'task': 'workforce.tasks.send_award_update_notices',
+        'schedule': 3600.0,
+        'options': {'queue': 'notifications'},
+    },
     'cleanup-pitch-receipts-daily': {
         'task': 'talent.tasks.cleanup_expired_pitch_receipts',
         'schedule': crontab(hour=2, minute=30),
@@ -296,9 +388,37 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(minute=10),
         "options": {"queue": "notifications"},
     },
-    "shift-reminders-hourly": {
-        "task": "client_profile.tasks.send_shift_reminders",
-        "schedule": crontab(minute=15),
+    "booking-reminders-every-five-minutes": {
+        "task": "shifts.tasks.send_due_booking_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "shift-audience-escalations-every-five-minutes": {
+        "task": "shifts.tasks.process_due_audience_escalations",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "unfilled-shift-reminders-every-five-minutes": {
+        "task": "shifts.tasks.send_due_unfilled_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "cancellation-support-deadlines-every-five-minutes": {
+        "task": "shifts.tasks.send_due_cancellation_support_reminders",
+        "schedule": 300.0,
+        "options": {"queue": "notifications"},
+    },
+    "retry-booking-cancellation-refunds": {
+        "task": "billing.tasks.retry_booking_cancellation_refunds",
+        "schedule": 300.0,
+    },
+    "settle-booking-cancellation-reposts": {
+        "task": "billing.tasks.settle_booking_cancellation_reposts",
+        "schedule": 300.0,
+    },
+    "recover-clashing-intents-every-five-minutes": {
+        "task": "shifts.tasks.recover_clashing_intents",
+        "schedule": 300.0,
         "options": {"queue": "notifications"},
     },
 }
@@ -336,7 +456,16 @@ AXES_ENABLED = env.bool("AXES_ENABLED", default=True)
 AXES_FAILURE_LIMIT = env.int("AXES_FAILURE_LIMIT", default=5)
 AXES_COOLOFF_TIME = timedelta(hours=1)
 AXES_RESET_ON_SUCCESS = True
+AXES_RESET_COOL_OFF_ON_FAILURE_DURING_LOCKOUT = False
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_SENSITIVE_PARAMETERS = [
+    "username", "ip_address", "captcha_token", "recovery_code", "code", "challenge_token", "trusted_device_token",
+]
+
+# Invitation links (first password) last as long as the invitation; reset links are limited to one hour.
+PASSWORD_RESET_TIMEOUT = 7 * 24 * 60 * 60
+PASSWORD_RESET_LINK_SECONDS = 60 * 60
+APP_TWO_FACTOR_ENROLLMENT_ENABLED = env.bool('APP_TWO_FACTOR_ENROLLMENT_ENABLED', default=False)
 
 REST_FRAMEWORK = {
     # Preserve the established numeric ID wire contract through DRF 3.17's BigIntegerField mapping.
@@ -508,7 +637,7 @@ SIMPLE_JWT = {
     # Short‑lived access token
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=env.int('JWT_ACCESS_TOKEN_MINUTES', default=30)),
     # Longer‑lived refresh token
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=90),
+    'REFRESH_TOKEN_LIFETIME': timedelta(hours=2),
     # Issue a new refresh token each time /refresh/ is called
     'ROTATE_REFRESH_TOKENS': True,
     # Blacklist old refresh tokens—prevents reuse
@@ -518,8 +647,9 @@ SIMPLE_JWT = {
 }
 
 JWT_REMEMBER_ME_REFRESH_TOKEN_LIFETIME = timedelta(
-    days=env.int("JWT_REMEMBER_ME_REFRESH_TOKEN_DAYS", default=7)
+    days=min(env.int("JWT_REMEMBER_ME_REFRESH_TOKEN_DAYS", default=90), 90)
 )
+JWT_NATIVE_REFRESH_TOKEN_LIFETIME = timedelta(days=env.int("JWT_NATIVE_REFRESH_TOKEN_DAYS", default=90))
 
 # HttpOnly JWT cookie settings for web clients
 JWT_AUTH_COOKIE = env("JWT_AUTH_COOKIE", default="ct_access")
@@ -539,6 +669,13 @@ CSRF_COOKIE_SAMESITE = env("CSRF_COOKIE_SAMESITE", default="Lax")
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+# Chat file release is fail-closed unless the trusted scanner and private storage are configured.
+CHAT_CLAMD_HOST = env('CHAT_CLAMD_HOST', default='').strip()
+CHAT_CLAMD_PORT = env.int('CHAT_CLAMD_PORT', default=3310)
+CHAT_CLAMD_UNIX_SOCKET = env('CHAT_CLAMD_UNIX_SOCKET', default='').strip()
+CHAT_SCAN_TIMEOUT_SECONDS = env.int('CHAT_SCAN_TIMEOUT_SECONDS', default=20)
+CHAT_PRIVATE_MEDIA_ROOT = env('CHAT_PRIVATE_MEDIA_ROOT', default=str(BASE_DIR / 'private_chat_files'))
+CHAT_PRIVATE_AZURE_CONTAINER = env('CHAT_PRIVATE_AZURE_CONTAINER', default='').strip()
 
 _azure_storage_required = [
     env("AZURE_ACCOUNT_NAME", default="").strip(),
@@ -579,10 +716,12 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {
         'verbose': {
+            '()': 'infrastructure.logging_privacy.RefereeLinkLogFormatter',
             'format': '[%(levelname)s %(asctime)s %(process)d] %(name)s %(message)s',
             'datefmt': "%Y-%m-%d %H:%M:%S",
         },
         'simple': {
+            '()': 'infrastructure.logging_privacy.RefereeLinkLogFormatter',
             'format': '[%(levelname)s] %(name)s: %(message)s'
         },
     },
@@ -643,7 +782,7 @@ RECAPTCHA_SECRET_KEY = env('RECAPTCHA_SECRET_KEY')
 AZURE_OCR_ENDPOINT=env('AZURE_OCR_ENDPOINT')
 AZURE_OCR_KEY=env('AZURE_OCR_KEY')
 
-SCRAPINGBEE_API_KEY=env('SCRAPINGBEE_API_KEY')
+SCRAPINGBEE_API_KEY=env('SCRAPINGBEE_API_KEY', default='')
 AHPRA_SOURCE = env('AHPRA_SOURCE', default='scrapingbee')
 AHPRA_ENFORCEMENT_ENABLED = env.bool('AHPRA_ENFORCEMENT_ENABLED', default=True)
 AHPRA_TEST_LOOKUP_ENABLED = env.bool('AHPRA_TEST_LOOKUP_ENABLED', default=False)
@@ -655,11 +794,10 @@ AHPRA_VERIFIER_TOKEN_SHA256 = env('AHPRA_VERIFIER_TOKEN_SHA256', default='')
 MOBILEMESSAGE_USERNAME = env('MOBILEMESSAGE_USERNAME')
 MOBILEMESSAGE_PASSWORD = env('MOBILEMESSAGE_PASSWORD')
 MOBILEMESSAGE_SENDER = env('MOBILEMESSAGE_SENDER')
-# Test environments only: return the mobile OTP in the API response for the app
-# to display instead of sending a paid SMS. Ignored outside local/test/staging.
-MOBILE_OTP_DISPLAY_IN_APP = env.bool("MOBILE_OTP_DISPLAY_IN_APP", default=DEBUG) and (
-    os.environ.get("APP_ENV", "local").lower() in {"local", "dev", "development", "test", "staging"}
-)
+# An environment label does not establish that its account data is synthetic.
+# Only disposable test code may provide exact (fixture email, normalized mobile)
+# pairs. Do not populate this from environment variables or an account profile.
+MOBILE_OTP_SYNTHETIC_RECIPIENTS: frozenset[tuple[str, str]] = frozenset()
 
 MOBILE_LATEST_VERSION = env("MOBILE_LATEST_VERSION", default="1.0.11")
 MOBILE_MINIMUM_SUPPORTED_VERSION = env("MOBILE_MINIMUM_SUPPORTED_VERSION", default="1.0.10")
@@ -676,7 +814,13 @@ MOBILE_IOS_STORE_URL = env(
 STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY', default='')
 # New live collection is enabled per accepted capability; test-mode staging stays usable.
 BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED = env.bool("BILLING_LIVE_SHIFT_FULFILLMENT_ENABLED", default=False)
+BILLING_PLATFORM_INVOICE_CONFIG = env.json("BILLING_PLATFORM_INVOICE_CONFIG", default={})
 BILLING_LIVE_SHIFT_PENALTY_ENABLED = env.bool("BILLING_LIVE_SHIFT_PENALTY_ENABLED", default=False)
+BILLING_POSTING_PURCHASE_ENABLED = env.bool("BILLING_POSTING_PURCHASE_ENABLED", default=False)
+BILLING_LIVE_POSTING_PURCHASE_ENABLED = env.bool("BILLING_LIVE_POSTING_PURCHASE_ENABLED", default=False)
+BILLING_LIVE_POSTING_REFUND_ENABLED = env.bool("BILLING_LIVE_POSTING_REFUND_ENABLED", default=False)
+BILLING_POSTING_PURCHASE_POLICY_RESOLVER = env("BILLING_POSTING_PURCHASE_POLICY_RESOLVER", default="billing.recruitment_policy.approved_recruitment_policy")
+BILLING_POSTING_PURCHASE_OPERATION_RESOLVER = env("BILLING_POSTING_PURCHASE_OPERATION_RESOLVER", default="billing.recruitment_policy.approved_recruitment_operation")
 STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET', default='')
 
 # Billing Honeymoon & Free Trial
@@ -725,3 +869,14 @@ if not USE_REDIS_CHANNEL_LAYER:
 # Anonymous community publication is available in local DEBUG sessions while
 # production deployments still require an explicit opt-in.
 PUBLIC_COMMUNITY_ENABLED = env.bool("PUBLIC_COMMUNITY_ENABLED", default=DEBUG)
+
+
+# Optional foreground locum attendance. Owner-approved numeric limits must be
+# explicitly configured before enabling; no distance/privacy policy is implied.
+ATTENDANCE_LOCATION_POLICY = {
+    "enabled": env.bool("ATTENDANCE_LOCATION_ENABLED", default=False),
+    "radius_m": env.float("ATTENDANCE_LOCATION_RADIUS_M", default=None),
+    "max_accuracy_m": env.float("ATTENDANCE_LOCATION_MAX_ACCURACY_M", default=None),
+    "max_age_seconds": env.float("ATTENDANCE_LOCATION_MAX_AGE_SECONDS", default=None),
+    "challenge_max_age_seconds": env.float("ATTENDANCE_LOCATION_CHALLENGE_MAX_AGE_SECONDS", default=None),
+}

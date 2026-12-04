@@ -1,10 +1,11 @@
 """
 Calendar and Work Notes API views.
-Reuses existing scoping helpers (HubScopeResolver, org_roles, admin_helpers).
+Uses current pharmacy, organization and confirmed working-day authority.
 """
 from datetime import date, timedelta
 
 from django.db.models import Q
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
@@ -14,22 +15,16 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from users.org_roles import (
-    membership_capabilities,
-    membership_visible_pharmacies,
-    OrgCapability,
-)
 from users.models import OrganizationMembership
 from users.org_roles import ORG_WIDE_ADMIN_ROLES
 
-from organizations.access import is_admin_of, pharmacies_user_admins
-from pharmacy_hub.access import HubScopeResolver
 from memberships.models import Membership
-from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
 from organizations.models import Pharmacy
 from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee, WorkNoteCompletion
 from team_calendar.serializers import CalendarEventSerializer, CalendarFeedSerializer, WorkNoteSerializer
 from team_calendar.recurrence import expand_recurrence_dates
+from team_calendar.scope import CalendarScopeMixin, request_calendar_scope, refresh_mutation_scope
+from team_calendar.audit import snapshot, record_change
 
 
 def _query_id(request, name):
@@ -62,117 +57,6 @@ def _query_date(request, name):
     if parsed is None:
         raise ValidationError({name: "Invalid date format. Use YYYY-MM-DD."})
     return parsed
-
-
-class CalendarScopeMixin:
-    """
-    Mixin providing calendar-specific scoping using existing helpers.
-    """
-    
-    def get_accessible_pharmacy_ids(self, user):
-        """
-        Get all pharmacy IDs the user can access for calendar purposes.
-        Includes:
-        - Pharmacies where user is a member
-        - Pharmacies where user is an admin
-        - Pharmacies visible via org membership (REGION_ADMIN, etc.)
-        """
-        pharmacy_ids = set()
-        
-        # Direct memberships
-        pharmacy_ids.update(
-            Membership.objects.filter(user=user, is_active=True)
-            .values_list('pharmacy_id', flat=True)
-        )
-        
-        # Admin assignments
-        pharmacy_ids.update(
-            pharmacies_user_admins(user).values_list('id', flat=True)
-        )
-
-        # Pharmacy owners
-        pharmacy_ids.update(
-            Pharmacy.objects.filter(owner__user=user).values_list('id', flat=True)
-        )
-        
-        # Organization memberships with pharmacy visibility
-        org_memberships = user.organization_memberships.select_related('organization').prefetch_related('pharmacies')
-        for membership in org_memberships:
-            visible = membership_visible_pharmacies(membership)
-            pharmacy_ids.update(visible.values_list('id', flat=True))
-        
-        return pharmacy_ids
-    
-    def get_accessible_organization_ids(self, user):
-        """
-        Get organization IDs the user can access for org-level calendar events.
-        """
-        org_ids = set()
-        
-        # Via staff memberships at pharmacies within orgs
-        org_ids.update(
-            Membership.objects.filter(user=user, is_active=True)
-            .exclude(pharmacy__organization__isnull=True)
-            .values_list('pharmacy__organization_id', flat=True)
-        )
-        
-        # Via direct org membership
-        org_ids.update(
-            OrganizationMembership.objects.filter(user=user)
-            .values_list('organization_id', flat=True)
-        )
-        
-        return org_ids
-    
-    def can_manage_calendar(self, user, pharmacy_id):
-        """
-        Check if user can create/edit calendar events for a pharmacy.
-        Requires admin permissions or MANAGE_ROSTER capability.
-        """
-        if is_admin_of(user, pharmacy_id):
-            return True
-        
-        # Check org-level permissions
-        pharmacy = Pharmacy.objects.filter(id=pharmacy_id).select_related('organization', 'owner').first()
-        if pharmacy and pharmacy.organization_id:
-            org_membership = OrganizationMembership.objects.filter(
-                user=user,
-                organization_id=pharmacy.organization_id,
-            ).first()
-            if org_membership:
-                caps = membership_capabilities(org_membership)
-                if OrgCapability.MANAGE_ROSTER in caps or OrgCapability.MANAGE_ADMINS in caps:
-                    return True
-
-        if pharmacy and pharmacy.owner_id:
-            owner_user_id = getattr(pharmacy.owner, "user_id", None)
-            if owner_user_id == user.id:
-                return True
-        
-        return False
-    
-    def can_create_work_notes(self, user, pharmacy_id):
-        """
-        Check if user can create/edit work notes for a pharmacy.
-        Any active member of the pharmacy can create work notes.
-        """
-        # Admins can always create
-        if self.can_manage_calendar(user, pharmacy_id):
-            return True
-        
-        # Any active member of this pharmacy can create work notes
-        return Membership.objects.filter(
-            user=user,
-            pharmacy_id=pharmacy_id,
-            is_active=True,
-        ).exists()
-    
-    def can_view_birthdays(self, user, pharmacy_id):
-        """
-        Check if user can view staff birthdays.
-        Requires admin permissions.
-        """
-        return self.can_manage_calendar(user, pharmacy_id)
 
 
 class CalendarEventViewSet(
@@ -226,9 +110,11 @@ class CalendarEventViewSet(
                 Q(pharmacy_id__in=pharmacy_ids) | Q(organization_id__in=org_ids)
             )
         
-        # Date range filter
+        # Outside workers see occurrences, even when the series began before
+        # the requested range. Their actual dates are restricted below.
+        scope = self.calendar_scope(user)
         if date_from:
-            queryset = queryset.filter(date__gte=date_from)
+            queryset = queryset.filter(Q(date__gte=date_from) | Q(pharmacy_id__in=scope.booked))
         if date_to:
             queryset = queryset.filter(date__lte=date_to)
         
@@ -236,9 +122,12 @@ class CalendarEventViewSet(
         if source:
             queryset = queryset.filter(source=source)
         
+        queryset = self.calendar_scope(user).restrict(queryset, events=True, occurrence=_query_date(self.request, 'occurrence_date'), lower=date_from, upper=date_to)
         return queryset.order_by('date', 'start_time')
     
+    @transaction.atomic
     def perform_create(self, serializer):
+        refresh_mutation_scope(self.request)
         pharmacy_id = self.request.data.get('pharmacy')
         organization_id = self.request.data.get('organization')
         
@@ -263,10 +152,15 @@ class CalendarEventViewSet(
         else:
             raise ValidationError({"pharmacy": "Either pharmacy or organization is required."})
         
-        serializer.save()
+        row = serializer.save()
+        record_change(row, actor=self.request.user, action='create', after=snapshot(row))
     
+    @transaction.atomic
     def perform_update(self, serializer):
-        event = self.get_object()
+        event = CalendarEvent.objects.select_for_update().get(pk=serializer.instance.pk)
+        refresh_mutation_scope(self.request)
+        serializer.instance = event
+        before = snapshot(event)
         
         # Can't edit auto-generated events
         if event.source != CalendarEvent.Source.MANUAL:
@@ -289,9 +183,13 @@ class CalendarEventViewSet(
         if (getattr(dest_pharmacy, 'pk', None) != event.pharmacy_id
                 or getattr(dest_organization, 'pk', None) != event.organization_id):
             raise PermissionDenied("Cannot reassign a calendar event to another pharmacy or organization.")
-        serializer.save()
+        row = serializer.save()
+        record_change(row, actor=self.request.user, action='update', before=before, after=snapshot(row))
     
+    @transaction.atomic
     def perform_destroy(self, instance):
+        instance = CalendarEvent.objects.select_for_update().get(pk=instance.pk)
+        refresh_mutation_scope(self.request)
         if instance.source != CalendarEvent.Source.MANUAL:
             raise PermissionDenied("Cannot delete auto-generated events.")
         
@@ -307,6 +205,7 @@ class CalendarEventViewSet(
             if not is_org_admin:
                 raise PermissionDenied("Only organization admins can delete organization-level events.")
         
+        record_change(instance, actor=self.request.user, action='delete', before=snapshot(instance))
         instance.delete()
 
 
@@ -348,9 +247,11 @@ class WorkNoteViewSet(
             pharmacy_ids = self.get_accessible_pharmacy_ids(user)
             queryset = queryset.filter(pharmacy_id__in=pharmacy_ids)
         
-        # Date range filter
+        # Outside workers see occurrences, even when the series began before
+        # the requested range. Their actual dates are restricted below.
+        scope = self.calendar_scope(user)
         if date_from:
-            queryset = queryset.filter(date__gte=date_from)
+            queryset = queryset.filter(Q(date__gte=date_from) | Q(pharmacy_id__in=scope.booked))
         if date_to:
             queryset = queryset.filter(date__lte=date_to)
         
@@ -368,9 +269,12 @@ class WorkNoteViewSet(
                 Q(assignees__membership_id__in=my_membership_ids) | Q(is_general=True)
             ).distinct()
         
+        queryset = self.calendar_scope(user).restrict(queryset, occurrence=_query_date(self.request, 'occurrence_date'), lower=date_from, upper=date_to)
         return queryset.order_by('-date', '-created_at')
     
+    @transaction.atomic
     def perform_create(self, serializer):
+        refresh_mutation_scope(self.request)
         pharmacy_id = self.request.data.get('pharmacy')
         
         if not pharmacy_id:
@@ -379,10 +283,15 @@ class WorkNoteViewSet(
         if not self.can_create_work_notes(self.request.user, int(pharmacy_id)):
             raise PermissionDenied("You don't have permission to create work notes for this pharmacy.")
         
-        serializer.save()
+        row = serializer.save()
+        record_change(row, actor=self.request.user, action='create', after=snapshot(row))
     
+    @transaction.atomic
     def perform_update(self, serializer):
-        note = self.get_object()
+        note = WorkNote.objects.select_for_update().get(pk=serializer.instance.pk)
+        refresh_mutation_scope(self.request)
+        serializer.instance = note
+        before = snapshot(note)
         
         if not self.can_create_work_notes(self.request.user, note.pharmacy_id):
             raise PermissionDenied("You don't have permission to edit this work note.")
@@ -390,12 +299,17 @@ class WorkNoteViewSet(
         target = serializer.validated_data.get('pharmacy', note.pharmacy)
         if getattr(target, 'pk', None) != note.pharmacy_id:
             raise PermissionDenied("Cannot reassign a work note to another pharmacy.")
-        serializer.save()
+        row = serializer.save()
+        record_change(row, actor=self.request.user, action='update', before=before, after=snapshot(row))
     
+    @transaction.atomic
     def perform_destroy(self, instance):
+        instance = WorkNote.objects.select_for_update().get(pk=instance.pk)
+        refresh_mutation_scope(self.request)
         if not self.can_create_work_notes(self.request.user, instance.pharmacy_id):
             raise PermissionDenied("You don't have permission to delete this work note.")
         
+        record_change(instance, actor=self.request.user, action='delete', before=snapshot(instance))
         instance.delete()
 
     def _get_occurrence_date(self, request, note):
@@ -415,9 +329,13 @@ class WorkNoteViewSet(
         ).first()
     
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def mark_done(self, request, pk=None):
         """Mark a work note as done."""
-        note = self.get_object()
+        note = WorkNote.objects.select_for_update().get(pk=self.get_object().pk)
+        refresh_mutation_scope(self.request)
+        if not self.can_create_work_notes(request.user, note.pharmacy_id):
+            raise PermissionDenied('Working-day calendar access is read-only.')
         membership = self._get_user_membership(request.user, note.pharmacy_id)
         if not membership:
             raise PermissionDenied("You don't have an active membership for this pharmacy.")
@@ -429,7 +347,7 @@ class WorkNoteViewSet(
             raise PermissionDenied("You can only mark notes assigned to you as done.")
 
         occurrence_date = self._get_occurrence_date(request, note)
-        WorkNoteCompletion.objects.update_or_create(
+        completion, created = WorkNoteCompletion.objects.get_or_create(
             work_note=note,
             membership=membership,
             occurrence_date=occurrence_date,
@@ -438,22 +356,34 @@ class WorkNoteViewSet(
                 "completed_by": request.user,
             },
         )
+        if created:
+            record_change(note, actor=request.user, action='complete', entity_type='completion',
+                          before={'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': False},
+                          after={'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': True, 'completed_at': completion.completed_at.isoformat()})
         return Response(self.get_serializer(note).data)
     
     @action(detail=True, methods=['post'])
+    @transaction.atomic
     def mark_open(self, request, pk=None):
         """Mark a work note as open."""
-        note = self.get_object()
+        note = WorkNote.objects.select_for_update().get(pk=self.get_object().pk)
+        refresh_mutation_scope(self.request)
+        if not self.can_create_work_notes(request.user, note.pharmacy_id):
+            raise PermissionDenied('Working-day calendar access is read-only.')
         membership = self._get_user_membership(request.user, note.pharmacy_id)
         if not membership:
             raise PermissionDenied("You don't have an active membership for this pharmacy.")
 
         occurrence_date = self._get_occurrence_date(request, note)
-        WorkNoteCompletion.objects.filter(
+        deleted, _ = WorkNoteCompletion.objects.filter(
             work_note=note,
             membership=membership,
             occurrence_date=occurrence_date,
         ).delete()
+        if deleted:
+            record_change(note, actor=request.user, action='reopen', entity_type='completion',
+                          before={'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': True},
+                          after={'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': False})
         return Response(self.get_serializer(note).data)
 
 
@@ -478,6 +408,9 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
             next_month = date_from.replace(day=28) + timedelta(days=4)
             date_to = next_month - timedelta(days=next_month.day)
         
+        if date_to < date_from or (date_to - date_from).days > 366:
+            raise ValidationError({'date_to': 'Choose a date range of at most one year.'})
+
         # Get accessible IDs
         accessible_pharmacy_ids = self.get_accessible_pharmacy_ids(user)
         accessible_org_ids = self.get_accessible_organization_ids(user)
@@ -532,7 +465,7 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
             )
         )
         event_query = event_query.filter(
-            Q(recurrence__isnull=True, date__gte=date_from, date__lte=date_to)
+            ((Q(recurrence__isnull=True) | Q(recurrence={})) & Q(date__gte=date_from, date__lte=date_to))
             | recurring_event_q
         )
 
@@ -547,12 +480,13 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
             )
         )
         work_note_query = work_note_query.filter(
-            Q(recurrence__isnull=True, date__gte=date_from, date__lte=date_to)
+            ((Q(recurrence__isnull=True) | Q(recurrence={})) & Q(date__gte=date_from, date__lte=date_to))
             | recurring_note_q
         )
 
-        events = list(event_query.order_by('date', 'start_time'))
-        work_notes = list(work_note_query.order_by('date'))
+        scope = self.calendar_scope(user)
+        events = list(scope.restrict(event_query, events=True).order_by('date', 'start_time'))
+        work_notes = list(scope.restrict(work_note_query).order_by('date'))
 
         note_pharmacy_ids = {note.pharmacy_id for note in work_notes}
         membership_map = {}
@@ -608,11 +542,15 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
         for evt in events:
             base_data = CalendarEventSerializer(evt, many=False, context={'request': request}).data
             rec_dates = expand_recurrence_dates(evt.date, evt.recurrence, date_from, date_to)
-            if not rec_dates:
+            if not rec_dates and not evt.recurrence:
+                if evt.pharmacy_id in scope.booked and evt.date not in scope.days_for(evt):
+                    continue
                 base_data['is_occurrence'] = False
                 serialized_events.append(base_data)
             else:
                 for occurrence in rec_dates:
+                    if evt.pharmacy_id in scope.booked and occurrence not in scope.days_for(evt):
+                        continue
                     occurrence_data = dict(base_data)
                     occurrence_data['occurrence_date'] = occurrence.isoformat()
                     occurrence_data['series_id'] = base_data['id']
@@ -626,7 +564,9 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
             base_data = WorkNoteSerializer(note, many=False, context={'request': request}).data
             membership_id = membership_map.get(note.pharmacy_id)
             rec_dates = expand_recurrence_dates(note.date, note.recurrence, date_from, date_to)
-            if not rec_dates:
+            if not rec_dates and not note.recurrence:
+                if note.pharmacy_id in scope.booked and note.date not in scope.days_for(note):
+                    continue
                 if membership_id:
                     base_data['status'] = (
                         WorkNote.Status.DONE
@@ -642,6 +582,8 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
                 serialized_notes.append(base_data)
             else:
                 for occurrence in rec_dates:
+                    if note.pharmacy_id in scope.booked and occurrence not in scope.days_for(note):
+                        continue
                     occurrence_data = dict(base_data)
                     if membership_id:
                         occurrence_data['status'] = (

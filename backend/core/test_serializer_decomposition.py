@@ -58,7 +58,7 @@ class SerializerDecompositionContracts(SimpleTestCase):
             "postgresql": "serializer_field_contracts.postgresql.json",
         }
         self.assertIn(connection.vendor, filenames)
-        expected = json.loads((ROOT / "core/contracts" / filenames[connection.vendor]).read_text())
+        expected = json.loads((ROOT / "core/contracts" / filenames[connection.vendor]).read_text(encoding="utf-8"))
         self.assertEqual(len(expected), 27)
         for qualified, contract in expected.items():
             with self.subTest(serializer=qualified):
@@ -82,12 +82,105 @@ class SerializerDecompositionContracts(SimpleTestCase):
                         "validators": [],
                         "default": "empty",
                     })
+                if qualified == "shifts.ShiftOfferSerializer":
+                    # D02 adds a separate paid deadline without replacing the
+                    # legacy and fee-waived deadline or accepting either as input.
+                    for name in ("pay_by_at", "payment_due_at"):
+                        self.assertEqual(actual["fields"].pop(name, None), {
+                            "required": False, "read_only": True, "write_only": False,
+                            "allow_null": True, "type": "DateTimeField", "source": name,
+                            "validators": [], "default": "empty",
+                        })
+                # M1 adds read-only booking projections. Pin each exact extension
+                # independently, including the nested shift in an offer, and
+                # retain the original hashes for every legacy field.
+                method_field = {
+                    "required": False, "read_only": True, "write_only": False,
+                    "allow_null": False, "type": "SerializerMethodField",
+                    "source": "*", "validators": [], "default": "empty",
+                }
+                # Decision 29 adds the canonical read-only cover/swap timing
+                # projection. Pin the extension and retain all original field
+                # keys and hashes, including the write contract.
+                if qualified == "shifts.WorkerShiftRequestSerializer":
+                    self.assertEqual(actual["fields"].pop("request_timing", None), method_field)
+                if qualified in ("shifts.MyShiftSerializer", "shifts.ShiftSerializer"):
+                    self.assertEqual(actual["fields"].pop("booking_changes", None), method_field)
+                if qualified == "shifts.ShiftOfferSerializer":
+                    for name in ("booked_occurrences", "reduced_date_proposal", "booking_requirements"):
+                        self.assertEqual(actual["fields"].pop(name, None), method_field)
+                    self.assertEqual(actual["fields"]["shift_detail"]["fields"].pop("booking_changes", None),
+                                     method_field)
+                if qualified in ('shifts.ShiftSerializer', 'shifts.ShiftOfferSerializer'):
+                    posting_fields = actual['fields'] if qualified == 'shifts.ShiftSerializer' else actual['fields']['shift_detail']['fields']
+                    self.assertEqual(posting_fields.pop('posting_state', None), method_field)
+                    # Pharmacy-scoped widening controls are a read-only projection;
+                    # the original direct and nested contracts remain pinned.
+                    self.assertEqual(posting_fields.pop('widening_notice_choices', None), method_field)
+                    # Approved recruitment and regional-audience policy adds
+                    # these exact fields to both direct and nested shifts.
+                    # Preserve every historical field and hash below.
+                    self.assertEqual(posting_fields.pop('recruitment_entitlement', None), method_field)
+                    self.assertEqual(posting_fields.pop('escalation_region', None), {
+                        'required': False, 'read_only': False, 'write_only': False,
+                        'allow_null': False, 'type': 'CharField', 'source': 'escalation_region',
+                        'max_length': '255', 'allow_blank': 'True', 'default': 'empty',
+                        'validators': ['MaxLengthValidator', 'ProhibitNullCharactersValidator',
+                                       'ProhibitSurrogateCharactersValidator'],
+                    })
+                    self.assertEqual(posting_fields.pop('escalate_to_region', None), {
+                        'required': False, 'read_only': False, 'write_only': False,
+                        'allow_null': True, 'type': 'DateTimeField', 'source': 'escalate_to_region',
+                        'validators': [], 'default': 'empty',
+                    })
+                    visibility_choices = posting_fields['visibility']['choices']
+                    self.assertEqual(visibility_choices, [
+                        ['FULL_PART_TIME', 'Full/Part Time Pharmacy Members'],
+                        ['LOCUM_CASUAL', 'Locum/Casual Pharmacy Members'],
+                        ['OWNER_CHAIN', 'Owner Chain'],
+                        ['REGION', 'Organization Region'],
+                        ['ORG_CHAIN', 'Organization Chain'],
+                        ['PLATFORM', 'Platform (Public)'],
+                    ])
+                    visibility_choices.remove(['REGION', 'Organization Region'])
+                # Optional proprietor confirmation adds the existing business
+                # phone to the nested pharmacy projection. Pin this extension
+                # explicitly; every original serializer hash remains unchanged.
+                if qualified in ("shifts.MyShiftSerializer", "shifts.ShiftSerializer", "shifts.ShiftOfferSerializer"):
+                    shift_fields = (actual["fields"]["shift_detail"]["fields"]
+                                    if qualified == "shifts.ShiftOfferSerializer" else actual["fields"])
+                    self.assertEqual(shift_fields["pharmacy_detail"]["fields"].pop("phone", None), {
+                        "required": False, "read_only": False, "write_only": False,
+                        "allow_null": False, "type": "CharField", "source": "marketplace_business_phone",
+                        "max_length": "32", "allow_blank": "True", "default": "empty",
+                        "validators": ["MaxLengthValidator", "ProhibitNullCharactersValidator",
+                                       "ProhibitSurrogateCharactersValidator"],
+                    })
+                # GM-08-Q09 exposes the optional roster plan read-only through
+                # each existing slot projection. Pin every nested extension;
+                # keep the original hashes and all legacy write fields intact.
+                planned_break_paths = {
+                    "shifts.ShiftSlotSerializer": ("fields",),
+                    "shifts.OpenShiftSerializer": ("fields", "slots", "child", "fields"),
+                    "shifts.ShiftCounterOfferSerializer": ("fields", "slots", "child", "fields", "slot", "fields"),
+                    "shifts.ShiftCounterOfferSlotSerializer": ("fields", "slot", "fields"),
+                    "shifts.ShiftOfferSerializer": ("fields", "slot_detail", "fields"),
+                }
+                if qualified in planned_break_paths:
+                    slot_fields = actual
+                    for key in planned_break_paths[qualified]:
+                        slot_fields = slot_fields[key]
+                    self.assertEqual(slot_fields.pop("planned_breaks", None), {
+                        "required": False, "read_only": True, "write_only": False,
+                        "allow_null": False, "type": "JSONField", "source": "planned_breaks",
+                        "validators": [], "default": "empty",
+                    })
                 self.assertEqual(sorted(actual["fields"]), contract["fields"])
                 digest = hashlib.sha256(json.dumps(actual, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
                 self.assertEqual(digest, contract["sha256"], "Review any intentional field-contract change explicitly.")
 
     def test_public_exports_are_the_defining_classes_not_wrappers(self):
-        report = json.loads((ROOT.parent / "docs/architecture/SERIALIZER_SPLIT_REVIEW.json").read_text())
+        report = json.loads((ROOT.parent / "docs/architecture/SERIALIZER_SPLIT_REVIEW.json").read_text(encoding="utf-8"))
         for qualified, record in report["definitions"].items():
             with self.subTest(definition=qualified):
                 domain, name = qualified.split(".")
@@ -99,7 +192,7 @@ class SerializerDecompositionContracts(SimpleTestCase):
     def test_implementations_do_not_import_back_through_public_facades(self):
         for domain in ("shifts", "pharmacy_hub"):
             for path in (ROOT / domain / "serialization").glob("*.py"):
-                tree = ast.parse(path.read_text())
+                tree = ast.parse(path.read_text(encoding="utf-8"))
                 for node in ast.walk(tree):
                     if isinstance(node, ast.ImportFrom):
                         self.assertNotIn(node.module, ("shifts.serializers", "pharmacy_hub.serializers"), str(path))

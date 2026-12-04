@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Square, SquareCheck } from 'lucide-react-native';
 import type {
@@ -9,6 +9,8 @@ import type {
 import { BottomSheet, Button, Pill, ScalePressable } from '@/components/ui';
 import { colors, font, radius, space, touch, type } from '@/constants/tokens';
 import type { TermsAcceptanceStatus } from '../../workerShiftDetailLogic';
+import { CancellationPolicyConsent, CancellationPolicyReview, currentCancellationTerms } from '../../cancellation-policy-review';
+import { requirementModeLabel } from '@/features/offers/requirementPresentation';
 
 type Props = {
   visible: boolean;
@@ -24,6 +26,7 @@ type Props = {
 
 const termsFor = (offer: ShiftOffer): ShiftEngagementTerms | null =>
   (offer.engagementTermsPreview as ShiftEngagementTerms | null | undefined) ?? null;
+const aud = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
 
 export default function ShiftEngagementTermsDialog({
   visible,
@@ -38,11 +41,18 @@ export default function ShiftEngagementTermsDialog({
 }: Props) {
   const [accepted, setAccepted] = useState(false);
   const [contractorConfirmed, setContractorConfirmed] = useState(false);
+  const [cancellationAcceptedFor, setCancellationAcceptedFor] = useState<ShiftOffer[] | null>(null);
+  const recordedPolicy = useRef<ShiftOffer[] | null>(null);
+  const liveOffers = useRef<ShiftOffer[] | null>(null);
+  liveOffers.current = visible ? offers : null;
+  if (recordedPolicy.current !== liveOffers.current) recordedPolicy.current = null;
 
   useEffect(() => {
     if (visible) {
       setAccepted(false);
       setContractorConfirmed(false);
+      recordedPolicy.current = null;
+      setCancellationAcceptedFor(null);
     }
   }, [visible, offers]);
 
@@ -52,18 +62,28 @@ export default function ShiftEngagementTermsDialog({
   );
   const primary = terms[0] ?? null;
   const blocked = terms.some((item) => item.blocked);
+  const hasScheduleOverlap = terms.some((item) => item.scheduleOverlapWarning === true);
   const requiresAcceptance = terms.some((item) => item.acceptanceRequired);
   const contractor = terms.some((item) => item.engagementKind === 'INDEPENDENT_CONTRACTOR');
+  const recruitment = terms.some((item) => Boolean(item.recruitmentTerms));
+  const acceptanceLabel = recruitment
+    ? 'I have reviewed and accept these vacancy terms and advertised pay.'
+    : 'I have reviewed and accept these shift engagement terms, dates and agreed rates.';
   const occurrences = terms.flatMap((item) => item.occurrences ?? []);
   const isReloading = loading || status === 'reloading';
   const isFresh = !status || status === 'fresh';
-  const showRetry = (!primary || status === 'failed' || status === 'reloading' || status === 'stale') && Boolean(onRetry);
+  const policyOffers = offers.filter(offer => termsFor(offer)?.cancellationPolicyConsentRequired === true);
+  const requiresCancellationConsent = policyOffers.length > 0;
+  const policyUnavailable = policyOffers.some(offer => !currentCancellationTerms(termsFor(offer)));
+  const policyAccepted = cancellationAcceptedFor === offers;
+  const showRetry = (policyUnavailable || !primary || status === 'failed' || status === 'reloading' || status === 'stale') && Boolean(onRetry);
   const canConfirm =
     Boolean(primary)
     && isFresh
     && !blocked
     && (!requiresAcceptance || accepted)
     && (!contractor || contractorConfirmed)
+    && (!policyOffers.length || (!policyUnavailable && policyAccepted))
     && !isReloading;
 
   return (
@@ -71,7 +91,7 @@ export default function ShiftEngagementTermsDialog({
       open={visible}
       onClose={loading ? () => {} : onDismiss}
       dismissable={!loading}
-      title="Review shift engagement terms"
+      title={recruitment ? 'Review vacancy offer' : 'Review shift engagement terms'}
       footer={
         <View style={styles.footerRow}>
           <Button label="Cancel" variant="outlined" onPress={onDismiss} disabled={loading} style={styles.actionBtn} />
@@ -84,12 +104,17 @@ export default function ShiftEngagementTermsDialog({
             />
           ) : (
             <Button
-              label={loading ? 'Confirming...' : 'Accept & confirm'}
+              label={loading ? (requiresCancellationConsent ? 'Accepting...' : 'Confirming...')
+                : (requiresCancellationConsent || hasScheduleOverlap) ? 'Accept offer' : 'Accept & confirm'}
               disabled={!canConfirm}
-              onPress={() => onConfirm({
-                engagementTermsAccepted: requiresAcceptance ? accepted : undefined,
-                independentContractorStatusConfirmed: contractor ? contractorConfirmed : undefined,
-              })}
+              onPress={() => {
+                if (!canConfirm || (policyOffers.length && (liveOffers.current !== offers || recordedPolicy.current !== offers))) return;
+                return onConfirm({
+                  engagementTermsAccepted: requiresAcceptance ? accepted : undefined,
+                  independentContractorStatusConfirmed: contractor ? contractorConfirmed : undefined,
+                  ...(policyOffers.length && policyAccepted ? { cancellationPolicyAccepted: true } : {}),
+                });
+              }}
               style={styles.actionBtn}
             />
           )}
@@ -98,6 +123,11 @@ export default function ShiftEngagementTermsDialog({
     >
       <View style={styles.content}>
             {error ? <Text style={styles.error}>{error}</Text> : null}
+            {isFresh && hasScheduleOverlap ? (
+              <View style={styles.callout}>
+                <Text accessibilityRole="alert" style={styles.warning}>This offer overlaps work already in your schedule. You can accept the offer without reserving the shift. Resolve the clash before the booking can be confirmed.</Text>
+              </View>
+            ) : null}
             {showRetry ? (
               <View style={styles.callout}>
                 <Text style={styles.warning}>
@@ -119,13 +149,13 @@ export default function ShiftEngagementTermsDialog({
               <>
                 <View style={styles.chips}>
                   {primary.paymentPreference ? <Pill label={`Payment: ${primary.paymentPreference}`} outlined /> : null}
-                  {primary.settlementChannel ? <Pill label={`Settlement: ${primary.settlementChannel}`} outlined /> : null}
+                  {primary.settlementChannel && !recruitment ? <Pill label={`Settlement: ${primary.settlementChannel}`} outlined /> : null}
                   {primary.awardClassification ? <Pill label={`Award: ${primary.awardClassification}`} tone="violet" /> : null}
                   {primary.payBasis ? <Pill label={`Basis: ${primary.payBasis}`} outlined /> : null}
                 </View>
 
                 {primary.facilitatorNotice ? <Text style={styles.notice}>{primary.facilitatorNotice}</Text> : null}
-                {primary.relationshipNotice ? <Text style={styles.notice}>{primary.relationshipNotice}</Text> : null}
+                {primary.relationshipNotice && !recruitment ? <Text style={styles.notice}>{primary.relationshipNotice}</Text> : null}
                 {primary.payrollSetupStatus === 'DEFERRED' ? (
                   <View style={styles.callout}>
                     <Text style={styles.warning}>
@@ -147,12 +177,14 @@ export default function ShiftEngagementTermsDialog({
                   </Text>
                 ) : null}
 
-                <Text style={styles.heading}>Agreed shift details</Text>
+                <Text style={styles.heading}>{recruitment ? 'Vacancy details' : 'Agreed shift details'}</Text>
+                {recruitment && primary.relationshipNotice ? <Text style={styles.notice}>{primary.relationshipNotice}</Text> : null}
                 {occurrences.map((item, index) => (
                   <View key={`${item.slotId ?? 'shift'}-${item.date}-${index}`}>
                     <Text style={styles.row}>
                       {item.date} · {item.startTime}-{item.endTime}
                       {item.agreedRate ? ` · Final ${item.agreedRate}/hr` : ''}
+                      {item.unpaidBreakMinutes !== undefined ? ` · Unpaid break: ${item.unpaidBreakMinutes} minutes` : ''}
                     </Text>
                     {item.awardFloorRate || item.ownerBonus || item.postedRate ? (
                       <Text style={styles.caption}>
@@ -164,6 +196,71 @@ export default function ShiftEngagementTermsDialog({
                   </View>
                 ))}
 
+                {offers.map(offer => { const item = termsFor(offer); return item?.requirements?.length ? <View style={styles.callout} key={`requirements-${offer.id}`}>
+                  <Text style={styles.heading}>Offer #{offer.id} · Booking requirements version {item.requirementsVersion}</Text>
+                  {item.requirements.map(requirement => <Text key={requirement.code} style={styles.row}>
+                    {requirement.label} · {requirementModeLabel[requirement.mode]}
+                  </Text>)}
+                  <Text style={styles.notice}>Accepting acknowledges these conditions. Missing evidence can be completed in your profile before the pharmacy’s final confirmation. You can review updated requirements or decline the offer from Offers.</Text>
+                </View> : null; })}
+                {isFresh && offers.map((offer) => {
+                  const item = termsFor(offer);
+                  const review = item?.incomeEstimate;
+                  if (!review) return null;
+                  const gst = review.gstCents != null ? aud.format(review.gstCents / 100)
+                    : review.gstStatus === 'NOT_APPLICABLE' ? 'Not applicable' : 'Not confirmed';
+                  const superPay = review.superCents != null && review.agreedSuperPercent != null
+                    ? `${aud.format(review.superCents / 100)} on top (${review.agreedSuperPercent}%)`
+                    : review.superStatus === 'ADVERTISED_RATE' && item?.recruitmentTerms?.superPercent != null
+                      ? `${item.recruitmentTerms.superPercent}% advertised` : 'Amount not confirmed';
+                  const payDetailsUnconfirmed = review.gstStatus === 'UNCONFIRMED' || review.superStatus === 'UNCONFIRMED';
+                  return <View key={`pay-review-${offer.id}`} style={styles.callout}>
+                    <Text style={styles.heading} accessibilityRole="header">{offers.length > 1 ? `Offer #${offer.id} · Pay summary` : 'Pay summary'}</Text>
+                    <Text style={styles.row}>
+                      {review.status === 'NOT_SCHEDULED' ? 'No shift total: this vacancy has no scheduled shift.' :
+                        review.status === 'ESTIMATED' && review.scheduledBaseCents != null
+                          ? `Estimated scheduled base pay (AUD): ${aud.format(review.scheduledBaseCents / 100)}`
+                          : 'Estimated scheduled base pay is unavailable.'}
+                    </Text>
+                    <Text style={styles.notice}>GST: {gst}</Text>
+                    {review.scheduledPaymentCents != null && <Text style={styles.notice}>Estimated shift payment: {aud.format(review.scheduledPaymentCents / 100)}</Text>}
+                    <Text style={styles.notice}>Super: {superPay}</Text>
+                    {review.status === 'ESTIMATED' && <Text style={styles.notice}>
+                      Estimates use the quoted rates and scheduled time less unpaid breaks.
+                      {payDetailsUnconfirmed && ' You can accept while confirming outstanding GST or super details with the pharmacy.'}
+                    </Text>}
+                  </View>;
+                })}
+                {isFresh && offers.map((offer) => {
+                  const item = termsFor(offer);
+                  const review = item?.cancellationCompensation;
+                  if (item?.cancellationPolicyConsentRequired) {
+                    return review && currentCancellationTerms(item) ? <CancellationPolicyReview key={offer.id} policy={review}
+                      label={offers.length > 1 ? 'Offer #' + offer.id + ' · Cancellation pay' : 'Cancellation pay'} /> : null;
+                  }
+                  if (!review?.noticeBands.length) return null;
+                  const bands = review.noticeBands;
+                  return <View key={`cancellation-review-${offer.id}`} style={styles.callout}>
+                    <Text style={styles.heading} accessibilityRole="header">{offers.length > 1 ? `Offer #${offer.id} · Cancellation pay` : 'Cancellation pay'}</Text>
+                    <Text style={styles.notice}>If the pharmacy cancels a confirmed shift and cancellation pay applies, it is based on your agreed pay for the cancelled work. This is separate from platform booking fees.</Text>
+                    {bands.map(({ minimumNoticeHours: hours, percent }, index) => (
+                      <Text key={hours} style={styles.row}>{index === 0
+                        ? `${hours} hours or more before start: ${percent}%`
+                        : `${hours} to under ${bands[index - 1].minimumNoticeHours} hours before start: ${percent}%`}</Text>
+                    ))}
+                    <Text style={styles.row}>{`Under ${bands[bands.length - 1].minimumNoticeHours} hours before start: ${review.beforeStartPercent}%`}</Text>
+                    <Text style={styles.row}>{`At or after start: ${review.atOrAfterStartPercent}%`}</Text>
+                  </View>;
+                })}
+                {isFresh && !blocked && requiresCancellationConsent
+                  ? <Text style={styles.notice}>The pharmacy still needs to confirm your booking.</Text> : null}
+                {isFresh && !blocked && !policyUnavailable && policyOffers.length > 0
+                  ? <CancellationPolicyConsent checked={policyAccepted} disabled={isReloading}
+                      onToggle={() => {
+                        if (liveOffers.current !== offers || isReloading || policyUnavailable) return;
+                        recordedPolicy.current = recordedPolicy.current === offers ? null : offers;
+                        setCancellationAcceptedFor(recordedPolicy.current);
+                      }} /> : null}
                 {primary.invoiceNotice ? <Text style={styles.notice}>{primary.invoiceNotice}</Text> : null}
                 {primary.superNotice ? <Text style={styles.warning}>{primary.superNotice}</Text> : null}
                 {primary.legalReviewNotice ? <Text style={styles.caption}>{primary.legalReviewNotice}</Text> : null}
@@ -176,11 +273,11 @@ export default function ShiftEngagementTermsDialog({
                     onPress={() => setAccepted((value) => !value)}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: accepted }}
-                    accessibilityLabel="I have reviewed and accept these shift engagement terms, dates and agreed rates."
+                    accessibilityLabel={acceptanceLabel}
                     style={styles.checkboxRow}
                   >
                     {accepted ? <SquareCheck size={22} color={colors.accentStrong} strokeWidth={2} /> : <Square size={22} color={colors.textSecondary} strokeWidth={2} />}
-                    <Text style={styles.checkboxLabel}>I have reviewed and accept these shift engagement terms, dates and agreed rates.</Text>
+                    <Text style={styles.checkboxLabel}>{acceptanceLabel}</Text>
                   </ScalePressable>
                 ) : null}
 

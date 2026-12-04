@@ -1,8 +1,10 @@
+import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import type {
   PharmacySummary,
   RosterAssignment,
   WorkerShiftRequest as WorkerShiftRequestDto,
   Shift as SharedShift,
+  WorkerRequestTiming,
 } from '@chemisttasker/shared-core';
 
 export interface Pharmacy {
@@ -18,6 +20,8 @@ export interface UserDetail {
 }
 
 export interface SlotDetail {
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_break_minutes?: number;
   id: number;
   date: string;
   start_time: string;
@@ -39,6 +43,7 @@ export interface UiLeaveRequest {
 }
 
 export interface WorkerSwapRequest {
+  request_timing?: WorkerRequestTiming;
   id: number;
   pharmacy: number;
   role: string;
@@ -50,8 +55,10 @@ export interface WorkerSwapRequest {
 }
 
 export interface Assignment {
+  request_timing?: WorkerRequestTiming;
   id: number | string;
   slot_date: string;
+  cover_released_at?: string | null;
   user: number | null;
   slot?: number;
   shift?: number;
@@ -91,6 +98,8 @@ export const mapAssignmentToView = (
 ): Assignment => ({
   id: assignment.id,
   slot_date: assignment.slotDate,
+  cover_released_at: assignment.coverReleasedAt,
+  request_timing: assignment.requestTiming,
   user: assignment.user ?? null,
   slot: assignment.slot ?? undefined,
   shift: assignment.shift ?? undefined,
@@ -105,6 +114,8 @@ export const mapAssignmentToView = (
     date: assignment.slotDetail.date,
     start_time: assignment.slotDetail.startTime,
     end_time: assignment.slotDetail.endTime,
+    planned_breaks: assignment.slotDetail.plannedBreaks?.map(({kind,minutes,startTime})=>({kind,minutes,start_time:startTime})),
+    planned_break_minutes: assignment.slotDetail.plannedBreakMinutes,
   },
   shift_detail: {
     id: assignment.shiftDetail.id,
@@ -145,6 +156,7 @@ export const mapOpenShiftToView = (shift: SharedShift): OpenShift => {
 };
 
 export const mapWorkerRequestToView = (request: WorkerShiftRequestDto): WorkerSwapRequest => ({
+  request_timing: request.requestTiming,
   id: request.id,
   pharmacy: request.pharmacy ?? 0,
   role: request.role,

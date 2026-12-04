@@ -1,6 +1,6 @@
 """Attendance and kiosk: kiosk devices and pairing, pharmacy QR sessions, worker PINs, attendance sessions, append-only events, offline kiosk events, provisional approvals and corrections."""
 from django.db import models, transaction
-from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.hashers import check_password, is_password_usable, make_password
 from django.db.models import Q
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -174,13 +174,18 @@ class WorkerPIN(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     MAX_FAILED_ATTEMPTS = 5
-    LOCKOUT_DURATION = timedelta(minutes=15)
+    LOCKOUT_DURATION = timedelta(minutes=5)
 
     @property
     def is_locked(self):
         if self.locked_until and timezone.now() < self.locked_until:
             return True
         return False
+
+    @property
+    def has_usable_pin(self):
+        """False when never set or after a manager reset left an unusable hash."""
+        return bool(self.pin_hash) and is_password_usable(self.pin_hash)
 
     def set_pin(self, raw_pin):
         """Hash a code without saving; the owner-authorized service saves it."""
@@ -226,6 +231,36 @@ class WorkerPIN(models.Model):
 
     def __str__(self):
         return f"PIN for {self.membership}"
+
+
+class WorkerShiftEvidence(models.Model):
+    """Private notes and device-reported arrival evidence; never an attendance/payroll event."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    assignment = models.ForeignKey('client_profile.ShiftSlotAssignment', on_delete=models.SET_NULL,
+                                  null=True, related_name='private_worker_evidence')
+    request_id = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    kind = models.CharField(max_length=16, choices=[('note', 'Personal note'), ('location', 'Arrival stamp')])
+    shift_id = models.PositiveBigIntegerField()
+    slot_id = models.PositiveBigIntegerField()
+    work_date = models.DateField()
+    booked_start = models.DateTimeField()
+    booked_end = models.DateTimeField()
+    observed_at = models.DateTimeField(help_text='Device-reported time; not a verified payroll clock-in.')
+    received_at = models.DateTimeField(auto_now_add=True)
+    note = models.CharField(max_length=1000, blank=True)
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(max_digits=10, decimal_places=6, null=True, blank=True)
+    accuracy_m = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'request_id'], name='attendance_evidence_user_key')]
+        indexes = [models.Index(fields=['user', '-received_at'], name='attendance_evidence_user_date')]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError('Personal shift evidence cannot be overwritten.')
+        return super().save(*args, **kwargs)
 
 
 class AttendanceSession(models.Model):
@@ -324,9 +359,14 @@ class AttendanceEvent(models.Model):
         BREAK_START = "BREAK_START", "Break Start"
         BREAK_END = "BREAK_END", "Break End"
 
+    class BreakKind(models.TextChoices):
+        PAID = "PAID", "Paid break"
+        UNPAID = "UNPAID", "Unpaid break"
+
     class Source(models.TextChoices):
         QR_KIOSK = "QR_KIOSK", "QR Kiosk"
         MOBILE_QR = "MOBILE_QR", "Mobile QR"
+        MOBILE_GPS = "MOBILE_GPS", "Mobile location"
         KIOSK_PIN = "KIOSK_PIN", "Kiosk PIN"
         IN_APP = "IN_APP", "In-App"
         MANAGER = "MANAGER", "Manager"
@@ -356,6 +396,9 @@ class AttendanceEvent(models.Model):
     )
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     request_id = models.UUIDField(null=True, blank=True, db_index=True)
+    clock_out_note = models.TextField(blank=True, default="", max_length=1000)
+    break_kind = models.CharField(max_length=6, choices=BreakKind.choices, blank=True, default="",
+        help_text="Explicit worker choice on BREAK_START. Blank preserves legacy unpaid calculation.")
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     objects = ImmutableAttendanceQuerySet.as_manager()
@@ -610,3 +653,34 @@ class AttendanceCorrection(models.Model):
             f"Correction on event {self.original_event_id} "
             f"by {self.corrected_by} at {self.corrected_at}"
         )
+
+
+class LocationClockReceiptQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise ValidationError("Location attendance receipts cannot be changed.")
+
+
+class LocationClockReceipt(models.Model):
+    """Idempotency and minimal verification evidence for a canonical attendance event.
+
+    Coordinates and signed challenges are never retained. This supplementary
+    evidence follows the existing private phone-evidence account-erasure hook;
+    the canonical attendance event remains in the attendance audit ledger.
+    """
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    request_id = models.UUIDField()
+    challenge_id = models.CharField(max_length=36, unique=True)
+    fingerprint = models.CharField(max_length=64)
+    event = models.OneToOneField(AttendanceEvent, on_delete=models.PROTECT, related_name="location_receipt")
+    verification = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = LocationClockReceiptQuerySet.as_manager()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "request_id"], name="attendance_location_request_unique")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Location attendance receipts cannot be changed.")
+        return super().save(*args, **kwargs)

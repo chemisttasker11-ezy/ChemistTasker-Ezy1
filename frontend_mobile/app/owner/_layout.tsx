@@ -1,3 +1,5 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+import { getSessionGeneration } from '@/utils/authSession';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { View } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
@@ -12,7 +14,6 @@ import {
   ClipboardCheck,
   Clock,
   CreditCard,
-  Gift,
   HardHat,
   HeartHandshake,
   Landmark,
@@ -22,7 +23,6 @@ import {
   Plus,
   ReceiptText,
   Search,
-  ShieldCheck,
   ShoppingBag,
   Store,
   UserCheck,
@@ -32,7 +32,8 @@ import {
   Wallet,
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
-import { resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
+import { getOrganizationMembership } from '@chemisttasker/shared-core';
+import { resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute, resolveBillingNotificationRoute, resolveCalendarNotificationRoute, resolveChatNotificationRoomId, resolveShiftNotificationRoute, resolveWorkforceNotificationRoute } from '@/utils/notificationNavigation';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { useAdminCan } from '@/context/AdminWorkspaceContext';
@@ -109,7 +110,6 @@ const more: MoreGroup[] = [
       { label: 'Invoices', icon: ReceiptText, route: '/owner/invoice' },
       { label: 'Finance & BAS', icon: Landmark, route: '/finance' },
       { label: 'Pills', icon: Pill, route: '/owner/pills' },
-      { label: 'Pill rewards', icon: Gift, route: '/rewards/pills' },
       { label: 'Subscription', icon: CreditCard, route: '/owner/subscription-seats' },
     ],
   },
@@ -120,7 +120,6 @@ const more: MoreGroup[] = [
       { label: 'Talent Board', icon: Search, route: '/owner/talent-board' },
       { label: 'Marketplace', icon: ShoppingBag, route: '/marketplace' },
           { label: 'Learning materials', icon: BookOpen, route: '/owner/learning' },
-      { label: 'Ethical Marketplace', icon: ShieldCheck, route: '/marketplace/ethical/access' },
     ],
   },
 ];
@@ -131,7 +130,7 @@ export default function OwnerLayout() {
   const router = useRouter();
   const unsavedRegistry = useUnsavedChangesRegistry();
   const guardedNavigation = useGuardedNavigation();
-  const { user, isLoading, hasCapability } = useAuth();
+  const { user, isLoading, hasCapability, expiredSession } = useAuth();
   const pathname = usePathname();
   // Push taps open in the active shell (a delegated admin in /admin stays there), not the base role's.
   const persona = shiftPersonaFromPath(pathname) ?? 'owner';
@@ -181,32 +180,33 @@ export default function OwnerLayout() {
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
-      router.replace('/login' as any);
+      if (!expiredSession) router.replace('/login' as any);
       return;
     }
     if (user.role !== 'OWNER') {
-      switch (user.role) {
-        case 'PHARMACIST':
-          router.replace('/pharmacist/dashboard' as any);
-          break;
-        case 'OTHER_STAFF':
-          router.replace('/otherstaff/dashboard' as any);
-          break;
-        case 'EXPLORER':
-          router.replace('/explorer/dashboard' as any);
-          break;
-        case 'ORGANIZATION':
-          router.replace('/organization/dashboard' as any);
-          break;
-        default:
-          router.replace('/login' as any);
-      }
+      router.replace(accessDeniedRoute(pathname) as any);
     }
-  }, [isLoading, router, user]);
+  }, [expiredSession, isLoading, router, user, pathname]);
 
+  const organizationRole = getOrganizationMembership(user)?.role;
   useEffect(() => {
+    let active = true;
+    const session = getSessionGeneration();
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+      if (!active || session !== getSessionGeneration()) return;
       const data: any = response?.notification?.request?.content?.data || {};
+      // The root listener verifies private alert destinations across every workspace.
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      if (resolveRatingNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
+      const billingRoute = resolveBillingNotificationRoute({
+        actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data, userRole: user?.role, organizationRole,
+      });
+      if (billingRoute !== undefined) {
+        if (billingRoute) guardedNavigation(() => {
+          if (active && session === getSessionGeneration()) router.push(billingRoute as any);
+        });
+        return;
+      }
       const roomId = resolveChatNotificationRoomId({
         actionUrl: data.action_url ?? data.actionUrl ?? null,
         payload: data,
@@ -248,8 +248,8 @@ export default function OwnerLayout() {
         guardedNavigation(() => router.push(route as any));
       }
     });
-    return () => sub.remove();
-  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.role]);
+    return () => { active = false; sub.remove(); };
+  }, [adminCan, guardedNavigation, hasCapability, persona, router, user?.id, user?.role, organizationRole]);
 
   const { backTarget, isPharmacyDetail } = useMemo(() => {
     if (!pathname) return { backTarget: null, isPharmacyDetail: false };

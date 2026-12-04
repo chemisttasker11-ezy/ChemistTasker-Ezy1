@@ -5,6 +5,9 @@ ordering around the organization-owned pharmacy-admin route.
 """
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from memberships.profile_qr_api import (
+    ApplyProfileQRView, InviteProfileQRView, OwnProfileQRView, ResolveProfileQRView, RotateProfileQRView,
+)
 
 from memberships.views import (
     MagicLinkInfoView,
@@ -44,6 +47,11 @@ router.registry.extend(intake_router.registry)
 router.registry.extend(self_router.registry)
 
 urlpatterns = [
+    path("profile-qr/", OwnProfileQRView.as_view(), name="profile-qr"),
+    path("profile-qr/rotate/", RotateProfileQRView.as_view(), name="profile-qr-rotate"),
+    path("profile-qr/resolve/", ResolveProfileQRView.as_view(), name="profile-qr-resolve"),
+    path("profile-qr/invite/", InviteProfileQRView.as_view(), name="profile-qr-invite"),
+    path("profile-qr/apply/", ApplyProfileQRView.as_view(), name="profile-qr-apply"),
     path("magic/memberships/<str:token>/", MagicLinkInfoView.as_view(), name="magic-membership-detail"),
     path(
         "magic/memberships/<str:token>/apply/",

@@ -1,10 +1,13 @@
 // The worker's Shift Centre: History. Shifts the worker has done, with an invoice and a pharmacy rating for each.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Rating, Skeleton, Snackbar, Stack, TextField, Typography } from "@mui/material";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../contexts/AuthContext";
+import { useWorkspace } from "../../../contexts/WorkspaceContext";
 import {
   createRatingService,
+  getRepeatWorkPrompt,
+  submitRepeatWorkResponse,
   fetchMyHistoryShifts,
   fetchMyRatingForTargetService,
   fetchRatingsSummaryService,
@@ -15,13 +18,35 @@ import PageHeader from "../../../components/ui/PageHeader";
 import { STAFF_SECTION_COPY, StaffShiftCentreTabs } from "../shiftCenter/StaffShiftCentreTabs";
 import { ACTION_ICONS, PharmacyDetailsDialog, WorkerBookedShiftBoard } from "../shiftCenter/WorkerBookedShifts";
 import { RowAction } from "../shiftCenter/ShiftCentreParts";
+import BookingOutcomes from "../shiftCenter/BookingOutcomes";
+import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
 
 const STAR_WORDS = ["", "Poor", "Below expectations", "Good", "Very good", "Excellent"];
 
 export default function MyHistoryShiftsPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, activePersona } = useAuth();
+  const { workspace, selectedPharmacyId } = useWorkspace();
+  const { pathname, search } = useLocation();
+  const query = new URLSearchParams(search);
+  const workspaces = query.getAll('workspace');
   const base = user?.role === "OTHER_STAFF" ? "/dashboard/otherstaff" : "/dashboard/pharmacist";
+  const myPlatformHistory = activePersona !== 'admin' && (user?.role === 'PHARMACIST' || user?.role === 'OTHER_STAFF')
+    && pathname.replace(/\/$/, '') === `${base}/shifts/history`
+    && workspace === 'platform' && selectedPharmacyId == null
+    && !['pharmacy_id', 'pharmacy', 'pharmacyId'].some(key => query.has(key));
+  const canViewMyOutcomes = myPlatformHistory && workspaces.length === 1 && workspaces[0] === 'platform';
+  const canOpenMyOutcomes = myPlatformHistory && workspaces.length === 0;
+  const historySession = getSessionGeneration();
+  const historyScope = JSON.stringify([user?.id, activePersona, workspace, selectedPharmacyId, pathname, search, historySession]);
+  const currentHistoryScope = useRef(historyScope);
+  currentHistoryScope.current = historyScope;
+  const openMyOutcomes = () => {
+    if (!canOpenMyOutcomes || currentHistoryScope.current !== historyScope || getSessionGeneration() !== historySession) return;
+    const newQuery = new URLSearchParams(search);
+    newQuery.set('workspace', 'platform');
+    navigate(`${base}/shifts/history?${newQuery}`);
+  };
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -32,6 +57,12 @@ export default function MyHistoryShiftsPage() {
   const [comment, setComment] = useState("");
   const [loadingExisting, setLoadingExisting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [repeatPrompt, setRepeatPrompt] = useState<Awaited<ReturnType<typeof getRepeatWorkPrompt>> | null>(null);
+  const [repeatAnswer, setRepeatAnswer] = useState<boolean | null>(null);
+  const ratingGeneration = useRef(0);
+  const savingRef = useRef(false);
+  const closeRating = () => { ratingGeneration.current++; setRateTarget(null); setRepeatPrompt(null); };
+  useEffect(() => { closeRating(); return () => { ratingGeneration.current++; }; }, [user?.id]);
 
   const loadRating = (id: number) =>
     fetchRatingsSummaryService({ targetType: "pharmacy", targetId: id })
@@ -50,31 +81,46 @@ export default function MyHistoryShiftsPage() {
   }, []);
 
   const openRating = async (id: number, name: string) => {
+    const generation = ++ratingGeneration.current;
+    setRepeatPrompt(null);
+    setRepeatAnswer(null);
     setRateTarget({ id, name });
     setLoadingExisting(true);
     try {
-      const existing = await fetchMyRatingForTargetService({ targetType: "pharmacy", targetId: id });
+      const prompt = await getRepeatWorkPrompt({ target_type: 'pharmacy', target_id: id });
+      const existing = prompt.mode === 'initial' ? await fetchMyRatingForTargetService({ targetType: "pharmacy", targetId: id }) : null;
+      if (generation !== ratingGeneration.current) return;
+      setRepeatPrompt(prompt);
       setStars(existing?.stars || 0);
       setComment(existing?.comment || "");
     } catch {
+      if (generation !== ratingGeneration.current) return;
+      setMessage("Could not load review eligibility. Close and try again.");
       setStars(0);
       setComment("");
     } finally {
-      setLoadingExisting(false);
+      if (generation === ratingGeneration.current) setLoadingExisting(false);
     }
   };
 
   const saveRating = async () => {
-    if (!rateTarget) return;
+    if (!rateTarget || !repeatPrompt || repeatPrompt.mode === 'complete' || savingRef.current) return;
+    if (repeatPrompt.mode === 'followup' ? repeatAnswer === null : stars === 0) return;
+    const generation = ratingGeneration.current;
+    savingRef.current = true;
     setSaving(true);
     try {
-      await createRatingService({ direction: "WORKER_TO_PHARMACY", ratee_pharmacy: rateTarget.id, stars, comment });
+      if (repeatPrompt.mode === 'followup') await submitRepeatWorkResponse({ target_type: 'pharmacy', target_id: rateTarget.id, assignment_id: repeatPrompt.assignment_id, would_work_again: repeatAnswer! });
+      else await createRatingService({ direction: "WORKER_TO_PHARMACY", ratee_pharmacy: rateTarget.id, stars, comment });
+      if (generation !== ratingGeneration.current) return;
       await loadRating(rateTarget.id);
-      setMessage("Thanks. Your rating is saved.");
-      setRateTarget(null);
+      if (generation !== ratingGeneration.current) return;
+      setMessage("Thanks. Your feedback is saved.");
+      closeRating();
     } catch {
-      setMessage("Your rating could not be saved. Try again.");
+      if (generation === ratingGeneration.current) setMessage("Your feedback could not be saved. Try again.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -100,13 +146,24 @@ export default function MyHistoryShiftsPage() {
             </>
           );
         }} />
+      <BookingOutcomes accountId={user?.id} scope={canViewMyOutcomes ? { side: 'worker' } : null}
+        unavailable={canOpenMyOutcomes ? 'See cancelled bookings, expired offers and no-show reports across pharmacies.'
+          : 'Booking outcomes across pharmacies aren’t shown in this History view.'}
+        unavailableAction={canOpenMyOutcomes && <Button variant="outlined" sx={{ alignSelf: 'flex-start', minHeight: 44 }}
+          onClick={openMyOutcomes}>Show my booking outcomes</Button>} />
 
       <PharmacyDetailsDialog pharmacy={pharmacy ?? null} onClose={() => setPharmacy(null)} />
 
-      <Dialog open={Boolean(rateTarget)} onClose={() => !saving && setRateTarget(null)} fullWidth maxWidth="xs" aria-labelledby="rate-pharmacy-title">
+      <Dialog open={Boolean(rateTarget)} onClose={() => !saving && closeRating()} fullWidth maxWidth="xs" aria-labelledby="rate-pharmacy-title">
         <DialogTitle id="rate-pharmacy-title" sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500 }}>Rate {rateTarget?.name}</DialogTitle>
         <DialogContent>
-          {loadingExisting ? <Skeleton variant="rounded" height={120} /> : (
+          {loadingExisting ? <Skeleton variant="rounded" height={120} /> : repeatPrompt?.mode === 'followup' ? (
+            <Stack spacing={2}>
+              <Typography>Would you work at this pharmacy again? Completed shift: {repeatPrompt.date}</Typography>
+              <Typography variant="body2">Only response totals are shared.</Typography>
+              <Stack direction="row" spacing={1}>{[true, false].map(answer => <Button key={String(answer)} aria-pressed={repeatAnswer === answer} variant={repeatAnswer === answer ? 'contained' : 'outlined'} disabled={saving} onClick={() => setRepeatAnswer(answer)}>{answer ? 'Yes' : 'No'}</Button>)}</Stack>
+            </Stack>
+          ) : repeatPrompt?.mode === 'complete' ? <Typography>All eligible feedback is recorded.</Typography> : !repeatPrompt ? <Typography role="alert">Review eligibility could not be loaded.</Typography> : (
             <Stack spacing={2} sx={{ pt: 0.5 }}>
               <Typography sx={{ fontSize: 13.5, color: "var(--ct-text-secondary)" }}>
                 Your rating helps other workers choose where to work.
@@ -120,8 +177,8 @@ export default function MyHistoryShiftsPage() {
           )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={() => setRateTarget(null)} disabled={saving}>Cancel</Button>
-          <Button variant="contained" onClick={saveRating} disabled={saving || stars === 0}
+          <Button onClick={closeRating} disabled={saving}>Cancel</Button>
+          <Button variant="contained" onClick={saveRating} disabled={saving || loadingExisting || !repeatPrompt || repeatPrompt.mode === 'complete' || (repeatPrompt.mode === 'followup' ? repeatAnswer === null : stars === 0)}
             startIcon={saving ? <CircularProgress size={16} color="inherit" /> : undefined}>
             {saving ? "Saving…" : "Save rating"}
           </Button>

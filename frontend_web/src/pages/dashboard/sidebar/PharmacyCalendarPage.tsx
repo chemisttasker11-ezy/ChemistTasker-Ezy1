@@ -50,7 +50,6 @@ import {
     deleteCalendarEvent,
     deleteWorkNote,
     fetchMembershipsByPharmacy,
-    fetchMyMemberships,
     getCalendarFeed,
     updateCalendarEvent,
     updateWorkNote,
@@ -69,8 +68,24 @@ import {
 } from "./PharmacyCalendarPage.model";
 
 import PharmacyCalendarDialogs from "./PharmacyCalendarDialogs";
+import CalendarScopeGate, { type CalendarScopeProps } from "../../../features/calendar/CalendarScopeGate";
+import CalendarOperationsPanel from "../../../features/calendar/CalendarOperationsPanel";
+import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
 
 export default function PharmacyCalendarPage() {
+    return <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>;
+}
+
+function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope }: CalendarScopeProps) {
+    const selectedPharmacyId = scope.pharmacy_id;
+    const canManage = scope.can_manage && !checking;
+    const canWriteNotes = scope.can_write_notes && !checking;
+    const session = useRef(getSessionGeneration()).current;
+    const active = useRef(false), checked = useRef(!checking), feedGeneration = useRef(0);
+    checked.current = !checking;
+    const isAlive = () => active.current && session === getSessionGeneration();
+    const isCurrent = () => isAlive() && checked.current;
+    useEffect(() => { active.current = true; return () => { active.current = false; feedGeneration.current++; }; }, []);
     const theme = useTheme();
     const isDarkMode = theme.palette.mode === "dark";
     const pageBg = isDarkMode ? "var(--ct-page-bg, #07111f)" : "#f8fafc";
@@ -82,8 +97,6 @@ export default function PharmacyCalendarPage() {
     const [currentMonth, setCurrentMonth] = useState(new Date());
     const [selectedDay, setSelectedDay] = useState<Date>(new Date());
     const [filterType, setFilterType] = useState<ItemType>("all");
-    const [memberships, setMemberships] = useState<any[]>([]);
-    const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(null);
     const [pharmacyMembers, setPharmacyMembers] = useState<any[]>([]);
     const [membersLoading, setMembersLoading] = useState(false);
     const [items, setItems] = useState<CalendarItem[]>([]);
@@ -128,40 +141,16 @@ export default function PharmacyCalendarPage() {
   });
 
     useEffect(() => {
-        const loadMemberships = async () => {
-            try {
-                const data = await fetchMyMemberships({ page_size: 200 });
-                setMemberships(data);
-                if (data.length > 0 && selectedPharmacyId === null) {
-                    const paramPharmacy = searchParams.get("pharmacy_id");
-                    const initialId = paramPharmacy ? Number(paramPharmacy) : getPharmacyId(data[0]);
-                    setSelectedPharmacyId(Number.isFinite(initialId) ? initialId : getPharmacyId(data[0]));
-                }
-            } catch (e) {
-                setError("Unable to load your pharmacy memberships.");
-            }
-        };
-        void loadMemberships();
-    }, []);
-
-    useEffect(() => {
-        if (!selectedPharmacyId) {
-            setPharmacyMembers([]);
-            return;
-        }
-        const loadMembers = async () => {
-            try {
-                setMembersLoading(true);
-                const data = await fetchMembershipsByPharmacy(selectedPharmacyId);
-                setPharmacyMembers(data);
-            } catch (e) {
-                // keep previous members list if fetch fails
-            } finally {
-                setMembersLoading(false);
-            }
-        };
-        void loadMembers();
-    }, [selectedPharmacyId]);
+        let current = true;
+        setPharmacyMembers([]);
+        if (!canWriteNotes) { setMembersLoading(false); return; }
+        setMembersLoading(true);
+        void fetchMembershipsByPharmacy(selectedPharmacyId)
+            .then(data => { if (current && isCurrent()) setPharmacyMembers(data); })
+            .catch(() => { if (current && isCurrent()) setPharmacyMembers([]); })
+            .finally(() => { if (current && isCurrent()) setMembersLoading(false); });
+        return () => { current = false; };
+    }, [selectedPharmacyId, canWriteNotes, session]);
 
     useEffect(() => {
         const newDate = format(selectedDay, "yyyy-MM-dd");
@@ -200,7 +189,10 @@ export default function PharmacyCalendarPage() {
     }, [currentMonth]);
 
     const loadFeed = useCallback(async () => {
-        if (!selectedPharmacyId) {
+        const request = ++feedGeneration.current;
+        const current = () => isCurrent() && request === feedGeneration.current;
+        setItems([]);
+        if (!selectedPharmacyId || checking || !isCurrent()) {
             setItems([]);
             return;
         }
@@ -268,18 +260,21 @@ export default function PharmacyCalendarPage() {
                 };
             });
 
-            const combined = [...mappedEvents, ...mappedNotes];
-            setItems(combined);
-        } catch (e) {
+            const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== "birthday" && scope.working_dates.includes(format(item.date, "yyyy-MM-dd"))));
+            if (current()) setItems(combined);
+        } catch (e: any) {
+            if (!current()) return;
             setError("Unable to load calendar data.");
             setItems([]);
+            if (e?.status === 403) void refreshScope();
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
-    }, [selectedPharmacyId, dateRange.from, dateRange.to]);
+    }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
 
     useEffect(() => {
         void loadFeed();
+        return () => { feedGeneration.current++; };
     }, [loadFeed]);
 
     useEffect(() => {
@@ -329,10 +324,10 @@ export default function PharmacyCalendarPage() {
         return days;
     }, [currentMonth]);
 
-    const getEventsForDay = (day: Date) => items.filter(item => isSameDay(item.date, day));
+    const getEventsForDay = (day: Date) => (checking ? [] : items).filter(item => isSameDay(item.date, day));
 
     const filteredItems = useMemo(() => {
-        if (!selectedDay) return [];
+        if (!selectedDay || checking) return [];
         return items
             .filter(item => isSameDay(item.date, selectedDay))
             .filter(item => {
@@ -342,7 +337,7 @@ export default function PharmacyCalendarPage() {
                 if (filterType === "birthdays") return item.type === "birthday";
                 return true;
             });
-    }, [selectedDay, items, filterType]);
+    }, [selectedDay, items, filterType, checking]);
 
     const handlePrevMonth = () => {
         setCurrentMonth(prev => subMonths(prev, 1));
@@ -359,6 +354,7 @@ export default function PharmacyCalendarPage() {
     };
 
     const handleOpenEventModal = () => {
+        if (!canManage || !isCurrent()) return;
         setEventError(null);
         setEditingEventId(null);
         setEventForm(prev => ({
@@ -379,6 +375,7 @@ export default function PharmacyCalendarPage() {
     };
 
     const handleOpenNoteModal = () => {
+        if (!canWriteNotes || !isCurrent()) return;
         setNoteError(null);
         setEditingNoteId(null);
         setNoteForm({
@@ -398,7 +395,7 @@ export default function PharmacyCalendarPage() {
     };
 
   const handleEditEvent = (item: CalendarItem) => {
-    if (!item.eventData) return;
+    if (!canManage || !isCurrent() || !item.eventData) return;
     const evt = item.eventData;
     const baseId = getBaseItemId(item);
     if (!baseId) return;
@@ -422,7 +419,7 @@ export default function PharmacyCalendarPage() {
   };
 
   const handleCreateOrUpdateEvent = async () => {
-    if (!selectedPharmacyId) return;
+    if (!selectedPharmacyId || !canManage || !isCurrent()) return;
     if (!eventForm.title.trim()) {
       setEventError("Title is required.");
       return;
@@ -453,18 +450,19 @@ export default function PharmacyCalendarPage() {
       } else {
         await createCalendarEvent(payload);
       }
+            if (!isAlive()) return;
             setEventModalOpen(false);
             setEditingEventId(null);
             void loadFeed();
         } catch (e: any) {
-            setEventError(e?.message || "Failed to save event.");
+            if (isAlive()) setEventError(e?.message || "Failed to save event.");
         } finally {
-            setEventSaving(false);
+            if (isAlive()) setEventSaving(false);
         }
     };
 
   const handleEditNote = (item: CalendarItem) => {
-    if (!item.noteData) return;
+    if (!canWriteNotes || !isCurrent() || !item.noteData) return;
     const note = item.noteData;
     const baseId = getBaseItemId(item);
     if (!baseId) return;
@@ -488,7 +486,7 @@ export default function PharmacyCalendarPage() {
   };
 
     const handleCreateOrUpdateNote = async () => {
-        if (!selectedPharmacyId) return;
+        if (!selectedPharmacyId || !canWriteNotes || !isCurrent()) return;
         if (!noteForm.title.trim()) {
             setNoteError("Title is required.");
             return;
@@ -519,13 +517,14 @@ export default function PharmacyCalendarPage() {
             } else {
                 await createWorkNote(payload);
             }
+            if (!isAlive()) return;
             setNoteModalOpen(false);
             setEditingNoteId(null);
             void loadFeed();
         } catch (e: any) {
-            setNoteError(e?.message || "Failed to save work note.");
+            if (isAlive()) setNoteError(e?.message || "Failed to save work note.");
         } finally {
-            setNoteSaving(false);
+            if (isAlive()) setNoteSaving(false);
         }
     };
 
@@ -579,10 +578,10 @@ export default function PharmacyCalendarPage() {
     };
 
     const getPharmacyId = (m: any) =>
-        m?.pharmacyId ?? m?.pharmacyDetail?.id ?? m?.pharmacy?.id ?? null;
+        m?.pharmacyId ?? m?.pharmacy_id ?? m?.pharmacyDetail?.id ?? m?.pharmacy?.id ?? null;
 
     const getPharmacyLabel = (m: any) =>
-        m?.pharmacyName ||
+        m?.pharmacyName || m?.name ||
         m?.pharmacyDetail?.name ||
         m?.pharmacy?.name ||
         (getPharmacyId(m) !== null
@@ -641,7 +640,7 @@ export default function PharmacyCalendarPage() {
                         <Button
                             variant="outlined"
                             startIcon={<AddIcon />}
-                            disabled={!selectedPharmacyId}
+                            disabled={!canManage}
                             onClick={handleOpenEventModal}
                             sx={{
                                 borderRadius: 2,
@@ -656,7 +655,7 @@ export default function PharmacyCalendarPage() {
                         <Button
                             variant="contained"
                             startIcon={<AssignmentIcon />}
-                            disabled={!selectedPharmacyId}
+                            disabled={!canWriteNotes}
                             onClick={handleOpenNoteModal}
                             sx={{
                                 borderRadius: 2,
@@ -692,7 +691,7 @@ export default function PharmacyCalendarPage() {
                                 const nextId = Number(raw);
                                 setSelectedPharmacyId(Number.isFinite(nextId) ? nextId : null);
                             }}
-                            disabled={memberships.length === 0}
+                            disabled={checking || memberships.length === 0}
                         >
                             {memberships.map((m) => (
                                 <MenuItem key={m.id} value={getPharmacyId(m) ?? ""}>
@@ -707,8 +706,14 @@ export default function PharmacyCalendarPage() {
                 </Stack>
             </Paper>
 
+            {checking && <Alert severity="info" sx={{ mb: 2 }}>Checking calendar access…</Alert>}
+            {!checking && scope.working_dates !== null && <Alert severity="info" sx={{ mb: 2 }}>
+                Read-only calendar for your confirmed working days: {scope.working_dates.join(", ") || "None"}. Other days, birthdays and staff details are not available.
+            </Alert>}
+            {!checking && scope.working_dates === null && !scope.can_manage && <Alert severity="info" sx={{ mb: 2 }}>Events are read-only. {scope.can_write_notes ? "You can manage work notes." : "Work notes are read-only."}</Alert>}
+            {!checking && <CalendarOperationsPanel scope={scope} date={format(selectedDay, "yyyy-MM-dd")} onDenied={refreshScope} />}
             {error && (
-                <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+                <Alert severity="error" action={<Button onClick={() => void loadFeed()}>Retry calendar</Button>} sx={{ mb: 3, borderRadius: 2 }}>
                     {error}
                 </Alert>
             )}
@@ -1128,7 +1133,7 @@ export default function PharmacyCalendarPage() {
                                                     </Box>
                                                 )}
                                                 <Stack direction="row" spacing={1} mt={1}>
-                                                    {item.type === "event" && !item.readOnly && (
+                                                    {item.type === "event" && !item.readOnly && canManage && (
                                                         <>
                                                             <Button
                                                                 size="small"
@@ -1146,14 +1151,14 @@ export default function PharmacyCalendarPage() {
                                                                 color="error"
                                                                 onClick={async (e) => {
                                                                     e.stopPropagation();
-                                                                    if (!window.confirm("Delete this event?")) return;
+                                                                    if (!canManage || !isCurrent() || !window.confirm("Delete this event?")) return;
                                                                     try {
                                                                         const baseId = getBaseItemId(item);
                                                                         if (!baseId) return;
                                                                         await deleteCalendarEvent(baseId);
-                                                                        void loadFeed();
+                                                                        if (isCurrent()) void loadFeed();
                                                                     } catch (e) {
-                                                                        // swallow errors for now
+                                                                        if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
                                                                     }
                                                                 }}
                                                             >
@@ -1161,7 +1166,7 @@ export default function PharmacyCalendarPage() {
                                                             </Button>
                                                         </>
                                                     )}
-                                                    {item.type === "note" && (
+                                                    {item.type === "note" && canWriteNotes && (
                                                         <>
                                                             <Button
                                                                 size="small"
@@ -1179,14 +1184,14 @@ export default function PharmacyCalendarPage() {
                                                                 color="error"
                                                                 onClick={async (e) => {
                                                                     e.stopPropagation();
-                                                                    if (!window.confirm("Delete this work note?")) return;
+                                                                    if (!canWriteNotes || !isCurrent() || !window.confirm("Delete this work note?")) return;
                                                                     try {
                                                                         const baseId = getBaseItemId(item);
                                                                         if (!baseId) return;
                                                                         await deleteWorkNote(baseId);
-                                                                        void loadFeed();
+                                                                        if (isCurrent()) void loadFeed();
                                                                     } catch (e) {
-                                                                        // swallow errors for now
+                                                                        if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
                                                                     }
                                                                 }}
                                                             >
@@ -1199,6 +1204,7 @@ export default function PharmacyCalendarPage() {
                                                                     onClick={async (e) => {
                                                                         e.stopPropagation();
                                                                         try {
+                                                                            if (!canWriteNotes || !isCurrent()) return;
                                                                             const action = item.status === "DONE" ? "mark_open" : "mark_done";
                                                                             const baseId = getBaseItemId(item);
                                                                             if (!baseId) return;
@@ -1208,9 +1214,9 @@ export default function PharmacyCalendarPage() {
                                                                                 action,
                                                                                 { occurrence_date: occurrenceDate }
                                                                             );
-                                                                            void loadFeed();
+                                                                            if (isCurrent()) void loadFeed();
                                                                         } catch (e) {
-                                                                            // swallow errors for now
+                                                                            if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
                                                                         }
                                                                     }}
                                                                 >
@@ -1267,7 +1273,7 @@ export default function PharmacyCalendarPage() {
             )}
 
             <PharmacyCalendarDialogs
-                eventModalOpen={eventModalOpen}
+                eventModalOpen={eventModalOpen && canManage}
                 setEventModalOpen={setEventModalOpen}
                 eventForm={eventForm}
                 setEventForm={setEventForm}
@@ -1275,7 +1281,7 @@ export default function PharmacyCalendarPage() {
                 eventError={eventError}
                 editingEventId={editingEventId}
                 handleCreateOrUpdateEvent={handleCreateOrUpdateEvent}
-                noteModalOpen={noteModalOpen}
+                noteModalOpen={noteModalOpen && canWriteNotes}
                 setNoteModalOpen={setNoteModalOpen}
                 noteForm={noteForm}
                 setNoteForm={setNoteForm}

@@ -33,7 +33,7 @@ export function shiftPersonaFromRole(role?: string | null): ShiftPersona | null 
   if (upper === 'OTHER_STAFF') return 'otherstaff';
   if (upper === 'EXPLORER') return 'explorer';
   if (upper === 'ORGANIZATION' || upper.startsWith('ORG_') || upper === 'CHIEF_ADMIN' || upper === 'REGION_ADMIN') return 'organization';
-  if (upper === 'ADMIN' || upper === 'SUPERUSER' || upper === 'PHARMACY_ADMIN') return 'admin';
+  if (upper === 'ADMIN' || upper === 'SUPERUSER' || upper === 'PHARMACY_ADMIN' || upper === 'PHARMACY_MANAGER') return 'admin';
   return null;
 }
 
@@ -129,7 +129,7 @@ export const SHIFT_SECTION_LABELS: Record<ShiftSection, string> = {
 
 /**
  * The Shifts screen sections in tab order, from web: posters get the Shift Centre; pharmacists and other staff
- * get Community (internal) or Public (platform) with Confirmed and History; Explorer gets public/community only.
+ * get Community (internal) or Public (platform) with Confirmed and History; Explorer gets the public section only.
  * Owner/organization also retain their web public/community discovery routes.
  */
 export function shiftSections(surface: Pick<ShiftSurface, 'persona' | 'workspace'>): ShiftSection[] {
@@ -140,7 +140,7 @@ export function shiftSections(surface: Pick<ShiftSurface, 'persona' | 'workspace
   // authority for viewing, interest, offers and each available action.
   if (persona === 'owner' || persona === 'organization') return ['active', 'confirmed', 'history', 'public', 'community'];
   if (persona === 'admin') return ['active', 'confirmed', 'history'];
-  if (persona === 'explorer') return ['public', 'community'];
+  if (persona === 'explorer') return ['public'];
   return [surface.workspace === 'platform' ? 'public' : 'community', 'confirmed', 'history'];
 }
 
@@ -196,7 +196,7 @@ export function shiftRoute(persona: ShiftPersona, link: Partial<Pick<ShiftLink, 
   // Personal Confirmed/History and manager sections are not Explorer routes.
   // Normalize stale notification/dashboard links here as well as in the tab UI.
   const section = persona === 'explorer' && link.section &&
-    link.section !== 'public' && link.section !== 'community' ? 'public' : link.section;
+    link.section !== 'public' ? 'public' : link.section;
   if (section !== link.section) {
     const hashAt = suffix.indexOf('#');
     const query = hashAt < 0 ? suffix : suffix.slice(0, hashAt);

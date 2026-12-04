@@ -30,6 +30,9 @@ import {
   getOnboarding,
   updateOnboardingForm,
 } from '@chemisttasker/shared-core';
+import AvailabilityReviewPanel from '../../../features/talent/AvailabilityReviewPanel';
+import AvailabilityDatesOffPanel from '../../../features/talent/AvailabilityDatesOffPanel';
+import PersonalCalendarBusyPanel from '../../../features/talent/PersonalCalendarBusyPanel';
 import { useAuth } from '../../../contexts/AuthContext';
 import { GoogleMap, Marker, Circle, Autocomplete, useJsApiLoader } from '@react-google-maps/api';
 
@@ -129,6 +132,8 @@ const buildMonthCells = (anchor: Date) => {
 export default function SetAvailabilityPage() {
   const { user } = useAuth();
   const [availabilityEntries, setAvailabilityEntries] = useState<AvailabilityEntry[]>([]);
+  const [availabilityReloadKey, setAvailabilityReloadKey] = useState(0);
+  const regularEntries = availabilityEntries.filter(entry => !entry.isUnavailable);
   const [currentEntry, setCurrentEntry] = useState<AvailabilityDraft>(createEmptyEntry());
   const [notifyNewShifts, setNotifyNewShifts] = useState(false);
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
@@ -170,7 +175,7 @@ export default function SetAvailabilityPage() {
   const savedAvailabilityDateSet = useMemo(() => {
     const dates = new Set<string>();
     availabilityEntries.forEach((entry) => {
-      if (!entry.date) return;
+      if (!entry.date || entry.isUnavailable) return;
       if (!entry.isRecurring || !entry.recurringEndDate || !entry.recurringDays?.length) {
         dates.add(entry.date);
         return;
@@ -180,6 +185,7 @@ export default function SetAvailabilityPage() {
         if (entry.recurringDays.includes(cursor.getDay())) dates.add(toIsoDate(cursor));
       }
     });
+    availabilityEntries.filter(entry => entry.isUnavailable).forEach(entry => dates.delete(entry.date));
     return dates;
   }, [availabilityEntries]);
   const recurringPreviewDateSet = useMemo(() => {
@@ -230,20 +236,24 @@ export default function SetAvailabilityPage() {
   });
 
   useEffect(() => {
+    let current = true;
+    setAvailabilityEntries([]);
     const fetchAvailability = async () => {
       try {
         const entries = await fetchUserAvailabilityService();
+        if (!current) return;
         setAvailabilityEntries(entries as AvailabilityEntry[]);
         setNotifyNewShifts(
           (entries as any[]).some((entry) => Boolean(entry?.notifyNewShifts ?? entry?.notify_new_shifts))
         );
       } catch {
-        showSnackbar('Failed to load availability', 'error');
+        if (current) showSnackbar('Failed to load availability', 'error');
       }
     };
 
-    fetchAvailability();
-  }, []);
+    if (user) void fetchAvailability();
+    return () => { current = false; };
+  }, [user?.id, availabilityReloadKey]);
 
   const onboardingRole = useMemo(() => {
     if (!user?.role) return null;
@@ -414,6 +424,9 @@ export default function SetAvailabilityPage() {
       >
         Set Your Availability
       </Typography>
+      <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+      <PersonalCalendarBusyPanel />
+      <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
 
       <Paper
         sx={{
@@ -438,7 +451,7 @@ export default function SetAvailabilityPage() {
           }}
         />
         <Typography variant="body2" sx={{ mt: 0.75, ml: 4, color: DNA.muted, fontWeight: 700 }}>
-          By checking this box, you will get an instant notification when a public shift matches any availability dates and times you add.
+          Turn this on before you save a time slot to hear about matching public shifts.
         </Typography>
       </Paper>
 
@@ -853,10 +866,10 @@ export default function SetAvailabilityPage() {
       <Typography variant="h6" gutterBottom sx={{ fontWeight: 900, color: DNA.ink }}>
         Your Time Slots
       </Typography>
-      {availabilityEntries.length === 0 ? (
+      {regularEntries.length === 0 ? (
         <Typography sx={{ color: DNA.muted, fontWeight: 700 }}>No time slots added yet.</Typography>
       ) : (
-        availabilityEntries.map((e, index) => (
+        regularEntries.map((e, index) => (
           <Paper
             key={e.id}
             sx={{

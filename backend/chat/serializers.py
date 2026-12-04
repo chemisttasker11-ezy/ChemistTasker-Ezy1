@@ -1,5 +1,6 @@
 """Serializers for the chat API."""
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q
 from django.urls import reverse
 
@@ -11,13 +12,31 @@ from rest_framework.exceptions import PermissionDenied
 from memberships.models import Membership
 from memberships.selectors import visible_memberships
 from chat.models import Conversation, Message, MessageReaction, Participant
-from chat.realtime import authorized_participant
+from chat.realtime import authorized_participant, writable_participant, calculate_unread_messages
+from chat.policy import (
+    communication_admin_pharmacy_ids, group_admin_membership,
+    custom_group_management_scope, can_manage_group, can_delete_group, can_moderate_group_messages,
+)
 from users.presentation import _chat_member_identity
+from chat.text import chat_display_name, mask_chat_email
+from chat.attachment_storage import PRIVATE_PREFIX
+from notifications.chat_preferences import active_chat_mutes
+
+
+def _private_chat_identity(user, request=None, membership=None):
+    data = _chat_member_identity(user, request, membership)
+    # Keep the compatible field shape without disclosing login/contact details.
+    data['email'] = ''
+    for field in ('first_name', 'last_name', 'profile_photo_url'):
+        value = data[field]
+        data[field] = (None if field == 'profile_photo_url' else mask_chat_email(value)) if value and mask_chat_email(value) != value else value
+    return data
 
 
 # --- Chat Serializers --------------------------------------------------------
 class ChatMemberSerializer(serializers.ModelSerializer):
     profile_photo_url = serializers.SerializerMethodField()
+    email = serializers.SerializerMethodField()
     first_name = serializers.SerializerMethodField()
     last_name = serializers.SerializerMethodField()
 
@@ -26,7 +45,10 @@ class ChatMemberSerializer(serializers.ModelSerializer):
         fields = ["id", "first_name", "last_name", "email", "profile_photo_url"]
 
     def _identity(self, obj):
-        return _chat_member_identity(obj, self.context.get("request"), self.context.get("membership"))
+        return _private_chat_identity(obj, self.context.get("request"), self.context.get("membership"))
+
+    def get_email(self, obj):
+        return ''
 
     def get_first_name(self, obj):
         return self._identity(obj)["first_name"]
@@ -46,7 +68,7 @@ class ChatMembershipSerializer(serializers.ModelSerializer):
         fields = ["id", "user_details"]
 
     def get_user_details(self, obj):
-        return _chat_member_identity(
+        return _private_chat_identity(
             getattr(obj, "user", None),
             self.context.get("request"),
             obj,
@@ -68,13 +90,14 @@ class MessageSerializer(serializers.ModelSerializer):
     attachment_url = serializers.SerializerMethodField()
     reactions = ReactionSerializer(many=True, read_only=True)
     attachment_filename = serializers.SerializerMethodField()
+    attachment_status = serializers.SerializerMethodField()
     is_pinned = serializers.SerializerMethodField()
     class Meta:
         model = Message
         fields = [
             "id", "conversation", "sender", "body", "attachment", "attachment_url",
-            "attachment_filename", "created_at", "is_deleted", "is_edited",
-            "original_body", "reactions",  "is_pinned",
+            "attachment_filename", "attachment_status", "created_at", "is_deleted", "is_edited",
+            "original_body", "reactions", "reaction_revision", "is_pinned",
         ]
         read_only_fields = fields
     def to_representation(self, instance):
@@ -85,11 +108,25 @@ class MessageSerializer(serializers.ModelSerializer):
             data["attachment"] = None
             data["attachment_url"] = None
             data["attachment_filename"] = None
+            data["reactions"] = []
+        else:
+            data['body'] = mask_chat_email(data['body'])
+            data['original_body'] = mask_chat_email(data['original_body'])
+            data['attachment_filename'] = mask_chat_email(data['attachment_filename'])
         return data
     def get_attachment_url(self, obj):
-        if obj.is_deleted or not obj.attachment:
+        if self.get_attachment_status(obj) != "clean":
             return None
         return reverse('api_v1:message-attachment', kwargs={'pk': obj.pk})
+
+    def get_attachment_status(self, obj):
+        if obj.is_deleted or not obj.attachment:
+            return None
+        if obj.attachment_scan_state == "rejected":
+            return "rejected"
+        if obj.attachment_scan_state == "clean" and obj.attachment.name.startswith(PRIVATE_PREFIX):
+            return "clean"
+        return "pending_review"
 
     def get_attachment(self, obj):
         return self.get_attachment_url(obj)
@@ -123,6 +160,9 @@ class ConversationListSerializer(serializers.ModelSerializer):
     my_is_admin = serializers.SerializerMethodField()
     can_manage = serializers.SerializerMethodField()
     can_delete = serializers.SerializerMethodField()
+    can_write = serializers.SerializerMethodField()
+    can_moderate = serializers.SerializerMethodField()
+    my_mute = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversation
@@ -130,15 +170,32 @@ class ConversationListSerializer(serializers.ModelSerializer):
             "id", "created_by", "type", "title","pharmacy","updated_at", "last_message",
             "unread_count", "participant_ids", "my_last_read_at", "my_membership_id",
             "is_pinned", "pinned_message", "created_by_user_id",
-            "my_is_admin", "can_manage", "can_delete",
+            "my_is_admin", "can_manage", "can_delete", "can_write", "can_moderate", "my_mute",
 
         ]
+
+    def get_my_mute(self, obj):
+        user = getattr(self.context.get('request'), 'user', None)
+        if not user or not user.is_authenticated:
+            return {'muted': False, 'muted_until': None}
+        if not hasattr(self, '_active_mutes'):
+            self._active_mutes = dict(active_chat_mutes(user.pk).values_list('conversation_id', 'muted_until'))
+        return {'muted': obj.pk in self._active_mutes, 'muted_until': self._active_mutes.get(obj.pk)}
+
+    def get_can_moderate(self, obj):
+        user = getattr(self.context.get('request'), 'user', None)
+        return bool(user and user.is_authenticated and self._get_my_participant(obj)
+                    and can_moderate_group_messages(obj, user))
+
+    def get_can_write(self, obj):
+        user = getattr(self.context.get('request'), 'user', None)
+        return bool(user and user.is_authenticated and writable_participant(obj.pk, user.pk))
 
     def get_title(self, obj: Conversation) -> str:
             # --- START OF FIX ---
             # Prioritize the pharmacy link to guarantee the correct name for community chats.
         if hasattr(obj, 'pharmacy') and obj.pharmacy:
-            return obj.pharmacy.name
+            return mask_chat_email(obj.pharmacy.name)
         
         # Fallback for DMs and custom groups that use the title field.
         if obj.type == Conversation.Type.DM:
@@ -149,11 +206,11 @@ class ConversationListSerializer(serializers.ModelSerializer):
                 if other_participant and getattr(other_participant, "membership", None):
                     partner_user = getattr(other_participant.membership, "user", None)
                     if partner_user:
-                        return partner_user.get_full_name() or partner_user.email
+                        return chat_display_name(partner_user)
         
         # If it's a custom group or a DM where the partner can't be found, use the stored title.
         if obj.title:
-            return obj.title
+            return mask_chat_email(obj.title)
             
             # Final fallback.
             return "Group Chat"
@@ -184,7 +241,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
     def get_last_message(self, obj):
         msg = obj.messages.order_by("-created_at").first()
         if not msg: return None
-        return {"id": msg.id, "body": "" if msg.is_deleted else msg.body[:200], "is_deleted": msg.is_deleted, "created_at": msg.created_at.isoformat(), "sender": msg.sender_id}
+        return {"id": msg.id, "body": "" if msg.is_deleted else mask_chat_email(msg.body or '')[:200], "is_deleted": msg.is_deleted, "created_at": msg.created_at.isoformat(), "sender": msg.sender_id}
 
     def get_pinned_message(self, obj):
         request = self.context.get("request")
@@ -200,74 +257,29 @@ class ConversationListSerializer(serializers.ModelSerializer):
         return MessageSerializer(pm, context=self.context).data if pm else None
 
     def get_unread_count(self, obj):
+        counts = self.context.get('unread_counts', {})
+        if obj.pk in counts:
+            return counts[obj.pk]
         my_part = self._get_my_participant(obj)
-        if not my_part: return 0
-        since = my_part.last_read_at
-        qs = obj.messages
-        # Never count my own messages as unread
-        qs = qs.exclude(sender_id=my_part.membership_id)
-        if not since:
-            return qs.count()
-        return qs.filter(created_at__gt=since).count()
+        return calculate_unread_messages(my_part) if my_part else 0
 
     def get_participant_ids(self, obj):
         return list(obj.participants.values_list("membership_id", flat=True))
 
     def get_my_is_admin(self, obj):
-        my_part = self._get_my_participant(obj)
-        return bool(getattr(my_part, "is_admin", False)) if my_part else False
+        return self.get_can_manage(obj)
 
     def get_can_manage(self, obj):
-        """
-        Match ConversationViewSet logic:
-        - Pharmacy chat: require comms admin capability.
-        - Custom group: creator or participant admin.
-        """
-        request = self.context.get("request")
-        user = getattr(request, "user", None)
-        if not user or not getattr(user, "is_authenticated", False):
-            return False
-        my_part = self._get_my_participant(obj)
-        if obj.pharmacy_id:
-            try:
-                from organizations.access import has_admin_capability, CAPABILITY_MANAGE_COMMS
-                return has_admin_capability(user, obj.pharmacy, CAPABILITY_MANAGE_COMMS)
-            except Exception:
-                return False
-        if obj.created_by_id == user.id:
-            return True
-        return bool(getattr(my_part, "is_admin", False))
+        user = getattr(self.context.get('request'), 'user', None)
+        return bool(user and user.is_authenticated and can_manage_group(obj, user))
 
     def get_can_delete(self, obj):
-        """
-        Align with perform_destroy:
-        - Pharmacy chat: comms admin only.
-        - Custom group: creator or admin (or self-only group).
-        - DM: participants can delete-for-me (handled server-side); expose true so client can show delete-for-me.
-        """
-        request = self.context.get("request")
-        user = getattr(request, "user", None)
-        if not user or not getattr(user, "is_authenticated", False):
+        user = getattr(self.context.get('request'), 'user', None)
+        if not user or not user.is_authenticated:
             return False
-        my_part = self._get_my_participant(obj)
         if obj.type == Conversation.Type.DM:
-            return True
-        if obj.pharmacy_id:
-            try:
-                from organizations.access import has_admin_capability, CAPABILITY_MANAGE_COMMS
-                return has_admin_capability(user, obj.pharmacy, CAPABILITY_MANAGE_COMMS)
-            except Exception:
-                return False
-        if obj.created_by_id == user.id:
-            return True
-        if my_part and getattr(my_part, "is_admin", False):
-            return True
-        try:
-            if obj.participants.count() == 1 and my_part:
-                return True
-        except Exception:
-            pass
-        return False
+            return self._get_my_participant(obj) is not None
+        return can_delete_group(obj, user)
 
 
 class ConversationCreateSerializer(serializers.ModelSerializer):
@@ -283,6 +295,10 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
         fields = ["id", "type", "title", "participants", "created_by"]
         read_only_fields = ["id", "created_by", "type"]
 
+    def to_representation(self, instance):
+        # Mutations return exactly the current list/detail capability contract.
+        return ConversationListSerializer(instance, context=self.context).data
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         allowed = Q(id__in=visible_memberships(self.context['request'].user, {}).filter(is_active=True).values('id'))
@@ -292,97 +308,89 @@ class ConversationCreateSerializer(serializers.ModelSerializer):
         self.fields['participants'].child_relation.queryset = Membership.objects.filter(allowed).distinct()
 
     def validate(self, attrs):
+        if 'title' in attrs:
+            attrs['title'] = mask_chat_email(attrs['title'])
+        user = self.context['request'].user
         if self.instance:
-            user = self.context['request'].user
-            if (
-                self.instance.type != Conversation.Type.GROUP
-                or self.instance.pharmacy_id
-                or not (
-                    self.instance.created_by_id == user.id
-                    or self.instance.participants.filter(
-                        membership__user=user, membership__is_active=True,
-                        membership__status=Membership.Status.ACCEPTED, is_admin=True,
-                    ).exists()
-                )
-            ):
+            if not custom_group_management_scope(self.instance, user):
                 raise PermissionDenied("Not authorized to modify this group.")
+        else:
+            allowed_ids = communication_admin_pharmacy_ids(user)
+            if not allowed_ids:
+                raise PermissionDenied("Only owners and communications admins can start a group.")
+            if any(
+                member.pharmacy_id not in allowed_ids or
+                member.status != Membership.Status.ACCEPTED or not member.is_active or
+                member.employment_type == 'CONTACT' or not member.user_id or not member.user.is_active
+                for member in attrs.get('participants', [])
+            ):
+                raise PermissionDenied("Group participants must be active members of pharmacies you administer.")
         return attrs
 
+    @transaction.atomic
     def create(self, validated_data):
         participants_data = validated_data.pop("participants", [])
-        validated_data['created_by'] = self.context['request'].user
-
+        actor = self.context['request'].user
+        # Recheck the scope at the write boundary, not just serializer validation.
+        allowed_ids = communication_admin_pharmacy_ids(actor)
+        selected_ids = {member.pharmacy_id for member in participants_data}
+        if not allowed_ids or not selected_ids.issubset(allowed_ids):
+            raise PermissionDenied("Group administration permission has changed.")
+        creator = group_admin_membership(actor, selected_ids or allowed_ids)
+        if not creator:
+            raise PermissionDenied("No current group administrator identity.")
+        validated_data['created_by'] = actor
         conv = Conversation.objects.create(**validated_data)
-
-        # Add creator + dedupe, mark creator admin
-        creator_membership = (
-            Membership.objects.filter(user=self.context['request'].user, is_active=True).first()
-        )
-        if creator_membership:
-            # Normalise & dedupe incoming participants (can be Membership instances)
-            participant_memberships = {m if isinstance(m, Membership) else None for m in participants_data}
-            participant_memberships = {m for m in participant_memberships if isinstance(m, Membership)}
-            participant_memberships.add(creator_membership)
-
-            # Insert; mark creator as admin; ignore conflicts if client sent creator too
-            Participant.objects.bulk_create(
-                [
-                    Participant(
-                        conversation=conv,
-                        membership=m,
-                        is_admin=(m.id == creator_membership.id)
-                    )
-                    for m in participant_memberships
-                    if getattr(m, "is_active", True)
-                ],
-                ignore_conflicts=True,
-            )
+        participants = {member.pk: member for member in participants_data if member.user_id != actor.pk}
+        participants[creator.pk] = creator
+        Participant.objects.bulk_create([
+            Participant(conversation=conv, membership=member, is_admin=member.pk == creator.pk)
+            for member in participants.values()
+        ])
         return conv
 
 
+    @transaction.atomic
     def update(self, instance, validated_data):
+        # Both editing routes share this locked, current-scope write path.
+        instance = Conversation.objects.select_for_update().get(pk=instance.pk)
+        user = self.context['request'].user
+        allowed_ids = custom_group_management_scope(instance, user)
+        if not allowed_ids:
+            raise PermissionDenied("Group administration permission has changed.")
         if 'participants' in validated_data:
-            # Incoming can be a queryset or list of Membership objects
-            new_participants_qs = validated_data.pop('participants')
-            new_participant_ids = {p.id for p in new_participants_qs}
-
-            # Current links
-            current_participant_ids = set(
-                instance.participants.values_list('membership_id', flat=True)
-            )
-
-            # Ensure creator is always included
-            creator_user = instance.created_by
-            creator_mem = (
-                Membership.objects.filter(user=creator_user, is_active=True).first()
-                or Membership.objects.filter(user=creator_user).first()
-            )
-            if creator_mem:
-                new_participant_ids.add(creator_mem.id)
-
-            # Add missing memberships (keep creator admin)
-            ids_to_add = new_participant_ids - current_participant_ids
-            if ids_to_add:
-                memberships_to_add = list(Membership.objects.filter(id__in=ids_to_add))
-                Participant.objects.bulk_create(
-                    [
-                        Participant(
-                            conversation=instance,
-                            membership=m,
-                            is_admin=(creator_mem and m.id == creator_mem.id)
-                        )
-                        for m in memberships_to_add
-                    ],
-                    ignore_conflicts=True,
-                )
-
-            # Remove those no longer present (but never remove creator)
-            if creator_mem:
-                current_participant_ids.discard(creator_mem.id)
-            ids_to_remove = current_participant_ids - new_participant_ids
-            if ids_to_remove:
-                instance.participants.filter(membership_id__in=ids_to_remove).delete()
-
+            requested = validated_data.pop('participants')
+            current = list(instance.participants.select_related('membership'))
+            current_ids = {p.membership_id for p in current if p.membership_id}
+            # Keep actual creator identities; never recreate an unrelated one.
+            creator_ids = {
+                p.membership_id for p in current if p.membership_id
+                and p.membership.user_id == instance.created_by_id
+            }
+            requested_ids = {m.pk for m in requested} | creator_ids
+            add_ids = requested_ids - current_ids
+            remove_ids = current_ids - requested_ids
+            if add_ids or remove_ids:
+                # An unchanged legacy audience can be retained, but changing
+                # it could expose history or alter access outside this scope.
+                if any(
+                    not p.membership_id or p.membership.pharmacy_id not in allowed_ids
+                    for p in current
+                ):
+                    raise PermissionDenied("Cannot change a group outside your current pharmacy scope.")
+                additions = list(Membership.objects.select_related('user').filter(pk__in=add_ids))
+                if len(additions) != len(add_ids) or any(
+                    m.pharmacy_id not in allowed_ids
+                    or not m.is_active or m.status != Membership.Status.ACCEPTED
+                    or m.employment_type == 'CONTACT' or not m.user_id or not m.user.is_active
+                    for m in additions
+                ):
+                    raise PermissionDenied("New group participants must be active members of pharmacies you administer.")
+                Participant.objects.bulk_create([
+                    Participant(conversation=instance, membership=m, is_admin=False)
+                    for m in additions
+                ], ignore_conflicts=True)
+                instance.participants.filter(membership_id__in=remove_ids).delete()
         return super().update(instance, validated_data)
 
 
@@ -398,9 +406,13 @@ class ChatParticipantSerializer(serializers.ModelSerializer):
     """
     user_details = serializers.SerializerMethodField()
     is_admin = serializers.SerializerMethodField()
+    invited_name = serializers.SerializerMethodField()
+
+    def get_invited_name(self, obj):
+        return mask_chat_email(obj.invited_name)
 
     def get_user_details(self, obj):
-        return _chat_member_identity(
+        return _private_chat_identity(
             getattr(obj, "user", None),
             self.context.get("request"),
             obj,

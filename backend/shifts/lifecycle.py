@@ -7,11 +7,6 @@ from organizations.models import (
     Chain,
     Pharmacy,
 )
-from memberships.models import (
-    Membership,
-    FAVORITE_STAFF_EMPLOYMENT_TYPES,
-    PHARMACY_STAFF_EMPLOYMENT_TYPES,
-)
 from onboarding.models import OwnerOnboarding
 from shifts.models import (
     Shift,
@@ -22,6 +17,7 @@ from rest_framework.response import Response
 from rest_framework.exceptions import NotFound
 from rest_framework.decorators import action
 from django.shortcuts import get_object_or_404
+from django.conf import settings
 from django.db.models import (
     Count,
     Q,
@@ -40,8 +36,10 @@ from organizations.access import managed_pharmacies as managed_pharmacies_for
 from organizations.access import user_can_manage_pharmacy
 from organizations.timezone import get_pharmacy_timezone
 from shifts.base import BaseShiftViewSet
+from shifts.posting_copy import include_closed_advertisements
 from shifts.selectors import (
     _matching_shift_slot_exists,
+    community_membership_q,
     shifts_managed_by,
     slot_occurrence_ended,
 )
@@ -57,12 +55,14 @@ class ActiveShiftViewSet(BaseShiftViewSet):
     def _has_open_active_occurrence(shift, *, now, today):
         now = now.astimezone(get_pharmacy_timezone(shift.pharmacy))
         today = now.date()
+        if shift.withdrawn_at is not None:
+            return True
         if shift.employment_type in ['FULL_TIME', 'PART_TIME'] and not shift.slots.exists():
             return True
 
         assigned_pairs = {
             (assignment.slot_id, assignment.slot_date)
-            for assignment in shift.slot_assignments.all()
+            for assignment in shift.slot_assignments.filter(cover_released_at__isnull=True)
         }
         pending_pairs = {
             (offer.slot_id, offer.offered_slot_date)
@@ -106,6 +106,7 @@ class ActiveShiftViewSet(BaseShiftViewSet):
                 _matching_shift_slot_exists(now=now, today=today, state='active')
             ),
         ).filter(
+            Q(withdrawn_at__isnull=False) |
             Q(employment_type__in=['FULL_TIME', 'PART_TIME'], slot_count=0) |
             Q(slots__is_recurring=True, slots__recurring_end_date__gte=today) |
             Q(has_active_slot=True)
@@ -141,8 +142,16 @@ class AssignedProfileActions:
         candidate = get_object_or_404(User, pk=user_id)
         slot_id = request.data.get('slot_id')
         slot = get_object_or_404(ShiftSlot, pk=slot_id, shift=shift) if slot_id is not None else None
-        return Response(assigned_profile(request=request, shift=shift, candidate=candidate, slot_id=slot_id, slot=slot,
-                                         contact=self.assigned_profile_contact))
+        profile = assigned_profile(
+            request=request, shift=shift, candidate=candidate, slot_id=slot_id, slot=slot,
+            contact=self.assigned_profile_contact,
+        )
+        if self.assigned_profile_contact and candidate.role in {"PHARMACIST", "OTHER_STAFF"}:
+            persona = candidate.role.replace("_", "").lower()
+            profile["booking_documents_url"] = (
+                f"{settings.FRONTEND_BASE_URL.rstrip('/')}/dashboard/{persona}/shifts/confirmed?documents={shift.pk}"
+            )
+        return Response(profile)
 
 
 class ConfirmedShiftViewSet(AssignedProfileActions, BaseShiftViewSet):
@@ -170,6 +179,15 @@ class HistoryShiftViewSet(AssignedProfileActions, BaseShiftViewSet):
     """History shifts for managed pharmacies."""
     assigned_profile_contact = False
 
+    def _is_copy_projection(self):
+        return self.request.method == 'GET' and self.action in {'list', 'retrieve'}
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self._is_copy_projection():
+            context['history_copy_as_of'] = timezone.now()
+        return context
+
     def get_queryset(self):
         user = self.request.user
         now  = timezone.now()
@@ -185,12 +203,17 @@ class HistoryShiftViewSet(AssignedProfileActions, BaseShiftViewSet):
                 today=today,
                 state='history',
             )
-        ).filter(has_history_slot=True)
-
-        return qs
+        )
+        if self._is_copy_projection():
+            return include_closed_advertisements(qs, user, now=now, today=today).select_related('pharmacy').prefetch_related('slots')
+        return qs.filter(has_history_slot=True)
 
 
 class ShiftDetailViewSet(BaseShiftViewSet):
+    # A former worker can still read their record after a same-slot cover post.
+    # Lists and all new-work actions deliberately retain the current-work filter.
+    preserve_assignment_history_on_retrieve = True
+
     @action(detail=False, methods=['post'], url_path='calculate-rates')
     def calculate_rates(self, request):
         from shifts.pricing import calculate_shift_rates
@@ -322,65 +345,7 @@ class ShiftDetailViewSet(BaseShiftViewSet):
         )
         combined_filter |= is_owner_admin_of_pharmacy_q
 
-        # 3. Shifts visible through Membership relationship (client_profile.models.Membership)
-        eligible_membership_q = (
-            Q(
-                visibility='FULL_PART_TIME',
-                pharmacy__memberships__user=user,
-                pharmacy__memberships__employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
-                pharmacy__memberships__is_active=True,
-                pharmacy__memberships__status=Membership.Status.ACCEPTED,
-            )
-            |
-            Q(
-                visibility='LOCUM_CASUAL',
-                pharmacy__memberships__user=user,
-                pharmacy__memberships__employment_type__in=FAVORITE_STAFF_EMPLOYMENT_TYPES,
-                pharmacy__memberships__is_active=True,
-                pharmacy__memberships__status=Membership.Status.ACCEPTED,
-            )
-            |
-            Q(
-                visibility='LOCUM_CASUAL',
-                post_anonymously=False,
-                pharmacy__memberships__user=user,
-                pharmacy__memberships__employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
-                pharmacy__memberships__is_active=True,
-                pharmacy__memberships__status=Membership.Status.ACCEPTED,
-            )
-            |
-            Q(
-                visibility='PLATFORM',
-                post_anonymously=False,
-                pharmacy__memberships__user=user,
-                pharmacy__memberships__employment_type__in=(
-                    PHARMACY_STAFF_EMPLOYMENT_TYPES + FAVORITE_STAFF_EMPLOYMENT_TYPES
-                ),
-                pharmacy__memberships__is_active=True,
-                pharmacy__memberships__status=Membership.Status.ACCEPTED,
-            )
-            |
-            Q(
-                visibility='OWNER_CHAIN',
-                pharmacy__owner__in=Pharmacy.objects.filter(
-                    memberships__user=user,
-                    memberships__is_active=True,
-                    memberships__status=Membership.Status.ACCEPTED,
-                    memberships__employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
-                ).values_list('owner', flat=True),
-            )
-            |
-            Q(
-                visibility='ORG_CHAIN',
-                pharmacy__organization__in=Pharmacy.objects.filter(
-                    memberships__user=user,
-                    memberships__is_active=True,
-                    memberships__status=Membership.Status.ACCEPTED,
-                    memberships__employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
-                ).values_list('organization', flat=True),
-            )
-        )
-        combined_filter |= eligible_membership_q
+        combined_filter |= community_membership_q(user)
 
         if user.role == 'OWNER':
             try:
@@ -412,12 +377,15 @@ class ShiftDetailViewSet(BaseShiftViewSet):
 
         # 5. Allow workers to view dedicated shifts and shifts where they have an offer,
         # counter-offer, interest, or assignment.
+        assignment_access = Q(slot_assignments__user=user)
+        if getattr(self, 'action', None) != 'retrieve':
+            assignment_access &= Q(slot_assignments__cover_released_at__isnull=True)
         combined_filter |= (
             Q(dedicated_user=user)
             | Q(offers__user=user)
             | Q(counter_offers__user=user)
             | Q(interests__user=user)
-            | Q(slot_assignments__user=user)
+            | assignment_access
         )
 
         return qs.filter(combined_filter).distinct()

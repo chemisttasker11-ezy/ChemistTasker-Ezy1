@@ -1,13 +1,21 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import PlannedBreakEditor from '@/features/workforce/PlannedBreakEditor';
+import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, Card, Checkbox, Chip, IconButton, Text } from 'react-native-paper';
 import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { fetchRosterOwnerMembersService, fetchWorkerShiftRequestsService, isRosterMemberEligibleForRole, rosterMemberLabel, rosterMemberUserId, rosterV2, createAsyncScope, reviewRosterSelection, prepareRosterPublication, updateRosterShiftService, workforce, type RosterPharmacyMember, type RosterPublicationAttempt, type RosterValidationResult, type WorkerShiftRequest } from '@chemisttasker/shared-core';
+import { fetchRosterOwnerMembersService, fetchWorkerShiftRequestsService, isRosterMemberEligibleForRole, rosterMemberLabel, rosterMemberUserId, rosterV2, createAsyncScope, reviewRosterSelection, prepareRosterPublication, rosterRepublishWarnings, updateRosterShiftService, workforce, type RosterPharmacyMember, type RosterPublicationAttempt, type RosterRepublishWarning, type RosterValidationResult, type WorkerShiftRequest } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
+import { useAuth } from '@/context/AuthContext';
+import { getApiConfig, type RosterCoverReview } from '@chemisttasker/shared-core';
+import { RosterOutsideCover } from './RosterOutsideCover';
+import { canPrepareOutsideCover } from './rosterOutsideCoverCommand';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
 import { asArray, dateFromIso, dateLabel, errorMessage, isoDate, idempotencyKey, replaceUnderscore, startOfWeek, toNumber } from './utils';
 import { BrandLoader } from '@/components/ui';
+import { TeamCover } from '@/features/workforce/TeamCover';
+import MemberWorkReview from '@/features/workforce/MemberWorkReview';
 
 type RosterScreen =
   | 'workspace'
@@ -50,21 +58,25 @@ function slotSummary(row: any) {
   const date = row.slot_date || row.date || row.slot?.date || row.shift_date || '';
   const start = row.start_time || row.slot?.start_time || row.slot_detail?.start_time || row.slotDetail?.startTime || '';
   const end = row.end_time || row.slot?.end_time || row.slot_detail?.end_time || row.slotDetail?.endTime || '';
-  return `${date || 'Date not set'} · ${start || '—'}–${end || '—'}`;
+  const plan = asArray<PlannedRosterBreakApi>(row.planned_breaks);
+  const breaks = plan.map(item=>`${item.kind==='PAID'?'Paid':'Unpaid'} ${item.minutes} min at ${item.start_time}`).join(' · ');
+  return `${date || 'Date not set'} · ${start || '—'}–${end || '—'}${breaks ? ' · '+breaks : row.planned_break_minutes ? ' · Unpaid '+row.planned_break_minutes+' min (unscheduled)' : ''}`;
 }
 
 export function RosterParityScreen({ screen }: { screen: RosterScreen }) {
   const params = useLocalSearchParams<{ pharmacyId?: string }>();
   const workspace = useWorkspace();
+  const { user } = useAuth();
+  const config = getApiConfig();
   const scopedPharmacyId = Number(params.pharmacyId || 0);
   const pharmacyId = Number.isFinite(scopedPharmacyId) && scopedPharmacyId > 0 ? scopedPharmacyId : workspace.selectedPharmacyId;
   const pharmacyName = pharmacyId === workspace.selectedPharmacyId ? workspace.selectedPharmacyName : null;
   const [weekStart, setWeekStart] = useState(startOfWeek());
   // A new selection owns new state and request lifetimes, including A -> B -> A.
   return <RosterSelectionScreen
-    key={`${pharmacyId}:${weekStart}:${screen}`}
+    key={JSON.stringify([user?.id, user?.role, config.baseURL, config.getSessionGeneration?.(), pharmacyId, weekStart, screen])}
     screen={screen}
-    pharmacyId={pharmacyId}
+    pharmacyId={user?.id ? pharmacyId : null}
     pharmacyName={pharmacyName}
     weekStart={weekStart}
     setWeekStart={setWeekStart}
@@ -80,15 +92,20 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
 }) {
   const router = useRouter();
   const requestScope = useRef(createAsyncScope()).current;
-  useEffect(() => {
+  const mounted = useRef(false);
+  const config = getApiConfig();
+  const origin = config.baseURL;
+  const generation = config.getSessionGeneration?.();
+  const authorityCurrent = useCallback(() => mounted.current && getApiConfig().baseURL === origin && getApiConfig().getSessionGeneration?.() === generation, [origin, generation]);
+  useLayoutEffect(() => {
+    mounted.current = true;
     requestScope.activate();
-    return () => requestScope.dispose();
+    return () => { mounted.current = false; requestScope.dispose(); };
   }, [requestScope]);
   const [period, setPeriod] = useState<any>(null);
   const [coverage, setCoverage] = useState<any[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
   const [requests, setRequests] = useState<WorkerShiftRequest[]>([]);
-  const [membersByRole, setMembersByRole] = useState<Record<string, RosterPharmacyMember[]>>({});
   const [audits, setAudits] = useState<any[]>([]);
   const [acknowledgements, setAcknowledgements] = useState<any>(null);
   const [validation, setValidation] = useState<RosterValidationResult | null>(null);
@@ -100,8 +117,26 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [republishNotify, setRepublishNotify] = useState<'worker' | 'team' | 'none'>('worker');
+  const [republishReview, setRepublishReview] = useState<{ slotId: number; warnings: RosterRepublishWarning[] } | null>(null);
+
+  const [coverAssignment, setCoverAssignment] = useState<number | null>(null);
+  const [coverNotice, setCoverNotice] = useState('');
+  const slotMutation = useRef<object | null>(null);
+  const acquireSlotMutation = () => {
+    if (!authorityCurrent() || slotMutation.current || loading || busy) return null;
+    const token = {};
+    slotMutation.current = token;
+    setBusy(true);
+    return () => {
+      if (slotMutation.current !== token) return;
+      slotMutation.current = null;
+      if (authorityCurrent()) setBusy(false);
+    };
+  };
 
   const load = useCallback(async () => {
+    if (!authorityCurrent() || slotMutation.current) return;
+    setCoverAssignment(null);
     const ticket = requestScope.begin('load');
     if (!ticket.isCurrent()) return;
     // Refresh invalidates a pending review/action; an old finally cannot clear a new busy state.
@@ -114,50 +149,51 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
     setCoverage([]);
     setTemplates([]);
     setRequests([]);
-    setMembersByRole({});
     setAudits([]);
     setAcknowledgements(null);
     setValidation(null);
     setReviewedPeriodId(null);
     setWarningAcknowledgements([]);
+    setRepublishReview(null);
     publicationAttempt.current = undefined;
     if (!pharmacyId) { setRefreshing(false); return; }
     try {
       const p = await ticket.run(() => roster.getPeriod(pharmacyId, weekStart));
+      if (!authorityCurrent()) return;
       setPeriod(p);
       if (screen === 'coverage') {
         const rows = await ticket.run(() => workforce.listCoverageRequirements(pharmacyId));
+        if (!authorityCurrent()) return;
         setCoverage(asArray(rows));
       }
       if (screen === 'templates') {
         const rows = await ticket.run(() => roster.getTemplates(pharmacyId));
+        if (!authorityCurrent()) return;
         setTemplates(asArray(rows));
       }
       if (screen === 'approvals') {
         const result = await ticket.run(() => fetchWorkerShiftRequestsService({ pharmacyId, status: 'PENDING' } as any));
+        if (!authorityCurrent()) return;
         const rows = asArray<WorkerShiftRequest>(result)
           .filter((row) => String(row.status || '').toUpperCase() === 'PENDING');
         setRequests(rows);
-        const roles = [...new Set(rows.map((row) => String(row.role || '').toUpperCase()).filter(Boolean))];
-        const entries = await ticket.run(() => Promise.all(roles.map(async (role) => [
-          role, asArray<RosterPharmacyMember>(await fetchRosterOwnerMembersService(pharmacyId, role)),
-        ] as const)));
-        setMembersByRole(Object.fromEntries(entries));
       }
       if (screen === 'audit') {
         const result = await ticket.run(() => roster.getAudits(pharmacyId));
+        if (!authorityCurrent()) return;
         setAudits(asArray((result as any)?.audits ?? result));
       }
       if (screen === 'acknowledgements' && p?.period_id) {
         const result = await ticket.run(() => roster.getAcknowledgements(Number(p.period_id)));
+        if (!authorityCurrent()) return;
         setAcknowledgements(result);
       }
     } catch (e) {
-      if (ticket.isCurrent()) setError(errorMessage(e, 'Unable to load roster data.'));
+      if (ticket.isCurrent() && authorityCurrent()) setError(errorMessage(e, 'Unable to load roster data.'));
     } finally {
-      if (ticket.isCurrent()) { setLoading(false); setRefreshing(false); }
+      if (ticket.isCurrent() && authorityCurrent()) { setLoading(false); setRefreshing(false); }
     }
-  }, [requestScope, pharmacyId, screen, weekStart]);
+  }, [requestScope, pharmacyId, screen, weekStart, authorityCurrent]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -219,18 +255,17 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
       setError('This roster shift is missing its slot id.');
       return;
     }
+    const release = acquireSlotMutation();
+    if (!release) return;
     const ticket = requestScope.begin('action');
-    if (!ticket.isCurrent()) return;
-    setBusy(true);
     setError('');
     try {
       await ticket.run(() => roster.unpublishShift(slotId));
-      await load();
+      release();
+      if (authorityCurrent()) await load();
     } catch (e) {
-      if (ticket.isCurrent()) setError(errorMessage(e, 'Unable to unpublish shift for editing.'));
-    } finally {
-      if (ticket.isCurrent()) setBusy(false);
-    }
+      if (ticket.isCurrent() && authorityCurrent()) setError(errorMessage(e, 'Unable to unpublish shift for editing.'));
+    } finally { release(); }
   };
 
   const republishRosterShift = async (row: any) => {
@@ -239,18 +274,22 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
       setError('This roster shift is missing its slot id.');
       return;
     }
+    const release = acquireSlotMutation();
+    if (!release) return;
     const ticket = requestScope.begin('action');
-    if (!ticket.isCurrent()) return;
-    setBusy(true);
     setError('');
     try {
-      await ticket.run(() => roster.republishShift(slotId, republishNotify));
-      await load();
+      const keys = republishReview?.slotId === slotId ? republishReview.warnings.map(item => item.warning_key) : undefined;
+      await ticket.run(() => roster.republishShift(slotId, republishNotify, keys));
+      release();
+      if (authorityCurrent()) { setCoverNotice(row.cover_released_at ? 'Shift republished. Manage outside-cover offers in Shifts.' : 'Shift republished.'); await load(); }
     } catch (e) {
-      if (ticket.isCurrent()) setError(errorMessage(e, 'Unable to republish shift.'));
-    } finally {
-      if (ticket.isCurrent()) setBusy(false);
-    }
+      if (ticket.isCurrent() && authorityCurrent()) {
+        const warnings = rosterRepublishWarnings(e);
+        setRepublishReview(warnings ? { slotId, warnings } : null);
+        if (!warnings) setError(errorMessage(e, 'Unable to republish shift.'));
+      }
+    } finally { release(); }
   };
 
   const editRosterShift = (row: any) => {
@@ -273,6 +312,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
         endTime: String(row?.end_time ?? row?.endTime ?? row?.slot?.end_time ?? ''),
         role: String(row?.role_needed ?? row?.role ?? row?.shift?.role_needed ?? 'PHARMACIST'),
         userId: userId ? String(userId) : '',
+        plannedBreaks: JSON.stringify(row?.planned_breaks ?? []),
+        plannedBreakMinutes: String(row?.planned_break_minutes ?? 0),
       },
     } as any);
   };
@@ -280,31 +321,47 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
   const renderShiftActions = (row: any) => {
     const unpublished = isRowUnpublished(row);
     const published = String(period?.status || '').toUpperCase() === 'PUBLISHED';
+    const warnings = republishReview?.slotId === slotIdFor(row) ? republishReview?.warnings : undefined;
+    const retained = Boolean(row.cover_released_at);
+    const review: RosterCoverReview | undefined = row.cover_review;
+    const canCover = !!review && canPrepareOutsideCover(review);
+    const reviewing = coverAssignment === review?.assignment_id;
+    const controlsDisabled = busy || loading || coverAssignment !== null;
     return (
       <View style={{ gap: 6, marginTop: 6 }}>
-        {published && !unpublished ? (
-          <Button mode="outlined" disabled={busy} onPress={() => void unpublishRosterShift(row)}>
+        {retained ? <InfoNote title="Original assignment retained">The worker’s original assignment and pay history remain recorded.</InfoNote> : null}
+        {published && !unpublished && !retained ? (
+          <Button mode="outlined" disabled={controlsDisabled} onPress={() => void unpublishRosterShift(row)}>
             Unpublish for editing
           </Button>
-        ) : (
-          <Button mode="outlined" disabled={busy} onPress={() => editRosterShift(row)}>
+        ) : !retained ? (
+          <Button mode="outlined" disabled={controlsDisabled} onPress={() => editRosterShift(row)}>
             Edit shift
           </Button>
-        )}
+        ) : null}
+        {canCover && review && !reviewing ? <Button mode="outlined" disabled={controlsDisabled || review.needs_unpublish} onPress={() => { if (authorityCurrent()) { setCoverNotice(''); setCoverAssignment(review.assignment_id); } }}>Review outside cover</Button> : null}
+        {canCover && review?.needs_unpublish ? <Text>Unpublish this shift for editing before preparing outside cover.</Text> : null}
+        {reviewing && review ? <RosterOutsideCover key={review.assignment_id} review={review} pharmacyId={pharmacyId} disabled={busy} acquire={acquireSlotMutation} onCancel={() => setCoverAssignment(null)} onPrepared={async result => {
+          if (!authorityCurrent()) return;
+          setCoverNotice(result.requires_republish ? 'Cover prepared on the original shift. Republish the roster change, then manage offers in Shifts.' : 'Cover is open on the original shift. Manage offers in Shifts.');
+          await load();
+        }} /> : null}
         {unpublished && published ? (
           <>
             <InfoNote title="Unpublished">Hidden from workers until this shift is republished.</InfoNote>
             <ChoiceChips
               value={republishNotify}
               onChange={(value) => setRepublishNotify(value as 'worker' | 'team' | 'none')}
+              disabled={controlsDisabled}
               options={[
                 { value: 'worker', label: 'Notify worker' },
                 { value: 'team', label: 'Notify team' },
                 { value: 'none', label: 'No notification' },
               ]}
             />
-            <Button mode="contained" disabled={busy} onPress={() => void republishRosterShift(row)}>
-              Republish shift
+            {warnings?.map(item => <InfoNote key={item.warning_key} title="Approved leave">{item.message}</InfoNote>)}
+            <Button mode="contained" disabled={controlsDisabled} onPress={() => void republishRosterShift(row)}>
+              {warnings?.length ? 'Acknowledge and republish' : 'Republish shift'}
             </Button>
           </>
         ) : unpublished ? <InfoNote title="Draft week">Edit this shift, then review and publish the whole week to make it visible to workers.</InfoNote> : null}
@@ -325,7 +382,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
     return <TemplatesScreen pharmacyId={pharmacyId} period={period} rows={templates} loading={loading} error={error} onReload={load} />;
   }
   if (screen === 'approvals') {
-    return <ApprovalsScreen rows={requests} membersByRole={membersByRole} loading={loading} error={error} onReload={load} />;
+    return <ApprovalsScreen pharmacyId={pharmacyId} rows={requests} loading={loading} error={error} onReload={load} />;
   }
   if (screen === 'audit') {
     return (
@@ -441,13 +498,13 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
     : [];
 
   return (
-    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={() => {setRefreshing(true);void load();}} refreshing={refreshing} right={<IconButton icon="plus" onPress={() => router.push('/manager/roster/shift-editor' as any)} />}>
+    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={<IconButton icon="plus" onPress={() => router.push('/manager/roster/shift-editor' as any)} />}>
       <View style={{ flexDirection:'row', gap:8, alignItems:'center' }}>
         <DatePickerInput
           locale="en-AU"
           label="Week starting"
           value={dateFromIso(weekStart)}
-          onChange={(date) => date && setWeekStart(startOfWeek(date))}
+          onChange={(date) => date && !slotMutation.current && setWeekStart(startOfWeek(date))}
           inputMode="start"
         />
       </View>
@@ -456,10 +513,15 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
         { label:'Assignments',value:period?.total_assignments ?? assignments.length },
         { label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success' },
       ]} />
+      {coverNotice ? <InfoNote title="Roster update" tone="success">{coverNotice}</InfoNote> : null}
+      {!!period?.removed_member_work?.length && <Section title="Review work for members who have left">
+        <Text>These assignments were retained when membership access ended. Review them and open cover where needed.</Text>
+        <MemberWorkReview rows={period.removed_member_work} onSaved={load} />
+      </Section>}
       {screen === 'staff' ? <Section title="Staff allocation">
         {(grouped as any[]).length ? (grouped as any[]).map((group:any,index:number)=><Card key={index} mode="outlined"><Card.Content style={{gap:8}}><Text variant="titleSmall">{group.label}</Text>{group.rows.map((row:any,i:number)=><View key={i} style={{gap:4}}><Text variant="bodySmall" style={{color:palette.muted}}>{slotSummary(row)} · {replaceUnderscore(row.role || row.role_needed || '')}</Text>{renderShiftActions(row)}</View>)}</Card.Content></Card>) : <EmptyState title="No assignments" body="Create roster shifts or assign workers to this week." />}
       </Section> : <Section title={screen === 'calendar' ? 'Week schedule' : 'Roster assignments'}>
-        {assignments.length ? assignments.map((row:any,index:number)=><View key={row.assignment_id || row.id || index} style={{gap:4}}><DataRow title={row.worker_name || row.user_name || row.user?.name || 'Assigned worker'} subtitle={`${slotSummary(row)} · ${replaceUnderscore(row.role || row.role_needed || row.shift?.role_needed || '')}`} status={isRowUnpublished(row) ? "Unpublished" : "Assigned"} />{renderShiftActions(row)}</View>) : <EmptyState title="No assignments" body="This roster week has no assigned shifts yet." />}
+        {assignments.length ? assignments.map((row:any,index:number)=><View key={row.assignment_id || row.id || index} style={{gap:4}}><DataRow title={row.worker_name || row.user_name || row.user?.name || 'Assigned worker'} subtitle={`${slotSummary(row)} · ${replaceUnderscore(row.role || row.role_needed || row.shift?.role_needed || '')}`} status={row.cover_released_at ? "Original retained" : isRowUnpublished(row) ? "Unpublished" : "Assigned"} />{renderShiftActions(row)}</View>) : <EmptyState title="No assignments" body="This roster week has no assigned shifts yet." />}
         {vacant.map((row:any,index:number)=><View key={'vacant'+(row.id||index)} style={{gap:4}}><DataRow title={replaceUnderscore(row.role || row.role_needed || 'Open role')} subtitle={slotSummary(row)} status={isRowUnpublished(row) ? "Unpublished" : "Vacant"} />{renderShiftActions(row)}</View>)}
       </Section>}
       {screen === 'workspace' ? <Section title="Roster tools">
@@ -481,12 +543,20 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
 
 function ShiftEditor({ pharmacyId, pharmacyName, weekStart, period, ensurePeriod, onSaved }: { pharmacyId:number; pharmacyName?:string|null; weekStart:string; period:any; ensurePeriod:()=>Promise<any>; onSaved:()=>Promise<void> }) {
   const router=useRouter();
-  const editParams=useLocalSearchParams<{ mode?:string; shiftId?:string; slotId?:string; date?:string; startTime?:string; endTime?:string; role?:string; userId?:string }>();
+  const editParams=useLocalSearchParams<{ mode?:string; shiftId?:string; slotId?:string; date?:string; startTime?:string; endTime?:string; role?:string; userId?:string; plannedBreaks?:string; plannedBreakMinutes?:string }>();
   const editing=editParams.mode === 'edit' && Number(editParams.shiftId || 0) > 0 && Number(editParams.slotId || 0) > 0;
   const [date,setDate]=useState(editing && editParams.date ? String(editParams.date) : weekStart);
   const [start,setStart]=useState(editing && editParams.startTime ? String(editParams.startTime).slice(0,5) : '09:00');
   const [end,setEnd]=useState(editing && editParams.endTime ? String(editParams.endTime).slice(0,5) : '17:00');
   const [role,setRole]=useState(editing && editParams.role ? String(editParams.role) : 'PHARMACIST');
+  const [plannedBreaks,setPlannedBreaks]=useState<PlannedRosterBreakApi[]>(()=>{
+    try { const rows=JSON.parse(String(editParams.plannedBreaks ?? '[]'));
+      return Array.isArray(rows) && rows.every(row=>row && typeof row.start_time==='string'
+        && ((row.kind==='PAID' && row.minutes===10)||(row.kind==='UNPAID' && row.minutes===30)))
+        ? rows.map(({kind,minutes,start_time})=>({kind,minutes,start_time})) : [];
+    } catch { return []; }
+  });
+  const [breaksEdited,setBreaksEdited]=useState(false);
   const [userId,setUserId]=useState<number|null>(() => {
     const parsed = Number(editParams.userId || 0);
     return editing && Number.isFinite(parsed) && parsed > 0 ? parsed : null;
@@ -532,12 +602,14 @@ function ShiftEditor({ pharmacyId, pharmacyName, weekStart, period, ensurePeriod
             date,
             start_time: start,
             end_time: end,
+            ...(breaksEdited ? { planned_breaks: plannedBreaks.map(({kind,minutes,start_time})=>({kind,minutes,start_time})),
+              planned_break_minutes: plannedBreaks.filter(row=>row.kind==='UNPAID').reduce((sum,row)=>sum+row.minutes,0) } : {}),
           }],
           user_id: userId,
         });
       } else {
         const p=period?.period_id ? period : await ensurePeriod();
-        await roster.bulkEdit(Number(p.period_id || p.id), [{action:'create_shift',date,start_time:start,end_time:end,role,...(userId?{user_id:userId}:{})}]);
+        await roster.bulkEdit(Number(p.period_id || p.id), [{action:'create_shift',date,start_time:start,end_time:end,role,planned_breaks:plannedBreaks.map(({kind,minutes,start_time})=>({kind,minutes,start_time})),...(userId?{user_id:userId}:{})}]);
       }
       await onSaved();
       router.replace({ pathname: '/manager/roster', params: { pharmacyId: String(pharmacyId) } } as any);
@@ -559,6 +631,7 @@ function ShiftEditor({ pharmacyId, pharmacyName, weekStart, period, ensurePeriod
       </View>
       <ChoiceChips value={role} onChange={(value)=>{setRole(value);setUserId(null);}} options={[{value:'PHARMACIST',label:'Pharmacist'},{value:'INTERN',label:'Intern'},{value:'TECHNICIAN',label:'Technician'},{value:'ASSISTANT',label:'Assistant'},{value:'STUDENT',label:'Student'}]} />
     </Section>
+    <PlannedBreakEditor value={plannedBreaks} onChange={(rows)=>{setPlannedBreaks(rows);setBreaksEdited(true);}} disabled={busy} legacyUnpaidMinutes={Number(editParams.plannedBreakMinutes || 0)} />
     <Section title="Assignment" description="Leave unassigned to create a vacant roster slot, or choose an eligible worker.">
       <Chip selected={userId===null} onPress={()=>setUserId(null)}>Leave vacant</Chip>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
@@ -627,42 +700,27 @@ function TemplatesScreen({pharmacyId,period,rows,loading,error,onReload}:{pharma
   </ParityPage>;
 }
 
-function ApprovalsScreen({rows,membersByRole,loading,error,onReload}:{rows:WorkerShiftRequest[];membersByRole:Record<string,RosterPharmacyMember[]>;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+function ApprovalsScreen({pharmacyId,rows,loading,error,onReload}:{pharmacyId:number;rows:WorkerShiftRequest[];loading:boolean;error:string;onReload:()=>Promise<void>}) {
   const [busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
-  const [replacementByRequest,setReplacementByRequest]=useState<Record<string,number>>({});
-
-  const isSwapRequest=(row:WorkerShiftRequest)=>/^Direct swap request/i.test(String(row.note||''));
-  const action=async(row:WorkerShiftRequest,kind:'approve'|'release'|'reject')=>{
+  const [releaseId,setReleaseId]=useState<number|null>(null);
+  const action=async(row:WorkerShiftRequest,kind:'release'|'reject')=>{
     setBusy(true);setLocalError('');
     try{
-      const id=Number(row.id);
-      if(kind==='approve'){
-        if(isSwapRequest(row)) await roster.approveSwap(id);
-        else{
-          const replacement=Number(replacementByRequest[String(id)]||0);
-          if(!replacement) throw new Error('Select an eligible replacement worker before approving this cover request.');
-          await roster.approveReplacement(id,replacement);
-        }
-      }else if(kind==='release') await roster.releaseWorker(id);
-      else await roster.rejectRequest(id,'Rejected from mobile manager review');
-      setReplacementByRequest(current=>{const next={...current};delete next[String(id)];return next;});
-      await onReload();
+      if(kind==='release') await roster.releaseWorker(Number(row.id));
+      else await roster.rejectRequest(Number(row.id),'Rejected from mobile manager review');
+      setReleaseId(null);await onReload();
     }catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}
   };
-  return <ParityPage title="Swap & cover approvals" subtitle="Review pending worker roster-change requests without dropping the current assignment." loading={loading} error={error||localError}>
-    <InfoNote title="Assignment safety">Requests preserve the current worker assignment until a manager approves a swap/replacement or explicitly releases the worker.</InfoNote>
-    <Section title="Pending requests">{rows.length?rows.map((row)=>{
-      const swap=isSwapRequest(row);const requestId=String(row.id);const requesterId=Number(row.requestedBy||0);const requiredRole=String(row.role||'').toUpperCase();
-      const eligible=(membersByRole[requiredRole]||[]).filter((member)=>
-        isRosterMemberEligibleForRole(member,requiredRole,{excludeUserId:requesterId})
-      );
-      return <Card key={row.id} mode="outlined"><Card.Content style={{gap:10}}>
+  return <ParityPage title="Swap & cover approvals" subtitle="Review pending worker requests and accepted team cover." loading={loading} error={error||localError}>
+    <TeamCover pharmacyId={pharmacyId} onChanged={()=>void onReload()} />
+    <Section title="Release or reject a request" description="Releasing opens a linked vacancy on the same shift and keeps the original assignment history. Outside cover still uses the posted offer and payment workflow.">
+      {rows.length?rows.map(row=><Card key={row.id} mode="outlined"><Card.Content style={{gap:10}}>
         <Text variant="titleSmall">{row.requesterName||'Worker request'}</Text>
-        <Text variant="bodySmall" style={{color:palette.muted}}>{[row.pharmacyName,row.slotDate,row.startTime&&row.endTime?(row.startTime+'–'+row.endTime):'',replaceUnderscore(row.role||'')].filter(Boolean).join(' · ')}</Text>
-        <Text variant="bodySmall">{row.note||'Roster change request'}</Text>
-        {!swap?<View style={{gap:8}}><Text variant="labelMedium">Replacement worker</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{eligible.map(member=>{const userId=rosterMemberUserId(member);return <Chip key={member.id||userId} selected={replacementByRequest[requestId]===userId} onPress={()=>setReplacementByRequest(current=>({...current,[requestId]:userId}))}>{rosterMemberLabel(member)}</Chip>;})}</View>{!eligible.length?<Text variant="bodySmall" style={{color:palette.muted}}>No eligible pharmacy members were returned for this roster.</Text>:null}</View>:<InfoNote title="Direct swap">The requested swap target is resolved from the server-side roster audit and revalidated at approval time.</InfoNote>}
-        <ActionButtons><Button compact mode="contained" disabled={busy||(!swap&&!replacementByRequest[requestId])} onPress={()=>void action(row,'approve')}>Approve</Button><Button compact mode="outlined" disabled={busy} onPress={()=>void action(row,'release')}>Release worker</Button><Button compact textColor={palette.danger} disabled={busy} onPress={()=>void action(row,'reject')}>Reject</Button></ActionButtons>
-      </Card.Content></Card>;
-    }):<EmptyState title="No pending requests" body="Swap and cover requests will appear here when workers submit them." />}</Section>
+        <Text>{[row.slotDate,row.startTime&&row.endTime?(row.startTime+'–'+row.endTime):'',replaceUnderscore(row.role||'')].filter(Boolean).join(' · ')}</Text>
+        <Text>{row.note||'Roster change request'}</Text>
+        {releaseId===Number(row.id)?<InfoNote title="Confirm release"><Text>Release this worker and open the same occurrence for cover? Unpublish the shift or week first if it is published, then republish the change.</Text><Button disabled={busy} onPress={()=>setReleaseId(null)}>Keep assigned</Button><Button disabled={busy} onPress={()=>void action(row,'release')}>Confirm release</Button></InfoNote>:<Button disabled={busy} onPress={()=>setReleaseId(Number(row.id))}>Review release</Button>}
+        <Button disabled={busy} onPress={()=>void action(row,'reject')}>Reject request</Button>
+      </Card.Content></Card>):<EmptyState title="No pending requests" body="Worker requests will appear here." />}
+    </Section>
   </ParityPage>;
 }

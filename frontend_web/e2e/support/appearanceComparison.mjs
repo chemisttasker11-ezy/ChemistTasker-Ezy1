@@ -7,8 +7,9 @@ import pixelmatch from 'pixelmatch';
 // solely from current geometry: moving or resizing an input must fail as well.
 export const dateGeometry = {
   invoices: [{ x: 1033, y: 594, width: 170, height: 40.125 }, { x: 1215, y: 594, width: 170, height: 40.125 }],
-  // 7f3787e0 (PR171 Shift Centre redesign) added the section tab row above the filters: +90px.
-  'shift-filters': [{ x: 386, y: 922.140625, width: 278, height: 40 }, { x: 386, y: 972.140625, width: 278, height: 40 }],
+  // Reviewed00eabc49 Windows filter capture adds the approved next24-hour chip row (+42.796875px).
+  // Fixed geometry belongs to the checksum-pinned review, never to the current candidate.
+  'shift-filters': [{ x: 386, y: 964.9375, width: 278, height: 40 }, { x: 386, y: 1014.9375, width: 278, height: 40 }],
 };
 export function compareOutsideDateText(actualBuffer, expectedBuffer, boxes) {
   const actual = PNG.sync.read(actualBuffer);

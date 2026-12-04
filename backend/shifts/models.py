@@ -4,6 +4,48 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 import uuid
 from datetime import timedelta
+from shifts.agreement_models import BookingAgreement, BookingAgreementDelivery  # domain-owned model registration
+from shifts.cancellation_agreement_models import BookingCancellationConsent
+from shifts.withdrawal_models import ShiftOfferWithdrawal
+from shifts.closure_models import ShiftOpportunityClosure
+from shifts.requirement_models import ShiftOfferRequirementRevision
+from shifts.post_lifecycle_models import ShiftPostTransition, ShiftInterestWithdrawal
+from shifts.booking_note_models import BookingInformationNote
+from shifts.account_intent_models import ShiftAccountIntentClosure
+
+
+class ShiftPostingDraft(models.Model):
+    """Private unfinished form; it is never a Shift or an availability reservation."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    payload = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        app_label = 'client_profile'
+        indexes = [models.Index(fields=['user', 'pharmacy', 'deleted_at'], name='shift_draft_private_scope')]
+
+
+class ShiftPostingTemplate(models.Model):
+    """Author-private, date-free starter for a new form; never a payable draft."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    name = models.CharField(max_length=80)
+    name_key = models.CharField(max_length=240, editable=False)
+    draft = models.JSONField(default=dict)
+    clock_windows = models.JSONField(default=list)
+    settings = models.JSONField(default=dict)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        app_label = 'shifts'
+        constraints = [models.UniqueConstraint(fields=['user', 'pharmacy', 'name_key'],
+                                               name='posting_template_private_name')]
 
 
 # Shift Model - Represents an available shift in a pharmacy
@@ -34,6 +76,8 @@ class Shift(models.Model):
         ('PAID', 'Paid'),
     )
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='NOT_REQUIRED')
+    withdrawn_at = models.DateTimeField(null=True, blank=True, editable=False)
+    posting_revision = models.PositiveIntegerField(default=0, editable=False)
 
     pharmacy = models.ForeignKey(
         'Pharmacy',
@@ -55,6 +99,12 @@ class Shift(models.Model):
         related_name='dedicated_shifts'
     )
     created_at = models.DateTimeField(auto_now_add=True, null=True)
+    # A roster container keeps its creation history when first advertised as
+    # outside cover. Billing uses the actual later publication for trial rules.
+    marketplace_posted_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # Actual first public publication, independent of due dates and later edits.
+    public_published_at = models.DateTimeField(null=True, blank=True, editable=False)
+    public_published_pharmacy_id = models.PositiveBigIntegerField(null=True, blank=True, editable=False)
     role_needed = models.CharField(max_length=50, choices=ROLE_CHOICES)
     employment_type = models.CharField(
         max_length=20, choices=EMPLOYMENT_TYPE_CHOICES, default='LOCUM'
@@ -102,6 +152,7 @@ class Shift(models.Model):
             ('FULL_PART_TIME', 'Full/Part Time Pharmacy Members'),
             ('LOCUM_CASUAL',   'Locum/Casual Pharmacy Members'),
             ('OWNER_CHAIN',    'Owner Chain'),
+            ('REGION',         'Organization Region'),
             ('ORG_CHAIN',      'Organization Chain'),
             ('PLATFORM',       'Platform (Public)'),
         ],
@@ -115,9 +166,12 @@ class Shift(models.Model):
 
     escalate_to_locum_casual = models.DateTimeField(null=True, blank=True)
     escalate_to_owner_chain = models.DateTimeField(null=True, blank=True)
+    escalation_region = models.CharField(max_length=255, blank=True, default='')
+    escalate_to_region = models.DateTimeField(null=True, blank=True)
     escalate_to_org_chain = models.DateTimeField(null=True, blank=True)
     escalate_to_platform = models.DateTimeField(null=True, blank=True)
     escalation_level = models.IntegerField(default=3)
+    widening_notice_choices = models.JSONField(default=dict, blank=True)
 
     revealed_users = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
@@ -309,6 +363,12 @@ def _published_period_for_slot(slot):
 
 
 def _assert_roster_slot_mutable(slot):
+    if slot.pk and ShiftSlotAssignment.objects.filter(slot_id=slot.pk, cover_released_at__isnull=False).exists():
+        frozen = ('shift_id', 'date', 'start_time', 'end_time', 'is_recurring',
+                  'recurring_days', 'recurring_end_date', 'planned_break_minutes', 'planned_breaks')
+        previous = ShiftSlot.objects.filter(pk=slot.pk).values(*frozen).first()
+        if previous and any(previous[field] != getattr(slot, field) for field in frozen):
+            raise ValidationError("This slot retains cover history. Its original date and times cannot be rewritten.")
     period = _published_period_for_slot(slot)
     if period:
         raise ValidationError(
@@ -317,6 +377,13 @@ def _assert_roster_slot_mutable(slot):
 
 
 def _assert_roster_shift_mutable(shift):
+    if ShiftSlotAssignment.objects.filter(shift_id=shift.pk, cover_released_at__isnull=False).exists():
+        previous = Shift.objects.filter(pk=shift.pk).values('pharmacy_id', 'role_needed').first()
+        if previous and any(previous[field] != getattr(shift, field) for field in previous):
+            raise ValidationError("The pharmacy and role of a linked cover shift cannot be rewritten.")
+        # A linked vacancy keeps its roster period while its independent posted
+        # offer/payment/audience lifecycle runs. Source assignments are frozen.
+        return
     for slot in shift.slots.all():
         period = _published_period_for_slot(slot)
         if period:
@@ -327,6 +394,20 @@ def _assert_roster_shift_mutable(shift):
 
 def _assert_roster_assignment_mutable(assignment):
     slot = assignment.slot if assignment.slot_id else None
+    if (assignment.source_offer_id and slot
+            and not assignment.shift.is_roster_container
+            and ShiftSlotAssignment.objects.filter(
+                slot_id=slot.pk, cover_released_at__isnull=False,
+            ).filter(models.Q(slot_date=assignment.slot_date) |
+                     models.Q(slot_date__isnull=True, slot__date=assignment.slot_date)).exists()):
+        # R06 retains the published roster link. The canonical M1 finalizer is
+        # the only public writer of a source_offer assignment; its payment,
+        # availability and occurrence guards still apply before this write.
+        frozen = ('shift_id', 'slot_id', 'slot_date', 'user_id', 'source_offer_id')
+        previous = ShiftSlotAssignment.objects.filter(pk=assignment.pk).values(*frozen).first() if assignment.pk else None
+        if previous and any(previous[field] != getattr(assignment, field) for field in frozen):
+            raise ValidationError("A booked cover assignment cannot be transferred through roster editing.")
+        return
     if not slot or _slot_is_unpublished(slot):
         return
     is_rostered = assignment.is_rostered
@@ -352,6 +433,8 @@ class ShiftSlot(models.Model):
         help_text="Explicit ownership of a roster slot, retained when it is vacant.",
     )
     planned_break_minutes = models.PositiveSmallIntegerField(default=0)
+    planned_breaks = models.JSONField(blank=True, default=list,
+        help_text='Optional scheduled PAID 10-minute and UNPAID 30-minute roster breaks. Separate from recorded attendance.')
     unpublished_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -387,6 +470,11 @@ class ShiftSlot(models.Model):
         - recurring_end_date: Required for recurring slots, must be after start date.
         - For non-recurring, recurring_days must be empty.
         """
+        from shifts.breaks import normalise_planned_breaks, planned_break_summary
+        self.planned_breaks = normalise_planned_breaks(self.planned_breaks, self.start_time, self.end_time)
+        if self.planned_breaks:
+            self.planned_break_minutes = sum(row['minutes'] for row in self.planned_breaks if row['kind'] == 'UNPAID')
+            planned_break_summary(self)
         if self.planned_break_minutes:
             from datetime import datetime, timedelta
             start = datetime.combine(self.date, self.start_time)
@@ -503,15 +591,22 @@ class ShiftSlotAssignment(models.Model):
     settlement_channel = models.CharField(max_length=16, blank=True)
     engagement_kind = models.CharField(max_length=32, blank=True)
     engagement_terms_snapshot = models.JSONField(default=dict, blank=True)
+    booking_amendment = models.JSONField(default=dict, blank=True)
     engagement_terms_accepted_at = models.DateTimeField(null=True, blank=True)
     payroll_activated_at = models.DateTimeField(null=True, blank=True)
     source_offer = models.ForeignKey(
         'ShiftOffer', on_delete=models.PROTECT, related_name='slot_assignments',
         null=True, blank=True,
     )
+    # A released internal assignment stays as immutable roster/payroll evidence.
+    # Current staffing, booking and attendance must ignore retained source rows.
+    cover_released_at = models.DateTimeField(null=True, blank=True)
     class Meta:
         app_label = "client_profile"
-        unique_together = ('slot', 'slot_date')
+        constraints = [models.UniqueConstraint(
+            fields=['slot', 'slot_date'], condition=models.Q(cover_released_at__isnull=True),
+            name='unique_current_slot_assignment',
+        )]
         indexes = [
             models.Index(fields=['slot', 'slot_date']),      # Fast lookup by slot and date
             models.Index(fields=['user', 'slot_date']),      # Fast lookup for all slots by user for a day
@@ -527,6 +622,8 @@ class ShiftSlotAssignment(models.Model):
         return persist_assignment(self, super().save, _assert_roster_assignment_mutable, args, kwargs)
 
     def delete(self, *args, **kwargs):
+        if self.cover_released_at:
+            raise ValidationError("Cannot remove an assignment retained as cover history.")
         _assert_roster_assignment_mutable(self)
         return super().delete(*args, **kwargs)
 
@@ -561,6 +658,10 @@ class ShiftProfileAccessAudit(models.Model):
         related_name='performed_profile_access_events'
     )
     action = models.CharField(max_length=32, choices=Action.choices)
+    # Reveal audits retain the requested slot separately; these are the
+    # immutable resolved interest and pharmacy at the point of disclosure.
+    resolved_interest_id = models.PositiveBigIntegerField(null=True, blank=True)
+    revealed_pharmacy_id = models.PositiveBigIntegerField(null=True, blank=True)
     request_ip = models.GenericIPAddressField(null=True, blank=True)
     user_agent = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -702,11 +803,14 @@ class ShiftOffer(models.Model):
         related_name="generated_shift_offers",
     )
     expires_at = models.DateTimeField(null=True, blank=True)
+    pay_by_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    payment_due_at = models.DateTimeField(null=True, blank=True, editable=False, db_index=True)
     last_buzzed_at = models.DateTimeField(null=True, blank=True)
     payment_preference_snapshot = models.CharField(max_length=10, blank=True)
     settlement_channel = models.CharField(max_length=16, blank=True)
     engagement_kind = models.CharField(max_length=32, blank=True)
     engagement_terms_snapshot = models.JSONField(default=dict, blank=True)
+    reduced_date_proposal = models.JSONField(default=dict, blank=True)
     engagement_terms_accepted_at = models.DateTimeField(null=True, blank=True)
     payroll_activated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -863,6 +967,11 @@ class WorkerShiftRequest(models.Model):
         null=True,
         blank=True,
     )
+    team_visible_at = models.DateTimeField(null=True, blank=True)
+    team_visible_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='published_team_cover_requests',
+    )
 
     role = models.CharField(max_length=100)
     slot_date = models.DateField()
@@ -889,6 +998,28 @@ class WorkerShiftRequest(models.Model):
         verbose_name_plural = "Worker Shift Requests"
 
 
+class WorkerCoverInvitation(models.Model):
+    """Named internal cover consent, separate from ordinary roster assignment."""
+    class Status(models.TextChoices):
+        INVITED = 'INVITED', 'Invited'
+        ACCEPTED = 'ACCEPTED', 'Accepted'
+        DECLINED = 'DECLINED', 'Declined'
+
+    request = models.ForeignKey(WorkerShiftRequest, on_delete=models.CASCADE, related_name='cover_invitations')
+    target = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='team_cover_invitations')
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name='sent_team_cover_invitations')
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.INVITED)
+    accepted_snapshot = models.JSONField(default=dict)
+    responded_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        app_label = 'client_profile'
+        ordering = ['created_at', 'pk']
+        constraints = [models.UniqueConstraint(fields=['request', 'target'], name='unique_team_cover_invitation')]
+
+
 class ShiftSubmissionReceipt(models.Model):
     """Idempotency receipt for retried shift create/counter-offer submissions."""
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -905,3 +1036,26 @@ class ShiftSubmissionReceipt(models.Model):
     class Meta:
         app_label = "client_profile"
         constraints = [models.UniqueConstraint(fields=["user", "operation", "key"], name="shift_submission_user_operation_key")]
+
+
+class SuspensionRepostCredit(models.Model):
+    """Keep the fee waiver for the exact occurrence withdrawn after confirmed suspension."""
+    pharmacy_id = models.PositiveBigIntegerField()
+    shift_id = models.PositiveBigIntegerField()
+    slot_id = models.PositiveBigIntegerField()
+    work_date = models.DateField()
+    cancelled_assignment_id = models.PositiveBigIntegerField(unique=True)
+    # Set by the AHPRA cancellation only. Older unbound credits and M8 fee
+    # remedies cannot identify a specific paid checkout on their own.
+    suspension_source_offer_id = models.PositiveBigIntegerField(null=True, blank=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        app_label = 'client_profile'
+        indexes = [models.Index(fields=['shift_id', 'used_at'], name='shift_suspension_repost_open')]
+
+
+# New cancellation records belong to the installed shifts app. Existing models
+# retain their historic client_profile identity and database tables.
+from shifts.cancellation_models import (BookingCancellation, CancellationAction, CancellationOccurrence,
+                                      CancellationReplacementOccurrence)  # noqa: E402,F401

@@ -1,0 +1,42 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> @chemisttasker/shared-core@1.1.1 test:ci
+> vitest run
+
+
+ RUN  v4.1.11 /workspace/scratch/c35bd99709d5/chemisttasker/shared-core
+
+2:27:36 AM [vite] (ssr) Failed to load source map for /workspace/scratch/c35bd99709d5/chemisttasker/shared-core/node_modules/typescript/lib/typescript.js.
+Error: An error occurred while trying to read the map file at typescript.js.map
+Error: ENOENT: no such file or directory, open '/workspace/scratch/c35bd99709d5/chemisttasker/shared-core/node_modules/typescript/lib/typescript.js.map'
+    at Object.readFileSync (node:fs:483:20)
+    at file:///workspace/scratch/c35bd99709d5/chemisttasker/shared-core/node_modules/vite/dist/node/chunks/node.js:18736:13
+    at readFromFileMap (file:///workspace/scratch/c35bd99709d5/chemisttasker/shared-core/node_modules/vite/dist/node/chunks/node.js:18436:13)
+    at Object.exports.fromMapFileComment (file:///workspace/scratch/c35bd99709d5/chemisttasker/shared-core/node_modules/vite/dist/node/chunks/node.js:18530:12)
+    at Object.exports.fromMapFileSource (file:///workspace/scratch/c35bd99709d5/chemisttasker/shared-core/node_modules/vite/dist/node/chunks/node.js:18541:22)
+    at extractSourcemapFromFile (file:///workspace/scratch/c35bd99709d5/chemisttasker/shared-core/node_modules/vite/dist/node/chunks/node.js:18722:87)
+    at loadAndTransform (file:///workspace/scratch/c35bd99709d5/chemisttasker/shared-core/node_modules/vite/dist/node/chunks/node.js:19691:22)
+ ❯ src/domains/attendance/coverTerms.test.ts (12 tests | 1 failed) 6143ms
+   × public attendance operations have typed preview and consent contracts 6065ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/domains/attendance/coverTerms.test.ts > public attendance operations have typed preview and consent contracts
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+ ❯ src/domains/attendance/coverTerms.test.ts:98:1
+     96| });
+     97|
+     98| it('public attendance operations have typed preview and consent contra…
+       | ^
+     99|     const filename = ts.sys.resolvePath('src/domains/attendance/__cove…
+    100|     const source = `import { attendance } from './api';
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 91 passed (92)
+      Tests  1 failed | 702 passed (703)
+   Start at  02:27:34
+   Duration  30.23s (transform 83.66s, setup 0ms, import 147.82s, tests 28.44s, environment 59ms)
+

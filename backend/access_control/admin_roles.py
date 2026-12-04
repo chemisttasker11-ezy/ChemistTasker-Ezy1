@@ -3,6 +3,19 @@ from django.core.exceptions import ValidationError
 from rest_framework.exceptions import ValidationError as APIValidationError
 
 
+def can_use_admin_authority(user):
+    """Runtime eligibility, including historical assignments left for owner review.
+
+    Assignment writers use validate_admin_user separately: this read predicate
+    never changes a legacy row and must run before owner/staff/superuser bypasses.
+    Mutation callers still reload their actor under the existing authority mutex.
+    """
+    return bool(user and getattr(user, 'is_authenticated', False)
+                and getattr(user, 'is_active', False)
+                and not getattr(user, 'deleted_at', None)
+                and getattr(user, 'role', None) != 'EXPLORER')
+
+
 def validate_admin_user(user, *, assignment=None, changes=None):
     if user is not None and user.is_explorer():
         # Historical assignments may be maintained or revoked, but cannot grant new access.

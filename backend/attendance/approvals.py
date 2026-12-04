@@ -24,10 +24,12 @@ Provides destination-pharmacy review workflows for unrostered and cross-site att
 from datetime import datetime
 from typing import List, Optional
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import QuerySet
 from django.utils import timezone
+from rest_framework.exceptions import ValidationError as ApiValidationError
 
 from organizations.models import Pharmacy, PharmacyAdmin
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
@@ -42,6 +44,13 @@ def is_authorized_attendance_manager(user, pharmacy: Pharmacy) -> bool:
     from workforce.roster.permissions import is_authorized_attendance_manager as check
     return check(user, pharmacy)
 
+
+
+def _current_attendance_manager(actor, pharmacy: Pharmacy):
+    """Refresh the requester after the mutable attendance record is locked."""
+    actor_id = getattr(actor, "pk", None)
+    current = get_user_model().objects.filter(pk=actor_id, is_active=True).first() if actor_id else None
+    return current if current and is_authorized_attendance_manager(current, pharmacy) else None
 
 
 def get_pending_provisional_attendances(user, pharmacy: Pharmacy) -> QuerySet:
@@ -74,14 +83,18 @@ def _apply_worker_payment_terms(assignment, shift, user):
         SETTLEMENT_TIMESHEET_ONLY,
         build_shift_engagement_terms,
         worker_onboarding,
+        worker_payment_profile_status,
     )
 
     try:
         terms = build_shift_engagement_terms(shift=shift, user=user)
-    except ValidationError as exc:
+    except (ValidationError, ApiValidationError) as exc:
         # The cover is real work; an incomplete payment/rate profile must not block approval. Preserve the worker's
         # explicit TFN/ABN choice so payroll/invoicing follow-up knows which settlement path they intended.
         onboarding = worker_onboarding(user)
+        pricing_missing = isinstance(exc, ApiValidationError)
+        profile_incomplete = (bool(worker_payment_profile_status(user)["missing_fields"])
+                              if pricing_missing else True)
         preference = str(getattr(onboarding, "payment_preference", "") or "").upper()
         engagement_kind = (
             KIND_INDEPENDENT_CONTRACTOR if preference == PAYMENT_ABN
@@ -93,9 +106,15 @@ def _apply_worker_payment_terms(assignment, shift, user):
             "settlement_channel": SETTLEMENT_TIMESHEET_ONLY,
             "payment_preference": preference if preference in {PAYMENT_TFN, PAYMENT_ABN} else "",
             "engagement_kind": engagement_kind,
-            "payment_profile_incomplete": True,
-            "notice": "Worker payment details are incomplete; settle this emergency cover once they are completed.",
-            "missing": getattr(exc, "message_dict", None) or list(getattr(exc, "messages", [])),
+            "payment_profile_incomplete": profile_incomplete,
+            "notice": (
+                "The hourly rate needs review before settlement terms can be accepted for this recorded emergency cover."
+                if pricing_missing else
+                "Worker payment details are incomplete; settle this emergency cover once they are completed."
+            ),
+            "missing": (getattr(exc, "detail", None) or getattr(exc, "message_dict", None)
+                        or list(getattr(exc, "messages", []))),
+            **({"pricing_missing": True} if pricing_missing else {}),
         }
     terms = {**terms, "source": "FAVOURITE_COVER_APPROVAL"}
     assignment.payment_preference_snapshot = terms.get("payment_preference") or ""
@@ -141,7 +160,8 @@ def approve_provisional_attendance(
         destination_pharmacy = session.pharmacy
 
         # Destination-pharmacy capability check
-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
+        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
+        if manager_user is None:
             raise PermissionDenied(
                 "Wrong-site manager: only an authorized manager of the destination pharmacy can approve attendance."
             )
@@ -258,7 +278,8 @@ def reject_provisional_attendance(
         destination_pharmacy = provisional.session.pharmacy
 
         # Destination-pharmacy capability check
-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
+        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
+        if manager_user is None:
             raise PermissionDenied(
                 "Wrong-site manager: only an authorized manager of the destination pharmacy can reject attendance."
             )
@@ -322,7 +343,8 @@ def create_attendance_correction(
         destination_pharmacy = event.session.pharmacy
 
         # Destination-pharmacy capability check
-        if not is_authorized_attendance_manager(manager_user, destination_pharmacy):
+        manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
+        if manager_user is None:
             raise PermissionDenied(
                 "Wrong-site manager: only an authorized manager of the destination pharmacy can correct attendance events."
             )
@@ -396,7 +418,7 @@ def get_effective_session_timeline(session: AttendanceSession) -> List[dict]:
     to the immutable raw events, returning both original and effective timestamps.
     """
     events = (
-        session.events.prefetch_related("corrections")
+        session.events.select_related("manager_creation_audit").prefetch_related("corrections")
         .order_by("occurred_at", "id")
     )
 
@@ -404,10 +426,16 @@ def get_effective_session_timeline(session: AttendanceSession) -> List[dict]:
     for ev in events:
         latest_corr = ev.corrections.order_by("-corrected_at", "-id").first()
         effective_time = latest_corr.corrected_timestamp if latest_corr else ev.occurred_at
+        creation_audit = getattr(ev, "manager_creation_audit", None)
 
         timeline.append({
             "event_id": ev.id,
             "event_type": ev.event_type,
+            "clock_out_note": ev.clock_out_note,
+            "break_kind": ev.break_kind,
+            "source": ev.source,
+            "manager_entry_reason": creation_audit.reason if creation_audit else None,
+            "manager_entry_by_id": creation_audit.created_by_id if creation_audit else None,
             "original_timestamp": ev.occurred_at,
             "effective_timestamp": effective_time,
             "is_corrected": latest_corr is not None,

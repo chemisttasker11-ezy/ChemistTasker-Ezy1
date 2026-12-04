@@ -1,0 +1,30 @@
+✔ actual native booked calendar uses server scope, filters working days and offers no writes or directory/history access (1645.636903ms)
+✔ native account change discards old calendar authority before late responses and retry uses the new account (387.875241ms)
+✔ native delayed delete confirmation cannot write after the selected pharmacy changes (324.831856ms)
+✔ native daily and audit panels show deletion details, retry older pages and clear revoked scope (275.418709ms)
+✔ native daily data rechecks exact target/date and ignores the previous day after query change (235.842987ms)
+✔ Hub page results do not rebuild the loader and restart the mount effect (88.788114ms)
+✔ Hub load more follows the cursor in scope and appends a legitimate second page (29.892868ms)
+✔ resolves operation, enforces 15000ms default budget, and clears timer (207.413131ms)
+✔ aborts signal after operation is listening, rejects, and clears timer (18.713171ms)
+✔ clears timer on ordinary rejection before timeout (28.499008ms)
+✔ receiving screen displays only server-authorized actions and submits current transfer version once (263.930121ms)
+✔ scope denial after acting clears protected rows and never renders raw provider or permission payload (79.211349ms)
+✔ late account response and late previous-account action cannot populate or reload another inbox (89.274311ms)
+✔ leaving and reopening the screen removes prior data and rechecks current receiving scope (123.270968ms)
+✔ rating notices map only canonical self or pharmacy receipts; malformed destinations cannot fall through (4.750305ms)
+✔ actual native inbox opens a rating receipt and does not turn a malformed rating notice into calendar navigation (1495.773195ms)
+✔ actual native receipt uses current-self API, paginates, and clears private rows when refreshed authority is denied (152.146842ms)
+✔ actual native pharmacy receipt rechecks scope changes and rejects another target or a late old account response (70.481155ms)
+✔ invalid native pharmacy parameters do not issue a receipt request (229.192646ms)
+✔ cold-start rating response waits for restored authentication, verifies ownership and deduplicates the live event (44.989235ms)
+✔ retained rating from another account cannot navigate; a late previous-account detail response is ignored (16.55019ms)
+✔ root rating push listener fences delayed unsaved navigation and allows a cancelled request to be retried (50.451466ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4237.45435

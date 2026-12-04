@@ -1,0 +1,17 @@
+Sanitized result excerpt from a1e42c3f-full-isolated.log. Retained 15 of 335 original lines.
+
+Wrapper SHA-256 C99759F90E14CB4F8697F3176EB682121ACC636D10C4963C0BE34CA783E45C94
+Candidate a1e42c3f06d520bb2e8dd1e46d077fb403cf2935
+warning: source repository is shallow, ignoring --local
+warning: --local is ignored
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+Exact candidate a1e42c3f06d520bb2e8dd1e46d077fb403cf2935, baseline 33d32617158f32a70077b20515c13c83b8244cea, Vitest max workers 2 (original timeouts)
+== JavaScript / TypeScript QA ==
+added 100 packages, and audited 101 packages in 13s
+  npm audit fix
+Error: An error occurred while trying to read the map file at typescript.js.map
+Error: ENOENT: no such file or directory, open '/work/shared-core/node_modules/typescript/lib/typescript.js.map'
+ FAIL  src/domains/attendance/coverTerms.test.ts > public attendance operations have typed preview and consent contracts
+Error: Test timed out in 5000ms.
+If this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".
+QA_WRAPPER_EXIT=1

@@ -1,6 +1,6 @@
 """Organisation API: organisations, pharmacies, chains and pharmacy admins."""
 from organizations.feature_port import pharmacy_features
-from access_control.admin_roles import validate_admin_user_for_api
+from access_control.admin_roles import can_use_admin_authority, validate_admin_user_for_api
 from infrastructure.request_fingerprint import request_fingerprint
 
 from rest_framework import permissions, serializers, status, viewsets
@@ -25,6 +25,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.cache import add_never_cache_headers
 from django.conf import settings
 from users.task_dispatch import async_task
 from infrastructure.integrations.abr import _parse_abn_html_fields, abn_lookup
@@ -32,6 +33,7 @@ from organizations.access import _get_org_pharmacies_queryset
 from django.db import IntegrityError, transaction
 from django.contrib.auth import get_user_model
 from users.models import OrganizationMembership, User
+from users.authority_lock import lock_authority_users, current_authority_actor
 from users.org_roles import ORG_WIDE_ADMIN_ROLES, membership_capabilities, membership_visible_pharmacy_ids, OrgCapability
 from organizations.claims import _send_pharmacy_created_email
 from organizations.serializers import (
@@ -64,15 +66,53 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         self.required_roles = list(ORG_WIDE_ADMIN_ROLES)
         return [permissions.IsAuthenticated(), OrganizationRolePermission()]
 
+    def check_permissions(self, request):
+        super().check_permissions(request)
+        if self.action not in ('list', 'retrieve') and not can_use_admin_authority(request.user):
+            self.permission_denied(request)
+
+    @action(detail=True, methods=['get', 'post'], url_path='regional-escalation')
+    def regional_escalation(self, request, pk=None):
+        from organizations.regional_escalation import organization_policy, set_organization_policy
+        organization = self.get_object()
+        if request.method == 'POST':
+            payload = set_organization_policy(organization.pk, request.user,
+                enabled=request.data.get('enabled'), expected_revision=request.data.get('expected_revision'))
+        else:
+            payload = organization_policy(organization, request.user)
+        response = Response(payload)
+        add_never_cache_headers(response)
+        return response
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
+        self.check_permissions(self.request)
+        serializer.save()
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        # Match membership revocation's parent -> User order. The initial
+        # view permission and serializer instance both predate this wait.
+        organization = get_object_or_404(Organization.objects.select_for_update(no_key=True), pk=serializer.instance.pk)
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
+        self.check_permissions(self.request)
+        serializer.instance = organization
+        serializer.save()
+
     @transaction.atomic
     def perform_destroy(self, instance):
         protect_pharmacy_shift_deletion = pharmacy_features().protect_pharmacy_shift_deletion
 
         organization = get_object_or_404(Organization.objects.select_for_update(), pk=instance.pk)
-        pharmacy_ids = list(
-            Pharmacy.objects.select_for_update().filter(organization=organization)
-            .order_by('pk').values_list('pk', flat=True)
-        )
+        pharmacy_ids = list(Pharmacy.objects.filter(organization=organization).order_by('pk').values_list('pk', flat=True))
+        pharmacy_features().lock_pharmacy_booking_scope(pharmacy_ids, deleting=True)
+        if set(Pharmacy.objects.filter(organization=organization).values_list('pk', flat=True)) != set(pharmacy_ids):
+            raise ValidationError('The organization pharmacies changed. Refresh before deleting.')
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
+        # OrganizationRolePermission is a view-level permission, not an object
+        # permission. Its initial result predates a potentially long booking wait.
+        self.check_permissions(self.request)
         protect_pharmacy_shift_deletion(pharmacy_ids)
         organization.delete()
 
@@ -89,11 +129,20 @@ class PharmacyViewSet(viewsets.ModelViewSet):
     serializer_class = PharmacyWithEditSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(request, response, *args, **kwargs)
+        # Pharmacy manager responses can include private proprietor registration
+        # and mobile details. A later denial must not resurrect an old response.
+        add_never_cache_headers(response)
+        return response
+
     @transaction.atomic
     def perform_destroy(self, instance):
         protect_pharmacy_shift_deletion = pharmacy_features().protect_pharmacy_shift_deletion
 
-        pharmacy = get_object_or_404(Pharmacy.objects.select_for_update(), pk=instance.pk)
+        pharmacy_features().lock_pharmacy_booking_scope([instance.pk], deleting=True)
+        pharmacy = get_object_or_404(Pharmacy.objects.all(), pk=instance.pk)
+        self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
         self.check_object_permissions(self.request, pharmacy)
         protect_pharmacy_shift_deletion([pharmacy.pk])
         pharmacy.delete()
@@ -108,6 +157,8 @@ class PharmacyViewSet(viewsets.ModelViewSet):
         self.permission_denied(request)
 
     def check_object_permissions(self, request, obj):
+        if not can_use_admin_authority(request.user):
+            self.permission_denied(request)
         if self.action in ['update', 'partial_update', 'destroy']:
             if user_can_edit_pharmacy_record(request.user, obj):
                 return
@@ -133,6 +184,8 @@ class PharmacyViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
+        if not can_use_admin_authority(user):
+            return Pharmacy.objects.none()
 
         # Pharmacies where I am an active Pharmacy Admin
         admin_pharmacies = Pharmacy.objects.filter(
@@ -239,7 +292,40 @@ class PharmacyViewSet(viewsets.ModelViewSet):
             )
 
     def perform_update(self, serializer):
-        super().perform_update(serializer)
+        with transaction.atomic():
+            pharmacy_features().lock_pharmacy_booking_scope([serializer.instance.pk])
+            pharmacy = Pharmacy.objects.get(pk=serializer.instance.pk)
+            self.request.user = current_authority_actor(lock_authority_users([self.request.user.pk]), self.request.user)
+            self.check_object_permissions(self.request, pharmacy)
+            pharmacy_features().preserve_pharmacy_bookings(pharmacy, serializer.validated_data)
+            serializer.instance = pharmacy
+            serializer.save()
+
+    @action(detail=True, methods=['get'], url_path='booking-impact')
+    def booking_impact(self, request, pk=None):
+        pharmacy = self.get_object()
+        if not user_can_edit_pharmacy_record(request.user, pharmacy):
+            self.permission_denied(request)
+        return Response({'bookings': pharmacy_features().pharmacy_booking_impact(pharmacy)})
+
+    @action(detail=True, methods=['post'], url_path='proprietor-confirmation')
+    def proprietor_confirmation(self, request, pk=None):
+        from organizations.models import PharmacyProprietor
+        from organizations.proprietors import confirm_code, request_ahpra, send_confirmation
+        pharmacy = self.get_object()
+        if not user_can_edit_pharmacy_record(request.user, pharmacy):
+            self.permission_denied(request)
+        record_id = serializers.IntegerField(min_value=1).run_validation(request.data.get('nomination_id'))
+        if not PharmacyProprietor.objects.filter(pk=record_id, pharmacy=pharmacy).exists():
+            raise ValidationError('The proprietor details changed. Refresh before continuing.')
+        operation = serializers.ChoiceField(choices=['send_sms', 'confirm_sms', 'recheck_ahpra']).run_validation(request.data.get('operation'))
+        if operation == 'confirm_sms':
+            result = confirm_code(record_id, request.user.pk, request.data.get('code'))
+        elif operation == 'send_sms':
+            result = send_confirmation(record_id, request.user.pk)
+        else:
+            result = request_ahpra(record_id, request.user.pk)
+        return Response(result)
 
     @action(detail=False, methods=['post'], url_path='lookup-abn')
     def lookup_abn(self, request):
@@ -298,9 +384,13 @@ class PharmacyAdminViewSet(viewsets.ModelViewSet):
         return membership_operations().reject_admin_invitation(self, request, pk=pk)
 
     def get_queryset(self):
+        if not can_use_admin_authority(self.request.user):
+            return PharmacyAdmin.objects.none()
         return membership_operations().admin_queryset(self)
 
     def _can_manage_admins(self, user, pharmacy: Pharmacy) -> bool:
+        if not can_use_admin_authority(user):
+            return False
         if getattr(pharmacy.owner, "user_id", None) == user.id:
             return True
         if pharmacy.organization_id and OrganizationMembership.objects.filter(
@@ -327,6 +417,8 @@ class ChainViewSet(viewsets.ModelViewSet):
 
     def check_permissions(self, request):
         super().check_permissions(request)   # permission_classes (IsAuthenticated) first: the lookups below need a user
+        if not can_use_admin_authority(request.user):
+            self.permission_denied(request)
         if request.method in permissions.SAFE_METHODS:
             return
 
@@ -349,6 +441,8 @@ class ChainViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         qs = Chain.objects.none()
+        if not can_use_admin_authority(user):
+            return qs
 
         # Owner-created chains
         if OwnerOnboarding.objects.filter(user=user).exists():
@@ -400,9 +494,7 @@ class ChainViewSet(viewsets.ModelViewSet):
         if not pharm:
             raise NotFound("That pharmacy does not exist.")
 
-        self.get_serializer(chain).validate_pharmacy_ids([pharm])
-
-        chain.pharmacies.add(pharm)
+        self.get_serializer(chain).attach_pharmacy(pharm)
         return Response({'status': 'Pharmacy added', 'pharmacy': pharm.name})
 
     @action(detail=True, methods=['post'])
@@ -412,7 +504,7 @@ class ChainViewSet(viewsets.ModelViewSet):
         pharm = chain.pharmacies.filter(id=pid).first()
         if not pharm:
             raise NotFound("That pharmacy is not part of this chain.")
-        chain.pharmacies.remove(pharm)
+        self.get_serializer(chain).detach_pharmacy(pharm)
         return Response({'status': 'Pharmacy removed', 'pharmacy': pharm.name})
 
     @action(detail=True, methods=['post'])

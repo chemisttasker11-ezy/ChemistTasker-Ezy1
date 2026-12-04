@@ -15,6 +15,7 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
     """
     from onboarding.emails import send_referee_emails
     update_fields = []
+    changed_indices = []
 
     def apply_ref(idx: int):
         prefix = f"referee{idx}_"
@@ -39,6 +40,7 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
                 changed = True
 
         if changed:
+            changed_indices.append(idx)
             if getattr(instance, f"{prefix}confirmed", False):
                 setattr(instance, f"{prefix}confirmed", False)
                 update_fields.append(f"{prefix}confirmed")
@@ -90,9 +92,22 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
             instance.verified = False
             update_fields.append('verified')
 
+    if changed_indices:
+        from django.contrib.contenttypes.models import ContentType
+        from onboarding.models import RefereeResponse
+        from onboarding.referee_models import RefereeRequest
+        RefereeRequest.objects.filter(candidate_id=instance.user_id, referee_index__in=changed_indices).update(state='REVOKED')
+        # A different nominee must not inherit another person's private answer.
+        RefereeResponse.objects.filter(content_type=ContentType.objects.get_for_model(instance),
+            object_id=instance.pk, referee_index__in=changed_indices).delete()
     if update_fields:
         instance.save(update_fields=list(set(update_fields)))
 
     if submit:
         send_referee_emails(instance, is_reminder=False)  # schedules per-ref inside
     return instance
+
+
+def erase_account_reference_requests(user):
+    from onboarding.services.referee_erasure import erase_account_reference_requests as erase
+    return erase(user)

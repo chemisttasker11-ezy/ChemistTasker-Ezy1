@@ -6,6 +6,7 @@ export const API_ENDPOINTS = {
     // Auth
     login: '/users/login/',
     register: '/users/register/',
+    correctRegistrationEmail: '/users/change-registration-email/',
     refresh: '/users/token/refresh/',
     verifyOtp: "/users/verify-otp/",
     resendOtp: "/users/resend-otp/",
@@ -38,10 +39,10 @@ export const API_ENDPOINTS = {
     //   `/onboarding/referee-confirm/${pk}/${refIndex}/`,
 
     submitRefereeResponse: (token: string) =>
-        `/onboarding/submit-reference/${token}/`,
+        `/onboarding/submit-reference/${encodeURIComponent(token)}/`,
 
     refereeRejectByToken: (token: string) =>
-        `/onboarding/referee-reject/${token}/`,
+        `/onboarding/referee-reject/${encodeURIComponent(token)}/`,
 
     // invite & claim
     inviteOrgUser: '/users/invite-org-user/',
@@ -213,7 +214,11 @@ export const API_ENDPOINTS = {
 
     // --- Authenticated Attendance / Roster V2 ---
     attendance: {
+        kioskNoticeCode: '/attendance/kiosk/notice-code/',
         workerStatus: '/attendance/worker/status/',
+        workerLocationStatus: '/attendance/worker/location-status/',
+        workerLocationChallenge: '/attendance/worker/location-challenge/',
+        workerLocationClock: '/attendance/worker/location-clock/',
         workerClockIn: '/attendance/worker/clock-in/',
         workerBreakStart: '/attendance/worker/break-start/',
         workerBreakEnd: '/attendance/worker/break-end/',
@@ -227,6 +232,7 @@ export const API_ENDPOINTS = {
         managerCorrect: '/attendance/manager/correct/',
         managerTimeline: (sessionId: number | string) => `/attendance/manager/timeline/${sessionId}/`,
         managerKioskDevices: '/attendance/manager/kiosk-devices/',
+        managerWorkerPins: '/attendance/manager/worker-pins/',
         managerKioskReviewPending: '/attendance/manager/kiosk-review/pending/',
         managerKioskReviewDecide: '/attendance/manager/kiosk-review/decide/',
     },
@@ -250,6 +256,7 @@ export const API_ENDPOINTS = {
         managerApproveSwap: '/attendance/roster/manager/approve-swap/',
         managerApproveReplacement: '/attendance/roster/manager/approve-replacement/',
         managerReleaseWorker: '/attendance/roster/manager/release-worker/',
+        managerOpenCover: '/attendance/roster/manager/open-cover/',
         managerRejectRequest: '/attendance/roster/manager/reject-request/',
         audits: '/attendance/roster/audits/',
     },
@@ -273,6 +280,7 @@ export const API_ENDPOINTS = {
         invoiceIssue: (id: number | string) => `/finance/invoices/${id}/issue/`,
         invoiceSuperDocument: (id: number | string) => `/finance/invoices/${id}/super-document/`,
         invoiceSend: (id: number | string) => `/finance/invoices/${id}/send/`,
+        invoiceReminder: (id: number | string) => `/finance/invoices/${id}/remind/`,
         invoiceMarkPaid: (id: number | string) => `/finance/invoices/${id}/mark-paid/`,
         invoicePayments: (id: number | string) => `/finance/invoices/${id}/payments/`,
         invoicePdf: (id: number | string) => `/finance/invoices/${id}/pdf/`,
@@ -306,20 +314,29 @@ export const API_ENDPOINTS = {
         coverageRequirements: '/workforce/coverage-requirements/',
         coverageRequirement: (id: number | string) => `/workforce/coverage-requirements/${id}/`,
         leave: '/workforce/leave/',
+        leaveBalances: '/workforce/leave-balances/',
+        leaveAdministration: '/workforce/leave-balance-administration/',
+        leaveAdministrationScopes: '/workforce/leave-balance-administration/scopes/',
+        leaveAdministrationCommand: (kind: string) => `/workforce/leave-balance-administration/${kind}/`,
+        leaveBalanceHistory: (accountId: number) => `/workforce/leave-balance-administration/accounts/${accountId}/history/`,
         leaveDecision: (id: number | string) => `/workforce/leave/${id}/decision/`,
         timesheetPeriods: '/workforce/timesheet-periods/',
         timesheetPeriodSummary: (id: number | string) => `/workforce/timesheet-periods/${id}/summary/`,
         timesheetPeriodRecalculate: (id: number | string) => `/workforce/timesheet-periods/${id}/recalculate/`,
         timesheetPeriodLock: (id: number | string) => `/workforce/timesheet-periods/${id}/lock/`,
+        timesheetPayrollExport: (id: number | string) => `/workforce/timesheet-periods/${id}/payroll-export/`,
         timesheetPeriodCorrect: (id: number | string) => `/workforce/timesheet-periods/${id}/correct/`,
         timesheets: '/workforce/timesheets/',
         timesheet: (id: number | string) => `/workforce/timesheets/${id}/`,
         timesheetRecalculate: (id: number | string) => `/workforce/timesheets/${id}/recalculate/`,
         timesheetMissingPunch: (id: number | string) => `/workforce/timesheets/${id}/missing-punch/`,
+        timesheetRosteredRecovery: (id: number | string) => `/workforce/timesheets/${id}/use-rostered-times/`,
         timesheetSubmit: (id: number | string) => `/workforce/timesheets/${id}/submit/`,
         timesheetApprove: (id: number | string) => `/workforce/timesheets/${id}/approve-time/`,
         timesheetReopen: (id: number | string) => `/workforce/timesheets/${id}/reopen/`,
         timesheetComments: (id: number | string) => `/workforce/timesheets/${id}/comments/`,
+        timesheetCorrectionRequests: (id: number | string) => `/workforce/timesheets/${id}/correction-requests/`,
+        timesheetCorrectionDecision: (id: number | string, requestId: number | string) => `/workforce/timesheets/${id}/correction-requests/${requestId}/decision/`,
         timesheetCheckDecision: (id: number | string) => `/workforce/timesheet-checks/${id}/decision/`,
         myHours: '/workforce/my-hours/',
     },

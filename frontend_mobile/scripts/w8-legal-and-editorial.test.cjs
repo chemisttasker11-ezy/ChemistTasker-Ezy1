@@ -8,8 +8,8 @@ test('every legal entry uses configured in-app website browser rather than stale
  for(const path of ['app/welcome.tsx','app/register.tsx','roles/owner/profile.tsx','roles/organization/profile.tsx','roles/pharmacist/profile.tsx','roles/otherstaff/profile.tsx','roles/explorer/profile.tsx']){
    const src=read(path);
    assert.match(src,/openWebPage/);
-   assert.match(src,/\/terms-of-service/);
-   assert.match(src,/\/privacy-policy/);
+   assert.match(src,/(\/terms-of-service|legalDocumentPath\('terms-of-service')/);
+   assert.match(src,/(\/privacy-policy|legalDocumentPath\('privacy-policy')/);
    assert.doesNotMatch(src,/Linking\.openURL\(\x60\$\{webBaseUrl\}\/(terms-of-service|privacy-policy)/);
  }
 });

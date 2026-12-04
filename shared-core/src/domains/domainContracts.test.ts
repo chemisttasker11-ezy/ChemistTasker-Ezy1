@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as publicApi from '../api';
 import exportOwners from '../contracts/applicationExports.json';
@@ -31,21 +32,154 @@ function responses(...payloads: unknown[]) {
 afterEach(()=>vi.unstubAllGlobals());
 
 describe('source-backed wire/domain contracts after extraction',()=>{
+  it('declares every application export owner once in the raw manifest', () => {
+    const raw = readFileSync(new URL('../contracts/applicationExports.json', import.meta.url), 'utf8');
+    const names = [...raw.matchAll(/(?:^[\t ]*|[,{]\s*)("(?:[^"\\]|\\.)*")\s*:/gm)]
+      .map((match) => JSON.parse(match[1]) as string);
+    expect(names).toHaveLength(Object.keys(exportOwners).length);
+    expect(new Set(names)).toEqual(new Set(Object.keys(exportOwners)));
+  });
+
+  it('opens the exact booking reminder occurrence through one authenticated read', async () => {
+    const data = { assignment_id: 51, pharmacy_name: 'Fixture Pharmacy', start_at: '2026-10-03T22:00:00Z', timezone: 'Australia/Sydney' };
+    const calls = responses(data);
+    const abort = new AbortController();
+    expect(await publicApi.getBookingReminderOccurrence('51', 'test+version', abort.signal)).toEqual(data);
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0].url).pathname).toBe('/api/v1/booking-reminders/51/');
+    expect(new URL(calls[0].url).searchParams.get('version')).toBe('test+version');
+    expect(calls[0].init).toMatchObject({ method: 'GET', signal: abort.signal, cache: 'no-store' });
+    expect(calls[0].init?.body).toBeUndefined();
+  });
+
+
   it('retains existing runtime exports and explicitly owns the two checkout recovery operations',()=>{
-    const modules=import.meta.glob('./**/api.ts',{eager:true});
+    const modules=import.meta.glob(["./**/api.ts", "./auth/browserOperations.ts", "./auth/browserSession.ts", "./auth/logoutQueue.ts", "./auth/nativeWire.ts", "./content/operations.ts", "./talent/personalCalendar.ts", "./memberships/profileQr.ts"],{eager:true});
     const retiredExports = ['createOnboarding', 'getShiftApplications',
       'acceptShiftApplication', 'rejectShiftApplication', 'fetchShiftApplicationsService',
       'acceptShiftApplicationService', 'rejectShiftApplicationService', 'refereeReject'];
     const checkoutRecoveryExports = ['resumeFulfillmentCheckout', 'expireFulfillmentCheckout'] as const;
     const newUtilityExports = {
+      fetchPostingCopySeed: 'domains/shifts/api.ts',
+      // M13 / GM26-Q40 / decision 59: read and transition the canonical
+      // pause/deletion lifecycle. Keep exact owner resolution for each export.
+      getAccountLifecycle: 'domains/auth/api.ts',
+      updateAccountLifecycle: 'domains/auth/api.ts',
       getNotificationPushPreferences: 'domains/notifications/api.ts',
       updateNotificationPushPreferences: 'domains/notifications/api.ts',
       listSavedProfessionalContacts: 'domains/talent/api.ts',
       saveProfessionalContact: 'domains/talent/api.ts',
       deleteSavedProfessionalContact: 'domains/talent/api.ts',
       downloadChatAttachment: 'domains/chat/api.ts',
+      getPharmacyBookingImpact: 'domains/organizations/api.ts',
+      // M14 reminder links resolve one recipient-scoped confirmed occurrence.
+      getBookingReminderOccurrence: 'domains/shifts/api.ts',
+      // M1 posted booking: worker consent to reduced dates and booked amendments, talent reference offers.
+      proposeReducedShiftDates: 'domains/shifts/api.ts',
+      decideReducedShiftDates: 'domains/shifts/api.ts',
+      proposeBookedShiftChange: 'domains/shifts/api.ts',
+      decideBookedShiftChange: 'domains/shifts/api.ts',
+      offerShiftByTalentReference: 'domains/talent/api.ts',
+      // Decisions 7/25: repeat feedback and explicit independent listing clocks.
+      fetchReceivedRatingsService: 'domains/ratings/api.ts',
+      getRepeatWorkPrompt: 'domains/ratings/api.ts',
+      submitRepeatWorkResponse: 'domains/ratings/api.ts',
+      renewExplorerPost: 'domains/talent/api.ts',
+      confirmExplorerAvailability: 'domains/talent/api.ts',
+      // Cumulative A+B operations and existing specialized identity helpers.
+      recordWorkerShiftEvidence: 'domains/attendance/api.ts',
+      listWorkerShiftEvidence: 'domains/attendance/api.ts',
+      skipMobileOverseas: 'domains/auth/api.ts',
+      recheckAhpra: 'domains/onboarding/api.ts',
+      getRefereeRequest: 'domains/onboarding/api.ts',
+      getActiveShiftsPage: 'domains/shifts/api.ts',
+      getConfirmedShiftsPage: 'domains/shifts/api.ts',
+      fetchAllActiveShifts: 'domains/shifts/api.ts',
+      fetchAllConfirmedShifts: 'domains/shifts/api.ts',
+      fetchDeferredPayrollOffersService: 'domains/shifts/api.ts',
+      confirmPharmacyProprietor: 'domains/organizations/api.ts',
+      respondToMyMembership: 'domains/memberships/api.ts',
+      getMembershipRemovalImpact: 'domains/memberships/api.ts',
+      // Two-way permanent QR networking uses the memberships owner and canonical decisions.
+      getProfileQr: 'domains/memberships/profileQr.ts',
+      createProfileQr: 'domains/memberships/profileQr.ts',
+      updateProfileQr: 'domains/memberships/profileQr.ts',
+      rotateProfileQr: 'domains/memberships/profileQr.ts',
+      resolveProfileQr: 'domains/memberships/profileQr.ts',
+      inviteProfileQr: 'domains/memberships/profileQr.ts',
+      applyProfileQr: 'domains/memberships/profileQr.ts',
+      submitOfflineAvailabilityChange: 'domains/talent/api.ts',
+      payShiftWithPills: 'domains/rewards/api.ts',
+      getPillsCancellationReview: 'domains/rewards/api.ts',
+      browserCsrfToken: 'domains/auth/browserOperations.ts',
+      browserLoginSession: 'domains/auth/browserOperations.ts',
+      browserCompleteTwoFactorLogin: 'domains/auth/browserOperations.ts',
+      browserSendTwoFactorLoginCode: 'domains/auth/browserOperations.ts',
+      browserRefreshSession: 'domains/auth/browserOperations.ts',
+      startBrowserLogoutRetry: 'domains/auth/browserOperations.ts',
+      browserVerifyEmailOtp: 'domains/auth/browserOperations.ts',
+      browserResendEmailOtp: 'domains/auth/browserOperations.ts',
+      browserRegisterAccount: 'domains/auth/browserOperations.ts',
+      rememberRegistrationCorrection: 'domains/auth/browserOperations.ts',
+      getRegistrationCorrection: 'domains/auth/browserOperations.ts',
+      clearRegistrationCorrection: 'domains/auth/browserOperations.ts',
+      browserCorrectRegistrationEmail: 'domains/auth/browserOperations.ts',
+      browserRequestPasswordReset: 'domains/auth/browserOperations.ts',
+      browserSubmitReferee: 'domains/auth/browserOperations.ts',
+      browserGetRefereeRequest: 'domains/auth/browserOperations.ts',
+      browserRejectReferee: 'domains/auth/browserOperations.ts',
+      browserMagicMembershipInfo: 'domains/auth/browserOperations.ts',
+      browserSubmitMagicMembership: 'domains/auth/browserOperations.ts',
+      browserSessionCurrentUser: 'domains/auth/browserOperations.ts',
+      browserWebSocketTicket: 'domains/auth/browserOperations.ts',
+      browserPublicTalentFeed: 'domains/auth/browserOperations.ts',
+      isSessionRejection: 'domains/auth/logoutQueue.ts',
+      createLogoutQueue: 'domains/auth/logoutQueue.ts',
+      refreshNativeSession: 'domains/auth/api.ts',
+      browserSessionIsSignedOut: 'domains/auth/browserSession.ts',
+      markBrowserSessionSignedOut: 'domains/auth/browserSession.ts',
+      createNativeIdentityOperations: 'domains/auth/nativeWire.ts',
+      createContentOperations: 'domains/content/operations.ts',
+      previewGeneratedInvoice: 'domains/invoicing/api.ts',
+      downloadInvoicePdf: 'domains/invoicing/api.ts',
+      fetchAlertsPage: 'domains/notifications/api.ts',
+      getAlerts: 'domains/notifications/api.ts',
+      getAlertById: 'domains/notifications/api.ts',
+      markAlertsRead: 'domains/notifications/api.ts',
+      getAlertPreferences: 'domains/notifications/api.ts',
+      updateAlertPreferences: 'domains/notifications/api.ts',
+      updateAlertEventPreference: 'domains/notifications/api.ts',
+      registerPushDeviceToken: 'domains/notifications/api.ts',
+      getPharmacyWorkerBlock: 'domains/ratings/api.ts',
+      setPharmacyWorkerBlock: 'domains/ratings/api.ts',
+      getUnreadRoomSummary: 'domains/chat/api.ts',
+      searchDirectMessageContacts: 'domains/chat/api.ts',
+      reactToMessageOutcome: 'domains/chat/api.ts',
+      applyOwnReactionOutcome: 'domains/chat/api.ts',
+      actOnWorkNote: 'domains/calendar/api.ts',
+      getFulfillmentCheckoutStatus: 'domains/billing/api.ts',
+      previewSubscriptionCancellation: 'domains/billing/api.ts',
+      cancelSubscriptionRenewal: 'domains/billing/api.ts',
+      previewShiftFulfillment: 'domains/billing/api.ts',
+      previewShiftPostingFee: 'domains/billing/api.ts',
     } as const;
-    expect(Object.keys(exportOwners)).toHaveLength(438 - retiredExports.length + checkoutRecoveryExports.length + Object.keys(newUtilityExports).length);
+    const newValueExports = {
+      bookingNotes: 'domains/shifts/api.ts',
+      shiftPostingPatterns: 'domains/shifts/api.ts',
+      offerRequirements: 'domains/shifts/api.ts',
+      postLifecycle: 'domains/shifts/api.ts',
+      // Owner decision 54: own work export and explicit private busy-time import.
+      personalCalendar: 'domains/talent/personalCalendar.ts',
+      browserLogoutQueue: 'domains/auth/browserOperations.ts',
+      SESSION_ENDED_MESSAGE: 'domains/auth/logoutQueue.ts',
+      LOGOUT_QUEUED_MESSAGE: 'domains/auth/logoutQueue.ts',
+      NATIVE_IDENTITY_ROUTES: 'domains/auth/nativeWire.ts',
+    } as const;
+    expect(Object.keys(exportOwners)).toHaveLength(438 - retiredExports.length + checkoutRecoveryExports.length + Object.keys(newUtilityExports).length + Object.keys(newValueExports).length);
+    // The test transpiler exposes undefined type-only names; compare actual runtime values.
+    expect(Object.keys(publicApi).filter(name => publicApi[name] !== undefined).sort())
+      .toEqual([...Object.keys(exportOwners), 'configureApi'].sort());
+    for (const [name, owner] of Object.entries(newValueExports)) expect(exportOwners[name]).toBe(owner);
     for (const [name, owner] of Object.entries(newUtilityExports)) {
       expect(exportOwners[name]).toBe(owner);
       expect(typeof publicApi[name]).toBe('function');
@@ -74,6 +208,27 @@ describe('source-backed wire/domain contracts after extraction',()=>{
     expect(publicApi.attendance).toBe(attendance);
     expect(publicApi.financeApi).toBe(financeApi);
   });
+  it('keeps the four new ratings and talent operations on their canonical wire routes', async () => {
+    const target = { target_type: 'worker' as const, target_id: 9 };
+    const answer = { ...target, assignment_id: 17, would_work_again: false };
+    const prompt = { mode: 'followup', assignment_id: 17, date: '2026-11-29' };
+    const renewal = { id: 3, expires_at: '2026-12-29T00:00:00Z' };
+    const confirmation = { ...renewal, availability_confirmation_due_at: '2027-01-29T00:00:00Z', availability_expires_at: '2027-02-05T00:00:00Z' };
+    const calls = responses(prompt, { recorded: true }, renewal, confirmation);
+    expect(await publicApi.getRepeatWorkPrompt(target)).toEqual(prompt);
+    expect(await publicApi.submitRepeatWorkResponse(answer)).toEqual({ recorded: true });
+    expect(await publicApi.renewExplorerPost(3)).toEqual(renewal);
+    expect(await publicApi.confirmExplorerAvailability(3)).toEqual(confirmation);
+    expect(calls.map(call => call.url)).toEqual([
+      baseURL + '/ratings/work-again/?target_type=worker&target_id=9',
+      baseURL + '/ratings/work-again/',
+      baseURL + '/explorer-posts/3/renew/',
+      baseURL + '/explorer-posts/3/confirm-availability/',
+    ]);
+    expect(calls.slice(1).map(call => call.init?.method)).toEqual(['POST', 'POST', 'POST']);
+    expect(JSON.parse(String(calls[1].init?.body))).toEqual(answer);
+  });
+
   it('downloads chat attachments only by authenticated message ID', async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     configureApi({

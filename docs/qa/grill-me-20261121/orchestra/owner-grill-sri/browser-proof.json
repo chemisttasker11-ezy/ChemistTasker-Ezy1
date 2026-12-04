@@ -1,0 +1,57 @@
+{
+  "html_sha256": "8e839e50f99aa72cd6a5a61cec162803f4f11043c5daa5798857ed6d9ace7ade",
+  "reconstructed_original_sha256": "34b844652db211e20dab563e9e0297f5ce2bed568c16e47f16a8b7dbed044550",
+  "browser": "143.0.7499.0",
+  "playwright": "1.63.0",
+  "launch_args": [
+    "--no-sandbox"
+  ],
+  "external_requests_allowed": false,
+  "synthetic_answer_only": true,
+  "tests": 5,
+  "passed": 5,
+  "skipped": 0,
+  "results": [
+    {
+      "scenario": "authentic_bytes_render_retain_and_export",
+      "passed": true,
+      "scripts_served": [
+        "marked",
+        "purify"
+      ]
+    },
+    {
+      "scenario": "marked_changed_bytes_execute_without_sri",
+      "passed": true,
+      "scripts_served": [
+        "marked",
+        "purify"
+      ]
+    },
+    {
+      "scenario": "marked_changed_bytes_blocked_with_sri",
+      "passed": true,
+      "scripts_served": [
+        "marked",
+        "purify"
+      ]
+    },
+    {
+      "scenario": "purify_changed_bytes_execute_without_sri",
+      "passed": true,
+      "scripts_served": [
+        "marked",
+        "purify"
+      ]
+    },
+    {
+      "scenario": "purify_changed_bytes_blocked_with_sri",
+      "passed": true,
+      "scripts_served": [
+        "marked",
+        "purify"
+      ]
+    }
+  ],
+  "probe_script_sha256": "1e072059355a3b0086d3a11d75e672e8230ea14d809b46aa51f3ac55f1305de3"
+}

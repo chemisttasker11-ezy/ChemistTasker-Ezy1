@@ -3,22 +3,25 @@ worker's profile (audited) and the member status list of a member-visibility shi
 
 Refusals raise `ShiftActionRefused`, whose response body and status are those the views used to build by hand.
 """
+from onboarding.services.indemnity import indemnity_status
 from onboarding.services.skill_identity import normalize_skills
 from onboarding.services.work_profile import current_worker_profile
 from onboarding.qualifications import has_verified_dispensing_qualification
 from onboarding.verification.policy import VERIFIED, verification_summary
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 
 from users.task_dispatch import async_task
 from memberships.models import Membership
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
-from organizations.models import Chain
+from organizations.chains import active_owner_chain_peer_pharmacy_ids
 from shifts.access import ShiftActionRefused, _get_request_ip
 from shifts.emails import build_offer_shift_details, build_shift_email_context
 from shifts.escalation import PUBLIC_LEVEL
 from shifts.models import (
+    Shift,
     ShiftCounterOffer,
     ShiftInterest,
     ShiftOffer,
@@ -32,7 +35,7 @@ from shifts.serializers import ShiftCounterOfferSerializer, ShiftSlotSerializer
 from users.serializers import UserProfileSerializer
 
 
-def _log_shift_profile_access(*, request, shift, candidate, action, slot=None):
+def _log_shift_profile_access(*, request, shift, candidate, action, slot=None, resolved_interest=None):
     ShiftProfileAccessAudit.objects.create(
         shift=shift,
         slot=slot,
@@ -41,6 +44,8 @@ def _log_shift_profile_access(*, request, shift, candidate, action, slot=None):
         action=action,
         request_ip=_get_request_ip(request),
         user_agent=(request.META.get("HTTP_USER_AGENT", "") or "")[:1000],
+        resolved_interest_id=resolved_interest.pk if resolved_interest is not None else None,
+        revealed_pharmacy_id=shift.pharmacy_id if resolved_interest is not None else None,
     )
 
 
@@ -80,9 +85,22 @@ def _candidate_interest(*, shift, candidate, slot_id):
     )
 
 
-def reveal_candidate(*, request, shift, candidate, slot_id, slot):
-    """Reveal an interested candidate to the shift's managers: count it against the reveal quota, audit the access
-    and tell the candidate the first time. Returns the candidate's profile as the endpoint renders it."""
+def _is_indemnity_review_shift(shift):
+    return (shift.visibility == PUBLIC_LEVEL and not shift.is_roster_container and not shift.dedicated_user_id
+            and not shift.withdrawn_at and not shift.public_hidden_at)
+
+
+@transaction.atomic
+def _record_candidate_reveal(*, request, shift, candidate, slot_id, slot):
+    """Keep quota, the exact interest's reveal flag and its audit in one commit."""
+    from shifts.booking import lock_booking_workers
+    from shifts.post_lifecycle import current_manager
+
+    shift = get_object_or_404(Shift.objects.select_for_update(), pk=shift.pk)
+    lock_booking_workers([request.user.pk])
+    request.user = current_manager(shift, request.user)
+    if slot is not None:
+        slot = get_object_or_404(ShiftSlot, pk=slot_id, shift=shift)
     interest = _candidate_interest(shift=shift, candidate=candidate, slot_id=slot_id)
 
     already_revealed_user = shift.revealed_users.filter(pk=candidate.pk).exists()
@@ -108,17 +126,28 @@ def reveal_candidate(*, request, shift, candidate, slot_id, slot):
         candidate=candidate,
         action=ShiftProfileAccessAudit.Action.REVEAL_PROFILE,
         slot=slot,
+        resolved_interest=interest if _is_indemnity_review_shift(shift) else None,
     )
+    return shift, interest, already_revealed_interest
 
-    # Notify only the first time this interest/profile is revealed.
+
+def reveal_candidate(*, request, shift, candidate, slot_id, slot):
+    """Reveal and audit an interested candidate, then tell them the first time."""
+    shift, interest, already_revealed_interest = _record_candidate_reveal(
+        request=request, shift=shift, candidate=candidate, slot_id=slot_id, slot=slot,
+    )
+    # Keep transport outside the successful reveal/audit record, as before.
     if not already_revealed_interest:
-        ctx = build_shift_email_context(shift, user=candidate, role=candidate.role.lower())
-        reveal_details = build_offer_shift_details(shift, interest)
+        reveal_details = build_offer_shift_details(shift, interest, recipient=candidate)
+        pharmacy_name = reveal_details["pharmacy_name"]
+        ctx = build_shift_email_context(
+            shift, user=candidate, role=candidate.role.lower(), extra={"pharmacy_name": pharmacy_name},
+        )
         notify_shift_users(
             [candidate],
             shift=shift,
-            title=f"Profile revealed: {shift.pharmacy.name}",
-            body=f"Your profile was shared with {shift.pharmacy.name} for an upcoming shift. {reveal_details['shift_summary']}",
+            title=f"Profile revealed: {pharmacy_name}",
+            body=f"Your profile was shared with {pharmacy_name} for an upcoming shift. {reveal_details['shift_summary']}",
             kind="shift_profile_revealed",
             payload={
                 "slot_id": slot_id,
@@ -129,7 +158,7 @@ def reveal_candidate(*, request, shift, candidate, slot_id, slot):
         if candidate.email:
             async_task(
                 'users.tasks.send_async_email',
-                subject=f"Your profile was revealed for a shift at {shift.pharmacy.name}",
+                subject=f"Your profile was revealed for a shift at {pharmacy_name}",
                 recipient_list=[candidate.email],
                 template_name="emails/shift_reveal.html",
                 context=ctx,
@@ -137,10 +166,37 @@ def reveal_candidate(*, request, shift, candidate, slot_id, slot):
                 suppress_auto_notification=True,
             )
 
-    return revealed_profile(candidate, build_absolute_uri=request.build_absolute_uri)
+    return revealed_profile(candidate, build_absolute_uri=request.build_absolute_uri,
+                            include_indemnity=can_view_revealed_indemnity(request, interest))
 
 
-def work_profile(candidate, *, build_absolute_uri):
+def revealed_indemnity_audit_exists():
+    """Legacy audits lack exact interest/site provenance; keep only the base profile for them."""
+    return Exists(ShiftProfileAccessAudit.objects.filter(
+        shift_id=OuterRef('shift_id'), target_user_id=OuterRef('user_id'),
+        action=ShiftProfileAccessAudit.Action.REVEAL_PROFILE,
+        resolved_interest_id=OuterRef('pk'), revealed_pharmacy_id=OuterRef('shift__pharmacy_id'),
+        created_at__gte=OuterRef('expressed_at'),
+    ))
+
+
+def can_view_revealed_indemnity(request, interest):
+    """Keep optional cover status in the current manager's revealed public-interest scope."""
+    from organizations.access import user_can_manage_pharmacy
+
+    shift = interest.shift
+    if (not interest.revealed or not _is_indemnity_review_shift(shift)
+            or not user_can_manage_pharmacy(getattr(request, 'user', None), shift.pharmacy)):
+        return False
+    proof = getattr(interest, 'has_indemnity_reveal_audit', None)
+    if proof is not None:
+        return proof
+    return ShiftInterest.objects.filter(pk=interest.pk, shift__pharmacy_id=shift.pharmacy_id).filter(
+        revealed_indemnity_audit_exists(),
+    ).exists()
+
+
+def work_profile(candidate, *, build_absolute_uri, include_indemnity=False):
     """What a manager sees of a candidate's work profile: photo, bio, skills (catalogue codes), role, experience,
     location and verification. Never contact details or the CV; those are only for booked workers."""
     profile = current_worker_profile(candidate)
@@ -193,16 +249,18 @@ def work_profile(candidate, *, build_absolute_uri):
             'years_experience': os.years_experience or None,
             'rate_preference': None,
         })
+    if include_indemnity and (cover_status := indemnity_status(profile)) is not None:
+        data['indemnity_status'] = cover_status
     return data
 
 
-def revealed_profile(candidate, *, build_absolute_uri):
+def revealed_profile(candidate, *, build_absolute_uri, include_indemnity=False):
     """A revealed (not yet booked) candidate: name and work profile, no contact details or CV (owner decision)."""
     return {
         'id': candidate.id,
         'first_name': candidate.first_name,
         'last_name': candidate.last_name,
-        **work_profile(candidate, build_absolute_uri=build_absolute_uri),
+        **work_profile(candidate, build_absolute_uri=build_absolute_uri, include_indemnity=include_indemnity),
     }
 
 
@@ -259,17 +317,12 @@ def member_status(*, shift, requested_visibility, slot_id, slot_date, request):
             employment_type__in=['LOCUM', 'SHIFT_HERO'],
         )
     elif requested_visibility == 'OWNER_CHAIN':
-        owner = getattr(shift.pharmacy, 'owner', None)
-        chain_ids = Chain.objects.filter(
-            owner=owner,
-            pharmacies=shift.pharmacy,
-        ).values_list('id', flat=True) if owner else []
-        if chain_ids:
-            memberships_qs = memberships_qs.filter(
-                pharmacy__chains__id__in=chain_ids
-            )
-        else:
-            memberships_qs = Membership.objects.none()
+        memberships_qs = memberships_qs.filter(pharmacy_id__in=active_owner_chain_peer_pharmacy_ids(shift.pharmacy))
+    elif requested_visibility == 'REGION':
+        from organizations.regional_escalation import region_pharmacy_ids
+        memberships_qs = memberships_qs.filter(pharmacy_id__in=region_pharmacy_ids(shift),
+            status=Membership.Status.ACCEPTED, employment_type__in=['FULL_TIME', 'PART_TIME', 'CASUAL'],
+            user__is_active=True, user__deleted_at__isnull=True).exclude(user__role='EXPLORER')
     elif requested_visibility == 'ORG_CHAIN':
         if shift.pharmacy.organization_id:
             memberships_qs = memberships_qs.filter(
@@ -281,20 +334,25 @@ def member_status(*, shift, requested_visibility, slot_id, slot_date, request):
         memberships_qs = Membership.objects.none()
 
     data = []
+    regional_users = set()
     for membership in memberships_qs.distinct():
         user = membership.user
+        if requested_visibility == 'REGION':
+            if user.pk in regional_users:
+                continue
+            regional_users.add(user.pk)
         member_interaction_status = 'no_response'
 
         display_name = membership.invited_name if membership.invited_name else user.get_full_name()
 
         is_assigned = False
         if shift.single_user_only:
-            is_assigned = ShiftSlotAssignment.objects.filter(
+            is_assigned = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
                 user=user,
                 shift=shift
             ).exists()
         else:
-            is_assigned = ShiftSlotAssignment.objects.filter(
+            is_assigned = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
                 user=user,
                 slot=slot_obj,
                 **({'slot_date': slot_date} if slot_obj and slot_obj.is_recurring and slot_date else {})
@@ -481,15 +539,15 @@ def assigned_profile(*, request, shift, candidate, slot_id, slot, contact=True):
     reveal it uses no quota and sends no e-mail. Returns the profile as the endpoint renders it."""
     # Verify the user is actually assigned to this shift/slot
     if shift.single_user_only:
-        if not ShiftSlotAssignment.objects.filter(shift=shift, user=candidate).exists():
+        if not ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(shift=shift, user=candidate).exists():
             raise ShiftActionRefused('User is not assigned to this shift.', status.HTTP_404_NOT_FOUND)
     else:
         if slot_id is None:
             # If slot_id is not provided for a multi-slot shift, check if assigned to any slot of this shift
-            if not ShiftSlotAssignment.objects.filter(shift=shift, user=candidate).exists():
+            if not ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(shift=shift, user=candidate).exists():
                 raise ShiftActionRefused('User is not assigned to any slot in this shift.', status.HTTP_404_NOT_FOUND)
         else:
-            if not ShiftSlotAssignment.objects.filter(shift=shift, slot_id=slot_id, user=candidate).exists():
+            if not ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(shift=shift, slot_id=slot_id, user=candidate).exists():
                 raise ShiftActionRefused('User is not assigned to this specific slot.', status.HTTP_404_NOT_FOUND)
 
     _log_shift_profile_access(

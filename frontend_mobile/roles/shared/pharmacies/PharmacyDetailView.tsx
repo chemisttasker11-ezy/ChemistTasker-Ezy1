@@ -1,3 +1,4 @@
+import { ProprietorVerification } from './ProprietorVerification';
 import { ResponsiveSegmentedButtons as SegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
 // Pharmacy Detail View - Mobile
 // Integrates Staff Manager, Locum Manager, and Pharmacy Admins
@@ -77,6 +78,7 @@ export default function PharmacyDetailView({
                     <Button variant="outlined" label="Edit details" icon={<Pencil />} onPress={editPharmacy} />
                 </View>
             ) : null}
+            {pharmacy.can_edit !== false && <ProprietorVerification pharmacyId={pharmacy.id} />}
             <View style={styles.automationSection}>
                 <View style={styles.automationHeader}>
                     <View style={styles.automationCopy}>

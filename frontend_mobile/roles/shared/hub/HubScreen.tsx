@@ -1,7 +1,8 @@
-﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, View, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
+import PublicHubBrowserHandoff from '@/features/explore/PublicHubBrowserHandoff';
 import {
   Button,
   Chip,
@@ -40,9 +41,9 @@ import type {
   HubOrganization,
   HubPharmacy,
 } from './types';
-import HubPlaceholder from './HubPlaceholder';
 import { HubFeed } from './HubFeed';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import {
   type Scope,
   type ViewSelection,
@@ -93,13 +94,25 @@ export default function HubScreen() {
     post?: string;
   }>();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [hub, setHub] = useState<HubContext | null>(null);
   const [selection, setSelection] = useState<ViewSelection>(null);
   const [activePharmacyId, setActivePharmacyId] = useState<number | null>(null);
   const [activeOrgId, setActiveOrgId] = useState<number | null>(null);
   const [snackbar, setSnackbar] = useState<string | null>(null);
-  const [groupModalVisible, setGroupModalVisible] = useState(false);
+  const editorSession = getSessionGeneration();
+  const editorBoundary = JSON.stringify([
+    user?.id, editorSession, pathname, searchParams.scope, searchParams.pharmacy_id,
+    searchParams.organization_id, searchParams.group_id, searchParams.platform_hub, searchParams.post,
+    selection?.type, selection?.id,
+  ]);
+  const editorIntent = useRef(0);
+  const committedEditor = useRef({ boundary: editorBoundary, hub });
+  const [groupEditor, setGroupEditor] = useState<{ intent: number; boundary: string; originalMemberIds: number[]; pharmacyId?: number } | null>(null);
+  const groupModalVisible = groupEditor?.boundary === editorBoundary && groupEditor.intent === editorIntent.current;
+  useLayoutEffect(() => {
+    committedEditor.current = { boundary: editorBoundary, hub };
+    return () => { ++editorIntent.current; };
+  }, [editorBoundary, hub]);
   const [groupModalScope, setGroupModalScope] = useState<ViewSelection>(null);
   const [groupForm, setGroupForm] = useState<GroupFormState>({
     name: '',
@@ -168,7 +181,6 @@ export default function HubScreen() {
 
   const loadContext = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
       const data = await fetchHubContext();
       setHub(data as HubContext);
@@ -230,8 +242,8 @@ export default function HubScreen() {
         setActiveOrgId(null);
         setSelection(null);
       }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load hub');
+    } catch {
+      setHub(null);
     } finally {
       setLoading(false);
     }
@@ -260,30 +272,55 @@ export default function HubScreen() {
 
   const openGroupModal = useCallback(
     async (scope: ViewSelection, group?: HubGroup) => {
-      if (!scope) return;
+      const isCurrent = () => committedEditor.current.boundary === editorBoundary &&
+        committedEditor.current.hub === hub && editorSession === getSessionGeneration();
+      if (!scope || !isCurrent()) return;
       if (!scopeAllowsGroupCreate(scope)) {
         setSnackbar('You do not have permission to manage groups for this scope.');
         return;
       }
-      let hydrated: any = group;
-      if (group && !(group as any).members) {
+      const intent = ++editorIntent.current;
+      setGroupEditor(null);
+      setSavingGroup(false);
+      setMemberOptions([]);
+      setSnackbar(null);
+      const ownsEdit = () => intent === editorIntent.current && isCurrent();
+      let hydrated: HubGroup | undefined;
+      let memberIdsFromGroup: number[] = [];
+      if (group) {
         try {
           hydrated = await fetchHubGroup(group.id, { includeMembers: true });
+          if (!ownsEdit()) return;
+          const expectedScope = scope.type === 'pharmacy'
+            ? hydrated.pharmacyId === scope.id
+            : scope.type === 'organization' && hydrated.organizationId === scope.id;
+          const ids = Array.isArray(hydrated.members) ? hydrated.members.map((member) => member.membershipId) : null;
+          // The group update replaces membership. Never use a list summary or a
+          // missing/partial member response as the starting point for an edit.
+          if (
+            hydrated.id !== group.id || !expectedScope || !ids ||
+            hydrated.memberCount !== ids.length || new Set(ids).size !== ids.length ||
+            ids.some((id) => !Number.isSafeInteger(id) || id <= 0)
+          ) {
+            setSnackbar('Could not load the group members. Open Edit to try again.');
+            return;
+          }
+          memberIdsFromGroup = ids;
         } catch {
-          hydrated = group;
+          if (ownsEdit()) setSnackbar('Could not load the group members. Open Edit to try again.');
+          return;
         }
       }
-      const memberIdsFromGroup = hydrated?.members
-        ? (hydrated.members as any[]).map((m: any) => m.membershipId ?? m.membership_id).filter(Boolean)
-        : (hydrated as any)?.memberIds || (hydrated as any)?.member_ids || [];
       setGroupModalScope(scope);
       setGroupForm({
         id: hydrated?.id,
         name: hydrated?.name || '',
-        description: (hydrated as any)?.description || '',
+        description: hydrated?.description || '',
         memberIds: memberIdsFromGroup,
       });
-      setGroupModalVisible(true);
+      setGroupEditor({
+        intent, boundary: editorBoundary, originalMemberIds: memberIdsFromGroup, pharmacyId: hydrated?.pharmacyId,
+      });
       setMembersLoading(true);
       try {
         let options: HubGroupMemberOption[] = [];
@@ -321,26 +358,30 @@ export default function HubScreen() {
           // Organisation groups: the staff of every pharmacy in the organisation, own pharmacy first (names only).
           options = (await fetchOrganizationMembers(scope.id)) as any;
         }
+        if (!ownsEdit()) return;
         setMemberOptions(
           filterPharmacyStaffMembers(options || []).filter((member: any) => user?.id == null || member?.userId !== user.id),
         );
-      } catch (err: any) {
-        setSnackbar(err?.message || 'Failed to load members');
+      } catch {
+        if (ownsEdit()) setSnackbar('Could not load available members. Reopen Edit to try again.');
       } finally {
-        setMembersLoading(false);
+        if (ownsEdit()) setMembersLoading(false);
       }
     },
-    [scopeAllowsGroupCreate, user?.id],
+    [editorBoundary, editorSession, hub, scopeAllowsGroupCreate, user?.id],
   );
 
   const closeGroupModal = useCallback(() => {
-    setGroupModalVisible(false);
+    if (!groupEditor || groupEditor.intent !== editorIntent.current ||
+      groupEditor.boundary !== committedEditor.current.boundary || editorSession !== getSessionGeneration()) return;
+    ++editorIntent.current;
+    setGroupEditor(null);
     setGroupModalScope(null);
     setGroupForm({ name: '', description: '', memberIds: [] });
     setMemberOptions([]);
     setSavingGroup(false);
     setRoleFilter('all');
-  }, []);
+  }, [editorSession, groupEditor]);
 
   const pickCoverImage = useCallback(async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -377,6 +418,9 @@ export default function HubScreen() {
   );
 
   const handleSaveGroup = useCallback(async () => {
+    const ownsEdit = () => Boolean(groupEditor && groupEditor.boundary === editorBoundary &&
+      groupEditor.intent === editorIntent.current && editorSession === getSessionGeneration());
+    if (!groupEditor || !ownsEdit()) return;
     if (!groupModalScope || !hub) {
       setSnackbar('Missing group scope');
       return;
@@ -385,38 +429,40 @@ export default function HubScreen() {
       setSnackbar('You do not have permission to manage groups here.');
       return;
     }
-    const payload: HubGroupPayload = {
-      name: groupForm.name.trim(),
-      description: groupForm.description.trim() || undefined,
-      memberIds: groupForm.memberIds,
-      pharmacyId:
-        groupModalScope.type === 'pharmacy'
-          ? groupModalScope.id
-          : // org groups must also host under a pharmacy; pick first pharmacy of org if present
-            (hub.pharmacies || []).find((p) => p.organizationId === groupModalScope.id)?.id,
-      organizationId: groupModalScope.type === 'organization' ? groupModalScope.id : undefined,
-    } as any;
-    if (!payload.name || !payload.pharmacyId) {
+    const name = groupForm.name.trim();
+    const pharmacyId = groupEditor.pharmacyId ?? (groupModalScope.type === 'pharmacy'
+      ? groupModalScope.id
+      : (hub.pharmacies || []).find((p) => p.organizationId === groupModalScope.id)?.id);
+    if (!name || !pharmacyId) {
       setSnackbar('Please provide a name and valid scope');
       return;
     }
+    const metadata: HubGroupPayload = {
+      name, pharmacyId, description: groupForm.description.trim() || undefined,
+      organizationId: groupModalScope.type === 'organization' ? groupModalScope.id : undefined,
+    };
     setSavingGroup(true);
     try {
       if (groupForm.id) {
-        await updateHubGroup(groupForm.id, payload as any, {});
-        setSnackbar('Group updated');
+        const memberIds = groupForm.memberIds;
+        const before = new Set(groupEditor.originalMemberIds);
+        const membersChanged = before.size !== memberIds.length || memberIds.some((id) => !before.has(id));
+        // An unchanged roster (including an empty one) is not authorization
+        // to replace memberships when the user only edits the group's text.
+        await updateHubGroup(groupForm.id, membersChanged ? { ...metadata, memberIds } : metadata, {});
       } else {
-        await createHubGroup(payload as any);
-        setSnackbar('Group created');
+        await createHubGroup({ ...metadata, memberIds: groupForm.memberIds });
       }
+      if (!ownsEdit()) return;
+      setSnackbar(groupForm.id ? 'Group updated' : 'Group created');
       closeGroupModal();
       await loadContext();
-    } catch (err: any) {
-      setSnackbar(err?.message || 'Save failed');
+    } catch {
+      if (ownsEdit()) setSnackbar('Could not save the group. Please try again.');
     } finally {
-      setSavingGroup(false);
+      if (ownsEdit()) setSavingGroup(false);
     }
-  }, [closeGroupModal, groupForm.description, groupForm.id, groupForm.memberIds, groupForm.name, groupModalScope, hub, loadContext]);
+  }, [closeGroupModal, editorBoundary, editorSession, groupEditor, groupForm, groupModalScope, hub, loadContext, scopeAllowsGroupCreate]);
 
   const handleDeleteGroup = useCallback(
     (group: HubGroup) => {
@@ -661,21 +707,17 @@ export default function HubScreen() {
     );
   }
 
-  if (error) {
+  if (!hub) {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.center}>
-          <Text style={styles.errorText}>{error}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.errorText}>Could not load the Hub. Please try again.</Text>
           <Button mode="contained" onPress={loadContext} style={{ marginTop: 12 }}>
             Retry
           </Button>
         </View>
       </SafeAreaView>
     );
-  }
-
-  if (!hub) {
-    return <HubPlaceholder />;
   }
 
   const canCreatePharmacyGroup = Boolean(selectedPharmacy?.canCreateGroup || hub.pharmacies?.some((p: any) => p.canCreateGroup));
@@ -774,6 +816,9 @@ export default function HubScreen() {
         : undefined,
     };
 
+    if (selection.type === 'platform') {
+      return <PublicHubBrowserHandoff key={`${selection.id}:${targetPostId ?? ''}`} hub={selection.id} postId={targetPostId} onBack={() => { setSelection(null); clearDeepLinkParams(); }} />;
+    }
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <HubFeed
@@ -848,7 +893,7 @@ export default function HubScreen() {
                         <Menu.Item
                           onPress={() => {
                             setGroupMenu(null);
-                            openGroupModal({ type: 'pharmacy', id: selectedPharmacy?.id || firstPharmacyId || group.pharmacyId }, group);
+                            openGroupModal({ type: 'pharmacy', id: group.pharmacyId }, group);
                           }}
                           title="Edit"
                           leadingIcon="pencil"

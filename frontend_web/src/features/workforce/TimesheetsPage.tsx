@@ -38,6 +38,7 @@ import {
 } from './api';
 import TimesheetDetailDrawer from './TimesheetDetailDrawer';
 import TimesheetHealthBanners from './TimesheetHealthBanners';
+import PayrollExportButton from './PayrollExportButton';
 import { PERIOD_STATUS, TIMESHEET_STATUS, formatHours, plural, timesheetStatus } from './timesheetDisplay';
 import type { TimesheetPeriod, TimesheetRow, TimesheetStatus, TimesheetSummary } from './types';
 
@@ -333,6 +334,7 @@ export default function TimesheetsPage() {
             </Stack>
             <Box sx={{ flex: 1, display: { xs: 'none', md: 'block' } }} />
             <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              {isLocked && periodId && <PayrollExportButton key={`${pharmacyId}:${periodId}`} periodId={periodId} pharmacyId={pharmacyId} disabled={working} />}
               <Button variant="text" onClick={createCurrentFortnight} disabled={working} startIcon={spinner('open', <CalendarPlus size={16} />)} sx={{ minHeight: 40 }}>
                 Open current fortnight
               </Button>

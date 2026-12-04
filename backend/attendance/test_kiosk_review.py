@@ -16,14 +16,15 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from django.db import OperationalError, close_old_connections, connection, transaction
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, OperationalError, close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
 from attendance.models import (
     AttendanceEvent, AttendanceSession, KioskAttendanceEvent, KioskAttendanceReview, KioskDevice,
 )
-from attendance.protocol import calculate_event_hash, sync_offline_batch
+from attendance.protocol import calculate_event_hash, canonical_event_payload, sync_offline_batch
 from attendance import kiosk_review
 from attendance.credentials import revoke_kiosk_device, set_worker_personal_code
 from attendance.transitions import clock_out, start_break
@@ -133,6 +134,204 @@ class KioskReviewFixture:
         evidence.refresh_from_db()
         self.assertIsNone(evidence.attendance_event_id)
         self.assertEqual(evidence.processing_status, "NEEDS_REVIEW")
+
+
+class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
+    REJECTION = "Attendance could not be recorded. Contact the pharmacy manager."
+
+    def signed_event(self, worker, sequence, *, previous_hash="", event_type="CLOCK_IN"):
+        timestamp = (self.now + timedelta(seconds=sequence)).isoformat()
+        payload = {
+            "protocol_version": 1, "event_id": str(uuid.uuid4()),
+            "device_id": str(self.device.installation_id), "device_seq": sequence,
+            "employee_id": worker.pk, "shift_id": None, "event_type": event_type,
+            "device_timestamp": timestamp, "trusted_time_estimate": timestamp,
+            "monotonic_elapsed_ms": sequence * 1000, "boot_session_id": "privacy-boot",
+            "previous_event_hash": previous_hash,
+        }
+        digest = calculate_event_hash(payload)
+        return {
+            **payload, "event_hash": digest,
+            "signature": base64.b64encode(self.private_key.sign(digest.encode("ascii"))).decode("ascii"),
+        }
+
+    def sync(self, *events):
+        return client_for().post(
+            "/api/v1/attendance/kiosk/sync/batch/", {"events": list(events)},
+            format="json", HTTP_X_DEVICE_TOKEN="private-device-token",
+        )
+
+    def legacy_rejection(self, worker, sequence, reason, *, previous_hash=""):
+        raw = self.signed_event(worker, sequence, previous_hash=previous_hash)
+        evidence = KioskAttendanceEvent.objects.create(
+            event_id=raw["event_id"], device=self.device, device_sequence=sequence,
+            employee=worker, submitted_employee_id=worker.pk, shift_id=None,
+            event_type=raw["event_type"], device_timestamp=raw["device_timestamp"],
+            trusted_time_estimate=raw["trusted_time_estimate"],
+            monotonic_elapsed_ms=raw["monotonic_elapsed_ms"], boot_session_id=raw["boot_session_id"],
+            previous_event_hash=raw["previous_event_hash"], event_hash=raw["event_hash"],
+            device_signature=raw["signature"], canonical_payload=canonical_event_payload(raw),
+            integrity_flags=[], processing_status="REJECTED", rejection_reason=reason,
+        )
+        # Model the acknowledgement already committed by the historical writer.
+        self.device.last_contiguous_sequence = sequence
+        self.device.last_event_hash = raw["event_hash"]
+        self.device.save(update_fields=["last_contiguous_sequence", "last_event_hash"])
+        return raw, evidence
+
+    def test_database_rejection_redacts_actual_diagnostic_without_rolling_back_batch_or_replaying(self):
+        from attendance import protocol
+
+        worker, _ = self.prepare_worker()
+        private_marker = "database-private-worker-marker@example.test"
+        worker.email = private_marker
+        worker.save(update_fields=["email"])
+        other = make_user("PHARMACIST")
+        original_other_email = other.email
+        rejected = self.signed_event(worker, 1)
+        accepted = self.signed_event(worker, 2, previous_hash=rejected["event_hash"])
+        original_apply = protocol._apply_business_event
+        raw_errors = []
+
+        def write_then_conflict(*args, **kwargs):
+            event = original_apply(*args, **kwargs)
+            if not raw_errors:
+                # A real PostgreSQL unique violation includes the private email.
+                # It occurs after the live write, inside the protocol savepoint.
+                try:
+                    get_user_model().objects.filter(pk=other.pk).update(email=private_marker)
+                except IntegrityError as exc:
+                    raw_errors.append(str(exc))
+                    raise
+                self.fail("The database did not enforce unique user emails.")
+            return event
+
+        with patch("attendance.protocol._apply_business_event", side_effect=write_then_conflict) as apply, \
+                self.assertNoLogs("attendance", level="WARNING"):
+            first = self.sync(rejected, accepted)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(apply.call_count, 2)
+        self.assertEqual(len(raw_errors), 1)
+        self.assertIn("users_user", raw_errors[0])
+        if connection.vendor == "postgresql":
+            self.assertIn(private_marker, raw_errors[0])
+        self.assertEqual(first.data["acknowledged_through"], 2)
+        self.assertEqual([row["result"] for row in first.data["results"]], ["rejected", "accepted"])
+        self.assertIsNone(first.data["results"][1]["reason"])
+        stored = KioskAttendanceEvent.objects.get(event_id=rejected["event_id"])
+        self.assertEqual(stored.processing_status, "REJECTED")
+        self.assertEqual(stored.integrity_flags, [])
+        self.assertIsNone(stored.attendance_event_id)
+        live = AttendanceEvent.objects.get(session__user=worker)
+        self.assertEqual(live.occurred_at.isoformat(), accepted["device_timestamp"])
+        self.assertEqual(AttendanceSession.objects.filter(user=worker).count(), 1)
+        self.assertEqual(KioskAttendanceEvent.objects.count(), 2)
+        other.refresh_from_db()
+        self.assertEqual(other.email, original_other_email)
+
+        with patch("attendance.protocol._apply_business_event", side_effect=AssertionError("Replay applied twice")) as apply:
+            replay = self.sync(rejected)
+        self.assertEqual(replay.status_code, 200, replay.data)
+        apply.assert_not_called()
+        self.assertEqual(replay.data["results"][0]["result"], "already_received")
+        self.assertEqual(replay.data["acknowledged_through"], 2)
+        self.assertEqual(KioskAttendanceEvent.objects.count(), 2)
+        self.assertEqual(AttendanceEvent.objects.filter(session__user=worker).count(), 1)
+        for reason in (first.data["results"][0]["reason"], stored.rejection_reason, replay.data["results"][0]["reason"]):
+            self.assertNotIn(private_marker, reason)
+            self.assertNotIn("users_user", reason)
+            self.assertEqual(reason, self.REJECTION)
+
+    def test_authored_validation_keeps_its_useful_rejection_and_evidence(self):
+        cases = (
+            ("CLOCK_OUT", "CLOCK_IN", "No active open attendance session found for worker."),
+            ("BREAK_START", "BREAK_END", "Cannot start break: Worker is already on break."),
+            ("BREAK_END", "BREAK_START", "Cannot end break: Worker is not currently on break."),
+        )
+        previous_hash = ""
+        for sequence, (event_type, initial_state, expected) in enumerate(cases, 1):
+            with self.subTest(event_type=event_type):
+                worker, _ = self.prepare_worker(initial_state)
+                before = (
+                    AttendanceSession.objects.filter(user=worker).count(),
+                    AttendanceEvent.objects.filter(session__user=worker).count(),
+                )
+                event = self.signed_event(worker, sequence, event_type=event_type, previous_hash=previous_hash)
+                response = self.sync(event)
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data["acknowledged_through"], sequence)
+                self.assertEqual(response.data["results"][0]["result"], "rejected")
+                self.assertEqual(response.data["results"][0]["reason"], expected)
+                stored = KioskAttendanceEvent.objects.get(event_id=event["event_id"])
+                original = self.snapshot(stored)
+                self.assertEqual(stored.rejection_reason, expected)
+                self.assertEqual(stored.processing_status, "REJECTED")
+                self.assertIsNone(stored.attendance_event_id)
+                with patch("attendance.protocol._apply_business_event", side_effect=AssertionError("Replay applied twice")) as apply:
+                    replay = self.sync(event)
+                self.assertEqual(replay.status_code, 200, replay.data)
+                apply.assert_not_called()
+                self.assertEqual(replay.data["acknowledged_through"], sequence)
+                self.assertEqual(replay.data["results"], [{**response.data["results"][0], "result": "already_received"}])
+                self.assertEqual(self.snapshot(stored), original)
+                self.assertEqual((
+                    AttendanceSession.objects.filter(user=worker).count(),
+                    AttendanceEvent.objects.filter(session__user=worker).count(),
+                ), before)
+                previous_hash = event["event_hash"]
+
+    def test_legacy_database_rejection_is_projected_without_rewriting_signed_evidence(self):
+        worker, _ = self.prepare_worker()
+        private_marker = "historical-private-worker@example.test"
+        diagnostic = f'duplicate key violates users_user_email_key; DETAIL: (email)=({private_marker})'
+        raw, evidence = self.legacy_rejection(worker, 1, diagnostic)
+        original = self.snapshot(evidence)
+        with patch("attendance.protocol._apply_business_event", side_effect=AssertionError("Legacy replay applied")) as apply, \
+                self.assertNoLogs("attendance", level="WARNING"):
+            replay = self.sync(raw)
+        self.assertEqual(replay.status_code, 200, replay.data)
+        apply.assert_not_called()
+        self.assertEqual(replay.data["acknowledged_through"], 1)
+        self.assertEqual(replay.data["results"][0]["result"], "already_received")
+        self.assertEqual(replay.data["results"][0]["event_hash"], raw["event_hash"])
+        self.assertEqual(self.snapshot(evidence), original)
+        self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
+
+        next_event = self.signed_event(worker, 2, previous_hash=raw["event_hash"])
+        following = self.sync(next_event)
+        self.assertEqual(following.status_code, 200, following.data)
+        self.assertEqual(following.data["acknowledged_through"], 2)
+        self.assertEqual(following.data["results"][0]["result"], "accepted")
+        self.assertEqual(KioskAttendanceEvent.objects.count(), 2)
+        self.assertEqual(AttendanceEvent.objects.filter(session__user=worker).count(), 1)
+        self.assertEqual(self.snapshot(evidence), original)
+        evidence.refresh_from_db()
+        self.assertEqual(evidence.rejection_reason, diagnostic)
+        self.assertEqual(evidence.device_signature, raw["signature"])
+        self.assertEqual(evidence.canonical_payload, canonical_event_payload(raw))
+        self.assertNotIn(private_marker, str(replay.data))
+        self.assertEqual(replay.data["results"][0]["reason"], self.REJECTION)
+
+    def test_legacy_projection_preserves_exact_authored_text_but_refuses_private_suffix(self):
+        worker, _ = self.prepare_worker()
+        known = "No active open attendance session found for worker."
+        private_marker = "private-suffix-that-is-not-a-public-reason"
+        exact, first = self.legacy_rejection(worker, 1, known)
+        suffixed, second = self.legacy_rejection(
+            worker, 2, f"{known} DETAIL: {private_marker}", previous_hash=exact["event_hash"],
+        )
+        originals = [self.snapshot(row) for row in (first, second)]
+        with patch("attendance.protocol._apply_business_event", side_effect=AssertionError("Legacy replay applied")) as apply:
+            response = self.sync(exact, suffixed)
+        self.assertEqual(response.status_code, 200, response.data)
+        apply.assert_not_called()
+        self.assertEqual(response.data["acknowledged_through"], 2)
+        self.assertEqual([row["result"] for row in response.data["results"]], ["already_received", "already_received"])
+        self.assertEqual([self.snapshot(row) for row in (first, second)], originals)
+        self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
+        self.assertEqual(response.data["results"][0]["reason"], known)
+        self.assertNotIn(private_marker, str(response.data))
+        self.assertEqual(response.data["results"][1]["reason"], self.REJECTION)
 
 
 class KioskReviewContracts(KioskReviewFixture, TestCase):

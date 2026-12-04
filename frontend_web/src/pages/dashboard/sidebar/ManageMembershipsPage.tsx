@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -50,6 +51,8 @@ type Membership = {
   admin_capabilities?: string[];
   capabilities?: string[];
   status: "PENDING" | "ACCEPTED" | "REJECTED" | "LEFT";
+  expired_invite_application_token?: string | null;
+  explorer_upgrade?: { target_account_role: string; notice: string; token: string | null; requires_consent: boolean } | null;
   created_at: string;
   pharmacy_detail?: {
     id: number;
@@ -96,7 +99,12 @@ const metaSx = { color: "text.secondary", fontSize: 13.5, mt: 0.5 } as const;
 const busyIcon = (busy: boolean, icon: ReactNode) => (busy ? <CircularProgress size={16} color="inherit" /> : icon);
 
 export default function ManageMembershipsPage() {
-  const { setUser } = useAuth();
+  const { user, setUser } = useAuth();
+  const navigate = useNavigate();
+  const currentAccountRef = useRef(user?.id ?? null);
+  currentAccountRef.current = user?.id ?? null;
+  const generation = useRef(0);
+  const busyRef = useRef(false);
   const { refresh: refreshAhpra } = useAhpra();
   const [memberships, setMemberships] = useState<Membership[]>([]);
   const [adminInvitations, setAdminInvitations] = useState<AdminInvitation[]>([]);
@@ -104,58 +112,83 @@ export default function ManageMembershipsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actingId, setActingId] = useState<number | null>(null);
   const [quitTarget, setQuitTarget] = useState<Membership | null>(null);
+  const [upgradeTarget, setUpgradeTarget] = useState<Membership | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
-  const loadMemberships = async () => {
+  const loadMemberships = useCallback(async () => {
+    const ticket = ++generation.current;
+    const account = currentAccountRef.current;
+    const current = () => ticket === generation.current && account === currentAccountRef.current;
     setLoading(true);
     try {
-      const [data, invitations] = await Promise.all([
-        getMyMemberships(),
-        getPendingPharmacyAdminInvitations(),
-      ]);
+      const [data, invitations] = await Promise.all([getMyMemberships(), getPendingPharmacyAdminInvitations()]);
+      if (!current()) return;
       setMemberships((Array.isArray(data) ? data : data?.results || []) as unknown as Membership[]);
       setAdminInvitations(Array.isArray(invitations) ? invitations : []);
       setActionError(null);
       setLoadFailed(false);
     } catch (error: any) {
-      setActionError(getMembershipErrorMessage(error, "Unable to load memberships."));
-      setLoadFailed(true);
+      if (current()) {
+        setActionError(getMembershipErrorMessage(error, "Unable to load memberships."));
+        setLoadFailed(true);
+      }
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    void loadMemberships();
   }, []);
 
-  const refreshUser = async () => {
+  useEffect(() => {
+    currentAccountRef.current = user?.id ?? null;
+    setMemberships([]); setAdminInvitations([]); setQuitTarget(null); setUpgradeTarget(null);
+    setActingId(null); setActionError(null); busyRef.current = false;
+    void loadMemberships();
+    return () => { generation.current += 1; currentAccountRef.current = null; };
+  }, [loadMemberships, user?.id]);
+
+  const refreshUser = async (account: number | string) => {
     const data = await getCurrentUser();
-    setUser(data as any);
+    if (currentAccountRef.current === account) setUser(data as any);
   };
 
   const respondToAdmin = async (invitation: AdminInvitation, accept: boolean) => {
-    setActingId(invitation.id);
+    if (busyRef.current || currentAccountRef.current == null) return;
+    const account = currentAccountRef.current;
+    busyRef.current = true; setActingId(invitation.id);
     try {
       await respondToPharmacyAdminInvitation(invitation.id, accept);
-      await Promise.all([loadMemberships(), refreshUser(), refreshAhpra()]);
+      if (currentAccountRef.current !== account) return;
+      await Promise.all([loadMemberships(), refreshUser(account), refreshAhpra()]);
     } catch (error: any) {
-      setActionError(getMembershipErrorMessage(error, 'Unable to respond to this admin invitation.'));
+      if (currentAccountRef.current === account) setActionError(getMembershipErrorMessage(error, 'Unable to respond to this admin invitation.'));
     } finally {
-      setActingId(null);
+      if (currentAccountRef.current === account) { busyRef.current = false; setActingId(null); }
     }
   };
 
-  const runAction = async (membership: Membership, action: "accept" | "reject" | "quit") => {
-    setActingId(membership.id);
+  const runAction = async (membership: Membership, action: "accept" | "reject" | "quit", consent = false) => {
+    if (busyRef.current || currentAccountRef.current == null) return;
+    const upgrade = membership.explorer_upgrade;
+    if (action === "accept" && upgrade?.requires_consent && !consent) { setUpgradeTarget(membership); return; }
+    const account = currentAccountRef.current;
+    busyRef.current = true; setActingId(membership.id); setActionError(null);
     try {
-      await respondToMyMembership(membership.id, action);
-      await Promise.all([loadMemberships(), refreshUser(), refreshAhpra()]);
-      setQuitTarget(null);
+      await respondToMyMembership(membership.id, action, consent && upgrade?.token
+        ? { acceptUpgrade: true, consentToken: upgrade.token } : undefined);
+      if (currentAccountRef.current !== account) return;
+      if (consent && action === "accept") {
+        const fresh = await getCurrentUser();
+        if (currentAccountRef.current !== account) return;
+        setUser(fresh as any);
+        navigate(`/dashboard/${upgrade?.target_account_role === 'PHARMACIST' ? 'pharmacist' : 'otherstaff'}/onboarding`, { replace: true });
+        return;
+      }
+      await Promise.all([loadMemberships(), refreshUser(account), refreshAhpra()]);
+      if (currentAccountRef.current !== account) return;
+      setQuitTarget(null); setUpgradeTarget(null);
     } catch (error: any) {
-      setActionError(getMembershipErrorMessage(error, `Unable to ${action} membership.`));
+      if (currentAccountRef.current === account) setActionError(getMembershipErrorMessage(error, `Unable to ${action} membership.`));
     } finally {
-      setActingId(null);
+      if (currentAccountRef.current === account) { busyRef.current = false; setActingId(null); }
     }
   };
 
@@ -229,6 +262,7 @@ export default function ManageMembershipsPage() {
         <Stack spacing={1.5} aria-busy={loading}>
           {sorted.map((membership) => {
             const pharmacy = membership.pharmacy_detail;
+            const applicationToken = membership.expired_invite_application_token;
             const status = STATUS[membership.status] ?? STATUS.LEFT;
             const isPending = membership.status === "PENDING";
             const isAccepted = membership.status === "ACCEPTED";
@@ -243,7 +277,7 @@ export default function ManageMembershipsPage() {
                     <Box sx={{ minWidth: 0 }}>
                       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
                         <Typography component="h2" sx={nameSx}>{pharmacy?.name || "Pharmacy"}</Typography>
-                        <Pill tone={status.tone} label={status.label} title={status.hint} />
+                        <Pill tone={status.tone} label={applicationToken ? "Expired" : status.label} title={applicationToken ? undefined : status.hint} />
                       </Stack>
                       <Typography sx={{ ...metaSx, color: "text.primary" }}>
                         {membership.is_pharmacy_admin
@@ -260,7 +294,12 @@ export default function ManageMembershipsPage() {
                   </Stack>
 
                   <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap flexShrink={0}>
-                    {isPending && !hasAdminInvitation && (
+                    {applicationToken && (
+                      <Button variant="contained" href={`/membership/apply/${encodeURIComponent(applicationToken)}`} sx={{ minHeight: 44 }}>
+                        Apply to join
+                      </Button>
+                    )}
+                    {isPending && !applicationToken && !hasAdminInvitation && (
                       <>
                         <Button variant="contained" startIcon={busyIcon(busy, <Check size={18} />)} disabled={busy} onClick={() => runAction(membership, "accept")} sx={{ minHeight: 44 }}>
                           Accept
@@ -284,6 +323,18 @@ export default function ManageMembershipsPage() {
         </Stack>
       )}
 
+      <Dialog open={Boolean(upgradeTarget)} onClose={actingId ? undefined : () => setUpgradeTarget(null)} maxWidth="sm" fullWidth>
+        <DialogTitle>Upgrade and join {upgradeTarget?.pharmacy_detail?.name || "this pharmacy"}?</DialogTitle>
+        <DialogContent>
+          <Typography>{upgradeTarget?.explorer_upgrade?.notice}</Typography>
+          {actionError ? <Alert severity="error" sx={{ mt: 2 }}>{actionError}</Alert> : null}
+        </DialogContent>
+        <DialogActions>
+          <Button disabled={Boolean(actingId)} onClick={() => setUpgradeTarget(null)}>Keep my current account</Button>
+          <Button variant="contained" disabled={Boolean(actingId) || !upgradeTarget?.explorer_upgrade?.token}
+            onClick={() => upgradeTarget && runAction(upgradeTarget, "accept", true)}>Agree, upgrade and join</Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={Boolean(quitTarget)} onClose={quitTarget && actingId === quitTarget.id ? undefined : () => setQuitTarget(null)} maxWidth="xs" fullWidth>
         <DialogTitle>Leave {quitTarget?.pharmacy_detail?.name || "this pharmacy"}?</DialogTitle>
         <DialogContent>

@@ -59,6 +59,11 @@ function mount() {
         states[i].value = typeof value === 'function' ? value(states[i].value) : value;
       }];
     },
+    useRef(initial) {
+      const i = index++;
+      if (!states[i]) states[i] = { current: initial };
+      return states[i];
+    },
     useCallback(fn, deps) {
       const i = index++;
       if (!states[i] || !equal(states[i].deps, deps)) states[i] = { value: fn, deps };
@@ -113,8 +118,10 @@ function mount() {
       attendance, correctionTimestamp: converter, fetchPharmaciesService: async () => [{ id: 23, name: 'Perth A' }],
       formatAttendanceMinutes: n => n + 'min',
     },
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
     '../../components/ui/PageHeader': { default: 'PageHeader' },
     './KioskEvidenceReview': { default: 'KioskEvidenceReview' },
+    './ManagerWorkerPins': { default: 'ManagerWorkerPins' },
     '../../components/dashboard/DashboardContentState': { default: 'DashboardContentState' },
     '../../components/ui/InitialsAvatar': { InitialsAvatar: 'InitialsAvatar' },
     '../../components/ui/Pill': { Pill: 'Pill' },

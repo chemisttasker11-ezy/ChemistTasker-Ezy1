@@ -1,0 +1,6 @@
+Sanitized result excerpt from bdf83951-expo-booking-focused.log. Retained 4 of 117 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+Command: node --test frontend_mobile/scripts/m5-active-shifts.test.cjs frontend_mobile/scripts/m5-assigned-boards.test.cjs frontend_mobile/scripts/m6-posting-fee-preview.test.cjs frontend_mobile/scripts/booking-cancellations.test.cjs
+ℹ pass 87
+ℹ fail 0

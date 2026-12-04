@@ -1,0 +1,21 @@
+Sanitized result excerpt from dadb7965-leave-reference.log. Retained 19 of 401 original lines.
+
+SHA dadb79653b430d560b79f156633d6fc993216b67
+warning: unable to access '<user-dir>/.config/git/ignore': Permission denied
+warning: unable to access '<user-dir>/.config/git/ignore': Permission denied
+Running 12 tests using 1 worker
+[1/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › invoices light 1440px keeps its appearance
+[2/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › invoice-review light 1440px keeps its appearance
+[3/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › pharmacy-overview light 1440px keeps its appearance
+[4/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › pharmacy-settings light 1440px keeps its appearance
+[5/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › chat light 1440px keeps its appearance
+[6/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › shift-filters light 1440px keeps its appearance
+[7/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › invoices dark 1440px keeps its appearance
+[8/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › invoice-review dark 1440px keeps its appearance
+[9/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › pharmacy-overview dark 1440px keeps its appearance
+[10/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › pharmacy-settings dark 1440px keeps its appearance
+[11/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › chat dark 1440px keeps its appearance
+[12/12] [chromium] › frontend-leave-navigation-reference.capture.spec.mjs:23:3 › shift-filters dark 1440px keeps its appearance
+  12 passed (36.8s)
+warning: unable to access '<user-dir>/.config/git/ignore': Permission denied
+warning: unable to access '<user-dir>/.config/git/ignore': Permission denied

@@ -1,5 +1,5 @@
 """Settlement-linked assignment writes must honor the reviewed period freeze."""
-from datetime import time
+from datetime import time, timedelta
 from unittest.mock import patch
 from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
@@ -9,7 +9,7 @@ from django.utils import timezone
 from billing import tests as billing_fixtures
 from billing.models import FulfillmentCheckout, ShiftPayment
 from client_profile.characterization_support import client_for
-from shifts.models import ShiftOffer, ShiftSlot, ShiftSlotAssignment
+from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from workforce.models import RosterPeriod, TimesheetManifest
 from workforce.roster.publication import unpublish_roster_period
 from workforce.tests.test_payroll_activation_locking import PayrollFreezeFixture
@@ -17,29 +17,41 @@ from workforce.tests.test_payroll_activation_locking import PayrollFreezeFixture
 
 class AssignmentFreezeFixture(PayrollFreezeFixture):
     def setUp(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         super().setUp()
+        # These controls exercise paid settlement. Give the billing owner an
+        # explicitly expired posted-work trial; the real fee policy still runs.
+        self.enterContext(override_settings(BILLING_LIVE_DATE=None))
+        self.manager.date_joined = timezone.now() - timedelta(days=100)
+        self.manager.save(update_fields=['date_joined'])
         with patch('workforce.signals.rebuild_timesheet_task.delay'):
             unpublish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager)
-            self.late_slot = ShiftSlot.objects.create(shift=self.shift, date=self.slot.date,
+            # A second slot on the original post/worker/date is already fee
+            # covered. This separate post is a new paid booking in the same
+            # payroll period, retaining the original accepted booking intact.
+            self.late_shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.manager,
+                role_needed='ASSISTANT', employment_type='LOCUM', payment_status='PENDING')
+            self.late_slot = ShiftSlot.objects.create(shift=self.late_shift, date=self.slot.date,
                 start_time=time(18), end_time=time(20), rate='45.00')
-            self.late_offer = ShiftOffer.objects.create(shift=self.shift, slot=self.late_slot, user=self.worker,
+            self.late_offer = ShiftOffer.objects.create(shift=self.late_shift, slot=self.late_slot, user=self.worker,
                 status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT, payment_preference_snapshot='TFN',
                 settlement_channel='PAYROLL', engagement_kind='SHIFT_EMPLOYMENT', payroll_activated_at=timezone.now(),
                 engagement_terms_accepted_at=timezone.now(), engagement_terms_snapshot={
                     'version': 1, 'award_payroll_review_required': False,
                     'occurrences': [{'slot_id': self.late_slot.pk, 'date': str(self.slot.date), 'agreed_rate': '45.00'}]})
-            self.shift.payment_status = 'PENDING'
-            self.shift.save(update_fields=['payment_status'])
             self.review()
 
     def checkout(self):
         with (patch('billing.views.get_billing_state_for_account', return_value='PAYMENT_REQUIRED'),
               patch('billing.stripe_support.stripe.checkout.Session.create', return_value=billing_fixtures._StripeObject(
                   id='cs_freeze', url='https://checkout.example.test/freeze'))):
-            response = client_for(self.manager).post(reverse('api_v1:billing:charge_fulfillment', args=[self.shift.pk]),
+            response = client_for(self.manager).post(reverse('api_v1:billing:charge_fulfillment', args=[self.late_shift.pk]),
                 {'offer_ids': [self.late_offer.pk]}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
-        return FulfillmentCheckout.objects.get()
+        attempt = FulfillmentCheckout.objects.get()
+        self.assertEqual(attempt.expected_amount_cents, 3000)
+        return attempt
 
     def paid_webhook(self, metadata=None):
         if metadata is None:
@@ -90,7 +102,7 @@ class AssignmentFreezeContracts(AssignmentFreezeFixture, TestCase):
     def test_assignment_creation_cannot_backfill_a_locked_period(self):
         manifest = self.freeze()
         with self.assertRaises(ValidationError) as refused:
-            ShiftSlotAssignment.objects.create(shift=self.shift, slot=self.late_slot, slot_date=self.slot.date,
+            ShiftSlotAssignment.objects.create(shift=self.late_shift, slot=self.late_slot, slot_date=self.slot.date,
                 user=self.worker, settlement_channel='PAYROLL', engagement_kind='SHIFT_EMPLOYMENT', is_rostered=True)
         self.assertEqual(refused.exception.code, 'locked_payroll_period')
         self.assertFalse(ShiftSlotAssignment.objects.filter(slot=self.late_slot).exists())
@@ -184,7 +196,7 @@ class AssignmentFreezeContracts(AssignmentFreezeFixture, TestCase):
 
     def test_non_rostered_cover_recording_is_not_silently_given_a_new_freeze_workflow(self):
         self.freeze()
-        assignment = ShiftSlotAssignment.objects.create(shift=self.shift, slot=self.late_slot, slot_date=self.slot.date,
+        assignment = ShiftSlotAssignment.objects.create(shift=self.late_shift, slot=self.late_slot, slot_date=self.slot.date,
             user=self.worker, settlement_channel='PAYROLL', engagement_kind='SHIFT_EMPLOYMENT', is_rostered=False)
         self.assertTrue(ShiftSlotAssignment.objects.filter(pk=assignment.pk).exists())
 

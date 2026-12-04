@@ -1,3 +1,4 @@
+import useLegalDocuments from "@chemisttasker/shared-ui/useLegalDocuments";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams, Link as RouterLink } from "react-router-dom";
 import ReCAPTCHA from "react-google-recaptcha";
@@ -19,14 +20,16 @@ import { SignupRolePicker, newcomerSignupProblem, type SignupRole } from "@chemi
 import AuthLayout from "../layouts/AuthLayout"; // Import the new layout
 import PublicLogoTopBar from "../components/PublicLogoTopBar";
 import { API_BASE_URL } from "../constants/api";
-import { browserRegisterAccount } from '@chemisttasker/shared-core';
+import { browserRegisterAccount, rememberRegistrationCorrection, legalDocumentPath } from '@chemisttasker/shared-core';
 import { setRobotsMeta } from "../utils/seo";
+import { rememberDestination, returnDestination } from "../../landing_next/shared/browser-session";
 
 type Role = SignupRole;
 const ROLES: Role[] = ["OWNER", "PHARMACIST", "OTHER_STAFF", "EXPLORER"];
 
 export default function Register() {
   const navigate = useNavigate();
+  const { versions: legalVersions, error: legalError, retry: retryLegal } = useLegalDocuments(API_BASE_URL);
   const [searchParams] = useSearchParams();
   const referralCode = searchParams.get("referral_code") || "";
   const referralShiftId = searchParams.get("referral_shift_id") || "";
@@ -34,6 +37,7 @@ export default function Register() {
   const parsedReferralShiftId = referralShiftId ? Number(referralShiftId) : null;
   const parsedReferralEventId = referralEventId ? Number(referralEventId) : null;
   useEffect(() => {
+    rememberDestination(returnDestination());
     setRobotsMeta("noindex,follow");
     return () => setRobotsMeta();
   }, []);
@@ -75,6 +79,7 @@ export default function Register() {
     }
     // The role picker shows these problems next to its fields.
     if (!formData.role || newcomerSignupProblem(formData.role, newcomerType, dateOfBirth)) return;
+    if (!legalVersions) { setError("Please load and review the legal documents before registering."); return; }
     setLoading(true);
     try {
       const payload = {
@@ -84,6 +89,7 @@ export default function Register() {
         role: formData.role,
         ...(formData.role === "EXPLORER" ? { newcomer_type: newcomerType, date_of_birth: dateOfBirth } : {}),
         accepted_terms: acceptedTerms,
+        legal_versions: legalVersions,
         captcha_token: captchaValue,
         referral_code: referralCode || undefined,
         referral_shift_id: Number.isFinite(parsedReferralShiftId) && parsedReferralShiftId
@@ -93,7 +99,8 @@ export default function Register() {
           ? parsedReferralEventId
           : undefined,
       };
-      await browserRegisterAccount({ baseUrl: API_BASE_URL }, payload);
+      const result = await browserRegisterAccount({ baseUrl: API_BASE_URL }, payload);
+      rememberRegistrationCorrection(formData.email, result.correction_token);
       alert("Account created successfully! Please check your email for the verification code.");
       navigate("/otp-verify", { state: { email: formData.email.toLowerCase() } });
     } catch (err: any) {
@@ -174,16 +181,17 @@ export default function Register() {
           onDateOfBirth={setDateOfBirth}
           showErrors={hasSubmitted}
         />
+        {legalError ? <Alert severity="error" action={<Button onClick={() => { setAcceptedTerms(false); retryLegal(); }}>Retry</Button>}>{legalError}</Alert> : !legalVersions ? <Typography role="status">Loading legal documents…</Typography> : null}
         <FormControlLabel
-          control={<Checkbox checked={acceptedTerms} onChange={e => setAcceptedTerms(e.target.checked)} required />}
+          control={<Checkbox disabled={!legalVersions} checked={acceptedTerms} onChange={e => setAcceptedTerms(e.target.checked)} required />}
           label={
             <span>
               I agree to the{" "}
-              <RouterLink to="/terms-of-service" target="_blank">
+              <RouterLink to={legalDocumentPath("terms-of-service", legalVersions?.["terms-of-service"])} target="_blank">
                 Terms of Service
               </RouterLink>{" "}
               and{" "}
-              <RouterLink to="/privacy-policy" target="_blank">
+              <RouterLink to={legalDocumentPath("privacy-policy", legalVersions?.["privacy-policy"])} target="_blank">
                 Privacy Policy
               </RouterLink>
             </span>
@@ -201,7 +209,7 @@ export default function Register() {
         {hasSubmitted && !acceptedTerms && ( <Alert severity="warning" sx={{ mt: 2 }}> You must accept the Terms of Service to register. </Alert> )}
         {hasSubmitted && !captchaValue && ( <Alert severity="warning" sx={{ mt: 2 }}> Please complete the CAPTCHA to register. </Alert> )}
         <Box mt={3}>
-          <Button type="submit" fullWidth variant="contained" disabled={loading || !acceptedTerms || !captchaValue} sx={{ py: 1.5, mt: 1, backgroundColor: '#00a99d', '&:hover': {backgroundColor: '#00877d'} }} >
+          <Button type="submit" fullWidth variant="contained" disabled={loading || !legalVersions || !acceptedTerms || !captchaValue} sx={{ py: 1.5, mt: 1, backgroundColor: '#00a99d', '&:hover': {backgroundColor: '#00877d'} }} >
             {loading ? <CircularProgress size={24} color="inherit" /> : "Register"}
           </Button>
         </Box>

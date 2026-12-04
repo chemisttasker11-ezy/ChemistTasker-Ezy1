@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import { calculateShiftRates, reconcileShiftDraftRateRows, updatePharmacy, type ShiftDraftOccurrence } from '@chemisttasker/shared-core';
+import { calculateShiftRates, expandShiftDraftSlots, type ShiftDraftSlot, reconcileShiftDraftRateRows, updatePharmacy, type ShiftDraftOccurrence } from '@chemisttasker/shared-core';
 import { type PharmacyOption, formatPostShiftError } from './helpers';
 interface PricingOptions {
   employmentType: string; pharmacyId: number | ''; roleNeeded: string;
@@ -28,8 +28,13 @@ export function useShiftPricing({ employmentType, pharmacyId, roleNeeded, expand
   const [superPercent, setSuperPercent] = useState<string>('');
   const [locumSuperIncluded, setLocumSuperIncluded] = useState(true);
   const isLocumLike = employmentType === "LOCUM" || employmentType === "CASUAL";
+  const restoredPricingPharmacy = useRef<number | '' | null>(null);
+  const [appliedPricingDefaults, setAppliedPricingDefaults] = useState<PharmacyOption>();
+  const pricingDefaultsReady = Boolean(editingShiftId || (selectedPharmacy && appliedPricingDefaults === selectedPharmacy));
   useEffect(() => {
     if (!selectedPharmacy || editingShiftId) return;
+    setAppliedPricingDefaults(selectedPharmacy);
+    if (restoredPricingPharmacy.current === pharmacyId) return;
     const normalize = (val: any) =>
       val === undefined || val === null || val === '' ? '' : String(val);
 
@@ -188,5 +193,10 @@ export function useShiftPricing({ employmentType, pharmacyId, roleNeeded, expand
   };
 
 
-  return { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, setSavingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults };
+  const restoreSavedPricing = (slots: ShiftDraftSlot[], rows: { rate: string; dirty?: boolean }[]) => {
+    restoredPricingPharmacy.current = pharmacyId;
+    previousRateOccurrences.current = expandShiftDraftSlots(slots);
+    setSlotRateRows(rows.map(row => ({ rate: row.rate, dirty: Boolean(row.dirty), status: 'idle' as const })));
+  };
+  return { restoreSavedPricing, pricingDefaultsReady, rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, setSavingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults };
 }

@@ -1,76 +1,67 @@
-import { useCallback, useEffect, useState } from 'react';
-import { getExplorerPostFeed } from '@chemisttasker/shared-core';
-import { loadAllTalentPages } from './loadAllTalentPages';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  getExplorerPostFeed, browserPublicTalentFeed, normalizePublicTalentPost, normalizeVerification,
+  EMPTY_TALENT_FACETS, talentFeedSessionIsCurrent, type TalentFacets,
+} from '@chemisttasker/shared-core';
 
-type ExplorerPost = Record<string, any>;
+import { API_BASE_URL } from '../../../../../constants/api';
 
-const mapPost = (post: any): ExplorerPost => ({
-  ...post,
-  authorUserId: post.author_user_id ?? post.authorUserId ?? null,
-  roleTitle: post.role_title ?? post.roleTitle ?? null,
-  workTypes: post.work_types ?? post.workTypes ?? null,
-  postKind: post.post_kind ?? post.postKind ?? null,
-  coverageRadiusKm: post.coverage_radius_km ?? post.coverageRadiusKm ?? null,
-  openToTravel: post.open_to_travel ?? post.openToTravel ?? null,
-  availabilityMode: post.availability_mode ?? post.availabilityMode ?? null,
-  availabilitySummary: post.availability_summary ?? post.availabilitySummary ?? null,
-  availabilityDays: post.availability_days ?? post.availabilityDays ?? null,
-  availabilityNotice: post.availability_notice ?? post.availabilityNotice ?? null,
-  locationState: post.location_state ?? post.locationState ?? null,
-  locationSuburb: post.location_suburb ?? post.locationSuburb ?? null,
-  locationPostcode: post.location_postcode ?? post.locationPostcode ?? null,
-  skills: post.skills ?? null,
-  software: post.software ?? null,
-  referenceCode: post.reference_code ?? post.referenceCode ?? null,
-  isAnonymous: post.is_anonymous ?? post.isAnonymous ?? null,
-  explorerRoleType: post.explorer_role_type ?? post.explorerRoleType ?? null,
-  explorerUserId: post.explorer_user_id ?? post.explorerUserId ?? null,
-  explorerProfileId: post.explorer_profile ?? post.explorerProfile ?? null,
+type FeedState = {
+  key: string; scope: string; posts: Record<string, any>[]; totalCount: number;
+  facets: TalentFacets; loading: boolean; error: string | null;
+};
+const empty = (key: string, scope: string, loading = true): FeedState => ({
+  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null,
 });
-
-export const useTalentFeed = (options?: { enabled?: boolean }) => {
-  const enabled = options?.enabled ?? true;
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [posts, setPosts] = useState<ExplorerPost[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-
+export const useTalentFeed = (options: {
+  enabled?: boolean; publicMode?: boolean; params?: Record<string, unknown>; scopeKey?: string;
+} = {}) => {
+  const enabled = options.enabled ?? true;
+  const publicMode = options.publicMode ?? false;
+  const queryKey = JSON.stringify(options.params ?? {});
+  const scope = options.scopeKey ?? 'public';
+  const key = scope + ':' + publicMode + ':' + queryKey;
+  const active = useRef(key);
+  active.current = key;
+  const sequence = useRef(0);
+  const controller = useRef<AbortController | null>(null);
+  const [state, setState] = useState<FeedState>(() => empty(key, scope, enabled));
   const load = useCallback(async () => {
-    if (!enabled) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
+    if (active.current !== key) return;
+    controller.current?.abort();
+    const request = ++sequence.current;
+    if (!enabled) { setState(empty(key, scope, false)); return; }
+    const abort = new AbortController();
+    controller.current = abort;
+    const sameSession = talentFeedSessionIsCurrent();
+    const current = () => active.current === key && sequence.current === request && !abort.signal.aborted && sameSession();
+    setState(previous => ({ ...empty(key, scope),
+      facets: previous.scope === scope ? previous.facets : EMPTY_TALENT_FACETS }));
     try {
-      const res: any = await loadAllTalentPages((page) => getExplorerPostFeed({ page, page_size: 200 }));
-      if (Array.isArray(res)) {
-        const mapped = res.map(mapPost);
-        setPosts(mapped);
-        setTotalCount(mapped.length);
-      } else if (res && Array.isArray(res.results)) {
-        const mapped = res.results.map(mapPost);
-        setPosts(mapped);
-        setTotalCount(typeof res.count === 'number' ? res.count : mapped.length);
-      } else {
-        setPosts([]);
-        setTotalCount(0);
+      const params = JSON.parse(queryKey);
+      const response: any = publicMode
+        ? await browserPublicTalentFeed({ baseUrl: API_BASE_URL }, Number(params.page ?? 1), Number(params.page_size ?? 10), params, abort.signal)
+        : await getExplorerPostFeed(params, abort.signal);
+      if (!current()) return;
+      if (!response || !Array.isArray(response.results) || !Number.isInteger(response.count)) {
+        throw new Error('Talent results could not be read. Please retry.');
       }
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load talent feed.');
-      setPosts([]);
-      setTotalCount(0);
-    } finally {
-      setLoading(false);
+      setState({ key, scope, posts: response.results.map((post: any) => ({
+        ...normalizePublicTalentPost(post), verification: normalizeVerification(post.verification, post.ahpra),
+      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null });
+    } catch (error: any) {
+      if (current()) setState(previous => ({ ...empty(key, scope, false), facets: previous.facets,
+        error: error?.message || 'Talent could not load. Your filters are saved; please retry.' }));
     }
-  }, []);
-
+  }, [enabled, key, publicMode, queryKey, scope]);
   useEffect(() => {
-    if (!enabled) return;
-    load();
-  }, [load, enabled]);
-
-  return { posts, totalCount, loading, error, reload: load };
+    const timer = setTimeout(() => void load(), 200);
+    return () => { clearTimeout(timer); sequence.current += 1; controller.current?.abort(); };
+  }, [load]);
+  const visible = state.key === key ? state : {
+    ...empty(key, scope, enabled), facets: state.scope === scope ? state.facets : EMPTY_TALENT_FACETS,
+  };
+  return { ...visible, reload: load };
 };
 
 

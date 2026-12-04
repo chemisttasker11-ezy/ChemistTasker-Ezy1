@@ -4,6 +4,26 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
+// Exercise the real shared route modules through the same TypeScript VM
+// boundary as the other tests; the Metro ESM build is not Node-resolvable.
+function sharedSource(file, dependencies = {}) {
+  const module = { exports: {} };
+  const code = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../../shared-core/src', file), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+  vm.runInNewContext(code, { module, exports: module.exports, require: name => {
+    if (!Object.hasOwn(dependencies, name)) throw new Error('Unexpected shared dependency: ' + name);
+    return dependencies[name];
+  } });
+  return module.exports;
+}
+const sharedEndpoints = sharedSource('constants/endpoints.ts');
+const sharedSessionSecurity = sharedSource('domains/auth/sessionSecurity.ts', {
+  '../../transport/application': { fetchApi() { throw new Error('No network in route contract test'); } },
+});
+const { NATIVE_IDENTITY_ROUTES } = sharedSource('domains/auth/nativeWire.ts', {
+  '../../constants/endpoints': sharedEndpoints, './sessionSecurity': sharedSessionSecurity,
+});
+
 const root = path.resolve(__dirname, '..');
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
@@ -37,7 +57,7 @@ for (const stale of [true, false]) {
   test(`hub vote: ${session} ${stale ? 'sends no poll refresh' : 'refreshes all loaded poll pages'}`, async () => {
     let sessionGeneration = 7;
     const gate = deferred(), votes = [], requests = [], displayed = [];
-    const vote = closure('app/explore/hubs/[hub].tsx', 'PublicHubFeedView', 'vote', {
+    const vote = closure('features/explore/NativePublicHubFeed.tsx', 'PublicHubFeedView', 'vote', {
       getSessionGeneration: () => sessionGeneration, generation: { current: 0 }, user: { id: 4 }, busy: false,
       hub: 'public-hub', pollPagesRef: { current: 2 }, setBusy() {}, setActionError() {}, setPollNext() {},
       nextPage: () => null, setPolls: rows => displayed.push(...rows.map(row => row.id)),
@@ -75,7 +95,8 @@ for (const stale of [true, false]) {
       find(source);
       assert.ok(effect, 'delayed search effect exists');
       const runEffect = evaluate(`(${effect.getText(source)})`, {
-        getSessionGeneration: () => generation, query: 'Alex', setLoading() {}, setError() {},
+        getSessionGeneration: () => generation, sessionGeneration: generation, alive: { current: true },
+        query: 'Alex', setLoading() {}, setError() {}, setResultQuery() {},
         setResults: rows => displayed.push(...rows.map(row => row.id)),
         setTimeout: (callback, delay) => { assert.equal(delay, 250); timer = callback; return 1; }, clearTimeout() {},
         searchParticipants: async query => { requests.push({ query, generation }); return [{ id: 9 }]; },
@@ -277,7 +298,7 @@ test('queued Axios resend may retry only once even when its refreshed token is r
     const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
     const imports = {
       axios, 'react-native': { Platform: { OS: 'android' } },
-      '@chemisttasker/shared-core': { API_ENDPOINTS: {}, reportAhpraError() {} },
+      '@chemisttasker/shared-core': { API_ENDPOINTS: {}, NATIVE_IDENTITY_ROUTES, reportAhpraError() {} },
       './authSession': { getSessionGeneration: () => 0, getValidAccessToken: async () => 'token', clearStoredSession: async () => {},
         refreshAccessToken: async () => { refreshes++; await gate.promise; return 'fresh'; } },
       './browserAuth': {}, './apiUrl': { resolveApiBaseUrl: () => 'https://example.test/api/v1' },
@@ -321,7 +342,7 @@ test('Axios 404s with DRF default text get the shared plain copy; other details 
   });
   const client = load('utils/apiClient.ts', {
     axios, 'react-native': { Platform: { OS: 'android' } },
-    '@chemisttasker/shared-core': { API_ENDPOINTS: {}, reportAhpraError() {}, plainNotFoundMessage: errors.plainNotFoundMessage },
+    '@chemisttasker/shared-core': { API_ENDPOINTS: {}, NATIVE_IDENTITY_ROUTES, reportAhpraError() {}, plainNotFoundMessage: errors.plainNotFoundMessage },
     './authSession': { getSessionGeneration: () => 0, getValidAccessToken: async () => 'token', clearStoredSession: async () => {}, refreshAccessToken: async () => null },
     './browserAuth': {}, './apiUrl': { resolveApiBaseUrl: () => 'https://example.test/api/v1' },
   }).default;

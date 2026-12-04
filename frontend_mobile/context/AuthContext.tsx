@@ -4,19 +4,22 @@ import { Alert, AppState, Platform } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import {
   getOnboarding,
+  rememberRegistrationCorrection,
   hasAdminCapability,
-  logoutSession as sharedLogoutSession,
+  LOGOUT_QUEUED_MESSAGE,
   normalizeAdminCapability,
   login as sharedLogin,
+  startBrowserLogoutRetry,
+  type CompleteTwoFactorLogin,
   type AuthorityMembership,
   type AuthorityAdminAssignment,
 } from '@chemisttasker/shared-core';
 import { nativeIdentityTransport } from '../utils/nativeIdentityTransport';
-import { getBrowserCsrfToken } from '../utils/browserAuth';
+import { getSessionReturnRoute } from '../utils/authReturnRoute';
 import { resolveApiBaseUrl } from '../utils/apiUrl';
 import { registerForPushNotificationsAsync, registerDeviceTokenWithBackend } from '../utils/pushNotifications';
 import * as Device from 'expo-device';
-import { clearStoredSession, getSessionGeneration, invalidateSessionGeneration, getValidAccessToken, primeInMemorySession, readStoredSession, writeStoredSession } from '../utils/authSession';
+import { claimExpiredPosting, clearStoredSession, getSessionGeneration, invalidateSessionGeneration, getValidAccessToken, primeInMemorySession, readStoredSession, retryQueuedLogout, signOutStoredSession, watchSessionExpiry, writeStoredSession } from '../utils/authSession';
 import {
   addNetworkDiagnostic,
   describeRequestError,
@@ -55,11 +58,14 @@ interface RegisterData {
   last_name?: string;
   role: string;
   accepted_terms: boolean;
+  legal_versions: Record<string, string>;
   captcha_token?: string | null;
   referral_code?: string;
   referral_shift_id?: number;
   referral_event_id?: number;
 }
+
+type AuthenticatedLogin = { user: User; generation: number };
 
 type AuthContextType = {
   access: string | null;
@@ -68,8 +74,9 @@ type AuthContextType = {
   user: User | null;
   hasCapability: (capability: string, pharmacyId?: number | string | null) => boolean;
   login: (access: string, refresh: string | null, user: User) => Promise<void>;
-  loginWithCredentials: (email: string, password: string) => Promise<User>;
+  loginWithCredentials: (email: string, password: string, options?: { captcha_token?: string; recovery_code?: string }) => Promise<AuthenticatedLogin>;
   loginWithStoredSession: () => Promise<User>;
+  completeTwoFactor: (payload: CompleteTwoFactorLogin, email: string) => Promise<AuthenticatedLogin>;
   register: (data: RegisterData) => Promise<void>;
   logout: () => Promise<void>;
   verifyOTP: (code: string, email?: string) => Promise<void>;
@@ -79,6 +86,8 @@ type AuthContextType = {
   updateUserProfilePhoto: (photoUrl: string) => Promise<void>;
   refreshUser: () => Promise<void>;
   isLoading: boolean;
+  expiredSession: { returnTo: string | null } | null;
+  clearExpiredSession: () => void;
 };
 
 const AuthContext = createContext<AuthContextType>({
@@ -88,7 +97,8 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   hasCapability: () => false,
   login: async () => { },
-  loginWithCredentials: async () => ({ id: 0, username: '', role: '' }),
+  loginWithCredentials: async () => ({ user: { id: 0, username: '', role: '' }, generation: 0 }),
+  completeTwoFactor: async () => ({ user: { id: 0, username: '', role: '' }, generation: 0 }),
   loginWithStoredSession: async () => ({ id: 0, username: '', role: '' }),
   register: async () => { },
   logout: async () => { },
@@ -99,6 +109,8 @@ const AuthContext = createContext<AuthContextType>({
   updateUserProfilePhoto: async () => { },
   refreshUser: async () => { },
   isLoading: true,
+  expiredSession: null,
+  clearExpiredSession: () => {},
 });
 
 type AuthProviderProps = {
@@ -113,10 +125,21 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [isRefreshingProfile, setIsRefreshingProfile] = useState(false);
   const [triedPhotoRefresh, setTriedPhotoRefresh] = useState(false);
   const [registeredPush, setRegisteredPush] = useState(false);
+  const [expiredSession, setExpiredSession] = useState<AuthContextType['expiredSession']>(null);
+  const clearExpiredSession = useCallback(() => setExpiredSession(null), []);
   const pushTokenRef = useRef<string | null>(null);
   const pushRegistrationRef = useRef<Promise<void> | null>(null);
   // Session generation whose cached identity could not be verified (offline start); null once verified.
   const unverifiedGenerationRef = useRef<number | null>(null);
+
+  const clearLocalAuthState = useCallback(() => {
+    setAccess(null);
+    setRefresh(null);
+    setUser(null);
+    setRegisteredPush(false);
+    pushTokenRef.current = null;
+    setIsLoading(false);
+  }, []);
 
   // Load user from cookie session at app startup
   useEffect(() => {
@@ -199,6 +222,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
                 user: currentUser,
               }, bootstrapId);
               if (saved) {
+                const recoveryDestination = await claimExpiredPosting(currentUser.id, bootstrapId);
+                if (getSessionGeneration() !== bootstrapId) return;
+                if (recoveryDestination) setExpiredSession({ returnTo: recoveryDestination });
                 setAccess(refreshedSession?.access || refreshedSession?.tokens?.access || token);
                 setRefresh(refreshedSession?.refresh || refreshedSession?.tokens?.refresh || nextRefresh);
                 setUser(currentUser);
@@ -239,7 +265,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
         return;
       }
-      const clearPromise = clearStoredSession().catch(() => undefined);
+      // Normal signed-out bootstrap must not erase a valid rejected-session recovery.
+      const clearPromise = clearStoredSession(undefined, true).catch(() => undefined);
       const clearGeneration = getSessionGeneration();
       await clearPromise;
       if (getSessionGeneration() !== clearGeneration) return;
@@ -249,18 +276,32 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setUser(null);
       setIsLoading(false);
     };
+    const stopWatchingExpiry = watchSessionExpiry(returnTo => {
+      setExpiredSession({ returnTo: returnTo ?? getSessionReturnRoute() });
+      clearLocalAuthState();
+    });
+    const stopBrowserLogoutRetry = Platform.OS === 'web' ? startBrowserLogoutRetry() : undefined;
+    if (!stopBrowserLogoutRetry) void retryQueuedLogout();
     loadStoredAuth();
     const appStateSubscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void loadStoredAuth(true);
+      if (state === 'active') {
+        void retryQueuedLogout();
+        void loadStoredAuth(true);
+      }
     });
     const unsubscribeNetInfo = NetInfo.addEventListener((state) => {
-      if (state.isConnected) void loadStoredAuth(true);
+      if (state.isConnected) {
+        void retryQueuedLogout();
+        void loadStoredAuth(true);
+      }
     });
     return () => {
+      stopWatchingExpiry();
+      stopBrowserLogoutRetry?.();
       appStateSubscription.remove();
       unsubscribeNetInfo();
     };
-  }, []);
+  }, [clearLocalAuthState]);
 
   useEffect(() => {
     const generation = getSessionGeneration();
@@ -268,9 +309,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (!user || registeredPush) return;
       try {
         const token = await registerForPushNotificationsAsync();
-        if (token) pushTokenRef.current = token;
         if (generation !== getSessionGeneration()) return;
         if (token) {
+          pushTokenRef.current = token;
           const platform = Device.osName?.toLowerCase().includes('ios') ? 'ios' : 'android';
           await registerDeviceTokenWithBackend(token, platform as 'ios' | 'android');
         }
@@ -302,7 +343,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const getLoginErrorMessage = (error: any) => {
-    const data = error?.response?.data ?? error?.data;
+    const data = error?.response?.data ?? error?.payload ?? error?.data;
     const detail = data?.detail || data?.message;
     if (typeof detail === 'string' && detail.trim()) return detail;
     if (Array.isArray(data?.non_field_errors) && data.non_field_errors[0]) return data.non_field_errors[0];
@@ -317,33 +358,38 @@ export function AuthProvider({ children }: AuthProviderProps) {
       access: newAccess || null,
       refresh: newRefresh || null,
       user: baseUser,
-    }, generation)) return;
+    }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    const recoveryDestination = await claimExpiredPosting(baseUser.id, generation);
+    if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    if (recoveryDestination) setExpiredSession({ returnTo: recoveryDestination });
     setAccess(newAccess || null);
     setRefresh(newRefresh || null);
     setUser(baseUser);
     setIsLoading(false);
     setRegisteredPush(false);
 
-    // Hydrate with onboarding profile if available (adds photo, phone, etc.)
-    try {
-      const hydrated = await fetchOnboardingProfile(baseUser.role, baseUser);
+    // A profile request may fail without invalidating a successful sign-in,
+    // but a superseded session may never return its old account to a route.
+    const hydrated = await fetchOnboardingProfile(baseUser.role, baseUser).catch((error) => {
+      console.debug('Onboarding profile fetch skipped:', error?.message || error);
+      return null;
+    });
+    if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    if (hydrated) {
       if (!await writeStoredSession({
         access: newAccess || null,
         refresh: newRefresh || null,
         user: hydrated,
-      }, generation)) return;
+      }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
       setUser(hydrated);
-    } catch (error) {
-      const msg = (error as any)?.message || error;
-      console.debug('Onboarding profile fetch skipped:', msg);
     }
   };
 
-  const loginWithCredentials = async (email: string, password: string) => {
+  const loginWithCredentials = async (email: string, password: string, options: { captcha_token?: string; recovery_code?: string } = {}) => {
     const generation = invalidateSessionGeneration();
     try {
       addNetworkDiagnostic('login-attempt', { api: process.env.EXPO_PUBLIC_API_URL });
-      const response: any = await nativeIdentityTransport.login(email, password);
+      const response: any = await nativeIdentityTransport.login(email, password, options);
       if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
       const payload = response?.data ?? response;
       const userData = payload.user || payload.userData || payload.profile;
@@ -356,18 +402,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
         throw new Error('Login did not return API tokens.');
       }
       await login(newAccess, newRefresh, userData);
-      return userData;
+      if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
+      return { user: normalizeUser(userData), generation: generation + 1 };
     } catch (directError: any) {
       if (generation !== getSessionGeneration()) throw directError;
       addNetworkDiagnostic('login-axios-error', describeRequestError('axios', directError));
-      const status = directError?.response?.status;
+      const status = directError?.response?.status ?? directError?.status;
       if ([400, 401, 403, 429].includes(status)) {
-        throw new Error(getLoginErrorMessage(directError));
+        const problem = directError?.response?.data ?? directError?.payload;
+        const error = new Error(getLoginErrorMessage(directError));
+        Object.assign(error, { payload: problem });
+        throw error;
       }
       if (Platform.OS === 'web') {
         // Shared-core's native fallback does not carry the browser cookie/CSRF session.
         throw new Error(getLoginErrorMessage(directError));
       }
+      if (options.captcha_token || options.recovery_code) throw new Error(getLoginErrorMessage(directError));
       try {
         // Fallback to shared-core login shape
         const response: any = await sharedLogin({ email, password });
@@ -380,9 +431,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
           throw new Error(directError?.message || 'Unexpected login response');
         }
         await login(newAccess, newRefresh, userData);
-        return userData;
+        if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
+        return { user: normalizeUser(userData), generation: generation + 1 };
       } catch (error: any) {
         addNetworkDiagnostic('login-shared-core-error', describeRequestError('shared-core', error));
+        if (error?.payload) {
+          const structured = new Error(error?.payload?.detail || error.message || 'Sign-in failed.');
+          Object.assign(structured, { payload: error.payload });
+          throw structured;
+        }
         if (networkDiagnosticsEnabled) {
           throw new Error([
             error?.message || directError?.message || 'Login failed',
@@ -393,6 +450,23 @@ export function AuthProvider({ children }: AuthProviderProps) {
         throw new Error(error?.message || directError?.message || 'Login failed');
       }
     }
+  };
+
+  const completeTwoFactor = async (payload: CompleteTwoFactorLogin, email: string) => {
+    const generation = getSessionGeneration();
+    const response = await nativeIdentityTransport.completeTwoFactor(payload);
+    if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    const data = response.data;
+    if (!data.user || !data.access || (Platform.OS !== 'web' && !data.refresh)) throw new Error('Login did not return API tokens.');
+    if (String(data.user.email || '').trim().toLowerCase() !== email.trim().toLowerCase()) throw new Error('Sign-in account changed. Please sign in again.');
+    const authenticatedUser = normalizeUser(data.user);
+    await login(data.access, Platform.OS === 'web' ? null : (data.refresh ?? null), authenticatedUser);
+    if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
+    if (Platform.OS !== 'web' && data.trusted_device_token) {
+      await nativeIdentityTransport.rememberTrustedDevice(email, data.trusted_device_token);
+      if (getSessionGeneration() !== generation + 1) throw new Error('Sign-in was cancelled.');
+    }
+    return { user: authenticatedUser, generation: generation + 1 };
   };
 
   const loginWithStoredSession = async () => {
@@ -423,7 +497,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       access: nextAccess,
       refresh: nextRefresh,
       user: userData,
-    }, generation)) throw new Error('Sign-in was cancelled.');
+    }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    const recoveryDestination = await claimExpiredPosting(userData.id, generation);
+    if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    if (recoveryDestination) setExpiredSession({ returnTo: recoveryDestination });
     setAccess(nextAccess);
     setRefresh(nextRefresh);
     setUser(userData);
@@ -432,7 +509,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const register = async (data: RegisterData) => {
     try {
-      await nativeIdentityTransport.register(data);
+      const response = await nativeIdentityTransport.register(data);
+      if (response.data?.correction_token) rememberRegistrationCorrection(data.email, response.data.correction_token);
     } catch (error: any) {
       const duplicateEmailMessage =
         'There is already an account registered with this email. Please log in or reset your password.';
@@ -553,38 +631,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, [access, user, isRefreshingProfile, triedPhotoRefresh]);
 
   const logout = async () => {
-    const generation = invalidateSessionGeneration();
-    const isWeb = Platform.OS === 'web';
-    const baseURL = resolveApiBaseUrl();
-    try {
-      await pushRegistrationRef.current;
-      const session = await readStoredSession();
-      if (generation !== getSessionGeneration()) return;
-      await sharedLogoutSession({
-        isBrowser: isWeb,
-        refreshToken: session?.refresh ?? session?.tokens?.refresh ?? null,
-        deviceToken: isWeb ? null : pushTokenRef.current,
-        csrfToken: isWeb ? await getBrowserCsrfToken(baseURL || '') : null,
-      });
-    } catch (error) {
-      if (isWeb) {
-        // The HttpOnly cookie cannot be removed by JavaScript. Keep the session
-        // visible until the backend confirms that it revoked the cookie.
-        if (typeof window !== 'undefined') {
-          window.alert('Could not sign out. Please check your connection and try again.');
-        }
-        throw error;
-      }
-      Alert.alert('Sign out', 'Signed out on this device, but the server session could not be revoked.');
+    // A device registration still in flight could land after the sign-out: let it settle (at most 3 s) first.
+    const token = pushTokenRef.current;
+    const registration = pushRegistrationRef.current;
+    const deviceToken = token && registration
+      ? Promise.race([registration.catch(() => undefined), new Promise(resolve => setTimeout(resolve, 3000))]).then(() => token)
+      : token;
+    clearExpiredSession();
+    const revocation = signOutStoredSession(resolveApiBaseUrl() || '', user?.id, deviceToken);
+    clearLocalAuthState();
+    if (!await revocation) {
+      if (Platform.OS === 'web') window.alert(LOGOUT_QUEUED_MESSAGE);
+      else Alert.alert('Sign out', LOGOUT_QUEUED_MESSAGE);
     }
-    if (generation !== getSessionGeneration()) return;
-    setAccess(null);
-    setRefresh(null);
-    setUser(null);
-    setRegisteredPush(false);
-    pushTokenRef.current = null;
-    setIsLoading(false);
-    await clearStoredSession();
   };
 
   const hasCapability = useCallback((capability: string, pharmacyId?: number | string | null) => {
@@ -605,6 +664,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         hasCapability,
         login,
         loginWithCredentials,
+        completeTwoFactor,
         loginWithStoredSession,
         register,
         logout,
@@ -615,6 +675,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         updateUserProfilePhoto,
         refreshUser,
         isLoading,
+        expiredSession,
+        clearExpiredSession,
       }}
     >
       <AhpraProvider key={`${user?.id}:${user?.role}`} user={user}>{children}</AhpraProvider>

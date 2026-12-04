@@ -1,4 +1,5 @@
-import { getPharmacyHoursForDate, isValidShiftPostingTimeRange, splitPostableDates } from '@chemisttasker/shared-core';
+import { formatPharmacyWallMinute, getPharmacyHoursForDate, isValidShiftPostingTimeRange, pharmacyPostingDate, splitPostableDates } from '@chemisttasker/shared-core';
+export { pharmacyPostingDate } from '@chemisttasker/shared-core';
 export const ROLE_OPTIONS = ['PHARMACIST', 'TECHNICIAN', 'ASSISTANT', 'INTERN', 'STUDENT'];
 export const EMPLOYMENT_TYPES = ['LOCUM', 'PART_TIME', 'FULL_TIME'];
 export const PRIMARY = '#4F46E5';
@@ -7,10 +8,11 @@ export const PRIMARY_TEXT = '#312E81';
 
 export type StepKey = 'details' | 'skills' | 'visibility' | 'timetable' | 'payrate' | 'review';
 export type RateType = 'FLEXIBLE' | 'FIXED' | 'PHARMACIST_PROVIDED';
-export type VisibilityTier = 'FULL_PART_TIME' | 'LOCUM_CASUAL' | 'OWNER_CHAIN' | 'ORG_CHAIN' | 'PLATFORM';
+export type VisibilityTier = 'FULL_PART_TIME' | 'LOCUM_CASUAL' | 'OWNER_CHAIN' | 'REGION' | 'ORG_CHAIN' | 'PLATFORM';
 export type VisibilityDates = {
     locum_casual?: string;
     owner_chain?: string;
+    region?: string;
     org_chain?: string;
     platform?: string;
 };
@@ -19,6 +21,7 @@ export const VISIBILITY_LABELS: Record<VisibilityTier, string> = {
     FULL_PART_TIME: 'Pharmacy Members',
     LOCUM_CASUAL: 'Favourite Staff',
     OWNER_CHAIN: 'Owner Chain',
+    REGION: 'Organization Region',
     ORG_CHAIN: 'Organization',
     PLATFORM: 'Platform (Public)',
 };
@@ -45,6 +48,7 @@ export const VISIBILITY_META: Record<
         tint: '#FFF7ED',
         border: '#FED7AA',
     },
+    REGION: { eyebrow: 'Regional team', description: 'Share with staff in the selected current organization region.', tint: '#F0FDFA', border: '#99F6E4' },
     ORG_CHAIN: {
         eyebrow: 'Organization reach',
         description: 'Escalate to the wider organization to improve fill speed.',
@@ -103,6 +107,7 @@ export type PharmacyOption = {
     id: number;
     name?: string;
     timezone?: string | null;
+    resolvedTimezone?: string | null;
     state?: string | null;
     postcode?: string | null;
     has_chain?: boolean;
@@ -136,31 +141,35 @@ export const toIsoDate = (value: string): Date | null => {
 export const toLocalIsoDate = (date: Date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-export const pharmacyPostingDate = (timezone?: string | null, now = new Date(), state?: string | null, postcode?: string | null): string => {
-    const zones: Record<string, string> = {
-        NSW: 'Sydney', 'NEW SOUTH WALES': 'Sydney', VIC: 'Melbourne', VICTORIA: 'Melbourne',
-        QLD: 'Brisbane', QUEENSLAND: 'Brisbane', WA: 'Perth', 'WESTERN AUSTRALIA': 'Perth',
-        SA: 'Adelaide', 'SOUTH AUSTRALIA': 'Adelaide', TAS: 'Hobart', TASMANIA: 'Hobart',
-        ACT: 'Sydney', 'AUSTRALIAN CAPITAL TERRITORY': 'Sydney', NT: 'Darwin', 'NORTHERN TERRITORY': 'Darwin',
-    };
-    const fallback = `Australia/${String(postcode || '').trim() === '2880' ? 'Broken_Hill' : zones[(state || '').trim().replace(/\s+/g, ' ').toUpperCase()] || 'Sydney'}`;
-    let formatter: Intl.DateTimeFormat;
-    try {
-        formatter = new Intl.DateTimeFormat('en-CA', { timeZone: timezone?.trim() || fallback, year: 'numeric', month: '2-digit', day: '2-digit' });
-    } catch {
-        formatter = new Intl.DateTimeFormat('en-CA', { timeZone: fallback, year: 'numeric', month: '2-digit', day: '2-digit' });
-    }
-    const parts = formatter.formatToParts(now);
-    return ['year', 'month', 'day'].map((part) => parts.find((item) => item.type === part)?.value).join('-');
+const escalationCivilDay = (value: string): string => {
+    const day = /^\d{4}-\d{2}-\d{2}/.exec(value)?.[0] ?? '';
+    const date = new Date(`${day}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? day : '';
 };
 
-/** Native date/time picker adapters must preserve the local calendar day, not UTC. */
+export const explicitEscalationInstant = (value?: string | null): boolean =>
+    Boolean(value && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+        && Number.isFinite(Date.parse(value)) && escalationCivilDay(value));
+
+/** Existing offset-less drafts may prefill the control, but aren't approved instants. */
+export const escalationPickerWall = (value: string | null | undefined, zone: string | null | undefined): string => {
+    if (!value) return '';
+    if (explicitEscalationInstant(value)) return zone ? formatPharmacyWallMinute(value, zone) : '';
+    return /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/.test(value) ? value : '';
+};
+
+/** Date represents the calendar widget's displayed digits, not a pharmacy instant. */
+export const escalationPickerDay = (wall: string): Date | undefined => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(wall);
+    if (!match) return undefined;
+    const day = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12);
+    return toLocalIsoDate(day) === match[0] ? day : undefined;
+};
+
+/** Read only the wall-clock digits; never round-trip a pharmacy instant through the device. */
 export const getEscalationClock = (value?: string | null): { hours: number; minutes: number } => {
-    if (!value || value.length <= 10) return { hours: 9, minutes: 0 };
-    const parsed = new Date(value);
-    return Number.isNaN(parsed.getTime())
-        ? { hours: 9, minutes: 0 }
-        : { hours: parsed.getHours(), minutes: parsed.getMinutes() };
+    const match = /T([01]\d|2[0-3]):([0-5]\d)$/.exec(value || '');
+    return match ? { hours: Number(match[1]), minutes: Number(match[2]) } : { hours: 9, minutes: 0 };
 };
 
 const hhmm = (hours: number, minutes: number) =>
@@ -174,11 +183,8 @@ export const withEscalationDate = (selected: Date, previous?: string | null): st
 export const withEscalationTime = (previous: string | null | undefined, hours: number, minutes: number): string | null => {
     if (!previous || !Number.isInteger(hours) || !Number.isInteger(minutes)
         || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-    const parsed = previous.length <= 10 ? null : new Date(previous);
-    const date = parsed && !Number.isNaN(parsed.getTime())
-        ? toLocalIsoDate(parsed)
-        : /^\d{4}-\d{2}-\d{2}$/.test(previous.slice(0, 10)) ? previous.slice(0, 10) : null;
-    return date ? `${date}T${hhmm(hours, minutes)}` : null;
+    const day = escalationCivilDay(previous);
+    return day ? `${day}T${hhmm(hours, minutes)}` : null;
 };
 
 export const formatAuDate = (value?: string) => {
@@ -335,10 +341,9 @@ export function validateSlotEntries(entries: SlotEntry[], today: string = pharma
     for (const entry of entries) {
         const error = validateSlotEntry(entry);
         if (error) return error;
-        if (!splitPostableDates([entry.date], today).valid.length ||
-            (entry.isRecurring && !splitPostableDates([entry.recurringEndDate], today).valid.length)) {
-            return 'That date has passed. Pick today or later.';
-        }
+        const { past, late } = splitPostableDates([entry.date, ...(entry.isRecurring ? [entry.recurringEndDate] : [])], today);
+        if (past.length) return 'That date has passed. Pick today or later.';
+        if (late.length) return 'Choose a date within the next six months.';
     }
     return null;
 }

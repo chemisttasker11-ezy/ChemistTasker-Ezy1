@@ -1,0 +1,7 @@
+Sanitized original receipt from a1e42c3f-boundaries.log. Retained 5 of 5 original lines.
+
+SHA a1e42c3f06d520bb2e8dd1e46d077fb403cf2935
+Architecture boundary audit passed.
+Shared-core boundary audit passed: no new client bypasses; reductions are allowed.
+API v1 cutover audit passed: no maintained caller uses a removed application API namespace.
+exit=0

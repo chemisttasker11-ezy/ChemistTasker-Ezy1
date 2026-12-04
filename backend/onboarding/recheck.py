@@ -1,8 +1,7 @@
-"""Explicit current-number rechecks share the desktop queue and its active-check dedupe."""
+"""Explicit current-number rechecks share the selected provider's check queue."""
 import math
 from datetime import timedelta
 
-from django.conf import settings
 from django.core.cache import caches
 from django.db import transaction
 from django.utils import timezone
@@ -20,12 +19,16 @@ class AhpraRecheckView(APIView):
 
     @transaction.atomic
     def post(self, request):
-        if settings.AHPRA_SOURCE != 'desktop':
-            return Response({'code': 'ahpra_desktop_disabled', 'detail': 'Desktop verification is disabled.'}, status=409)
+        from onboarding.verification.configuration import configured_ahpra_source
+        from onboarding.verification.server import enqueue_server_check, eligible_profile
+        source = configured_ahpra_source()
+        enqueue = enqueue_check if source == 'desktop' else enqueue_server_check
         profile = ahpra_profile(request.user)
         number = full_registration_number(getattr(profile, 'ahpra_number', None))
         if not number:
             return Response({'detail': 'Enter a valid AHPRA registration number.'}, status=400)
+        if source != 'desktop' and not eligible_profile(profile):
+            return Response({'detail': 'This role does not use public-register verification.'}, status=400)
         profile = type(profile).objects.select_for_update().get(pk=profile.pk)
         number = full_registration_number(profile.ahpra_number)
         if not number:
@@ -36,7 +39,7 @@ class AhpraRecheckView(APIView):
                 retry = max(1, math.ceil((retries[0].created_at + timedelta(hours=24) - timezone.now()).total_seconds()))
                 return Response({'code': 'ahpra_recheck_cooldown', 'retry_after': retry}, status=429,
                                 headers={'Retry-After': str(retry)})
-            enqueue_check(profile, number, 'recheck')
+            enqueue(profile, number, 'recheck')
             return Response({'queued': True}, status=202)
         cache = caches['ahpra']
         key, now = recheck_key(request.user.pk), timezone.now()
@@ -46,7 +49,7 @@ class AhpraRecheckView(APIView):
             return Response({'code': 'ahpra_recheck_cooldown', 'retry_after': retry}, status=429,
                             headers={'Retry-After': str(retry)})
         try:
-            enqueue_check(profile, number, 'recheck')
+            enqueue(profile, number, 'recheck')
         except Exception:
             cache.delete(key)
             raise

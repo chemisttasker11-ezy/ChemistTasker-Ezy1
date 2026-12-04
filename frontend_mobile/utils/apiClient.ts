@@ -1,8 +1,8 @@
-import { AHPRA_UNREADABLE_MESSAGE, API_ENDPOINTS, plainNotFoundMessage, reportAhpraError } from '@chemisttasker/shared-core';
+import { AHPRA_UNREADABLE_MESSAGE, API_ENDPOINTS, NATIVE_IDENTITY_ROUTES, plainNotFoundMessage, reportAhpraError } from '@chemisttasker/shared-core';
 // utils/apiClient.ts
 import axios from 'axios';
 import { Platform } from 'react-native';
-import { clearStoredSession, getSessionGeneration, getValidAccessToken, refreshAccessToken } from './authSession';
+import { clearStoredSession, expireAuthSession, getSessionGeneration, getValidAccessToken, refreshAccessToken } from './authSession';
 import { getBrowserCsrfToken } from './browserAuth';
 import { resolveApiBaseUrl } from './apiUrl';
 
@@ -72,6 +72,9 @@ apiClient.interceptors.request.use(
 // Signed-out auth calls: their 401 is the server's answer (e.g. a wrong password), not an expired session.
 const PUBLIC_AUTH_PATHS: string[] = [
     API_ENDPOINTS.login,
+    NATIVE_IDENTITY_ROUTES.completeTwoFactor,
+    NATIVE_IDENTITY_ROUTES.sendTwoFactorCode,
+    NATIVE_IDENTITY_ROUTES.correctRegistrationEmail,
     API_ENDPOINTS.register,
     API_ENDPOINTS.verifyOtp,
     API_ENDPOINTS.resendOtp,
@@ -129,10 +132,11 @@ apiClient.interceptors.response.use(
             isRefreshing = true;
 
             try {
-                const nextToken = await refreshAccessToken(API_BASE_URL);
+                const nextToken = await refreshAccessToken(API_BASE_URL, true);
                 if (generation !== getSessionGeneration()) throw new axios.CanceledError();
                 if (!nextToken) {
-                    throw new Error('Refresh failed');
+                    await expireAuthSession();
+                    throw error;
                 }
                 originalRequest.headers = originalRequest.headers || {};
                 originalRequest.headers.Authorization = `Bearer ${nextToken}`;
@@ -140,13 +144,13 @@ apiClient.interceptors.response.use(
                 return apiClient(originalRequest);
             } catch (refreshError) {
                 processQueue(refreshError, null);
-                if (generation === getSessionGeneration()) await clearStoredSession();
                 return Promise.reject(refreshError);
             } finally {
                 isRefreshing = false;
             }
         }
 
+        if (error.response?.status === 401 && originalRequest?._retry) await expireAuthSession();
         return Promise.reject(error);
     }
 );

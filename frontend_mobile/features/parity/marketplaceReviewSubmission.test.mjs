@@ -17,7 +17,7 @@ async function settled(h) {
 
 test('C same-account double-tap cannot issue duplicate creates, images or review submission', async () => {
   const h = await ready();
-  h.clickSameRender('Submit for review', 2); // same mounted callback, no intermediate render
+  h.clickSameRender('Publish listing', 2); // same mounted callback, no intermediate render
   await settled(h);
   assert.equal(h.callsOf('create').length, 1, 'synchronous attempt mutex');
   assert.equal(h.callsOf('upload').length, 1);
@@ -43,7 +43,7 @@ test('C Save private draft uses the existing create path but never submits', asy
 test('C pharmacy audience uses server-returned version; images do not increment it', async () => {
   const h = await ready({ seller_context: 'PHARMACY', pharmacy: 11,
     maximum_circle: 'BAD' });
-  h.click('Submit for review');
+  h.click('Publish listing');
   for (let i = 0; i < 30 && !h.callsOf('submit').length; i++) { await h.flush(); await new Promise(resolve => setImmediate(resolve)); }
   assert.equal(h.callsOf('create').length, 1);
   assert.equal(h.callsOf('audience').length, 1);
@@ -59,7 +59,7 @@ test('R retry after successful create + first image resumes same listing and onl
   const h = await ready({ image_uris: ['file:///photo-1', 'file:///photo-2'] });
   h.queue('upload', { id: 10, moderation_status: 'PENDING' });
   h.queue('upload', Error('second picture upload failed'));
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settled(h);
   assert.equal(h.callsOf('create').length, 1);
   assert.equal(h.callsOf('upload').length, 2);
@@ -71,7 +71,7 @@ test('R retry after successful create + first image resumes same listing and onl
   assert.equal(h.nav.length, 0);
   // This retry is on the SAME mounted review; not a fresh navigation that
   // happens to reload the draft. The caller must inspect durable progress.
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settled(h);
   assert.equal(h.callsOf('create').length, 1, 'must UPDATE existing ID rather than create a duplicate');
   assert.equal(h.callsOf('update').length, 1);
@@ -84,13 +84,13 @@ test('R retry after successful create + first image resumes same listing and onl
 test('C failure before create response preserves same idempotency key on retry', async () => {
   const h = await ready({ image_uris: [] });
   h.queue('create', Error('Connection lost before response'));
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settled(h);
   assert.equal(h.nav.length, 0);
   assert.equal(h.callsOf('create').length, 1);
   const first = h.callsOf('create')[0].body.client_request_id;
   assert.ok(first);
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settled(h);
   assert.equal(h.callsOf('create').length, 2);
   assert.equal(h.callsOf('create')[1].body.client_request_id, first);
@@ -104,7 +104,7 @@ test('C stale listing version 409 retains draft and retry does not silently over
   h.queue('update', Object.assign(Error('Stale listing version'), {
     response: { status: 409, data: { code: 'STALE_VERSION' } },
   }));
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settled(h);
   assert.equal(h.callsOf('submit').length, 0);
   assert.equal(h.nav.length, 0);
@@ -118,7 +118,7 @@ test('C stale listing version 409 retains draft and retry does not silently over
 test('C local file read fails without starting upload and existing draft remains', async () => {
   const h = await ready();
   h.queueLocal('file:///photo-1', Error('File no longer available'));
-  h.click('Submit for review');
+  h.click('Publish listing');
   await settled(h);
   assert.equal(h.callsOf('create').length, 1);
   assert.equal(h.callsOf('upload').length, 0);
@@ -130,7 +130,7 @@ test('C local file read fails without starting upload and existing draft remains
 
 for (const remove of [true, false]) test(`${remove ? 'R' : 'C'}: native failed submit ${remove ? 'removes uploaded photo on server' : 'retains photo without duplicate upload'}`, async () => {
   const h = await ready(); h.queue('submit', Error('Submit failed'));
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   assert.equal(h.callsOf('upload').length, 1);
   h.env.screen = 'photos'; await h.render();
   let nodes = h.currentNodes();
@@ -141,7 +141,7 @@ for (const remove of [true, false]) test(`${remove ? 'R' : 'C'}: native failed s
   h.env.screen = 'review'; await h.render();
   nodes = h.currentNodes();
   assert.ok(nodes.some(n => n.type === 'DataRow' && n.props.title === 'Photos' && n.props.subtitle === `${visible} selected`));
-  h.click('Submit for review'); await settled(h);
+  h.click('Publish listing'); await settled(h);
   assert.equal(h.callsOf('upload').length, 1);
   assert.equal(h.callsOf('upload').length - h.callsOf('delete').length, visible);
   assert.equal(h.callsOf('submit').length, 2);

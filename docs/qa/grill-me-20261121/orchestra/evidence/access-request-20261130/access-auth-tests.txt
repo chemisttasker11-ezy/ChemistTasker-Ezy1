@@ -1,0 +1,43 @@
+✔ Next API fences a session change during CSRF lookup (353.568128ms)
+✔ web transports track session generation before logout awaits and on login (5.360434ms)
+✔ Next session changes invalidate same-tab state and ignore superseded identity requests (94.798199ms)
+✔ Next session provider discards private workspace state across remote account changes and failures (23.737392ms)
+✔ verification and membership return links use the routed dashboard for the current account (0.718023ms)
+✔ account connection errors reuse the styled recovery state and keep legitimate sessions mounted (0.444355ms)
+✔ role-ineligible public shifts disable both whole-shift and slot application controls (../landing_next/migrated/pages/) (2.366939ms)
+✔ role-ineligible public shifts disable both whole-shift and slot application controls (../src/pages/) (1.442102ms)
+✔ reported phone targets retain at least 44px and desktop shell targets stay 46px (1.010282ms)
+✔ return links preserve permitted destinations and reject external or login loops (1.057748ms)
+✔ sign-in preserves Vite kiosk notice destinations (0.48362ms)
+✔ logout route cannot force generic dashboard return after a different user logs in (0.127193ms)
+✔ cookie authority only reconciles a known cross-user bearer identity (0.086419ms)
+✔ concurrent consumers share one cookie refresh and failures release the pending request (17.348771ms)
+✔ logout announces locally, waits for refresh and sends once (4.900462ms)
+✔ failed logout queues revocation and retries without restoring the session (3.254103ms)
+✔ refresh cannot signal signed-out state before the pending logout response is consumed (1.847711ms)
+✔ pharmacy admins inherit the owner-side workspace while capabilities remain separately enforceable (0.306026ms)
+✔ public hub attachment URLs stay on the protected same-site endpoint (0.485091ms)
+✔ capability-gated manager routes reject authenticated users without the capability (0.331164ms)
+✔ web invoice save: accepted shift without a saved customer (17.383467ms)
+✔ web invoice save: external invoice without a customer (21.676671ms)
+✔ web invoice save: legitimate external customer (8.629739ms)
+✔ mobile invoice save: accepted shift without a saved customer (9.648156ms)
+✔ mobile invoice save: external invoice without a customer (12.290891ms)
+✔ mobile invoice save: legitimate external customer (4.706329ms)
+✔ legacy invoice recipients follow the active dashboard, including worker admin accounts (21.290218ms)
+✔ cached chat activation refreshes missed messages before marking them read (24.988102ms)
+✔ publishing workspace remounts private state on logout and account switch (129.188339ms)
+✔ tokenService restoreTokensFromStorage cleans legacy tokens and retains local access in memory (16.636711ms)
+✔ tokenService restoreTokensFromStorage uses sessionStorage when configured and purges storage refresh (11.652243ms)
+✔ tokenService performs cookie-only refresh and clears in-memory tokens on logout (17.23736ms)
+✔ resolveDashboardPath maps roles to valid dashboard routes with optional subpath (0.291524ms)
+✔ explicit logout routes are terminal routes outside protected dashboard shells (18.672681ms)
+✔ logout page waits for revocation and does not navigate from a disposed effect (7.612801ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2363.595601

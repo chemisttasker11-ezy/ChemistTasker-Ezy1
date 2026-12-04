@@ -16,6 +16,8 @@ def stripe_result(quantity, customer="cus_b02", status="active"):
 @override_settings(STRIPE_WEBHOOK_SECRET="whsec-b02-test")
 class SeatQuantityContracts(TestCase):
     def setUp(self):
+        from billing.platform_invoice_test_support import configure_platform_invoice_contract
+        configure_platform_invoice_contract(self)
         self.owner, self.pharmacy = make_owner_with_pharmacy("P6 B02")
         self.sub = OwnerSubscription.objects.create(
             owner=self.owner, stripe_customer_id="cus_b02",
@@ -50,8 +52,17 @@ class SeatQuantityContracts(TestCase):
     def test_same_quantity_is_idempotent_without_stripe_change(self):
         resp, retrieve, modify = self.update(7)
         self.assertEqual(resp.status_code, 200, resp.data)
-        retrieve.assert_not_called()
+        retrieve.assert_called_once_with('sub_addon_b02')
         modify.assert_not_called()
+
+    def test_reverting_to_stale_local_quantity_reconciles_a_lost_provider_response(self):
+        # The previous request changed Stripe to four extra seats but its
+        # response was lost, leaving the local snapshot at two.
+        resp, retrieve, modify = self.update(7, provider=stripe_result(4))
+        self.assertEqual(resp.status_code, 200, resp.data)
+        retrieve.assert_called_once_with('sub_addon_b02')
+        self.assertEqual(modify.call_args.kwargs['items'][0]['quantity'], 2)
+        self.sub.refresh_from_db(); self.assertEqual(self.sub.staff_count, 7)
 
     def test_foreign_customer_never_gets_modified(self):
         resp, _, modify = self.update(10, provider=stripe_result(2, customer="cus_elsewhere"))

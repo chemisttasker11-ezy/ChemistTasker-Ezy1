@@ -1,10 +1,13 @@
 """Membership models. Django app labels remain client_profile during the code-ownership phase."""
+from datetime import timedelta
+from django.contrib.auth.hashers import UNUSABLE_PASSWORD_PREFIX
 from django.db import models, transaction
 from django.db.models.deletion import ProtectedError
 from django.conf import settings
 import uuid
 from django.utils import timezone
 from organizations.models import PharmacyAdmin
+from users.authority_lock import lock_authority_users
 
 
 # Award classification choices of a membership. `client_profile.models.common` re-exports them under the same names.
@@ -43,6 +46,7 @@ PHARMACY_STAFF_EMPLOYMENT_TYPES = ("FULL_TIME", "PART_TIME", "CASUAL")
 
 
 FAVORITE_STAFF_EMPLOYMENT_TYPES = ("LOCUM", "SHIFT_HERO")
+DIRECT_INVITE_DURATION = timedelta(days=7)
 
 
 class Membership(models.Model):
@@ -118,6 +122,7 @@ class Membership(models.Model):
         db_index=True,
     )
     responded_at = models.DateTimeField(null=True, blank=True)
+    direct_invited_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -189,9 +194,20 @@ class Membership(models.Model):
     def is_favorite_staff_member(self) -> bool:
         return self.employment_type in FAVORITE_STAFF_EMPLOYMENT_TYPES
 
+    @classmethod
+    def roster_invite_filter(cls):
+        return models.Q(
+            status=cls.Status.PENDING, is_active=False, invited_by__isnull=False,
+            direct_invited_at__gt=timezone.now() - DIRECT_INVITE_DURATION,
+            user__is_active=True, user__is_otp_verified=False, user__password__startswith=UNUSABLE_PASSWORD_PREFIX,
+            employment_type__in=PHARMACY_STAFF_EMPLOYMENT_TYPES,
+        )
 
+
+    @transaction.atomic
     def revoke_admin_access(self):
         # A later staff invitation must not revive a previous admin invitation.
+        lock_authority_users([self.user_id])
         PharmacyAdmin.objects.filter(user_id=self.user_id, pharmacy_id=self.pharmacy_id).update(
             is_active=False, membership=None, updated_at=timezone.now(),
         )
@@ -200,6 +216,7 @@ class Membership(models.Model):
         """Remove a member from the pharmacy: admin and chat access go, and a membership kept by employment history
         (PROTECT) is deactivated instead of deleted. Historical chat messages are preserved."""
         with transaction.atomic():
+            lock_authority_users([self.user_id])
             self.revoke_admin_access()
             self.chat_participations.all().delete()
             try:
@@ -338,3 +355,7 @@ class MembershipApplication(models.Model):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name} → {self.pharmacy.name} ({self.status})"
+
+
+from memberships.explorer_upgrade import ExplorerUpgradeConsent  # noqa: E402,F401
+from memberships.profile_qr_models import ProfileQRCode, ProfileQRActionReceipt  # noqa: E402,F401

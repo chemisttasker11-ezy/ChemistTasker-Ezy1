@@ -4,6 +4,7 @@ from rest_framework.views import APIView
 
 from .listing_policy import listing_options_for
 from .models import MarketplaceListing
+from .services import allowed_listing_actions, can_read_listing
 
 
 def private(response):
@@ -30,18 +31,23 @@ class MyListingDashboard(APIView):
         )
         payload = []
         for row in rows:
+            if not can_read_listing(request.user, row):
+                continue
             audience = getattr(row, "audience", None)
             delivery = getattr(row, "delivery", None)
             payload.append({
                 "id": str(row.id),
                 "slug": row.slug,
                 "title": row.title,
+                "mode": row.mode,
+                "amount": str(row.amount),
                 "seller_context": row.seller_context,
                 "category": {"slug": row.category.slug, "name": row.category.name},
                 "pharmacy": ({"id": row.pharmacy_id, "label": row.pharmacy.name} if row.pharmacy_id else None),
                 "publication_status": row.publication_status,
                 "availability_status": row.availability_status,
                 "version": row.version,
+                "allowed_actions": allowed_listing_actions(request.user, row),
                 "current_circle": getattr(audience, "current_circle", None),
                 "maximum_circle": getattr(audience, "maximum_circle", None),
                 "allowed_buyer_roles": getattr(audience, "allowed_buyer_roles", []),

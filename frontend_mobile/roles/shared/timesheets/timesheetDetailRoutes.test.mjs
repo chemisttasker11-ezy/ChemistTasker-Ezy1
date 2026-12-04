@@ -13,7 +13,7 @@ test('worker and manager timesheet routes share a native detail implementation b
   assert.match(worker, /managerMode=\{false\}/);
   assert.match(managerList, /\/workforce-timesheets\/\$\{row\.id\}/);
   assert.match(workerList, /\/my-hours\/\$\{row\.id\}/);
-  assert.match(detail, /getTimesheet\(timesheetId\)/);
+  assert.match(detail, /getTimesheet\(timesheetId, managerMode \? undefined : \{ ownOnly: true \}\)/);
   assert.match(detail, /effective_blocking_checks/);
   assert.match(detail, /canApproveTimesheet\(data, periodLocked\)/);
   assert.match(detail, /managerCanChange && !sourceRequired/);

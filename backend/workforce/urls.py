@@ -1,4 +1,12 @@
 from django.urls import path
+from .payroll_export import TimesheetPayrollExportView
+from .rostered_recovery import TimesheetRosteredRecoveryView
+from .correction_request_views import TimesheetCorrectionRequestsView, TimesheetCorrectionDecisionView
+from .leave_balance_views import LeaveBalanceListView
+from .leave_administration_api import (
+    LeaveAdministrationStateView, LeaveAdministrationScopesView, LeaveAdministratorGrantView, LeaveOpeningPreviewView,
+    LeaveOpeningImportView, LeaveAdjustmentView, LeaveReversalView, LeaveBalanceExportView,
+)
 
 from .views import (
     CoverageRequirementDetailView,
@@ -32,7 +40,22 @@ from .views import (
 
 app_name = "workforce"
 
+from .leave_entitlement_api import (LeavePolicySetupView, LeaveEmploymentCertificationView, LeaveAccrualPostView,
+    LeaveSourceConfigurationView, LeaveServiceEvidenceView, LeaveAdvanceCertificationView,
+    LeaveTakenSettlementView, LeaveBalanceHistoryView, LeaveApprovalCorrectionView, LeaveDatedHoursCertificationView)
+
 urlpatterns = [
+    path('leave-balance-administration/scopes/', LeaveAdministrationScopesView.as_view()),
+    path('leave-balance-administration/policies/', LeavePolicySetupView.as_view()),
+    path('leave-balance-administration/certifications/', LeaveEmploymentCertificationView.as_view()),
+    path('leave-balance-administration/accruals/', LeaveAccrualPostView.as_view()),
+    path('leave-balance-administration/sources/', LeaveSourceConfigurationView.as_view()),
+    path('leave-balance-administration/service-evidence/', LeaveServiceEvidenceView.as_view()),
+    path('leave-balance-administration/advances/', LeaveAdvanceCertificationView.as_view()),
+    path('leave-balance-administration/taken/', LeaveTakenSettlementView.as_view()),
+    path('leave-balance-administration/approval-corrections/', LeaveApprovalCorrectionView.as_view()),
+    path('leave-balance-administration/dated-hours/', LeaveDatedHoursCertificationView.as_view()),
+    path('leave-balance-administration/accounts/<int:account_id>/history/', LeaveBalanceHistoryView.as_view()),
     path("roster/workspace/", RosterWorkspaceView.as_view(), name="roster-workspace"),
     path("roster/validate/", RosterValidateRevisionView.as_view(), name="roster-validate"),
     path("roster/publish/", RosterPublishRevisionView.as_view(), name="roster-publish"),
@@ -44,20 +67,32 @@ urlpatterns = [
     path("coverage-requirements/", CoverageRequirementListCreateView.as_view(), name="coverage-requirements"),
     path("coverage-requirements/<int:pk>/", CoverageRequirementDetailView.as_view(), name="coverage-requirement-detail"),
     path("leave/", WorkforceLeaveListCreateView.as_view(), name="leave-list-create"),
+    path("leave-balances/", LeaveBalanceListView.as_view(), name="leave-balances"),
+    path("leave-balance-administration/", LeaveAdministrationStateView.as_view(), name="leave-balance-administration"),
+    path("leave-balance-administration/grants/", LeaveAdministratorGrantView.as_view(), name="leave-balance-grants"),
+    path("leave-balance-administration/opening-preview/", LeaveOpeningPreviewView.as_view(), name="leave-opening-preview"),
+    path("leave-balance-administration/opening-import/", LeaveOpeningImportView.as_view(), name="leave-opening-import"),
+    path("leave-balance-administration/adjustments/", LeaveAdjustmentView.as_view(), name="leave-balance-adjustments"),
+    path("leave-balance-administration/reversals/", LeaveReversalView.as_view(), name="leave-balance-reversals"),
+    path("leave-balance-administration/export/", LeaveBalanceExportView.as_view(), name="leave-balance-export"),
     path("leave/<int:pk>/decision/", WorkforceLeaveDecisionView.as_view(), name="leave-decision"),
     path("timesheet-periods/", TimesheetPeriodListCreateView.as_view(), name="timesheet-period-list-create"),
     path("timesheet-periods/<int:pk>/summary/", TimesheetPeriodSummaryView.as_view(), name="timesheet-period-summary"),
     path("timesheet-periods/<int:pk>/recalculate/", TimesheetPeriodRecalculateView.as_view(), name="timesheet-period-recalculate"),
     path("timesheet-periods/<int:pk>/lock/", TimesheetPeriodLockView.as_view(), name="timesheet-period-lock"),
     path("timesheet-periods/<int:pk>/correct/", TimesheetPeriodCorrectView.as_view(), name="timesheet-period-correct"),
+    path("timesheet-periods/<int:pk>/payroll-export/", TimesheetPayrollExportView.as_view(), name="timesheet-payroll-export"),
     path("timesheets/", TimesheetListView.as_view(), name="timesheet-list"),
     path("timesheets/<int:pk>/", TimesheetDetailView.as_view(), name="timesheet-detail"),
     path("timesheets/<int:pk>/recalculate/", TimesheetRecalculateView.as_view(), name="timesheet-recalculate"),
     path("timesheets/<int:pk>/missing-punch/", TimesheetMissingPunchView.as_view(), name="timesheet-missing-punch"),
+    path("timesheets/<int:pk>/use-rostered-times/", TimesheetRosteredRecoveryView.as_view(), name="timesheet-rostered-recovery"),
     path("timesheets/<int:pk>/submit/", TimesheetSubmitView.as_view(), name="timesheet-submit"),
     path("timesheets/<int:pk>/approve-time/", TimesheetApproveView.as_view(), name="timesheet-approve"),
     path("timesheets/<int:pk>/reopen/", TimesheetReopenView.as_view(), name="timesheet-reopen"),
     path("timesheets/<int:pk>/comments/", TimesheetCommentView.as_view(), name="timesheet-comment"),
+    path("timesheets/<int:pk>/correction-requests/", TimesheetCorrectionRequestsView.as_view(), name="timesheet-correction-requests"),
+    path("timesheets/<int:pk>/correction-requests/<int:request_id>/decision/", TimesheetCorrectionDecisionView.as_view(), name="timesheet-correction-decision"),
     path("timesheet-checks/<int:pk>/decision/", TimesheetCheckDecisionView.as_view(), name="timesheet-check-decision"),
     path("my-hours/", MyHoursView.as_view(), name="my-hours"),
 ]

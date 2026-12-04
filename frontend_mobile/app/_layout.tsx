@@ -1,10 +1,14 @@
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+import RatingNotificationGate from '@/features/ratings/RatingNotificationGate';
+import PersonalCalendarSyncGate from '@/features/personalCalendar/PersonalCalendarSyncGate';
+import { resolveVerifiedAccountNotificationRoute } from '@/utils/notificationNavigation';
 import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
 import { BrandLoader } from '../components/ui/BrandLoader';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
+import { Stack, useGlobalSearchParams, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 import { Button, Dialog, PaperProvider, Portal, Text } from 'react-native-paper';
 import * as Updates from 'expo-updates';
 import * as Notifications from 'expo-notifications';
@@ -18,7 +22,7 @@ import OfflineBanner from '../components/OfflineBanner';
 import '../config/api'; // Configure shared-core on app load
 import { en, registerTranslation } from 'react-native-paper-dates';
 import { getOwnerSetupStatus, ownerSetupPaths } from '../utils/ownerSetup';
-import { sanitizeReturnTo } from '@/utils/authReturnRoute';
+import { refereeEntry, sanitizeReturnTo, updateSessionReturnRoute } from '@/utils/authReturnRoute';
 import { initializeMobileSslPinning } from '../utils/sslPinning';
 import { evaluateRouteDecision, isPublicShiftRoute } from '../roles/shared/shifts/publicShiftRoute';
 import { UnsavedChangesDialogProvider } from '../roles/shared/forms/UnsavedChangesDialogProvider';
@@ -26,7 +30,6 @@ import { UnsavedChangesRegistryProvider, useGuardedNavigation } from '../roles/s
 import { decideAppUpdate, fetchMobileAppConfig, getInstalledAppVersion } from '../utils/appUpdates';
 import {
   getAssignmentPharmacyId,
-  getRoleHome,
   getSelectedAdminAssignment,
   hasOrganizationAccess,
   readPersonaSelection,
@@ -288,22 +291,54 @@ function AuthGate() {
   const router = useRouter();
   const pathname = usePathname();
   const localParams = useLocalSearchParams();
+  const globalParams = useGlobalSearchParams();
   const segments = useSegments();
   // Typed Expo routes can infer a narrow tuple; deep-link matching needs a read-only path array.
   const routeSegments: readonly string[] = segments;
-  const { user, isLoading, hasCapability } = useAuth();
+  const onUnmatchedRoute = routeSegments[0] === '+not-found';
+  const { user, isLoading, hasCapability, expiredSession, clearExpiredSession } = useAuth();
+  const routedExpiry = useRef<typeof expiredSession>(null);
+  useLayoutEffect(() => {
+    updateSessionReturnRoute(pathname, globalParams, routeSegments);
+  }, [pathname, globalParams, routeSegments]);
   const { selectedPharmacyId } = useWorkspace();
   const { summary: ahpraSummary, loading: ahpraLoading, refusal: ahpraRefusal, clearRefusal } = useAhpra();
   const ahpraPath = user?.role === 'PHARMACIST' ? '/pharmacist/profile-basic-info' : '/otherstaff/profile-regulatory';
   const onAhpraStep = `/${segments.join('/')}` === ahpraPath;
+  const onAlertInbox = pathname === '/notifications'
+    || (user?.role === 'PHARMACIST' && pathname === '/pharmacist/notifications')
+    || (user?.role === 'OTHER_STAFF' && pathname === '/otherstaff/notifications');
+  const onExistingWorkTools = routeSegments[0] === 'personal-calendar' || (routeSegments[0] === 'booking-cancellations' && routeSegments[1] !== 'referral');
+  const expiryDestinationPath = expiredSession?.returnTo?.split('?')[0];
+  // A delegated stack can remount on its dashboard before Expo applies the queued return.
+  const awaitingExpiryReturn = Boolean(expiryDestinationPath && expiryDestinationPath !== pathname
+    && ['/', '/welcome', '/login', '/mobile-verify', '/owner/dashboard', '/organization/dashboard', '/admin'].includes(pathname));
+  useEffect(() => {
+    if (user && expiredSession && !awaitingExpiryReturn && !['/', '/welcome', '/login', '/mobile-verify'].includes(pathname)) {
+      clearExpiredSession();
+    }
+  }, [user, expiredSession, awaitingExpiryReturn, pathname, clearExpiredSession]);
+  const reference = onUnmatchedRoute ? null : refereeEntry(pathname);
   // Invitations are never blocked by AHPRA.
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
+    || (routeSegments[0] === 'profile' && routeSegments[1] === 'network')
     || (routeSegments[0] === 'membership' && routeSegments[1] === 'apply' && Boolean(routeSegments[2]));
 
   useEffect(() => {
-    if (isLoading || ahpraLoading) return;
+    if (!user && expiredSession && routedExpiry.current !== expiredSession && (!reference || reference.requiresAccount)) {
+      routedExpiry.current = expiredSession;
+      const returnTo = expiredSession.returnTo;
+      const validReturn = returnTo && (!onUnmatchedRoute || returnTo.split('?')[0] !== pathname);
+      if (pathname !== '/login' || localParams.sessionEnded !== '1') {
+        router.replace({ pathname: '/login', params: {
+          sessionEnded: '1', ...(validReturn ? { returnTo } : {}),
+        } });
+      }
+      return;
+    }
+    if (isLoading || (ahpraLoading && !reference)) return;
     if (user && user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal)) {
-      if (!onAhpraStep && !onInvitePage) router.replace(ahpraPath as any);
+      if (!onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools && !reference) router.replace(ahpraPath as any);
       else if (ahpraRefusal) clearRefusal();
       return;
     }
@@ -318,8 +353,8 @@ function AuthGate() {
 
     // `kiosk-link` is intentionally reachable only by an explicit deep link.
     // It is never included in normal startup or navigation menus.
-    const allowAuthenticatedAccess = new Set(['contact', 'reset-password', 'notifications', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations']);
-    const sharedProductPrefixes = new Set(['workforce', 'manager', 'attendance', 'finance', 'marketplace', 'profile', 'rewards', 'settings', 'share', 'next-shifts']);
+    const allowAuthenticatedAccess = new Set(['contact', 'access-denied', 'ratings', 'reset-password', 'notifications', 'alert-settings', 'app-preferences', 'invoices', 'kiosk-link', 'attendance-pin', 'my-hours', 'my-roster', 'team-cover', 'my-leave', 'workforce-timesheets', 'workforce-settings', 'admin-invitations', 'offer-requirements', 'booking-cancellations', 'personal-calendar']);
+    const sharedProductPrefixes = new Set(['workforce', 'manager', 'attendance', 'finance', 'marketplace', 'profile', 'rewards', 'settings', 'share', 'next-shifts', 'offline-changes']);
     const isSharedAuthenticatedRoute = allowAuthenticatedAccess.has(top ?? '') || sharedProductPrefixes.has(top ?? '');
     const isOwnerSetupRoute = top === 'setup' && second === 'owner';
     const expectedTopByRole: Record<string, string> = {
@@ -340,6 +375,13 @@ function AuthGate() {
     const runGate = async () => {
       const normalizedRole = String(user?.role || '').toUpperCase();
 
+      // Providing a reference does not start work or confer a pharmacy role.
+      // Email capabilities are public; an app request uses the invited account.
+      if (reference) {
+        if (reference.requiresAccount && !user?.id) router.replace({ pathname: '/login', params: { returnTo: reference.path } });
+        return;
+      }
+
       if (top === 'shifts') {
         const ownerNextPath = normalizedRole === 'OWNER' ? (await getOwnerSetupStatus(user)).nextPath : null;
         if (!active) return;
@@ -357,9 +399,23 @@ function AuthGate() {
           return;
         }
       }
+      const loginReturn = top === 'login' ? sanitizeReturnTo(localParams.returnTo,
+        localParams.sessionEnded === '1' || expiredSession ? 'session' : undefined) ?? expiredSession?.returnTo
+        : awaitingExpiryReturn ? expiredSession?.returnTo : null;
       if (user && !user.is_mobile_verified && !user.mobile_check_skipped) {
         if (top !== 'mobile-verify') {
-          router.replace('/mobile-verify' as any);
+          router.replace((loginReturn ? { pathname: '/mobile-verify', params: { returnTo: loginReturn } } : '/mobile-verify') as any);
+        }
+        return;
+      }
+
+      // A router-confirmed unmatched route has no protected content. Keep the
+      // expiry, AHPRA and phone-verification gates above, and owner setup here.
+      // The fallback itself offers an explicit return through the canonical root.
+      if (onUnmatchedRoute) {
+        if (normalizedRole === 'OWNER') {
+          const status = await getOwnerSetupStatus(user);
+          if (active && status.nextPath) router.replace(status.nextPath as any);
         }
         return;
       }
@@ -368,19 +424,17 @@ function AuthGate() {
         return;
       }
 
-      if (user && isPublic && !isSharedAuthenticatedRoute && !isExploreRoute) {
-        if (hasOrganizationAccess(user) && !['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER'].includes(String(user.role || '').toUpperCase())) {
-          router.replace('/organization/dashboard' as any);
-          return;
-        }
-        if (String(user.role || '').toUpperCase() === 'OWNER') {
+      if (user && (isPublic || awaitingExpiryReturn) && !isSharedAuthenticatedRoute && !isExploreRoute) {
+        if (top === 'mobile-verify' && (localParams.source === 'profile' ||
+          (normalizedRole === 'EXPLORER' && !user.is_mobile_verified && user.mobile_check_skipped))) return;
+        if (normalizedRole === 'OWNER') {
           const status = await getOwnerSetupStatus(user);
-          if (active) {
-            router.replace((status.nextPath || ownerSetupPaths.dashboard) as any);
-          }
-          return;
+          if (!active) return;
+          if (status.nextPath) { router.replace(status.nextPath as any); return; }
         }
 
+        const returnTo = loginReturn ?? (top === 'mobile-verify' ? sanitizeReturnTo(localParams.returnTo, 'session') : null);
+        if (returnTo) { router.replace(returnTo as any); return; }
         const workspaceRoute = await resolveInitialWorkspace(user);
         if (active) router.replace(workspaceRoute as any);
         return;
@@ -390,7 +444,7 @@ function AuthGate() {
         if (isSharedAuthenticatedRoute) {
           const normalizedSharedRole = String(user.role || '').toUpperCase();
           if (top === 'next-shifts' && !['PHARMACIST', 'OTHER_STAFF'].includes(normalizedSharedRole)) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           const ownerAccess = normalizedSharedRole === 'OWNER';
@@ -410,12 +464,12 @@ function AuthGate() {
           const isAttendanceReviewRoute = top === 'attendance' && second === 'reviews';
 
           if ((isManagerRoute || isManagerLeaveRoute || isAttendanceReviewRoute || isRosterWorkforceRoute) && !rosterCapability) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
 
           if (isStaffWorkforceRoute && !workforceCapability) {
-            router.replace(getRoleHome(user.role) as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
 
@@ -436,15 +490,15 @@ function AuthGate() {
           const isAdminRosterManagement = second === 'shifts' || second === 'post-shift' || (second != null && /^\d+$/.test(second) && third === 'post-shift');
 
           if (isAdminPharmacyManagement && !canManageStaff) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           if (isAdminRosterManagement && !canManageRoster) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           if (isAdminCommunications && !canManageCommunications) {
-            router.replace('/admin' as any);
+            router.replace(accessDeniedRoute(pathname, 'permission') as any);
             return;
           }
           return;
@@ -454,7 +508,7 @@ function AuthGate() {
           if (top === 'organization' || isExploreRoute) return;
           if (isPublicShiftRoute(segments)) return;
           if (!['OWNER', 'PHARMACIST', 'OTHER_STAFF', 'EXPLORER'].includes(normalizedRole)) {
-            router.replace('/organization/dashboard' as any);
+            router.replace(accessDeniedRoute(pathname) as any);
             return;
           }
         }
@@ -484,7 +538,7 @@ function AuthGate() {
           }
 
           if (top !== 'owner') {
-            router.replace((status.nextPath || ownerSetupPaths.dashboard) as any);
+            router.replace(accessDeniedRoute(pathname) as any);
             return;
           }
 
@@ -492,7 +546,7 @@ function AuthGate() {
         }
 
         if (top === 'setup') {
-          router.replace(getRoleHome(user.role) as any);
+          router.replace(accessDeniedRoute(pathname, 'permission') as any);
           return;
         }
 
@@ -502,7 +556,7 @@ function AuthGate() {
 
         const expectedTop = expectedTopByRole[normalizedRole];
         if (expectedTop && top !== expectedTop) {
-          router.replace(getRoleHome(user.role) as any);
+          router.replace(accessDeniedRoute(pathname) as any);
           return;
         }
       }
@@ -528,9 +582,9 @@ function AuthGate() {
     return () => {
       active = false;
     };
-  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, pathname, localParams]);
+  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onExistingWorkTools, pathname, localParams, expiredSession, awaitingExpiryReturn, reference?.path, reference?.requiresAccount]);
 
-  if (user && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage))) {
+  if (user && !reference && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools))) {
     return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' }}>
       {ahpraLoading ? <BrandLoader size={56} accessibilityLabel="Checking registration status" /> : <AhpraStatus />}
     </View>;
@@ -545,8 +599,9 @@ function KioskLinkNotificationGate() {
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const data: any = response?.notification?.request?.content?.data || {};
+      if (resolveVerifiedAccountNotificationRoute({ actionUrl: data.action_url ?? data.actionUrl ?? null, payload: data }) !== undefined) return;
       const route = String(data.kiosk_link_route || '');
-      if (route.startsWith('/kiosk-link?source=kiosk&')) {
+      if (/^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(route) || route === '/attendance-pin?show_setup_code=1') {
         guardedNavigation(() => router.push(route as any));
       }
     });
@@ -584,6 +639,8 @@ export default function RootLayout() {
                   <WorkspaceProvider>
                     <GuardedRootContent>
                       <KioskLinkNotificationGate />
+                      <RatingNotificationGate />
+                      <PersonalCalendarSyncGate />
                       <UpdatePrompt />
                       <OfflineBanner />
                       <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
@@ -600,3 +657,4 @@ export default function RootLayout() {
     </ErrorBoundary>
   );
 }
+

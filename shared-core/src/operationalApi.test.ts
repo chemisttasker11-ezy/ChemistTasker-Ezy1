@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { attendance, configureApi, financeApi, rosterV2, workforce } from './api';
+import { rosterRepublishWarnings } from './domains/rosterPublication';
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
   status,
@@ -59,11 +60,22 @@ describe('authenticated operational api.ts domains', () => {
 
     await rosterV2.unpublishShift(7);
     await rosterV2.republishShift(7, 'team');
+    await rosterV2.republishShift(7, 'none', ['reviewed-key']);
 
     expect(calls).toEqual([
       { url: 'https://example.test/api/v1/attendance/roster/shift/unpublish/', method: 'POST', body: JSON.stringify({ slot_id: 7 }) },
       { url: 'https://example.test/api/v1/attendance/roster/shift/republish/', method: 'POST', body: JSON.stringify({ slot_id: 7, notify: 'team' }) },
+      { url: 'https://example.test/api/v1/attendance/roster/shift/republish/', method: 'POST', body: JSON.stringify({ slot_id: 7, notify: 'none', acknowledged_warning_keys: ['reviewed-key'] }) },
     ]);
+  });
+
+  it('recognizes only the exact retained-leave conflict returned by shift republish', () => {
+    const row = { type: 'APPROVED_LEAVE_RETAINED', warning_key: 'exact-key', message: 'Worker on approved leave.' };
+    const conflict = { status: 409, payload: { code: 'ROSTER_WARNINGS_REQUIRE_ACKNOWLEDGEMENT', warnings: [row] } };
+    expect(rosterRepublishWarnings(conflict)).toEqual([{ warning_key: row.warning_key, message: row.message }]);
+    expect(rosterRepublishWarnings({ ...conflict, status: 403 })).toBeNull();
+    expect(rosterRepublishWarnings({ ...conflict, payload: { ...conflict.payload, warnings: [{ ...row, warning_key: '' }] } })).toBeNull();
+    expect(rosterRepublishWarnings({ ...conflict, payload: { ...conflict.payload, warnings: [{ ...row, type: 'COVERAGE_SHORTFALL' }] } })).toBeNull();
   });
 
   it('uses one reviewed publication contract from both roster facades', async () => {

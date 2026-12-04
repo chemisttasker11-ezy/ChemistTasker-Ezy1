@@ -19,6 +19,7 @@ from attendance.credentials import find_kiosk_pin_membership
 from attendance.transitions import clock_in, clock_out, end_break, start_break
 from attendance.eligibility import _find_matching_assignment
 from attendance.models import AttendanceEvent, KioskAttendanceEvent, KioskDevice
+from attendance.public_rejections import OFFLINE_RECORDING_FAILURE, public_offline_rejection_reason
 
 
 PROTOCOL_VERSION = 1
@@ -40,7 +41,11 @@ SIGNED_EVENT_FIELDS = (
 
 def canonical_event_payload(event):
     """Return the exact object hashed and signed by every kiosk client."""
-    return {field: event.get(field) for field in SIGNED_EVENT_FIELDS}
+    payload = {field: event.get(field) for field in SIGNED_EVENT_FIELDS}
+    # Optional v1 extension: omitted on old events, preserving their exact hash.
+    if "break_kind" in event:
+        payload["break_kind"] = event["break_kind"]
+    return payload
 
 
 def canonical_json_bytes(payload):
@@ -120,7 +125,7 @@ def _integrity_flags(device, sequence, event_hash, previous_hash, device_time, t
     return flags
 
 
-def _apply_business_event(device, employee, event_type, occurred_at, shift_id):
+def _apply_business_event(device, employee, event_type, occurred_at, shift_id, *, break_kind=""):
     if event_type == AttendanceEvent.EventType.CLOCK_IN:
         assignment_id = None
         if shift_id is not None:
@@ -158,6 +163,7 @@ def _apply_business_event(device, employee, event_type, occurred_at, shift_id):
             source=AttendanceEvent.Source.OFFLINE_KIOSK,
             device=device,
             occurred_at=occurred_at,
+            break_kind=break_kind,
         )
     if event_type == AttendanceEvent.EventType.BREAK_END:
         return end_break(
@@ -207,6 +213,9 @@ def ingest_offline_event(device, raw_event):
     if raw_event.get("event_hash") != event_hash:
         raise ValidationError("Event hash does not match its canonical payload.")
     _verify_signature(device, event_hash, raw_event.get("signature", ""))
+    if "break_kind" in payload and (payload["event_type"] != "BREAK_START"
+            or payload["break_kind"] not in ("PAID", "UNPAID")):
+        raise ValidationError("A signed break kind must be PAID or UNPAID on BREAK_START.")
 
     existing = KioskAttendanceEvent.objects.filter(event_id=event_uuid).first()
     if existing:
@@ -284,10 +293,14 @@ def ingest_offline_event(device, raw_event):
                     event_type,
                     device_time,
                     payload["shift_id"],
+                    **({"break_kind": payload["break_kind"]} if "break_kind" in payload else {}),
                 )
-        except (ValidationError, IntegrityError) as exc:
+        except ValidationError as exc:
             processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
             rejection_reason = "; ".join(getattr(exc, "messages", [])) or str(exc)
+        except IntegrityError:
+            processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
+            rejection_reason = OFFLINE_RECORDING_FAILURE
 
     stored = KioskAttendanceEvent.objects.create(
         event_id=event_uuid,
@@ -345,7 +358,7 @@ def sync_offline_batch(device, events, *, app_version=""):
                 "event_hash": stored.event_hash,
                 "result": result,
                 "integrity_flags": stored.integrity_flags,
-                "reason": stored.rejection_reason or None,
+                "reason": public_offline_rejection_reason(stored.rejection_reason),
             })
         except ValidationError as exc:
             raw_summary = raw_event if isinstance(raw_event, dict) else {}

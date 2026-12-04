@@ -145,7 +145,7 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
     if (canManageRoster) {
       children.push({ segment: "roster", title: "Internal Roster", icon: <CalendarCheck /> });
     }
-    if (canManageStaff || canManageRoster) {
+    if (canManageRoster) {
       children.push({ segment: "attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> });
     }
     navigation.push({
@@ -154,6 +154,8 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
       icon: <Pill />,
       children,
     });
+  } else if (canManageRoster) {
+    navigation.push({ segment: "dashboard/organization/attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> });
   }
 
   if (canManageStaff) {
@@ -163,6 +165,7 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
     navigation.push(
       { segment: "dashboard/organization/post-shift", title: "Post Shift", icon: <SquarePlus /> },
       { segment: "dashboard/workforce/timesheets", title: "Timesheets", icon: <Clock3 /> },
+      { segment: "dashboard/booking-cancellations", title: "Cancellations and incidents", icon: <History /> },
       {
         segment: "dashboard/organization/shift-center",
         title: "Shift Centre",
@@ -177,6 +180,8 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
   }
 
   navigation.push(
+    { segment: "dashboard/workforce/leave-balances", title: "Leave balances", icon: <CalendarCheck /> },
+    { segment: "dashboard/organization/invoice", title: "Invoices", icon: <ReceiptText /> },
     { kind: "divider" as const },
     { kind: "header" as const, title: "Learning & Explorer Hub" },
     { segment: "dashboard/organization/interests", title: "Talent Hub", icon: <UserSearch /> },
@@ -229,6 +234,7 @@ export function getOwnerNav(progressPercent: number, hasUnreadMessages: boolean)
     { segment: "dashboard/owner/post-shift", title: "Post Shift", icon: <SquarePlus /> },
     { segment: "dashboard/workforce/timesheets", title: "Timesheets", icon: <Clock3 /> },
     { segment: "dashboard/workforce/settings", title: "Workforce & Payroll", icon: <UserCog /> },
+    { segment: "dashboard/workforce/leave-balances", title: "Leave balances", icon: <CalendarCheck /> },
     {
       segment: "dashboard/owner/shift-center",
       title: "Shift Centre",
@@ -240,6 +246,7 @@ export function getOwnerNav(progressPercent: number, hasUnreadMessages: boolean)
       ],
     },
     { segment: "dashboard/owner/invoice", title: "Invoices", icon: <ReceiptText /> },
+    { segment: "dashboard/booking-cancellations", title: "Cancellations and incidents", icon: <History /> },
     { kind: "divider" as const },
     { kind: "header" as const, title: "Learning & Explorer Hub" },
     { segment: "dashboard/owner/interests", title: "Talent Hub", icon: <UserSearch /> },
@@ -286,6 +293,12 @@ export function getAdminNav({
     scopedPharmacyId != null ? `dashboard/admin/${scopedPharmacyId}` : "dashboard/admin";
 
   const buildPath = (suffix: string) => `${adminBase}/${suffix}`.replace(/\/+/g, "/");
+  // Attendance review uses roster authority at the selected pharmacy. A
+  // different assignment or the account's persona does not grant this action.
+  const canReviewAttendance = scopedPharmacyId != null && allAssignments.some(
+    (assignment) => assignment?.pharmacy_id === scopedPharmacyId
+      && assignment.capabilities?.includes(ADMIN_CAPABILITY_MANAGE_ROSTER),
+  );
 
   const isOwner = userRole === "OWNER";
   const canManageStaff =
@@ -317,10 +330,15 @@ export function getAdminNav({
     );
   }
 
+  navigation.push({ segment: "dashboard/workforce/leave-balances", title: "Leave balances", icon: <CalendarCheck /> });
   navigation.push({ kind: "divider" as const });
 
   if (canManageStaff || canManageRoster) {
     navigation.push({ kind: "header" as const, title: "Manage Pharmacies and Shifts" });
+    navigation.push({ segment: `dashboard/booking-cancellations${scopedPharmacyId ? `?pharmacy_id=${scopedPharmacyId}` : ''}`, title: "Cancellations and incidents", icon: <History /> });
+    if (canReviewAttendance) {
+      navigation.push({ segment: buildPath("attendance-reviews"), title: "Attendance Approvals", icon: <ClipboardCheck /> });
+    }
     if (canManageStaff) {
       const manageChildren: Navigation = [
         { segment: "my-pharmacies", title: "My Pharmacies", icon: <Store /> },
@@ -328,7 +346,6 @@ export function getAdminNav({
       if (canManageRoster) {
         manageChildren.push(
           { segment: "roster", title: "Internal Roster", icon: <CalendarCheck /> },
-          { segment: "attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> },
         );
       }
       navigation.push({
@@ -418,6 +435,7 @@ export function getOtherStaffNavDynamic(_progress_percent: number, workspace: 'i
     { segment: 'dashboard/otherstaff/interests?publish_availability=1', title: 'Publish Availability', icon: <CalendarPlus /> },
     { segment: 'dashboard/otherstaff/availability', title: 'Set Availability', icon: <CalendarClock /> },
     { segment: 'dashboard/otherstaff/attendance', title: 'My Attendance', icon: <Timer /> },
+    { segment: 'dashboard/workforce/leave-balances', title: 'Leave balances', icon: <CalendarCheck /> },
     { segment: 'dashboard/my-hours', title: 'My Hours', icon: <Clock3 /> },
     { segment: 'dashboard/otherstaff/memberships', title: 'Manage Memberships', icon: <IdCard /> },
 
@@ -431,6 +449,7 @@ export function getOtherStaffNavDynamic(_progress_percent: number, workspace: 'i
       children: shiftsChildren,  // <-- Use the dynamic children defined above
     },
     { segment: 'dashboard/otherstaff/invoice', title: 'Manage Invoices', icon: <ReceiptText /> },
+    { segment: 'dashboard/booking-cancellations', title: 'Cancellations and incidents', icon: <History /> },
 
     // -- Divider & Learning Section --
     { kind: 'divider' as const },
@@ -481,6 +500,7 @@ export function getPharmacistNavDynamic(_progress_percent: number, workspace: 'i
     { segment: 'dashboard/pharmacist/interests?publish_availability=1', title: 'Publish Availability', icon: <CalendarPlus /> },
     { segment: 'dashboard/pharmacist/availability', title: 'Set Availability', icon: <CalendarClock /> },
     { segment: 'dashboard/pharmacist/attendance', title: 'My Attendance', icon: <Timer /> },
+    { segment: 'dashboard/workforce/leave-balances', title: 'Leave balances', icon: <CalendarCheck /> },
     { segment: 'dashboard/my-hours', title: 'My Hours', icon: <Clock3 /> },
     { segment: 'dashboard/pharmacist/memberships', title: 'Manage Memberships', icon: <IdCard /> },
     { kind: 'divider' as const },
@@ -492,6 +512,7 @@ export function getPharmacistNavDynamic(_progress_percent: number, workspace: 'i
       children: shiftsChildren,
     },
     { segment: 'dashboard/pharmacist/invoice', title: 'Manage Invoices', icon: <ReceiptText /> },
+    { segment: 'dashboard/booking-cancellations', title: 'Cancellations and incidents', icon: <History /> },
     { kind: 'divider' as const },
     { kind: 'header' as const, title: 'Learning & Explorer Hub' },
     { segment: 'dashboard/pharmacist/interests', title: 'Talent Hub', icon: <UserSearch /> },
@@ -526,9 +547,9 @@ export function getExplorerNav(_progress_percent: number, hasUnreadMessages: boo
       icon: <Briefcase />,
       children: [
         { segment: 'public', title: 'Public Shifts', icon: <Globe /> },
-        { segment: 'community', title: 'Community Shifts', icon: <Users /> },
       ],
     },
+    { segment: 'dashboard/explorer/memberships', title: 'Memberships', icon: <Users /> },
     { segment: 'dashboard/explorer/interests', title: 'Talent Hub', icon: <UserSearch /> },
     { kind: 'divider' as const },
     { kind: 'header' as const, title: 'Learning & Community' },

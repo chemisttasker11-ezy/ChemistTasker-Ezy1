@@ -1,10 +1,42 @@
+export type PublicPharmacistAdvertisingStatus = {
+    ready: boolean;
+    state: 'MISSING' | 'PENDING' | 'REJECTED' | 'EXPIRED' | 'REVOKED' | 'VERIFIED';
+    detail: string;
+};
+export type RegionalEscalationPolicy = { organization_id: number; enabled: boolean; revision: number; regions: string[] };
+export type PharmacyProprietorInput = {
+    self_nominated: boolean;
+    expected_nomination_id?: number | null;
+    first_name?: string;
+    last_name?: string;
+    mobile_number?: string;
+    ahpra_number?: string;
+};
+export type PharmacyProprietorStatus = PharmacyProprietorInput & {
+    id: number;
+    verified: boolean;
+    public_pharmacist_advertising?: PublicPharmacistAdvertisingStatus;
+    confirmed_at: string | null;
+    ahpra_status: 'pending' | 'verified' | 'needs_review';
+    ahpra_note: string;
+    ahpra_expiry_date: string | null;
+    sms_status: 'pending' | 'sent' | 'failed' | 'confirmed';
+    code_expires_at: string | null;
+    retry_after_seconds: number;
+    locked_until: string | null;
+};
 /** Pharmacy wire contract shared with the established pharmacy editor. */
 export type PharmacyApi = {
+    resolved_timezone?: string | null;
     id: number;
     can_edit?: boolean;
     owner: number;
     name: string;
     email: string | null;
+    phone?: string;
+    proprietor?: PharmacyProprietorStatus | null;
+    public_pharmacist_advertising?: PublicPharmacistAdvertisingStatus | null;
+    regional_escalation?: Omit<RegionalEscalationPolicy, 'organization_id'> | null;
     claimed?: boolean;
     claim_status?: string | null;
     organization?: {

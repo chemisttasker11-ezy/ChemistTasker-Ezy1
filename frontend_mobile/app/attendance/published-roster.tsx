@@ -1,3 +1,4 @@
+import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import React, { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -5,12 +6,17 @@ import { Button, Card, Chip, Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { rosterV2 } from '@chemisttasker/shared-core';
 import { ContentState } from '@/components/ui/ContentState';
+import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { isPendingPublishedRoster } from '@/features/parity/PublishedRosterNotice';
 import { colors, radius, space, touch } from '@/constants/tokens';
 
 type PublishedShift = {
+  planned_breaks?: PlannedRosterBreakApi[];
+  planned_break_minutes?: number;
   assignment_id: number;
   period_id: number | null;
+  pharmacy_id: number;
   pharmacy_name: string;
   slot_date: string;
   start_time: string;
@@ -18,71 +24,200 @@ type PublishedShift = {
   role: string;
   is_acknowledged: boolean;
   can_acknowledge: boolean;
+  published_at?: string | null;
 };
 
+const positiveId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+const occurrenceTime = /^\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+const publicationTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+const isPublication = (value: unknown): value is string => typeof value === 'string' && publicationTime.test(value) &&
+  // Normalize only for validation on JS engines that don't parse microseconds.
+  // Keep the original, full-precision publication value for the request.
+  Number.isFinite(Date.parse(value.replace(/\.\d+/, '.000')));
+const errorStatus = (failure: unknown) => (failure as { status?: unknown; response?: { status?: unknown } } | null)
+  ?.status ?? (failure as { response?: { status?: unknown } } | null)?.response?.status;
+const unavailable = (status: unknown) => status === 401 || status === 403 || status === 404;
+
+type Snapshot = { rows: PublishedShift[]; actionable: Map<number, string> };
+type Feedback = { kind: 'stale' } | { kind: 'saved'; periodId: number; publishedAt: string };
+const staleMessage = 'The roster changed. Review the latest shifts before marking the week as seen.';
+
+function readRoster(value: unknown, workerId: number): Snapshot | null {
+  const result = value as { worker_id?: unknown; total_shifts?: unknown; shifts?: unknown[] } | null;
+  if (result?.worker_id !== workerId || !Array.isArray(result.shifts) || result.total_shifts !== result.shifts.length) return null;
+  const assignments = new Set<number>(), periods = new Map<number, string>(), actionable = new Map<number, string>();
+  const rows: PublishedShift[] = [];
+  for (const item of result.shifts) {
+    const row = item as PublishedShift | null;
+    if (!row || !positiveId(row.assignment_id) || assignments.has(row.assignment_id) || !positiveId(row.pharmacy_id) ||
+      !(row.period_id === null || positiveId(row.period_id)) ||
+      typeof row.pharmacy_name !== 'string' || typeof row.role !== 'string' ||
+      typeof row.start_time !== 'string' || !occurrenceTime.test(row.start_time) ||
+      typeof row.end_time !== 'string' || !occurrenceTime.test(row.end_time) ||
+      typeof row.slot_date !== 'string' || !isoDay.test(row.slot_date) ||
+      typeof row.can_acknowledge !== 'boolean' || typeof row.is_acknowledged !== 'boolean' ||
+      (row.can_acknowledge && row.period_id === null) ||
+      (row.published_at != null && !isPublication(row.published_at)) ||
+      (row.planned_breaks != null && (!Array.isArray(row.planned_breaks) || row.planned_breaks.some(item =>
+        !item || typeof item.minutes !== 'number' || typeof item.start_time !== 'string' ||
+        (item.kind !== 'PAID' && item.kind !== 'UNPAID')))) ||
+      (row.planned_break_minutes != null && typeof row.planned_break_minutes !== 'number')) return null;
+    const date = new Date(row.slot_date + 'T00:00:00Z');
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== row.slot_date) return null;
+    assignments.add(row.assignment_id);
+    rows.push(row);
+    if (row.period_id !== null) {
+      date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+      const binding = JSON.stringify([row.pharmacy_id, date.toISOString().slice(0, 10),
+        row.published_at ?? null, row.can_acknowledge, row.is_acknowledged]);
+      const previous = periods.get(row.period_id);
+      if (previous && previous !== binding) return null;
+      periods.set(row.period_id, binding);
+      if (isPendingPublishedRoster(row) && isPublication(row.published_at)) {
+        actionable.set(row.period_id, row.published_at);
+      }
+    }
+  }
+  return { rows, actionable };
+}
+
+// The registered screen spans all the signed-in worker's pharmacies and weeks.
+// Do not reuse rows or closures across accounts, even if ids recur after login.
 export default function WorkerPublishedRosterScreen() {
-  const request = useRef(0);
-  const busyRef = useRef<number | null>(null);
-  const [shifts, setShifts] = useState<PublishedShift[]>([]);
+  const { user } = useAuth();
+  const session = getSessionGeneration();
+  return positiveId(user?.id)
+    ? <WorkerRosterForSession key={`${user.id}:${session}`} workerId={user.id} session={session} />
+    : null;
+}
+
+function WorkerRosterForSession({ workerId, session }: { workerId: number; session: number }) {
+  const request = useRef(0), focus = useRef(0), focused = useRef(false);
+  const latest = useRef<Snapshot | null>(null);
+  const busyRef = useRef<object | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; success: boolean } | null>(null);
   const [busyPeriod, setBusyPeriod] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
-    const generation = ++request.current;
+  const ownsFocus = useCallback((epoch: number) => focused.current && epoch === focus.current &&
+    session === getSessionGeneration(), [session]);
+
+  const load = useCallback(async (epoch: number, feedback?: Feedback) => {
+    if (!ownsFocus(epoch) || busyRef.current) return;
+    const serial = ++request.current;
+    const ownsRead = () => ownsFocus(epoch) && serial === request.current;
+    latest.current = null;
     setLoading(true);
     setError(null);
-    setShifts([]);
+    setSnapshot(null);
+    setNotice(feedback?.kind === 'stale' ? { text: staleMessage, success: false } : null);
     try {
       const response = await rosterV2.getWorkerRoster({});
-      const rows = Array.isArray((response as any)?.shifts) ? (response as any).shifts : [];
-      if (generation === request.current) setShifts(rows);
-    } catch (failure: any) {
-      if (generation === request.current) setError(failure?.message || 'Could not load the published roster.');
+      if (!ownsRead()) return;
+      const roster = readRoster(response, workerId);
+      if (!roster) {
+        setError('Could not read the published roster. Please refresh and try again.');
+        return;
+      }
+      latest.current = roster;
+      setSnapshot(roster);
+      if (feedback?.kind === 'saved') {
+        const matches = roster.rows.filter(row => row.period_id === feedback.periodId && row.published_at === feedback.publishedAt);
+        if (matches.length && matches.every(row => row.is_acknowledged)) {
+          setNotice({ text: 'Your manager can now see that you’ve seen this roster.', success: true });
+        } else if (roster.rows.some(row => row.period_id === feedback.periodId && row.published_at !== feedback.publishedAt)) {
+          setNotice({ text: staleMessage, success: false });
+        } else {
+          setError('Could not confirm the current roster status. Refresh to check it.');
+        }
+      }
+    } catch (failure) {
+      if (!ownsRead()) return;
+      setError(unavailable(errorStatus(failure)) ? 'This roster is no longer available to you.' :
+        'Could not load the published roster. Please refresh and try again.');
     } finally {
-      if (generation === request.current) setLoading(false);
+      if (ownsRead()) setLoading(false);
     }
-  }, []);
+  }, [ownsFocus, workerId]);
 
   useFocusEffect(useCallback(() => {
-    void load();
-    return () => { request.current += 1; };
+    const epoch = ++focus.current;
+    focused.current = true;
+    setBusyPeriod(null);
+    void load(epoch);
+    return () => {
+      focused.current = false;
+      ++focus.current;
+      ++request.current;
+      latest.current = null;
+      busyRef.current = null;
+    };
   }, [load]));
 
-  const acknowledge = async (periodId: number) => {
-    if (!Number.isSafeInteger(periodId) || periodId <= 0 || busyRef.current !== null) return;
-    busyRef.current = periodId;
+  const acknowledge = async (periodId: number, publishedAt: string, viewed: Snapshot) => {
+    const epoch = focus.current;
+    if (!ownsFocus(epoch) || busyRef.current || latest.current !== viewed ||
+      viewed.actionable.get(periodId) !== publishedAt) return;
+    const operation = {};
+    busyRef.current = operation;
+    const ownsWrite = () => ownsFocus(epoch) && busyRef.current === operation;
     setBusyPeriod(periodId);
     setNotice(null);
     setError(null);
+    let feedback: Feedback | undefined;
     try {
-      await rosterV2.acknowledge({ period_id: periodId, notes: 'Acknowledged in the mobile app' });
-      setNotice('Your manager can now see that you acknowledged this roster.');
-      await load();
-    } catch (failure: any) {
-      setError(failure?.message || 'Could not acknowledge the roster.');
+      const response = await rosterV2.acknowledge({ period_id: periodId, published_at: publishedAt, notes: 'Acknowledged in the mobile app' }) as {
+        status?: unknown; period_id?: unknown;
+      } | null;
+      if (!ownsWrite()) return;
+      if (response?.status === 'ACKNOWLEDGED' && response.period_id === periodId) {
+        feedback = { kind: 'saved', periodId, publishedAt };
+      } else {
+        latest.current = null;
+        setSnapshot(null);
+        setError('Could not confirm that the roster was marked as seen. Refresh before trying again.');
+      }
+    } catch (failure) {
+      if (!ownsWrite()) return;
+      const status = errorStatus(failure);
+      if (status === 409) {
+        feedback = { kind: 'stale' };
+      } else if (unavailable(status)) {
+        latest.current = null;
+        setSnapshot(null);
+        setError('This roster is no longer available to you.');
+      } else {
+        latest.current = null;
+        setSnapshot(null);
+        setError('Could not mark the roster as seen. Refresh and try again.');
+      }
     } finally {
-      busyRef.current = null;
-      setBusyPeriod(null);
+      if (ownsWrite()) {
+        busyRef.current = null;
+        setBusyPeriod(null);
+        if (feedback) void load(epoch, feedback);
+      }
     }
   };
-  const actionablePeriods = new Set<number>();
-  for (const shift of shifts) {
-    if (isPendingPublishedRoster(shift) && shift.period_id != null) actionablePeriods.add(shift.period_id);
-  }
+  const epoch = focus.current;
+  const refresh = () => void load(epoch);
+  const shifts = snapshot?.rows ?? [];
   const seenPeriods = new Set<number>();
 
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
     <Text variant="headlineSmall" style={styles.title}>Published shifts</Text>
-    <Text style={styles.subtext}>Review your published pharmacy shifts and acknowledge each roster week once. Your acknowledgement confirms you have seen the schedule.</Text>
-    {notice ? <Text style={styles.success}>{notice}</Text> : null}
-    {error ? <ContentState kind="error" title="Roster action needs attention" description={error} actionLabel="Refresh" onAction={() => void load()} /> : null}
+    <Text style={styles.subtext}>Review your published pharmacy shifts. Marking a roster as seen is optional. It does not confirm or change your shifts.</Text>
+    {notice ? <Text accessibilityLiveRegion="polite" style={notice.success ? styles.success : styles.subtext}>{notice.text}</Text> : null}
+    {error ? <ContentState kind="error" title="Roster action needs attention" description={error} actionLabel="Refresh" onAction={refresh} /> : null}
     {loading ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.subtext}>Loading published shifts…</Text></View>
-      : !error && shifts.length === 0 ? <ContentState kind="empty" title="No published shifts" description="Your pharmacy's published roster will appear here." actionLabel="Refresh" onAction={() => void load()} />
-      : shifts.map(shift => {
+      : !error && shifts.length === 0 ? <ContentState kind="empty" title="No published shifts" description="Your pharmacy's published roster will appear here." actionLabel="Refresh" onAction={refresh} />
+      : snapshot?.rows.map(shift => {
         const period = shift.period_id;
-        const showAction = period != null && actionablePeriods.has(period) && !seenPeriods.has(period);
+        const publication = period == null ? undefined : snapshot.actionable.get(period);
+        const showAction = period != null && publication !== undefined && !seenPeriods.has(period);
         if (showAction && period != null) seenPeriods.add(period);
         return <Card key={shift.assignment_id} mode="outlined" style={styles.card}>
           <Card.Content style={styles.cardContent}>
@@ -91,12 +226,16 @@ export default function WorkerPublishedRosterScreen() {
               <Chip compact style={shift.is_acknowledged ? styles.acknowledged : styles.awaiting}>{shift.is_acknowledged ? 'Acknowledged' : 'Not acknowledged'}</Chip>
             </View>
             <Text style={styles.shift}>{shift.slot_date} · {String(shift.start_time || '').slice(0,5)}–{String(shift.end_time || '').slice(0,5)}</Text>
+            {shift.planned_breaks?.map((row,index)=><Text key={index} style={styles.subtext}>Planned {row.kind==='PAID'?'paid':'unpaid'} break: {row.minutes} min at {row.start_time} (pharmacy local time)</Text>)}
+            {!shift.planned_breaks?.length && shift.planned_break_minutes ? <Text style={styles.subtext}>Planned unpaid break: {shift.planned_break_minutes} min (time not scheduled)</Text> : null}
             <Text style={styles.subtext}>{String(shift.role || '').replace(/_/g, ' ')}</Text>
-            {showAction ? <Button mode="contained" disabled={busyPeriod !== null || loading} loading={busyPeriod === period} onPress={() => void acknowledge(period)} contentStyle={styles.action}>Acknowledge this week</Button> : null}
+            {showAction && period != null && publication ? <Button mode="contained" disabled={busyPeriod !== null || loading} loading={busyPeriod === period} onPress={() => void acknowledge(period, publication, snapshot)} contentStyle={styles.action}>Mark this week as seen</Button> : null}
           </Card.Content>
         </Card>;
       })}
-    <Button mode="outlined" onPress={() => void load()} disabled={loading || busyPeriod !== null} contentStyle={styles.action}>Refresh roster</Button>
+    {!loading && shifts.some(shift => isPendingPublishedRoster(shift) && !shift.published_at) ?
+      <Text style={styles.subtext}>Refresh roster to load the current publication before marking this week as seen.</Text> : null}
+    <Button mode="outlined" onPress={refresh} disabled={loading || busyPeriod !== null} contentStyle={styles.action}>Refresh roster</Button>
   </ScrollView>;
 }
 

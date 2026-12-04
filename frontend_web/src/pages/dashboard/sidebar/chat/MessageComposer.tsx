@@ -3,6 +3,7 @@ import { Avatar, Box, Button, CircularProgress, IconButton, InputBase, List, Lis
 import type { AlertColor } from '@mui/material/Alert';
 import { AlertCircle, FileText, Paperclip, Pencil, SendHorizontal, Smile, X } from 'lucide-react';
 import type { ChatMessage } from './types';
+import { chatDomain } from '@chemisttasker/shared-core';
 import { COMPOSER_EMOJI, EMOJI_FONT, initialsOf } from './chatFormat';
 
 export type MentionOption = { label: string; membershipId: number };
@@ -31,7 +32,7 @@ function draftReducer(state: Draft, action: DraftAction): Draft {
   }
 }
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
 /** Message box with mentions, emoji, attachments, typing signals, edit mode and a retry for failed sends. */
 export const MessageComposer = forwardRef<MessageComposerHandle, {
@@ -58,6 +59,10 @@ export const MessageComposer = forwardRef<MessageComposerHandle, {
   const inputRef = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
   const typingActiveRef = useRef(false);
   const typingTimerRef = useRef<number | null>(null);
+  const sendLock = useRef(false);
+  const mounted = useRef(false);
+  const [sameSession] = useState(() => chatDomain.captureChatPreferenceSession());
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const focusAt = (caret?: number) => window.setTimeout(() => {
     const input = inputRef.current;
@@ -109,13 +114,18 @@ export const MessageComposer = forwardRef<MessageComposerHandle, {
     const accepted: File[] = [];
     for (const file of files) {
       if (file.size > MAX_FILE_BYTES) {
-        onNotify('warning', `"${file.name}" is over the 10 MB limit.`);
+        onNotify('warning', `"${file.name}" is over the 15 MB limit.`);
         continue;
       }
       accepted.push(file);
     }
     if (accepted.length) {
-      setAttachments((prev) => [...prev, ...accepted.filter((f) => !prev.some((p) => p.name === f.name))]);
+      const combined = [...attachments, ...accepted.filter((file) => !attachments.some((previous) => previous.name === file.name))];
+      if (combined.length > 10 || combined.reduce((size, file) => size + file.size, 0) > 45 * 1024 * 1024) {
+        onNotify('warning', 'Send at most 10 attachments and 45 MB in one message.');
+        return;
+      }
+      setAttachments(combined);
       setSendError(null);
       focusAt();
     }
@@ -150,40 +160,48 @@ export const MessageComposer = forwardRef<MessageComposerHandle, {
   const cancelEdit = () => { dispatch({ type: 'endEdit' }); setSendError(null); };
 
   const handleSend = useCallback(async () => {
+    if (!mounted.current || !sameSession() || sendLock.current) return;
     const body = text.trim();
     if (editing) {
       if (!body || sending) return;
+      sendLock.current = true;
       setSending(true);
       setSendError(null);
       try {
         if (body !== editing.body) await onEditMessage(editing.id, body);
+        if (!mounted.current || !sameSession()) return;
         dispatch({ type: 'endEdit' });
       } catch {
-        setSendError("Your edit wasn't saved. Check your connection and try again.");
+        if (mounted.current && sameSession()) setSendError("Your edit wasn't saved. Check your connection and try again.");
       } finally {
-        setSending(false);
+        sendLock.current = false;
+        if (mounted.current && sameSession()) setSending(false);
       }
       return;
     }
     if ((!body && attachments.length === 0) || sending) return;
+    sendLock.current = true;
     setSending(true);
     setSendError(null);
     try {
       if (attachments.length > 0) await onSendAttachment(attachments, body || undefined);
       else await onSendText(body);
+      if (!mounted.current || !sameSession()) return;
       dispatch({ type: 'sent' });
       setAttachments([]);
       setMentionState(null);
       stopTyping();
       focusAt();
-    } catch (error) {
+    } catch {
       // Text and attachments stay in place so the person can try again.
-      console.error('Failed to send message', error);
-      setSendError("Message not sent. It's still in the box below, so you can try again.");
+      if (mounted.current && sameSession()) setSendError(attachments.length > 0
+        ? 'Message not sent. An attachment may have been rejected or its security check is unavailable. Your files are still here; remove a file or retry.'
+        : "Message not sent. It's still in the box below, so you can try again.");
     } finally {
-      setSending(false);
+      sendLock.current = false;
+      if (mounted.current && sameSession()) setSending(false);
     }
-  }, [text, attachments, sending, editing, onEditMessage, onSendAttachment, onSendText, stopTyping]);
+  }, [text, attachments, sending, editing, onEditMessage, onSendAttachment, onSendText, stopTyping, sameSession]);
 
   const handleMentionPick = useCallback((option: MentionOption) => {
     if (!mentionState) return;
@@ -257,6 +275,7 @@ export const MessageComposer = forwardRef<MessageComposerHandle, {
 
   return (
     <>
+      {sending && attachments.length > 0 && <Typography role="status" variant="caption" sx={{ px: 2, py: 0.5 }}>Checking attachments for malware…</Typography>}
       {(editing || sendError) && (
         <Box sx={{ px: 1.5, pt: 1, bgcolor: 'var(--chat-surface)', borderTop: '1px solid var(--chat-border)' }}>
           {editing && (

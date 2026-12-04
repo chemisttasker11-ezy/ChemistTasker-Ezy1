@@ -1,6 +1,6 @@
 """Refuse roster writes and shift deletion that would destroy booked occurrences."""
 from django.test import TestCase
-from client_profile.characterization_support import client_for, make_user
+from client_profile.characterization_support import client_for, make_user, make_verified_pharmacist
 from shifts.models import Shift
 from shifts.test_payment_edit_guards import _ShiftMixin
 
@@ -8,15 +8,19 @@ from shifts.test_payment_edit_guards import _ShiftMixin
 class AssignmentProtectionTests(_ShiftMixin, TestCase):
     def setUp(self):
         self.make_shift()
+        # These contracts protect manual internal assignments, not the
+        # public posted-offer pathway (M1 decision 70).
+        self.shift.visibility = "LOCUM_CASUAL"
+        self.shift.save(update_fields=["visibility"])
 
     def assignments(self, day=None):
         from shifts.models import ShiftSlotAssignment
         qs = ShiftSlotAssignment.objects.filter(slot=self.slot)
         return qs.filter(slot_date=day) if day else qs
 
-    def staff(self, employment_type="FULL_TIME"):
+    def staff(self, employment_type="FULL_TIME", *, verified=False):
         from client_profile.models import Membership
-        user = make_user("PHARMACIST")
+        user = make_verified_pharmacist() if verified else make_user("PHARMACIST")
         Membership.objects.create(user=user, pharmacy=self.pharmacy, role="PHARMACIST",
                                   employment_type=employment_type, status=Membership.Status.ACCEPTED, is_active=True)
         return user
@@ -31,6 +35,19 @@ class AssignmentProtectionTests(_ShiftMixin, TestCase):
         r = client_for(self.owner).post(f"/api/v1/shifts/{self.shift.pk}/manual-assign/", {
             "user_id": staff.pk, "assignments": [{"slot_id": self.slot.pk, "slot_date": str(self.day)}]}, format="json")
         self.assertEqual(r.status_code, 200, r.content[:300])
+
+    def test_public_post_cannot_be_manually_assigned_even_to_own_staff(self):
+        self.shift.visibility = "PLATFORM"
+        self.shift.save(update_fields=["visibility"])
+        for verified in (False, True):
+            with self.subTest(verified=verified):
+                staff = self.staff(verified=verified)
+                response = client_for(self.owner).post(f"/api/v1/shifts/{self.shift.pk}/manual-assign/", {
+                    "user_id": staff.pk, "assignments": [{"slot_id": self.slot.pk, "slot_date": str(self.day)}],
+                }, format="json")
+                self.assertEqual(response.status_code, 400, response.data)
+                self.assertIn("Send a public shift offer", str(response.data["detail"]))
+                self.assertFalse(self.assignments().exists())
 
     def test_i2_manual_assign_over_booked_occurrence_refused(self):
         booked = self.offer(self.day)
@@ -76,8 +93,9 @@ class AssignmentProtectionTests(_ShiftMixin, TestCase):
     def test_i2_manually_rostered_shift_delete(self):
         staff = self.staff()
         Shift.objects.filter(pk=self.shift.pk).update(payment_status="PAID")
-        client_for(self.owner).post(f"/api/v1/shifts/{self.shift.pk}/manual-assign/", {
+        response = client_for(self.owner).post(f"/api/v1/shifts/{self.shift.pk}/manual-assign/", {
             "user_id": staff.pk, "assignments": [{"slot_id": self.slot.pk, "slot_date": str(self.day)}]}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(self.assignments(self.day).count(), 1)
         r = client_for(self.owner).delete(f"/api/v1/shifts/{self.shift.pk}/")
         self.assertNotEqual(r.status_code, 204, "a rostered occurrence was deleted with its shift, no refusal")

@@ -5,6 +5,7 @@ The attendance is provisional until the owner reviews it; on approval the backfi
 worker chose in onboarding (ABN invoice or TFN shift employment), exactly as if they had accepted an offer.
 """
 from datetime import timedelta
+from decimal import Decimal
 
 from django.test import TestCase
 from django.utils import timezone
@@ -59,6 +60,12 @@ class FavouriteCoverTests(TestCase):
         self.assertEqual(result.rejection_reason, "FAVORITE_CONTACT_WITHOUT_ASSIGNMENT")
 
     def test_approval_settles_by_the_workers_invoice_preference(self):
+        # This positive routing control has a complete eligible hourly price;
+        # missing-pricing approval/acceptance is covered separately.
+        for field in ("rate_weekday", "rate_saturday", "rate_sunday", "rate_public_holiday",
+                      "rate_early_morning", "rate_late_night"):
+            setattr(self.pharmacy, field, Decimal("75.00"))
+        self.pharmacy.save()
         PharmacistOnboarding.objects.create(
             user=self.locum,
             payment_preference="ABN",

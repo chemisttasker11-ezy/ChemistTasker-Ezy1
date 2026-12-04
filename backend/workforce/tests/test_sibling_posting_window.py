@@ -35,22 +35,22 @@ class SiblingPostingWindowTests(TestCase):
         self.pharmacy.timezone = 'Australia/Sydney'
         self.pharmacy.save(update_fields=['timezone'])
         with patch('django.utils.timezone.now', return_value=self.instant):
-            for day in ('2026-01-31', '2026-07-01'):
+            for day in ('2026-01-31', '2026-09-01'):
                 with self.subTest(day=day):
                     response = self.post_open(day)
                     self.assertEqual(response.status_code, 400, response.data)
-                    self.assertEqual(response.data, {'slots': ['That date has passed. Pick today or later.']})
+                    self.assertEqual(response.data, {'slots': ['That date has passed. Pick today or later.' if day == '2026-01-31' else 'Choose a date within the next six months.']})
         self.assertFalse(Shift.objects.filter(pharmacy=self.pharmacy).exists())
 
     def test_cover_approval_rejects_dates_outside_window_without_mutation(self):
         self.pharmacy.timezone = 'Australia/Sydney'
         self.pharmacy.save(update_fields=['timezone'])
         with patch('django.utils.timezone.now', return_value=self.instant):
-            for day in (date(2026, 1, 31), date(2026, 7, 1)):
+            for day in (date(2026, 1, 31), date(2026, 9, 1)):
                 with self.subTest(day=day):
                     response, req = self.approve(day)
                     self.assertEqual(response.status_code, 400, response.data)
-                    self.assertEqual(response.data, {'slots': ['That date has passed. Pick today or later.']})
+                    self.assertEqual(response.data, {'slots': ['That date has passed. Pick today or later.' if day == date(2026, 1, 31) else 'Choose a date within the next six months.']})
                     self.assertEqual(req.status, 'PENDING')
                     self.assertIsNone(req.resolved_at)
         self.assertFalse(Shift.objects.filter(pharmacy=self.pharmacy).exists())

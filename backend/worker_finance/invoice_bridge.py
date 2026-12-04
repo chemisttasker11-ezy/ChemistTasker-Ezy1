@@ -5,7 +5,7 @@ invoice with workspace revisions, reviews, payments and deliveries. Keep those
 integration details behind this module so invoicing does not reach into
 worker-finance models/services directly.
 """
-from .assignment_terms import InvalidAssignmentTerms, resolve_invoice_assignment_facts
+from .assignment_terms import InvalidAssignmentTerms, accepted_gst_on_top_ids, resolve_invoice_assignment_facts
 
 
 def adopt_generated_internal_invoice(owner, invoice):
@@ -54,3 +54,38 @@ def finish_delivery(delivery_id):
     from .delivery import finish_delivery as finish
 
     return finish(delivery_id)
+
+
+def scope_cancellation_invoices(queryset, actor):
+    from .cancellation_access import scope_cancellation_invoices as scope
+    return scope(queryset, actor)
+
+
+def require_cancellation_invoice_access(invoice, actor):
+    from .cancellation_access import require_cancellation_invoice_access as require
+    return require(invoice, actor)
+
+
+def require_cancellation_invoice_publishable(invoice):
+    from .cancellation_access import require_cancellation_invoice_publishable as require
+    return require(invoice)
+
+
+def lock_cancellation_issuer(invoice_id, *, actor=None):
+    from .cancellation_access import lock_cancellation_issuer as lock
+    return lock(invoice_id, actor=actor)
+
+
+def received_cancellation_invoice_ids(actor):
+    from .cancellation_access import received_cancellation_invoice_ids as received
+    return received(actor)
+
+
+def can_receive_cancellation_invoice(invoice, actor):
+    from .cancellation_access import can_receive_cancellation_invoice as receive
+    return receive(invoice, actor)
+
+
+def can_access_cancellation_invoice(invoice, actor):
+    from .cancellation_access import can_access_cancellation_invoice as access
+    return access(invoice, actor)

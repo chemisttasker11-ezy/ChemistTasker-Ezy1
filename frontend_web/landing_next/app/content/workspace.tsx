@@ -7,6 +7,7 @@ import RichContent, {emptyDocument, type RichNode} from '@/components/rich-conte
 import {contentOperations} from '@/lib/browser-api';
 import type {Page} from '@/lib/hub';
 import {useSession} from '@/shared/session-provider';
+import {authDomain} from '@chemisttasker/shared-core';
 
 type Grants=Record<string,'writer'|'publisher'>;
 type Me={user_id:number;name:string;administrator:boolean;areas:Grants;area_labels:Record<string,string>};
@@ -24,6 +25,7 @@ export default function ContentDashboard(){
 }
 
 function ContentWorkspace(){
+ const session=useSession();
  const [me,setMe]=useState<Me>();const [loaded,setLoaded]=useState(false);const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);
  const [area,setArea]=useState('');const [tab,setTab]=useState('content');const [rows,setRows]=useState<Page<Document>>();const [page,setPage]=useState(1);
  const [doc,setDoc]=useState<Document|null>(null);const [editing,setEditing]=useState(false);const [form,setForm]=useState<Payload>(fresh);const [dirty,setDirty]=useState(false);const [slugEdited,setSlugEdited]=useState(false);const [preview,setPreview]=useState(false);const [schedule,setSchedule]=useState('');const [feedback,setFeedback]=useState('');
@@ -44,7 +46,7 @@ function ContentWorkspace(){
  }catch(e){setError(errorText(e));}finally{setBusy(false);}}
  const publisher=!!me&&me.areas[area]==='publisher';const frozen=doc&&['submitted','scheduled'].includes(doc.revision.status);const article=area==='blog'||area==='news';
  if(!loaded)return <main className="ct-shell"><p role="status">Opening your publishing workspace…</p></main>;
- if(!me||!Object.keys(me.areas).length)return <main className="ct-invite ct-card"><p className="ct-eyebrow">ChemistTasker publishing</p><h1>Your publishing workspace</h1><p>Sign in with an account that has publishing responsibilities, or accept the invitation sent to your email.</p>{error&&<p className="ct-message" role="alert">{error}</p>}<Link className="ct-button ct-primary" href="/community/sign-in?next=/content">Sign in</Link></main>;
+ if(!me||!Object.keys(me.areas).length)return <main className="ct-invite ct-card"><p className="ct-eyebrow">ChemistTasker publishing</p><h1>Your publishing workspace</h1><p>Publishing requires an invitation and assigned responsibilities. Accept the invitation sent to your email or ask for your access to be reviewed.</p>{error&&<p className="ct-message" role="alert">{error}</p>}{session.status==='authenticated'?<><Link className="ct-button ct-primary" href={authDomain.accessRequestHref('/content')}>Request access</Link><p>Requesting access does not grant publishing responsibilities.</p></>:<Link className="ct-button ct-primary" href="/community/sign-in?next=/content">Sign in</Link>}</main>;
  return <main className="ct-shell"><header className="ct-heading"><div><p className="ct-eyebrow">ChemistTasker publishing</p><h1>A place for your perspective.</h1><p>Write, review, and share with the pharmacy community.</p></div><Link className="ct-button" href="/hubs"><Eye size={18}/>Visit the community</Link></header>
  {error&&<div className="ct-message" role="alert">{error}</div>}{message&&<div className="ct-message" role="status">{message}</div>}
  <div className="ct-tabs" role="tablist" aria-label="Workspace sections">{[...(Object.keys(me.areas).some(isPublication)?[['content','Content',FileText]]:[]),['moderation','Moderation',ShieldCheck],...(me.administrator?[['team','Team',Users]]:[])].map(([key,label,Icon])=>{const Symbol=Icon as typeof FileText;return <button key={String(key)} role="tab" aria-selected={tab===key} onClick={()=>{if(confirmLeave()){setTab(String(key));setEditing(false);setDirty(false);}}}><Symbol size={17}/>{String(label)}</button>;})}</div>

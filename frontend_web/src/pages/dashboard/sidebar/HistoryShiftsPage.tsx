@@ -1,5 +1,6 @@
 import { visuallyHidden } from '@mui/utils';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -17,8 +18,11 @@ import {
 } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useWorkspace } from '../../../contexts/WorkspaceContext';
 import {
   createRatingService,
+  getRepeatWorkPrompt,
+  submitRepeatWorkResponse,
   fetchHistoryShifts,
   fetchMyRatingForTargetService,
   type Shift,
@@ -27,6 +31,9 @@ import {
 } from '@chemisttasker/shared-core';
 import OwnerAssignedShiftBoard from './OwnerAssignedShiftBoard';
 import { WorkerProfileDialog } from './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog';
+import PharmacyWorkerBlockControl from '../../../features/ratings/PharmacyWorkerBlockControl';
+import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
+import BookingOutcomes, { historySiteMatches } from '../shiftCenter/BookingOutcomes';
 
 const gradientButtonSx = {
   borderRadius: 999,
@@ -37,70 +44,150 @@ const gradientButtonSx = {
   '&:hover': { background: '#40168F' },
 };
 
-export default function HistoryShiftsPage() {
-  const { activePersona, activeAdminPharmacyId } = useAuth();
+function bookingPharmacyId(shift: Shift): number | null {
+  const legacy = shift as Shift & { pharmacy_id?: unknown; pharmacyId?: unknown };
+  const raw: unknown = shift.pharmacyDetail?.id ?? legacy.pharmacy_id ?? legacy.pharmacyId ?? shift.pharmacy;
+  const value = typeof raw === 'object' && raw !== null && 'id' in raw ? raw.id : raw;
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^[1-9]\d*$/.test(value))) return null;
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export default function HistoryShiftsPage({ outcomesAdminPharmacyId }: { outcomesAdminPharmacyId?: number } = {}) {
+  const { user, activePersona, activeAdminPharmacyId, hasCapability } = useAuth();
+  const { selectedPharmacyId, workspace } = useWorkspace();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
   const scopedPharmacyId =
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
       : null;
+  const outcomesSite = outcomesAdminPharmacyId ?? (workspace === 'internal' ? selectedPharmacyId : null);
+  const outcomesReady = outcomesSite != null && Number.isSafeInteger(outcomesSite) && outcomesSite > 0
+    && (outcomesAdminPharmacyId === undefined ? activePersona !== 'admin' : scopedPharmacyId === outcomesSite)
+    && historySiteMatches(search, outcomesSite) && hasCapability('MANAGE_ROSTER', outcomesSite);
+  const session = getSessionGeneration();
+  const scope = `${user?.id}:${activePersona}:${scopedPharmacyId}:${session}`;
+  const liveScope = useRef(scope);
+  liveScope.current = scope;
+  const mounted = useRef(true);
+  const profileGeneration = useRef(0);
 
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const [shiftsScope, setShiftsScope] = useState(scope);
   const [loading, setLoading] = useState(true);
   const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string }>({ open: false, msg: '' });
   const [profile, setProfile] = useState<ShiftUser | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [profileContext, setProfileContext] = useState<{
+    scope: string; pharmacyId: number | null; pharmacyName: string; workerId: number;
+  } | null>(null);
+  const visibleShifts = shiftsScope === scope ? shifts : [];
+  const showProfile = dialogOpen && profileContext?.scope === scope;
 
   const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [ratingScope, setRatingScope] = useState<string | null>(null);
   const [selectedWorkerId, setSelectedWorkerId] = useState<number | null>(null);
   const [currentStars, setCurrentStars] = useState<number>(0);
   const [currentComment, setCurrentComment] = useState<string>('');
   const [loadingExistingWorkerRating, setLoadingExistingWorkerRating] = useState(false);
   const [savingWorkerRating, setSavingWorkerRating] = useState(false);
+  const [repeatPrompt, setRepeatPrompt] = useState<Awaited<ReturnType<typeof getRepeatWorkPrompt>> | null>(null);
+  const [repeatAnswer, setRepeatAnswer] = useState<boolean | null>(null);
+  const ratingGeneration = useRef(0);
+  const savingRef = useRef(false);
+  const scopeCurrent = () => mounted.current && liveScope.current === scope && session === getSessionGeneration();
+  const postingBase = /^\/dashboard\/(?:owner|organization|admin\/[1-9]\d*)(?=\/|$)/.exec(pathname)?.[0];
+  const canCopyShift = (shift: Shift) => {
+    const pharmacyId = bookingPharmacyId(shift);
+    return Boolean(postingBase && pharmacyId && Number.isSafeInteger(shift.id) && shift.id > 0
+      && hasCapability('MANAGE_ROSTER', pharmacyId) && (activePersona !== 'admin' || scopedPharmacyId === pharmacyId)
+      && shift.canCopyForNewPost === true);
+  };
+  const copyShift = (shift: Shift) => {
+    const pharmacyId = bookingPharmacyId(shift);
+    if (!postingBase || !pharmacyId || !scopeCurrent() || !canCopyShift(shift)) return;
+    navigate({ pathname: `${postingBase}/post-shift`, search: new URLSearchParams({
+      copy_from: String(shift.id), copy_pharmacy_id: String(pharmacyId),
+    }).toString() });
+  };
+  const closeRateWorker = () => { ratingGeneration.current++; setRateModalOpen(false); setRatingScope(null); setRepeatPrompt(null); };
+  useEffect(() => { closeRateWorker(); savingRef.current = false; setSavingWorkerRating(false);
+    return () => { ratingGeneration.current++; }; }, [scope]);
 
   useEffect(() => {
+    mounted.current = true;
+    let active = true;
+    const current = () => active && liveScope.current === scope && session === getSessionGeneration();
+    setShifts([]);
+    setShiftsScope(scope);
     setLoading(true);
     fetchHistoryShifts()
       .then((data) => {
+        if (!current()) return;
         const filtered =
           scopedPharmacyId != null
-            ? data.filter((shift: Shift) => {
-                const targetId =
-                  shift.pharmacyDetail?.id ?? (shift as any).pharmacyId ?? shift.pharmacy ?? null;
-                return Number(targetId ?? NaN) === scopedPharmacyId;
-              })
+            ? data.filter((shift: Shift) => bookingPharmacyId(shift) === scopedPharmacyId)
             : data;
         setShifts(filtered);
       })
-      .catch(() => setSnackbar({ open: true, msg: 'Failed to load history shifts' }))
-      .finally(() => setLoading(false));
-  }, [scopedPharmacyId]);
+      .catch(() => { if (current()) setSnackbar({ open: true, msg: 'Failed to load history shifts' }); })
+      .finally(() => { if (current()) setLoading(false); });
+    return () => { active = false; mounted.current = false; profileGeneration.current++; };
+  }, [scopedPharmacyId, scope, session]);
 
   const closeSnackbar = () => setSnackbar((s) => ({ ...s, open: false }));
-  const closeDialog = () => setDialogOpen(false);
+  const closeDialog = () => {
+    profileGeneration.current++;
+    setDialogOpen(false);
+    setProfile(null);
+    setProfileContext(null);
+  };
 
   const openProfile = (shiftId: number, slotId: number | null, userId: number) => {
-    viewAssignedShiftProfileService({
+    if (!mounted.current || liveScope.current !== scope || session !== getSessionGeneration()) return;
+    const shift = visibleShifts.find(row => row.id === shiftId);
+    if (!shift) return;
+    const pharmacyId = bookingPharmacyId(shift);
+    const generation = ++profileGeneration.current;
+    const current = () => mounted.current && generation === profileGeneration.current
+      && liveScope.current === scope && session === getSessionGeneration();
+    setProfile(null);
+    setProfileContext(null);
+    return viewAssignedShiftProfileService({
       type: 'history',
       shiftId,
       slotId: slotId ?? undefined,
       userId,
     })
       .then((result) => {
+        if (!current()) return;
+        if (result.id !== userId) throw new Error('The selected worker profile could not be confirmed.');
         setProfile(result);
+        setProfileContext({ scope, workerId: userId,
+          pharmacyId,
+          pharmacyName: shift.pharmacyDetail?.name || '' });
         setDialogOpen(true);
       })
-      .catch((err: any) => setSnackbar({ open: true, msg: err?.response?.data?.detail || 'Failed to load profile' }));
+      .catch(() => { if (current()) setSnackbar({ open: true, msg: 'Failed to load profile' }); });
   };
 
   const openRateWorker = async (workerUserId: number) => {
+    if (!scopeCurrent()) return;
+    const generation = ++ratingGeneration.current;
+    const current = () => scopeCurrent() && generation === ratingGeneration.current;
+    setRatingScope(scope);
+    setRepeatPrompt(null);
+    setRepeatAnswer(null);
     setSelectedWorkerId(workerUserId);
     setRateModalOpen(true);
     setLoadingExistingWorkerRating(true);
     try {
-      const existing = await fetchMyRatingForTargetService({
-        targetType: 'worker',
-        targetId: workerUserId,
-      });
+      const prompt = await getRepeatWorkPrompt({ target_type: 'worker', target_id: workerUserId });
+      if (!current()) return;
+      const existing = prompt.mode === 'initial' ? await fetchMyRatingForTargetService({ targetType: 'worker', targetId: workerUserId }) : null;
+      if (!current()) return;
+      setRepeatPrompt(prompt);
       if (existing) {
         setCurrentStars(existing.stars || 0);
         setCurrentComment(existing.comment || '');
@@ -109,11 +196,12 @@ export default function HistoryShiftsPage() {
         setCurrentComment('');
       }
     } catch {
-      setSnackbar({ open: true, msg: 'Failed to load existing rating' });
+      if (!current()) return;
+      setSnackbar({ open: true, msg: 'Could not load review eligibility. Close and try again.' });
       setCurrentStars(0);
       setCurrentComment('');
     } finally {
-      setLoadingExistingWorkerRating(false);
+      if (current()) setLoadingExistingWorkerRating(false);
     }
   };
 
@@ -123,13 +211,17 @@ export default function HistoryShiftsPage() {
 
       <OwnerAssignedShiftBoard
         title="Shift History"
-        shifts={shifts}
-        loading={loading}
+        shifts={visibleShifts}
+        loading={loading || shiftsScope !== scope}
         emptyText="Finished shifts show here, so you can check them and rate the team."
         mode="history"
+        canCopyShift={canCopyShift}
+        onCopyShift={copyShift}
         onViewAssigned={openProfile}
         onRateAssigned={openRateWorker}
       />
+      <BookingOutcomes accountId={user?.id} scope={outcomesReady && outcomesSite != null ? { side: 'pharmacy', pharmacyId: outcomesSite } : null}
+        unavailable={outcomesSite == null ? 'Choose a pharmacy to see its booking outcomes.' : 'Booking outcomes are unavailable in this pharmacy workspace.'} />
 
       <Snackbar
         open={snackbar.open}
@@ -143,13 +235,23 @@ export default function HistoryShiftsPage() {
         }
       />
 
-      <Dialog open={rateModalOpen} onClose={() => setRateModalOpen(false)} fullWidth maxWidth="sm">
+      <Dialog open={rateModalOpen && ratingScope === scope} onClose={() => !savingWorkerRating && closeRateWorker()} fullWidth maxWidth="sm">
         <DialogTitle>Review Assigned Team Member</DialogTitle>
         <DialogContent>
           {loadingExistingWorkerRating ? (
             <Box display="flex" justifyContent="center" py={3}>
               <Skeleton variant="rectangular" width="100%" height={100} />
             </Box>
+          ) : repeatPrompt?.mode === 'followup' ? (
+            <Box display="flex" flexDirection="column" gap={2}>
+              <Typography>Would you work with this worker again? Completed shift: {repeatPrompt.date}</Typography>
+              <Typography variant="body2">Only response totals are shared, not your individual answer.</Typography>
+              <Box display="flex" gap={1}>{[true, false].map(answer => <Button key={String(answer)} aria-pressed={repeatAnswer === answer} variant={repeatAnswer === answer ? 'contained' : 'outlined'} onClick={() => setRepeatAnswer(answer)} disabled={savingWorkerRating}>{answer ? 'Yes' : 'No'}</Button>)}</Box>
+            </Box>
+          ) : repeatPrompt?.mode === 'complete' ? (
+            <Typography>All eligible feedback is recorded.</Typography>
+          ) : !repeatPrompt ? (
+            <Typography role="alert">Review eligibility could not be loaded.</Typography>
           ) : (
             <Box display="flex" flexDirection="column" gap={2} mt={1}>
               <Typography>Select a star rating:</Typography>
@@ -171,28 +273,35 @@ export default function HistoryShiftsPage() {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setRateModalOpen(false)}>Cancel</Button>
+          <Button onClick={closeRateWorker} disabled={savingWorkerRating}>Cancel</Button>
           <Button
             onClick={async () => {
-              if (!selectedWorkerId) return;
+              if (!scopeCurrent() || ratingScope !== scope) return;
+              if (!selectedWorkerId || !repeatPrompt || repeatPrompt.mode === 'complete' || savingRef.current) return;
+              if (repeatPrompt.mode === 'followup' ? repeatAnswer === null : currentStars === 0) return;
+              const generation = ratingGeneration.current;
+              savingRef.current = true;
               setSavingWorkerRating(true);
               try {
-                await createRatingService({
+                if (repeatPrompt.mode === 'followup') {
+                  await submitRepeatWorkResponse({ target_type: 'worker', target_id: selectedWorkerId, assignment_id: repeatPrompt.assignment_id, would_work_again: repeatAnswer! });
+                } else await createRatingService({
                   direction: 'OWNER_TO_WORKER',
                   ratee_user: selectedWorkerId,
                   stars: currentStars,
                   comment: currentComment,
                 });
-                setSnackbar({ open: true, msg: 'Rating saved successfully!' });
-                setRateModalOpen(false);
+                if (!scopeCurrent() || generation !== ratingGeneration.current) return;
+                setSnackbar({ open: true, msg: 'Feedback saved successfully!' });
+                closeRateWorker();
               } catch {
-                setSnackbar({ open: true, msg: 'Failed to save rating' });
+                if (scopeCurrent() && generation === ratingGeneration.current) setSnackbar({ open: true, msg: 'Failed to save feedback. Try again.' });
               } finally {
-                setSavingWorkerRating(false);
+                if (scopeCurrent()) { savingRef.current = false; setSavingWorkerRating(false); }
               }
             }}
             variant="contained"
-            disabled={savingWorkerRating || currentStars === 0}
+            disabled={savingWorkerRating || loadingExistingWorkerRating || !repeatPrompt || repeatPrompt.mode === 'complete' || (repeatPrompt.mode === 'followup' ? repeatAnswer === null : currentStars === 0)}
             sx={gradientButtonSx}
           >
             {savingWorkerRating ? 'Saving...' : 'Save Rating'}
@@ -200,7 +309,10 @@ export default function HistoryShiftsPage() {
         </DialogActions>
       </Dialog>
 
-      <WorkerProfileDialog open={dialogOpen} loading={false} profile={profile} onClose={closeDialog} />
+      <WorkerProfileDialog open={showProfile} loading={false} profile={profile} onClose={closeDialog}
+        privateControls={showProfile && profileContext?.pharmacyId ? <PharmacyWorkerBlockControl
+          pharmacyId={profileContext.pharmacyId} workerId={profileContext.workerId}
+          pharmacyName={profileContext.pharmacyName} /> : null} />
     </Container>
   );
 }

@@ -5,6 +5,23 @@ from shifts.access import ShiftActionRefused
 from shifts.models import Shift, ShiftOffer
 
 
+def lock_pharmacy_booking_scope(pharmacy_ids, *, deleting=False):
+    """Acquire Shift → Pharmacy before any User or assignment mutation.
+
+    A strong parent lock fences new FK inserts for deletion. If a new posting
+    committed while we waited for the parent, retry instead of taking its Shift
+    lock in reverse order. No new booking can be silently cascaded away.
+    """
+    from organizations.models import Pharmacy
+    ids = sorted({int(value) for value in pharmacy_ids})
+    shift_ids = set(Shift.objects.select_for_update().filter(pharmacy_id__in=ids)
+                    .order_by('pk').values_list('pk', flat=True))
+    list(Pharmacy.objects.select_for_update(no_key=not deleting).filter(pk__in=ids)
+         .order_by('pk').values_list('pk', flat=True))
+    if deleting and set(Shift.objects.filter(pharmacy_id__in=ids).values_list('pk', flat=True)) != shift_ids:
+        raise ShiftActionRefused('The pharmacy bookings changed. Refresh before deleting.', status.HTTP_409_CONFLICT)
+
+
 def protect_shift_deletion(shift):
     """Require the caller to hold the Shift row lock until deletion commits."""
     if shift.slot_assignments.exists():

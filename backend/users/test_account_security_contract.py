@@ -1,3 +1,4 @@
+from users.legal import current_legal_versions
 """Security behaviour of the account endpoints: e-mail and mobile OTP (lockout, expiry, cooldowns, provider failure),
 logout revocation, WebSocket tickets, password-reset and resend non-enumeration, and account deletion.
 
@@ -31,7 +32,9 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from onboarding.models import OwnerOnboarding, PharmacistOnboarding
-from users.models import WebSocketTicket
+from users.models import AccountLifecycle, WebSocketTicket
+from users.lifecycle import finalize_account_deletion
+from users.test_lifecycle_support import LifecycleTestBindings
 
 User = get_user_model()
 API = "/api/v1/users/"
@@ -86,7 +89,7 @@ class RegistrationDuplicateEmailTests(TestCase):
                 "password": "DifferentPassword123!",
                 "confirm_password": "DifferentPassword123!",
                 "role": "OWNER",
-                "accepted_terms": True,
+                "accepted_terms": True, "legal_versions": current_legal_versions(),
                 "captcha_token": "test-token",
             })
         self.assertEqual(response.status_code, 400)
@@ -157,26 +160,27 @@ class EmailOtpTests(TestCase):
 
 
 class MobileOtpDisplaySettingsTests(SimpleTestCase):
-    def test_display_mode_is_limited_to_test_environments(self):
+    def test_runtime_settings_never_enable_display_from_the_environment(self):
         cases = [
-            ("local", "True", None, True),
-            ("local", "True", "False", False),
-            ("local", "False", None, False),
-            ("staging", "False", "True", True),
-            ("staging", "False", "False", False),
-            ("vps", "False", "True", False),
-            ("production", "True", "True", False),
-            ("prod", "True", "True", False),
-            ("unknown", "True", "True", False),
+            ("local", "True", None),
+            ("local", "True", "True"),
+            ("local", "False", None),
+            ("test", "True", "True"),
+            ("staging", "False", "True"),
+            ("vps", "False", "True"),
+            ("production", "True", "True"),
+            ("prod", "True", "True"),
+            ("unknown", "True", "True"),
         ]
         # CI runs manage.py from the repository root, so give the child process
         # the backend directory explicitly or `core` cannot be imported.
         backend_dir = str(Path(__file__).resolve().parents[1])
-        for app_env, debug, flag, expected in cases:
+        for app_env, debug, flag in cases:
             with self.subTest(app_env=app_env, debug=debug, flag=flag):
                 environment = {**os.environ, "APP_ENV": app_env, "DEBUG": debug,
                                "DJANGO_ENV_FILE": "/nonexistent/otp-settings-test.env",
                                "DJANGO_CACHE_URL": "redis://127.0.0.1:6379/15",
+                               "MOBILE_OTP_SYNTHETIC_RECIPIENTS": "ignored-environment-value",
                                "PYTHONPATH": os.pathsep.join(
                                    filter(None, [backend_dir, os.environ.get("PYTHONPATH")]))}
                 environment.pop("MOBILE_OTP_DISPLAY_IN_APP", None)
@@ -184,15 +188,15 @@ class MobileOtpDisplaySettingsTests(SimpleTestCase):
                     environment["MOBILE_OTP_DISPLAY_IN_APP"] = flag
                 result = subprocess.run(
                     [sys.executable, "-c",
-                     "from core.settings import MOBILE_OTP_DISPLAY_IN_APP; "
-                     "print('display=' + str(MOBILE_OTP_DISPLAY_IN_APP))"],
+                     "from core.settings import MOBILE_OTP_SYNTHETIC_RECIPIENTS; "
+                     "print('synthetic-only-default=' + str(MOBILE_OTP_SYNTHETIC_RECIPIENTS == frozenset()))"],
                     env=environment, cwd=backend_dir, capture_output=True, text=True, timeout=30,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr[-2000:])
-                self.assertIn(f"display={expected}", result.stdout.splitlines())
+                self.assertIn("synthetic-only-default=True", result.stdout.splitlines())
 
 
-@override_settings(DEBUG=False, MOBILE_OTP_DISPLAY_IN_APP=False, MOBILEMESSAGE_SENDER="CT",
+@override_settings(DEBUG=False, MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset(), MOBILEMESSAGE_SENDER="CT",
                    MOBILEMESSAGE_USERNAME="u", MOBILEMESSAGE_PASSWORD="p")
 class MobileOtpTests(TestCase):
     IDENTITY = {"first_name": "Ann", "last_name": "Lee", "username": "ann.lee"}
@@ -231,9 +235,9 @@ class MobileOtpTests(TestCase):
         self.assertEqual((again.status_code, resend.status_code), (429, 429))
         sms.assert_not_called()
 
-    @override_settings(MOBILE_OTP_DISPLAY_IN_APP=True)
-    def test_display_mobile_otp_skips_sms_and_does_not_log_or_print_the_secret(self):
-        user = make_user("PHARMACIST", is_otp_verified=True)
+    @override_settings(MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset({("synthetic-otp@example.test", "61491570006")}))
+    def test_exact_synthetic_pair_skips_sms_and_does_not_log_or_print_the_secret(self):
+        user = User.objects.create_user(email="synthetic-otp@example.test", role="PHARMACIST", is_otp_verified=True)
         client = self.client_for(user)
         with mock.patch("users.api_otp.generate_otp", return_value="123456"), \
                 mock.patch("users.api_otp._send_mobile_otp_sms") as sms, \
@@ -242,7 +246,7 @@ class MobileOtpTests(TestCase):
             response, _ = post(
                 client,
                 "mobile/request-otp/",
-                {"mobile_number": "0412345678", **self.IDENTITY},
+                {"mobile_number": "0491 570 006", **self.IDENTITY},
             )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["debug_otp"], "123456")
@@ -274,6 +278,46 @@ class MobileOtpTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.is_mobile_verified)
         self.assertIsNone(user.mobile_otp_code)
+
+    @override_settings(MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset({("synthetic-otp@example.test", "61491570006")}))
+    def test_nonmatching_account_or_destination_use_sms_on_request_and_resend(self):
+        for email, entered, normalized in (
+            ("nonmatching-otp@example.test", "0491 570 006", "61491570006"),
+            ("synthetic-otp@example.test", "0491 570 007", "61491570007"),
+        ):
+            with self.subTest(email=email, destination=normalized):
+                user = User.objects.create_user(email=email, role="PHARMACIST", is_otp_verified=True)
+                client = self.client_for(user)
+                with mock.patch("users.api_otp._send_mobile_otp_sms", return_value=True) as sms:
+                    response, _ = post(client, "mobile/request-otp/", {
+                        **self.IDENTITY, "mobile_number": entered, "username": f"test.otp.{normalized[-1]}",
+                    })
+                    self.assertEqual((response.status_code, response.data), (200, {"detail": "OTP sent successfully"}))
+                    user.refresh_from_db()
+                    user.mobile_otp_created_at = timezone.now() - timedelta(seconds=61)
+                    user.save(update_fields=["mobile_otp_created_at"])
+                    response, _ = post(client, "mobile/resend-otp/", {})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertNotIn("debug_otp", response.data)
+                self.assertEqual([(call.kwargs["action"], call.kwargs["user_id"], call.kwargs["mobile_number"])
+                                  for call in sms.call_args_list],
+                                 [("send", user.id, normalized), ("resend", user.id, normalized)])
+
+    @override_settings(MOBILE_OTP_SYNTHETIC_RECIPIENTS=frozenset({("synthetic-otp@example.test", "61491570006")}))
+    def test_resend_checks_pending_destination_not_previously_verified_number(self):
+        user = User.objects.create_user(
+            email="synthetic-otp@example.test", role="PHARMACIST",
+            mobile_number="61491570006", is_mobile_verified=True, pending_mobile_number="61491570007",
+        )
+        with mock.patch("users.api_otp._send_mobile_otp_sms", return_value=True) as sms:
+            response, _ = post(self.client_for(user), "mobile/resend-otp/", {})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("debug_otp", response.data)
+        sms.assert_called_once()
+        self.assertEqual(sms.call_args.kwargs["mobile_number"], "61491570007")
+        user.refresh_from_db()
+        self.assertEqual((user.mobile_number, user.pending_mobile_number, user.is_mobile_verified),
+                         ("61491570006", "61491570007", True))
 
     def test_provider_failure_is_a_502(self):
         user = make_user("PHARMACIST", is_otp_verified=True)
@@ -320,14 +364,18 @@ class MobileOtpTests(TestCase):
         self.assertEqual((user.is_mobile_verified, user.mobile_otp_code, user.mobile_otp_failed_attempts), (True, None, 0))
 
         identity = {"first_name": user.first_name, "last_name": user.last_name, "username": user.username or "ann.lee"}
-        changed, _ = post(client, "mobile/request-otp/", {"mobile_number": "0499999999", **identity})
-        self.assertEqual(changed.data["mobile_number"], "Verified mobile number is locked and cannot be changed.")
+        with self.provider():
+            changed, _ = post(client, "mobile/request-otp/", {"mobile_number": "0499999999", **identity})
+        self.assertEqual(changed.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual((user.mobile_number, user.pending_mobile_number, user.is_mobile_verified),
+                         ("61412345678", "61499999999", True))
 
 
 class SessionTests(TestCase):
     def test_reset_secret_is_email_only(self):
         from notifications.models import Notification
-        user = make_user("PHARMACIST")
+        user = make_user("PHARMACIST", is_otp_verified=True)
         with self.captureOnCommitCallbacks(execute=True):
             response, _ = post(APIClient(), "password-reset/", {"email": user.email}, eager=True)
         self.assertEqual(response.status_code, 200)
@@ -403,15 +451,20 @@ class SessionTests(TestCase):
             with self.subTest(remember=remember):
                 user = make_user("PHARMACIST", is_otp_verified=True, mobile_number="61412345678",
                                  mobile_otp_code=make_password("222333"), mobile_otp_created_at=timezone.now())
-                client = APIClient()
+                client = APIClient(HTTP_X_CLIENT_PLATFORM="web")
                 login, _ = post(client, "login/", {"email": user.email, "password": "test-pass", "remember_me": remember})
                 self.assertEqual(login.status_code, 200, login.data)
                 response, _ = post(client, "mobile/verify-otp/", {"otp": "222333"})
                 self.assertEqual(response.status_code, 200, response.data)
                 cookie = response.cookies["ct_refresh"]
-                self.assertEqual(cookie["max-age"], 604800 if remember else "")
+                if remember:
+                    self.assertIn(cookie["max-age"], range(7775998, 7776001))
+                else:
+                    self.assertEqual(cookie["max-age"], "")
                 self.assertEqual(RefreshToken(cookie.value)["remember_me"], remember)
-                self.assertEqual(RefreshToken(cookie.value)['sid'], RefreshToken(login.data['refresh'])['sid'])
+                original = RefreshToken(login.cookies["ct_refresh"].value)
+                self.assertEqual(RefreshToken(cookie.value)['sid'], original['sid'])
+                self.assertEqual(RefreshToken(cookie.value)['exp'], original['exp'])
 
     def test_password_reset_revokes_existing_refresh_tokens_and_sessions(self):
         user = make_user("PHARMACIST", is_otp_verified=True)
@@ -491,11 +544,12 @@ class SessionTests(TestCase):
         self.assertEqual(WebSocketTicket.objects.filter(user=user).count(), 2)
 
     def test_password_reset_request_does_not_reveal_accounts(self):
-        user = make_user("PHARMACIST")
+        user = make_user("PHARMACIST", is_otp_verified=True)
         expected = {"detail": "If this email exists, a reset link has been sent."}
         mail.outbox = []
         known, _ = post(APIClient(), "password-reset/", {"email": user.email.upper()}, eager=True)
         self.assertEqual([(m.subject, m.to) for m in mail.outbox], [("Reset your password", [user.email])])
+        self.assertIn("We received a request to reset your password", mail.outbox[0].body)
         mail.outbox = []
         unknown, _ = post(APIClient(), "password-reset/", {"email": "nobody@example.com"}, eager=True)
         self.assertEqual(mail.outbox, [])
@@ -503,7 +557,16 @@ class SessionTests(TestCase):
 
 
 @override_settings(STORAGES=STORAGES)
-class AccountDeletionTests(TestCase):
+class AccountDeletionTests(LifecycleTestBindings, TestCase):
+    def schedule_and_finalize(self, user, client=None):
+        response = (client or client_for(user)).delete('/api/v1/account/',
+            {'reason': 'Leaving the service', 'pause_offered': True}, format='json')
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertTrue(User.objects.get(pk=user.pk).is_active)
+        lifecycle = AccountLifecycle.objects.get(user=user)
+        self.assertTrue(finalize_account_deletion(user.pk, now=lifecycle.deletion_due_at))
+        return response
+
     def test_deletion_removes_authored_and_legacy_talent_posts_but_keeps_other_users(self):
         from onboarding.models import ExplorerOnboarding
         from talent.models import ExplorerPost
@@ -515,8 +578,7 @@ class AccountDeletionTests(TestCase):
         other = make_user("EXPLORER")
         control = ExplorerPost.objects.create(author_user=other, headline="still available")
         with queued_emails():
-            response = client_for(user).delete("/api/v1/account/")
-        self.assertEqual(response.status_code, 200)
+            self.schedule_and_finalize(user)
         self.assertFalse(ExplorerPost.objects.filter(pk__in=[authored.pk, legacy.pk]).exists())
         self.assertTrue(ExplorerPost.objects.filter(pk=control.pk).exists())
         for viewer, path in ((None, "public-feed/"), (other, "feed/")):
@@ -534,9 +596,8 @@ class AccountDeletionTests(TestCase):
         email = pharmacist.email
         client = APIClient()
         client.force_authenticate(pharmacist)
-        with queued_emails() as sent:
-            response = client.delete(path)
-        self.assertEqual((response.status_code, response.data), (200, {"success": True}))
+        with queued_emails() as sent, self.captureOnCommitCallbacks(execute=True):
+            self.schedule_and_finalize(pharmacist, client)
         pharmacist.refresh_from_db()
         self.assertEqual((pharmacist.is_active, pharmacist.email, pharmacist.username, pharmacist.first_name,
                           pharmacist.mobile_number, pharmacist.has_usable_password()),
@@ -547,12 +608,13 @@ class AccountDeletionTests(TestCase):
         onboarding.refresh_from_db()
         self.assertEqual((bool(onboarding.government_id), onboarding.government_id_type, onboarding.identity_meta),
                          (False, None, {}))
-        self.assertEqual(sent, [("emails/account_deleted.html", (email,))])
+        self.assertEqual(sent, [("emails/account_deletion_requested.html", (email,)),
+                                ("emails/account_deleted.html", (email,))])
 
         again = APIClient()
         again.force_authenticate(pharmacist)
-        repeat = again.delete(path)
-        self.assertEqual((repeat.status_code, repeat.data), (200, {"success": True}))
+        repeat = again.delete(path, {'reason': 'Request replay', 'pause_offered': True}, format='json')
+        self.assertEqual((repeat.status_code, repeat.data['state']), (202, 'DELETED'))
 
         owner, _ = make_owner_with_pharmacy("Deleting Owner")
         owner_onboarding = OwnerOnboarding.objects.get(user=owner)
@@ -560,8 +622,7 @@ class AccountDeletionTests(TestCase):
         client = APIClient()
         client.force_authenticate(owner)
         with queued_emails():
-            response = client.delete(path)
-        self.assertEqual(response.status_code, 200)
+            self.schedule_and_finalize(owner, client)
         owner_onboarding.refresh_from_db()
         # Regression: an owner's identity documents used to be left behind by the deletion clean-up.
         self.assertFalse(owner_onboarding.government_id)

@@ -9,7 +9,7 @@ from shifts.assignment import guard_roster_assignment
 from workforce.roster.assignment_rates import _validate_and_price
 from workforce.roster.edit_guards import _delete_empty_shift, _parse_date, _parse_time, _protect_assignment_history, _protect_marketplace_slot
 from workforce.roster.periods import get_roster_period_assignments
-from workforce.roster.slot_locking import lock_roster_shifts
+from workforce.roster.slot_locking import lock_roster_shifts, lock_roster_workers
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -64,7 +64,7 @@ def bulk_edit_roster_period(roster_period, operations, user):
                             worker_ids.add(int(op[key]))
                         except (TypeError, ValueError):
                             raise ValidationError("Worker ID must be an integer.")
-        list(User.objects.select_for_update().filter(pk__in=worker_ids).order_by("pk"))
+        lock_roster_workers(worker_ids)
 
         # Finalization locks Shift before Slot. Lock every existing target parent in one
         # order before taking slot locks, including the deferred FK check of a new assignment.
@@ -119,6 +119,7 @@ def bulk_edit_roster_period(roster_period, operations, user):
                     date=shift_date,
                     roster_period=roster_period,
                     planned_break_minutes=op.get("planned_break_minutes", 0),
+                    planned_breaks=op.get("planned_breaks", []),
                     start_time=st,
                     end_time=et,
                 )
@@ -138,6 +139,7 @@ def bulk_edit_roster_period(roster_period, operations, user):
                             user=worker,
                             pharmacy=roster_period.pharmacy,
                             work_date=shift_date,
+                            allow_invited=True,
                         ),
                     )
                 changed_slots.add(new_slot.pk)
@@ -165,6 +167,7 @@ def bulk_edit_roster_period(roster_period, operations, user):
                     user=worker,
                     pharmacy=roster_period.pharmacy,
                     work_date=slot.date,
+                    allow_invited=True,
                 )
                 ShiftSlotAssignment.objects.update_or_create(
                     slot=slot,
@@ -245,7 +248,10 @@ def bulk_edit_roster_period(roster_period, operations, user):
                 slot.end_time = et
                 if "planned_break_minutes" in op:
                     slot.planned_break_minutes = op["planned_break_minutes"]
-                slot.save(update_fields=["start_time", "end_time", "planned_break_minutes"])
+                if "planned_breaks" in op:
+                    slot.planned_breaks = op["planned_breaks"]
+                slot.save(update_fields=["start_time", "end_time"] +
+                    [field for field in ("planned_break_minutes", "planned_breaks") if field in op])
                 changed_slots.add(slot.pk)
                 summary["updated"] += 1
 
@@ -294,6 +300,7 @@ def bulk_edit_roster_period(roster_period, operations, user):
                             user=worker,
                             pharmacy=roster_period.pharmacy,
                             work_date=target_date,
+                            allow_invited=True,
                         )
                         ShiftSlotAssignment.objects.update_or_create(
                             slot=slot,

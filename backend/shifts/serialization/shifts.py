@@ -4,15 +4,19 @@ from rest_framework import serializers
 from onboarding.services.skill_identity import normalize_skills
 from drf_spectacular.utils import extend_schema_field
 from onboarding.models import OtherStaffOnboarding, PharmacistOnboarding
-from shifts.models import Shift, ShiftDescriptionTemplate, ShiftOffer
-from shifts.escalation import allowed_tiers
+from shifts.models import Shift, ShiftDescriptionTemplate, ShiftOffer, SuspensionRepostCredit
+from shifts.escalation import allowed_tiers, validate_visibility
 from shifts.pricing import expand_shift_slots
 from shifts.selectors import slot_occurrence_ended
 from django.utils import timezone
 from organizations.access import user_can_manage_pharmacy
 from organizations.timezone import get_pharmacy_timezone
-from organizations.serializers import anonymize_pharmacy_detail, PharmacySerializer, user_can_view_full_pharmacy
-from shifts.posting import ensure_escalation_stamps, normalize_money_value, normalize_slots_payload, post_shift, revise_shift
+from organizations.serializers import PharmacySerializer, user_can_view_full_pharmacy
+from shifts.pharmacy_visibility import project_shift_pharmacy, should_mask_shift_pharmacy
+from shifts.posting import (
+    ensure_escalation_stamps, normalize_money_value, normalize_slots_payload, post_shift,
+    revise_shift, role_change_requires_new_post,
+)
 from shifts.travel import haversine_km
 from shifts.rate_visibility import project_published_rates, published_rates_visible
 from .slots import ShiftSlotSerializer
@@ -60,6 +64,9 @@ class ShiftSerializer(serializers.ModelSerializer):
     slot_assignments = serializers.SerializerMethodField()
     pending_payment_slot_ids = serializers.SerializerMethodField()
     payment_options = serializers.SerializerMethodField()
+    booking_changes = serializers.SerializerMethodField()
+    posting_state = serializers.SerializerMethodField()
+    recruitment_entitlement = serializers.SerializerMethodField()
 
     role_label = serializers.SerializerMethodField()
     ui_is_negotiable = serializers.SerializerMethodField()
@@ -80,18 +87,19 @@ class ShiftSerializer(serializers.ModelSerializer):
     notify_pharmacy_staff = serializers.BooleanField(write_only=True, required=False, default=False)
     notify_favorite_staff = serializers.BooleanField(write_only=True, required=False, default=False)
     notify_chain_members = serializers.BooleanField(write_only=True, required=False, default=False)
+    widening_notice_choices = serializers.SerializerMethodField()
     apply_rates_to_pharmacy = serializers.BooleanField(write_only=True, required=False, default=False)
 
     class Meta:
         model = Shift
         fields = [
             'id', 'created_by','created_at', 'pharmacy',  'pharmacy_detail', 'dedicated_user', 'role_needed', 'employment_type', 'visibility',
-            'escalation_level', 'escalate_to_owner_chain', 'escalate_to_org_chain', 'escalate_to_platform',
+            'escalation_level', 'escalate_to_owner_chain', 'escalation_region', 'escalate_to_region', 'escalate_to_org_chain', 'escalate_to_platform',
             'must_have', 'nice_to_have', 'rate_type', 'fixed_rate', 'owner_adjusted_rate','slots','single_user_only',
             'post_anonymously',
             'escalate_to_locum_casual',
             'interested_users_count', 'reveal_quota', 'reveal_count', 'workload_tags','support_on_shift','slot_assignments',
-            'pending_payment_slot_ids', 'payment_options',
+            'pending_payment_slot_ids', 'payment_options', 'booking_changes', 'posting_state', 'recruitment_entitlement',
             'allowed_escalation_levels','is_single_user', 'description',
             'flexible_timing',
             'min_hourly_rate', 'max_hourly_rate', 'min_annual_salary', 'max_annual_salary', 'super_percent',
@@ -100,6 +108,7 @@ class ShiftSerializer(serializers.ModelSerializer):
             'role_label', 'ui_is_negotiable', 'ui_is_flexible_time', 'ui_allow_partial',
             'ui_location_city', 'ui_location_state', 'ui_address_line', 'ui_distance_km', 'ui_is_urgent',
             'notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members',
+            'widening_notice_choices',
             'apply_rates_to_pharmacy',
             'payment_status',
             'published_rates_visible',
@@ -108,6 +117,14 @@ class ShiftSerializer(serializers.ModelSerializer):
             'id', 'created_by', 'escalation_level', 'payment_status',
             'interested_users_count', 'reveal_count',
             'allowed_escalation_levels']
+
+    def get_posting_state(self, obj):
+        from shifts.post_lifecycle import post_state
+        return post_state(obj)
+
+    def get_recruitment_entitlement(self, obj):
+        from billing.recruitment_entitlements import recruitment_entitlement_projection
+        return recruitment_entitlement_projection(obj)
 
     def get_fields(self):
         fields = super().get_fields()
@@ -191,14 +208,49 @@ class ShiftSerializer(serializers.ModelSerializer):
             for key in ['min_hourly_rate', 'max_hourly_rate', 'min_annual_salary', 'max_annual_salary']:
                 attrs.pop(key, None)
 
+        pharmacy = attrs.get('pharmacy') or getattr(self.instance, 'pharmacy', None)
+        dedicated = attrs.get('dedicated_user', getattr(self.instance, 'dedicated_user_id', None))
+        if pharmacy is not None and not dedicated:
+            from organizations.regional_escalation import validate_region_selection
+            validate_region_selection(pharmacy, attrs, instance=self.instance)
+            from organizations.proprietor_publication import is_advertised_shift, validate_public_pharmacist_advertising
+            from shifts.escalation import _has_open_posted_work
+            opening_work = (self.instance is None or (is_advertised_shift(self.instance) and (
+                'slots' in (getattr(self, 'initial_data', {}) or {})
+                or _has_open_posted_work(self.instance, timezone.now())
+            )))
+            actor = getattr(self.context.get('request'), 'user', None)
+            if opening_work and user_can_manage_pharmacy(actor, pharmacy):
+                validate_public_pharmacist_advertising(
+                    pharmacy, role, attrs.get('visibility', getattr(self.instance, 'visibility', None)),
+                )
+
         return attrs
+
+    @extend_schema_field(serializers.DictField(child=serializers.BooleanField()))
+    def get_widening_notice_choices(self, instance):
+        choices = instance.widening_notice_choices
+        if not isinstance(choices, dict):
+            return {}
+        return {key: choices[key] for key in ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members')
+                if type(choices.get(key)) is bool}
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get('request')
         user = getattr(request, 'user', None) if request else None
-        if instance.post_anonymously and not user_can_view_full_pharmacy(user, instance.pharmacy):
-            data['pharmacy_detail'] = anonymize_pharmacy_detail(data.get('pharmacy_detail'))
+        data['pharmacy_detail'] = project_shift_pharmacy(instance, user, data.get('pharmacy_detail'))
+        can_manage = user_can_manage_pharmacy(user, instance.pharmacy)
+        if (not can_manage or getattr(self.context.get('view'), 'action', None) != 'retrieve'
+                or instance.dedicated_user_id or instance.is_roster_container):
+            data.pop('widening_notice_choices', None)
+        if not can_manage:
+            data.pop('escalation_region', None)
+        elif getattr(self.context.get('view'), 'action', None) == 'retrieve':
+            data['role_change_requires_new_post'] = role_change_requires_new_post(instance)
+        if (history_copy_as_of := self.context.get('history_copy_as_of')) is not None:
+            from shifts.posting_copy import copy_clock_windows
+            data['can_copy_for_new_post'] = can_manage and bool(copy_clock_windows(instance, now=history_copy_as_of))
         if not user_can_view_full_pharmacy(user, instance.pharmacy):
             for field in PharmacySerializer.file_fields:
                 data.get('pharmacy_detail', {}).pop(field, None)
@@ -255,7 +307,7 @@ class ShiftSerializer(serializers.ModelSerializer):
         pharmacy = getattr(obj, 'pharmacy', None)
         request = self.context.get('request')
         user = getattr(request, 'user', None) if request else None
-        anonymize = obj.post_anonymously and not user_can_view_full_pharmacy(user, pharmacy)
+        anonymize = should_mask_shift_pharmacy(obj, user)
         return self._get_address_parts(pharmacy, anonymize=anonymize)
 
     def _get_user_location(self, user):
@@ -287,7 +339,9 @@ class ShiftSerializer(serializers.ModelSerializer):
         return round(self._haversine_km(float(user_lat), float(user_lon), float(pharm_lat), float(pharm_lon)), 1)
 
     def get_ui_is_urgent(self, obj):
-        return bool(obj.is_urgent)
+        return bool(obj.is_urgent or SuspensionRepostCredit.objects.filter(
+            shift_id=obj.pk, used_at__isnull=True, work_date__gte=timezone.localdate(),
+        ).exists())
 
     # owned by shifts.escalation
     build_allowed_tiers = staticmethod(allowed_tiers)
@@ -324,12 +378,7 @@ class ShiftSerializer(serializers.ModelSerializer):
         # Build the correct path
         allowed_tiers = self.build_allowed_tiers(validated_data['pharmacy'])
 
-        # Ensure the front-end’s choice is valid
-        chosen = validated_data.get('visibility')
-        if chosen not in allowed_tiers:
-            raise serializers.ValidationError({
-                'visibility': f"Invalid choice; must be one of {allowed_tiers}"
-            })
+        validate_visibility(validated_data['pharmacy'], validated_data.get('visibility'), allowed_tiers)
 
         request = self.context.get('request')
         return post_shift(
@@ -343,28 +392,24 @@ class ShiftSerializer(serializers.ModelSerializer):
             notify_favorite_staff=notify_favorite_staff,
             notify_chain_members=notify_chain_members,
             apply_rates_to_pharmacy=apply_rates_to_pharmacy,
+            posting_purchase_id=self.context.get('posting_purchase_id'),
         )
 
     def update(self, instance, validated_data):
-        validated_data.pop('notify_pharmacy_staff', None)
-        validated_data.pop('notify_favorite_staff', None)
-        validated_data.pop('notify_chain_members', None)
+        notice_choices = {}
+        for key in ('notify_pharmacy_staff', 'notify_favorite_staff', 'notify_chain_members'):
+            value = validated_data.pop(key, None)
+            if key in self.initial_data and value is not None:
+                notice_choices[key] = value
         apply_rates_to_pharmacy = validated_data.pop('apply_rates_to_pharmacy', False)
-        allowed_tiers = None
-        if 'visibility' in validated_data:
-            allowed_tiers = self.build_allowed_tiers(instance.pharmacy)
-            new_vis = validated_data['visibility']
-            if new_vis not in allowed_tiers:
-                raise serializers.ValidationError({
-                    'visibility': f"Invalid choice; must be one of {allowed_tiers}"
-                })
         return revise_shift(
             instance,
             validated_data,
-            allowed_tiers=allowed_tiers,
             slots_payload=self._initial_slots_payload(),
             rate_request_data=getattr(self.context.get('request'), 'data', {}),
             apply_rates_to_pharmacy=apply_rates_to_pharmacy,
+            actor=getattr(self.context.get('request'), 'user', None),
+            notice_choices=notice_choices,
         )
 
     def get_slots(self, obj): # NEW METHOD
@@ -386,21 +431,19 @@ class ShiftSerializer(serializers.ModelSerializer):
         # Get all slots for this shift
         assigned_pairs = {
             (assignment.slot_id, assignment.slot_date)
-            for assignment in obj.slot_assignments.all()
+            for assignment in obj.slot_assignments.filter(cover_released_at__isnull=True).all()
         }
         assignment_by_pair = {
             (assignment.slot_id, assignment.slot_date): assignment.id
-            for assignment in obj.slot_assignments.all()
+            for assignment in obj.slot_assignments.filter(cover_released_at__isnull=True).all()
         }
         pending_payment_offers = list(obj.offers.filter(
             status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
             slot_id__isnull=False,
         ))
         pending_payment_by_pair = {}
-        pending_payment_by_slot = {}
         for offer in pending_payment_offers:
             pending_payment_by_pair.setdefault((offer.slot_id, offer.offered_slot_date), offer.id)
-            pending_payment_by_slot.setdefault(offer.slot_id, offer.id)
 
         filtered_slots = []
         for entry in expand_shift_slots(obj):
@@ -414,9 +457,9 @@ class ShiftSerializer(serializers.ModelSerializer):
                 continue
             pending_payment_offer_id = (
                 pending_payment_by_pair.get((slot.id, slot_date))
-                or pending_payment_by_slot.get(slot.id)
+                or pending_payment_by_pair.get((slot.id, None))
             )
-            locked_by_offer_id = pending_payment_offer_id
+            locked_by_offer_id = pending_payment_offer_id if obj.is_roster_container else None
             filtered_slots.append({
                 'id': slot.id,
                 'date': slot_date.isoformat(),
@@ -424,6 +467,7 @@ class ShiftSerializer(serializers.ModelSerializer):
                 'end_time': slot.end_time.isoformat() if slot.end_time else None,
                 'start_hour': slot.start_time.hour if slot.start_time else None,
                 'rate': str(slot.rate) if slot.rate is not None else None,
+                'occurrence_id': f'{slot.pk}:{slot_date}',
                 'is_recurring': False,
                 'recurring_days': [],
                 'recurring_end_date': None,
@@ -444,7 +488,7 @@ class ShiftSerializer(serializers.ModelSerializer):
         view = self.context.get('view')
         history_view = getattr(view, 'assigned_profile_contact', True) is False
         viewer = getattr(self.context.get('request'), 'user', None)
-        visible = shift.slot_assignments.all()
+        visible = shift.slot_assignments.filter(cover_released_at__isnull=True).all()
         if not user_can_manage_pharmacy(viewer, shift.pharmacy):
             visible = visible.filter(user_id=getattr(viewer, 'pk', None))
         for assignment in visible:
@@ -471,19 +515,42 @@ class ShiftSerializer(serializers.ModelSerializer):
         ).values_list('slot_id', flat=True)
         return sorted(set(qs))
 
+    def get_booking_changes(self, shift):
+        from shifts.booking_amendments import upcoming_booking_changes
+
+        return upcoming_booking_changes(shift, getattr(self.context.get('request'), 'user', None))
+
     def get_payment_options(self, shift) -> list[dict]:
         offers = ShiftOffer.objects.filter(
             shift=shift,
             status=ShiftOffer.Status.ACCEPTED_AWAITING_PAYMENT,
         ).select_related('slot', 'user').order_by('offered_slot_date', 'offered_start_time', 'created_at')
         viewer = getattr(self.context.get('request'), 'user', None)
-        if not user_can_manage_pharmacy(viewer, shift.pharmacy):
+        can_manage = user_can_manage_pharmacy(viewer, shift.pharmacy)
+        if not can_manage:
             offers = offers.filter(user_id=getattr(viewer, 'pk', None))
+
+        from billing.confirmation_options import displayed_confirmation_method
+        from shifts.cancellation_agreement import cancellation_consent_enabled, manager_review_required
+        from shifts.occurrences import booking_occurrence_id
+        from shifts.reduced_dates import active_reduced_date_proposal, booking_occurrences
 
         options = []
         for offer in offers:
             user = offer.user
             name = user.get_full_name() or user.email or getattr(user, 'username', '') or 'Participant'
+            occurrences = booking_occurrences(offer)
+            terms = offer.engagement_terms_snapshot
+            snapshot_rows = terms.get('occurrences') if can_manage and isinstance(terms, dict) else None
+            agreed_rates = {
+                (str(row['slot_id']), str(row['date'])): row['agreed_rate']
+                for row in snapshot_rows or []
+                if isinstance(row, dict) and row.get('slot_id') is not None and row.get('date')
+                and isinstance(row.get('agreed_rate'), str)
+            } if isinstance(snapshot_rows, list) else {}
+            review_required = can_manage and cancellation_consent_enabled() and manager_review_required(
+                shift, offer, has_dated_selection=bool(occurrences),
+            )
             options.append({
                 'offer_id': offer.id,
                 'slot_id': offer.slot_id,
@@ -493,5 +560,23 @@ class ShiftSerializer(serializers.ModelSerializer):
                 'candidate_user_id': user.id,
                 'candidate_name': name,
                 'candidate_email': user.email,
+                'occurrences': [{
+                    'occurrence_id': booking_occurrence_id(row),
+                    'slot_id': row['slot'].pk,
+                    'date': str(row['date']),
+                    'start_time': str(offer.offered_start_time or row['start_time']),
+                    'end_time': str(offer.offered_end_time or row['end_time']),
+                    **({'agreed_rate': agreed_rate} if (
+                        agreed_rate := agreed_rates.get((str(row['slot'].pk), str(row['date'])))
+                    ) else {}),
+                } for row in occurrences],
+                **({'cancellation_agreement_review_required': True} if review_required else {}),
+                'confirmation_method': displayed_confirmation_method(shift, offer, actor=viewer),
+                'pay_by_at': offer.pay_by_at.isoformat() if offer.pay_by_at else None,
+                'payment_due_at': offer.payment_due_at.isoformat() if offer.payment_due_at else None,
+                'reduced_date_proposal': (
+                    {key: proposal[key] for key in ('version', 'occurrence_ids', 'occurrences', 'expires_at')}
+                    if (proposal := active_reduced_date_proposal(offer)) else None
+                ),
             })
         return options

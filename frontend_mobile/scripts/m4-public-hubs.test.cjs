@@ -1,4 +1,4 @@
-// M4-07: executable native hub behavior, using real transpiled screen and transport facade.
+// M4-07: executable retained native hub behavior for post-Grill delivery. Launch handoff is tested separately.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('../node_modules/typescript');
 
-const source = fs.readFileSync(path.resolve(__dirname, '../app/explore/hubs/[hub].tsx'), 'utf8');
+const source = fs.readFileSync(path.resolve(__dirname, '../features/explore/NativePublicHubFeed.tsx'), 'utf8');
 const output = ts.transpileModule(source, { fileName:'[hub].tsx',
   compilerOptions:{ module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,
     jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true } }).outputText;

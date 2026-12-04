@@ -451,6 +451,11 @@ class PayrollOptInRosterRoutingTests(TestCase):
 
 
 class ExternalShiftSettlementRoutingTests(TestCase):
+    def setUp(self):
+        patcher = patch("shifts.engagement.outside_booking_source", return_value="PUBLIC")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     @staticmethod
     def _objects(*, payroll_enabled, payment_preference):
         pharmacy = SimpleNamespace(
@@ -466,17 +471,26 @@ class ExternalShiftSettlementRoutingTests(TestCase):
             date=date(2026, 9, 21),
             start_time="09:00:00",
             end_time="17:00:00",
+            # This routing fixture represents a full eight hours of paid work.
+            planned_break_minutes=0,
             rate=None,
         )
         shift = SimpleNamespace(
             id=401,
             pharmacy=pharmacy,
             role_needed="PHARMACIST",
+            employment_type="LOCUM",
             visibility="PUBLIC",
+            is_roster_container=False,
             payment_preference=payment_preference,
             fixed_rate=None,
         )
+        # Exercise settlement routing of an existing frozen occurrence, not
+        # open-occurrence eligibility against today's clock.
+        # This routing-only fixture has no persisted offer or requirement revision.
         offer = SimpleNamespace(
+            pk=None,
+            status="ACCEPTED",
             slot_id=slot.id,
             slot=slot,
             offered_slot_date=slot.date,
@@ -782,6 +796,7 @@ class DeferredPayrollActivationTests(TestCase):
         self.onboarding = OtherStaffOnboarding.objects.create(
             user=self.worker,
             role_type="ASSISTANT",
+            verified=True,
             classification_level="LEVEL_3",
             payment_preference="TFN",
             date_of_birth=date(1990, 1, 1),

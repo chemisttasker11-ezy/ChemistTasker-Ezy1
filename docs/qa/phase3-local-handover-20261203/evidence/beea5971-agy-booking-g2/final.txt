@@ -1,0 +1,59 @@
+Sanitized original receipt from beea5971-agy-booking-g2/final.txt. Retained 57 of 57 original lines.
+
+Waiting for the PNG bounding-box measurement command to complete before writing the final visual review.
+## Overall Verdict: **HOLD**
+
+All six screenshots ([trial-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/trial-desktop-unchecked.png), [trial-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/trial-phone-checked.png), [pills-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/pills-desktop-unchecked.png), [pills-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/pills-phone-checked.png), [card-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/card-desktop-unchecked.png), [card-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/card-phone-checked.png)) and both optional logs ([dadb7965-signed-in-booking.log](file:///<evidence>/dadb7965-signed-in-booking.log), [beea5971-signed-in-card.log](file:///<evidence>/beea5971-signed-in-card.log)) were available and inspected.
+
+**Phone primary-action reachability:** Yes — on all three `390x844` captures, the primary CTA (`Confirm booking`, `Pay with Pills and book`, `Continue to payment`) sits cleanly inside the lower thumb zone (`y=656–790`) once the acknowledgement box is checked and is not clipped off-screen. However, the dialogs should **hold** before release because of mobile text/acknowledgement clipping in the trial variant, missing work/fee details in Pills and Card, and undersized mobile touch targets inside an overly narrow `286px` modal.
+
+---
+
+## Blockers (3)
+
+1. **Top summary and mandatory acknowledgement text clip on 390px in the Trial dialog**
+   - **Evidence:** [trial-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/trial-phone-checked.png) (vs. [trial-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/trial-desktop-unchecked.png)).
+   - **Observation:** At `390x844`, the dialog reaches `286x778px` (`y=33..810`), and its scrollable body overflows both edges simultaneously: `Dates this will book` is scrolled out of view and `Locum Walkthrough · Original` is sliced horizontally in half at the top, while the third line of the mandatory acknowledgement (`above for the selected dates.`) is sliced horizontally in half right above the footer buttons.
+   - **Impact:** On mobile, the manager cannot verify the booking target and read the full mandatory acknowledgement together without scrolling in a cramped viewport, and legal/policy acceptance copy is visibly truncated at confirmation.
+
+2. **Pills and Card dialogs omit what work is being booked and lack complete fee/pay clarity**
+   - **Evidence:** [pills-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/pills-desktop-unchecked.png), [pills-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/pills-phone-checked.png), [card-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/card-desktop-unchecked.png), [card-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/card-phone-checked.png) (contrasted with [trial-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/trial-desktop-unchecked.png)).
+   - **Observation:** Only Trial displays a `Dates this will book` summary naming the worker (`Locum Walkthrough · Original accepted dates`) and shift dates/times (`Mon, 21 Dec 2026 | 09:00 - 17:00`, `Tue, 22 Dec 2026 | 09:00 - 17:00`). Pills and Card refer vaguely to `the selected dates` / `the selected accepted dates` while the modal hides the underlying offer row (`Locum Walkthrough · Offer #4 / Thu, 24 Dec 2026 | 09:00 - 17:00` in Card desktop). In addition, Pills states neither how many Pills are spent nor the current Pills balance/fee value, and none of the three variants state the agreed worker pay amount despite tying cancellation penalties directly to "the agreed pay for each affected shift date."
+   - **Impact:** Forces managers to recall worker, dates, and financial exposure from behind a dimmed backdrop right before authorizing a fee or booking.
+
+3. **Wasted horizontal margin on 390px (`286px` modal) and sub-44px mobile touch targets**
+   - **Evidence:** [trial-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/trial-phone-checked.png), [card-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/card-phone-checked.png), [pills-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/pills-phone-checked.png).
+   - **Observation:** Every `390x844` dialog renders at `286px` wide (`52px` empty margins on both left and right), artificially compressing line length and inflating vertical height. Primary CTA buttons measure `177x40px` on Trial and Card — under the `44x44px` minimum mobile touch-target height (`Pay with Pills and book` reaches `177x61px` only because the label wraps onto two lines). `Cancel` is an unbordered text link beside the primary CTA, and the checkbox focus halo sits inside the clipped scroll container in Trial.
+   - **Impact:** Directly drives the Trial overflow/clipping on 390px and falls below standard mobile tap-target ergonomics.
+
+---
+
+## Minor Issues & Polish (5)
+
+4. **Frozen cancellation schedule is a flat text list rather than a scannable table**
+   - **Evidence:** All six PNGs.
+   - **Observation:** `Pharmacy cancellation pay` has no card container, border, or two-column alignment. On `390px`, two of the five middot-separated lines wrap with orphan percentages (`48 to under 72 hours before start ·` / `5%` and `24 to under 48 hours before start ·` / `10%`), while the other three remain single-line.
+   - **Suggestion:** Render the frozen schedule inside a subtle inset box as a clean two-column key-value table (notice window left, right-aligned percentage with tabular numerals).
+
+5. **Internal policy version ID has equal visual weight to fee rules and breaks mid-token on phone**
+   - **Evidence:** All six PNGs, especially [trial-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/trial-phone-checked.png), [pills-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/pills-phone-checked.png), and [card-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/card-phone-checked.png).
+   - **Observation:** `Policy version grill-cancellation-20261130-nopen-r04d` uses the same font size and color as the policy explanation and wraps mid-ID on 390px (`grill-cancellation-` / `20261130-nopen-r04d`).
+   - **Suggestion:** Demote it to muted caption text (`12px`, lower-contrast secondary color) or keep it in subtle footer metadata.
+
+6. **Inconsistent dialog framing and flat section hierarchy**
+   - **Evidence:** [trial-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/trial-desktop-unchecked.png), [pills-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/pills-desktop-unchecked.png), [card-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/card-desktop-unchecked.png).
+   - **Observation:** Trial and Pills use confirmation questions (`Confirm booking without a platform fee?`, `Confirm booking with Pills?`), whereas Card uses a statement (`Review the platform fee`) that omits "booking" from the title. Inside all three, section labels (`Dates this will book`, `Pharmacy cancellation pay`) sit flush in a dense gray text column with minimal vertical separation.
+
+7. **Footer alignment, wrapped Pills CTA, and low-contrast disabled state**
+   - **Evidence:** All six PNGs.
+   - **Observation:** The mandatory checkbox reliably gates the primary CTA (disabled when unchecked, high-contrast purple `#5B1FD6`-style fill with white text when checked). However, the right margin between the primary CTA and the dialog edge (`~5px` on phone, `~11px` on desktop) is noticeably tighter than the body text padding, `Pay with Pills and book` wraps awkwardly to two lines on `390px`, and the disabled CTA text on desktop unchecked states is faint against its light-gray pill without an inline hint explaining that acceptance unlocks the button.
+
+8. **Duplicate policy block visible behind the modal and competing background CTAs on phone**
+   - **Evidence:** [trial-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/trial-desktop-unchecked.png), [pills-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/pills-desktop-unchecked.png), [card-desktop-unchecked.png](file:///<evidence>/dadb7965-booking-screens/card-desktop-unchecked.png), [card-phone-checked.png](file:///<evidence>/dadb7965-booking-screens/card-phone-checked.png).
+   - **Observation:** The same `Pharmacy cancellation pay` schedule sits on the underlying page immediately behind the translucent scrim, and on `card-phone-checked.png` the page's `Pay by card` and `Pay with Pills` buttons remain visible directly beneath the modal footer. Increasing backdrop opacity/blur slightly on mobile reduces visual competition around the dialog actions.
+
+---
+
+### Optional Log Context
+- [dadb7965-signed-in-booking.log](file:///<evidence>/dadb7965-signed-in-booking.log) records HTTP `200` booking confirmations for `trial` (`shift:4`, dates `2026-12-21`/`22`) and `pills` (`shift:5`, `2026-12-23`) under `grill-cancellation-20261130-nopen-r04d`, followed by a `30000ms` navigation timeout on shift `6`.
+- [beea5971-signed-in-card.log](file:///<evidence>/beea5971-signed-in-card.log) records a Playwright `Network.getResponseBody` protocol error during card checkout because the page navigated away before `response.json()` was read.

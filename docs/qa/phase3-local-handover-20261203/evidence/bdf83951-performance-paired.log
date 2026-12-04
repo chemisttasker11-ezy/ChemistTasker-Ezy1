@@ -1,0 +1,13 @@
+Sanitized original receipt from bdf83951-performance-paired.log. Retained 11 of 11 original lines.
+
+SHA bdf839519b74ccca2a1592b7e3171de258139022
+node closeout-performance.mjs, with one background SQLite discovery process
+invoices 390 {"ready":{"preceding":1068.5999999642372,"candidate":1022.5499999821186},"lcp":{"preceding":762,"candidate":712},"cls":{"preceding":0.003686917296841613,"candidate":0.003686917296841613},"api":{"preceding":18,"candidate":18},"pass":true}
+shift-filters 390 {"ready":{"preceding":1294.800000011921,"candidate":1501.25},"lcp":{"preceding":898,"candidate":796},"cls":{"preceding":0.024253205128205134,"candidate":0.024253205128205134},"api":{"preceding":26,"candidate":26},"pass":true}
+pharmacy 390 {"ready":{"preceding":1032.6000000238419,"candidate":1040.4000000357628},"lcp":{"preceding":912,"candidate":900},"cls":{"preceding":0.004337022569444445,"candidate":0.004337022569444445},"api":{"preceding":24,"candidate":24},"pass":true}
+active-shifts 390 {"ready":{"preceding":1170.5,"candidate":1110.7500000298023},"lcp":{"preceding":994,"candidate":908},"cls":{"preceding":0,"candidate":0},"api":{"preceding":14,"candidate":14},"pass":true}
+invoices 1440 {"ready":{"preceding":1086.1500000059605,"candidate":1048.5499999821186},"lcp":{"preceding":848,"candidate":830},"cls":{"preceding":0.0006693203459060731,"candidate":0.0006693203459060731},"api":{"preceding":18,"candidate":18},"pass":true}
+shift-filters 1440 {"ready":{"preceding":1584.2000000178814,"candidate":1589.9500000178814},"lcp":{"preceding":1048,"candidate":1038},"cls":{"preceding":0.0175195570933966,"candidate":0.017802953253067078},"api":{"preceding":26,"candidate":26},"pass":true}
+pharmacy 1440 {"ready":{"preceding":1142.5,"candidate":1105.199999988079},"lcp":{"preceding":946,"candidate":1010},"cls":{"preceding":0.0007890968165770479,"candidate":0.0007890968165770479},"api":{"preceding":24,"candidate":24},"pass":true}
+active-shifts 1440 {"ready":{"preceding":1080.4000000059605,"candidate":1125.550000011921},"lcp":{"preceding":900,"candidate":938},"cls":{"preceding":0.00000362694508744856,"candidate":0.00000362694508744856},"api":{"preceding":14,"candidate":14},"pass":true}
+exit=0

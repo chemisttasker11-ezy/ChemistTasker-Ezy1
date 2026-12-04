@@ -40,3 +40,10 @@ def _award_verified_referrals_after_commit(instance):
 @receiver(post_save, sender=ExplorerOnboarding)
 def award_pill_referrals_when_onboarding_verified(sender, instance, **kwargs):
     _award_verified_referrals_after_commit(instance)
+
+
+@receiver(post_save, sender="rewards.PillLedgerEntry", dispatch_uid="rewards.pill_movement_notice")
+def record_pill_movement_notice(sender, instance, created, raw=False, **kwargs):
+    if created and not raw:
+        from rewards.alerts import record_pill_movement
+        record_pill_movement(instance)
