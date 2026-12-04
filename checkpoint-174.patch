@@ -1,0 +1,504 @@
+diff --git a/frontend_mobile/context/AuthContext.tsx b/frontend_mobile/context/AuthContext.tsx
+index 58b94355..300dc483 100644
+--- a/frontend_mobile/context/AuthContext.tsx
++++ b/frontend_mobile/context/AuthContext.tsx
+@@ -72,6 +72,7 @@ type AuthContextType = {
+   token: string | null;
+   refresh: string | null;
+   user: User | null;
++  identityGeneration: number | null;
+   hasCapability: (capability: string, pharmacyId?: number | string | null) => boolean;
+   login: (access: string, refresh: string | null, user: User) => Promise<void>;
+   loginWithCredentials: (email: string, password: string, options?: { captcha_token?: string; recovery_code?: string }) => Promise<AuthenticatedLogin>;
+@@ -94,6 +95,7 @@ const AuthContext = createContext<AuthContextType>({
+   token: null,
+   refresh: null,
+   user: null,
++  identityGeneration: null,
+   hasCapability: () => false,
+   login: async () => { },
+   loginWithCredentials: async () => ({ user: { id: 0, username: '', role: '' }, generation: 0 }),
+@@ -118,7 +120,14 @@ type AuthProviderProps = {
+ export function AuthProvider({ children }: AuthProviderProps) {
+   const [access, setAccess] = useState<string | null>(null);
+   const [refresh, setRefresh] = useState<string | null>(null);
+-  const [user, setUser] = useState<User | null>(null);
++  const [user, setUserState] = useState<User | null>(null);
++  // Consumers can distinguish the committed identity from an auth transition
++  // (including a new sign-in for the same account).
++  const committedIdentity = useRef<{ user: User; generation: number } | null>(null);
++  const setUser = useCallback((next: User | null) => {
++    committedIdentity.current = next ? { user: next, generation: getSessionGeneration() } : null;
++    setUserState(next);
++  }, []);
+   const [isLoading, setIsLoading] = useState(true);
+   const [isRefreshingProfile, setIsRefreshingProfile] = useState(false);
+   const [triedPhotoRefresh, setTriedPhotoRefresh] = useState(false);
+@@ -136,7 +145,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
+     setRegisteredPush(false);
+     pushTokenRef.current = null;
+     setIsLoading(false);
+-  }, []);
++  }, [setUser]);
+ 
+   // Load user from cookie session at app startup
+   useEffect(() => {
+@@ -648,6 +657,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
+         token: access,
+         refresh,
+         user,
++        identityGeneration: committedIdentity.current?.user === user ? committedIdentity.current.generation : null,
+         hasCapability,
+         login,
+         loginWithCredentials,
+diff --git a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+index 117d0c8d..c1cea801 100644
+--- a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
++++ b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+@@ -1,4 +1,4 @@
+-import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
++import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+ import { GuardedModal as Modal } from '@/components/security/GuardedModal';
+ import { Alert, RefreshControl, ScrollView, View, KeyboardAvoidingView, Platform } from 'react-native';
+ import { Button, Checkbox, Chip, IconButton, List, Searchbar, Surface, Text, TextInput, useTheme } from 'react-native-paper';
+@@ -16,13 +16,15 @@ import { colors, font, radius, space, touch } from '@/constants/tokens';
+ import { useAuth } from '@/context/AuthContext';
+ import { SegmentTabs, tabPanelProps } from '@/components/ui/SegmentTabs';
+ import { ResponsiveSegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
+-import { getSessionGeneration } from '@/utils/authSession';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ 
+ const money = (value: string | number) => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' }).format(Number(value));
+ // Idempotency identity only; no secrets or authentication use.
+ const key = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const n = Math.floor(Math.random() * 16); return (c === 'x' ? n : (n & 3) | 8).toString(16); });
+ const workerTabs = ['Invoices', 'Customers', 'Items', 'Expenses', 'GST / BAS', 'Existing tools'];
+ const ownerTabs = ['Received', 'Existing tools'];
++const noSessionSubscription = () => () => {};
++const emptyReceivedInvoices: readonly FinanceInvoice[] = [];
+ type ReceivedRead = {
+   scope: string;
+   status: 'loading' | 'ready' | 'stale' | 'unavailable' | 'denied';
+@@ -37,8 +39,9 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+ }) {
+   const theme = useTheme();
+   const router = useRouter();
+-  const { user } = useAuth();
+-  const sessionGeneration = getSessionGeneration();
++  const { user, identityGeneration } = useAuth();
++  const sessionGeneration = useSyncExternalStore(receivedMode ? watchSessionGeneration : noSessionSubscription, getSessionGeneration, getSessionGeneration);
++  const sessionReady = !receivedMode || user == null || identityGeneration === sessionGeneration;
+   const ownerScope = `${user?.id ?? 'signed-out'}:${receivedMode ? 'received' : 'issued'}:${sessionGeneration}:${receivedMode ? receivedPersona ?? '' : ''}`;
+   const scopeRef = useRef(ownerScope);
+   scopeRef.current = ownerScope;
+@@ -60,13 +63,13 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     receivedReadRef.current = read;
+     setReceivedRead(read);
+   }, []);
+-  const scopedReceived = receivedRead.scope === ownerScope ? receivedRead : null;
+-  const receivedInvoices = scopedReceived?.rows ?? [];
++  const scopedReceived = sessionReady && receivedRead.scope === ownerScope ? receivedRead : null;
++  const receivedInvoices = scopedReceived?.rows ?? emptyReceivedInvoices;
+   const receivedReady = scopedReceived?.status === 'ready';
+   const receivedRefreshing = scopedReceived?.status === 'loading' && receivedInvoices.length > 0;
+   const canReviewReceived = (invoice: FinanceInvoice) => {
+     const read = receivedReadRef.current;
+-    return read.scope === ownerScope && scopeRef.current === ownerScope
++    return sessionReady && read.scope === ownerScope && scopeRef.current === ownerScope
+       && getSessionGeneration() === sessionGeneration && read.status === 'ready' && read.rows.includes(invoice);
+   };
+   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const running = useRef(false); const [error, setError] = useState('');
+@@ -90,6 +93,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+   const [start, setStart] = useState(`${financeToday().slice(0, 4)}-01-01`); const [end, setEnd] = useState(financeToday());
+   const [basis, setBasis] = useState<'cash' | 'accrual'>('cash'); const [worksheet, setWorksheet] = useState<FinanceWorksheet | null>(null);
+   const load = useCallback(async () => {
++    if (!sessionReady || scopeRef.current !== ownerScope || getSessionGeneration() !== sessionGeneration) return;
+     const request = ++loadGen.current;
+     const scope = ownerScope;
+     const current = () => request === loadGen.current && scopeRef.current === scope && getSessionGeneration() === sessionGeneration;
+@@ -141,10 +145,10 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     } finally {
+       if (current()) setLoading(false);
+     }
+-  }, [receivedMode, ownerScope, sessionGeneration, user?.id, publishReceived]);
++  }, [receivedMode, ownerScope, sessionGeneration, sessionReady, user?.id, publishReceived]);
+   const reloadReceived = () => {
+     const read = receivedReadRef.current;
+-    if (running.current || scopeRef.current !== ownerScope || getSessionGeneration() !== sessionGeneration
++    if (!sessionReady || running.current || scopeRef.current !== ownerScope || getSessionGeneration() !== sessionGeneration
+       || read.scope !== ownerScope || read.status === 'loading' || read.status === 'denied') return;
+     setError('');
+     void load();
+@@ -371,7 +375,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+               {scopedReceived?.status === 'denied' ? 'Received invoices aren’t available to this account' : receivedInvoices.length ? 'Last loaded invoices' : 'Could not load received invoices'}
+             </Text>
+             <Text style={{ color: theme.colors.onSurfaceVariant }}>
+-              {scopedReceived?.status === 'denied' ? 'Invoice details have been hidden. Check which account or pharmacy workspace you’re using.' :
++              {scopedReceived?.status === 'denied' ? 'Invoice details have been hidden because this account cannot view the list.' :
+                 receivedRefreshing ? 'Checking the latest invoices. Review is paused.' :
+                 receivedInvoices.length ? 'We couldn’t check for changes. These details are from the last successful load. Reload before reviewing or recording payment.' :
+                 'We couldn’t check your invoices. Reload to try again.'}
+@@ -388,8 +392,8 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+             setHistoryDocument(null); setHistoryError(''); setSelected(i);
+           }}>Review invoice</Button> : null}
+         </Surface>)}
+-        {receivedReady && !error && receivedInvoices.length > 0 && !visibleReceived.length && <View style={{ ...panel, gap: space.sm }}>
+-          <Text accessibilityLiveRegion="polite" variant="titleMedium">No received invoices match your search</Text>
++        {!error && receivedInvoices.length > 0 && !visibleReceived.length && <View style={{ ...panel, gap: space.sm }}>
++          <Text accessibilityLiveRegion="polite" variant="titleMedium">{receivedReady ? 'No received invoices match your search' : 'No last loaded invoices match your search'}</Text>
+           <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => setSearch('')}>Clear search</Button>
+         </View>}
+         {receivedReady && !error && !receivedInvoices.length && <View style={{ padding: space['2xl'], alignItems: 'center' }}><Text variant="titleMedium">No received invoices yet</Text><Text>Internal invoices will appear after the contractor sends them.</Text></View>}
+diff --git a/frontend_mobile/utils/authSession.ts b/frontend_mobile/utils/authSession.ts
+index 1b7a3c1c..2ce42025 100644
+--- a/frontend_mobile/utils/authSession.ts
++++ b/frontend_mobile/utils/authSession.ts
+@@ -39,6 +39,7 @@ let nativeRotation: { generation: number; response: ReturnType<typeof refreshNat
+ let inMemorySession: StoredUserSession | null = null;
+ let legacyMigrationPromise: Promise<StoredUserSession | null> | null = null;
+ let sessionGeneration = 0;
++const sessionGenerationListeners = new Set<() => void>();
+ let storageWrite: Promise<void> = Promise.resolve();
+ let expiryListener: (() => void) | undefined;
+ 
+@@ -80,12 +81,19 @@ export function getSessionGeneration(): number {
+   return sessionGeneration;
+ }
+ 
++export function watchSessionGeneration(listener: () => void): () => void {
++  sessionGenerationListeners.add(listener);
++  return () => { sessionGenerationListeners.delete(listener); };
++}
++
+ export function invalidateSessionGeneration(): number {
+   refreshPromise = null;
+   // The store fences synchronously; its ordered cleanup cannot erase a newer request.
+   void stopProfileQrSession().catch(() => undefined);
+   void stopLeavePendingSession().catch(() => undefined);
+-  return ++sessionGeneration;
++  const generation = ++sessionGeneration;
++  for (const listener of sessionGenerationListeners) listener();
++  return generation;
+ }
+ 
+ function normalizeToken(value: unknown): string | null {
+diff --git a/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs b/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+index e195802c..bbf8b586 100644
+--- a/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+@@ -103,7 +103,11 @@ async function capture(page, testInfo, name, target, facts, scan = false) {
+         outlineColor: style.outlineColor, outlineWidth: style.outlineWidth, outlineOffset: style.outlineOffset };
+     });
+   }
+-  await writeFile(testInfo.outputPath(name + '.json'), JSON.stringify({ ...facts, overflow, axe, focus }, null, 2));
++  const foreground = await target?.evaluate(node => {
++    const style = getComputedStyle(node);
++    return { color: style.color, bounds: node.getBoundingClientRect().toJSON() };
++  });
++  await writeFile(testInfo.outputPath(name + '.json'), JSON.stringify({ ...facts, overflow, axe, focus, foreground }, null, 2));
+   await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
+ }
+ 
+@@ -171,6 +175,9 @@ for (const width of [390, 1440]) for (const theme of ['light', 'dark']) {
+       await expect(slotsEmpty(page)).toBeVisible();
+       await expect(notify(page)).not.toBeChecked();
+     }
++    const slotsTitle = page.getByRole('heading', { name: 'Your Time Slots' });
++    await expect(slotsTitle).toHaveCSS('color', theme === 'dark' ? 'rgb(234, 241, 255)' : 'rgb(6, 18, 58)');
++    if (!loaded) await expect(slotsEmpty(page)).toHaveCSS('color', theme === 'dark' ? 'rgb(169, 184, 211)' : 'rgb(94, 107, 141)');
+     await expect(addSlot(page)).toBeEnabled();
+     await expect(storedError(page)).toHaveCount(0);
+     expect(facts.reads).toEqual([read]);
+@@ -264,3 +271,73 @@ for (const role of ['otherstaff', 'explorer']) test(`${role} availability alias
+   expect(facts.writes).toEqual([]);
+   assertSandbox(facts);
+ });
++
++test('partly confirmed regular save never resubmits already-confirmed dates after reread', async ({ page, baseURL }) => {
++  const successDate = '2026-12-20', missedDate = '2026-12-21', confirmed = [];
++  const lastResult = deferred();
++  const facts = await install(page, baseURL, {
++    onRead: request => rows(request, [regular, ...confirmed]),
++    onWrite: async (request, data, n) => {
++      if (data.date === missedDate && n <= 2) { await lastResult.pending; return outage(request); }
++      const row = { ...regular, ...data, id: 300 + n, notes: data.notes };
++      confirmed.push(row);
++      return json(request, row, 201);
++    },
++  });
++  await page.goto(route('pharmacist'));
++  await expect(slot(page)).toBeVisible();
++  await notify(page).uncheck();
++  await notes(page).fill('New draft hours');
++  await page.getByRole('button', { name: '20', exact: true }).click();
++  await page.getByRole('button', { name: '21', exact: true }).click();
++  await addSlot(page).click();
++  await expect.poll(() => facts.writes.length).toBe(2);
++  await expect(page.getByRole('button', { name: 'Adding...', exact: true })).toBeDisabled();
++  await expect(refresh(page)).toBeDisabled();
++  await notes(page).fill('Retained edit while saving');
++  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++  expect(facts.reads).toEqual([read]);
++  lastResult.release();
++  await expect(area(page).getByRole('heading', { name: 'Your change wasn’t fully confirmed' })).toBeVisible();
++  await expect(addSlot(page)).toBeDisabled();
++  await expect(page.getByLabel('Date', { exact: true })).toHaveValue('');
++  await expect(notify(page)).not.toBeChecked();
++  await expect(notes(page)).toHaveValue('Retained edit while saving');
++  await refresh(page).click();
++  await expect(addSlot(page)).toBeEnabled();
++  await expect(page.getByText('New draft hours', { exact: true })).toBeVisible();
++  await addSlot(page).click();
++  await expect(page.getByText('Please select a date', { exact: true })).toBeVisible();
++  expect(facts.writes).toHaveLength(2);
++  await page.getByLabel('Date', { exact: true }).fill(missedDate);
++  await addSlot(page).click();
++  await expect(page.getByText('Time slot added', { exact: true })).toBeVisible();
++  expect(facts.writes.map(row => row.data.date)).toEqual([successDate, missedDate, missedDate]);
++  expect(facts.writes[2].data).toMatchObject({ date: missedDate, notes: 'Retained edit while saving', notify_new_shifts: false });
++  expect(facts.reads).toEqual([read, read]);
++  assertSandbox(facts);
++});
++
++test('uncertain recurrence disarms its original nonoccurrence end bound', async ({ page, baseURL }) => {
++  const facts = await install(page, baseURL, { onRead: request => rows(request, [regular]),
++    onWrite: async request => outage(request) });
++  await page.goto(route('pharmacist'));
++  await expect(slot(page)).toBeVisible();
++  await page.getByRole('button', { name: 'Recurring availability' }).click();
++  await page.getByLabel('Start date', { exact: true }).fill('2026-12-20');
++  await page.getByLabel('End date', { exact: true }).fill('2026-12-24');
++  await page.getByRole('button', { name: 'Mon', exact: true }).click();
++  await notes(page).fill('Recurring hours draft');
++  await addSlot(page).click();
++  await expect(area(page).getByRole('heading', { name: 'Your change wasn’t fully confirmed' })).toBeVisible();
++  expect(facts.writes[0].data).toMatchObject({ date: '2026-12-20', recurring_end_date: '2026-12-24', recurring_days: [1] });
++  await expect(page.getByLabel('Start date', { exact: true })).toHaveValue('');
++  await expect(page.getByLabel('End date', { exact: true })).toHaveValue('');
++  await expect(page.getByRole('button', { name: 'Mon', exact: true })).toHaveAttribute('aria-pressed', 'true');
++  await expect(notes(page)).toHaveValue('Recurring hours draft');
++  await refresh(page).click();
++  await expect(addSlot(page)).toBeEnabled();
++  expect(facts.reads).toEqual([read, read]);
++  expect(facts.writes).toHaveLength(1);
++  assertSandbox(facts);
++});
+diff --git a/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx b/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
+index 7eb09a79..351764b2 100644
+--- a/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
++++ b/frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx
+@@ -27,6 +27,9 @@ export default function AvailabilityDatesOffPanel({
+   const session = useRef(getSessionGeneration()).current;
+   const current = () => active.current && session === getSessionGeneration();
+   const ready = readStatus === 'ready' && blockedRevision !== readRevision;
++  const currentRead = useRef({ ready, readRevision });
++  currentRead.current = { ready, readRevision };
++  const mayWrite = () => current() && currentRead.current.ready && currentRead.current.readRevision === readRevision;
+   useLayoutEffect(() => {
+     active.current = true;
+     return () => { active.current = false; };
+@@ -48,7 +51,7 @@ export default function AvailabilityDatesOffPanel({
+   }, [blockedRevision, readRevision, readStatus]);
+ 
+   const submit = async (change: OfflineAvailabilityChange) => {
+-    if (!current() || !ready) return;
++    if (!mayWrite()) return;
+     const release = beginWrite();
+     if (!release) return;
+     pending.current ??= change;
+@@ -78,7 +81,7 @@ export default function AvailabilityDatesOffPanel({
+     }
+   };
+   const add = () => {
+-    if (!current() || !ready || writing || pending.current) return;
++    if (!mayWrite() || writing || pending.current) return;
+     try {
+       const values = availabilityDateOffValues(date);
+       if (rows.some(row => row.date === date)) { setError('This date is already saved as a day off.'); return; }
+@@ -86,7 +89,7 @@ export default function AvailabilityDatesOffPanel({
+     } catch (failure: any) { setError(failure.message); }
+   };
+   const remove = () => {
+-    if (!current() || !ready || !target || writing || pending.current) return;
++    if (!mayWrite() || !target || writing || pending.current) return;
+     const row = rows.find(row => row.id === target.id && row.updatedAt === target.updatedAt);
+     if (!row?.updatedAt) { setError('Refresh before removing this date off.'); return; }
+     void submit({ request_id: crypto.randomUUID(), observed_at: new Date().toISOString(), operation: 'delete',
+@@ -96,19 +99,19 @@ export default function AvailabilityDatesOffPanel({
+   return <Paper variant="outlined" sx={{ p: 2, mb: 3 }}><Stack spacing={1.5}>
+     <Typography variant="h6">Dates off</Typography>
+     <Typography>Add a whole date when you are unavailable. It overrides saved regular hours for matching shifts and alerts. Your regular hours remain saved.</Typography>
+-    {error && <Alert severity="error">{error}</Alert>}
+-    {notice && <Alert severity="success">{notice}</Alert>}
+-    <TextField label="Date off" type="date" value={date} disabled={busy || !ready || Boolean(pending.current)}
++    {readStatus !== 'denied' && error && <Alert severity="error">{error}</Alert>}
++    {readStatus !== 'denied' && notice && <Alert severity="success">{notice}</Alert>}
++    <TextField label="Date off" type="date" value={readStatus === 'denied' ? '' : date} disabled={busy || !ready || Boolean(pending.current)}
+       InputLabelProps={{ shrink: true }} inputProps={{ min: availabilityToday() }} onChange={event => setDate(event.target.value)} />
+     <Button onClick={add} disabled={busy || !ready || !date || Boolean(pending.current)}>Add date off</Button>
+-    {pending.current && <Button onClick={() => { if (pending.current) void submit(pending.current); }} disabled={busy || !ready}>Retry saved change</Button>}
++    {readStatus !== 'denied' && pending.current && <Button onClick={() => { if (pending.current) void submit(pending.current); }} disabled={busy || !ready}>Retry saved change</Button>}
+     {ready && !rows.length && <Typography>No dates off saved.</Typography>}
+     {blockedRevision !== readRevision && rows.map(row => <Stack key={row.id} direction="row" spacing={1} alignItems="center">
+       <Typography>{row.date}</Typography>
+       <Button aria-label={`Remove date off ${row.date}`} disabled={busy || !ready || !row.updatedAt || Boolean(pending.current)}
+-        onClick={() => { if (current() && ready && !writing && !pending.current) setTarget(row); }}>Remove</Button>
++        onClick={() => { if (mayWrite() && !writing && !pending.current) setTarget(row); }}>Remove</Button>
+     </Stack>)}
+-    {target && <Stack spacing={1} role="group" aria-label="Confirm removing date off">
++    {ready && target && <Stack spacing={1} role="group" aria-label="Confirm removing date off">
+       <Typography>Remove {target.date} as a date off? Your saved regular hours will apply again.</Typography>
+       <Button onClick={remove} disabled={busy || !ready || Boolean(pending.current)}>Confirm remove date off</Button>
+       <Button onClick={() => setTarget(null)} disabled={busy || Boolean(pending.current)}>Keep date off</Button>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx b/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+index 3ed80610..fcee65c2 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/SetAvailabilityPage.tsx
+@@ -143,7 +143,7 @@ function AvailabilityPage({ role }: { role: string }) {
+   const availabilityEntries = useMemo(() => savedEntries ?? [], [savedEntries]);
+   const [readStatus, setReadStatus] = useState<'reading' | 'ready' | 'failed' | 'denied'>('reading');
+   const [readRevision, setReadRevision] = useState(0);
+-  const [unconfirmedWrite, setUnconfirmedWrite] = useState(false);
++  const [unconfirmedWrite, setUnconfirmedWrite] = useState<'create' | 'delete' | null>(null);
+   const [sessionChanged, setSessionChanged] = useState(false);
+   const [writing, setWriting] = useState(false);
+   const session = useRef(getSessionGeneration()).current;
+@@ -159,6 +159,8 @@ function AvailabilityPage({ role }: { role: string }) {
+   const [notifyOverride, setNotifyOverride] = useState<boolean | null>(null);
+   const notifyNewShifts = notifyOverride ?? regularEntries.some(entry => Boolean(entry.notifyNewShifts));
+   const [selectedDates, setSelectedDates] = useState<string[]>([]);
++  const latestDraft = useRef({ entry: currentEntry, dates: selectedDates });
++  latestDraft.current = { entry: currentEntry, dates: selectedDates };
+   const [dragSelecting, setDragSelecting] = useState(false);
+   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
+   const [loading, setLoading] = useState(false);
+@@ -263,7 +265,7 @@ function AvailabilityPage({ role }: { role: string }) {
+     setNotifyOverride(null);
+     setCurrentEntry(createEmptyEntry());
+     setSelectedDates([]);
+-    setUnconfirmedWrite(false);
++    setUnconfirmedWrite(null);
+     setReadStatus('denied');
+   }, []);
+   const refreshAvailability = useCallback(async () => {
+@@ -278,7 +280,7 @@ function AvailabilityPage({ role }: { role: string }) {
+       if (!isCurrent()) return;
+       setSavedEntries(entries);
+       setReadRevision(value => value + 1);
+-      setUnconfirmedWrite(false);
++      setUnconfirmedWrite(null);
+       mayWrite.current = true;
+       setReadStatus('ready');
+     } catch (failure) {
+@@ -332,9 +334,9 @@ function AvailabilityPage({ role }: { role: string }) {
+       setWriting(false);
+     };
+   };
+-  const requireReadBeforeAnotherWrite = () => {
++  const requireReadBeforeAnotherWrite = (operation: 'create' | 'delete') => {
+     mayWrite.current = false;
+-    setUnconfirmedWrite(true);
++    setUnconfirmedWrite(operation);
+     setReadStatus('failed');
+   };
+   const retryAvailability = () => {
+@@ -453,6 +455,17 @@ function AvailabilityPage({ role }: { role: string }) {
+     const release = beginAvailabilityWrite();
+     if (!release) return;
+     setLoading(true);
++    const submittedSelection = new Set([...datesToAdd, ...(currentEntry.isRecurring ? selectedDates : [])]);
++    const disarmSubmittedDates = () => {
++      const retained = latestDraft.current.dates.filter(date => !submittedSelection.has(date));
++      setSelectedDates(retained);
++      setCurrentEntry(entry => submittedSelection.has(entry.date) ? {
++        ...entry,
++        date: retained[0] ?? '',
++        recurringEndDate: currentEntry.isRecurring && entry.isRecurring && entry.recurringEndDate === currentEntry.recurringEndDate
++          ? '' : entry.recurringEndDate,
++      } : entry);
++    };
+     try {
+       const payloads: AvailabilityPayload[] = datesToAdd.map((date) => ({
+         date,
+@@ -480,15 +493,22 @@ function AvailabilityPage({ role }: { role: string }) {
+         }
+         const uncertain = confirmed.length > 0 || failures.some(result =>
+           ![400, 422].includes((result.reason as { status?: number } | null)?.status ?? 0));
+-        if (uncertain) requireReadBeforeAnotherWrite();
+-        else showSnackbar('Failed to save slot', 'error');
++        if (uncertain) {
++          disarmSubmittedDates();
++          requireReadBeforeAnotherWrite('create');
++        } else showSnackbar('Failed to save slot', 'error');
+         return;
+       }
+-      setCurrentEntry(createEmptyEntry());
+-      setSelectedDates([]);
++      if (latestDraft.current.entry === currentEntry && latestDraft.current.dates === selectedDates) {
++        setCurrentEntry(createEmptyEntry());
++        setSelectedDates([]);
++      } else disarmSubmittedDates();
+       showSnackbar('Time slot added', 'success');
+     } catch {
+-      if (current()) requireReadBeforeAnotherWrite();
++      if (current()) {
++        disarmSubmittedDates();
++        requireReadBeforeAnotherWrite('create');
++      }
+     } finally {
+       release();
+       if (current()) setLoading(false);
+@@ -507,7 +527,7 @@ function AvailabilityPage({ role }: { role: string }) {
+     } catch (failure) {
+       if (!current()) return;
+       if (deniedAvailabilityAccess(failure)) clearInaccessibleAvailability();
+-      else requireReadBeforeAnotherWrite();
++      else requireReadBeforeAnotherWrite('delete');
+     } finally { release(); }
+   };
+ 
+@@ -540,7 +560,8 @@ function AvailabilityPage({ role }: { role: string }) {
+         {readStatus === 'failed' && <Box sx={{ mb: 2 }}>
+           <DashboardContentState compact kind="error" stableActionFocus
+             title={unconfirmedWrite ? 'Your change wasn’t fully confirmed' : 'Couldn’t load saved availability'}
+-            description={unconfirmedWrite ? 'Refresh to check what was saved before making another change.'
++            description={unconfirmedWrite === 'create' ? 'Refresh to check what was saved, then select any dates you still need to add.'
++              : unconfirmedWrite === 'delete' ? 'Refresh to check whether the time slot was removed.'
+               : savedEntries === null ? 'Refresh to see your time slots, dates off and matching preference.'
+                 : 'Previously loaded availability is shown below. Refresh before saving changes.'}
+             actionLabel="Refresh saved availability" onAction={retryAvailability} />
+@@ -987,15 +1008,17 @@ function AvailabilityPage({ role }: { role: string }) {
+         </Box>
+       </Paper>
+ 
+-      <Typography variant="h6" gutterBottom sx={{ fontWeight: 900, color: DNA.ink }}>
+-        Your Time Slots
+-      </Typography>
+-      {regularEntries.length === 0 ? (
+-        <Typography sx={{ color: DNA.muted, fontWeight: 700 }}>
+-          {readStatus === 'ready' ? 'No time slots added yet.' : readStatus === 'reading' ? 'Checking saved time slots…' : 'Saved time slots could not be confirmed.'}
++      <Box data-ct-tokens>
++        <Typography variant="h6" gutterBottom sx={{ fontWeight: 900, color: 'var(--ct-text-primary)' }}>
++          Your Time Slots
+         </Typography>
+-      ) : (
+-        regularEntries.map((e, index) => (
++        {regularEntries.length === 0 && (
++          <Typography sx={{ color: 'var(--ct-text-secondary)', fontWeight: 700 }}>
++            {readStatus === 'ready' ? 'No time slots added yet.' : readStatus === 'reading' ? 'Checking saved time slots…' : 'Saved time slots could not be confirmed.'}
++          </Typography>
++        )}
++      </Box>
++      {regularEntries.map((e, index) => (
+           <Paper
+             key={e.id}
+             sx={{
+@@ -1042,8 +1065,7 @@ function AvailabilityPage({ role }: { role: string }) {
+               Delete
+             </Button>
+           </Paper>
+-        ))
+-      )}
++        ))}
+ 
+       <Snackbar
+         open={snackbarOpen}
