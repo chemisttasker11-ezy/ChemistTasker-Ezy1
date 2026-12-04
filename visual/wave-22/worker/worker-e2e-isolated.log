@@ -1,0 +1,88 @@
+
+Running 1 test using 1 worker
+
+(node:59) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:55:1 › at 320 actual worker next work outranks applications and matches (1.5s)
+
+  1 passed (2.1s)
+
+Running 1 test using 1 worker
+
+(node:127) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:76:1 › other staff keep scoped exact finance and invoice destination (1.3s)
+
+  1 passed (1.8s)
+
+Running 1 test using 1 worker
+
+(node:195) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:92:1 › genuine empty keeps zero and real availability route (1.4s)
+
+  1 passed (2.0s)
+
+Running 1 test using 1 worker
+
+(node:265) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:105:1 › partial response preserves known work without false empty or money (1.4s)
+
+  1 passed (2.1s)
+
+Running 1 test using 1 worker
+
+(node:335) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:118:1 › overview outage retries one exact scoped read without writes (1.3s)
+
+  1 passed (2.1s)
+
+Running 1 test using 1 worker
+
+(node:407) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:134:1 › denied worker summary cannot show public fallback as worker data (1.2s)
+
+  1 passed (1.7s)
+
+Running 1 test using 1 worker
+
+(node:476) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:150:1 › Explorer keeps its dedicated public-first overview (1.2s)
+
+  1 passed (1.7s)
+
+Running 1 test using 1 worker
+
+(node:543) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:160:1 › internal scope reload and roster retain the exact selected pharmacy (2.3s)
+
+  1 passed (2.8s)
+
+Running 1 test using 1 worker
+
+(node:613) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:186:3 › worker brand treatment stays compact and leaves confirmed work first at 320 light (1.5s)
+
+  1 passed (2.0s)
+
+Running 1 test using 1 worker
+
+(node:682) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:186:3 › worker brand treatment stays compact and leaves confirmed work first at 390 dark (1.1s)
+
+  1 passed (2.0s)
+
+Running 1 test using 1 worker
+
+(node:754) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend-worker-overview.spec.mjs:186:3 › worker brand treatment stays compact and leaves confirmed work first at 1440 light (943ms)
+
+  1 passed (1.8s)

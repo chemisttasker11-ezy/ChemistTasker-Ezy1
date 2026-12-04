@@ -1,0 +1,9 @@
+# Phase 4 · Proprietor and received invoice verification
+
+Continuing the current source without changing Phase 3 or declared business policy.
+
+- **Vite proprietor status:** newly actionable empty state opens the existing authorized editor at the selected pharmacy. Failed read offers only a scoped read-only retry with keyboard focus preserved. Unknown, mismatched or denied authority never discloses confirmation details. 13 focused/adjacent Chromium and two clean scoped axe; actual [before](visual/wave-21/proprietor-web/before.png) / [after](visual/wave-21/proprietor-web/after.png). Isolated exact `ceb731a73670627459e49e502fa11b514e89a497`. Inherited dark editor contrast remains an observed visual hold separate from the card.
+- **Expo proprietor status:** exact permission and existing edit target with large-text wrapping. At 320 CSS px and 130% zoom, labels remain visible. 15 synthetic Chromium/RNW and seven scoped axe checks passed; installed or actual Expo keyboard acceptance is not asserted. [Before](visual/wave-21/proprietor-expo/before.png) / [after](visual/wave-21/proprietor-expo/after.png), isolated `a895d503ffbad90cb2782ec90184bbee7d6b63ff`.
+- **Vite received invoices:** failed refresh shows last-loaded invoices read-only; recovery checks the current list, doesn't restore pending consent and doesn't cross account/pharmacy changes. Explicit denial clears old rows. No payment, fiscal or provider behavior changed. Seven targeted Chromium, three adjacent browser and 24 adjacent Node checks passed. [Before](visual/wave-21/invoices/before.png) / [after](visual/wave-21/invoices/after.png), isolated `d410a023ab09936f1e9dcf326d043cd0a6dbb33b`.
+
+[Independent recovery review](visual/wave-21/INDEPENDENT_VISUAL_REVIEW.md). Source backed up progressively in checkpoints 121–125, integrated with tests recorded separately. Nothing is deployed.

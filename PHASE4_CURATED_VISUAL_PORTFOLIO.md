@@ -20,3 +20,7 @@ These are matched, synthetic captures of implemented screens, not design concept
 
 - [Shift detail, buyer listing and Expo roster recovery](PHASE4_WAVE_19_ROSTER_SHIFT_DETAILS_AND_MARKETPLACE.md), including mobile keyboard work and reviewed synthetic evidence.
 - [Dark desktop masthead, before/after](visual/wave-20/masthead/WAVE20_MASTHEAD_DARK_CONTRAST.md), with rendered contrast and unchanged light and phone controls.
+
+## Original, interim and refined brand treatment
+
+[The three revised surfaces](PHASE4_BRAND_VISUAL_COMPARISONS.md) compare the same Owner Dashboard, Worker Dashboard and Pharmacy Hub across all three rendered stages. [The visual acceptance rule](PHASE4_VISUAL_DIRECTION_AND_REVIEW.md) now applies to all remaining route clusters.

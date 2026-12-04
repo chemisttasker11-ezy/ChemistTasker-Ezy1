@@ -1,0 +1,96 @@
+
+Running 1 test using 1 worker
+
+(node:55) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs:14:3 › hub context recovery preserves the requested hub at 390px in light mode (1.2s)
+
+  1 passed (2.0s)
+
+Running 1 test using 1 worker
+
+(node:127) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs:14:3 › hub context recovery preserves the requested hub at 320px in dark mode (1.2s)
+
+  1 passed (1.8s)
+
+Running 1 test using 1 worker
+
+(node:199) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs:14:3 › hub context recovery preserves the requested hub at 1440px in light mode (1.2s)
+
+  1 passed (1.7s)
+
+Running 1 test using 1 worker
+
+(node:271) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs:65:1 › hub access denial does not present a network retry, disclose server details, or open another hub (1.1s)
+
+  1 passed (1.6s)
+
+Running 1 test using 1 worker
+
+(node:339) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs:81:1 › Hub recovery does not take focus after the user moves to search (1.3s)
+
+  1 passed (1.8s)
+
+Running 1 test using 1 worker
+
+(node:411) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/frontend-hub-context-recovery.spec.mjs:109:1 › Hub ready state gives writers one clear action and preserves the audience in keyboard use (1.2s)
+
+  1 passed (1.7s)
+
+Running 1 test using 1 worker
+
+(node:482) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/phase4-hub-navigation.spec.mjs:60:3 › scoped public navigation at 1440px (1.2s)
+
+  1 passed (1.7s)
+
+Running 1 test using 1 worker
+
+(node:553) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/phase4-hub-navigation.spec.mjs:60:3 › scoped public navigation at 390px (2.1s)
+
+  1 passed (2.5s)
+
+Running 1 test using 1 worker
+
+(node:625) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/phase4-hub-navigation.spec.mjs:60:3 › scoped public navigation at 320px (2.1s)
+
+  1 passed (2.6s)
+
+Running 1 test using 1 worker
+
+(node:697) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/phase4-hub-navigation.spec.mjs:154:1 › mixed navigation retains authorised pharmacy and organisation destinations without offering unavailable creation (1.4s)
+
+  1 passed (1.9s)
+
+Running 1 test using 1 worker
+
+(node:763) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/phase4-hub-org-scope.spec.mjs:100:1 › hub notification opens the exact organisation group and its real parent despite an ID collision (2.1s)
+
+  1 passed (2.6s)
+
+Running 1 test using 1 worker
+
+(node:831) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 ../../../ct-phase4-polish-20261203/frontend_web/e2e/phase4-hub-org-scope.spec.mjs:144:1 › hub group with a missing parent in this account context stays readable without substituting another organisation (1.2s)
+
+  1 passed (1.8s)

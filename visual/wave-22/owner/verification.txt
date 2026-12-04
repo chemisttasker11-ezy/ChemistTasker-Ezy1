@@ -1,0 +1,6 @@
+Exact source d5b4d8d0b473b4a80b3e1f063e73948043391b07
+Vite production build: PASS
+Vite client project TypeScript: PASS
+Git diff --check: PASS
+Chromium: 4/4 refined; 4/4 current; 4/4 original (reproduction only).
+Scoped Axe: 390 light, 320 dark and 1440 light refined all clean.

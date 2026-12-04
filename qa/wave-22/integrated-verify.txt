@@ -1,0 +1,5 @@
+371ae74e37f4b3624b1b3f02aed4fd1407e36ad8 072502ecd2c1d4b488bfdaece8b3ea18807ec4f7
+Vite client TypeScript=0
+Expo Types (exact local Shared Core mapping)=0
+Shared Core proprietor contract VM tests=0
+No combined hosted release checks.

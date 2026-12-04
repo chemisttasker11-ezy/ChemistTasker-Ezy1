@@ -42,3 +42,7 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 19](PHASE4_WAVE_19_ROSTER_SHIFT_DETAILS_AND_MARKETPLACE.md) adds scoped J03 employer direct-detail recovery, J06 Expo My roster recovery, and J11 ordinary buyer detail. It leaves broader journey coverage, installed acceptance and final reconciled checks open.
 
 [Wave 20](visual/wave-20/masthead/WAVE20_MASTHEAD_DARK_CONTRAST.md) corrects the dark desktop role/workspace contrast observed in Wave 19 with canonical active-theme foregrounds. Verified owner and delegated admin, unchanged light and mobile control captures, and 17 exact scoped Chromium checks. It does not imply whole-app WCAG acceptance.
+
+[Wave 21](PHASE4_WAVE21_RECOVERY_SCOPE.md) adds J02 proprietor authorization and recovery plus received-invoice read-only J08 recovery; no backend authority changes. Dark proprietor edit contrast, installed Expo and final integration remain open.
+
+[Wave 22 visual direction](PHASE4_VISUAL_DIRECTION_AND_REVIEW.md) strengthens acceptance for **all** surfaces. [Observed triple comparisons](PHASE4_BRAND_VISUAL_COMPARISONS.md) are scoped Owner and Worker Web dashboards and Hub, not route-wide acceptance. Continue across screen/role/state clusters and distinct device modes without duplicating the functional baseline or assuming all routes sharing a component look equally good.
