@@ -1,0 +1,28 @@
+diff --git a/frontend_web/src/layouts/DashboardTopShell.tsx b/frontend_web/src/layouts/DashboardTopShell.tsx
+index c3c5640d..7c6e510a 100644
+--- a/frontend_web/src/layouts/DashboardTopShell.tsx
++++ b/frontend_web/src/layouts/DashboardTopShell.tsx
+@@ -329,10 +329,6 @@ export default function DashboardTopShell({
+             data-ct-tokens
+             sx={{
+               gridArea: "title",
+-              // This header stays pale in both themes; own its foregrounds
+-              // instead of inheriting the surrounding dark page's light text.
+-              "--ct-dashboard-accent": accent.text,
+-              "--ct-text-primary": DNA.ink,
+               minWidth: 0,
+               display: { xs: "none", lg: "block" },
+               textAlign: "left",
+@@ -341,10 +337,10 @@ export default function DashboardTopShell({
+               maxWidth: "100%",
+             }}
+           >
+-            <Typography noWrap sx={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--ct-dashboard-accent)" }}>
++            <Typography noWrap sx={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: isDark ? "var(--ct-accent-strong)" : accent.text }}>
+               {forceAdminScope ? "Internal Workspace" : workspace === "platform" ? "Public Platform" : "Internal Workspace"}
+             </Typography>
+-            <Typography component="div" noWrap sx={{ fontFamily: "var(--ct-font-display)", fontSize: 19, fontWeight: 600, letterSpacing: "-0.025em", lineHeight: 1.2, color: "var(--ct-text-primary)" }}>
++            <Typography component="div" noWrap sx={{ fontFamily: "var(--ct-font-display)", fontSize: 19, fontWeight: 600, letterSpacing: "-0.025em", lineHeight: 1.2, color: isDark ? "var(--ct-text-primary)" : DNA.ink }}>
+               {title}
+             </Typography>
+           </Box>
