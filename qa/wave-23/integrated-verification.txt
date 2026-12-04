@@ -1,0 +1,11 @@
+Exact combined product commit and tree: 03243af5c7e582103cb3831099a859962281e967 bdbdb48ddeb084698e65a557b8287c193ca72f0e
+Expo TypeScript (exact tree via local Shared Core declarations): PASS
+ℹ tests 114
+ℹ pass 114
+ℹ fail 0
+ℹ skipped 0
+Offline Metro exports: Android and iOS both PASS (JavaScript/Hermes bundles, not native installs, app launch, providers or signing).
+Local command: EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1 CI=1 EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 expo export --platform android --platform ios --max-workers 2
+a66cefe0c5ab978fe06c213f739180e64414266d24e2da7615aff980632e1710  _expo/static/js/android/entry-07898ae956e8f4f8aa496d5ebb91726b.hbc
+b2b100ba8f974de404a9552faa0b419e2139e31ff0d3670a65c20817a5759a9a  _expo/static/js/ios/entry-a518155e9ddbf1a1563f6a191fab9b09.hbc
+adfdfefc9ef0820f610c92ff94c8c49d8548a8e156624053db5ed1e5fda856a9  metadata.json

@@ -46,3 +46,7 @@ Wave 13 continued J08, J15 and delegated mobile J02: see [scoped tests and visua
 [Wave 21](PHASE4_WAVE21_RECOVERY_SCOPE.md) adds J02 proprietor authorization and recovery plus received-invoice read-only J08 recovery; no backend authority changes. Dark proprietor edit contrast, installed Expo and final integration remain open.
 
 [Wave 22 visual direction](PHASE4_VISUAL_DIRECTION_AND_REVIEW.md) strengthens acceptance for **all** surfaces. [Observed triple comparisons](PHASE4_BRAND_VISUAL_COMPARISONS.md) are scoped Owner and Worker Web dashboards and Hub, not route-wide acceptance. Continue across screen/role/state clusters and distinct device modes without duplicating the functional baseline or assuming all routes sharing a component look equally good.
+
+[Wave 23](PHASE4_EXPO_VISUAL_COMPARISONS.md) applies the visual correction to scoped Expo Worker and Owner Home and the pharmacy/community Hub. The light RNW fixtures and native Metro export are not evidence from installed Android or iOS. Remaining roster/author-role large-text cases and device work stay open.
+
+[The owner-directed visual hold on all public Next boards and Talent/Job boards](PHASE4_VISUAL_DIRECTION_AND_REVIEW.md#owner-directed-visual-hold-public-next-boards-talent-board-and-job-board) adds only functionality/regression scope there. Do not remove those routes from the route and behavior register.

@@ -24,3 +24,5 @@ These are matched, synthetic captures of implemented screens, not design concept
 ## Original, interim and refined brand treatment
 
 [The three revised surfaces](PHASE4_BRAND_VISUAL_COMPARISONS.md) compare the same Owner Dashboard, Worker Dashboard and Pharmacy Hub across all three rendered stages. [The visual acceptance rule](PHASE4_VISUAL_DIRECTION_AND_REVIEW.md) now applies to all remaining route clusters.
+
+[Expo Worker Home, Owner Home and Pharmacy Hub visual comparisons](PHASE4_EXPO_VISUAL_COMPARISONS.md) are actual RNW evidence, not installed devices.

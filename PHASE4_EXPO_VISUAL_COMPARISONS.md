@@ -1,0 +1,13 @@
+# ChemistTasker Phase 4 · First Expo visual refinement
+
+Actual Expo components rendered in React Native Web with matched synthetic personas, state, viewport and font assets. These are not Web dashboard screenshots, not concept art, and not proof from installed devices. The native product currently pins light mode. 130% here is browser zoom, not device font scaling.
+
+| Expo surface | Comparison | What stayed intact |
+|---|---|---|
+| Worker Home | [Original/current/refined, 390px](visual/wave-23/worker/compare-390.png) · [320px at 130%](visual/wave-23/worker/compare-320-large.png) | Task-specific next shift, clock and payment priority. On the narrow confirmed fixture, View shift rises from y408 to y334 and the Recommendations heading and Browse action read normally. Partial and total outage are pixel-identical to the interim. |
+| Owner Home | [Original/current/refined, 390px](visual/wave-23/owner/compare-390.png) · [320px at 130%](visual/wave-23/owner/compare-320-large.png) | Existing exact action and complete payment/attendance wording beside a compact pharmacy illustration. Photos in roster rows stay. The selected-pharmacy weekly section starts ~60px earlier at 320px/130%. |
+| Pharmacy Hub | [No photo](visual/wave-23/hub/compare-default-390.png) · [Existing photo](visual/wave-23/hub/compare-photo-390.png) · [320px at 130%](visual/wave-23/hub/compare-default-320-large.png) | Keeps the real photo and adds a scrim behind text. Uses authored local artwork for no/broken cover, rather than an external placeholder. Composer and permission hierarchy stay. The Expo original and pre-refinement Hub presentation sources were identical, so the comparison has two honest columns, not a fabricated third. |
+
+Independent review assessed [usability, visual sophistication, brand personality and emotional appeal](visual/wave-23/INDEPENDENT_VISUAL_REVIEW.md) separately. This is scope-specific. A crowded roster row or truncated author-role label already present at large size is still open; a mocked route intent is not actual device navigation. Provider, hardware, network interruption on device, Android/iOS installation, real posting/payment and full release acceptance are not asserted.
+
+**Exact source:** Worker isolated 18394cc39d1435d51a39ff4a0c849cfb18323347; Owner isolated 6805f0b63757a74a6092f7d7c2e6c064ac80a04e; Hub isolated ea0321e2321cefbe122ae6494e6067990f96cd9b. Combined 03243af5c7e582103cb3831099a859962281e967, tree bdbdb48ddeb084698e65a557b8287c193ca72f0e. [Combined verification](qa/wave-23/integrated-verification.txt) records what ran on that exact source. No hosted acceptance, deployment, or Phase 3 changes.
