@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 198 (W41 Owner exact Web tests, Expo pending)
+
+Apply checkpoint-198.patch (SHA-256 571d01efc734e674a67f565cc6f9a9f2eeb00e6f52584e827f832ba3ed83ad77) after checkpoint 197 source 4ba8e7be957eee70bc3298cec2c924b003eac03d. Restore 4682139a5098e26bc0677563deca77c9c15ccdf8 / tree 6576e971bf39569ce84d20f7ac0501ea87b78143. Production unchanged since 197. Adds synthetic distinct Jan13 direct and two owned pharmacy switches, Today control, sensitive note ownership and browser route fixtures. Exact Vite/types and leading browser matrix pass; independent rendered review pending. No real provider/write, deployment, hosted gates or Phase 3.
