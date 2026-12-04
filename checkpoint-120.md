@@ -1,0 +1,7 @@
+# Phase 4 checkpoint 120 — dark masthead verified, test retained
+
+Product parent 3ed4b87e01c615cd9dbaf091d0f213a6e7ddd307 (tree f52541bddd99b34d61d4864b79b2a1f3bc418b52); product 53387015c1381a10dccde2bcaeeef3b39ec6f545 (tree a085d0b8b033d708e9e963a605c0b0b84a694bf1). Isolated verification c144c820ffaa86242dcb9d083d2226a23d26e606. This only changes two test files; runtime remains exact. The independent test reconciliation is 945ba40f6227a9ad5f4cb6bcb7ca269f8da3d46d.
+
+At 1440px dark, scoped rendered title changed from 1.05:1 to 15.34:1 and workspace scope label from 1.74:1 to 8.08:1. Light desktop and existing 390px dark phone output are pixel-identical. Independent visual review inspected owner and delegated Admin, measured label-only changed pixels, and confirmed scoped GO. Exact isolated Vite production and client types, four masthead checks and eleven adjacent delegated/role/scope checks passed. Two broader role-return tests originally failed before switching at an old pre-Wave 18 subtitle on both compared snapshots. Reconciled to My work and exact scope/action, preserving all route/read/switch assertions and adding no-write protection; both actual platform/internal role round trips pass.
+
+Restore authenticated chain through 119 then 120; patch SHA-256 a95193393ad0fe54db677345c23bf92fc3d9ac880367a3f8e0f63e42a645f5af. No hosted checks, production/staging, provider calls, deployment or Phase 3 change.

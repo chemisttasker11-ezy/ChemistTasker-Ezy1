@@ -1,0 +1,97 @@
+diff --git a/frontend_web/e2e/frontend-dashboard-contrast.spec.mjs b/frontend_web/e2e/frontend-dashboard-contrast.spec.mjs
+index e8023c02..10e3fe75 100644
+--- a/frontend_web/e2e/frontend-dashboard-contrast.spec.mjs
++++ b/frontend_web/e2e/frontend-dashboard-contrast.spec.mjs
+@@ -26,7 +26,7 @@ function contrast(first, second) {
+ 
+ function minimumHeaderContrast(foreground, background) {
+   const [r, g, b, alpha] = rgba(background);
+-  // The fixed pale header is translucent over scrolling content. Check both
++  // The light header is translucent over scrolling content. Check both
+   // extremes of its possible backing rather than assuming a white page.
+   return Math.min(...[0, 255].map(backing => contrast(rgba(foreground),
+     [r, g, b].map(channel => channel * alpha + backing * (1 - alpha)))));
+@@ -85,3 +85,32 @@ for (const mode of ['dark', 'light']) test(`desktop title and approved logo stay
+     await expect(header.getByRole('button', { name: 'Open dashboard navigation' })).toBeVisible();
+     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ });
++
++for (const [area, role, expectedTitle] of [
++  ['owner', roleUsers.owner, 'Owner Dashboard'],
++  ['admin/101', roleUsers.admin, 'Smoke Pharmacy'],
++]) test(`desktop dark masthead has contrast for the ${area} role title and workspace label`, async ({ page }) => {
++  await page.setViewportSize({ width: 1440, height: 920 });
++  await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
++  await page.addInitScript(() => localStorage.setItem('ct-theme-mode', 'dark'));
++  await installApiFixture(page, role, reviewApi());
++  const site = '?workspace=internal&pharmacy_id=101';
++  await page.goto(`/dashboard/${area}/shifts/51${site}`);
++  await expect(page.locator('html')).toHaveAttribute('data-ct-theme', 'dark');
++  const masthead = page.locator('[data-ct-dashboard-masthead]');
++  const title = masthead.getByText(expectedTitle, { exact: true });
++  const workspace = masthead.getByText('Internal Workspace', { exact: true });
++  const background = await masthead.evaluate(node => getComputedStyle(node).backgroundColor);
++  for (const [label, name] of [[title, 'title'], [workspace, 'workspace']]) {
++    await expect(label).toBeVisible();
++    const colour = await label.evaluate(node => getComputedStyle(node).color);
++    expect.soft(minimumHeaderContrast(colour, background), `${area} dark masthead ${name}`).toBeGreaterThanOrEqual(4.5);
++  }
++  const back = page.getByRole('link', { name: 'Back to Shift Centre' });
++  await expect(back).toHaveAttribute('href', `/dashboard/${area}/shift-center/active${site}`);
++
++  await page.setViewportSize({ width: 390, height: 920 });
++  await expect(title).toBeHidden();
++  await expect(workspace).toBeHidden();
++  await expect(masthead.getByRole('button', { name: 'Open dashboard navigation' })).toBeVisible();
++});
+diff --git a/frontend_web/e2e/frontend-role-switching.spec.mjs b/frontend_web/e2e/frontend-role-switching.spec.mjs
+index 7fe20ff6..6d9a961b 100644
+--- a/frontend_web/e2e/frontend-role-switching.spec.mjs
++++ b/frontend_web/e2e/frontend-role-switching.spec.mjs
+@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
+ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
+ 
+ for (const personal of [
+-  { mode: 'platform', site: null, label: 'Review shifts, availability and pharmacy opportunities' },
+-  { mode: 'internal', site: '101', label: 'Working inside Smoke Pharmacy' },
++  { mode: 'platform', site: null, context: 'Public platform', browse: 'Browse public shifts' },
++  { mode: 'internal', site: '101', context: 'Smoke Pharmacy', browse: 'Browse community shifts' },
+ ]) {
+   test(`a pharmacist returns from delegated management to their own ${personal.mode} workspace through the profile menu`, async ({ page, baseURL }) => {
+     await page.setViewportSize({ width: 390, height: 960 });
+@@ -50,9 +50,18 @@ for (const personal of [
+       await expect(menu.getByText('Switch role', { exact: true })).toBeVisible();
+     };
+ 
++    const expectPersonalWorkspace = async () => {
++      await expect.poll(pathname).toBe(pharmacist);
++      await expect.poll(activePersona).toBe('ROLE:PHARMACIST');
++      const overview = page.locator('[data-worker-overview]');
++      await expect(overview.getByRole('heading', { name: 'My work', exact: true, level: 1 })).toBeVisible();
++      await expect(overview.getByText(personal.context, { exact: true })).toBeVisible();
++      await expect(overview.getByRole('button', { name: personal.browse, exact: true })).toBeVisible();
++    };
++
+     await page.goto(pharmacist + '?workspace=' + personal.mode + (personal.site ? '&pharmacy_id=' + personal.site : ''));
+-    await expect.poll(activePersona).toBe('ROLE:PHARMACIST');
+-    await expect(page.getByText(personal.label, { exact: true })).toBeVisible();
++    await expectPersonalWorkspace();
++    await expect.poll(() => personalDashboardReads).toContainEqual({ workspace: personal.mode, site: personal.site });
+     expect(personalDashboardReads.some(read => read.site === '144')).toBe(false);
+     await openMenu();
+     await expect(original).toHaveClass(/Mui-selected/);
+@@ -69,11 +78,10 @@ for (const personal of [
+     const returningReadIndex = personalDashboardReads.length;
+     await original.click();
+ 
+-    await expect.poll(pathname).toBe(pharmacist);
++    await expectPersonalWorkspace();
+     await expect.poll(() => scope('pharmacy_id')).not.toBe('144');
+-    await expect.poll(activePersona).toBe('ROLE:PHARMACIST');
+-    await expect(page.getByText(/Working inside Pharmacy #144/)).toHaveCount(0);
+-    await expect(page.getByText(personal.label, { exact: true })).toBeVisible();
++    await expect(page.locator('[data-worker-overview]')).not.toContainText('Second Fictional Pharmacy');
++    await expect(page.locator('[data-worker-overview]')).not.toContainText('Pharmacy #144');
+     await expect.poll(() => personalDashboardReads.slice(returningReadIndex)).toContainEqual({
+       workspace: personal.mode, site: personal.site,
+     });
