@@ -1,0 +1,3 @@
+# Phase 4 checkpoint 190 (Expo existing caller scope follow-up)
+
+Apply checkpoint-190.patch (SHA-256 5e3125156dfcdf10d3735b7397fb2b35363081595831f958b8e35b948e5e1059) after checkpoint 189 source 48f85ae87f55ee662fc6c6f13ccf8a345aa758e1. Restore a1e4e3c6f0872909cd79a683371ed99240849054 / tree 0dde853ffb6bbc9e8dbaa11ce6ee4d00f8509ec7. Expo standalone 3f97178bdd2deb1d927543eb272c39f92dc69987 / tree 2dc40eff56a0390e22f05a3e24cdf0b239148dd7 rechecks the active session after returning from the protected helper in the legacy array caller. No screen markup or new authority; exact standalone reread and evidence sealing in progress. No hosted gate, deployment, live write or Phase 3.

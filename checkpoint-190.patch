@@ -1,0 +1,12 @@
+diff --git a/frontend_mobile/features/share/savedContacts.ts b/frontend_mobile/features/share/savedContacts.ts
+index d90151f7..986795d9 100644
+--- a/frontend_mobile/features/share/savedContacts.ts
++++ b/frontend_mobile/features/share/savedContacts.ts
+@@ -98,6 +98,7 @@ export async function listSavedContacts(accountId:number|string):Promise<SavedCo
+  const publicLocal=saved.filter(row=>row.kind!=='pharmacy-invitation');
+  const stored=parseStorage(protectedData).rows.filter(row=>row.kind==='pharmacy-invitation');
+  const protectedContacts=await migratePrivateInvites(accountId,generation,invitations,stored,publicLocal);
++ guard(generation);
+  return mergeContacts(protectedContacts,publicLocal,cloud);
+ }
+ 
