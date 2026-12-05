@@ -1,0 +1,32 @@
+4100de412181078b9a3d55fb9924080d57fed93e Integrate recovered Phase 4 polish over tested Phase 3 main
+5e5cc2aafeb47601ca0c818a7922f1061b56c2d2 Align outside cover parity harness with guarded Web recovery
+d4ad9b9cd1a8d010062e6ac905465091e29fc9a2 Exercise clock session fence in the Expo attendance harness
+dc65a87c8f60cffc55a56482b47c092683baec23 Verify merged draft, leave and claims contracts with their current fixtures
+dc4b4bd5b5bbe29c3cb55ac59cb0affa4e8e0a0e Check guarded Expo not-found recovery against the merged interface
+e1a534310c652f2f3d319914dd3a229a4acdf348 Verify compact owner masthead preserves branded visual and accessibility invariants
+52d4c5a491f66926032e1f1916d236a6671e2f87 Keep open date edit actionable after an exact earlier draft retry
+d29797f99facef62ccd8f2be4b136210ecae4b4e Distinguish rate history read failures from a verified empty history
+c548493cba92fe9f752a446054caec6216369534 Restore shift board and chat attachment regression harnesses
+2fee740015b1d0bb72361053a56426a5975be73e Keep Expo pharmacy claims action readable at larger text sizes
+a9fe5f184856832116b677651bcbfe977060737b Give unavailable legal documents a direct recovery link
+972750e2009244ff81a674dd9b0611da0b28d08e Give public contact visitors a direct email fallback
+5f054217620f1c86c48ff12fb412260f550c05c0 Keep the public email action compact at narrow widths
+93ab6bcf398951b4184652bd835cba98d8f89207 Keep organisation pricing enquiries reachable when verification is unavailable
+05065207b657f6b9a46e0e4f80980cd139286e0d Give Expo inbox errors a clear, explicit recovery path
+86244338008cd0e0f5fecb330fa21d87ae3445f5 Recover outdated owner candidate links in the active shift workspace
+958d4bafcd7c2d12910fa19f952c4053ae647f83 Verify linked leave access through the mounted pharmacy scope
+fec95c042cb122c537d937e6ca98a0a00e9d5974 Keep mobile notification permission status current and readable
+19f640adcf1b35f22bdd951ca8977bc47229ad27 Keep worker confirmed shift refresh recovery visible
+bbebacadc12fe35ff1af1218d0052e284c71238e Offer scoped recovery for unavailable mobile invoice links
+730d60b593a1d14cecceb1304d5cbb619435d336 Keep invoice history readable and scoped through recovery
+1aca52362667143673b9963b1f45cfd178b5b162 Exercise ratings access loss with the actual API error
+cefaa0ee4718dc723dceea697dcd32a03fc0f038 Preserve issued invoice links during temporary read failure
+4cc3293bb77b2101112c03a9095a2d7fd2aa8ce8 Separate seller listing errors from a genuinely empty Marketplace
+655fcdb98092e9bbe1a6ea70ac6e1ec8c979cebb Keep public Talent search in place through a temporary outage
+0c3be85287606e60886d01a5852e1bdc6af4a091 Keep period read failures separate from empty manager timesheets
+94ebc4f8ce62650dd3b7ca9cb6269389bc4cfbed Give timesheet detail links role-specific recovery
+ffac3015ced5f4cda7ec5925350648cddf6d7db0 Make attendance clock-history recovery fit the review
+7b5c2369e56e5337711bdd86fcdebe37f00d908a Keep delegated roles visible in the smallest web masthead
+c4a2522e500c826ea720131b643e75677b97543d Separate replacement invitation recovery from consent
+edd41db7eb007a7df9e74b7c98cd366d04e5b29d Verify received rating before presenting a report form
+771886db3a247aea825503e665f583fcd6486989 Keep mobile rating history private and recoverable

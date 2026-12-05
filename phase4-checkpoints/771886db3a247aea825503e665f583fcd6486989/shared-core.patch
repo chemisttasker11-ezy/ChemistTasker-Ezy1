@@ -1,0 +1,377 @@
+diff --git a/shared-core/src/domains/notifications/api.ts b/shared-core/src/domains/notifications/api.ts
+index 6e66d56a4acf1db239101143d204187ee36a0335..a8905bd119ff9791935aa7d9144d8360d84879a1 100644
+--- a/shared-core/src/domains/notifications/api.ts
++++ b/shared-core/src/domains/notifications/api.ts
+@@ -90,12 +90,35 @@ export interface AlertPreferences {
+   mandatory: string[];
+   events?: Record<string, { category: string; label: string; channels: Partial<Record<AlertChannel, boolean | null>> }>;
+ }
+-export function getAlertPreferences() { return fetchApi<AlertPreferences>('/alert-preferences/'); }
++const preferenceRecord = (value: unknown): value is Record<string, unknown> =>
++  value !== null && typeof value === 'object' && !Array.isArray(value);
++const preferenceChannel = (value: unknown) => typeof value === 'boolean' || value === null || value === undefined;
++
++function validateAlertPreferences(value: unknown): AlertPreferences {
++  if (!preferenceRecord(value)
++    || !preferenceRecord(value.categories)
++    || !Object.values(value.categories).every(row =>
++      preferenceRecord(row) && typeof row.app_enabled === 'boolean' && typeof row.email_enabled === 'boolean')
++    || !Array.isArray(value.mandatory) || !value.mandatory.every(entry => typeof entry === 'string')
++    || (value.events !== undefined && (!preferenceRecord(value.events) || !Object.values(value.events).every(event =>
++      preferenceRecord(event) && typeof event.category === 'string' && typeof event.label === 'string'
++      && preferenceRecord(event.channels) && preferenceChannel(event.channels.app_enabled)
++      && preferenceChannel(event.channels.email_enabled))))) {
++    throw new Error('Invalid alert preferences response.');
++  }
++  return value as unknown as AlertPreferences;
++}
++
++export function getAlertPreferences() {
++  return fetchApi<unknown>('/alert-preferences/').then(validateAlertPreferences);
++}
+ export function updateAlertPreferences(category: string, values: { app_enabled?: boolean; email_enabled?: boolean }) {
+-  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) });
++  return fetchApi<unknown>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) })
++    .then(validateAlertPreferences);
+ }
+ export function updateAlertEventPreference(kind: string, values: Partial<Record<AlertChannel, boolean | null>>) {
+-  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) });
++  return fetchApi<unknown>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) })
++    .then(validateAlertPreferences);
+ }
+ 
+ export async function fetchAlertsPage(page = 1) {
+diff --git a/shared-core/src/domains/notifications/m4Inbox.test.ts b/shared-core/src/domains/notifications/m4Inbox.test.ts
+index e98906c7eff284249709f7b7dd545872f9523b61..b8d0acf976c2060f63b507dd4c445a8a48bd0b5f 100644
+--- a/shared-core/src/domains/notifications/m4Inbox.test.ts
++++ b/shared-core/src/domains/notifications/m4Inbox.test.ts
+@@ -3,7 +3,7 @@ import { configureApi } from '../../transport/application';
+ import {
+   getNotifications, markNotificationsAsRead, fetchNotificationsPage,
+   markNotificationsReadService, getNotificationPushPreferences,
+-  updateNotificationPushPreferences,
++  updateNotificationPushPreferences, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference,
+ } from './api';
+ 
+ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
+@@ -94,3 +94,38 @@ describe('M4-03 real notifications transport contracts', () => {
+     await expect(updateNotificationPushPreferences({ time_zone: 'Invalid/Zone' })).rejects.toThrow();
+   });
+ });
++
++
++describe('alert settings recovery contracts', () => {
++  const valid = {
++    categories: { offers: { app_enabled: true, email_enabled: false } },
++    mandatory: ['money'],
++    events: { offer_declined: { category: 'offers', label: 'Offer declined', channels: { email_enabled: null } } },
++  };
++  it.each([
++    {},
++    { ...valid, categories: [] },
++    { ...valid, categories: { offers: { app_enabled: 'true', email_enabled: false } } },
++    { ...valid, events: { offer_declined: { category: 'offers', label: 'Offer declined', channels: null } } },
++  ])('rejects incomplete settings and allows an explicit load of the actual values', async invalid => {
++    fetchMock.mockImplementationOnce(async () => json(invalid)).mockImplementationOnce(async () => json(valid));
++    await expect(getAlertPreferences()).rejects.toThrow('Invalid alert preferences response');
++    expect(fetchMock).toHaveBeenCalledTimes(1);
++    await expect(getAlertPreferences()).resolves.toEqual(valid);
++  });
++
++  it('does not confirm an update with an incomplete response or replay the write', async () => {
++    fetchMock.mockImplementationOnce(async () => json({})).mockImplementationOnce(async () => json({ categories: valid.categories, mandatory: valid.mandatory }));
++    await expect(updateAlertPreferences('offers', { email_enabled: true })).rejects.toThrow('Invalid alert preferences response');
++    expect(fetchMock).toHaveBeenCalledTimes(1);
++    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ category: 'offers', email_enabled: true });
++    await expect(getAlertPreferences()).resolves.toEqual({ categories: valid.categories, mandatory: valid.mandatory });
++    expect(fetchMock.mock.calls.map(([, options]) => options.method ?? 'GET')).toEqual(['PATCH', 'GET']);
++  });
++
++  it('keeps confirmed individual channel inheritance as returned by the server', async () => {
++    fetchMock.mockImplementationOnce(async () => json(valid));
++    await expect(updateAlertEventPreference('offer_declined', { email_enabled: null })).resolves.toEqual(valid);
++    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ kind: 'offer_declined', email_enabled: null });
++  });
++});
+diff --git a/shared-core/src/domains/organizations/proprietorClients.test.ts b/shared-core/src/domains/organizations/proprietorClients.test.ts
+index 41127add7ffbe059d13aa6ecce957c20daa8656b..1022b6d6028e01cc7c2237f705d8edf02f98bfa3 100644
+--- a/shared-core/src/domains/organizations/proprietorClients.test.ts
++++ b/shared-core/src/domains/organizations/proprietorClients.test.ts
+@@ -30,25 +30,27 @@ function mount(platform: string, initial?: any) {
+   const dependencies: Record<string, any> = {
+     react: hooks.react, '@mui/material': new Proxy({}, { get: (_, key) => key }),
+     'expo-router': { useIsFocused: () => true },
+-    'react-native': { View: 'View', AppState: { addEventListener: () => ({ remove() {} }) } },
++    'react-native': { View: 'View', Platform: { OS: 'ios' }, StyleSheet: { create: (value: any) => value }, AppState: { addEventListener: () => ({ remove() {} }) } },
+     'react-native-paper': { Text: 'Text', Button: 'Button', TextInput: 'TextInput', ActivityIndicator: 'ActivityIndicator', HelperText: 'HelperText', Checkbox: { Item: 'CheckboxItem' } },
+     '@/context/AuthContext': { useAuth: () => ({ user: { id: 77 } }) },
+     '@react-native-community/netinfo': { useNetInfo: () => ({ isConnected: online, isInternetReachable: online }) },
++    '@/components/ui': { Button: 'TaskButton' },
++    '@/constants/tokens': { colors: { border: '#aaa', surfaceBg: '#fff', status: { red: { fg: '#a00' } } }, radius: { card: 12 }, space: { lg: 16, md: 12 }, touch: { min: 44 } },
+     '@chemisttasker/shared-core': {
+       proprietorRequestIsCurrent() { const value = generation; return () => value === generation; },
+-      getPharmacyById(id: number) { loads.push(id); return Promise.resolve(initial ?? { can_edit: true, proprietor: { ...record } }); },
++      getPharmacyById(id: number) { loads.push(id); return Promise.resolve(initial ?? { id, can_edit: true, proprietor: { ...record } }); },
+       confirmPharmacyProprietor(...args: any[]) { calls.push(args); return new Promise((resolve, reject) => { resolveWrite = resolve; rejectWrite = reject; }); },
+     },
+   };
+-  new Function('exports', 'require', 'navigator', output)(exports, (name: string) => {
++  new Function('exports', 'require', 'navigator', 'document', output)(exports, (name: string) => {
+     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
+     if (name in dependencies) return dependencies[name];
+     throw new Error('Unexpected dependency ' + name);
+-  }, { get onLine() { return online; } });
++  }, { get onLine() { return online; } }, { activeElement: null });
+   const component = platform === 'web' ? exports.ProprietorVerification : exports.ProprietorVerification({ pharmacyId: 3 }).type;
+   let pharmacyId = 3;
+   const render = () => hooks.render(component, { pharmacyId });
+-  const press = (tree: any, label: string) => { const button = nodes(tree, 'Button').find(row => row.children === label); expect(button, label).toBeDefined(); return (button.onClick || button.onPress)(); };
++  const press = (tree: any, label: string) => { const button = nodes(tree, 'Button').find(row => row.children === label); expect(button, label).toBeDefined(); return (button.onClick || button.onPress)({ currentTarget: {} }); };
+   return { render, press, calls, loads, unmount: hooks.unmount, changePharmacy(id: number) { pharmacyId = id; },
+     resolve(value: any) { resolveWrite(value); }, reject(error: any) { rejectWrite(error); },
+     sessionChanged() { generation++; }, offline() { online = false; } };
+diff --git a/shared-core/src/domains/roster/coverRecovery.ts b/shared-core/src/domains/roster/coverRecovery.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cb85b8254eea5b451c5397d173b315d81be2092
+--- /dev/null
++++ b/shared-core/src/domains/roster/coverRecovery.ts
+@@ -0,0 +1,16 @@
++/** POST failures other than a definite input rejection need a fresh assignment review. */
++export function rosterCoverRequiresFreshReview(error: unknown): boolean {
++  const failure = error as {
++    status?: unknown;
++    message?: unknown;
++    payload?: { error?: unknown };
++    response?: { status?: unknown; data?: { error?: unknown } };
++  } | null;
++  const status = failure?.status ?? failure?.response?.status;
++  // The cover API currently uses 400 for both input errors and a changed
++  // assignment. Its refresh instruction distinguishes the latter.
++  const stale = [failure?.payload?.error, failure?.response?.data?.error, failure?.message].some(
++    message => typeof message === 'string' && /\brefresh before opening cover\b/i.test(message),
++  );
++  return (status !== 400 && status !== 422) || stale;
++}
+diff --git a/shared-core/src/domains/shifts/sharedShiftReadRecovery.test.ts b/shared-core/src/domains/shifts/sharedShiftReadRecovery.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7957b38348ddf8dafec8a66ccfea9886d0a4de7b
+--- /dev/null
++++ b/shared-core/src/domains/shifts/sharedShiftReadRecovery.test.ts
+@@ -0,0 +1,32 @@
++import { describe, expect, it } from 'vitest';
++import { ApiError, sharedShiftReadRecovery } from '../../index';
++
++const visitor = { hasToken: true, signedIn: false };
++const authHint = { code: 'shared_shift_login_required' };
++
++describe('shared shift read recovery', () => {
++  it('does not try to recover an incomplete link', () => {
++    expect(sharedShiftReadRecovery(null, { ...visitor, hasToken: false })).toBe('unavailable');
++    expect(sharedShiftReadRecovery(new ApiError('', 403, authHint), { ...visitor, hasToken: false })).toBe('unavailable');
++  });
++
++  it('offers a sign-in access check only to an anonymous visitor with the explicit response', () => {
++    expect(sharedShiftReadRecovery(new ApiError('', 403, authHint), visitor)).toBe('sign-in');
++    expect(sharedShiftReadRecovery(new ApiError('', 403, authHint), { ...visitor, signedIn: true })).toBe('unavailable');
++    expect(sharedShiftReadRecovery(new ApiError('', 403, { code: 'some_other_denial' }), visitor)).toBe('unavailable');
++    expect(sharedShiftReadRecovery(new ApiError('', 401, authHint), visitor)).toBe('unavailable');
++    expect(sharedShiftReadRecovery(new ApiError('', 404, authHint), visitor)).toBe('unavailable');
++  });
++
++  it.each([400, 403, 404, 410, 422])('treats a terminal %s response as unavailable', (status) => {
++    expect(sharedShiftReadRecovery(new ApiError('', status, null), visitor)).toBe('unavailable');
++  });
++
++  it.each([408, 429, 500, 503])('permits retrying the same read after %s', (status) => {
++    expect(sharedShiftReadRecovery(new ApiError('', status, authHint), visitor)).toBe('temporary');
++  });
++
++  it('allows read retry on a transport failure without claiming access', () => {
++    expect(sharedShiftReadRecovery(new TypeError('Failed to fetch'), visitor)).toBe('temporary');
++  });
++});
+diff --git a/shared-core/src/domains/shifts/sharedShiftReadRecovery.ts b/shared-core/src/domains/shifts/sharedShiftReadRecovery.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..da865a24d85f94e4b296f1a768a26e1355c07558
+--- /dev/null
++++ b/shared-core/src/domains/shifts/sharedShiftReadRecovery.ts
+@@ -0,0 +1,22 @@
++import { ApiError } from '../../transport/errors';
++
++export type SharedShiftReadRecovery = 'sign-in' | 'unavailable' | 'temporary';
++
++/** Present the next step after a failed read. This does not grant or infer access. */
++export function sharedShiftReadRecovery(
++  error: unknown,
++  { hasToken, signedIn }: { hasToken: boolean; signedIn: boolean },
++): SharedShiftReadRecovery {
++  if (!hasToken) return 'unavailable';
++  if (!(error instanceof ApiError)) return 'temporary';
++
++  const { status, payload } = error;
++  if (!signedIn && status === 403 && payload && typeof payload === 'object'
++      && 'code' in payload && payload.code === 'shared_shift_login_required') {
++    return 'sign-in';
++  }
++  if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
++    return 'unavailable';
++  }
++  return 'temporary';
++}
+diff --git a/shared-core/src/domains/talent/availabilityDatesOffClients.test.ts b/shared-core/src/domains/talent/availabilityDatesOffClients.test.ts
+index 498a5668836cde0b3a1498a7f927c2a635bc94b1..ec1784688b451fd2d69dd8d718a73e3789b75e14 100644
+--- a/shared-core/src/domains/talent/availabilityDatesOffClients.test.ts
++++ b/shared-core/src/domains/talent/availabilityDatesOffClients.test.ts
+@@ -18,6 +18,7 @@ function screen(platform: string, api: any) {
+     useCallback(fn: any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old.deps[i])) state[id] = { fn, deps }; return state[id].fn; },
+     useEffect(fn: () => any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old[i])) effects.push(() => { cleanups[id]?.(); cleanups[id] = fn(); }); state[id] = deps; },
+   };
++  react.useLayoutEffect = react.useEffect;
+   const file = platform === 'web' ? '../../../../frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx'
+     : '../../../../frontend_mobile/roles/shared/availability/AvailabilityDatesOffPanel.tsx';
+   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: {
+@@ -37,13 +38,47 @@ function screen(platform: string, api: any) {
+     if (name === '@chemisttasker/shared-core') return { availabilityDateOffValues, availabilityToday, isSavedDateOff, ...api };
+     throw new Error(`Unmocked component import: ${name}`);
+   }, { addEventListener(_event: any, fn: any) { focus = fn; }, removeEventListener() {} }, crypto);
+-  const render = () => { index = 0; const parent = exports.default({ onChanged: () => { changes++; } }); const tree = parent.type(parent.props); while (effects.length) effects.shift()!(); return tree; };
++  let readStatus = 'reading', readRevision = 0, writing = false, active = true, entries: any[] | null = null;
++  const read = async () => {
++    readStatus = 'reading';
++    try {
++      entries = await api.fetchUserAvailabilityService();
++      readRevision++;
++      readStatus = 'ready';
++    } catch (failure: any) {
++      if ([401, 403].includes(failure?.status)) { entries = null; readStatus = 'denied'; }
++      else readStatus = 'failed';
++    }
++  };
++  let webStarted = false;
++  const render = () => {
++    index = 0;
++    let tree;
++    if (platform === 'web') {
++      if (!webStarted) { webStarted = true; focus = read; void read(); }
++      tree = exports.default({ entries, readStatus, readRevision, writing,
++        beginWrite() {
++          if (!active || readStatus !== 'ready' || writing) return null;
++          writing = true;
++          return () => { writing = false; };
++        },
++        onRefresh: async () => { changes++; await read(); },
++        onManualRefresh: read,
++        onAccessDenied: () => { entries = null; readStatus = 'denied'; },
++      });
++    } else {
++      const parent = exports.default({ onChanged: () => { changes++; } });
++      tree = parent.type(parent.props);
++    }
++    while (effects.length) effects.shift()!();
++    return tree;
++  };
+   const button = (label: string) => { const node = nodes(render(), 'Button').find(row => row.children === label); if (!node) throw new Error(`Missing ${label}`); return node; };
+   const press = (node: any) => (node.onClick || node.onPress)();
+   return { render, button, press, get changes() { return changes; },
+     date(value: string) { const input = nodes(render(), platform === 'web' ? 'TextField' : 'TextInput')[0]; input.onChange ? input.onChange({ target: { value } }) : input.onChangeText(value); },
+     focus() { focus?.(); }, logout() { identity = 8; session++; },
+-    unmount() { cleanups.forEach(fn => fn?.()); },
++    unmount() { active = false; cleanups.forEach(fn => fn?.()); },
+   };
+ }
+ 
+@@ -91,7 +126,7 @@ describe('actual dates-off controls', () => {
+     let writes = 0;
+     const ui = screen(platform, { fetchUserAvailabilityService: async () => [off], submitOfflineAvailabilityChange: async () => { writes++; } });
+     ui.render(); await tick(); ui.press(ui.button('Remove')); const old = ui.button('Confirm remove date off');
+-    ui.focus(); await tick(); ui.press(old); expect(writes).toBe(0);
++    ui.focus(); await tick(); ui.render(); ui.press(old); expect(writes).toBe(0);
+     ui.press(ui.button('Remove')); const current = ui.button('Confirm remove date off'); ui.unmount(); ui.press(current);
+     expect(writes).toBe(0);
+   });
+@@ -103,6 +138,6 @@ describe('actual dates-off controls', () => {
+     ui.date('2030-01-03'); ui.press(ui.button('Add date off')); await tick();
+     expect(writes).toHaveLength(1); expect(ui.button('Add date off').disabled).toBe(true);
+     expect(nodes(ui.render(), 'Button').some(row => row.children === 'Retry saved change')).toBe(false);
+-    expect(JSON.stringify(ui.render())).toContain('Refresh your saved dates');
++    expect(JSON.stringify(ui.render())).toContain(platform === 'web' ? 'Refresh saved availability' : 'Refresh your saved dates');
+   });
+ });
+diff --git a/shared-core/src/domains/workforce/coverClients.test.ts b/shared-core/src/domains/workforce/coverClients.test.ts
+index 0d64278758d2f0f5f09bcb24ffcabb679763ae90..399fdddbdddf65fcec6fc89ea304619a41b5052a 100644
+--- a/shared-core/src/domains/workforce/coverClients.test.ts
++++ b/shared-core/src/domains/workforce/coverClients.test.ts
+@@ -26,6 +26,7 @@ describe('same-slot outside cover client parity', () => {
+     const require = (name: string) => {
+       if (name === 'react') return hooks.react;
+       if (name === 'react/jsx-runtime') return { jsx: (type: unknown, props: unknown) => ({ type, props }), jsxs: (type: unknown, props: unknown) => ({ type, props }) };
++      if (name === 'react-router-dom') return { Link: 'Link' };
+       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
+       if (name === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
+       if (name === 'react-native-paper') return { Button: 'Button', Text: 'Text', Portal: 'Portal', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }) };
+@@ -43,8 +44,15 @@ describe('same-slot outside cover client parity', () => {
+     press(nodes(tree, 'Button').find(button => button.children === 'Open outside cover'));
+     tree = render();
+     const labels = JSON.stringify(nodes(tree, platform === 'web' ? 'Typography' : 'Text'));
+-    expect(labels).toContain('Australia/Perth');
+-    expect(labels).toContain(new Date(occurrence.start_at).toLocaleString(undefined, { timeZone: occurrence.timezone }));
++    if (platform === 'web') {
++      expect(labels).toContain('AWST');
++      expect(labels).toContain(new Intl.DateTimeFormat('en-AU', {
++        timeZone: occurrence.timezone, hour: 'numeric', minute: '2-digit',
++      }).format(new Date(occurrence.start_at)));
++    } else {
++      expect(labels).toContain('Australia/Perth');
++      expect(labels).toContain(new Date(occurrence.start_at).toLocaleString(undefined, { timeZone: occurrence.timezone }));
++    }
+     let save = nodes(tree, 'Button').find(button => button.children === 'Open cover');
+     expect(save.disabled).toBe(true);
+     press(save);
+@@ -61,14 +69,25 @@ describe('same-slot outside cover client parity', () => {
+     expect(save.disabled).toBe(false);
+     press(save); press(save);
+     expect(calls).toEqual([{ assignment_id: 42, expected_start_at: occurrence.start_at, expected_end_at: occurrence.end_at, visibility: 'PLATFORM', fixed_rate: '72.50' }]);
+-    rejectSave(new Error('Review changed roster'));
++    rejectSave(Object.assign(new Error('Review changed roster'), { status: 400 }));
+     await tick();
+     tree = render();
+     expect(nodes(tree, platform === 'web' ? 'Select' : 'ChoiceChips')[0].value).toBe('PLATFORM');
+     expect(nodes(tree, platform === 'web' ? 'TextField' : 'Field')[0].value).toBe('72.50');
+     save = nodes(tree, 'Button').find(button => button.children === 'Open cover');
+     expect(save.disabled).toBe(false);
+-    press(save); hooks.unmount(); rejectSave(new Error('Stale completion')); await tick();
++    press(save);
++    if (platform === 'web') {
++      rejectSave(new Error('Unconfirmed response'));
++      await tick();
++      tree = render();
++      const blocked = nodes(tree, 'Button').find(button => button.children === 'Open cover');
++      expect(blocked.disabled).toBe(true);
++      expect(nodes(tree, 'Alert').some(alert => alert.action?.props.children === 'Refresh shift details')).toBe(true);
++      press(blocked);
++    } else {
++      hooks.unmount(); rejectSave(new Error('Stale completion')); await tick();
++    }
+     expect(calls).toHaveLength(2);
+   });
+ });
+diff --git a/shared-core/src/index.ts b/shared-core/src/index.ts
+index a34d5453f14019e805ef560ce2fdf079fcaed6e8..922c10fb58510cb1716210f3c9f71cbaf081bbe9 100644
+--- a/shared-core/src/index.ts
++++ b/shared-core/src/index.ts
+@@ -120,6 +120,7 @@ export * from './domains/shifts/draftSlots';
+ export * from './domains/talent/presentation';
+ export * from './domains/talent/pharmacyUnavailability';
+ export * from './domains/roster/teamCover';
++export { rosterCoverRequiresFreshReview } from './domains/roster/coverRecovery';
+ export * from './domains/roster/workerRequestTiming';
+ export * from './domains/onboarding/qualifications';
+ export * from './domains/onboarding/verification';
+@@ -147,6 +148,7 @@ export * from './domains/shifts/cancellations';
+ export * from './domains/shifts/bookingHistoryOutcomes';
+ export * from './domains/shifts/remainingWork';
+ export * from './domains/shifts/sharedHandoff';
++export * from './domains/shifts/sharedShiftReadRecovery';
+ 
+ export * from './domains/onboarding/refereeDraft';
+ export { refereePathToken, refereeUsesAccount } from './domains/onboarding/referees';

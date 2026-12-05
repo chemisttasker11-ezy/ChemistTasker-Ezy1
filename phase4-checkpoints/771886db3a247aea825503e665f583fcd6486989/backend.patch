@@ -1,0 +1,650 @@
+diff --git a/backend/billing/payment_reconciliation_admin.py b/backend/billing/payment_reconciliation_admin.py
+index fd4af9d30bc23a8fe694ae51c7b14a223d1b628b..c35392c495779dc7c391bf08e525a64a506712d3 100644
+--- a/backend/billing/payment_reconciliation_admin.py
++++ b/backend/billing/payment_reconciliation_admin.py
+@@ -1,4 +1,6 @@
+ """Platform support's OTP-admin view of flagged payments."""
++from urllib.parse import urlencode
++
+ from django import forms
+ from django.core.exceptions import ValidationError
+ from django.core.paginator import Paginator
+@@ -42,6 +44,16 @@ class ReviewDecisionForm(forms.Form):
+         self.fields["decision"].choices = (("", "Choose a decision"), *allowed_decisions)
+ 
+ 
++def queue_context(include_history, page):
++    """Only retain the queue's two display controls, never an arbitrary return URL."""
++    params = {}
++    if include_history:
++        params["history"] = "1"
++    if page > 1:
++        params["page"] = page
++    return f"?{urlencode(params)}" if params else ""
++
++
+ def reconciliation_urls(admin_site):
+     def url(name, *args):
+         return reverse(f"{admin_site.name}:{name}", args=args)
+@@ -55,11 +67,12 @@ def reconciliation_urls(admin_site):
+         payments = list(page.object_list)
+         details = decision_details_many(payments)
+         now = timezone.now()
++        suffix = queue_context(include_history, page.number)
+         return TemplateResponse(request, "admin/billing/reconciliation_queue.html", {
+             **admin_site.each_context(request), "title": "Flagged payments", "page": page,
+             "include_history": include_history, "queue_url": url("payment_review_queue"),
+             "rows": [(payment, details[payment.pk], review_label(details[payment.pk], now),
+-                      url("payment_review_detail", payment.pk)) for payment in payments],
++                      url("payment_review_detail", payment.pk) + suffix) for payment in payments],
+         })
+ 
+     @require_http_methods(["GET", "HEAD", "POST"])
+@@ -70,6 +83,11 @@ def reconciliation_urls(admin_site):
+         if payment is None:
+             raise Http404("Flagged payment not found.")
+         current = decision_details(payment)
++        requested_page = request.GET.get("page", "")
++        page = (int(requested_page) if requested_page.isascii() and
++                requested_page.isdecimal() and len(requested_page) <= 6 else 1)
++        suffix = queue_context(request.GET.get("history") == "1", page)
++        detail_url = url("payment_review_detail", payment_id) + suffix
+         form = None
+         conflict = None
+         status = 200
+@@ -83,7 +101,7 @@ def reconciliation_urls(admin_site):
+                     form = None
+                     status = 409
+                 else:
+-                    return redirect(url("payment_review_detail", payment_id))
++                    return redirect(detail_url)
+             else:
+                 status = 400
+         elif actor.has_perm("billing.change_shiftpayment") and current.can_record:
+@@ -93,8 +111,8 @@ def reconciliation_urls(admin_site):
+             "payment": payment, "review": current, "form": form,
+             "review_status": review_label(current, timezone.now()),
+             "refund_status": REVIEW_STATES.get(current.refund_state), "conflict": conflict,
+-            "detail_url": url("payment_review_detail", payment_id),
+-            "queue_url": url("payment_review_queue"),
++            "detail_url": detail_url,
++            "queue_url": url("payment_review_queue") + suffix,
+             "payment_url": url("billing_shiftpayment_change", payment.pk),
+             "history": [(event, dict(DECISION_CHOICES).get(event.decision, "Decision recorded"))
+                         for event in current.history],
+diff --git a/backend/billing/test_payment_reconciliation_admin.py b/backend/billing/test_payment_reconciliation_admin.py
+index f2f8044f469ff2ac8f3999285aeaceec680074d0..3a9b5c6d47a25bbfa34a55bb3806e8d850fa6314 100644
+--- a/backend/billing/test_payment_reconciliation_admin.py
++++ b/backend/billing/test_payment_reconciliation_admin.py
+@@ -58,6 +58,22 @@ class PaymentReconciliationAdminTests(TestCase):
+         self.assertEqual(client.get(self.queue).status_code, 403)
+         self.assertNotContains(client.get(reverse("otpadmin:index")), self.queue)
+ 
++    def test_responsive_review_content_preserves_read_only_scope(self):
++        self.support.user_permissions.set(Permission.objects.filter(
++            content_type__app_label="billing", codename="view_shiftpayment"))
++        client = self.as_user(self.support)
++        queue = client.get(self.queue, {"history": "1"})
++        self.assertContains(queue, 'aria-labelledby="payment-review-caption"')
++        self.assertContains(queue, 'payment-review-row-1 payment-review-deadline')
++        self.assertContains(queue, "8 Dec 2026 16:00 AEST")
++        self.assertContains(queue, self.detail + "?history=1")
++        detail = client.get(self.detail, {"history": "1"})
++        self.assertContains(detail, "You can review these details but do not have permission to record a decision.")
++        self.assertContains(detail, self.queue + "?history=1")
++        self.assertNotContains(detail, '<form method="post">')
++        self.assertEqual(DomainAction.objects.count(), 0)
++        self.assertEqual(AdminAction.objects.count(), 0)
++
+     def test_decision_requires_csrf_and_is_not_a_payment_action(self):
+         client = self.as_user(self.support, csrf=True)
+         response = client.get(self.detail)
+@@ -84,6 +100,37 @@ class PaymentReconciliationAdminTests(TestCase):
+         self.assertContains(client.get(self.queue, {"history": "1"}), f"Payment #{self.flagged.pk}")
+         self.assertContains(client.get(self.detail), "Recorded decisions")
+ 
++    def test_review_round_trip_preserves_history_page_without_repeating_a_decision(self):
++        ShiftPayment.objects.bulk_create([
++            ShiftPayment(owner=self.payer, payment_type="fulfillment", payment_method="card",
++                         amount_aud=Decimal("50.00"), status="paid", reconciliation_required=True,
++                         reconciliation_reason=self.flagged.reconciliation_reason)
++            for _ in range(41)
++        ])
++        client = self.as_user(self.support, csrf=True)
++        current = client.get(self.queue, {"history": "1", "page": "2"})
++        self.assertContains(current, "Page 2 of 2")
++        payment = current.context["rows"][0][0]
++        detail = reverse("otpadmin:payment_review_detail", args=[payment.pk])
++        detail_from_queue, return_queue = detail + "?history=1&page=2", self.queue + "?history=1&page=2"
++        self.assertEqual(current.context["rows"][0][3], detail_from_queue)
++
++        page = client.get(detail_from_queue)
++        self.assertEqual(page.context["queue_url"], return_queue)
++        self.assertContains(page, "It does not issue a refund")
++        version = page.context["form"].initial["version"]
++        payload = {"decision": "REFUND", "version": version,
++                   "csrfmiddlewaretoken": client.cookies["csrftoken"].value}
++        result = client.post(detail_from_queue, payload)
++        self.assertRedirects(result, detail_from_queue)
++        conflict = client.post(detail_from_queue, payload)
++        self.assertContains(conflict, "Reload current payment details", status_code=409)
++        self.assertEqual(conflict.context["detail_url"], detail_from_queue)
++        self.assertEqual(conflict.context["queue_url"], return_queue)
++        self.assertIsNone(conflict.context["form"])
++        self.assertContains(client.get(return_queue), "Page 2 of 2")
++        self.assertEqual(DomainAction.objects.filter(category="payment", target_reference=str(payment.pk)).count(), 1)
++
+     def test_view_only_staff_cannot_post_a_decision(self):
+         view_permission = Permission.objects.get(content_type__app_label="billing", codename="view_shiftpayment")
+         self.support.user_permissions.set([view_permission])
+diff --git a/backend/shifts/test_cancellation_admin_routes.py b/backend/shifts/test_cancellation_admin_routes.py
+index e9a3511cf78b8fe897b4ce13750e985cb9b86ffd..05a2a68fffa4ae0b9d3705aeff936f095c5e6576 100644
+--- a/backend/shifts/test_cancellation_admin_routes.py
++++ b/backend/shifts/test_cancellation_admin_routes.py
+@@ -54,6 +54,24 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
+         self.assertNotIn('invoice_id', row.after)
+         self.assertNotIn('replacement_worker_id', row.after)
+ 
++    def test_unavailable_no_show_decision_links_to_current_case_without_submitting_again(self):
++        assignment = self.book(self.now - timedelta(minutes=15))
++        self.case = self.cancel(actor=self.owner, assignment=assignment, kind='no_show')
++        self.url = reverse('otpadmin:shifts_bookingcancellation_resolve', args=[self.case.pk])
++        case_url = reverse('otpadmin:shifts_bookingcancellation_change', args=[self.case.pk])
++        client = self.client_for()
++        before = self.case.actions.count()
++        response = client.post(self.url, self.data(client))
++        self.assertContains(response, 'The worker must receive the full 48-hour no-show response window.')
++        self.assertContains(response, f'<a href="{case_url}">Review the latest case and decisions</a>', html=True)
++        self.assertContains(response, 'Opening the case history does not submit this form.')
++        self.assertContains(response, 'Reviewed both parties without private evidence disclosure.')
++        self.assertEqual(client.get(case_url).status_code, 200)
++        self.case.refresh_from_db()
++        self.assertEqual(self.case.state, 'response_due')
++        self.assertEqual(self.case.actions.count(), before)
++        self.assertFalse(DomainAction.objects.filter(operation='resolution_uphold').exists())
++
+     def test_first_review_uses_protected_post_without_deciding_or_sending(self):
+         client = self.client_for()
+         self.assertContains(client.get(self.url), 'Record first support review without deciding the case')
+diff --git a/backend/support/admin.py b/backend/support/admin.py
+index 7db0af4225836fd585a29958483321e0eadd79f4..f57e137e7114a3bb9efa27627012bde086a4ca4a 100644
+--- a/backend/support/admin.py
++++ b/backend/support/admin.py
+@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
+ from django.core.serializers.json import DjangoJSONEncoder
+ from django.http import HttpResponse, HttpResponseBadRequest
+ from django.template.response import TemplateResponse
+-from django.urls import path
++from django.urls import path, reverse
+ 
+ from support.models import AdminAction, DomainAction
+ from support.case_history import case_choices, export_case_history, visible_case_types
+@@ -42,6 +42,27 @@ class AdminActionAdmin(admin.ModelAdmin):
+         return response
+ 
+ 
++# Readable labels at the form boundary; case choices still own the submitted values.
++_CASE_TYPE_LABELS = {
++    "billing.FulfillmentCheckout": "Shift booking checkout",
++    "billing.OwnerSubscription": "Platform subscription",
++    "billing.ShiftPayment": "Platform payment record",
++    "client_profile.AhpraCheck": "Ahpra registration check",
++    "client_profile.Chain": "Pharmacy chain",
++    "client_profile.ExplorerOnboarding": "Explorer onboarding",
++    "client_profile.Organization": "Organisation",
++    "client_profile.OtherStaffOnboarding": "Other staff onboarding",
++    "client_profile.OwnerOnboarding": "Owner onboarding",
++    "client_profile.PharmacistOnboarding": "Pharmacist onboarding",
++    "client_profile.Pharmacy": "Pharmacy",
++    "client_profile.PharmacyAdmin": "Pharmacy administrator assignment",
++    "shifts.BookingCancellation": "Booking cancellation or no-show",
++    "users.LegalAgreement": "Legal agreement record",
++    "users.OrganizationMembership": "Organisation membership",
++    "users.User": "User account",
++}
++
++
+ class CaseExportForm(forms.Form):
+     target_type = forms.ChoiceField(label="Case type")
+     target_reference = forms.CharField(max_length=64, label="Case reference")
+@@ -50,7 +71,9 @@ class CaseExportForm(forms.Form):
+ 
+     def __init__(self, *args, **kwargs):
+         super().__init__(*args, **kwargs)
+-        self.fields["target_type"].choices = case_choices()
++        self.fields["target_type"].choices = [
++            (value, _CASE_TYPE_LABELS.get(value, label)) for value, label in case_choices()
++        ]
+ 
+ 
+ @admin.register(DomainAction)
+@@ -82,7 +105,7 @@ class DomainActionAdmin(admin.ModelAdmin):
+ 
+     def export_case(self, request):
+         from support.admin_history import require_admin_permission
+-        require_admin_permission(request, "support.export_domainaction")
++        actor = require_admin_permission(request, "support.export_domainaction")
+         form = CaseExportForm(request.POST if request.method == "POST" else None)
+         if request.method == "POST" and form.is_valid():
+             try:
+@@ -101,6 +124,8 @@ class DomainActionAdmin(admin.ModelAdmin):
+         response = TemplateResponse(request, "admin/support/domainaction_export.html", {
+             **self.admin_site.each_context(request), "title": "Export affected account case history", "form": form,
+             "opts": self.model._meta,
++            "case_activity_url": reverse(f"{self.admin_site.name}:support_domainaction_changelist")
++            if actor.has_perm("support.view_domainaction") else None,
+         })
+         response["Cache-Control"] = "private, no-store"
+         return response
+diff --git a/backend/support/test_domain_admin_routes.py b/backend/support/test_domain_admin_routes.py
+index 6936d4bbf0d287ea1cb049c729e3e6b47df637cf..9bec47a27a45cd098b67ef0a4be31421f4637c92 100644
+--- a/backend/support/test_domain_admin_routes.py
++++ b/backend/support/test_domain_admin_routes.py
+@@ -1,12 +1,15 @@
+ """Resolved OTP-protected admin routes, forms, privacy and response recovery."""
+ import json
++from unittest.mock import patch
+ 
+ from django.contrib.auth import get_user_model
++from django.contrib.auth.models import Permission
+ from django.test import Client, TestCase
+ from django.urls import reverse
+ from django_otp import DEVICE_ID_SESSION_KEY
+ from django_otp.plugins.otp_totp.models import TOTPDevice
+ 
++from support.case_history import case_choices
+ from support.models import AdminAction, DomainAction
+ from onboarding.models import AhpraCheck, PharmacistOnboarding
+ 
+@@ -18,11 +21,12 @@ class SensitiveAdministrationRouteTests(TestCase):
+         self.url = reverse('otpadmin:users_user_change', args=[self.subject.pk])
+         self.export_url = reverse('otpadmin:support_domainaction_export_case')
+ 
+-    def client_for(self, verified=True):
++    def client_for(self, verified=True, *, staff=None):
++        staff = staff if staff is not None else self.staff
+         client = Client(enforce_csrf_checks=True)
+-        client.force_login(self.staff, backend='django.contrib.auth.backends.ModelBackend')
++        client.force_login(staff, backend='django.contrib.auth.backends.ModelBackend')
+         if verified:
+-            device = TOTPDevice.objects.create(user=self.staff, confirmed=True, name='Administration')
++            device = TOTPDevice.objects.create(user=staff, confirmed=True, name='Administration')
+             session = client.session
+             session[DEVICE_ID_SESSION_KEY] = device.persistent_id
+             session.save()
+@@ -44,6 +48,54 @@ class SensitiveAdministrationRouteTests(TestCase):
+             self.assertIn('login', response.url)
+         self.assertFalse(DomainAction.objects.exists())
+ 
++    def test_case_export_get_links_to_case_activity_only_for_existing_view_permission(self):
++        staff = get_user_model().objects.create_user(
++            email='route-case-export-only@example.test', password='synthetic', role='OWNER', is_staff=True,
++        )
++        permissions = Permission.objects.filter(content_type__app_label='support')
++        staff.user_permissions.add(permissions.get(codename='export_domainaction'))
++        client = self.client_for(staff=staff)
++        list_url = reverse('otpadmin:support_domainaction_changelist')
++
++        export_only = client.get(self.export_url, secure=True)
++        self.assertContains(export_only, 'Export requested case history')
++        self.assertNotContains(export_only, 'View the case activity list')
++        self.assertIsNone(export_only.context['case_activity_url'])
++        self.assertContains(export_only, reverse('otpadmin:index'))
++
++        staff.user_permissions.add(permissions.get(codename='view_domainaction'))
++        with_view = client.get(self.export_url, {'q': 'fictional-case'}, secure=True)
++        self.assertContains(with_view, 'View the case activity list')
++        self.assertEqual(with_view.context['case_activity_url'], list_url)
++        self.assertContains(with_view, 'name="csrfmiddlewaretoken"')
++        self.assertTrue({'private', 'no-store'}.issubset(set(with_view['Cache-Control'].split(', '))))
++        self.assertEqual(client.get(list_url, secure=True).status_code, 200)
++        self.assertFalse(DomainAction.objects.exists())
++
++    def test_case_export_get_labels_leave_registry_values_and_order_intact(self):
++        default_choices = case_choices()
++        client = self.client_for()
++        response = client.get(self.export_url, secure=True)
++        self.assertEqual(response.status_code, 200)
++        choices = list(response.context['form'].fields['target_type'].choices)
++        self.assertEqual([value for value, _ in choices], [value for value, _ in default_choices])
++        self.assertTrue(all(value != label for value, label in choices))
++        self.assertContains(response, '<option value="billing.FulfillmentCheckout">Shift booking checkout</option>', html=True)
++        self.assertContains(response, '<option value="shifts.BookingCancellation">Booking cancellation or no-show</option>', html=True)
++        self.assertContains(response, 'name="csrfmiddlewaretoken"')
++        self.assertEqual(case_choices(), default_choices)
++        self.assertFalse(DomainAction.objects.exists())
++
++    def test_case_export_get_retains_the_display_label_for_a_future_case_type(self):
++        client = self.client_for()
++        future_choice = ('example.FutureCase', 'Future case category')
++        choices = [*case_choices(), future_choice]
++        with patch('support.admin.case_choices', return_value=choices):
++            response = client.get(self.export_url, secure=True)
++        self.assertContains(response, '<option value="example.FutureCase">Future case category</option>', html=True)
++        self.assertEqual(list(response.context['form'].fields['target_type'].choices)[-1], future_choice)
++        self.assertFalse(DomainAction.objects.exists())
++
+     def test_real_user_form_has_required_reason_and_preserves_sensitive_states(self):
+         client = self.client_for()
+         data = self.form_data(client)
+diff --git a/backend/templates/admin/billing/reconciliation_detail.html b/backend/templates/admin/billing/reconciliation_detail.html
+index 74091c846f1ce6fb1ff42dce28f8018b064a0142..c62d9bd249211b12b98fe90c2a1e220a5a6e9e6b 100644
+--- a/backend/templates/admin/billing/reconciliation_detail.html
++++ b/backend/templates/admin/billing/reconciliation_detail.html
+@@ -1,33 +1,41 @@
+ {% extends "admin/base_site.html" %}
+ {% load tz %}
++{% block extrastyle %}{{ block.super }}{% include "admin/billing/reconciliation_styles.html" %}{% endblock %}
+ {% block breadcrumbs %}
+ <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{{ queue_url }}">Flagged payments</a> &rsaquo; Payment #{{ payment.pk }}</div>
+ {% endblock %}
+ {% block content %}
+-<dl>
+-  <dt>Payment status</dt><dd>{{ payment.get_status_display }}</dd>
+-  <dt>Amount</dt><dd>A$ {{ payment.amount_aud }}</dd>
+-  <dt>Payment type</dt><dd>{{ payment.get_payment_type_display }}</dd>
+-  <dt>Flag</dt><dd>{{ review.reason|default:"Reason unavailable" }}</dd>
+-  <dt>Review status</dt><dd>{{ review_status }}</dd>
+-  {% if refund_status %}<dt>Refund status</dt><dd>{{ refund_status }}</dd>{% endif %}
+-  <dt>Review deadline</dt><dd>{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T"|default:"Unavailable" }}</dd>
+-</dl>
+-<p><a href="{{ payment_url }}">Open the payment record</a></p>
+-{% if history %}
+-<h2>Recorded decisions</h2>
+-<ul>{% for record, label in history %}<li>{{ label }} on {{ record.occurred_at|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }} (admin #{{ record.actor_reference }})</li>{% endfor %}</ul>
+-{% endif %}
+-{% if conflict %}
+-<div role="alert">{% for error in conflict %}<p>{{ error }}</p>{% endfor %}<p><a href="{{ detail_url }}">Reload current payment details</a></p></div>
+-{% endif %}
+-{% if form %}
+-<h2>Record a decision</h2>
+-<p>This records what Support decided. It does not issue a refund, rerun a payment or change a booking.</p>
+-<form method="post">
+-  {% csrf_token %}
+-  {{ form.as_p }}
+-  <button type="submit">Record decision</button>
+-</form>
+-{% endif %}
++<div class="ct-payment-review">
++  <dl class="ct-facts">
++    <dt>Review status</dt><dd>{{ review_status }}</dd>
++    <dt>Review deadline</dt><dd>{% if review.deadline %}<time datetime="{{ review.deadline|date:'c' }}">{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }}</time>{% else %}Unavailable{% endif %}</dd>
++    <dt>Payment status</dt><dd>{{ payment.get_status_display }}</dd>
++    <dt>Amount</dt><dd class="ct-amount">A$ {{ payment.amount_aud }}</dd>
++    <dt>Payment type</dt><dd>{{ payment.get_payment_type_display }}</dd>
++    <dt>Flag</dt><dd>{{ review.reason|default:"Reason unavailable" }}</dd>
++    {% if refund_status %}<dt>Refund status</dt><dd>{{ refund_status }}</dd>{% endif %}
++  </dl>
++  {% if conflict %}
++  <div role="alert" class="ct-notice">{% for error in conflict %}<p>{{ error }}</p>{% endfor %}<p><a class="ct-target" href="{{ detail_url }}">Reload current payment details</a></p></div>
++  {% endif %}
++  {% if form %}
++  <h2>Record a decision</h2>
++  <p class="ct-intro">This records what Support decided. It does not issue a refund, rerun a payment or change a booking.</p>
++  <form method="post">
++    {% csrf_token %}
++    {{ form.as_p }}
++    <button type="submit" class="ct-decision">Record decision</button>
++  </form>
++  {% elif review.can_record and not conflict %}
++  <p class="ct-notice"><strong>View only.</strong> You can review these details but do not have permission to record a decision.</p>
++  {% endif %}
++  <nav class="ct-actions" aria-label="Payment review navigation">
++    <a class="ct-target" href="{{ queue_url }}">Back to flagged payments</a>
++    <a class="ct-target" href="{{ payment_url }}">Open the payment record</a>
++  </nav>
++  {% if history %}
++  <h2>Recorded decisions</h2>
++  <ul>{% for record, label in history %}<li>{{ label }} on {{ record.occurred_at|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }} (admin #{{ record.actor_reference }})</li>{% endfor %}</ul>
++  {% endif %}
++</div>
+ {% endblock %}
+diff --git a/backend/templates/admin/billing/reconciliation_narrow_styles.html b/backend/templates/admin/billing/reconciliation_narrow_styles.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..9512545059aad6589ba09e291ebdba8f8353933f
+--- /dev/null
++++ b/backend/templates/admin/billing/reconciliation_narrow_styles.html
+@@ -0,0 +1,30 @@
++    .ct-payment-review .ct-table,
++    .ct-payment-review .ct-table caption,
++    .ct-payment-review .ct-table tbody { display: block; }
++    .ct-payment-review .ct-table thead {
++      position: absolute;
++      overflow: hidden;
++      width: 1px;
++      height: 1px;
++      clip-path: inset(50%);
++    }
++    .ct-payment-review .ct-table tbody tr {
++      display: grid;
++      padding: .5rem .65rem;
++      border: 1px solid var(--hairline-color);
++      border-radius: 4px;
++      margin: .65rem 0;
++    }
++    .ct-payment-review .ct-table tbody :is(td, th) {
++      display: block;
++      padding: .4rem 0;
++      border: 0;
++    }
++    .ct-payment-review .ct-table tbody td {
++      display: grid;
++      grid-template-columns: minmax(5rem, 40%) minmax(0, 1fr);
++      gap: .5rem;
++    }
++    .ct-payment-review .ct-table tbody .ct-target { padding-inline-start: 0; }
++    .ct-payment-review .ct-cell-label { display: inline; font-weight: 600; }
++    .ct-payment-review .ct-facts { grid-template-columns: minmax(5.5rem, 38%) minmax(0, 1fr); }
+diff --git a/backend/templates/admin/billing/reconciliation_queue.html b/backend/templates/admin/billing/reconciliation_queue.html
+index 0e71db2c7c254c680b4e3dd04bf2f32a26bbf804..0003c67b43d357cbdcdec964b6df9ea8bfb26426 100644
+--- a/backend/templates/admin/billing/reconciliation_queue.html
++++ b/backend/templates/admin/billing/reconciliation_queue.html
+@@ -1,34 +1,59 @@
+ {% extends "admin/base_site.html" %}
+ {% load tz %}
++{% block extrastyle %}{{ block.super }}{% include "admin/billing/reconciliation_styles.html" %}{% endblock %}
+ {% block breadcrumbs %}
+ <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Reports and reviews &rsaquo; Flagged payments</div>
+ {% endblock %}
+ {% block content %}
+-<p>Platform Support reviews these payments. Record a decision within two business days. This is a review deadline, not a refund settlement deadline. Deadlines are shown in Brisbane time and may be unavailable for older flags.</p>
+-<p>{% if include_history %}<a href="{{ queue_url }}">Current flags only</a>{% else %}<a href="{{ queue_url }}?history=1">Include past decisions</a>{% endif %}</p>
+-{% if rows %}
+-<div style="overflow-x:auto">
+-<table>
+-  <caption>Flagged payments to check</caption>
+-  <thead><tr><th scope="col">Payment</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Review</th><th scope="col">Review deadline</th></tr></thead>
+-  <tbody>
+-  {% for payment, review, review_status, review_url in rows %}
+-    <tr><th scope="row"><a href="{{ review_url }}">Payment #{{ payment.pk }}</a></th>
+-      <td>{{ payment.get_payment_type_display }}</td><td>A$ {{ payment.amount_aud }}</td>
+-      <td>{{ review_status }}</td><td>{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T"|default:"Unavailable" }}</td>
+-    </tr>
+-  {% endfor %}
+-  </tbody>
+-</table>
++<div class="ct-payment-review">
++  <p class="ct-intro">Platform Support reviews these payments. Review decisions are due within two business days. This is a review deadline, not a refund settlement deadline. Deadlines are shown in Brisbane time and may be unavailable for older flags.</p>
++  <div class="ct-actions">
++    {% if include_history %}<a class="ct-target" href="{{ queue_url }}">Current flags only</a>{% else %}<a class="ct-target" href="{{ queue_url }}?history=1">Include past decisions</a>{% endif %}
++  </div>
++  {% if rows %}
++  <table class="ct-table" role="table" aria-labelledby="payment-review-caption">
++    <caption id="payment-review-caption">Flagged payments to check</caption>
++    <thead role="rowgroup">
++      <tr role="row">
++        <th role="columnheader" scope="col" id="payment-review-payment">Payment</th>
++        <th role="columnheader" scope="col" id="payment-review-status">Review</th>
++        <th role="columnheader" scope="col" id="payment-review-deadline">Review deadline</th>
++        <th role="columnheader" scope="col" id="payment-review-type">Type</th>
++        <th role="columnheader" scope="col" id="payment-review-amount">Amount</th>
++      </tr>
++    </thead>
++    <tbody role="rowgroup">
++    {% for payment, review, review_status, review_url in rows %}
++      <tr role="row">
++        <th role="rowheader" scope="row" id="payment-review-row-{{ forloop.counter }}">
++          <a class="ct-target" href="{{ review_url }}">Payment #{{ payment.pk }}</a>
++        </th>
++        <td role="cell" headers="payment-review-row-{{ forloop.counter }} payment-review-status">
++          <span aria-hidden="true" class="ct-cell-label">Review</span><span>{{ review_status }}</span>
++        </td>
++        <td role="cell" headers="payment-review-row-{{ forloop.counter }} payment-review-deadline">
++          <span aria-hidden="true" class="ct-cell-label">Review deadline</span>
++          {% if review.deadline %}<time datetime="{{ review.deadline|date:'c' }}">{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }}</time>{% else %}<span>Unavailable</span>{% endif %}
++        </td>
++        <td role="cell" headers="payment-review-row-{{ forloop.counter }} payment-review-type">
++          <span aria-hidden="true" class="ct-cell-label">Type</span><span>{{ payment.get_payment_type_display }}</span>
++        </td>
++        <td role="cell" headers="payment-review-row-{{ forloop.counter }} payment-review-amount">
++          <span aria-hidden="true" class="ct-cell-label">Amount</span><span class="ct-amount">A$ {{ payment.amount_aud }}</span>
++        </td>
++      </tr>
++    {% endfor %}
++    </tbody>
++  </table>
++  {% if page.has_other_pages %}
++  <nav class="ct-actions" aria-label="Flagged payments pages">
++    {% if page.has_previous %}<a class="ct-target" href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
++    Page {{ page.number }} of {{ page.paginator.num_pages }}
++    {% if page.has_next %}<a class="ct-target" href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
++  </nav>
++  {% endif %}
++  {% else %}
++  <p>There are no flagged payments in this queue.</p>
++  {% endif %}
+ </div>
+-{% if page.has_other_pages %}
+-<nav aria-label="Flagged payments pages">
+-  {% if page.has_previous %}<a href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+-  Page {{ page.number }} of {{ page.paginator.num_pages }}
+-  {% if page.has_next %}<a href="?{% if include_history %}history=1&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}
+-</nav>
+-{% endif %}
+-{% else %}
+-<p>There are no flagged payments in this queue.</p>
+-{% endif %}
+ {% endblock %}
+diff --git a/backend/templates/admin/billing/reconciliation_styles.html b/backend/templates/admin/billing/reconciliation_styles.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f46ca345f46c8d59d9f6228acaa1b3e2ede2c4f
+--- /dev/null
++++ b/backend/templates/admin/billing/reconciliation_styles.html
+@@ -0,0 +1,89 @@
++<style>
++  .ct-payment-review { max-width: 72rem; font-size: 1rem; line-height: 1.5; }
++  .ct-payment-review .ct-intro { max-width: 68ch; }
++  .ct-payment-review .ct-actions {
++    display: flex;
++    flex-wrap: wrap;
++    align-items: center;
++    gap: .5rem 1rem;
++    margin: .75rem 0 1rem;
++  }
++  .ct-payment-review .ct-target,
++  .ct-payment-review button[type="submit"],
++  .ct-payment-review select {
++    box-sizing: border-box;
++    min-height: 44px;
++    min-width: 44px;
++    max-width: 100%;
++    font: inherit;
++  }
++  .ct-payment-review a.ct-target {
++    display: inline-flex;
++    align-items: center;
++    padding: .2rem .5rem;
++    font-weight: 600;
++    text-decoration: underline;
++    text-underline-offset: .16em;
++  }
++  .ct-payment-review :is(a, button, select):focus-visible {
++    outline: 2px solid var(--body-fg);
++    outline-offset: 2px;
++  }
++  .ct-payment-review .ct-decision {
++    padding: .4rem 1rem;
++    border: 1px solid var(--button-bg);
++    border-radius: 4px;
++    background: var(--button-bg);
++    color: var(--button-fg);
++    cursor: pointer;
++  }
++  .ct-payment-review .ct-decision:hover,
++  .ct-payment-review .ct-decision:focus-visible { background: var(--button-hover-bg); }
++  .ct-payment-review .ct-table { width: 100%; margin-bottom: 1rem; }
++  .ct-payment-review .ct-table caption { text-align: start; }
++  .ct-payment-review .ct-table :is(td, th) {
++    font-size: .95rem;
++    line-height: 1.45;
++    text-align: start;
++    vertical-align: middle;
++    overflow-wrap: anywhere;
++  }
++  .ct-payment-review .ct-cell-label { display: none; }
++  .ct-payment-review time,
++  .ct-payment-review .ct-amount { font-variant-numeric: tabular-nums; }
++  .ct-payment-review .ct-facts {
++    display: grid;
++    grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
++    align-items: baseline;
++    max-width: 48rem;
++    margin: 1rem 0;
++    border-block-start: 1px solid var(--hairline-color);
++  }
++  .ct-payment-review .ct-facts > * {
++    margin: 0;
++    padding: .65rem .5rem;
++    overflow-wrap: anywhere;
++    border-block-end: 1px solid var(--hairline-color);
++  }
++  .ct-payment-review .ct-facts dt { font-weight: 600; }
++  .ct-payment-review .ct-notice {
++    max-width: 68ch;
++    padding: .65rem .75rem;
++    border: 1px solid var(--hairline-color);
++    border-radius: 4px;
++    background: var(--darkened-bg);
++  }
++  /* The admin sidebar can leave a tablet-sized viewport with phone-sized content. */
++  @supports (container-type: inline-size) {
++    .ct-payment-review { container: ct-payment-review / inline-size; }
++    @container ct-payment-review (max-width: 38rem) {
++      {% include "admin/billing/reconciliation_narrow_styles.html" %}
++    }
++  }
++  /* Older browsers get the same readable rows at a conservative viewport threshold. */
++  @supports not (container-type: inline-size) {
++    @media (max-width: 960px) {
++      {% include "admin/billing/reconciliation_narrow_styles.html" %}
++    }
++  }
++</style>
+diff --git a/backend/templates/admin/shifts/bookingcancellation/resolve.html b/backend/templates/admin/shifts/bookingcancellation/resolve.html
+index 2b3035ce01839375f141be3994127ee27e125f20..c41517fdd46af546ab0fada93dab51274fbe1af6 100644
+--- a/backend/templates/admin/shifts/bookingcancellation/resolve.html
++++ b/backend/templates/admin/shifts/bookingcancellation/resolve.html
+@@ -7,6 +7,10 @@
+ <p><a href="{{ case_url }}">Return to case history</a></p>
+ <form method="post">{% csrf_token %}
+   {{ form.as_p }}
++  {% if form.non_field_errors %}
++  <p class="help">Check the current case before trying again. Opening the case history does not submit this form.</p>
++  <p><a href="{{ case_url }}">Review the latest case and decisions</a></p>
++  {% endif %}
+   <div class="submit-row"><input type="submit" value="{% if pending_request %}Record support response{% elif pending_review %}Record support action{% else %}Record reviewed decision{% endif %}" class="default"></div>
+ </form>
+ {% endblock %}
+diff --git a/backend/templates/admin/support/domainaction_export.html b/backend/templates/admin/support/domainaction_export.html
+index 8960fea56087cda2c141365bf6f53e4ee3abc0eb..409374cfd0623eeef44c216eb7c1eae97883ac4e 100644
+--- a/backend/templates/admin/support/domainaction_export.html
++++ b/backend/templates/admin/support/domainaction_export.html
+@@ -1,5 +1,8 @@
+ {% extends "admin/base_site.html" %}
+ {% block content %}
++  {% if case_activity_url %}
++    <p><a href="{{ case_activity_url }}" style="display: inline-flex; align-items: center; min-height: 44px;">View the case activity list</a></p>
++  {% endif %}
+   <p>Choose one case and the account that requested its history. The export contains only that account's relevant action facts. Personal documents, staff identities and unrelated accounts are excluded.</p>
+   <form method="post">{% csrf_token %}
+     {{ form.as_p }}
