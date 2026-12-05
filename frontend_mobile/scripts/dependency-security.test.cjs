@@ -304,7 +304,7 @@ test('stale minimatch and nested deepmerge copies fail while allowed root copies
     const cliMatcher = path.join(folder, 'node_modules', '@expo', 'cli', 'node_modules', 'minimatch', 'package.json');
     writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.1"}');
     assert.throws(() => assertNoStaleCopies(folder), /Stale nested copies/);
-    writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.8"}');
+    writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.10"}');
     assertNoStaleCopies(folder);
     rmSync(path.join(folder, 'node_modules', '@expo', 'cli'), { recursive: true });
     assertNoStaleCopies(folder);
