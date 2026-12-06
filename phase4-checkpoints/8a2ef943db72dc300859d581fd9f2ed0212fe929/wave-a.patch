@@ -1,0 +1,296 @@
+diff --git a/frontend_mobile/app/finance/received/index.tsx b/frontend_mobile/app/finance/received/index.tsx
+index 1ae004fe77d3c07952fe8ff7a42eab26a6d23fa7..106983453e11951964194b583a935e49ca91a42b 100644
+--- a/frontend_mobile/app/finance/received/index.tsx
++++ b/frontend_mobile/app/finance/received/index.tsx
+@@ -1,3 +1 @@
+-import React from 'react';
+-import { FinanceParityScreen } from '@/features/parity/finance';
+-export default function Screen(){ return <FinanceParityScreen screen="received" />; }
++export { default } from '@/features/parity/FinanceReceivedInvoices';
+diff --git a/frontend_mobile/features/parity/FinanceReceivedInvoices.tsx b/frontend_mobile/features/parity/FinanceReceivedInvoices.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c951855ecea6e35ee368b0e5cd74a9eaaabbdb16
+--- /dev/null
++++ b/frontend_mobile/features/parity/FinanceReceivedInvoices.tsx
+@@ -0,0 +1,109 @@
++import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
++import { useWindowDimensions } from 'react-native';
++import { useRouter } from 'expo-router';
++import { finance, financeStatus, type FinanceInvoice } from '@chemisttasker/shared-core';
++import { ContentState } from '@/components/ui';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { DataRow, EmptyState, ParityPage, Section } from './ParityUI';
++import { money } from './utils';
++
++const title = 'Received invoices';
++const subtitle = 'Review contractor invoices, request revision and record payment.';
++
++type ReadState =
++  | { kind: 'loading' | 'denied' }
++  | { kind: 'ready' | 'refreshing' | 'error'; invoices: FinanceInvoice[] };
++
++export default function FinanceReceivedInvoices() {
++  const { user, identityGeneration, isLoading } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++
++  if (isLoading || (user && identityGeneration !== generation)) {
++    return <ParityPage title={title} subtitle={subtitle} loading>{null}</ParityPage>;
++  }
++  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
++
++  return <ReceivedInvoices key={`${user.id}:${user.role}:${generation}`} generation={generation} />;
++}
++
++function ReceivedInvoices({ generation }: { generation: number }) {
++  const router = useRouter();
++  const { width, fontScale } = useWindowDimensions();
++  const reflow = width < 360 || fontScale > 1.2;
++  const sequence = useRef(0);
++  const pending = useRef(false);
++  const canOpenInvoice = useRef(false);
++  const lastLoaded = useRef<FinanceInvoice[]>([]);
++  const [state, setState] = useState<ReadState>({ kind: 'loading' });
++
++  const load = useCallback(async () => {
++    if (getSessionGeneration() !== generation || pending.current) return;
++    pending.current = true;
++    canOpenInvoice.current = false;
++    const request = ++sequence.current;
++    const current = () => sequence.current === request && getSessionGeneration() === generation;
++    const previous = lastLoaded.current;
++    setState(previous.length ? { kind: 'refreshing', invoices: previous } : { kind: 'loading' });
++    try {
++      const invoices = await finance.receivedInvoices();
++      if (!current()) return;
++      lastLoaded.current = invoices;
++      canOpenInvoice.current = true;
++      setState({ kind: 'ready', invoices });
++    } catch (error) {
++      if (!current()) return;
++      const status = (error as { status?: number; response?: { status?: number } } | null)?.status
++        ?? (error as { response?: { status?: number } } | null)?.response?.status;
++      if (status === 401 || status === 403) {
++        lastLoaded.current = [];
++        setState({ kind: 'denied' });
++      } else {
++        setState({ kind: 'error', invoices: previous });
++      }
++    } finally {
++      if (current()) pending.current = false;
++    }
++  }, [generation]);
++
++  useEffect(() => {
++    void load();
++    return () => {
++      sequence.current += 1;
++      pending.current = false;
++      canOpenInvoice.current = false;
++    };
++  }, [load]);
++
++  const openFinance = () => router.replace('/finance' as any);
++  const invoices = 'invoices' in state ? state.invoices : [];
++  const currentInvoices = state.kind === 'ready';
++  const refresh = state.kind === 'ready' || state.kind === 'refreshing';
++
++  return <ParityPage title={title} subtitle={subtitle} loading={state.kind === 'loading'}
++    onRefresh={refresh ? () => void load() : undefined} refreshing={state.kind === 'refreshing'}>
++    {state.kind === 'denied' ? <ContentState kind="forbidden" compact
++      title="Received invoices aren’t available here"
++      description="Your current account doesn’t have access to these invoices."
++      actionLabel="Open Finance" onAction={openFinance} /> : null}
++    {state.kind === 'error' ? <ContentState kind="error" compact
++      title={invoices.length ? 'Invoices couldn’t refresh' : 'Invoices couldn’t load'}
++      description={invoices.length ? 'Showing the last loaded invoices. Reload to open an invoice.' : 'Try loading your received invoices again.'}
++      actionLabel="Reload invoices" onAction={() => void load()} /> : null}
++    {state.kind === 'refreshing' ? <ContentState kind="loading" title="Checking for updates…" compact /> : null}
++    {invoices.length ? <Section title={title}>{invoices.map(invoice =>
++      <DataRow key={invoice.id} title={invoice.number}
++        subtitle={`${invoice.payload.issuer_name} · revision ${invoice.version} · payable ${money(invoice.calculation.payable)}`}
++        status={financeStatus(invoice)} wrapText={reflow} statusBelow={reflow}
++        onPress={currentInvoices ? () => {
++          if (canOpenInvoice.current && lastLoaded.current.includes(invoice) && getSessionGeneration() === generation) {
++            router.push(`/finance/received/${invoice.id}` as any);
++          }
++        } : undefined} />
++    )}</Section> : null}
++    {currentInvoices && !invoices.length ? <Section title={title}>
++      <EmptyState title="No received invoices" body="Invoices appear here after contractors send them."
++        actionLabel="Open Finance" onAction={openFinance} />
++    </Section> : null}
++  </ParityPage>;
++}
+diff --git a/frontend_mobile/features/parity/finance.tsx b/frontend_mobile/features/parity/finance.tsx
+index c41df4e02ef189f760d50a0f781dfeedfb511a0d..222d87530df966bfaa5aed0714d9841f402aeb7d 100644
+--- a/frontend_mobile/features/parity/finance.tsx
++++ b/frontend_mobile/features/parity/finance.tsx
+@@ -27,7 +27,7 @@ import { dateLabel, errorMessage, idempotencyKey, money, replaceUnderscore, toNu
+ 
+ type FinanceScreen =
+   | 'home' | 'customers' | 'customer-new' | 'items' | 'item-new' | 'expenses' | 'expense-new'
+-  | 'expense-receipt' | 'receipt' | 'bas' | 'received' | 'received-detail';
++  | 'expense-receipt' | 'receipt' | 'bas' | 'received-detail';
+ 
+ const titles: Record<FinanceScreen,string> = {
+   home:'Finance',
+@@ -40,7 +40,6 @@ const titles: Record<FinanceScreen,string> = {
+   'expense-receipt':'Expense receipt',
+   receipt:'Receipt',
+   bas:'GST / BAS worksheet',
+-  received:'Received invoices',
+   'received-detail':'Received invoice',
+ };
+ 
+@@ -64,7 +63,7 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+       if(screen==='customers'||screen==='customer-new') setCustomers(await finance.customers());
+       if(screen==='items'||screen==='item-new') setItems(await finance.items());
+       if(screen==='expenses'||screen==='expense-new'||screen==='expense-receipt'||screen==='receipt') setExpenses(await finance.expenses());
+-      if(screen==='received'||screen==='received-detail') setReceived(await finance.receivedInvoices());
++      if(screen==='received-detail') setReceived(await finance.receivedInvoices());
+     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
+     finally{setLoading(false);setRefreshing(false);}
+   },[screen]);
+@@ -111,10 +110,6 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+     <Section title="Expenses">{expenses.length?expenses.map(e=><DataRow key={e.id} title={e.supplier||e.description} subtitle={`${e.description} · ${money(e.amount)} · ${e.incurred_on}`} status={e.receipts?.length?`${e.receipts.length} receipt(s)`:'No receipt'} onPress={()=>router.push(`/finance/expenses/new?id=${e.id}` as any)}/>):<EmptyState title="No expenses" body="Record business expenses and attach evidence for your GST worksheet."/>}</Section>
+   </ParityPage>;
+ 
+-  if(screen==='received') return <ParityPage title={titles[screen]} subtitle="Review contractor invoices, request revision and record payment." {...common}>
+-    <Section title="Received invoices">{received.length?received.map(i=><DataRow key={i.id} title={i.number} subtitle={`${i.payload.issuer_name} · revision ${i.version} · payable ${money(i.calculation.payable)}`} status={financeStatus(i)} onPress={()=>router.push(`/finance/received/${i.id}` as any)}/>):<EmptyState title="No received invoices" body="Internal invoices appear after contractors issue them."/>}</Section>
+-  </ParityPage>;
+-
+   return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
+ }
+ 
+diff --git a/frontend_mobile/scripts/explorer-finance-access.test.cjs b/frontend_mobile/scripts/explorer-finance-access.test.cjs
+index e84b6b4c72494ca1d2f0e595a1af5cd4a4a8c37f..d077620796b5a99b6d2742725377c6f4adcd4667 100644
+--- a/frontend_mobile/scripts/explorer-finance-access.test.cjs
++++ b/frontend_mobile/scripts/explorer-finance-access.test.cjs
+@@ -35,6 +35,7 @@ test('every finance and invoice route prevents explorer screen mounts and allows
+     '@/features/parity/finance': { FinanceParityScreen: apiScreen },
+     '@/features/parity/FinanceInvoiceHistory': { __esModule: true, default: apiScreen },
+     '@/features/parity/FinanceInvoicePayment': { __esModule: true, default: apiScreen },
++    '@/features/parity/FinanceReceivedInvoices': { __esModule: true, default: apiScreen },
+     '@/roles/shared/invoices/InvoiceList': { __esModule: true, default: apiScreen },
+     '@/roles/shared/invoices/InvoiceDetail': { __esModule: true, default: apiScreen },
+     '@/roles/shared/invoices/InvoiceGenerate': { __esModule: true, default: apiScreen },
+diff --git a/frontend_mobile/scripts/finance-received-route.test.cjs b/frontend_mobile/scripts/finance-received-route.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..bbeee43ce192d8d9a1feb3be79859886adc9da2f
+--- /dev/null
++++ b/frontend_mobile/scripts/finance-received-route.test.cjs
+@@ -0,0 +1,113 @@
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const { createHookScheduler, deferred, load, jsx } = require('./m4-notification-harness.cjs');
++
++function mountRoute() {
++  const engine = createHookScheduler();
++  const scope = { user: { id: 11, role: 'OWNER' }, identityGeneration: 1, isLoading: false };
++  let generation = 1;
++  const reads = [];
++  const routes = [];
++  const slots = {
++    '@/context/AuthContext': { useAuth: () => scope },
++    'react/jsx-runtime': { jsx, jsxs: jsx },
++    'expo-router': { useRouter: () => ({ push: path => routes.push(path), replace: path => routes.push(path) }),
++      Slot: () => jsx(Screen), Redirect: props => jsx('Redirect', props) },
++  };
++  const ReceivedInvoices = load('features/parity/FinanceReceivedInvoices.tsx', {
++    ...slots,
++    react: { ...engine.react, useSyncExternalStore: (_, snapshot) => snapshot() },
++    'react-native': { useWindowDimensions: () => ({ width: 320, fontScale: 1.6 }) },
++    '@/utils/authSession': { getSessionGeneration: () => generation, watchSessionGeneration: () => () => {} },
++    '@chemisttasker/shared-core': {
++      finance: { receivedInvoices: () => { const read = deferred(); reads.push({ ...read, id: scope.user.id }); return read.promise; } },
++      financeStatus: () => 'Approved for payment',
++    },
++    '@/components/ui': { ContentState: 'ContentState' },
++    './ParityUI': { DataRow: 'DataRow', EmptyState: 'EmptyState', ParityPage: 'ParityPage', Section: 'Section' },
++    './utils': { money: amount => '$' + amount },
++  }).default;
++  const Screen = load('app/finance/received/index.tsx', {
++    '@/features/parity/FinanceReceivedInvoices': { default: ReceivedInvoices, __esModule: true },
++  }).default;
++  const { FinanceAccess } = load('components/FinanceAccess.tsx', slots);
++  const Layout = load('app/finance/_layout.tsx', { ...slots, '@/components/FinanceAccess': { FinanceAccess } }).default;
++  return { scope, reads, routes, settle: () => engine.settle(Layout), unmount: engine.unmount,
++    invalidate: () => { generation += 1; } };
++}
++
++const invoice = id => ({ id, number: 'Demo ' + id, version: 2, payload: { issuer_name: 'Demo issuer' }, calculation: { payable: '800.00' } });
++const get = (nodes, type) => nodes.find(node => node.type === type)?.props;
++const error = status => Object.assign(Error('Internal diagnostic'), { status });
++
++test('received invoice list waits for success before empty; transient error has one scoped read-only retry', async () => {
++  const h = mountRoute();
++  let ui = await h.settle();
++  assert.equal(get(ui, 'ParityPage').loading, true);
++  assert.equal(get(ui, 'EmptyState'), undefined);
++  h.reads[0].reject(error(503));
++  ui = await h.settle();
++  assert.equal(get(ui, 'ContentState').title, 'Invoices couldn’t load');
++  assert.equal(get(ui, 'EmptyState'), undefined);
++  get(ui, 'ContentState').onAction(); get(ui, 'ContentState').onAction();
++  assert.deepEqual(h.reads.map(read => read.id), [11, 11]);
++  h.reads[1].resolve([]);
++  ui = await h.settle();
++  get(ui, 'EmptyState').onAction();
++  assert.deepEqual(h.routes, ['/finance']);
++  h.unmount();
++});
++
++test('received rows keep approved status and amount but cannot open while stale or after denial', async () => {
++  const h = mountRoute();
++  await h.settle();
++  h.reads[0].resolve([invoice(42)]);
++  let ui = await h.settle();
++  const row = get(ui, 'DataRow');
++  assert.equal(row.status, 'Approved for payment');
++  assert.equal(row.wrapText, true);
++  assert.equal(row.statusBelow, true);
++  assert.match(row.subtitle, /800\.00/);
++  row.onPress();
++  assert.deepEqual(h.routes, ['/finance/received/42']);
++  get(ui, 'ParityPage').onRefresh();
++  row.onPress();
++  assert.equal(h.routes.length, 1);
++  h.reads[1].reject(error(503));
++  ui = await h.settle();
++  assert.equal(get(ui, 'DataRow').title, 'Demo 42');
++  assert.equal(get(ui, 'DataRow').onPress, undefined);
++  row.onPress();
++  assert.equal(h.routes.length, 1);
++  get(ui, 'ContentState').onAction();
++  h.reads[2].reject(error(403));
++  ui = await h.settle();
++  assert.equal(get(ui, 'DataRow'), undefined);
++  assert.equal(get(ui, 'ContentState').kind, 'forbidden');
++  get(ui, 'ContentState').onAction();
++  assert.deepEqual(h.routes, ['/finance/received/42', '/finance']);
++  h.unmount();
++});
++
++test('old invoice responses cannot repopulate a different owner or circumvent Explorer gate', async () => {
++  const h = mountRoute();
++  await h.settle();
++  h.invalidate();
++  let ui = await h.settle();
++  assert.equal(get(ui, 'ParityPage').loading, true);
++  assert.deepEqual(h.reads.map(read => read.id), [11]);
++  h.scope.user = { id: 12, role: 'OWNER' };
++  h.scope.identityGeneration = 2;
++  await h.settle();
++  assert.deepEqual(h.reads.map(read => read.id), [11, 12]);
++  h.reads[1].resolve([invoice(57)]);
++  h.reads[0].resolve([invoice(42)]);
++  ui = await h.settle();
++  assert.equal(get(ui, 'DataRow').title, 'Demo 57');
++  h.scope.user = { id: 13, role: 'EXPLORER' };
++  ui = await h.settle();
++  assert.equal(get(ui, 'Redirect').href, '/explorer/dashboard');
++  assert.equal(get(ui, 'DataRow'), undefined);
++  assert.deepEqual(h.reads.map(read => read.id), [11, 12]);
++  h.unmount();
++});

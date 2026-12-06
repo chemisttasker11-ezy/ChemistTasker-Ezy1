@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/finance/received,Synthetic signed-in pharmacy owner,"Actual RNW route and FinanceAccess. Honest initial error/confirmed empty/access denial, single scoped retry, stale data non-actionable, previous-account response discarded, readable 320 enlarged, normal paid control unchanged.",RNW scoped Axe and mounted regression,yes

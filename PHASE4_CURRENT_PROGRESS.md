@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**132 of 546 routes have scoped checks.** The checkout return now distinguishes reopening ChemistTasker from confirming payment; staff and invoice recovery are also verified.
+**133 of 546 routes have scoped checks.** Received invoices no longer mistake an outage for an empty list, and larger text shows the full invoice number, amount and status.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 53 / 304 |
+| Expo | 54 / 304 |
 | Vite | 54 / 193 |
 | Next | 24 / 48 |
 | Kiosk | 1 / 1 |
@@ -52,3 +52,4 @@ Recovery and evidence, in replay order:
 33. [Wave A scoped Web invoice recovery](phase4-checkpoints/dacc611ed8ea3a0e4d0f6cbe605227943e51c0b2/README.md) and [route evidence](phase4-checkpoints/dacc611ed8ea3a0e4d0f6cbe605227943e51c0b2/route-evidence-delta.csv): 2 new scoped keys.
 34. [Wave A kiosk staff PIN recovery](phase4-checkpoints/356187c9f19c96ee8d50362c7053b74733d3a145/README.md) and [route evidence](phase4-checkpoints/356187c9f19c96ee8d50362c7053b74733d3a145/route-evidence-delta.csv): 0 new scoped keys.
 35. [Wave A Public checkout return clarity](phase4-checkpoints/200002a820899ff4049a2ce360f4cadc164b8fae/README.md) and [route evidence](phase4-checkpoints/200002a820899ff4049a2ce360f4cadc164b8fae/route-evidence-delta.csv): 1 new scoped keys.
+36. [Wave A Expo received invoice states](phase4-checkpoints/8a2ef943db72dc300859d581fd9f2ed0212fe929/README.md) and [route evidence](phase4-checkpoints/8a2ef943db72dc300859d581fd9f2ed0212fe929/route-evidence-delta.csv): 1 new scoped keys.

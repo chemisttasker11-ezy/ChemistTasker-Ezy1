@@ -102,3 +102,6 @@ Verified staff can jump to the existing PIN form during a QR-only interruption. 
 
 ## Public mobile checkout return
 One exact Public route verified. An app return link is not payment confirmation, while referrals remain a neutral handoff. Typography stays readable at 320px with larger text.
+
+## Expo received invoices
+One exact Expo route verified. A brief outage does not look like an empty account; enlarged text fits the complete invoice details. Invoices are read-only while status is uncertain, and the healthy list preserves its visual presentation.
