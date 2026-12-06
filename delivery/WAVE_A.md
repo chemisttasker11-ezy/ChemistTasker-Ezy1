@@ -66,3 +66,6 @@ Clear, accessible fields and a token-free next step when a link is unavailable. 
 
 ## Worker PIN status and secure kiosk settings presentation
 Clear worker-only actions, truthful error recovery, and readable protected manager dialog at enlarged text. One new Expo route; existing invitation and kiosk receipts extended.
+
+## Web rostered-hours recovery
+Improved enlarged-text decision layout without changing the verified worker/shift/payroll logic. Existing route deepened.
