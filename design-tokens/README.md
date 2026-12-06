@@ -1,10 +1,10 @@
 # ChemistTasker design tokens
 
-The single machine-readable token source for Vite, Next and Expo, generated from the brand primitives in [`docs/brand-guidelines.md`](../docs/brand-guidelines.md) and the rules in [`docs/frontend/VISUAL_SYSTEM.md`](../docs/frontend/VISUAL_SYSTEM.md).
+The single machine-readable token source for Vite, Next and Expo, generated from the owner-decided brand identity v2 ([`brand/chemisttasker-brand-identity.md`](../brand/chemisttasker-brand-identity.md), Set A, 1 Dec 2026): logo-pixel brand colours, navy primary, the Figma violet scale (`brand/figma/violet-scale.md`), identity §4.1 light roles and §4.5 dark roles, §3 type, radius, shadow and §9 motion. Application rules: [`docs/frontend/VISUAL_SYSTEM.md`](../docs/frontend/VISUAL_SYSTEM.md).
 
 | File | What it is |
 | --- | --- |
-| `build-tokens.mjs` | Generator. OKLCH ramps (11 steps, consistent chroma) around the exact brand colours, designed light and dark semantic roles, type/space/radius/shadow/motion scales. Exits non-zero if any required contrast pair fails. |
+| `build-tokens.mjs` | Generator. OKLCH ramps (11 steps, consistent chroma) around the exact brand colours, with violet taken verbatim from Figma, designed light and dark semantic roles, type/space/radius/shadow/motion scales. Exits non-zero if any required contrast pair fails. |
 | `chemisttasker.tokens.json` | DTCG tokens: primitive → semantic (light, dark) → typography. |
 | `theme.css` | The same tokens as CSS variables (`:root`, `[data-theme="dark"]`, reduced motion). |
 | `contrast-report.md` | Every required pair with its computed WCAG ratio, plus the ramp checks. |

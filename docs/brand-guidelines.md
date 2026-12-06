@@ -1,86 +1,78 @@
-# ChemistTasker Brand Guidelines v1.0
+# ChemistTasker Brand Guidelines v2.0
 
 > Last updated: 2026-12-06
-> Status: Draft for owner approval (PR #294)
-> Source of truth for brand identity. Product application rules live in `docs/frontend/VISUAL_SYSTEM.md`; behaviour and copy rules in `docs/frontend/FRONTEND_GOLDEN_RULES.md`. Synced to `assets/design-tokens.json` / `.css` with the repo's Brand skill (`node .agents/skills/brand/scripts/sync-brand-to-tokens.cjs`).
+> Status: Decided (owner, 1 December 2026); this file is the Brand-skill summary.
+> Full authority: [`brand/chemisttasker-brand-identity.md`](../brand/chemisttasker-brand-identity.md) (identity v2, Set A "Checked, in navy"). If anything here differs, the identity wins.
+> Product application: [`docs/frontend/VISUAL_SYSTEM.md`](frontend/VISUAL_SYSTEM.md). Tokens: [`design-tokens/`](../design-tokens/README.md) (`node design-tokens/build-tokens.mjs`).
 
 ## Quick Reference
 
 | Element | Value |
 |---------|-------|
-| Primary Color | #5222B8 |
-| Secondary Color | #06214A |
-| Accent Color | #D600C8 |
-| Primary Font | Inter (UI) with Outfit (display) |
-| Voice | Calm, Helpful, Pharmacy-first |
+| Primary Color | #021F4C |
+| Secondary Color | #421CAD |
+| Accent Color | #CD06BA |
+| Primary Font | Inter (text) with Outfit (display) |
+| Voice | Direct, Practical, Warm, Professional, Even-handed |
 
 ---
 
 ## 1. Color Palette
 
+Logo-pixel values (decided; the old code values #06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB are superseded).
+
 ### Primary Colors
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Violet | #5222B8 | rgb(82,34,184) | Primary actions, active controls |
-| Violet Dark | #43199B | rgb(67,25,155) | Hover and pressed states |
-| Violet Light | #F3EEFF | rgb(243,238,255) | Selected rows, soft fills |
-| Violet Deep | #3C18A8 | rgb(60,24,168) | Links, active navigation, figures, focus ring |
+| Navy | #021F4C | rgb(2,31,76) | Headings, primary buttons, navy grounds, logo navy |
+| Navy Dark | #011633 | rgb(1,22,51) | Primary button pressed |
+| Navy Light | #EAF0F7 | rgb(234,240,247) | Selected option, active navigation ground |
+| Navy Hover | #0B2A5B | rgb(11,42,91) | Primary button hover |
 
 ### Secondary Colors
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Navy | #06214A | rgb(6,33,74) | Identity, primary text, brand panels |
-| Navy Dark | #08111F | rgb(8,17,31) | Dark theme canvas |
-| Navy Light | #E8EDF6 | rgb(232,237,246) | Navy soft fills |
+| Violet | #421CAD | rgb(66,28,173) | Pharmacist and talent-board accent, Rx R |
+| Violet Dark | #320E85 | rgb(50,14,133) | Figma violet/700 |
+| Violet Light | #E2DDF4 | rgb(226,221,244) | Figma violet/100 tint |
 
 ### Accent Colors
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Magenta | #D600C8 | rgb(214,0,200) | Small accents only (text: #C000B4) |
-| Magenta Light | #FDF0FC | rgb(253,240,252) | Magenta soft fills |
-| Cyan | #00BDD2 | rgb(0,189,210) | Network and highlight accents, never body text |
-| Blue | #008DDB | rgb(0,141,219) | Secondary accent (text: #0369A1) |
+| Magenta | #CD06BA | rgb(205,6,186) | Logo quadrant, other-staff accent (text: #C000B4) |
+| Teal | #01C2D9 | rgb(1,194,217) | Logo quadrant, explorer accent, fills only (text: #007A8A) |
+| Blue | #028DE0 | rgb(2,141,224) | Logo quadrant, organisation accent, fills only (text: #0266B3) |
 
 ### Neutral Palette
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Mist | #F5F8FC | rgb(245,248,252) | Light page canvas (flat) |
-| White | #FFFFFF | rgb(255,255,255) | Cards, inputs |
-| Text Secondary | #59677E | rgb(89,103,126) | Supporting text |
-| Text Muted | #63708C | rgb(99,112,140) | Non-essential meta text |
-| Border | #E6EAF2 | rgb(230,234,242) | Dividers, card boundaries |
-| Border Strong | #818EA6 | rgb(129,142,166) | Control boundaries (3:1) |
+| Page | #F7F9FC | rgb(247,249,252) | App page background |
+| Surface | #F6F8FA | rgb(246,248,250) | Section ground, hover ground |
+| Card | #FFFFFF | rgb(255,255,255) | Cards and inputs |
+| Ink | #16283F | rgb(22,40,63) | Body text |
+| Muted | #475569 | rgb(71,85,105) | Secondary text |
+| Faint | #64748B | rgb(100,116,139) | Tertiary text, input borders (3:1) |
+| Border | #D9E2EC | rgb(217,226,236) | Decorative card and divider borders only |
 
 ### Semantic Colors
 
 | State | Hex | Usage |
 |-------|-----|-------|
-| Success | #17663A | Confirmed, paid, completed (on #E4F5EA) |
-| Warning | #8A4B00 | Pending, attention, expiring (on #FDF0D9) |
-| Error | #B42318 | Errors, destructive confirmation (on #FDE8E7) |
-| Info | #0369A1 | Informational notices (on #E7F0FF) |
-
-### Persona Accents (identity, never status)
-
-| Persona | Hex |
-|---------|-----|
-| Owner / Admin | #06214A |
-| Pharmacist | #5222B8 |
-| Other staff | #D600C8 |
-| Explorer | #00BDD2 |
-| Organisation | #008DDB |
+| Success | #0F6B3A | Confirmed, completed (on #E6F4EA) |
+| Warning | #8A6D00 | Pending, attention (on #FEF6D8) |
+| Error | #B42318 | Errors, destructive (on #FDECEA) |
+| Info | #0266B3 | Links, booked state, focus ring |
 
 ### Accessibility
 
-- Navy text on white: 15.9:1 (AAA). Secondary text on white: 5.7:1 (AA).
-- White on violet buttons: 9.2:1. Violet deep links/focus on white: 11.1:1.
-- Control boundaries (Border Strong) 3.3:1 on white, 3.1:1 on mist.
-- Magenta, cyan and blue accents are not text colours on white; use the listed text variants.
-- All interactive elements meet WCAG 2.2 AA. Full table: `docs/frontend/VISUAL_SYSTEM.md` appendix.
+- Navy on white 16.12:1; ink on white well above AA; muted #475569 7.58:1; faint #64748B 4.76:1.
+- Links #0266B3 5.91:1 on white. Logo magenta #CD06BA 4.85:1 (passes body text); teal and blue are fills only.
+- Focus: double ring, 2 px white inner + 3 px #0266B3 outer.
+- Every required pair is recomputed in `design-tokens/contrast-report.md` (light and dark).
 
 ---
 
@@ -93,23 +85,23 @@
 --font-body: 'Inter', 'Segoe UI', Arial, sans-serif;
 ```
 
-Only Outfit 500/600 and Inter 400/500/600 load, self-hosted (no Google Fonts requests).
+Self-hosted. Outfit 600/700, Inter 400/500/600.
 
 ### Type Scale
 
 | Element | Size (Desktop) | Size (Mobile) | Weight | Line Height |
 |---------|----------------|---------------|--------|-------------|
-| Display (marketing) | 56px | 40px | 600 | 1.08 |
-| H1 | 30px | 26px | 600 | 1.2 |
-| H2 | 22px | 22px | 600 | 1.27 |
-| H3 | 18px | 18px | 500 | 1.33 |
-| Body | 15px | 16px | 400 | 1.47 |
-| Body Large | 16px | 16px | 400 | 1.5 |
-| Small | 13px | 13px | 400 | 1.38 |
-| Caption | 12px | 12px | 500 | 1.33 |
-| Figure (KPI, money) | 28px | 28px | 600 | 1.14 |
+| Display XL | 56px | 40px | 700 | 60px |
+| Headline LG | 32px | 28px | 700 | 40px |
+| Headline MD | 28px | 24px | 700 | 36px |
+| Headline SM | 24px | 22px | 600 | 32px |
+| Title MD | 18px | 18px | 600 | 26px |
+| Body LG | 18px | 16px | 400 | 28px |
+| Body MD | 16px | 16px | 400 | 24px |
+| Body SM | 14px | 14px | 400 | 20px |
+| Label SM | 12px | 12px | 600 | 16px |
 
-Sentence case throughout. Tabular figures for money and times.
+Display tracking −0.04em; headlines −0.02em. Tabular figures for dates, times and money.
 
 ---
 
@@ -119,18 +111,17 @@ Sentence case throughout. Tabular figures for money and times.
 
 | Variant | File | Use Case |
 |---------|------|----------|
-| Stacked | chemisttasker-logo.svg | Auth, splash, marketing on light |
-| Stacked on dark | chemisttasker-logo-on-dark.svg | Navy and dark surfaces |
-| Horizontal | chemisttasker-logo-horizontal.svg | App shells and headers on light |
-| Symbol | chemisttasker-symbol.svg | Collapsed sidebar, small spaces |
-| Symbol on dark | chemisttasker-symbol-on-dark.svg | Small spaces on dark |
-| Parts | part-bottle, part-rx, part-check, part-squares | Illustration vocabulary only |
+| Lockup, colour | chemisttasker-lockup-transparent.svg | Light surfaces |
+| Lockup, reversed | chemisttasker-lockup-reversed-transparent.svg | Navy and dark surfaces |
+| Lockup, one colour | chemisttasker-lockup-one-colour-navy.svg / -white.svg | Single-colour contexts |
+| Symbol | chemisttasker-symbol.svg / -reversed.svg | Small spaces, avatars, loading |
+| Simplified symbol | chemisttasker-symbol-simplified.svg, favicon.svg | Under 32 px, favicon |
 
-Files: `frontend_web/public/assets/brand/` and `frontend_web/landing_next/public/assets/brand/`.
+Kit: `brand/logo-kit/` (PNG masters and social/print sizes listed in its README). Web copies: `frontend_web/public/assets/brand/`, `frontend_web/landing_next/public/assets/brand/`.
 
 ### Clear Space
 
-Minimum clear space = height of the bottle's cap on every side.
+At least the height of the bottle cap on every side.
 
 ### Minimum Size
 
@@ -144,10 +135,10 @@ Minimum clear space = height of the bottle's cap on every side.
 ### Don'ts
 
 - Don't redraw, rotate, skew, stretch or crop the logo
-- Don't recolour it or use colours outside the approved palette
-- Don't place it inside a white box on dark surfaces; use the on-dark variant
+- Don't recolour it; tagline stays removed
+- Don't put it in a white box on dark surfaces; use the reversed lockup
 - Don't add shadows, glows or effects
-- Don't place it on busy photography without a navy scrim
+- Don't place it on busy photos without a navy scrim
 
 ---
 
@@ -157,39 +148,40 @@ Minimum clear space = height of the bottle's cap on every side.
 
 | Trait | Description |
 |-------|-------------|
-| **Calm** | Reassuring under pressure; pharmacies are busy places |
-| **Helpful** | Shows the next step and helps the user take it |
-| **Pharmacy-first** | Speaks the language of owners, pharmacists and staff |
-| **Trustworthy** | Honest about status, money and commitments |
+| **Direct** | "Post a shift." / "Post your availability." |
+| **Practical** | Dates, times, places and rates first |
+| **Warm, not soft** | "Good teams stay in the loop." |
+| **Professional** | AHPRA, roster, invoice, named properly |
+| **Even-handed** | Owner and locum get equal weight |
 
 ### Voice Chart
 
 | Trait | We Are | We Are Not |
 |-------|--------|------------|
-| Calm | Steady, clear | Alarmist, shouty |
-| Helpful | Guiding, practical | Lecturing, explaining the backend |
-| Pharmacy-first | Familiar, professional | Techy, jargon-heavy |
-| Trustworthy | Precise, transparent | Vague, overpromising |
+| Direct | Short, clear verbs | "Unlock the future of pharmacy staffing!" |
+| Practical | Facts before adjectives | Vague promises about "connection" |
+| Warm | Human, on the pharmacist's side | Cutesy, emoji-heavy |
+| Professional | Correct pharmacy terms | Slang, memes |
 
 ### Tone by Context
 
 | Context | Tone | Example |
 |---------|------|---------|
-| Marketing | Warm, benefit-focused | "Fill your next shift with people you trust." |
-| Product guidance | Clear, short | "Choose the dates you can work." |
+| Marketing | Warm, factual | "Locum shifts. Pharmacy teams. Better together." |
+| Owner product | The gap, then the cover | "See the gap. Keep the pharmacy moving." |
+| Worker product | The shift, then the fit | "Keep your next shift within reach." |
 | Error messages | Calm, solution-focused | "We couldn't load your shifts. Try again." |
-| Permission | Respectful, specific | "Only your pharmacy manager can approve this." |
-| Success | Brief, factual | "Your application has been sent." |
+| Pricing | Exact | "Only pay when a shift is successfully filled." |
 
 ### Prohibited Terms
 
 | Avoid | Reason |
 |-------|--------|
-| Token, payload, record, endpoint, state transition | Developer language |
-| Revolutionary, seamless, best-in-class | Empty claims |
-| Successfully processed | Say what actually happened |
-| Invalid | Say what to fix |
-| AI-powered (unless a real AI feature exists) | Misleading |
+| Gig, side hustle, temp (for a person) | Pharmacy work is regulated professional work |
+| Booked (for an application) | Overstates the status; use "applied" / "confirmed" |
+| Licence (for Australian pharmacists) | Use "AHPRA registration" |
+| "from $30" | The fee is exact |
+| Australia's two-sided board (in customer posts) | Internal line only |
 
 ---
 
@@ -197,24 +189,22 @@ Minimum clear space = height of the bottle's cap on every side.
 
 ### Photography Style
 
-- **Subjects:** real pharmacies, dispensaries, counters and pharmacy teams at work
-- **Lighting:** bright, natural, clean
-- **Text over photos:** 40–60% navy scrim
-- **Persona photos:** illustrative only, never testimonials or real users
+- **Subjects:** real Australian pharmacy scenes with meaning
+- **Uniform:** white short-sleeved mandarin-collar tunic, name badge, dark trousers; never a long white coat
+- **No text, big logo or website address on photos**; the caption does the talking
+- **Persona portraits:** illustrative, never testimonials
 
 ### Illustrations
 
-- Style: navy linework built from the logo parts (bottle, Rx, check, squares) and pharmacy objects (shelves, counter, dispensary)
-- Colors: brand palette only, accents as small fills
-- Line weight: 1.5–2px consistent stroke
-- No generic orbs, rings, blobs, sparkles or glowing plus signs
+- Navy grounds with the reversed symbol and simple white pharmacy linework, one quadrant colour per piece
+- Brand palette only; no orbs, rings, blobs or gradients
 
 ### Icons
 
 - Style: Lucide outline
-- Stroke: 1.75px
+- Stroke: 1.75px (2 active on mobile tabs)
 - Sizes: 16 / 20 / 24
-- Fill: none (outline only); no emoji
+- Fill: none; no emoji
 
 ---
 
@@ -224,18 +214,9 @@ Minimum clear space = height of the bottle's cap on every side.
 
 | Type | Background | Text | Border Radius |
 |------|------------|------|---------------|
-| Primary | #5222B8 | #FFFFFF | 10px |
-| Secondary | Transparent, 1px #818EA6 | #06214A | 10px |
-| Tertiary | Transparent | #3C18A8 | 10px |
-| Destructive (final confirm) | #B42318 | #FFFFFF | 10px |
+| Primary | #021F4C | #FFFFFF | 10px web / 12px mobile |
+| Secondary | #FFFFFF, 1.5px #021F4C | #021F4C | 10px web / 12px mobile |
+| Ghost | Transparent | #021F4C | 10px web / 12px mobile |
+| Danger | #B42318 | #FFFFFF | 10px web / 12px mobile |
 
-### Cards
-
-- Background #FFFFFF, 1px #E6EAF2 border, 16px radius (24px banners), no shadow at rest
-- Padding 16 / 20 / 24 (mobile / tablet / desktop)
-
-### Focus
-
-- 2px solid #3C18A8, 2px offset, on every interactive element
-
-Full component anatomy: `docs/frontend/VISUAL_SYSTEM.md` section 8.
+Full component specs: identity §8.

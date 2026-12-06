@@ -1,0 +1,2438 @@
+{
+ "W6": {
+  "frame": {
+   "id": "24:196",
+   "w": 1440,
+   "h": 824,
+   "layoutMode": "VERTICAL"
+  },
+  "kids": [
+   {
+    "id": "24:197",
+    "name": "shell-row",
+    "type": "FRAME",
+    "layoutMode": "HORIZONTAL",
+    "w": 1440,
+    "h": 824,
+    "y": 0
+   }
+  ],
+  "texts": [
+   {
+    "id": "I24:198;11:48",
+    "name": "ChemistTasker",
+    "x": 40,
+    "y": 0,
+    "w": 111,
+    "h": 24,
+    "ch": "ChemistTasker"
+   },
+   {
+    "id": "I24:198;11:49",
+    "name": "MAIN",
+    "x": 12,
+    "y": 60,
+    "w": 32,
+    "h": 16,
+    "ch": "MAIN"
+   },
+   {
+    "id": "I24:198;11:52",
+    "name": "Home",
+    "x": 12,
+    "y": 0,
+    "w": 43,
+    "h": 20,
+    "ch": "Home"
+   },
+   {
+    "id": "I24:198;11:55",
+    "name": "Shifts",
+    "x": 24,
+    "y": 1,
+    "w": 43,
+    "h": 20,
+    "ch": "Shifts"
+   },
+   {
+    "id": "I24:198;11:58",
+    "name": "Post a shift",
+    "x": 12,
+    "y": 0,
+    "w": 84,
+    "h": 20,
+    "ch": "Attendance"
+   },
+   {
+    "id": "I24:198;11:61",
+    "name": "Chat",
+    "x": 12,
+    "y": 0,
+    "w": 35,
+    "h": 20,
+    "ch": "Chat"
+   },
+   {
+    "id": "I24:198;11:63",
+    "name": "Log out",
+    "x": 12,
+    "y": 0,
+    "w": 55,
+    "h": 20,
+    "ch": "Log out"
+   },
+   {
+    "id": "I24:215;11:65",
+    "name": "Shifts",
+    "x": 21,
+    "y": 1,
+    "w": 1030,
+    "h": 28,
+    "ch": "Attendance approvals"
+   },
+   {
+    "id": "24:221",
+    "name": "Attendance approvals",
+    "x": 48,
+    "y": 32,
+    "w": 279,
+    "h": 32,
+    "ch": "Attendance approvals"
+   },
+   {
+    "id": "24:222",
+    "name": "Approve hours worked off the roster or by cover from another site, and correct clock times.",
+    "x": 48,
+    "y": 88,
+    "w": 1104,
+    "h": 21,
+    "ch": "Approve hours worked off the roster or by cover from another site, and correct clock times."
+   },
+   {
+    "id": "24:224",
+    "name": "Worker name \u00b7 Pharmacy",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Worker name \u00b7 Pharmacy"
+   },
+   {
+    "id": "24:225",
+    "name": "Clock in \u2014 \u00b7 Clock out \u2014",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Clock in \u2014 \u00b7 Clock out \u2014"
+   },
+   {
+    "id": "24:226",
+    "name": "Paid break \u00b7 Unpaid break \u00b7 Legacy untyped",
+    "x": 25,
+    "y": 96,
+    "w": 1056,
+    "h": 21,
+    "ch": "Paid break \u00b7 Unpaid break \u00b7 Legacy untyped"
+   },
+   {
+    "id": "I24:228;9:210",
+    "name": "Confirm shift",
+    "x": 51,
+    "y": 6,
+    "w": 58,
+    "h": 20,
+    "ch": "Approve"
+   },
+   {
+    "id": "I24:230;9:176",
+    "name": "Cancel shift",
+    "x": 59,
+    "y": 6,
+    "w": 43,
+    "h": 20,
+    "ch": "Reject"
+   },
+   {
+    "id": "I24:232;9:108",
+    "name": "Cancel",
+    "x": 55,
+    "y": 6,
+    "w": 50,
+    "h": 20,
+    "ch": "History"
+   },
+   {
+    "id": "24:235",
+    "name": "Session timeline",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Session timeline"
+   },
+   {
+    "id": "24:236",
+    "name": "Same",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Same"
+   },
+   {
+    "id": "24:237",
+    "name": "Correct a clock time or break here. Corrections are recorded against the session.",
+    "x": 25,
+    "y": 96,
+    "w": 1056,
+    "h": 21,
+    "ch": "Correct a clock time or break here. Corrections are recorded against the session."
+   },
+   {
+    "id": "I24:239;9:108",
+    "name": "Cancel",
+    "x": 61,
+    "y": 6,
+    "w": 39,
+    "h": 20,
+    "ch": "Close"
+   },
+   {
+    "id": "24:242",
+    "name": "Nothing to approve",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Nothing to approve"
+   },
+   {
+    "id": "24:243",
+    "name": "Hours worked off the roster or by cover from another site appear here for you to approve.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Hours worked off the roster or by cover from another site appear here for you to approve."
+   },
+   {
+    "id": "24:244",
+    "name": "No pharmacies to review \u2014 Attendance approvals appear here for pharmacies you manage.",
+    "x": 25,
+    "y": 96,
+    "w": 1056,
+    "h": 21,
+    "ch": "No pharmacies to review \u2014 Attendance approvals appear here for pharmacies you manage."
+   },
+   {
+    "id": "24:245",
+    "name": "We couldn't load attendance to approve \u2014 Check your connection and try again.",
+    "x": 25,
+    "y": 129,
+    "w": 1056,
+    "h": 21,
+    "ch": "We couldn't load attendance to approve \u2014 Check your connection and try again."
+   }
+  ]
+ },
+ "W20": {
+  "frame": {
+   "id": "24:819",
+   "w": 1440,
+   "h": 863,
+   "layoutMode": "VERTICAL"
+  },
+  "kids": [
+   {
+    "id": "24:820",
+    "name": "shell-row",
+    "type": "FRAME",
+    "layoutMode": "HORIZONTAL",
+    "w": 1440,
+    "h": 863,
+    "y": 0
+   }
+  ],
+  "texts": [
+   {
+    "id": "I24:821;11:48",
+    "name": "ChemistTasker",
+    "x": 40,
+    "y": 0,
+    "w": 111,
+    "h": 24,
+    "ch": "ChemistTasker"
+   },
+   {
+    "id": "I24:821;11:49",
+    "name": "MAIN",
+    "x": 12,
+    "y": 60,
+    "w": 32,
+    "h": 16,
+    "ch": "MAIN"
+   },
+   {
+    "id": "I24:821;11:52",
+    "name": "Home",
+    "x": 12,
+    "y": 0,
+    "w": 43,
+    "h": 20,
+    "ch": "Home"
+   },
+   {
+    "id": "I24:821;11:55",
+    "name": "Shifts",
+    "x": 24,
+    "y": 1,
+    "w": 43,
+    "h": 20,
+    "ch": "Shifts"
+   },
+   {
+    "id": "I24:821;11:58",
+    "name": "Post a shift",
+    "x": 12,
+    "y": 0,
+    "w": 40,
+    "h": 20,
+    "ch": "Kiosk"
+   },
+   {
+    "id": "I24:821;11:61",
+    "name": "Chat",
+    "x": 12,
+    "y": 0,
+    "w": 35,
+    "h": 20,
+    "ch": "Chat"
+   },
+   {
+    "id": "I24:821;11:63",
+    "name": "Log out",
+    "x": 12,
+    "y": 0,
+    "w": 55,
+    "h": 20,
+    "ch": "Log out"
+   },
+   {
+    "id": "I24:838;11:65",
+    "name": "Shifts",
+    "x": 21,
+    "y": 1,
+    "w": 1030,
+    "h": 28,
+    "ch": "Kiosk"
+   },
+   {
+    "id": "24:844",
+    "name": "Kiosk",
+    "x": 48,
+    "y": 32,
+    "w": 70,
+    "h": 32,
+    "ch": "Kiosk"
+   },
+   {
+    "id": "24:845",
+    "name": "Shared tablet kiosk: PIN and clock-in attendance for a pharmacy.",
+    "x": 48,
+    "y": 88,
+    "w": 1104,
+    "h": 21,
+    "ch": "Shared tablet kiosk: PIN and clock-in attendance for a pharmacy."
+   },
+   {
+    "id": "24:847",
+    "name": "Clock in with your attendance PIN",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Clock in with your attendance PIN"
+   },
+   {
+    "id": "24:848",
+    "name": "Use your attendance PIN while QR is unavailable.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Use your attendance PIN while QR is unavailable."
+   },
+   {
+    "id": "I24:849;10:102",
+    "name": "Full name (required)",
+    "x": 0,
+    "y": 0,
+    "w": 106,
+    "h": 20,
+    "ch": "Attendance PIN"
+   },
+   {
+    "id": "I24:849;10:104",
+    "name": "Pharmacist name",
+    "x": 16,
+    "y": 12,
+    "w": 1023,
+    "h": 24,
+    "ch": "Enter your 4\u20136 digit PIN"
+   },
+   {
+    "id": "I24:849;10:105",
+    "name": "Helper text",
+    "x": 0,
+    "y": 80,
+    "w": 0,
+    "h": 16,
+    "ch": ""
+   },
+   {
+    "id": "I24:855;9:29",
+    "name": "Find a Shift",
+    "x": 51,
+    "y": 10,
+    "w": 59,
+    "h": 20,
+    "ch": "Clock in"
+   },
+   {
+    "id": "I24:857;9:63",
+    "name": "Find Talent",
+    "x": 45,
+    "y": 10,
+    "w": 70,
+    "h": 20,
+    "ch": "Clock out"
+   },
+   {
+    "id": "24:860",
+    "name": "First-time PIN setup",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "First-time PIN setup"
+   },
+   {
+    "id": "24:861",
+    "name": "OTP \u00b7 PIN \u00b7 CONFIRM",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "OTP \u00b7 PIN \u00b7 CONFIRM"
+   },
+   {
+    "id": "24:862",
+    "name": "First-time setup walks through OTP, PIN and confirmation steps.",
+    "x": 25,
+    "y": 96,
+    "w": 1056,
+    "h": 21,
+    "ch": "First-time setup walks through OTP, PIN and confirmation steps."
+   },
+   {
+    "id": "24:864",
+    "name": "Break",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Break"
+   },
+   {
+    "id": "24:865",
+    "name": "Break start and end are handled in a dialog on the kiosk screen.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Break start and end are handled in a dialog on the kiosk screen."
+   },
+   {
+    "id": "I24:867;9:63",
+    "name": "Find Talent",
+    "x": 40,
+    "y": 10,
+    "w": 81,
+    "h": 20,
+    "ch": "Start break"
+   },
+   {
+    "id": "I24:869;9:63",
+    "name": "Find Talent",
+    "x": 44,
+    "y": 10,
+    "w": 73,
+    "h": 20,
+    "ch": "End break"
+   }
+  ]
+ },
+ "W27": {
+  "frame": {
+   "id": "25:641",
+   "w": 1440,
+   "h": 704,
+   "layoutMode": "VERTICAL"
+  },
+  "kids": [
+   {
+    "id": "25:642",
+    "name": "shell-row",
+    "type": "FRAME",
+    "layoutMode": "HORIZONTAL",
+    "w": 1440,
+    "h": 704,
+    "y": 0
+   }
+  ],
+  "texts": [
+   {
+    "id": "I25:643;11:48",
+    "name": "ChemistTasker",
+    "x": 40,
+    "y": 0,
+    "w": 111,
+    "h": 24,
+    "ch": "ChemistTasker"
+   },
+   {
+    "id": "I25:643;11:49",
+    "name": "MAIN",
+    "x": 12,
+    "y": 60,
+    "w": 32,
+    "h": 16,
+    "ch": "MAIN"
+   },
+   {
+    "id": "I25:643;11:52",
+    "name": "Home",
+    "x": 12,
+    "y": 0,
+    "w": 43,
+    "h": 20,
+    "ch": "Home"
+   },
+   {
+    "id": "I25:643;11:55",
+    "name": "Shifts",
+    "x": 24,
+    "y": 1,
+    "w": 43,
+    "h": 20,
+    "ch": "Shifts"
+   },
+   {
+    "id": "I25:643;11:58",
+    "name": "Post a shift",
+    "x": 12,
+    "y": 0,
+    "w": 81,
+    "h": 20,
+    "ch": "Post a shift"
+   },
+   {
+    "id": "I25:643;11:61",
+    "name": "Chat",
+    "x": 12,
+    "y": 0,
+    "w": 35,
+    "h": 20,
+    "ch": "Chat"
+   },
+   {
+    "id": "I25:643;11:63",
+    "name": "Log out",
+    "x": 12,
+    "y": 0,
+    "w": 55,
+    "h": 20,
+    "ch": "Log out"
+   },
+   {
+    "id": "I25:660;11:65",
+    "name": "Shifts",
+    "x": 21,
+    "y": 1,
+    "w": 1030,
+    "h": 28,
+    "ch": "My Pharmacies"
+   },
+   {
+    "id": "25:666",
+    "name": "My Pharmacies",
+    "x": 48,
+    "y": 32,
+    "w": 195,
+    "h": 32,
+    "ch": "My Pharmacies"
+   },
+   {
+    "id": "25:667",
+    "name": "Manage your locations, staff and admins",
+    "x": 48,
+    "y": 88,
+    "w": 1104,
+    "h": 21,
+    "ch": "Manage your locations, staff and admins"
+   },
+   {
+    "id": "25:669",
+    "name": "Your pharmacies",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Your pharmacies"
+   },
+   {
+    "id": "25:670",
+    "name": "Pharmacy rows are API data \u2014 shown as labelled dynamic structure, no invented pharmacy.",
+    "x": 9,
+    "y": 9,
+    "w": 1056,
+    "h": 21,
+    "ch": "Pharmacy rows are API data \u2014 shown as labelled dynamic structure, no invented pharmacy."
+   },
+   {
+    "id": "I25:672;9:29",
+    "name": "Find a Shift",
+    "x": 27,
+    "y": 10,
+    "w": 106,
+    "h": 20,
+    "ch": "Add pharmacy"
+   },
+   {
+    "id": "25:675",
+    "name": "Pharmacy detail",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Pharmacy detail"
+   },
+   {
+    "id": "25:676",
+    "name": "Basic \u00b7 Regulatory \u00b7 Docs \u00b7 Employment \u00b7 Hours \u00b7 Rate \u00b7 About",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Basic \u00b7 Regulatory \u00b7 Docs \u00b7 Employment \u00b7 Hours \u00b7 Rate \u00b7 About"
+   },
+   {
+    "id": "25:677",
+    "name": "Detail tabs cover the pharmacy profile, staff, locums and admin managers.",
+    "x": 25,
+    "y": 96,
+    "w": 1056,
+    "h": 21,
+    "ch": "Detail tabs cover the pharmacy profile, staff, locums and admin managers."
+   },
+   {
+    "id": "25:679",
+    "name": "Staff and locums",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Staff and locums"
+   },
+   {
+    "id": "25:680",
+    "name": "Staff manager and locum manager live inside the pharmacy detail.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Staff manager and locum manager live inside the pharmacy detail."
+   }
+  ]
+ },
+ "W30": {
+  "frame": {
+   "id": "25:761",
+   "w": 1440,
+   "h": 1520,
+   "layoutMode": "VERTICAL"
+  },
+  "kids": [
+   {
+    "id": "25:762",
+    "name": "shell-row",
+    "type": "FRAME",
+    "layoutMode": "HORIZONTAL",
+    "w": 1440,
+    "h": 1520,
+    "y": 0
+   }
+  ],
+  "texts": [
+   {
+    "id": "I25:763;11:48",
+    "name": "ChemistTasker",
+    "x": 40,
+    "y": 0,
+    "w": 111,
+    "h": 24,
+    "ch": "ChemistTasker"
+   },
+   {
+    "id": "I25:763;11:49",
+    "name": "MAIN",
+    "x": 12,
+    "y": 60,
+    "w": 32,
+    "h": 16,
+    "ch": "MAIN"
+   },
+   {
+    "id": "I25:763;11:52",
+    "name": "Home",
+    "x": 12,
+    "y": 0,
+    "w": 43,
+    "h": 20,
+    "ch": "Home"
+   },
+   {
+    "id": "I25:763;11:55",
+    "name": "Shifts",
+    "x": 24,
+    "y": 1,
+    "w": 43,
+    "h": 20,
+    "ch": "Shifts"
+   },
+   {
+    "id": "I25:763;11:58",
+    "name": "Post a shift",
+    "x": 12,
+    "y": 0,
+    "w": 81,
+    "h": 20,
+    "ch": "Post a shift"
+   },
+   {
+    "id": "I25:763;11:61",
+    "name": "Chat",
+    "x": 12,
+    "y": 0,
+    "w": 35,
+    "h": 20,
+    "ch": "Chat"
+   },
+   {
+    "id": "I25:763;11:63",
+    "name": "Log out",
+    "x": 12,
+    "y": 0,
+    "w": 55,
+    "h": 20,
+    "ch": "Log out"
+   },
+   {
+    "id": "I25:780;11:65",
+    "name": "Shifts",
+    "x": 21,
+    "y": 1,
+    "w": 1030,
+    "h": 28,
+    "ch": "Post a shift"
+   },
+   {
+    "id": "25:786",
+    "name": "Post a shift",
+    "x": 48,
+    "y": 32,
+    "w": 141,
+    "h": 32,
+    "ch": "Post a shift"
+   },
+   {
+    "id": "25:787",
+    "name": "Post a shift in 5 steps \u2014 Details, Skills, Who sees it, Dates, Pay \u2014 plus a conditional Review step.",
+    "x": 48,
+    "y": 88,
+    "w": 1104,
+    "h": 21,
+    "ch": "Post a shift in 5 steps \u2014 Details, Skills, Who sees it, Dates, Pay \u2014 plus a conditional Review step."
+   },
+   {
+    "id": "25:789",
+    "name": "Details \u2192 Skills \u2192 Who sees it \u2192 Dates \u2192 Pay \u2192 Review",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Details \u2192 Skills \u2192 Who sees it \u2192 Dates \u2192 Pay \u2192 Review"
+   },
+   {
+    "id": "25:790",
+    "name": "Dates shows only for locum and casual employment types. Review appears only when a preview renderer is supplied.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Dates shows only for locum and casual employment types. Review appears only when a preview renderer is supplied."
+   },
+   {
+    "id": "25:792",
+    "name": "1 \u00b7 Details",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "1 \u00b7 Details"
+   },
+   {
+    "id": "25:793",
+    "name": "Pharmacy \u00b7 Role needed \u00b7 Employment type \u00b7 Description \u00b7 Vacancy count \u00b7 Workload tags \u00b7 Support on shift \u00b7 Must-have and nice-to-have \u00b7 Dedicated user",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Pharmacy \u00b7 Role needed \u00b7 Employment type \u00b7 Description \u00b7 Vacancy count \u00b7 Workload tags \u00b7 Support on shift \u00b7 Must-have and nice-to-have \u00b7 Ded"
+   },
+   {
+    "id": "63:2961",
+    "name": "Role: Pharmacist",
+    "x": 0,
+    "y": 0,
+    "w": 1054,
+    "h": 21,
+    "ch": "Role: Pharmacist"
+   },
+   {
+    "id": "63:2962",
+    "name": "To advertise a different role, create a new post.",
+    "x": 0,
+    "y": 25,
+    "w": 1054,
+    "h": 21,
+    "ch": "To advertise a different role, create a new post."
+   },
+   {
+    "id": "I25:794;10:102",
+    "name": "Full name (required)",
+    "x": 0,
+    "y": 0,
+    "w": 79,
+    "h": 20,
+    "ch": "Description"
+   },
+   {
+    "id": "I25:794;10:104",
+    "name": "Pharmacist name",
+    "x": 16,
+    "y": 12,
+    "w": 1023,
+    "h": 24,
+    "ch": "Describe the shift"
+   },
+   {
+    "id": "I25:794;10:105",
+    "name": "Helper text",
+    "x": 0,
+    "y": 80,
+    "w": 0,
+    "h": 16,
+    "ch": ""
+   },
+   {
+    "id": "25:800",
+    "name": "2 \u00b7 Skills",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "2 \u00b7 Skills"
+   },
+   {
+    "id": "25:801",
+    "name": "Skill presets with SkillGlyph icons.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Skill presets with SkillGlyph icons."
+   },
+   {
+    "id": "25:803",
+    "name": "3 \u00b7 Who sees it",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "3 \u00b7 Who sees it"
+   },
+   {
+    "id": "25:804",
+    "name": "Visibility scope \u00b7 Anonymous posting \u00b7 Notify staff, favourites and chain \u00b7 Escalation region and dates",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Visibility scope \u00b7 Anonymous posting \u00b7 Notify staff, favourites and chain \u00b7 Escalation region and dates"
+   },
+   {
+    "id": "25:806",
+    "name": "4 \u00b7 Dates \u2014 locum / casual only",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "4 \u00b7 Dates \u2014 locum / casual only"
+   },
+   {
+    "id": "25:807",
+    "name": "Slots \u00b7 Recurring days \u00b7 Calendar picker (DD/MM/YYYY) \u00b7 Closed dates \u00b7 \u201cThe last week this repeats.\u201d",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Slots \u00b7 Recurring days \u00b7 Calendar picker (DD/MM/YYYY) \u00b7 Closed dates \u00b7 \u201cThe last week this repeats.\u201d"
+   },
+   {
+    "id": "25:809",
+    "name": "5 \u00b7 Pay",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "5 \u00b7 Pay"
+   },
+   {
+    "id": "25:810",
+    "name": "Rate type \u00b7 Weekday / Saturday / Sunday / public-holiday / early / late rates \u00b7 Owner bonus \u00b7 FT/PT pay mode \u00b7 Super \u00b7 Per-slot rates",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Rate type \u00b7 Weekday / Saturday / Sunday / public-holiday / early / late rates \u00b7 Owner bonus \u00b7 FT/PT pay mode \u00b7 Super \u00b7 Per-slot rates"
+   },
+   {
+    "id": "25:812",
+    "name": "Review \u2014 conditional",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Review \u2014 conditional"
+   },
+   {
+    "id": "25:813",
+    "name": "Job-board-card preview of the draft + fee preview + purchase panel.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Job-board-card preview of the draft + fee preview + purchase panel."
+   },
+   {
+    "id": "25:814",
+    "name": "\u201cReview purchase\u201d \u2014 submit label for paid postings. Draft recovery is offered for private posting drafts.",
+    "x": 25,
+    "y": 96,
+    "w": 1056,
+    "h": 21,
+    "ch": "\u201cReview purchase\u201d \u2014 submit label for paid postings. Draft recovery is offered for private posting drafts."
+   },
+   {
+    "id": "116:1541",
+    "name": "This is how your shift appears on the job board. Go back to change anything.",
+    "x": 25,
+    "y": 129,
+    "w": 1054,
+    "h": 21,
+    "ch": "This is how your shift appears on the job board. Go back to change anything."
+   },
+   {
+    "id": "66:1540",
+    "name": "Preview \u00b7 no shift details yet",
+    "x": 0,
+    "y": 0,
+    "w": 1054,
+    "h": 21,
+    "ch": "Preview \u00b7 no shift details yet"
+   },
+   {
+    "id": "66:1541",
+    "name": "No shift preview available",
+    "x": 0,
+    "y": 25,
+    "w": 1054,
+    "h": 24,
+    "ch": "No shift preview available"
+   },
+   {
+    "id": "66:1542",
+    "name": "Enter the shift details to review the job board card.",
+    "x": 0,
+    "y": 53,
+    "w": 1054,
+    "h": 21,
+    "ch": "Enter the shift details to review the job board card."
+   },
+   {
+    "id": "I25:816;9:29",
+    "name": "Find a Shift",
+    "x": 18,
+    "y": 10,
+    "w": 124,
+    "h": 20,
+    "ch": "Review purchase"
+   }
+  ]
+ },
+ "W35": {
+  "frame": {
+   "id": "26:840",
+   "w": 1440,
+   "h": 2375,
+   "layoutMode": "VERTICAL"
+  },
+  "kids": [
+   {
+    "id": "26:841",
+    "name": "shell-row",
+    "type": "FRAME",
+    "layoutMode": "HORIZONTAL",
+    "w": 1440,
+    "h": 2375,
+    "y": 0
+   }
+  ],
+  "texts": [
+   {
+    "id": "I26:842;11:48",
+    "name": "ChemistTasker",
+    "x": 40,
+    "y": 0,
+    "w": 111,
+    "h": 24,
+    "ch": "ChemistTasker"
+   },
+   {
+    "id": "I26:842;11:49",
+    "name": "MAIN",
+    "x": 12,
+    "y": 60,
+    "w": 32,
+    "h": 16,
+    "ch": "MAIN"
+   },
+   {
+    "id": "I26:842;11:52",
+    "name": "Home",
+    "x": 12,
+    "y": 0,
+    "w": 43,
+    "h": 20,
+    "ch": "Home"
+   },
+   {
+    "id": "I26:842;11:55",
+    "name": "Shifts",
+    "x": 24,
+    "y": 1,
+    "w": 43,
+    "h": 20,
+    "ch": "Shifts"
+   },
+   {
+    "id": "I26:842;11:58",
+    "name": "Post a shift",
+    "x": 12,
+    "y": 0,
+    "w": 81,
+    "h": 20,
+    "ch": "Post a shift"
+   },
+   {
+    "id": "I26:842;11:61",
+    "name": "Chat",
+    "x": 12,
+    "y": 0,
+    "w": 35,
+    "h": 20,
+    "ch": "Chat"
+   },
+   {
+    "id": "I26:842;11:63",
+    "name": "Log out",
+    "x": 12,
+    "y": 0,
+    "w": 55,
+    "h": 20,
+    "ch": "Log out"
+   },
+   {
+    "id": "I26:859;11:65",
+    "name": "Shifts",
+    "x": 21,
+    "y": 1,
+    "w": 1030,
+    "h": 28,
+    "ch": "Shift Centre"
+   },
+   {
+    "id": "26:865",
+    "name": "Shift Centre",
+    "x": 48,
+    "y": 32,
+    "w": 153,
+    "h": 32,
+    "ch": "Shift Centre"
+   },
+   {
+    "id": "26:866",
+    "name": "Open shifts from pharmacies across ChemistTasker. Save the ones you like and show interest in one tap.",
+    "x": 48,
+    "y": 88,
+    "w": 1104,
+    "h": 21,
+    "ch": "Open shifts from pharmacies across ChemistTasker. Save the ones you like and show interest in one tap."
+   },
+   {
+    "id": "26:868",
+    "name": "Public \u00b7 Community \u00b7 Confirmed \u00b7 History",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Public \u00b7 Community \u00b7 Confirmed \u00b7 History"
+   },
+   {
+    "id": "26:870",
+    "name": "Public shifts",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Public shifts"
+   },
+   {
+    "id": "26:871",
+    "name": "Shift cards are API data \u2014 filters by city, role, employment type, minimum rate and time of day. Showing {totalCount} opportunities.",
+    "x": 9,
+    "y": 9,
+    "w": 1056,
+    "h": 21,
+    "ch": "Shift cards are API data \u2014 filters by city, role, employment type, minimum rate and time of day. Showing {totalCount} opportunities."
+   },
+   {
+    "id": "I26:872;11:17",
+    "name": "Locum shift \u00b7 Sat 14 Mar, 8:00 am \u2013 4:00 pm",
+    "x": 18,
+    "y": 0,
+    "w": 300,
+    "h": 20,
+    "ch": "Pharmacist \u00b7 Scarborough QLD"
+   },
+   {
+    "id": "I26:872;11:18",
+    "name": "Chempro Arundel",
+    "x": 21,
+    "y": 55,
+    "w": 318,
+    "h": 24,
+    "ch": "Pharmacist needed"
+   },
+   {
+    "id": "I26:872;11:19",
+    "name": "Arundel, Gold Coast \u00b7 Locum Shift",
+    "x": 21,
+    "y": 89,
+    "w": 318,
+    "h": 20,
+    "ch": "Live board example \u2014 1 shift at verification"
+   },
+   {
+    "id": "I26:872;11:21",
+    "name": "$50 / hr",
+    "x": 0,
+    "y": 0,
+    "w": 158,
+    "h": 24,
+    "ch": "$60\u201370/hr"
+   },
+   {
+    "id": "I26:872;11:22;9:29",
+    "name": "Find a Shift",
+    "x": 44,
+    "y": 10,
+    "w": 73,
+    "h": 20,
+    "ch": "View shift"
+   },
+   {
+    "id": "63:3088",
+    "name": "Empty states",
+    "x": 25,
+    "y": 25,
+    "w": 1008,
+    "h": 26,
+    "ch": "Empty states"
+   },
+   {
+    "id": "63:3090",
+    "name": "Saved shifts \u00b7 page > 1",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Saved shifts \u00b7 page > 1"
+   },
+   {
+    "id": "63:3091",
+    "name": "No saved shifts on this page",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No saved shifts on this page"
+   },
+   {
+    "id": "63:3092",
+    "name": "Look on another page for saved shifts.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Look on another page for saved shifts."
+   },
+   {
+    "id": "63:3094",
+    "name": "Open shifts \u00b7 page > 1",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Open shifts \u00b7 page > 1"
+   },
+   {
+    "id": "63:3095",
+    "name": "No open shifts on this page",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No open shifts on this page"
+   },
+   {
+    "id": "63:3096",
+    "name": "Look on another page for open shifts.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Look on another page for open shifts."
+   },
+   {
+    "id": "63:3098",
+    "name": "Saved shifts",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Saved shifts"
+   },
+   {
+    "id": "63:3099",
+    "name": "No saved shifts",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No saved shifts"
+   },
+   {
+    "id": "63:3100",
+    "name": "Tap the heart on a shift to keep it here.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Tap the heart on a shift to keep it here."
+   },
+   {
+    "id": "63:3102",
+    "name": "Interested shifts",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Interested shifts"
+   },
+   {
+    "id": "63:3103",
+    "name": "No interest shown yet",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No interest shown yet"
+   },
+   {
+    "id": "63:3104",
+    "name": "Shifts you apply for or counter show here.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Shifts you apply for or counter show here."
+   },
+   {
+    "id": "63:3106",
+    "name": "Rejected shifts",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Rejected shifts"
+   },
+   {
+    "id": "63:3107",
+    "name": "Nothing rejected",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "Nothing rejected"
+   },
+   {
+    "id": "63:3108",
+    "name": "Shifts and dates you turn down show here.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Shifts and dates you turn down show here."
+   },
+   {
+    "id": "63:3110",
+    "name": "Filters on \u00b7 no matches",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Filters on \u00b7 no matches"
+   },
+   {
+    "id": "63:3111",
+    "name": "No shifts match your filters",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No shifts match your filters"
+   },
+   {
+    "id": "63:3112",
+    "name": "Try fewer filters to see more shifts.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Try fewer filters to see more shifts."
+   },
+   {
+    "id": "I63:3113;9:29",
+    "name": "Reset filters",
+    "x": 36,
+    "y": 12,
+    "w": 88,
+    "h": 20,
+    "ch": "Reset filters"
+   },
+   {
+    "id": "63:3116",
+    "name": "Open shifts \u00b7 page 1 \u00b7 no filters",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Open shifts \u00b7 page 1 \u00b7 no filters"
+   },
+   {
+    "id": "63:3117",
+    "name": "No open shifts right now",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No open shifts right now"
+   },
+   {
+    "id": "63:3118",
+    "name": "New shifts show here as pharmacies post them.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "New shifts show here as pharmacies post them."
+   },
+   {
+    "id": "63:3126",
+    "name": "Pagination",
+    "x": 25,
+    "y": 25,
+    "w": 1008,
+    "h": 26,
+    "ch": "Pagination"
+   },
+   {
+    "id": "I63:3127;9:97",
+    "name": "Back to first page",
+    "x": 36,
+    "y": 10,
+    "w": 128,
+    "h": 20,
+    "ch": "Back to first page"
+   },
+   {
+    "id": "63:3129",
+    "name": "Shown instead of page numbers when the page is out of ran\u2026",
+    "x": 25,
+    "y": 115,
+    "w": 1008,
+    "h": 42,
+    "ch": "Shown instead of page numbers when the page is out of range. Pagination hides while loading and only renders when there is more than one pag"
+   },
+   {
+    "id": "63:3137",
+    "name": "Active filters",
+    "x": 25,
+    "y": 25,
+    "w": 1008,
+    "h": 26,
+    "ch": "Active filters"
+   },
+   {
+    "id": "I63:3143;12:45",
+    "name": "Urgent",
+    "x": 10,
+    "y": 6,
+    "w": 46,
+    "h": 20,
+    "ch": "Urgent"
+   },
+   {
+    "id": "I63:3143;12:46",
+    "name": "\u00d7",
+    "x": 56,
+    "y": 6,
+    "w": 14,
+    "h": 20,
+    "ch": " \u00d7"
+   },
+   {
+    "id": "I63:3147;12:45",
+    "name": "Locum",
+    "x": 11,
+    "y": 6,
+    "w": 45,
+    "h": 20,
+    "ch": "Locum"
+   },
+   {
+    "id": "I63:3147;12:46",
+    "name": "\u00d7",
+    "x": 56,
+    "y": 6,
+    "w": 14,
+    "h": 20,
+    "ch": " \u00d7"
+   },
+   {
+    "id": "I63:3151;9:108",
+    "name": "Clear all",
+    "x": 33,
+    "y": 6,
+    "w": 55,
+    "h": 20,
+    "ch": "Clear all"
+   },
+   {
+    "id": "63:3153",
+    "name": "Clear all shows while loading, when shifts are listed, or\u2026",
+    "x": 25,
+    "y": 107,
+    "w": 1008,
+    "h": 42,
+    "ch": "Clear all shows while loading, when shifts are listed, or when the empty state has no action. It is hidden when the empty state offers its o"
+   },
+   {
+    "id": "63:3166",
+    "name": "Shift filters",
+    "x": 0,
+    "y": 0,
+    "w": 232,
+    "h": 24,
+    "ch": "Shift filters"
+   },
+   {
+    "id": "63:3167",
+    "name": "\u00d7",
+    "x": 246,
+    "y": 0,
+    "w": 24,
+    "h": 24,
+    "ch": "\u00d7"
+   },
+   {
+    "id": "I63:3168;9:63",
+    "name": "Filters",
+    "x": 47,
+    "y": 12,
+    "w": 46,
+    "h": 20,
+    "ch": "Filters"
+   },
+   {
+    "id": "63:3170",
+    "name": "Close button: Close shift filters. Drawer width min(320px\u2026",
+    "x": 25,
+    "y": 117,
+    "w": 272,
+    "h": 42,
+    "ch": "Close button: Close shift filters. Drawer width min(320px, 100vw)."
+   },
+   {
+    "id": "63:3171",
+    "name": "Heading was Filters. The drawer opens from the labelled o\u2026",
+    "x": 25,
+    "y": 171,
+    "w": 272,
+    "h": 63,
+    "ch": "Heading was Filters. The drawer opens from the labelled outlined Filters button (min. height 44) at 1024 px and below."
+   },
+   {
+    "id": "32:2860",
+    "name": "Review shift engagement terms",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 20,
+    "ch": "Review shift engagement terms"
+   },
+   {
+    "id": "32:2862",
+    "name": "overlap warning",
+    "x": 12,
+    "y": 15,
+    "w": 1032,
+    "h": 42,
+    "ch": "This offer overlaps work already in your schedule. You can accept the offer without reserving the shift. Resolve the clash before the bookin"
+   },
+   {
+    "id": "I32:2864;9:97",
+    "name": "Cancel",
+    "x": 55,
+    "y": 10,
+    "w": 51,
+    "h": 20,
+    "ch": "Cancel"
+   },
+   {
+    "id": "I32:2866;9:29",
+    "name": "Find a Shift",
+    "x": 35,
+    "y": 10,
+    "w": 91,
+    "h": 20,
+    "ch": "Accept offer"
+   }
+  ]
+ },
+ "W36": {
+  "frame": {
+   "id": "26:883",
+   "w": 1440,
+   "h": 2212,
+   "layoutMode": "VERTICAL"
+  },
+  "kids": [
+   {
+    "id": "26:884",
+    "name": "shell-row",
+    "type": "FRAME",
+    "layoutMode": "HORIZONTAL",
+    "w": 1440,
+    "h": 2212,
+    "y": 0
+   }
+  ],
+  "texts": [
+   {
+    "id": "I26:885;11:48",
+    "name": "ChemistTasker",
+    "x": 40,
+    "y": 0,
+    "w": 111,
+    "h": 24,
+    "ch": "ChemistTasker"
+   },
+   {
+    "id": "I26:885;11:49",
+    "name": "MAIN",
+    "x": 12,
+    "y": 60,
+    "w": 32,
+    "h": 16,
+    "ch": "MAIN"
+   },
+   {
+    "id": "I26:885;11:52",
+    "name": "Home",
+    "x": 12,
+    "y": 0,
+    "w": 43,
+    "h": 20,
+    "ch": "Home"
+   },
+   {
+    "id": "I26:885;11:55",
+    "name": "Shifts",
+    "x": 24,
+    "y": 1,
+    "w": 43,
+    "h": 20,
+    "ch": "Shifts"
+   },
+   {
+    "id": "I26:885;11:58",
+    "name": "Post a shift",
+    "x": 12,
+    "y": 0,
+    "w": 81,
+    "h": 20,
+    "ch": "Post a shift"
+   },
+   {
+    "id": "I26:885;11:61",
+    "name": "Chat",
+    "x": 12,
+    "y": 0,
+    "w": 35,
+    "h": 20,
+    "ch": "Chat"
+   },
+   {
+    "id": "I26:885;11:63",
+    "name": "Log out",
+    "x": 12,
+    "y": 0,
+    "w": 55,
+    "h": 20,
+    "ch": "Log out"
+   },
+   {
+    "id": "I26:902;11:65",
+    "name": "Shifts",
+    "x": 21,
+    "y": 1,
+    "w": 1030,
+    "h": 28,
+    "ch": "Shift Centre"
+   },
+   {
+    "id": "26:908",
+    "name": "Shift Centre",
+    "x": 48,
+    "y": 32,
+    "w": 153,
+    "h": 32,
+    "ch": "Shift Centre"
+   },
+   {
+    "id": "26:909",
+    "name": "Shifts shared by the pharmacies and teams you belong to.",
+    "x": 48,
+    "y": 88,
+    "w": 1104,
+    "h": 21,
+    "ch": "Shifts shared by the pharmacies and teams you belong to."
+   },
+   {
+    "id": "26:911",
+    "name": "Public \u00b7 Community \u00b7 Confirmed \u00b7 History",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Public \u00b7 Community \u00b7 Confirmed \u00b7 History"
+   },
+   {
+    "id": "26:913",
+    "name": "Community shifts",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Community shifts"
+   },
+   {
+    "id": "26:914",
+    "name": "Community-only shifts from your pharmacies and teams.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Community-only shifts from your pharmacies and teams."
+   },
+   {
+    "id": "118:1611",
+    "name": "Shift cards are API data \u2014 no invented shifts.",
+    "x": 9,
+    "y": 9,
+    "w": 1056,
+    "h": 17,
+    "ch": "Shift cards are API data \u2014 no invented shifts."
+   },
+   {
+    "id": "63:3179",
+    "name": "Empty states",
+    "x": 25,
+    "y": 25,
+    "w": 1008,
+    "h": 26,
+    "ch": "Empty states"
+   },
+   {
+    "id": "63:3181",
+    "name": "Saved shifts \u00b7 page > 1",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Saved shifts \u00b7 page > 1"
+   },
+   {
+    "id": "63:3182",
+    "name": "No saved shifts on this page",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No saved shifts on this page"
+   },
+   {
+    "id": "63:3183",
+    "name": "Look on another page for saved shifts.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Look on another page for saved shifts."
+   },
+   {
+    "id": "63:3185",
+    "name": "Open shifts \u00b7 page > 1",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Open shifts \u00b7 page > 1"
+   },
+   {
+    "id": "63:3186",
+    "name": "No open shifts on this page",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No open shifts on this page"
+   },
+   {
+    "id": "63:3187",
+    "name": "Look on another page for open shifts.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Look on another page for open shifts."
+   },
+   {
+    "id": "63:3189",
+    "name": "Saved shifts",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Saved shifts"
+   },
+   {
+    "id": "63:3190",
+    "name": "No saved shifts",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No saved shifts"
+   },
+   {
+    "id": "63:3191",
+    "name": "Tap the heart on a shift to keep it here.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Tap the heart on a shift to keep it here."
+   },
+   {
+    "id": "63:3193",
+    "name": "Interested shifts",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Interested shifts"
+   },
+   {
+    "id": "63:3194",
+    "name": "No interest shown yet",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No interest shown yet"
+   },
+   {
+    "id": "63:3195",
+    "name": "Shifts you apply for or counter show here.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Shifts you apply for or counter show here."
+   },
+   {
+    "id": "63:3197",
+    "name": "Rejected shifts",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Rejected shifts"
+   },
+   {
+    "id": "63:3198",
+    "name": "Nothing rejected",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "Nothing rejected"
+   },
+   {
+    "id": "63:3199",
+    "name": "Shifts and dates you turn down show here.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Shifts and dates you turn down show here."
+   },
+   {
+    "id": "63:3201",
+    "name": "Filters on \u00b7 no matches",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Filters on \u00b7 no matches"
+   },
+   {
+    "id": "63:3202",
+    "name": "No shifts match your filters",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No shifts match your filters"
+   },
+   {
+    "id": "63:3203",
+    "name": "Try fewer filters to see more shifts.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "Try fewer filters to see more shifts."
+   },
+   {
+    "id": "I63:3204;9:29",
+    "name": "Reset filters",
+    "x": 36,
+    "y": 12,
+    "w": 88,
+    "h": 20,
+    "ch": "Reset filters"
+   },
+   {
+    "id": "63:3207",
+    "name": "Open shifts \u00b7 page 1 \u00b7 no filters",
+    "x": 9,
+    "y": 9,
+    "w": 988,
+    "h": 21,
+    "ch": "Open shifts \u00b7 page 1 \u00b7 no filters"
+   },
+   {
+    "id": "63:3208",
+    "name": "No open shifts right now",
+    "x": 0,
+    "y": 41,
+    "w": 1004,
+    "h": 24,
+    "ch": "No open shifts right now"
+   },
+   {
+    "id": "63:3209",
+    "name": "New shifts show here as pharmacies post them.",
+    "x": 0,
+    "y": 69,
+    "w": 1004,
+    "h": 21,
+    "ch": "New shifts show here as pharmacies post them."
+   },
+   {
+    "id": "63:3217",
+    "name": "Pagination",
+    "x": 25,
+    "y": 25,
+    "w": 1008,
+    "h": 26,
+    "ch": "Pagination"
+   },
+   {
+    "id": "I63:3218;9:97",
+    "name": "Back to first page",
+    "x": 36,
+    "y": 10,
+    "w": 128,
+    "h": 20,
+    "ch": "Back to first page"
+   },
+   {
+    "id": "63:3220",
+    "name": "Shown instead of page numbers when the page is out of ran\u2026",
+    "x": 25,
+    "y": 115,
+    "w": 1008,
+    "h": 42,
+    "ch": "Shown instead of page numbers when the page is out of range. Pagination hides while loading and only renders when there is more than one pag"
+   },
+   {
+    "id": "63:3228",
+    "name": "Active filters",
+    "x": 25,
+    "y": 25,
+    "w": 1008,
+    "h": 26,
+    "ch": "Active filters"
+   },
+   {
+    "id": "I63:3234;12:45",
+    "name": "Urgent",
+    "x": 10,
+    "y": 6,
+    "w": 46,
+    "h": 20,
+    "ch": "Urgent"
+   },
+   {
+    "id": "I63:3234;12:46",
+    "name": "\u00d7",
+    "x": 56,
+    "y": 6,
+    "w": 14,
+    "h": 20,
+    "ch": " \u00d7"
+   },
+   {
+    "id": "I63:3238;12:45",
+    "name": "Locum",
+    "x": 11,
+    "y": 6,
+    "w": 45,
+    "h": 20,
+    "ch": "Locum"
+   },
+   {
+    "id": "I63:3238;12:46",
+    "name": "\u00d7",
+    "x": 56,
+    "y": 6,
+    "w": 14,
+    "h": 20,
+    "ch": " \u00d7"
+   },
+   {
+    "id": "I63:3242;9:108",
+    "name": "Clear all",
+    "x": 33,
+    "y": 6,
+    "w": 55,
+    "h": 20,
+    "ch": "Clear all"
+   },
+   {
+    "id": "63:3244",
+    "name": "Clear all shows while loading, when shifts are listed, or\u2026",
+    "x": 25,
+    "y": 107,
+    "w": 1008,
+    "h": 42,
+    "ch": "Clear all shows while loading, when shifts are listed, or when the empty state has no action. It is hidden when the empty state offers its o"
+   },
+   {
+    "id": "63:3257",
+    "name": "Shift filters",
+    "x": 0,
+    "y": 0,
+    "w": 232,
+    "h": 24,
+    "ch": "Shift filters"
+   },
+   {
+    "id": "63:3258",
+    "name": "\u00d7",
+    "x": 246,
+    "y": 0,
+    "w": 24,
+    "h": 24,
+    "ch": "\u00d7"
+   },
+   {
+    "id": "I63:3259;9:63",
+    "name": "Filters",
+    "x": 47,
+    "y": 12,
+    "w": 46,
+    "h": 20,
+    "ch": "Filters"
+   },
+   {
+    "id": "63:3261",
+    "name": "Close button: Close shift filters. Drawer width min(320px\u2026",
+    "x": 25,
+    "y": 117,
+    "w": 272,
+    "h": 42,
+    "ch": "Close button: Close shift filters. Drawer width min(320px, 100vw)."
+   },
+   {
+    "id": "63:3262",
+    "name": "Heading was Filters. The drawer opens from the labelled o\u2026",
+    "x": 25,
+    "y": 171,
+    "w": 272,
+    "h": 63,
+    "ch": "Heading was Filters. The drawer opens from the labelled outlined Filters button (min. height 44) at 1024 px and below."
+   },
+   {
+    "id": "32:2869",
+    "name": "Review shift engagement terms",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 20,
+    "ch": "Review shift engagement terms"
+   },
+   {
+    "id": "32:2871",
+    "name": "overlap warning",
+    "x": 12,
+    "y": 15,
+    "w": 1032,
+    "h": 42,
+    "ch": "This offer overlaps work already in your schedule. You can accept the offer without reserving the shift. Resolve the clash before the bookin"
+   },
+   {
+    "id": "I32:2873;9:97",
+    "name": "Cancel",
+    "x": 55,
+    "y": 10,
+    "w": 51,
+    "h": 20,
+    "ch": "Cancel"
+   },
+   {
+    "id": "I32:2875;9:29",
+    "name": "Find a Shift",
+    "x": 35,
+    "y": 10,
+    "w": 91,
+    "h": 20,
+    "ch": "Accept offer"
+   }
+  ]
+ },
+ "W39": {
+  "frame": {
+   "id": "26:998",
+   "w": 1440,
+   "h": 353,
+   "layoutMode": "VERTICAL"
+  },
+  "kids": [
+   {
+    "id": "26:999",
+    "name": "shell-row",
+    "type": "FRAME",
+    "layoutMode": "HORIZONTAL",
+    "w": 1440,
+    "h": 353,
+    "y": 0
+   }
+  ],
+  "texts": [
+   {
+    "id": "I26:1000;11:48",
+    "name": "ChemistTasker",
+    "x": 40,
+    "y": 0,
+    "w": 111,
+    "h": 24,
+    "ch": "ChemistTasker"
+   },
+   {
+    "id": "I26:1000;11:49",
+    "name": "MAIN",
+    "x": 12,
+    "y": 60,
+    "w": 32,
+    "h": 16,
+    "ch": "MAIN"
+   },
+   {
+    "id": "I26:1000;11:52",
+    "name": "Home",
+    "x": 12,
+    "y": 0,
+    "w": 43,
+    "h": 20,
+    "ch": "Home"
+   },
+   {
+    "id": "I26:1000;11:55",
+    "name": "Shifts",
+    "x": 24,
+    "y": 1,
+    "w": 43,
+    "h": 20,
+    "ch": "Shifts"
+   },
+   {
+    "id": "I26:1000;11:58",
+    "name": "Post a shift",
+    "x": 12,
+    "y": 0,
+    "w": 81,
+    "h": 20,
+    "ch": "Post a shift"
+   },
+   {
+    "id": "I26:1000;11:61",
+    "name": "Chat",
+    "x": 12,
+    "y": 0,
+    "w": 35,
+    "h": 20,
+    "ch": "Chat"
+   },
+   {
+    "id": "I26:1000;11:63",
+    "name": "Log out",
+    "x": 12,
+    "y": 0,
+    "w": 55,
+    "h": 20,
+    "ch": "Log out"
+   },
+   {
+    "id": "I26:1017;11:65",
+    "name": "Shifts",
+    "x": 21,
+    "y": 1,
+    "w": 1030,
+    "h": 28,
+    "ch": "Shift History"
+   },
+   {
+    "id": "26:1023",
+    "name": "Shift History",
+    "x": 48,
+    "y": 32,
+    "w": 159,
+    "h": 32,
+    "ch": "Shift History"
+   },
+   {
+    "id": "26:1024",
+    "name": "The owner's past shifts.",
+    "x": 48,
+    "y": 88,
+    "w": 1104,
+    "h": 21,
+    "ch": "The owner's past shifts."
+   },
+   {
+    "id": "26:1026",
+    "name": "Past shifts",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Past shifts"
+   },
+   {
+    "id": "26:1027",
+    "name": "History rows are API data \u2014 shown as labelled dynamic structure, no invented shifts.",
+    "x": 9,
+    "y": 9,
+    "w": 1056,
+    "h": 21,
+    "ch": "History rows are API data \u2014 shown as labelled dynamic structure, no invented shifts."
+   }
+  ]
+ },
+ "W55": {
+  "frame": {
+   "id": "26:1802",
+   "w": 1440,
+   "h": 945,
+   "layoutMode": "VERTICAL"
+  },
+  "kids": [
+   {
+    "id": "26:1803",
+    "name": "shell-row",
+    "type": "FRAME",
+    "layoutMode": "HORIZONTAL",
+    "w": 1440,
+    "h": 945,
+    "y": 0
+   }
+  ],
+  "texts": [
+   {
+    "id": "I26:1804;11:48",
+    "name": "ChemistTasker",
+    "x": 40,
+    "y": 0,
+    "w": 111,
+    "h": 24,
+    "ch": "ChemistTasker"
+   },
+   {
+    "id": "I26:1804;11:49",
+    "name": "MAIN",
+    "x": 12,
+    "y": 60,
+    "w": 32,
+    "h": 16,
+    "ch": "MAIN"
+   },
+   {
+    "id": "I26:1804;11:52",
+    "name": "Home",
+    "x": 12,
+    "y": 0,
+    "w": 43,
+    "h": 20,
+    "ch": "Home"
+   },
+   {
+    "id": "I26:1804;11:55",
+    "name": "Shifts",
+    "x": 24,
+    "y": 1,
+    "w": 43,
+    "h": 20,
+    "ch": "Shifts"
+   },
+   {
+    "id": "I26:1804;11:58",
+    "name": "Post a shift",
+    "x": 12,
+    "y": 0,
+    "w": 77,
+    "h": 20,
+    "ch": "Availability"
+   },
+   {
+    "id": "I26:1804;11:61",
+    "name": "Chat",
+    "x": 12,
+    "y": 0,
+    "w": 35,
+    "h": 20,
+    "ch": "Chat"
+   },
+   {
+    "id": "I26:1804;11:63",
+    "name": "Log out",
+    "x": 12,
+    "y": 0,
+    "w": 55,
+    "h": 20,
+    "ch": "Log out"
+   },
+   {
+    "id": "I26:1821;11:65",
+    "name": "Shifts",
+    "x": 21,
+    "y": 1,
+    "w": 1030,
+    "h": 28,
+    "ch": "Set availability"
+   },
+   {
+    "id": "26:1827",
+    "name": "Set availability",
+    "x": 48,
+    "y": 32,
+    "w": 188,
+    "h": 32,
+    "ch": "Set availability"
+   },
+   {
+    "id": "26:1828",
+    "name": "Publish availability \u2014 dates off, work travel radius, review.",
+    "x": 48,
+    "y": 88,
+    "w": 1104,
+    "h": 21,
+    "ch": "Publish availability \u2014 dates off, work travel radius, review."
+   },
+   {
+    "id": "26:1830",
+    "name": "Dates off",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Dates off"
+   },
+   {
+    "id": "26:1831",
+    "name": "Mark the dates you are not available. Failed to load availability.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Mark the dates you are not available. Failed to load availability."
+   },
+   {
+    "id": "26:1833",
+    "name": "Work Travel Radius",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Work Travel Radius"
+   },
+   {
+    "id": "26:1834",
+    "name": "Set how far you will travel for shifts, shown on a radius map.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Set how far you will travel for shifts, shown on a radius map."
+   },
+   {
+    "id": "26:1836",
+    "name": "Review your availability",
+    "x": 25,
+    "y": 25,
+    "w": 1056,
+    "h": 26,
+    "ch": "Review your availability"
+   },
+   {
+    "id": "26:1837",
+    "name": "Review dates off and radius before publishing.",
+    "x": 25,
+    "y": 63,
+    "w": 1056,
+    "h": 21,
+    "ch": "Review dates off and radius before publishing."
+   },
+   {
+    "id": "I26:1839;9:29",
+    "name": "Find a Shift",
+    "x": 13,
+    "y": 10,
+    "w": 135,
+    "h": 20,
+    "ch": "Publish availability"
+   },
+   {
+    "id": "26:1841",
+    "name": "Failed to load location from onboarding",
+    "x": 25,
+    "y": 148,
+    "w": 1056,
+    "h": 21,
+    "ch": "Failed to load location from onboarding"
+   },
+   {
+    "id": "63:2954",
+    "name": "Personal busy-time conflict",
+    "x": 25,
+    "y": 25,
+    "w": 1054,
+    "h": 26,
+    "ch": "Personal busy-time conflict"
+   },
+   {
+    "id": "63:2955",
+    "name": "1 confirmed work occurrence overlaps personal busy time. You",
+    "x": 25,
+    "y": 63,
+    "w": 1054,
+    "h": 21,
+    "ch": "1 confirmed work occurrence overlaps personal busy time. Review the affected work with the other party."
+   },
+   {
+    "id": "63:2956",
+    "name": "{n} confirmed work occurrences overlap personal busy time. Y",
+    "x": 25,
+    "y": 96,
+    "w": 1054,
+    "h": 21,
+    "ch": "{n} confirmed work occurrences overlap personal busy time. Review the affected work with the other party."
+   },
+   {
+    "id": "63:2957",
+    "name": "Times render in the device timezone. Unparseable values show",
+    "x": 25,
+    "y": 129,
+    "w": 1054,
+    "h": 21,
+    "ch": "Times show in the device timezone. A time that can\u2019t be read shows as \u201cTime unavailable\u201d."
+   },
+   {
+    "id": "63:2959",
+    "name": "This availability schedule is already saved.",
+    "x": 12,
+    "y": 12,
+    "w": 1030,
+    "h": 21,
+    "ch": "This availability schedule is already saved."
+   }
+  ]
+ }
+}

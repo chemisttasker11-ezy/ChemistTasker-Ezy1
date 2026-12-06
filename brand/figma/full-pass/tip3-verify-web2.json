@@ -1,0 +1,1600 @@
+{
+ "W6": {
+  "frame": {
+   "id": "24:196",
+   "w": 1440,
+   "h": 1312,
+   "y": 5537
+  },
+  "textCount": 11,
+  "texts": [
+   {
+    "id": "134:3715",
+    "name": "title",
+    "w": 1056,
+    "h": 24,
+    "ch": "Attendance approvals \u2014 pharmacy-scoped"
+   },
+   {
+    "id": "134:3716",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "ManagerAttendanceReviewPage.tsx at ae7c5175 (byte-identical at 8f25af2c). Switching pharmacy immediately clears the prior venue\u2019s rows and approval/clock dialogs; each request is guarded by the current pharmacy and browser session."
+   },
+   {
+    "id": "134:3718",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "We couldn't refresh attendance for this pharmacy. Try again."
+   },
+   {
+    "id": "134:3719",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Refresh failure (:219) \u2014 was \u201cFailed to load pending attendance reviews.\u201d. The old string is not drawn on this screen, so the new copy is shown here as a state callout."
+   },
+   {
+    "id": "134:3721",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "Clock time corrected. The original record is unchanged."
+   },
+   {
+    "id": "134:3722",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Correction success (:324) \u2014 was \u201cManual correction appended to audit history.\u201d."
+   },
+   {
+    "id": "134:3723",
+    "name": "subhead",
+    "w": 1056,
+    "h": 19,
+    "ch": "Your session changed"
+   },
+   {
+    "id": "134:3724",
+    "name": "body",
+    "w": 1056,
+    "h": 20,
+    "ch": "Reload to check attendance approvals."
+   },
+   {
+    "id": "134:3727",
+    "name": "label",
+    "w": 47,
+    "h": 20,
+    "ch": "Reload"
+   },
+   {
+    "id": "134:3728",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "New session-changed state (:350\u2013351) \u2014 shown when the browser session changes while the page is mounted; a same-user sign-in must not rebind the old approvals or dialogs to the new session."
+   },
+   {
+    "id": "134:3729",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Pharmacy select: disabled while approving, rejecting, or submitting a correction. The select is drawn in the review row above; its disabled state applies during those writes."
+   }
+  ],
+  "overflow": [],
+  "empty": []
+ },
+ "W20": {
+  "frame": {
+   "id": "24:819",
+   "w": 1440,
+   "h": 1998,
+   "y": 17932
+  },
+  "textCount": 28,
+  "texts": [
+   {
+    "id": "134:3742",
+    "name": "title",
+    "w": 1056,
+    "h": 24,
+    "ch": "Pairing-code request"
+   },
+   {
+    "id": "134:3743",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "KioskPage.tsx:398, :411\u2013423 and KioskActivationView.tsx:224, :230, :273, :338 at 8f25af2c (verified against the host files via GitHub). The pairing-code request flow is not drawn on this screen \u2014 only PIN clock-in, first-time PIN setup and break \u2014 so the new copy is shown here as a state panel."
+   },
+   {
+    "id": "134:3745",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "Enter your Pharmacy ID to request a pairing code."
+   },
+   {
+    "id": "134:3746",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Missing-Pharmacy-ID error (:398) \u2014 was \u201cPlease enter your Pharmacy ID to dispatch the code to the owner\u2019s mobile app.\u201d."
+   },
+   {
+    "id": "134:3747",
+    "name": "subhead",
+    "w": 1056,
+    "h": 19,
+    "ch": "Email-delivery feedback"
+   },
+   {
+    "id": "134:3749",
+    "name": "severity",
+    "w": 1032,
+    "h": 17,
+    "ch": "warning"
+   },
+   {
+    "id": "134:3750",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "We couldn't send the email. You can still use the pairing code shown here."
+   },
+   {
+    "id": "134:3752",
+    "name": "severity",
+    "w": 1032,
+    "h": 17,
+    "ch": "warning"
+   },
+   {
+    "id": "134:3753",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "We couldn't send the email. Request a new pairing code."
+   },
+   {
+    "id": "134:3755",
+    "name": "severity",
+    "w": 1032,
+    "h": 17,
+    "ch": "info"
+   },
+   {
+    "id": "134:3756",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "Check your registered email for the pairing code, or use the code shown here."
+   },
+   {
+    "id": "134:3758",
+    "name": "severity",
+    "w": 1032,
+    "h": 17,
+    "ch": "info"
+   },
+   {
+    "id": "134:3759",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "Check your registered email for the pairing code."
+   },
+   {
+    "id": "134:3761",
+    "name": "severity",
+    "w": 1032,
+    "h": 17,
+    "ch": "info"
+   },
+   {
+    "id": "134:3762",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "Your pairing code is ready. Use the code shown here."
+   },
+   {
+    "id": "134:3764",
+    "name": "severity",
+    "w": 1032,
+    "h": 17,
+    "ch": "info"
+   },
+   {
+    "id": "134:3765",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "Check the signed-in dashboard or mobile app for the pairing code."
+   },
+   {
+    "id": "134:3766",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "Six outcomes (KioskPage.tsx:411\u2013423): email FAILED + code shown / FAILED + no code (warning); email ACCEPTED + code shown / ACCEPTED + no code (info); no delivery status + code shown / no delivery status + no code (info)."
+   },
+   {
+    "id": "134:3767",
+    "name": "subhead",
+    "w": 1056,
+    "h": 19,
+    "ch": "Setup-screen copy"
+   },
+   {
+    "id": "134:3768",
+    "name": "body",
+    "w": 1056,
+    "h": 20,
+    "ch": "How to get your pairing code:"
+   },
+   {
+    "id": "134:3769",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Heading (KioskActivationView.tsx:224) \u2014 was \u201cHow to receive the pairing code:\u201d."
+   },
+   {
+    "id": "134:3770",
+    "name": "body",
+    "w": 1056,
+    "h": 20,
+    "ch": "Request a code for this pharmacy and check your registered email."
+   },
+   {
+    "id": "134:3771",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "Step 2 (:230) \u2014 was \u201cGenerate the 6-digit pairing code for this pharmacy.\u201d. Step 1 (sign in to the Web Dashboard / mobile app) and step 3 (enter the code before the 15-minute countdown expires) are unchanged."
+   },
+   {
+    "id": "134:3774",
+    "name": "label",
+    "w": 144,
+    "h": 20,
+    "ch": "Request pairing code"
+   },
+   {
+    "id": "134:3775",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Button (:273) \u2014 was \u201cSend Code Notification to Owner Phone\u201d."
+   },
+   {
+    "id": "134:3776",
+    "name": "body",
+    "w": 1056,
+    "h": 20,
+    "ch": "Back to pairing code"
+   },
+   {
+    "id": "134:3777",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Back link (:338) \u2014 was \u201c\u2190 Switch back to 6-Digit Mobile Pairing Code\u201d."
+   },
+   {
+    "id": "134:3779",
+    "name": "spec-note-text",
+    "w": 1032,
+    "h": 51,
+    "ch": "SPEC NOTE \u2014 the feedback Alert is now severity-aware (info / warning, KioskActivationView.tsx:122\u2013125); it was always success. The old success line \u201cPairing code notification sent to owner's mobile device!\u201d is gone. Email body (not a screen): subject \u201cChemistTasker kiosk terminal pairing code\u201d \u2014 \u201cIf you didn't request this code, report it to ChemistTasker Support. Do not share the code.\u201d"
+   }
+  ],
+  "overflow": [],
+  "empty": []
+ },
+ "W27": {
+  "frame": {
+   "id": "25:641",
+   "w": 1440,
+   "h": 921,
+   "y": 23232
+  },
+  "textCount": 4,
+  "texts": [
+   {
+    "id": "134:3731",
+    "name": "title",
+    "w": 1056,
+    "h": 24,
+    "ch": "Invite-link expiry"
+   },
+   {
+    "id": "134:3732",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "LocumManager.tsx:429 / StaffManager.tsx:334, rendered by teamUi.tsx, at ae7c5175 (byte-identical at 8f25af2c)."
+   },
+   {
+    "id": "134:3734",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "Enter a whole number of at least 1 day."
+   },
+   {
+    "id": "134:3735",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "\u201cCustom days\u201d field validation error in the \u201cInvite link for favourite locums\u201d / \u201cInvite link for staff\u201d dialogs \u2014 shown before generating the link when the entered days are not a whole number of at least 1. The backend echoes it (\u201cexpires_in_days must be a whole number of at least 1.\u201d) and adds an overflow error for dates outside the supported calendar range."
+   }
+  ],
+  "overflow": [],
+  "empty": []
+ },
+ "W30": {
+  "frame": {
+   "id": "25:761",
+   "w": 1440,
+   "h": 5146,
+   "y": 25523
+  },
+  "textCount": 90,
+  "texts": [
+   {
+    "id": "134:3568",
+    "name": "title",
+    "w": 1056,
+    "h": 24,
+    "ch": "My shift patterns \u2014 named patterns + copy-from-history"
+   },
+   {
+    "id": "134:3569",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "PostShiftForm.tsx / PostingPatterns.tsx / PostShiftPage.tsx at 8f25af2c (ae7c5175 strings byte-identical at 8f25af2c). The section renders whenever a new draft is being created, not when editing; saving a pattern is enabled only on the Review step."
+   },
+   {
+    "id": "134:3572",
+    "name": "label",
+    "w": 116,
+    "h": 20,
+    "ch": "My shift patterns"
+   },
+   {
+    "id": "134:3574",
+    "name": "label",
+    "w": 151,
+    "h": 20,
+    "ch": "Save as a shift pattern"
+   },
+   {
+    "id": "134:3575",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Buttons (PostingPatterns.tsx:107\u2013108). \u201cSave as a shift pattern\u201d is shown only when saving is allowed (canSave)."
+   },
+   {
+    "id": "134:3577",
+    "name": "subhead",
+    "w": 1024,
+    "h": 19,
+    "ch": "\u201cMy shift patterns\u201d dialog"
+   },
+   {
+    "id": "134:3578",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "Dialog titles: \u201cMy shift patterns\u201d / \u201cSave as a shift pattern\u201d / \u201cRename shift pattern\u201d / \u201cDelete shift pattern\u201d."
+   },
+   {
+    "id": "134:3579",
+    "name": "body",
+    "w": 1024,
+    "h": 40,
+    "ch": "List rows: \u201cUse in a new draft (new tab)\u201d / \u201cRename\u201d / \u201cDelete\u201d. Dialog actions: \u201cClose\u201d / \u201cCancel\u201d / \u201cReload list\u201d / \u201cDelete pattern\u201d / \u201cSave name\u201d / \u201cSave pattern\u201d."
+   },
+   {
+    "id": "134:3580",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "PostingPatterns.tsx:103\u2013104 (titles), :129 (row actions)."
+   },
+   {
+    "id": "134:3582",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "No shift patterns yet. Save one from Review when creating a new shift."
+   },
+   {
+    "id": "134:3583",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Empty state (:121)."
+   },
+   {
+    "id": "134:3584",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "A new draft still needs new dates and a review of pay, audience, widening and any fees."
+   },
+   {
+    "id": "134:3585",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Footer note (:143)."
+   },
+   {
+    "id": "134:3586",
+    "name": "body",
+    "w": 1024,
+    "h": 40,
+    "ch": "Save job details, pay, audience preferences and automatic widening interval. Dates, per-date rates, manual widening times, fees and payment details are not saved. Check the description for old dates or personal details."
+   },
+   {
+    "id": "134:3587",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Save explanation (:137)."
+   },
+   {
+    "id": "134:3588",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "Delete \u201c{name}\u201d? This does not change any draft, posted shift or payment."
+   },
+   {
+    "id": "134:3589",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Delete confirm (:141)."
+   },
+   {
+    "id": "134:3591",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Shift pattern saved."
+   },
+   {
+    "id": "134:3593",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Shift pattern renamed."
+   },
+   {
+    "id": "134:3595",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Shift pattern deleted."
+   },
+   {
+    "id": "134:3596",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Notices (:86, :91, :97)."
+   },
+   {
+    "id": "134:3598",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "You already have a pattern with this name at this pharmacy."
+   },
+   {
+    "id": "134:3600",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Check the pattern name, Pay and Who sees it settings before saving. No pattern was changed."
+   },
+   {
+    "id": "134:3602",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Could not load shift patterns. Try again."
+   },
+   {
+    "id": "134:3604",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "This pattern changed or is no longer available. Reload the list before trying again."
+   },
+   {
+    "id": "134:3606",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Could not confirm the change. Reload the list to check before trying again."
+   },
+   {
+    "id": "134:3608",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Enter a name of 1 to 80 characters."
+   },
+   {
+    "id": "134:3610",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Reload My shift patterns to check the previous change."
+   },
+   {
+    "id": "134:3611",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Errors (:39, :41, :44, :46, :49, :78, :110)."
+   },
+   {
+    "id": "134:3613",
+    "name": "subhead",
+    "w": 1024,
+    "h": 19,
+    "ch": "Copy / pattern seed \u2014 alerts"
+   },
+   {
+    "id": "134:3615",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "This shift pattern cannot be used in the selected pharmacy. No existing post or draft was changed."
+   },
+   {
+    "id": "134:3617",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "This shift cannot be copied in the selected pharmacy. No existing post or draft was changed."
+   },
+   {
+    "id": "134:3620",
+    "name": "label",
+    "w": 120,
+    "h": 20,
+    "ch": "Start a blank shift"
+   },
+   {
+    "id": "134:3621",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Invalid seed warning (PostShiftPage.tsx:46\u201347) \u2014 one of the two lines, with a \u201cStart a blank shift\u201d action. Nothing existing was changed."
+   },
+   {
+    "id": "134:3622",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "Opening this shift pattern\u2026"
+   },
+   {
+    "id": "134:3623",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "Checking whether this completed shift can be copied\u2026"
+   },
+   {
+    "id": "134:3624",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Loading lines (PostShiftForm.tsx:1078)."
+   },
+   {
+    "id": "134:3626",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Shift pattern opened in a new draft. Add new dates and review pay, audience and fees before posting."
+   },
+   {
+    "id": "134:3628",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Job details copied into a new draft. Add new dates and review pay, audience and fees before posting."
+   },
+   {
+    "id": "134:3629",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Success lines (:1087)."
+   },
+   {
+    "id": "134:3631",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Previous clock windows: {startTime}\u2013{endTime}, \u2026 No dates or times were scheduled. Choose new dates and review their actual times."
+   },
+   {
+    "id": "134:3632",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Prior-clock-windows info Alert (:930) \u2014 shown when the seed carries earlier clock windows; dates and times are never carried over."
+   },
+   {
+    "id": "134:3634",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "This shift pattern cannot be used here now. No old post or private draft was changed."
+   },
+   {
+    "id": "134:3636",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "This shift cannot be copied here now. No old post or private draft was changed."
+   },
+   {
+    "id": "134:3638",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "This shift cannot be copied in the selected pharmacy."
+   },
+   {
+    "id": "134:3640",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "This browser cannot safely open a new copy."
+   },
+   {
+    "id": "134:3642",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "The selected pharmacy is not available for this new draft."
+   },
+   {
+    "id": "134:3644",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Review the existing posting purchase or unresolved draft before opening another draft. Nothing has been changed."
+   },
+   {
+    "id": "134:3646",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Review the existing posting purchase or unresolved draft before copying another shift. Nothing has been changed."
+   },
+   {
+    "id": "134:3648",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Could not safely check for earlier posting recovery. No draft was changed."
+   },
+   {
+    "id": "134:3650",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Review the earlier posting before submitting this new copy."
+   },
+   {
+    "id": "134:3651",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Seed errors (PostShiftForm.tsx:652\u2013653, :658 and blocked-state strings)."
+   },
+   {
+    "id": "134:3654",
+    "name": "label",
+    "w": 81,
+    "h": 20,
+    "ch": "Retry check"
+   },
+   {
+    "id": "134:3656",
+    "name": "label",
+    "w": 150,
+    "h": 20,
+    "ch": "Review earlier posting"
+   },
+   {
+    "id": "134:3658",
+    "name": "label",
+    "w": 120,
+    "h": 20,
+    "ch": "Start a blank shift"
+   },
+   {
+    "id": "134:3659",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Blocked-state buttons."
+   },
+   {
+    "id": "134:3660",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "Leave this new draft to review the earlier posting? Unsaved edits will not be kept."
+   },
+   {
+    "id": "134:3661",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Confirm dialog \u2014 leaving the new draft to review the earlier posting."
+   },
+   {
+    "id": "134:3663",
+    "name": "subhead",
+    "w": 1024,
+    "h": 19,
+    "ch": "Automatic widening \u2014 Review step"
+   },
+   {
+    "id": "134:3664",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "Automatic widening"
+   },
+   {
+    "id": "134:3665",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "Starts with {audience} when you post. The times below use a {n}-hour interval calculated when you opened this review. Times are shown in your local time:"
+   },
+   {
+    "id": "134:3666",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "{audience}: {ddd D MMM, h:mm A}"
+   },
+   {
+    "id": "134:3667",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Review block (PostShiftForm.tsx:1130\u20131141) \u2014 one per-tier row per audience; times use a {n}-hour interval calculated when the review was opened."
+   },
+   {
+    "id": "134:3670",
+    "name": "checkbox-label",
+    "w": 900,
+    "h": 20,
+    "ch": "I reviewed these automatic widening audiences and times."
+   },
+   {
+    "id": "134:3671",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Checkbox (:1141) \u2014 submit is blocked until the review is confirmed."
+   },
+   {
+    "id": "134:3673",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Choose who sees this shift first."
+   },
+   {
+    "id": "134:3675",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Choose a current organisation region."
+   },
+   {
+    "id": "134:3677",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Review the new dates and automatic widening times before posting."
+   },
+   {
+    "id": "134:3679",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "The automatic times have expired. Check the updated times before continuing."
+   },
+   {
+    "id": "134:3681",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Confirm the widening audiences and times in Review before continuing."
+   },
+   {
+    "id": "134:3682",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Review problems (PostShiftForm.tsx:538, :540, :563, :567, :570)."
+   },
+   {
+    "id": "134:3684",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Choose a current starting audience with another group to open to, or turn automatic widening off."
+   },
+   {
+    "id": "134:3686",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Choose a current organisation region before automatic widening, or turn it off."
+   },
+   {
+    "id": "134:3688",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Automatic widening cannot open to the public until the current proprietor is verified. Turn it off or complete verification."
+   },
+   {
+    "id": "134:3689",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Widening-issue strings (shared-core namedPatterns.ts)."
+   },
+   {
+    "id": "134:3691",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "A saved rate is below the current locum pharmacist minimum. Update it in Pay before posting."
+   },
+   {
+    "id": "134:3693",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "The saved starting audience is not currently available. Choose who sees this shift first."
+   },
+   {
+    "id": "134:3695",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "The saved organisation region is no longer available."
+   },
+   {
+    "id": "134:3697",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "Automatic widening was not restored. {issue}"
+   },
+   {
+    "id": "134:3698",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Pattern notices (PostShiftForm.tsx:689, :706, :708, :718)."
+   },
+   {
+    "id": "134:3700",
+    "name": "subhead",
+    "w": 1024,
+    "h": 19,
+    "ch": "Details \u00b7 Visibility \u00b7 Purchases \u00b7 Drafts"
+   },
+   {
+    "id": "134:3703",
+    "name": "label",
+    "w": 46,
+    "h": 20,
+    "ch": "Locum"
+   },
+   {
+    "id": "134:3705",
+    "name": "label",
+    "w": 47,
+    "h": 20,
+    "ch": "Casual"
+   },
+   {
+    "id": "134:3706",
+    "name": "caption",
+    "w": 1024,
+    "h": 34,
+    "ch": "\u201cCasual\u201d toggle (PostShiftDetailsStep.tsx:124\u2013125, web only) \u2014 appears beside \u201cLocum\u201d when the draft was seeded from a CASUAL shift. \u201cLocum\u201d also shows for pharmacist or when the choice is offered."
+   },
+   {
+    "id": "134:3707",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "Calculated during Review"
+   },
+   {
+    "id": "134:3708",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Visibility step (PostShiftVisibilityStep.tsx:176) \u2014 the widening schedule shows \u201cCalculated during Review\u201d instead of \u201cNot scheduled\u201d while a pattern\u2019s automatic review is pending."
+   },
+   {
+    "id": "134:3709",
+    "name": "body",
+    "w": 1024,
+    "h": 20,
+    "ch": "New posting purchases are not enabled."
+   },
+   {
+    "id": "134:3710",
+    "name": "caption",
+    "w": 1024,
+    "h": 34,
+    "ch": "Purchase panel (PostingPurchasePanel.tsx) \u2014 when posting purchases are disabled and a copy/pattern flow is open, the line shortens to this; the \u201cYou can review any existing saved purchases here.\u201d tail and the saved-purchases list are hidden in that state."
+   },
+   {
+    "id": "134:3712",
+    "name": "callout-text",
+    "w": 1000,
+    "h": 20,
+    "ch": "This copy changed elsewhere. Your current edits are still visible. Open a fresh copy from Shift History before saving again."
+   },
+   {
+    "id": "134:3713",
+    "name": "caption",
+    "w": 1024,
+    "h": 17,
+    "ch": "Draft 409 error (PrivatePostingDrafts.tsx:39) \u2014 saving a copy that changed elsewhere."
+   }
+  ],
+  "overflow": [],
+  "empty": []
+ },
+ "W35": {
+  "frame": {
+   "id": "26:840",
+   "w": 1440,
+   "h": 3666,
+   "y": 29871
+  },
+  "textCount": 35,
+  "texts": [
+   {
+    "id": "134:3462",
+    "name": "title",
+    "w": 1056,
+    "h": 24,
+    "ch": "Offers for specific dates"
+   },
+   {
+    "id": "134:3463",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "DatedWorkerOffers.tsx (new file) \u2014 wired in PublicShiftsPage.tsx / CommunityShiftsPage.tsx. Renders above the pending-offers list. Pending offers on a recurring template no longer collapse to the template date."
+   },
+   {
+    "id": "134:3466",
+    "name": "pharmacy",
+    "w": 600,
+    "h": 20,
+    "ch": "{pharmacy name}"
+   },
+   {
+    "id": "134:3467",
+    "name": "role",
+    "w": 600,
+    "h": 20,
+    "ch": "{role label}"
+   },
+   {
+    "id": "134:3468",
+    "name": "date",
+    "w": 600,
+    "h": 20,
+    "ch": "Sat, 6 Dec 2026, 09:00 to 17:00"
+   },
+   {
+    "id": "134:3469",
+    "name": "rate",
+    "w": 600,
+    "h": 20,
+    "ch": "$60.00 / hour"
+   },
+   {
+    "id": "134:3472",
+    "name": "label",
+    "w": 91,
+    "h": 20,
+    "ch": "Confirm offer"
+   },
+   {
+    "id": "134:3474",
+    "name": "label",
+    "w": 87,
+    "h": 20,
+    "ch": "Decline offer"
+   },
+   {
+    "id": "134:3475",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "Date format: en-AU \u201cSat, 6 Dec 2026, 09:00 to 17:00\u201d (recurringWorkerOffers.ts formatWorkerOfferOccurrence) \u2014 \u201c (ends next day)\u201d is appended when the end clock is before the start. Rate line shows only when a visible rate exists (\u201c$X / hour\u201d, AUD). Pharmacy name, role label and date are API data; the row above is a labelled sample, not a real offer."
+   },
+   {
+    "id": "134:3477",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The offered date or time is unavailable. Refresh Offers before responding."
+   },
+   {
+    "id": "134:3478",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Unavailable-date fallback (DatedWorkerOffers.tsx:30) \u2014 shown when the occurrence cannot be resolved; the Confirm / Decline buttons are hidden in that state."
+   },
+   {
+    "id": "134:3480",
+    "name": "dialog-title",
+    "w": 1024,
+    "h": 19,
+    "ch": "Decline this offer?"
+   },
+   {
+    "id": "134:3481",
+    "name": "dialog-body",
+    "w": 1024,
+    "h": 20,
+    "ch": "This declines only the offer for {date}."
+   },
+   {
+    "id": "134:3484",
+    "name": "label",
+    "w": 48,
+    "h": 20,
+    "ch": "Cancel"
+   },
+   {
+    "id": "134:3486",
+    "name": "label",
+    "w": 87,
+    "h": 20,
+    "ch": "Decline offer"
+   },
+   {
+    "id": "134:3487",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Decline dialog (DatedWorkerOffers.tsx:46\u201356) \u2014 title, body and buttons verbatim; \u201cDecline offer\u201d is the error-coloured action."
+   },
+   {
+    "id": "134:3488",
+    "name": "subhead",
+    "w": 1056,
+    "h": 19,
+    "ch": "Stale-offer errors"
+   },
+   {
+    "id": "134:3490",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The offered date, time or rate changed. Refresh Offers and check the new details before confirming."
+   },
+   {
+    "id": "134:3492",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The shift terms changed. Reopen this offer and review the updated details."
+   },
+   {
+    "id": "134:3494",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "This offer is no longer available. Refresh Offers."
+   },
+   {
+    "id": "134:3496",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The offered date, time or rate changed. Refresh Offers and check the new details before declining."
+   },
+   {
+    "id": "134:3497",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "PublicShiftsPage.tsx:502, :508, :551, :565, :575 (CommunityShiftsPage.tsx:493, :499, :542, :556, :566). Confirm / decline re-check the exact offer identity and visible rate; a second confirmation needs the same current terms version."
+   },
+   {
+    "id": "134:3499",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The selected shift date has already started."
+   },
+   {
+    "id": "134:3501",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "A selected shift date has already started. Review the dates and times."
+   },
+   {
+    "id": "134:3502",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Started-date refusals (backend assignment.py / counter_offers.py) \u2014 already-started effective occurrences are rejected before an offer is issued."
+   },
+   {
+    "id": "134:3504",
+    "name": "pay-summary-title",
+    "w": 1030,
+    "h": 19,
+    "ch": "Pay summary"
+   },
+   {
+    "id": "134:3505",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "No shift total: this vacancy has no scheduled shift."
+   },
+   {
+    "id": "134:3506",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "Estimated scheduled base pay (AUD): $X"
+   },
+   {
+    "id": "134:3507",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "Estimated scheduled base pay is unavailable."
+   },
+   {
+    "id": "134:3508",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "GST: Not applicable"
+   },
+   {
+    "id": "134:3509",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "GST: Not confirmed"
+   },
+   {
+    "id": "134:3510",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "Super: {n}% advertised"
+   },
+   {
+    "id": "134:3511",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "Super: Amount not confirmed"
+   },
+   {
+    "id": "134:3512",
+    "name": "pay-footnote",
+    "w": 1030,
+    "h": 17,
+    "ch": "Uses the quoted rates and scheduled time less unpaid breaks. It does not calculate GST, super or final pay."
+   },
+   {
+    "id": "134:3513",
+    "name": "pay-caption",
+    "w": 1030,
+    "h": 34,
+    "ch": "ShiftEngagementTermsDialog.tsx:162\u2013172. Heading is \u201cOffer #{id} \u00b7 Pay summary\u201d when several offers are shown; the estimate comes from backend pay_review.py (\u201cnot terms, payroll or invoice amounts\u201d). One line per state \u2014 the dialog shows the line that matches the offer\u2019s estimate status."
+   }
+  ],
+  "overflow": [],
+  "empty": [
+   {
+    "id": "63:3118",
+    "ch": "Set your availability and turn on notifications to hear about new shifts."
+   }
+  ]
+ },
+ "W36": {
+  "frame": {
+   "id": "26:883",
+   "w": 1440,
+   "h": 3503,
+   "y": 30621
+  },
+  "textCount": 35,
+  "texts": [
+   {
+    "id": "134:3515",
+    "name": "title",
+    "w": 1056,
+    "h": 24,
+    "ch": "Offers for specific dates"
+   },
+   {
+    "id": "134:3516",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "DatedWorkerOffers.tsx (new file) \u2014 wired in PublicShiftsPage.tsx / CommunityShiftsPage.tsx. Renders above the pending-offers list. Pending offers on a recurring template no longer collapse to the template date."
+   },
+   {
+    "id": "134:3519",
+    "name": "pharmacy",
+    "w": 600,
+    "h": 20,
+    "ch": "{pharmacy name}"
+   },
+   {
+    "id": "134:3520",
+    "name": "role",
+    "w": 600,
+    "h": 20,
+    "ch": "{role label}"
+   },
+   {
+    "id": "134:3521",
+    "name": "date",
+    "w": 600,
+    "h": 20,
+    "ch": "Sat, 6 Dec 2026, 09:00 to 17:00"
+   },
+   {
+    "id": "134:3522",
+    "name": "rate",
+    "w": 600,
+    "h": 20,
+    "ch": "$60.00 / hour"
+   },
+   {
+    "id": "134:3525",
+    "name": "label",
+    "w": 91,
+    "h": 20,
+    "ch": "Confirm offer"
+   },
+   {
+    "id": "134:3527",
+    "name": "label",
+    "w": 87,
+    "h": 20,
+    "ch": "Decline offer"
+   },
+   {
+    "id": "134:3528",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "Date format: en-AU \u201cSat, 6 Dec 2026, 09:00 to 17:00\u201d (recurringWorkerOffers.ts formatWorkerOfferOccurrence) \u2014 \u201c (ends next day)\u201d is appended when the end clock is before the start. Rate line shows only when a visible rate exists (\u201c$X / hour\u201d, AUD). Pharmacy name, role label and date are API data; the row above is a labelled sample, not a real offer."
+   },
+   {
+    "id": "134:3530",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The offered date or time is unavailable. Refresh Offers before responding."
+   },
+   {
+    "id": "134:3531",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Unavailable-date fallback (DatedWorkerOffers.tsx:30) \u2014 shown when the occurrence cannot be resolved; the Confirm / Decline buttons are hidden in that state."
+   },
+   {
+    "id": "134:3533",
+    "name": "dialog-title",
+    "w": 1024,
+    "h": 19,
+    "ch": "Decline this offer?"
+   },
+   {
+    "id": "134:3534",
+    "name": "dialog-body",
+    "w": 1024,
+    "h": 20,
+    "ch": "This declines only the offer for {date}."
+   },
+   {
+    "id": "134:3537",
+    "name": "label",
+    "w": 48,
+    "h": 20,
+    "ch": "Cancel"
+   },
+   {
+    "id": "134:3539",
+    "name": "label",
+    "w": 87,
+    "h": 20,
+    "ch": "Decline offer"
+   },
+   {
+    "id": "134:3540",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Decline dialog (DatedWorkerOffers.tsx:46\u201356) \u2014 title, body and buttons verbatim; \u201cDecline offer\u201d is the error-coloured action."
+   },
+   {
+    "id": "134:3541",
+    "name": "subhead",
+    "w": 1056,
+    "h": 19,
+    "ch": "Stale-offer errors"
+   },
+   {
+    "id": "134:3543",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The offered date, time or rate changed. Refresh Offers and check the new details before confirming."
+   },
+   {
+    "id": "134:3545",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The shift terms changed. Reopen this offer and review the updated details."
+   },
+   {
+    "id": "134:3547",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "This offer is no longer available. Refresh Offers."
+   },
+   {
+    "id": "134:3549",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The offered date, time or rate changed. Refresh Offers and check the new details before declining."
+   },
+   {
+    "id": "134:3550",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "PublicShiftsPage.tsx:502, :508, :551, :565, :575 (CommunityShiftsPage.tsx:493, :499, :542, :556, :566). Confirm / decline re-check the exact offer identity and visible rate; a second confirmation needs the same current terms version."
+   },
+   {
+    "id": "134:3552",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "The selected shift date has already started."
+   },
+   {
+    "id": "134:3554",
+    "name": "callout-text",
+    "w": 1032,
+    "h": 20,
+    "ch": "A selected shift date has already started. Review the dates and times."
+   },
+   {
+    "id": "134:3555",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "Started-date refusals (backend assignment.py / counter_offers.py) \u2014 already-started effective occurrences are rejected before an offer is issued."
+   },
+   {
+    "id": "134:3557",
+    "name": "pay-summary-title",
+    "w": 1030,
+    "h": 19,
+    "ch": "Pay summary"
+   },
+   {
+    "id": "134:3558",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "No shift total: this vacancy has no scheduled shift."
+   },
+   {
+    "id": "134:3559",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "Estimated scheduled base pay (AUD): $X"
+   },
+   {
+    "id": "134:3560",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "Estimated scheduled base pay is unavailable."
+   },
+   {
+    "id": "134:3561",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "GST: Not applicable"
+   },
+   {
+    "id": "134:3562",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "GST: Not confirmed"
+   },
+   {
+    "id": "134:3563",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "Super: {n}% advertised"
+   },
+   {
+    "id": "134:3564",
+    "name": "pay-line",
+    "w": 1030,
+    "h": 20,
+    "ch": "Super: Amount not confirmed"
+   },
+   {
+    "id": "134:3565",
+    "name": "pay-footnote",
+    "w": 1030,
+    "h": 17,
+    "ch": "Uses the quoted rates and scheduled time less unpaid breaks. It does not calculate GST, super or final pay."
+   },
+   {
+    "id": "134:3566",
+    "name": "pay-caption",
+    "w": 1030,
+    "h": 34,
+    "ch": "ShiftEngagementTermsDialog.tsx:162\u2013172. Heading is \u201cOffer #{id} \u00b7 Pay summary\u201d when several offers are shown; the estimate comes from backend pay_review.py (\u201cnot terms, payroll or invoice amounts\u201d). One line per state \u2014 the dialog shows the line that matches the offer\u2019s estimate status."
+   }
+  ],
+  "overflow": [],
+  "empty": [
+   {
+    "id": "63:3209",
+    "ch": "Set your availability and turn on notifications to hear about new shifts."
+   }
+  ]
+ },
+ "W39": {
+  "frame": {
+   "id": "26:998",
+   "w": 1440,
+   "h": 636,
+   "y": 32917
+  },
+  "textCount": 5,
+  "texts": [
+   {
+    "id": "134:3781",
+    "name": "title",
+    "w": 1056,
+    "h": 24,
+    "ch": "Copy to new draft"
+   },
+   {
+    "id": "134:3782",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "OwnerAssignedShiftBoard.tsx:314, wired by HistoryShiftsPage.tsx, at ae7c5175 (byte-identical at 8f25af2c). History rows are API data \u2014 the button below is the new control, shown on a history row."
+   },
+   {
+    "id": "134:3785",
+    "name": "label",
+    "w": 122,
+    "h": 20,
+    "ch": "Copy to new draft"
+   },
+   {
+    "id": "134:3786",
+    "name": "caption",
+    "w": 1056,
+    "h": 34,
+    "ch": "Button (size small, min. height 44) \u2014 opens Post Shift with ?copy_from={id}&copy_pharmacy_id={id}, seeding a new same-pharmacy draft from the completed shift. Gated on history mode + can_copy_for_new_post + MANAGE_ROSTER for the shift\u2019s pharmacy."
+   },
+   {
+    "id": "134:3788",
+    "name": "spec-note-text",
+    "w": 1032,
+    "h": 17,
+    "ch": "SPEC NOTE \u2014 W38 Confirmed shifts (poster) is NOT affected: the button is gated on history mode and only HistoryShiftsPage passes the copy props. Do not add it to W38."
+   }
+  ],
+  "overflow": [],
+  "empty": []
+ },
+ "W55": {
+  "frame": {
+   "id": "26:1802",
+   "w": 1440,
+   "h": 1159,
+   "y": 45414
+  },
+  "textCount": 4,
+  "texts": [
+   {
+    "id": "134:3737",
+    "name": "title",
+    "w": 1056,
+    "h": 24,
+    "ch": "Matching-alerts toggle"
+   },
+   {
+    "id": "134:3738",
+    "name": "caption",
+    "w": 1056,
+    "h": 17,
+    "ch": "SetAvailabilityPage.tsx:454 at 8f25af2c (verified against the host file via GitHub)."
+   },
+   {
+    "id": "134:3739",
+    "name": "body",
+    "w": 1056,
+    "h": 20,
+    "ch": "Turn this on before you save a time slot to hear about matching public shifts."
+   },
+   {
+    "id": "134:3740",
+    "name": "caption",
+    "w": 1056,
+    "h": 51,
+    "ch": "Notify-toggle description \u2014 was \u201cBy checking this box, you will get an instant notification when a public shift matches any availability dates and times you add.\u201d. The toggle itself is drawn in the \u201cReview your availability\u201d section above; the old sentence was not drawn on this screen, so the new copy is shown here. The personal busy-time conflict lines above are unchanged \u2014 do not touch them (fixer-wave correction)."
+   }
+  ],
+  "overflow": [],
+  "empty": []
+ }
+}
