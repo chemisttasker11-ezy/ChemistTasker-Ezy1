@@ -24,3 +24,6 @@ The pharmacist and other-staff Shift History action opens the selected eligible 
 
 ## My Hours follow-through
 The owned work-hours list distinguishes read failures from access loss, keeps the selected earlier-page cursor and rechecks an opened timesheet on return. One scoped route added. This is local synthetic and renderer evidence only.
+
+## Public Manager invitations
+Manager entry now connects to the existing protected pharmacy invitations view, including a safe sign-in handoff and useful no-invite instructions. One new scoped Vite route; public home and login evidence deepened. Existing signed-in public header overflow on narrow devices remains a separate follow-up.

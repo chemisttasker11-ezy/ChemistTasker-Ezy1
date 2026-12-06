@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**112 of 546 routes have scoped checks.** My Hours now removes cached cards when the worker loses access. Earlier-page failures can retry the same cursor, and returning from a timesheet refreshes only that same owned row without resetting history. One exact scoped Expo route added.
+**113 of 546 routes have scoped checks.** The public Manager entry now reaches the existing protected invitation list instead of dropping invitees on a generic dashboard. The signed-in home also exposes Pharmacy invitations and signed-out Manager guidance explains what to do without an invite. One exact Vite destination added to scoped coverage; this does not grant a role or accept an invitation.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 48 / 304 |
-| Vite | 47 / 193 |
+| Vite | 48 / 193 |
 | Next | 16 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -26,3 +26,4 @@ Recovery and evidence, in replay order:
 7. [Wave A timesheet period scope follow-up](phase4-checkpoints/18175f0d7fe041d8c7c1e3a537577fa4f53e3fcd/README.md) and [route evidence](phase4-checkpoints/18175f0d7fe041d8c7c1e3a537577fa4f53e3fcd/route-evidence-delta.csv): 0 new scoped keys.
 8. [Wave A mobile booking-to-invoice handoff](phase4-checkpoints/8ed4779bf31fc27c20a7c6d8976810e6d9a9e07f/README.md) and [route evidence](phase4-checkpoints/8ed4779bf31fc27c20a7c6d8976810e6d9a9e07f/route-evidence-delta.csv): 2 new scoped keys.
 9. [Wave A mobile My Hours access and recovery](phase4-checkpoints/70b082f5670f8af6f226bfa21255ca019071cd39/README.md) and [route evidence](phase4-checkpoints/70b082f5670f8af6f226bfa21255ca019071cd39/route-evidence-delta.csv): 1 new scoped keys.
+10. [Wave A public Manager invitation handoff](phase4-checkpoints/03f63f7ae103f13e92536750321cd4cac4e446e1/README.md) and [route evidence](phase4-checkpoints/03f63f7ae103f13e92536750321cd4cac4e446e1/route-evidence-delta.csv): 1 new scoped keys.

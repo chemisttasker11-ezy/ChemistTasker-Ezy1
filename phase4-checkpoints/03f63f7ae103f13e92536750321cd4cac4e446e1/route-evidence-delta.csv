@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/,Synthetic signed-out Manager and signed-in staff,"Manager invitation guidance, exact sign-in destination, signed-in supplemental action. Matched panel/hero at 390/1440 and scoped Axe; pre-existing outer mobile header overflow remains.",Built Chromium and scoped Axe,no
+next,/login,Synthetic signed-out invited staff,One explicit fixture sign-in carries validated invitation destination; no invitation read before sign-in.,Built Chromium,no
+vite,/dashboard/admin-invitations,"Synthetic invited staff, no-invite staff, and signed-out visitor","Actual Vite route shows pending and existing control, or no-invite guidance; direct signed-out guard prevents invitation read. No acceptance or permission change.",Built Chromium connected fixture,yes
