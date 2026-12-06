@@ -160,10 +160,14 @@ for (const kind of ['claims', 'legacy invoices', 'public comments']) {
       const globals = { fetchAllPages: pagination(() => generation), getInvoices: request, getPharmacyClaims: request,
         useCallback: fn => fn, currentRequest: { current: 0 }, organizationId: 4,
         setLoading() {}, setError: error => { if (error) errors.push(error); },
-        setClaims: rows => { if (rows.length) displayed.push(...rows); } };
+        generation: 7, getSessionGeneration: () => generation,
+        setHistory: history => {
+          if (history.kind === 'ready') displayed.push(...history.claims);
+          if (history.kind === 'unavailable' || history.kind === 'forbidden') errors.push(history.kind);
+        } };
       let run;
       if (kind === 'claims') {
-        run = closure('app/organization/pharmacies/claims.tsx', 'OrganizationPharmacyClaimsScreen', 'load', globals);
+        run = closure('app/organization/pharmacies/claims.tsx', 'ScopedPharmacyClaims', 'load', globals);
       } else if (kind === 'legacy invoices') {
         const source = fs.readFileSync(path.join(root, 'roles/shared/invoices/InvoiceList.tsx'), 'utf8');
         run = evaluate(`(${source.slice(source.indexOf('export async function fetchCompleteLegacyInvoices'), source.indexOf('type Props'))
@@ -184,7 +188,7 @@ for (const kind of ['claims', 'legacy invoices', 'public comments']) {
       else {
         const rows = await pending;
         if (kind !== 'claims') displayed.push(...rows);
-        if (stale) assert.match(errors.join(), /Session changed/);
+        if (kind === 'claims') assert.deepEqual(errors, [], 'A stale organisation read never updates current error state');
       }
       assert.deepEqual(requests, (stale ? [1] : [1, 2]).map(page => ({ page, token: 'token-7' })));
       assert.deepEqual(displayed.map(row => row.id), stale ? [] : [1, 2]);

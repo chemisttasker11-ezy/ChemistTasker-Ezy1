@@ -20,6 +20,7 @@ interface SlotSelectorProps {
     slotHasUpdates?: Record<number, boolean>;
     slotCandidateCounts?: Record<number, number>;
     slotStatusCounts?: Record<number, SlotStatusCounts>;
+    slotResponseIssues?: Record<number, 'checking' | 'incomplete'>;
 }
 
 const STATUS_PARTS: Array<{ key: keyof SlotStatusCounts; label: string; tone: StatusTone; title: string; body: string }> = [
@@ -44,12 +45,13 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
     slotHasUpdates,
     slotCandidateCounts,
     slotStatusCounts,
+    slotResponseIssues,
 }) => {
     const getSlotCandidateCount = (slot: any) => {
         const computedCount = slot?.id != null ? slotCandidateCounts?.[slot.id] : undefined;
         return computedCount ?? slot?.candidateCount ?? slot?.candidate_count ?? slot?.assignedCount ?? slot?.assigned_count ?? 0;
     };
-    const updatedCount = slots.filter((slot) => Boolean(slotHasUpdates?.[slot.id])).length;
+    const updatedCount = slots.filter((slot) => Boolean(slotHasUpdates?.[slot.id]) && !slotResponseIssues?.[slot.id]).length;
 
     return (
         <Box component="section" aria-label="Shift dates">
@@ -88,13 +90,15 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
                     const visibleCounts = STATUS_PARTS.filter((part) => (counts?.[part.key] ?? 0) > 0);
                     const people = getSlotCandidateCount(slot);
                     const booked = (counts?.assigned ?? 0) > 0;
-                    const hasUpdate = Boolean(slotHasUpdates?.[slot.id]);
+                    const responseIssue = slotResponseIssues?.[slot.id];
+                    const responseMessage = responseIssue === 'checking' ? 'Checking responses' : 'Responses unavailable';
+                    const hasUpdate = Boolean(slotHasUpdates?.[slot.id]) && !responseIssue;
                     return (
                         <ButtonBase
                             key={slot.id}
                             onClick={() => onSelectSlot(slot.id!)}
                             aria-pressed={selected}
-                            aria-label={`${parts.day} ${parts.date}, ${parts.time}. ${visibleCounts.map((part) => `${counts?.[part.key]} ${part.label}`).join(', ') || 'No responses yet'}.${hasUpdate ? ' New activity since you last opened it.' : ''}`}
+                            aria-label={`${parts.day} ${parts.date}, ${parts.time}. ${responseIssue ? responseMessage : visibleCounts.map((part) => `${counts?.[part.key]} ${part.label}`).join(', ') || 'No responses yet'}.${hasUpdate ? ' New activity since you last opened it.' : ''}`}
                             sx={{
                                 display: 'block',
                                 textAlign: 'left',
@@ -114,7 +118,8 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
                                     <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'var(--ct-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                                         {parts.day}
                                     </Typography>
-                                    <Typography sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 18, color: 'var(--ct-text-primary)', lineHeight: 1.2 }}>
+                                    <Typography sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 18, color: 'var(--ct-text-primary)', lineHeight: 1.2,
+                                        whiteSpace: responseIssue ? 'nowrap' : undefined }}>
                                         {parts.date}
                                     </Typography>
                                 </Box>
@@ -125,8 +130,8 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
                                         component="span"
                                         sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 12, fontWeight: 600, color: booked ? 'var(--ct-status-green-fg)' : 'var(--ct-text-secondary)' }}
                                     >
-                                        <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: booked ? 'var(--ct-status-green-fg)' : '#2E9E5B' }} />
-                                        {booked ? 'Assigned' : 'Open'}
+                                        {(!responseIssue || booked) && <Box component="span" sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: booked ? 'var(--ct-status-green-fg)' : '#2E9E5B' }} />}
+                                        {booked ? 'Assigned' : responseIssue ? 'Status unknown' : 'Open'}
                                     </Box>
                                 )}
                             </Stack>
@@ -139,7 +144,8 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
                             </Box>
                             <Stack direction="row" alignItems="flex-end" justifyContent="space-between" spacing={1} sx={{ mt: 1.25 }}>
                                 <Stack direction="row" useFlexGap flexWrap="wrap" sx={{ columnGap: 1.25, rowGap: 0.25, minWidth: 0 }}>
-                                    {visibleCounts.length > 0 ? visibleCounts.map((part) => (
+                                    {responseIssue ? <Typography sx={{ fontSize: 12, color: 'var(--ct-text-secondary)' }}>{responseMessage}</Typography>
+                                        : visibleCounts.length > 0 ? visibleCounts.map((part) => (
                                         <Hint key={part.key} title={`${counts?.[part.key]} ${part.title.toLowerCase()}`} body={part.body}>
                                             <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: 12, color: 'var(--ct-text-secondary)', cursor: 'help' }}>
                                                 <Box component="span" sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: toneColors(part.tone).fg }} />
@@ -151,12 +157,12 @@ export const SlotSelector: React.FC<SlotSelectorProps> = ({
                                         <Typography sx={{ fontSize: 12, color: 'var(--ct-text-muted)' }}>No responses yet</Typography>
                                     )}
                                 </Stack>
-                                <Hint title={`${people} ${people === 1 ? 'person' : 'people'} for this date`} body="Everyone who responded or was invited for this date, across all audiences.">
+                                {!responseIssue && <Hint title={`${people} ${people === 1 ? 'person' : 'people'} for this date`} body="Everyone who responded or was invited for this date, across all audiences.">
                                     <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.4, fontSize: 12, fontWeight: 600, color: 'var(--ct-text-secondary)', flexShrink: 0, '& svg': { width: 14, height: 14 } }}>
                                         <Users />
                                         {people}
                                     </Box>
-                                </Hint>
+                                </Hint>}
                             </Stack>
                         </ButtonBase>
                     );

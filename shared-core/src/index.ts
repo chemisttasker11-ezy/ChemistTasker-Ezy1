@@ -120,6 +120,7 @@ export * from './domains/shifts/draftSlots';
 export * from './domains/talent/presentation';
 export * from './domains/talent/pharmacyUnavailability';
 export * from './domains/roster/teamCover';
+export { rosterCoverRequiresFreshReview } from './domains/roster/coverRecovery';
 export * from './domains/roster/workerRequestTiming';
 export * from './domains/onboarding/qualifications';
 export * from './domains/onboarding/verification';
@@ -147,6 +148,7 @@ export * from './domains/shifts/cancellations';
 export * from './domains/shifts/bookingHistoryOutcomes';
 export * from './domains/shifts/remainingWork';
 export * from './domains/shifts/sharedHandoff';
+export * from './domains/shifts/sharedShiftReadRecovery';
 
 export * from './domains/onboarding/refereeDraft';
 export { refereePathToken, refereeUsesAccount } from './domains/onboarding/referees';

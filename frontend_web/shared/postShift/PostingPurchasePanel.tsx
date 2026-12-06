@@ -22,6 +22,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
   onOpenEarlier?:()=>void;
 }) {
   const purchase=view.purchase,quote=view.quote,selection=purchase?postingPurchaseSelection(purchase):null;
+  const canRetryAvailability = view.capability === 'unavailable' && !view.hasRecovery && !view.hasPendingRequest && !purchase;
   const consentKey=quote?`quote:${quote.quote_token}`:view.pendingReview?`pending:${JSON.stringify(view.pendingReview)}`
     :selection?`attempt:${selection.id}:${selection.attemptId}:${selection.policyHash}`:'';
   const [consent,setConsent]=useState('');
@@ -51,7 +52,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
       {view.error&&<Alert severity="error">{view.error}</Alert>}
       {view.notice&&<Alert severity="info">{view.notice}</Alert>}
       {!controller&&<Alert severity="error">Choose an authorized pharmacy workspace before continuing with this posting purchase.</Alert>}
-      {view.capability==='unavailable'&&<Alert severity="warning">Posting purchase availability could not be verified. Your form is kept; try again before submitting this full-time or part-time post.</Alert>}
+      {view.capability==='unavailable'&&<Alert severity="warning">We couldn’t check whether posting purchases are available. Your form is unchanged.</Alert>}
       {view.capability==='disabled'&&!purchase&&!view.hasPendingRequest&&<Typography>{onOpenEarlier ? 'New posting purchases are not enabled.' : 'New posting purchases are not enabled. You can review any existing saved purchases here.'}</Typography>}
       {purchase&&<Alert severity={purchase.publication_state==='published'?'success':purchase.publication_state==='reconciliation'?'warning':'info'}>{postingPurchaseMessage(purchase)}</Alert>}
       {purchase?.recruitment&&<Typography>{purchase.recruitment.filled_vacancies} of {purchase.recruitment.vacancy_count} purchased vacancies filled.
@@ -85,7 +86,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
           {refund.state==='submitted'?'Check provider refund':'Continue retained refund'}
         </Button>}
         {canFinish&&!view.hasPendingRequest&&<Button disabled={blocked} onClick={()=>void onAnother()}>Start a new posting</Button>}
-        <Button disabled={blocked} onClick={()=>void controller?.refresh()}>Check purchase status</Button>
+        <Button disabled={blocked} onClick={()=>void controller?.refresh()}>{canRetryAvailability ? 'Retry availability check' : 'Check purchase status'}</Button>
         {!onOpenEarlier&&!view.hasPendingRequest&&<Button disabled={blocked} onClick={()=>void controller?.discover()}>My saved purchases</Button>}
         {onOpenEarlier&&view.hasRecovery&&!purchase&&!view.pendingReview&&<Button disabled={blocked} onClick={onOpenEarlier}>Review earlier posting</Button>}
       </Stack>

@@ -20,7 +20,7 @@ for (const kind of ['employment_terms_expiring', 'award_rates_updated']) test(`$
   assert.equal(nav.resolveWorkforceNotificationRoute({ ...input, payload: { ...input.payload, pharmacy_id: 2 } }), null);
 });
 
-function harness() {
+function harness(screen = 'engagements') {
   const scheduler = createHookScheduler(), calls = [], pushes = [];
   let params = { pharmacy_id: '42' }, user = { id: 1 }, session = 1, next;
   const components = Object.fromEntries(['ActionButtons', 'ChoiceChips', 'DataRow', 'EmptyState', 'Field', 'InfoNote',
@@ -40,7 +40,7 @@ function harness() {
     '@/utils/authSession': { getSessionGeneration: () => session },
     './ParityUI': { ...components, palette: {} }, './utils': load('features/parity/utils.ts', {}),
   });
-  const Component = () => jsx(WorkforceParityScreen, { screen: 'engagements' });
+  const Component = () => jsx(WorkforceParityScreen, { screen });
   return { scheduler, Component, calls, pushes, setParams: value => { params = value; },
     setPending: value => { next = value; }, logout: () => { user = null; session += 1; } };
 }
@@ -65,6 +65,52 @@ test('malformed explicit pharmacy does not silently use the selected workspace',
   assert.ok(nodes.some(node => node.type === 'PharmacyRequired'));
 });
 
+test('rate history separates an outage, an exact pharmacy retry and verified empty', async () => {
+  const h = harness('history'), first = deferred(), retry = deferred();
+  h.setParams({ pharmacy_id: '42', id: 'term-42' });
+  h.setPending(first.promise);
+  let nodes = await h.scheduler.settle(h.Component);
+  const page = () => nodes.find(node => node.type === 'ParityPage').props;
+  const empty = () => nodes.some(node => node.type === 'EmptyState' && node.props.title === 'No history');
+  assert.equal(page().loading, true);
+  assert.equal(empty(), false);
+  first.reject({ status: 503 });
+  nodes = await h.scheduler.settle(h.Component);
+  assert.equal(page().loading, false);
+  assert.match(page().error, /Couldn’t check employment history/);
+  assert.equal(empty(), false);
+  h.setPending(retry.promise);
+  page().onRetry();
+  nodes = await h.scheduler.settle(h.Component);
+  assert.equal(page().loading, true);
+  assert.equal(page().error, undefined);
+  assert.equal(empty(), false);
+  retry.resolve([]);
+  nodes = await h.scheduler.settle(h.Component);
+  assert.equal(page().loading, false);
+  assert.equal(page().error, undefined);
+  assert.equal(empty(), true);
+  assert.deepEqual(h.calls, [42, 42]);
+});
+
+test('rate history discards a late response from a previously selected pharmacy', async () => {
+  const h = harness('history'), old = deferred(), active = deferred();
+  h.setParams({ pharmacy_id: '42', id: 'term-42' });
+  h.setPending(old.promise);
+  await h.scheduler.settle(h.Component);
+  h.setParams({ pharmacy_id: '9', id: 'term-9' });
+  h.setPending(active.promise);
+  await h.scheduler.settle(h.Component);
+  old.resolve([{ public_id: 'term-42', membership_id: 42, award_classification: 'Other pharmacy terms' }]);
+  active.resolve([{ public_id: 'term-9', membership_id: 9, award_classification: 'Correct pharmacy terms' }]);
+  const nodes = await h.scheduler.settle(h.Component);
+  const rows = nodes.filter(node => node.type === 'DataRow');
+  assert.deepEqual(rows.map(row => row.props.title), ['Correct pharmacy terms']);
+  rows[0].props.onPress();
+  assert.deepEqual(h.pushes, ['/workforce/employment-engagements/term-9?pharmacy_id=9']);
+  assert.deepEqual(h.calls, [42, 9]);
+});
+
 test('late employment read after logout cannot repopulate the new account', async () => {
   const h = harness(), pending = deferred();
   h.setPending(pending.promise);
@@ -78,17 +124,26 @@ test('late employment read after logout cannot repopulate the new account', asyn
 
 test('actual Vite reminder target opens dated terms even with payroll disabled', async () => {
   const scheduler = createHookScheduler();
+  const react = { ...scheduler.react, useLayoutEffect: scheduler.react.useEffect };
+  const browserSession = { getSessionGeneration: () => 1, watchSession: () => () => {} };
+  class ApiError extends Error {}
+  const readHook = load('../frontend_web/src/features/workforce/useWorkforceSettingsRead.ts', {
+    react, '@chemisttasker/shared-core': { ApiError },
+    '../../../landing_next/shared/browser-session': browserSession,
+  });
   const mui = Object.fromEntries(['Alert', 'Box', 'Button', 'Container', 'Dialog', 'DialogActions', 'DialogContent',
     'DialogTitle', 'FormControl', 'InputLabel', 'MenuItem', 'Paper', 'Select', 'Stack', 'Switch', 'FormControlLabel',
     'Tab', 'Tabs', 'TextField', 'Typography'].map(name => [name, name]));
   const Page = load('../frontend_web/src/features/workforce/WorkforceSettingsPage.tsx', {
-    react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': mui,
-    '@chemisttasker/shared-core': { STAFF_ROLE_OPTIONS: [], attendance: {}, canManageKioskDevices: () => false,
+    react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': mui,
+    '@chemisttasker/shared-core': { ApiError, STAFF_ROLE_OPTIONS: [], attendance: {}, canManageKioskDevices: () => false,
       fetchPharmaciesService: async () => [{ id: 9, name: 'Other' }, { id: 42, name: 'Linked pharmacy' }] },
     '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 1 }, hasCapability: () => true }) },
+    '../../../landing_next/shared/browser-session': browserSession,
+    './useWorkforceSettingsRead': readHook,
     './EmploymentEngagementsPanel': { __esModule: true, default: 'EmploymentEngagementsPanel' },
     './api': { listCoverageRequirements: async () => [], listWorkSettings: async () => [],
-      getPayrollConfiguration: async () => ({ use_chemisttasker_payroll: false }) },
+      getPayrollConfiguration: async pharmacy_id => ({ pharmacy_id, use_chemisttasker_payroll: false }) },
   }, { window: { location: { search: '?pharmacy_id=42&tab=employment' } } }).default;
   const nodes = await scheduler.settle(Page);
   assert.equal(nodes.find(node => node.type === 'Tabs').props.value, 2);

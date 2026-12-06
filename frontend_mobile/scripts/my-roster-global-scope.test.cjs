@@ -111,6 +111,7 @@ function createRosterHarness({
   const pharmaciesCalls = [];
   let pendingPharmaciesDeferred = null;
   let pendingSaveDeferred = null;
+  let failRosterRead = false;
 
   const mockAssignment = {
     id: 101,
@@ -129,6 +130,7 @@ function createRosterHarness({
     },
     fetchRosterWorkerAssignments: async (params) => {
       rosterAssignmentCalls.push(params);
+      if (failRosterRead) throw new Error('Synthetic roster outage');
       return [mockAssignment];
     },
     fetchCommunityShifts: async () => [],
@@ -163,7 +165,7 @@ function createRosterHarness({
           Fragment: 'Fragment',
         };
       }
-      if (id === 'react-native') return { View: 'View' };
+      if (id === 'react-native') return { View: 'View', Platform: { OS: 'ios' } };
       if (id === 'react-native-paper') {
         return {
           Button: (p) => ({ type: 'Button', props: p }),
@@ -190,9 +192,9 @@ function createRosterHarness({
           }),
         };
       }
-      if (id === '@/features/parity/PublishedRosterNotice') return { PublishedRosterNotice: () => null };
-      if (id === '@/features/workforce/PharmacyUnavailability') return { PharmacyUnavailability: () => null };
-      if (id === '@/features/workforce/TeamCover') return { TeamCover: () => null };
+      if (id === '@/features/parity/PublishedRosterNotice') return { PublishedRosterNotice: (p) => ({ type: 'PublishedRosterNotice', props: p }) };
+      if (id === '@/features/workforce/PharmacyUnavailability') return { PharmacyUnavailability: (p) => ({ type: 'PharmacyUnavailability', props: p }) };
+      if (id === '@/features/workforce/TeamCover') return { TeamCover: (p) => ({ type: 'TeamCover', props: p }) };
       if (id === '@/components/ui') return { ContentState: (p) => ({ type: 'ContentState', props: p }) };
       if (id === '@/roles/shared/dashboard/workerHomeLogic') return { ownRosterAssignments: (arr) => arr };
       if (id === '@/features/parity/utils') {
@@ -267,6 +269,7 @@ function createRosterHarness({
     coverCalls,
     setPendingPharmaciesDeferred: (d) => { pendingPharmaciesDeferred = d; },
     setPendingSaveDeferred: (d) => { pendingSaveDeferred = d; },
+    setFailRosterRead: (flag) => { failRosterRead = flag; },
   };
 }
 
@@ -636,4 +639,65 @@ test('my-roster: a same-day server response displays its warning even after an e
     assert.match(JSON.stringify(env.MyRosterScreen({ scopedPharmacyId: 10 })), /Contact your pharmacy manager directly/);
     assert.equal(env.coverCalls.length, 1);
   } finally { env.harness.unmount(); }
+});
+
+
+async function settleRoster(env, props = {}) {
+  let tree;
+  for (let phase = 0; phase < 3; phase += 1) {
+    env.harness.reset();
+    tree = env.MyRosterScreen(props);
+    env.harness.flush();
+    for (let i = 0; i < 15; i++) await Promise.resolve();
+  }
+  return tree;
+}
+
+const findContentState = (tree, kind) => findTreeNodes(tree, (node) =>
+  node.type === 'ContentState' && node.props.kind === kind)[0];
+
+test('my-roster: initial directory outage hides weekly zeroes and reloads eligible pharmacies before the chosen week', async () => {
+  const env = createRosterHarness({ initialSelectedPharmacyId: 20 });
+  env.setPendingPharmaciesDeferred({
+    promise: { then: (_resolve, reject) => reject(new Error('Synthetic directory outage')) },
+  });
+
+  const failed = await settleRoster(env);
+  const recovery = findContentState(failed, 'error');
+  assert.equal(recovery.props.actionLabel, 'Reload pharmacies');
+  assert.equal(findTreeNodes(failed, (n) => n.type === 'MetricGrid').length, 0);
+  assert.equal(env.rosterAssignmentCalls.length, 0);
+
+  env.setPendingPharmaciesDeferred(null);
+  await recovery.props.onAction();
+  const loaded = await settleRoster(env);
+  assert.equal(env.pharmaciesCalls.length, 2);
+  assert.equal(env.rosterAssignmentCalls.length, 1);
+  assert.equal(env.rosterAssignmentCalls[0].pharmacyId, 20);
+  assert.ok(findTreeNodes(loaded, (n) => n.type === 'MetricGrid').length);
+  assert.equal(env.coverCalls.length, 0);
+});
+
+test('my-roster: same-week recovery keeps independent pharmacy tools and never submits a write', async () => {
+  const env = createRosterHarness();
+  env.setFailRosterRead(true);
+  const scoped = { scopedPharmacyId: 20 };
+
+  const failed = await settleRoster(env, scoped);
+  const recovery = findContentState(failed, 'error');
+  assert.equal(recovery.props.actionLabel, 'Reload this week');
+  assert.equal(findTreeNodes(failed, (n) => n.type === 'MetricGrid').length, 0);
+  assert.equal(findTreeNodes(failed, (n) => n.type === 'PublishedRosterNotice').length, 1);
+  for (const name of ['PharmacyUnavailability', 'TeamCover']) {
+    assert.equal(findTreeNodes(failed, (n) => n.type === name)[0].props.pharmacyId, 20);
+  }
+
+  env.setFailRosterRead(false);
+  await recovery.props.onAction();
+  const loaded = await settleRoster(env, scoped);
+  assert.equal(env.pharmaciesCalls.length, 1);
+  assert.equal(env.rosterAssignmentCalls.length, 2);
+  assert.deepEqual(env.rosterAssignmentCalls[0], env.rosterAssignmentCalls[1]);
+  assert.ok(findTreeNodes(loaded, (n) => n.type === 'MetricGrid').length);
+  assert.equal(env.coverCalls.length, 0);
 });

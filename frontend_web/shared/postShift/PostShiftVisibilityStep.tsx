@@ -71,7 +71,7 @@ function SwitchRow({ label, hint, checked, onChange }: { label: string; hint?: s
       sx={{ minHeight: 52, px: 1.5, borderRadius: '12px', cursor: 'pointer', bgcolor: checked ? 'action.selected' : 'transparent' }}>
       <Box sx={{ flex: 1 }}>
         <Typography sx={{ fontSize: 14.5, fontWeight: 600 }}>{label}</Typography>
-        {hint && <Typography variant="body2" color="text.secondary">{hint}</Typography>}
+        {hint && <Typography variant="body2" color={checked ? "text.primary" : "text.secondary"}>{hint}</Typography>}
       </Box>
       <Switch checked={checked} onChange={(_, value) => onChange(value)} />
     </Stack>
@@ -139,7 +139,7 @@ export default function PostShiftVisibilityStep({
                   }}>{on ? <Check size={16} /> : index + 1}</Box>
                   <Box sx={{ flex: 1 }}>
                     <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{label}</Typography>
-                    <Typography variant="body2" color="text.secondary">{hint}</Typography>
+                    <Typography variant="body2" color={on ? "text.primary" : "text.secondary"}>{hint}</Typography>
                   </Box>
                 </ButtonBase>
               );

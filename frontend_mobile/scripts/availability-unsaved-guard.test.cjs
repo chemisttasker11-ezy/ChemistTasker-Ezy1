@@ -400,13 +400,49 @@ test('successful availability retry preserves notification edited after failure'
   harness.find(tree, (n) => n.props?.accessibilityLabel === 'Notify me when new public shifts match my availability').props.onPress();
   tree = harness.render();
   harness.setFetchAvailability(async () => entries);
-  harness.find(tree, (n) => n.props?.children === 'Retry availability').props.onPress();
+  harness.find(tree, (n) => n.props?.testID === 'availability-retry-before-save').props.onPress();
   harness.render();
   await harness.runEffects();
   harness.render();
   assert.equal(harness.getGuard().value.slotDraft.notifyNewShifts, false);
   assert.equal(harness.getGuard().baseline.slotDraft.notifyNewShifts, true);
   assert.equal(harness.getGuard().isDirty, true);
+});
+
+test('composer and saved slots retry share one read and do not replace the draft', async () => {
+  const harness = createTestHarness();
+  let reads = 0;
+  harness.setFetchAvailability(async () => { reads += 1; throw new Error('initial failure'); });
+  harness.render();
+  await harness.runEffects();
+  let tree = harness.render();
+  const byId = (id) => harness.find(tree, (n) => n.props?.testID === id);
+  const add = () => harness.find(tree, (n) => n.props?.children === 'Add Time Slot');
+  const composerRetry = 'availability-retry-before-save';
+  const listRetry = 'availability-retry-saved-slots';
+  assert.equal(add().props.disabled, true);
+  harness.find(tree, (n) => n.props?.label === 'Notes').props.onChangeText('Keep this draft');
+  tree = harness.render();
+  let resolve;
+  harness.setFetchAvailability(() => { reads += 1; return new Promise((done) => { resolve = done; }); });
+  byId(composerRetry).props.onPress();
+  byId(listRetry).props.onPress();
+  tree = harness.render();
+  await harness.runEffects();
+  tree = harness.render();
+  assert.equal(byId(listRetry).props.accessibilityState.busy, true);
+  byId(listRetry).props.onPress();
+  tree = harness.render();
+  await harness.runEffects();
+  assert.equal(reads, 2);
+  resolve([{ id: 7, date: '2027-02-11', startTime: '09:00', endTime: '17:00' }]);
+  await harness.runEffects();
+  tree = harness.render();
+  assert.equal(add().props.disabled, false);
+  assert.equal(byId(composerRetry), null);
+  assert.equal(byId(listRetry), null);
+  assert.equal(harness.getGuard().value.slotDraft.currentEntry.notes, 'Keep this draft');
+  assert.equal(harness.createCalls.length, 0);
 });
 
 test('availability location save retains dirty indication for later address selection', async () => {

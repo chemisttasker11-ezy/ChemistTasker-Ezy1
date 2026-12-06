@@ -30,6 +30,7 @@ for (const dated of [false, true]) {
 
 test('accepting one counteroffer date keeps its remaining date available for review', async ({ page }) => {
   let accepted = false;
+  let ratingsReads = 0;
   const profile = { id: 81, first_name: 'Review', last_name: 'Candidate', role_label: 'Pharmacist' };
   const slots = [61, 62].map((id, index) => ({ id, date: `2026-10-${30 + index}`,
     start_time: '09:00:00', end_time: '17:00:00' }));
@@ -38,6 +39,11 @@ test('accepting one counteroffer date keeps its remaining date available for rev
       slot_date: slot.date, proposed_start_time: slot.start_time, proposed_end_time: slot.end_time,
       proposed_rate: '70.00' })) });
   await installApiFixture(page, roleUsers.owner, async (route, { path }) => {
+    if (path.endsWith('/ratings/summary/')) {
+      ratingsReads += 1;
+      if (ratingsReads === 1) return json(route, { detail: 'Synthetic ratings service unavailable' }, 503);
+      return json(route, { average: 0, count: 0 });
+    }
     if (path.endsWith('/shifts/active/')) return json(route, [{ id: 51, pharmacy: 101,
       pharmacy_detail: { id: 101, name: 'Review Pharmacy' }, visibility: 'PLATFORM',
       allowed_escalation_levels: ['PLATFORM'], role_needed: 'PHARMACIST', employment_type: 'LOCUM',
@@ -57,8 +63,15 @@ test('accepting one counteroffer date keeps its remaining date available for rev
   await page.goto('/dashboard/owner/shift-center/active');
   await page.getByRole('button', { name: 'Manage candidates', exact: true }).click();
   await page.getByRole('button', { name: 'Review offer', exact: true }).click();
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Accept offer', exact: true })).toBeVisible();
-  await page.getByRole('dialog').getByRole('button', { name: 'Accept offer', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Counter offer', exact: true });
+  await expect(dialog.getByRole('region', { name: 'Candidate review details' })).toHaveAttribute('tabindex', '0');
+  await expect(dialog.getByText(/worker still needs to confirm.*does not book/i)).toBeVisible();
+  await expect(dialog.getByText('Ratings could not be loaded.', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('No reviews yet.', { exact: true })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Retry ratings', exact: true }).click();
+  await expect(dialog.getByText('No reviews yet.', { exact: true })).toBeVisible();
+  expect(ratingsReads).toBe(2);
+  await dialog.getByRole('button', { name: 'Accept offer', exact: true }).click();
   await expect.poll(() => accepted).toBe(true);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('group', { name: 'Choose a shift date', exact: true }).getByRole('button', { name: /31 Oct/ }).click();

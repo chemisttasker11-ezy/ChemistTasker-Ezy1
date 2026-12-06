@@ -41,6 +41,7 @@ let nativeRotation: { generation: number; response: ReturnType<typeof refreshNat
 let inMemorySession: StoredUserSession | null = null;
 let legacyMigrationPromise: Promise<StoredUserSession | null> | null = null;
 let sessionGeneration = 0;
+const sessionGenerationListeners = new Set<() => void>();
 let storageWrite: Promise<void> = Promise.resolve();
 let expiryListener: ((returnTo?: string) => void) | undefined;
 let expiryFormCapture: (() => { scope: string; inputs: unknown; returnTo?: string } | undefined) | undefined;
@@ -160,13 +161,20 @@ export function getSessionGeneration(): number {
   return sessionGeneration;
 }
 
+export function watchSessionGeneration(listener: () => void): () => void {
+  sessionGenerationListeners.add(listener);
+  return () => { sessionGenerationListeners.delete(listener); };
+}
+
 export function invalidateSessionGeneration(): number {
   expiryClaimed = false;
   refreshPromise = null;
   // The store fences synchronously; its ordered cleanup cannot erase a newer request.
   void stopProfileQrSession().catch(() => undefined);
   void stopLeavePendingSession().catch(() => undefined);
-  return ++sessionGeneration;
+  const generation = ++sessionGeneration;
+  for (const listener of sessionGenerationListeners) listener();
+  return generation;
 }
 
 function normalizeToken(value: unknown): string | null {

@@ -1,6 +1,7 @@
 import { Fragment, useMemo, type ComponentProps, type MutableRefObject, type UIEvent } from 'react';
 import { Avatar, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { ArrowDown } from 'lucide-react';
+import DashboardContentState from '../../../../components/dashboard/DashboardContentState';
 import { MessageBubble } from './MessageBubble';
 import type { ChatMessage, UserLite } from './types';
 import { EMOJI_FONT, dayLabel, initialsOf, layoutMessages } from './chatFormat';
@@ -16,6 +17,8 @@ export function ConversationMessageList({
   messages,
   firstUnreadIndex,
   isLoadingMessages,
+  readFailed = false,
+  onRetryRead,
   isLoadingMore,
   hasMore,
   typing,
@@ -39,6 +42,8 @@ export function ConversationMessageList({
   messages: ChatMessage[];
   firstUnreadIndex: number;
   isLoadingMessages: boolean;
+  readFailed?: boolean;
+  onRetryRead?: () => void;
   isLoadingMore: boolean;
   hasMore: boolean;
   typing: boolean;
@@ -83,7 +88,15 @@ export function ConversationMessageList({
           </Box>
         )}
 
-        {!isLoadingMessages && messages.length === 0 && (
+        {readFailed && <Box sx={{ minHeight: 240, height: '100%', display: 'grid', placeItems: 'center', px: 1 }}>
+          <Box sx={{ width: '100%', maxWidth: 440 }}>
+            <DashboardContentState compact kind="error" title="Messages couldn’t load"
+              description="Try again to read this conversation. Sending is paused until it loads."
+              actionLabel="Retry loading messages" onAction={onRetryRead} />
+          </Box>
+        </Box>}
+
+        {!readFailed && !isLoadingMessages && messages.length === 0 && (
           <Box sx={{ height: '100%', minHeight: 260, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 1, px: 2 }}>
             <Avatar sx={{ width: 64, height: 64, fontSize: 22, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
               {initialsOf(null, null, title)}

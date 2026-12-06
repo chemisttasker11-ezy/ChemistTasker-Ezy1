@@ -198,7 +198,7 @@ export default function OwnerOverviewContainer() {
         console.error("Owner dashboard analytics fetch error:", error);
         if (mounted) {
           setDashboardData(null);
-          setDashboardError("Your current overview could not be loaded.");
+          setDashboardError("Couldn’t load your staffing and invoice figures.");
         }
       })
       .finally(() => {
@@ -227,6 +227,7 @@ export default function OwnerOverviewContainer() {
 
   const goToRoster = () => navigate(resolvePath("manage-pharmacies/roster"));
   const goToShifts = () => navigate(resolvePath("shift-center"));
+  const goToConfirmedShifts = () => navigate(resolvePath("shift-center/confirmed"));
   const goToPostShift = () => navigate(resolvePath("post-shift"));
   const goToManagePharmacies = () => {
     if (pharmacies.length === 1) {
@@ -271,7 +272,6 @@ export default function OwnerOverviewContainer() {
             </Alert>
           )}
           <OwnerOverviewHome
-            totalPharmacies={pharmacies.length}
             pharmacies={pharmacies}
             selectedPharmacyId={overviewPharmacyId}
             dashboardData={dashboardData}
@@ -282,6 +282,7 @@ export default function OwnerOverviewContainer() {
             onOpenManage={goToManagePharmacies}
             onOpenRoster={goToRoster}
             onOpenShifts={goToShifts}
+            onOpenConfirmed={goToConfirmedShifts}
             onPostShift={goToPostShift}
             onOpenSettings={goToSettings}
             onOpenPills={goToPills}

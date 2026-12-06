@@ -48,6 +48,7 @@ import {
   weekCover,
 } from '@/roles/shared/dashboard/managerHomeLogic';
 import { ownerSetupPaths } from '@/utils/ownerSetup';
+import OwnerNextAction from './OwnerNextAction';
 
 type Invitation = { id: number; pharmacy_name?: string };
 type AwaitingOffer = {
@@ -258,7 +259,7 @@ export default function OwnerDashboard() {
 
   return (
     <HomeScroll refreshing={refreshing} onRefresh={refresh}>
-      <NextStepCard step={step} loading={loading} />
+      {step ? <OwnerNextAction step={step} /> : <NextStepCard step={null} loading={loading} />}
 
       <SectionCard
         title="This week"
@@ -280,6 +281,7 @@ export default function OwnerDashboard() {
                 name={row.name}
                 photoUrl={row.photoUrl}
                 tone="cyan"
+                wrapDetails
                 detail={`Covering ${formatDay(row.start, now)}, ${timeRange(row.startTime, row.endTime)}`}
                 meta={multiPharmacy ? row.pharmacyName : undefined}
                 onPress={() => go(`/owner/shifts/${row.shiftId}`)}

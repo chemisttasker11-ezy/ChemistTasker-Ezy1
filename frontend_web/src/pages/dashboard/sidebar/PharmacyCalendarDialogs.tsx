@@ -1,6 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, useId, useRef, type Dispatch, type SetStateAction } from "react";
 import {
   Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -66,7 +67,10 @@ type Props = {
 
   selectedPharmacyId: number | null;
   pharmacyMembers: any[];
-  membersLoading: boolean;
+  assigneeStatus: "loading" | "retryable" | "unavailable" | "ready";
+  validAssigneeIds: number[];
+  assigneeSelectionVerified: boolean;
+  retryAssignees: () => Promise<void>;
   getMemberLabel: (member: any) => string;
 };
 
@@ -89,9 +93,24 @@ export default function PharmacyCalendarDialogs({
   handleCreateOrUpdateNote,
   selectedPharmacyId,
   pharmacyMembers,
-  membersLoading,
+  assigneeStatus,
+  validAssigneeIds,
+  assigneeSelectionVerified,
+  retryAssignees,
   getMemberLabel,
 }: Props) {
+  const assignmentId = useId();
+  const recoveryRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const showRecovery = !noteForm.isGeneral && assigneeStatus !== "ready";
+  const emptyDirectory = assigneeStatus === "ready" && pharmacyMembers.length === 0;
+  const obsoleteSelection = assigneeStatus === "ready" && noteForm.assigneeIds.length !== validAssigneeIds.length;
+  const stableFocus = { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 };
+  useEffect(() => {
+    if (!noteModalOpen || noteForm.isGeneral || document.activeElement !== recoveryRef.current) return;
+    if (assigneeStatus === "retryable") retryRef.current?.focus();
+    if (assigneeStatus === "ready" && !emptyDirectory) document.getElementById(assignmentId)?.focus();
+  }, [assigneeStatus, assignmentId, emptyDirectory, noteForm.isGeneral, noteModalOpen, obsoleteSelection]);
   return (
     <>
       <Dialog open={eventModalOpen} onClose={() => setEventModalOpen(false)} fullWidth maxWidth="sm">
@@ -326,12 +345,13 @@ export default function PharmacyCalendarDialogs({
                 fullWidth
               />
             )}
-            <FormControl fullWidth disabled={noteForm.isGeneral}>
+            <FormControl fullWidth disabled={noteForm.isGeneral || assigneeStatus !== "ready" || emptyDirectory}>
               <InputLabel id="assignees-label">Assign to</InputLabel>
               <Select
+                id={assignmentId}
                 labelId="assignees-label"
                 multiple
-                value={noteForm.assigneeIds}
+                value={validAssigneeIds}
                 label="Assign to"
                 onChange={(e) => {
                   const raw = e.target.value as (string | number)[];
@@ -352,17 +372,69 @@ export default function PharmacyCalendarDialogs({
                   </MenuItem>
                 ))}
               </Select>
-              {membersLoading && (
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
-                  Loading staff...
-                </Typography>
-              )}
-              {!membersLoading && pharmacyMembers.length === 0 && (
-                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
-                  No staff found for this pharmacy.
-                </Typography>
-              )}
             </FormControl>
+            {!noteForm.isGeneral && (
+              <Box
+                ref={recoveryRef}
+                tabIndex={-1}
+                sx={{
+                  "&:focus": stableFocus,
+                  ...(!showRecovery && !emptyDirectory && !obsoleteSelection ? { "&:not(:focus)": { display: "none" } } : {}),
+                }}
+              >
+                {assigneeStatus === "loading" && (
+                  <Typography role="status" variant="body2" color="text.secondary">Loading staff…</Typography>
+                )}
+                {assigneeStatus === "retryable" && (
+                  <Alert severity="warning" sx={{
+                    "& .MuiAlert-message": { width: "100%", overflow: "visible" },
+                    "& .MuiAlert-icon": { color: "var(--ct-status-amber-fg)", alignSelf: "start" },
+                  }}>
+                    <Typography variant="body2">Couldn’t load staff for this pharmacy. Your draft is still here.</Typography>
+                    <Button
+                      ref={retryRef}
+                      type="button"
+                      disableFocusRipple
+                      color="inherit"
+                      aria-label="Retry staff directory"
+                      sx={{ mt: 0.5, ml: -1, minHeight: 44, "&.Mui-focusVisible, &:focus-visible": stableFocus }}
+                      onClick={() => {
+                        recoveryRef.current?.focus();
+                        void retryAssignees();
+                      }}
+                    >
+                      Retry staff directory
+                    </Button>
+                  </Alert>
+                )}
+                {assigneeStatus === "unavailable" && (
+                  <Alert severity="info">Staff assignments aren’t available for this pharmacy.</Alert>
+                )}
+                {emptyDirectory && (
+                  <Typography role="status" variant="caption" color="text.secondary">
+                    No staff available to assign at this pharmacy.
+                  </Typography>
+                )}
+                {obsoleteSelection && (
+                  <Stack alignItems="flex-start">
+                    <Typography role="status" variant="body2" color="text.secondary">
+                      Some selected staff aren’t available. Remove them before saving.
+                    </Typography>
+                    <Button
+                      type="button"
+                      disableFocusRipple
+                      sx={{ minHeight: 44, "&.Mui-focusVisible, &:focus-visible": stableFocus }}
+                      onClick={() => {
+                        recoveryRef.current?.focus();
+                        setNoteForm(prev => ({ ...prev, assigneeIds: validAssigneeIds }));
+                      }}
+                    >
+                      Remove unavailable staff
+                    </Button>
+                  </Stack>
+                )}
+              </Box>
+            )}
             {noteError && <Alert severity="error">{noteError}</Alert>}
           </Stack>
         </DialogContent>
@@ -373,7 +445,7 @@ export default function PharmacyCalendarDialogs({
           <Button
             variant="contained"
             onClick={handleCreateOrUpdateNote}
-            disabled={noteSaving || !selectedPharmacyId}
+            disabled={noteSaving || !selectedPharmacyId || (!noteForm.isGeneral && !assigneeSelectionVerified)}
           >
             {noteSaving ? "Saving..." : editingNoteId ? "Update Work Note" : "Create Work Note"}
           </Button>

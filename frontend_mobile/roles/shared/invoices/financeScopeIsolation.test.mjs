@@ -5,7 +5,7 @@ const code=readFileSync(new URL('./FinanceWorkspace.tsx',import.meta.url),'utf8'
 test('finance account/mode switching invalidates old requests',()=>{
  assert.match(code,/const ownerScope = `\$\{user\?\.id \?\? 'signed-out'\}:/);
  assert.match(code,/const current = \(\) => request === loadGen\.current && scopeRef\.current === scope/);
- assert.match(code,/if \(current\(\)\) setReceivedInvoices\(nextReceived\)/);
+ assert.match(code,/if \(!current\(\)\) return;\s*retireReview\(\);\s*publishReceived\(\{ scope, status: 'ready', rows: nextReceived \}\)/);
  assert.match(code,/if \(!current\(\)\) return;\s*setCustomers\(c\)/);
 });
 test('failed scope-aware load never masquerades as an empty finance page',()=>{

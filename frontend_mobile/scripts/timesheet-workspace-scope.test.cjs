@@ -18,7 +18,7 @@ test('timesheet list invalidates in-flight data when changing pharmacy and perio
   assert.match(text, /detailRequestRef\.current \+= 1/);
   assert.match(text, /request === periodsRequestRef\.current/);
   assert.match(text, /request === detailRequestRef\.current/);
-  assert.match(text, /setSummary\(null\); setRows\(\[\]\)/);
+  assert.match(text, /setReview\(null\)/);
   assert.match(text, /useFocusEffect/);
   assert.match(text, /accessibilityState=\{\{ checked: pharmacyId === pharmacy\.id, disabled: isInteractingDisabled \}\} disabled=\{isInteractingDisabled\}/);
   assert.match(text, /isInteractingDisabled = isBusy \|\| refreshing \|\| loading \|\| periodsLoading/);
@@ -154,8 +154,8 @@ test('production timesheets screen: busy pharmacy changes are blocked and later 
   }
 
   const buttons = findNodes(tree, 'Button');
-  const openBtn = buttons.find(b => b.children === 'Open current fortnight');
-  assert.ok(openBtn, 'Must render Open current fortnight button');
+  const openBtn = buttons.find(b => b.children === 'Open this fortnight');
+  assert.ok(openBtn, 'Must render Open this fortnight button');
 
   const picker = buttons.find(b => b.children === 'Change pharmacy');
   assert.ok(picker && !picker.disabled); picker.onPress();
@@ -170,7 +170,7 @@ test('production timesheets screen: busy pharmacy changes are blocked and later 
   cursor = 0;
   tree = Screen();
   const busyButtons = findNodes(tree, 'Button');
-  const busyOpen = busyButtons.find(b => b.children === 'Open current fortnight');
+  const busyOpen = busyButtons.find(b => b.children === 'Open this fortnight');
   assert.equal(busyOpen.disabled, true, 'Buttons must be disabled while busy');
 
   // Find pharmacy chips
@@ -189,7 +189,7 @@ test('production timesheets screen: busy pharmacy changes are blocked and later 
   cursor = 0;
   tree = Screen();
   const postButtons = findNodes(tree, 'Button');
-  const postOpen = postButtons.find(b => b.children === 'Open current fortnight');
+  const postOpen = postButtons.find(b => b.children === 'Open this fortnight');
   assert.equal(postOpen.disabled, false, 'Screen must not remain locked after write completion');
 
   // Subsequent authorized action works

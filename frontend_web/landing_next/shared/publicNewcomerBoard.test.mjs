@@ -20,12 +20,13 @@ function compile(relative, mocks, environment = {}) {
   return exports;
 }
 const roles = compile('shared-core/src/domains/shifts/publicJobRoles.ts', {});
+class ApiError extends Error {}
 function harness(platform, options = {}) {
   const engine = createHookScheduler(), timers = new Map(), calls = [], privateReads = [], writes = [];
   const user = options.user ?? null, params = new URLSearchParams(options.search ?? '?organization=19');
   let timer = 0, nodes = [];
   const auth = { useAuth: () => ({ user }) };
-  const core = { ...roles,
+  const core = { ...roles, ApiError,
     getPublicJobBoard(payload) { const pending = deferred(); calls.push({ payload, ...pending }); return pending.promise; },
     fetchShiftInterests: async args => { privateReads.push(args); return []; },
     getOnboardingDetail: async () => ({ verified: true }),

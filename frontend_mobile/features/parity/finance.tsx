@@ -27,7 +27,7 @@ import { dateLabel, errorMessage, idempotencyKey, money, replaceUnderscore, toNu
 
 type FinanceScreen =
   | 'home' | 'customers' | 'customer-new' | 'items' | 'item-new' | 'expenses' | 'expense-new'
-  | 'expense-receipt' | 'receipt' | 'bas' | 'received' | 'received-detail' | 'invoice-history' | 'invoice-payment';
+  | 'expense-receipt' | 'receipt' | 'bas' | 'received' | 'received-detail' | 'invoice-payment';
 
 const titles: Record<FinanceScreen,string> = {
   home:'Finance',
@@ -42,7 +42,6 @@ const titles: Record<FinanceScreen,string> = {
   bas:'GST / BAS worksheet',
   received:'Received invoices',
   'received-detail':'Received invoice',
-  'invoice-history':'Invoice history',
   'invoice-payment':'Record payment',
 };
 
@@ -68,7 +67,7 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
       if(screen==='items'||screen==='item-new') setItems(await finance.items());
       if(screen==='expenses'||screen==='expense-new'||screen==='expense-receipt'||screen==='receipt') setExpenses(await finance.expenses());
       if(screen==='received'||screen==='received-detail') setReceived(await finance.receivedInvoices());
-      if(screen==='invoice-history'||screen==='invoice-payment') setInvoices(await finance.invoices());
+      if(screen==='invoice-payment') setInvoices(await finance.invoices());
     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
     finally{setLoading(false);setRefreshing(false);}
   },[screen]);
@@ -82,7 +81,6 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
   if(screen==='expense-receipt') return <ExpenseReceipt expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
   if(screen==='receipt') return <ReceiptScreen receiptId={id} loading={loading} error={error}/>;
   if(screen==='received-detail') return <ReceivedDetail invoice={received.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
-  if(screen==='invoice-history') return <InvoiceHistory invoice={invoices.find(x=>Number(x.id)===id)} loading={loading} error={error}/>;
   if(screen==='invoice-payment') return <InvoicePayment invoice={invoices.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
 
   const common={loading,error,onRetry:load,onRefresh:()=>{setRefreshing(true);void load();},refreshing};
@@ -344,13 +342,6 @@ function ReceivedDetail({invoice,loading,error,onReload}:{invoice?:FinanceInvoic
       {invoice.kind==='super_request'?<Chip selected={fundConfirmed} disabled={busy} onPress={()=>setFundConfirmed(!fundConfirmed)}>Payment went to super fund</Chip>:null}
       <ActionButtons><Button mode="contained" loading={busy} onPress={()=>void act('approve')}>Approve for payment</Button><Button mode="outlined" disabled={busy||!note.trim()} onPress={()=>void act('revise')}>Request revision</Button><Button disabled={busy||(invoice.kind==='super_request'&&!fundConfirmed)} onPress={()=>void act('paid')}>Mark paid</Button></ActionButtons>
     </>}
-  </ParityPage>;
-}
-
-function InvoiceHistory({invoice,loading,error}:{invoice?:FinanceInvoice;loading:boolean;error:string}) {
-  const rows=invoice?.revisions||[];
-  return <ParityPage title="Invoice history" subtitle="Immutable invoice revisions and review status." loading={loading} error={error}>
-    {!invoice?<EmptyState title="Invoice not found" body="The requested invoice is unavailable."/>:<Section title={invoice.number}>{rows.length?rows.map(r=><DataRow key={r.version} title={`Revision ${r.version}`} subtitle={`${dateLabel(r.created_at)} · payable ${money(r.calculation?.payable)}`} status={replaceUnderscore(r.review_status||r.invoice_status)}/>):<DataRow title={`Revision ${invoice.version}`} subtitle={`Current · ${money(invoice.calculation.payable)}`} status={financeStatus(invoice)}/>}</Section>}
   </ParityPage>;
 }
 

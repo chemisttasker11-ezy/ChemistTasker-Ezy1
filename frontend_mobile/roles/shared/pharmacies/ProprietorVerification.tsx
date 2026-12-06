@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { ActivityIndicator, Button, Checkbox, HelperText, Text, TextInput } from 'react-native-paper';
 import { confirmPharmacyProprietor, getPharmacyById, proprietorRequestIsCurrent,
   type PharmacyProprietorInput, type PharmacyProprietorStatus } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useNetInfo } from '@react-native-community/netinfo';
+import { colors, radius, space } from '@/constants/tokens';
+import { Button as ActionButton } from '@/components/ui';
 
 export function ProprietorFields({ value, onChange, disabled = false }: {
   value: PharmacyProprietorInput; onChange: (value: PharmacyProprietorInput) => void; disabled?: boolean;
@@ -33,22 +35,38 @@ function unavailable(error: any) {
 function message(error: any) {
   const status = error?.status ?? error?.response?.status;
   if (status === 401) return 'Your session expired. Sign in again to view proprietor details.';
-  if (status === 403 || status === 404) return 'You no longer have access to this pharmacy.';
+  if (status === 403 || status === 404) return 'You no longer have access to this pharmacy’s proprietor details.';
   const detail = error?.payload ?? error?.response?.data;
   return typeof detail?.detail === 'string' ? detail.detail : Array.isArray(detail) ? detail.join(' ') : error?.message || 'The check could not finish. Please retry.';
 }
 
-export function ProprietorVerification({ pharmacyId }: { pharmacyId: string | number }) {
+type Props = { pharmacyId: string | number; onAddProprietor?: () => void };
+type VerificationState = {
+  scope: string;
+  loading: boolean;
+  record: PharmacyProprietorStatus | null;
+  error: string;
+  allowed: boolean;
+  editIsCurrent: (() => boolean) | null;
+  marketplaceReviewIsCurrent: (() => boolean) | null;
+};
+
+const initialVerification = (scope: string): VerificationState => ({
+  scope, loading: true, record: null, error: '', allowed: true, editIsCurrent: null, marketplaceReviewIsCurrent: null,
+});
+const unavailableRead = 'Couldn’t load proprietor status. Reload to check again.';
+
+export function ProprietorVerification({ pharmacyId, onAddProprietor }: Props) {
   const { user } = useAuth();
-  return <ProprietorVerificationForAccount key={`${user?.id ?? 'signed-out'}:${pharmacyId}`} pharmacyId={pharmacyId} />;
+  return <ProprietorVerificationForAccount key={`${user?.id ?? 'signed-out'}:${pharmacyId}`} pharmacyId={pharmacyId} onAddProprietor={onAddProprietor} />;
 }
 
-function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string | number }) {
+function ProprietorVerificationForAccount({ pharmacyId, onAddProprietor }: Props) {
   const network = useNetInfo(), focused = useIsFocused();
   const offline = network.isConnected === false || network.isInternetReachable === false;
   const scope = String(pharmacyId), active = useRef(scope), mounted = useRef(true), pending = useRef(false), sequence = useRef(0);
   active.current = scope;
-  const [state, setState] = useState<{ scope: string; loading: boolean; record: PharmacyProprietorStatus | null; error: string; allowed: boolean; marketplaceReviewIsCurrent: (() => boolean) | null }>({ scope, loading: true, record: null, error: '', allowed: true, marketplaceReviewIsCurrent: null });
+  const [state, setState] = useState(initialVerification(scope));
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -68,15 +86,20 @@ function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string |
     try {
       const pharmacy = await getPharmacyById(pharmacyId, abort.signal) as MarketplaceReviewProfile;
       if (!mounted.current || active.current !== scope || serial !== sequence.current || !sameSession()) return;
-      const allowed = pharmacy.can_edit !== false;
+      if (String(pharmacy?.id) !== scope) {
+        setState({ ...initialVerification(scope), loading: false, error: unavailableRead });
+        return;
+      }
+      const allowed = pharmacy.can_edit === true;
+      const editIsCurrent = allowed ? sameSession : null;
       const pendingAt = pharmacy.marketplace_rereview_required_at;
-      const marketplaceReviewIsCurrent = pharmacy.can_edit === true && String(pharmacy.id) === scope
-        && typeof pendingAt === 'string' && Number.isFinite(Date.parse(pendingAt)) ? sameSession : null;
-      setState({ scope, loading: false, record: allowed ? pharmacy.proprietor || null : null, allowed, marketplaceReviewIsCurrent,
+      const marketplaceReviewIsCurrent = typeof pendingAt === 'string' && Number.isFinite(Date.parse(pendingAt)) ? editIsCurrent : null;
+      setState({ scope, loading: false, record: allowed ? pharmacy.proprietor || null : null, allowed, editIsCurrent, marketplaceReviewIsCurrent,
         error: allowed ? '' : 'You no longer have access to this pharmacy’s proprietor details.' });
     } catch (error) {
       if (mounted.current && active.current === scope && serial === sequence.current && sameSession() && !abort.signal.aborted)
-        setState({ scope, loading: false, record: null, allowed: !unavailable(error), error: message(error), marketplaceReviewIsCurrent: null });
+        setState({ ...initialVerification(scope), loading: false, allowed: !unavailable(error),
+          error: unavailable(error) ? message(error) : unavailableRead });
     }
   };
   useEffect(() => {
@@ -104,19 +127,40 @@ function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string |
         const denied = unavailable(error);
         if (denied) setCode('');
         setState(previous => ({ ...previous, record: denied ? null : previous.record, allowed: !denied,
+          editIsCurrent: denied ? null : previous.editIsCurrent,
           marketplaceReviewIsCurrent: denied ? null : previous.marketplaceReviewIsCurrent, error: message(error) }));
       }
     } finally {
       if (mounted.current && active.current === scope && serial === sequence.current) { pending.current = false; setBusy(false); }
     }
   };
-  const current = state.scope === scope ? state : { scope, loading: true, record: null, error: '', allowed: true, marketplaceReviewIsCurrent: null };
+  const current = state.scope === scope ? state : initialVerification(scope);
   const record = current.record;
-  return <View style={{ padding: 16, gap: 12, marginVertical: 12, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 12 }}>
-    <Text variant="titleMedium">Proprietor confirmation</Text>
+  const recoveryHeading = useRef<React.ComponentRef<typeof View>>(null);
+  const restoreFocus = useRef(false);
+  const readStatus = () => {
+    const activeControl = Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement : null;
+    restoreFocus.current = Boolean(activeControl?.matches(':focus-visible'));
+    void refresh();
+  };
+  useEffect(() => {
+    if (current.loading || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    // Restore browser keyboard position after the status control unmounts,
+    // unless the worker moved on while the read was pending.
+    if (Platform.OS === 'web' && document.activeElement === document.body) recoveryHeading.current?.focus();
+  }, [current.loading]);
+  const canAdd = Boolean(onAddProprietor && focused && !current.loading && !current.error && !record && current.editIsCurrent?.());
+  const addProprietor = () => {
+    if (canAdd && mounted.current && active.current === scope && current.editIsCurrent?.()) onAddProprietor?.();
+  };
+  return <View style={styles.card}>
+    <View ref={recoveryHeading} {...(Platform.OS === 'web' ? { tabIndex: -1, role: 'region', accessibilityLabel: 'Proprietor confirmation status' } as const : {})}>
+      <Text accessibilityRole="header" variant="titleMedium">Proprietor confirmation</Text>
+    </View>
     {slow && <Text accessibilityLiveRegion="polite">This is taking longer than usual. Please keep this page open.</Text>}
     {current.loading ? <ActivityIndicator accessibilityLabel="Loading proprietor confirmation" /> : <>
-      {current.error ? <HelperText type="error" visible>{current.error}</HelperText> : null}
+      {current.error ? <Text accessibilityRole="alert" style={styles.error}>{current.error}</Text> : null}
       {current.allowed && current.marketplaceReviewIsCurrent?.() && <View style={{ gap: 4 }}><Text variant="titleSmall">Marketplace review</Text><Text accessibilityLiveRegion="polite">New trades for ordinary goods are paused for this pharmacy while your updated details are reviewed. You can still message and arrange pickups for existing agreements.</Text></View>}
       {current.allowed && record ? <>
         <Text>{record.first_name} {record.last_name} · {record.ahpra_number}</Text>
@@ -136,9 +180,23 @@ function ProprietorVerificationForAccount({ pharmacyId }: { pharmacyId: string |
           <Button disabled={busy} onPress={() => void run('send_sms')}>Send confirmation SMS</Button>
         </>}
         {!record.verified && <Button disabled={busy} onPress={() => void run('recheck_ahpra')}>Recheck AHPRA</Button>}
-      </> : !current.error && <Text>Edit the pharmacy details to name its proprietor pharmacist before public pharmacist advertising. Setup, internal staffing and private drafts remain available.</Text>}
-      {current.allowed && <Button disabled={busy} onPress={() => void refresh()}>Refresh status</Button>}
+      </> : !current.error && <>
+        <Text accessibilityLiveRegion="polite" variant="bodyMedium">No proprietor pharmacist has been added.</Text>
+        <Text variant="bodyMedium">Public pharmacist advertising needs a verified proprietor. Setup, internal staffing and private drafts are still available.</Text>
+        {!onAddProprietor && current.editIsCurrent?.() ? <Text variant="bodyMedium">Add the proprietor details above, then save the pharmacy.</Text> : null}
+        {canAdd && <ActionButton variant="outlined" label="Add proprietor details" onPress={addProprietor} />}
+      </>}
+      {current.allowed && (current.error && !record ? (
+        <ActionButton variant="outlined" label="Reload proprietor status" onPress={readStatus} />
+      ) : (
+        <Button disabled={busy} onPress={readStatus}>Refresh status</Button>
+      ))}
       {busy && <Text accessibilityLiveRegion="polite">Checking…</Text>}
     </>}
   </View>;
 }
+
+const styles = StyleSheet.create({
+  card: { padding: space.lg, gap: space.md, marginVertical: space.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surfaceBg },
+  error: { color: colors.status.red.fg },
+});

@@ -1,8 +1,5 @@
 import { useMemo } from 'react';
-import { Box, Button, Paper, Stack, Typography, useTheme } from '@mui/material';
-import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
-import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined';
-import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined';
+import { Box, Button, Paper, Stack, Typography } from '@mui/material';
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import moment from 'moment';
 import type { OpenShift, RosterAssignment, WorkerShiftRequest } from '@chemisttasker/shared-core';
@@ -30,7 +27,6 @@ export default function RosterManagerOverview({
   calendarDate, assignments, openShifts, workerRequests, loading,
   onReviewLeave, onReviewCover,
 }: Props) {
-  const isDark = useTheme().palette.mode === 'dark';
   const start = moment(calendarDate).startOf('isoWeek').format('YYYY-MM-DD');
   const end = moment(calendarDate).endOf('isoWeek').format('YYYY-MM-DD');
   const inWeek = (day?: string | null) => Boolean(day && day >= start && day <= end);
@@ -59,45 +55,51 @@ export default function RosterManagerOverview({
     return { assigned: weekAssignments.length, open: openSlots.length, requests: items };
   }, [assignments, openShifts, workerRequests, start, end, onReviewLeave, onReviewCover]);
 
+  const empty = !loading && summary.assigned === 0 && summary.open === 0 && summary.requests.length === 0;
   const metrics = [
-    { label: 'Assigned shifts', value: summary.assigned, icon: <EventAvailableOutlinedIcon />, color: isDark ? '#C8B5FF' : '#5222B8' },
-    { label: 'Open shift slots', value: summary.open, icon: <EventBusyOutlinedIcon />, color: isDark ? '#F3B45C' : '#9A5A08' },
-    { label: 'Requests to review', value: summary.requests.length, icon: <PendingActionsOutlinedIcon />, color: isDark ? '#76D7E5' : '#075B71' },
+    { label: 'Assigned shifts', value: summary.assigned },
+    { label: 'Open shift slots', value: summary.open },
+    { label: 'Requests to review', value: summary.requests.length },
   ];
 
   return (
     <Paper component="section" aria-label="Weekly roster snapshot" variant="outlined" sx={{
-      mb: 2, p: { xs: 2, md: 2.5 }, border: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)',
-      borderRadius: '14px', boxShadow: 'none',
+      mb: 2, px: { xs: 1.75, md: 2.5 }, py: { xs: 1.25, md: 1.5 },
+      borderColor: 'var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)',
+      borderRadius: 'var(--ct-card-radius)', boxShadow: 'none',
     }}>
-      <Box sx={{ mb: 1.75 }}>
-        <Typography component="h2" sx={{ color: 'var(--ct-text-primary)', fontFamily: 'var(--ct-font-display)', fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em' }}>
-          Selected week at a glance
+      <Typography component="h2" sx={{ color: 'var(--ct-text-primary)', fontFamily: 'var(--ct-font-display)', fontSize: 18, fontWeight: 600 }}>
+        Weekly overview
+      </Typography>
+      {loading ? (
+        <Typography role="status" sx={{ mt: 0.25, fontSize: 14, color: 'var(--ct-text-secondary)' }}>
+          Loading this week’s overview…
         </Typography>
-        <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 13.5, mt: 0.25, lineHeight: 1.55 }}>
-          {moment(calendarDate).startOf('isoWeek').format('D MMM')} – {moment(calendarDate).endOf('isoWeek').format('D MMM YYYY')}
-          {' · '}Review requests before publishing changes.
+      ) : empty ? (
+        <Typography sx={{ mt: 0.25, fontSize: 14, color: 'var(--ct-text-secondary)' }}>
+          Nothing scheduled in this week.
         </Typography>
-      </Box>
-
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(3, minmax(0,1fr))' }, gap: { xs: 1, md: 1.5 } }}>
-        {metrics.map((metric) => (
-          <Box key={metric.label} sx={{ border: '1px solid var(--ct-border-color)', borderRadius: 2, bgcolor: 'var(--ct-elevated-bg)', p: { xs: 1.25, md: 2 }, minWidth: 0 }}>
-            <Stack direction="row" spacing={0.75} alignItems="center">
-              <Box sx={{ color: metric.color, display: 'flex', '& svg': { fontSize: { xs: 17, md: 20 } } }}>{metric.icon}</Box>
-              <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: { xs: 12.5, md: 13 }, fontWeight: 700, lineHeight: 1.35 }}>
-                {metric.label}
+      ) : (
+        <Box component="dl" sx={{
+          m: 0, mt: 0.75, display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 95px), 1fr))',
+          gap: { xs: 1, md: 2 },
+        }}>
+          {metrics.map(({ label, value }) => (
+            <Box key={label} sx={{ minWidth: 0 }}>
+              <Typography component="dt" sx={{ color: 'var(--ct-text-secondary)', fontSize: 13, lineHeight: 1.4 }}>
+                {label}
               </Typography>
-            </Stack>
-            <Typography aria-label={metric.label + ': ' + (loading ? 'loading' : metric.value)} sx={{
-              color: 'var(--ct-text-primary)', fontSize: { xs: 26, md: 34 }, fontWeight: 700,
-              fontVariantNumeric: 'tabular-nums', mt: 0.6, lineHeight: 1.2,
-            }}>
-              {loading ? '—' : metric.value}
-            </Typography>
-          </Box>
-        ))}
-      </Box>
+              <Typography component="dd" sx={{
+                m: 0, mt: 0.25, color: 'var(--ct-text-primary)', fontSize: 21,
+                fontWeight: 650, fontVariantNumeric: 'tabular-nums', lineHeight: 1.25,
+              }}>
+                {value}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+      )}
 
       {!loading && summary.requests.length > 0 && (
         <Box sx={{ borderTop: '1px solid var(--ct-border-color)', mt: 2.25, pt: 1.75 }}>
@@ -117,7 +119,7 @@ export default function RosterManagerOverview({
                 </Typography>
               </Box>
               <Button onClick={item.onReview} size="small" endIcon={<ArrowForwardRoundedIcon />}
-                sx={{ minHeight: 44, flexShrink: 0, fontWeight: 700, textTransform: 'none', color: isDark ? '#C8B5FF' : '#5222B8' }}>
+                sx={{ minHeight: 44, flexShrink: 0, fontWeight: 700, textTransform: 'none', color: 'var(--ct-accent-strong)' }}>
                 Review
               </Button>
             </Stack>
@@ -128,11 +130,6 @@ export default function RosterManagerOverview({
             </Typography>
           )}
         </Box>
-      )}
-      {!loading && summary.assigned === 0 && summary.open === 0 && summary.requests.length === 0 && (
-        <Typography sx={{ mt: 1.5, fontSize: 13.5, color: 'var(--ct-text-secondary)' }}>
-          Nothing scheduled in this week. Use the planner to add or copy shifts.
-        </Typography>
       )}
     </Paper>
   );

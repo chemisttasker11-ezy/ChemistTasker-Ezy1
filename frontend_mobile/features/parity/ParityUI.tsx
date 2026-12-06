@@ -60,6 +60,7 @@ export function ParityPage({
   onRefresh,
   refreshing = false,
   right,
+  headerContent,
   backDisabled = false,
 }: {
   title: string;
@@ -71,6 +72,8 @@ export function ParityPage({
   onRefresh?: () => void;
   refreshing?: boolean;
   right?: ReactNode;
+  /** Optional in-scroll header; the compact title and Back still belong to the page shell. */
+  headerContent?: ReactNode;
   backDisabled?: boolean;
 }) {
   const scrollY = useSharedValue(0);
@@ -130,7 +133,7 @@ export function ParityPage({
           ) : undefined
         }
       >
-        <PageHeader title={title} subtitle={subtitle} actions={inShell ? right : undefined} style={styles.headerCopy} />
+        {headerContent ?? <PageHeader title={title} subtitle={subtitle} actions={inShell ? right : undefined} style={styles.headerCopy} />}
         {error ? (
           <ContentState kind="error" compact title="Unable to load" description={error} onAction={onRetry} style={styles.errorCard} />
         ) : null}

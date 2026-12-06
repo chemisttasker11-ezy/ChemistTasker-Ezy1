@@ -16,14 +16,24 @@ const paymentUrl = 'https://invoices.example.test/synthetic-renewal';
 
 function fixture({ org = false, membership = admin, pharmacyId, checkout } = {}) {
   const hooks = createHookScheduler();
+  hooks.react.useSyncExternalStore = (_subscribe, snapshot) => snapshot();
   const scope = {
-    user: { id: 12, role: org ? 'ORGANIZATION' : 'OWNER' }, session: 1, ready: true,
+    user: { id: 12, role: org ? 'ORGANIZATION' : 'OWNER' }, session: 1, identityGeneration: 1, ready: true,
     pharmacyId, params: { checkout, url: 'https://untrusted.example/?token=secret', pharmacy_id: org ? '42' : '99' }, membership,
   };
-  const calls = { reads: [], opens: [], alerts: [], replace: [], nativePurchases: [], dashboard: [], previews: [], cancel: [] };
+  const calls = { reads: [], opens: [], alerts: [], replace: [], cleared: [], nativePurchases: [], dashboard: [], previews: [], cancel: [] };
   const replies = { subscriptions: [], opens: [], dashboards: [] };
-  const router = { replace: path => { calls.replace.push(path); delete scope.params.checkout; } };
-  const auth = { useAuth: () => ({ user: scope.user, isLoading: !scope.ready }) };
+  const router = {
+    replace: path => { calls.replace.push(path); delete scope.params.checkout; },
+    setParams: values => {
+      calls.cleared.push(Object.keys(values));
+      for(const [key,value] of Object.entries(values)) {
+        if(value===undefined)delete scope.params[key];
+        else scope.params[key]=value;
+      }
+    },
+  };
+  const auth = { useAuth: () => ({ user: scope.user, isLoading: !scope.ready, identityGeneration: scope.identityGeneration }) };
   const paper = Object.fromEntries(['Button', 'TextInput', 'HelperText', 'Surface', 'Text'].map(name => [name, name]));
   paper.Card = Object.assign(props => jsx('Card', props), { Content: 'Card.Content' });
   paper.useTheme = () => ({ colors: {} });
@@ -68,8 +78,8 @@ function fixture({ org = false, membership = admin, pharmacyId, checkout } = {})
   };
   const common = { react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     'react-native': rn, 'react-native-paper': paper, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    '@chemisttasker/shared-core': core, '@/context/AuthContext': auth, '@/utils/authSession': { getSessionGeneration: () => scope.session },
-    'expo-router': { useLocalSearchParams: () => scope.params, useRouter: () => router },
+    '@chemisttasker/shared-core': core, '@/context/AuthContext': auth, '@/utils/authSession': { getSessionGeneration: () => scope.session, watchSessionGeneration: () => () => {} },
+    'expo-router': { useLocalSearchParams: () => scope.params, useRouter: () => router, usePathname: () => org ? '/organization/billing' : '/owner/subscription-seats' },
     '@/constants/tokens': { colors: {}, radius: {}, space: {}, touch: { min: 44 } },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
   };
@@ -194,7 +204,9 @@ for (const [checkout, title, message] of [
     const h = fixture({ checkout });
     await h.settle();
     assert.deepEqual(h.calls.alerts, [[title, message]]);
-    assert.deepEqual(h.calls.replace, ['/owner/subscription-seats']);
+    assert.deepEqual(h.calls.replace, []);
+    assert.deepEqual(h.calls.cleared, [['checkout','url','pharmacy_id']]);
+    assert.deepEqual(h.calls.reads, [{ pharmacyId: null, user: 12 }], 'mount and initial return share one authorized GET');
     assert.deepEqual(h.calls.opens, []);
     assert.deepEqual(h.calls.nativePurchases, []);
     h.unmount();
@@ -300,5 +312,126 @@ test('a mismatched site payload cannot substitute any other organization billing
   assert.ok(!rows.some(row => row.type === 'Button' && text(row) === handoff));
   assert.deepEqual(h.calls.reads, []);
   assert.deepEqual(h.calls.opens, []);
+  h.unmount();
+});
+
+for (const marker of ['success', 'seat_success']) {
+  test(`initial ${marker} settles the shared status read; an extra phantom response cannot discard it`, async () => {
+    const h=fixture({checkout:marker}), status=deferred();
+    h.replies.subscriptions.push(status.promise,new Error('unneeded duplicate transport'));
+    const pending=await h.settle();
+    assert.ok(pending.some(row=>row.type==='Spinner'));
+    assert.equal(h.calls.reads.length,1);
+    status.resolve(inactive);
+    const current=await h.settle();
+    assert.match(rendered(current),/No active subscription/);
+    assert.doesNotMatch(rendered(current),/Could not load your subscription|Current seats/);
+    assert.equal(h.calls.reads.length,1);
+    assert.equal(h.replies.subscriptions.length,1);
+    assert.deepEqual(h.calls.opens,[]);
+    assert.deepEqual(h.calls.nativePurchases,[]);
+    assert.deepEqual(h.calls.cancel,[]);
+    h.unmount();
+  });
+}
+
+test('manual status retry after a genuine single read failure starts only one new current GET',async()=>{
+  const h=fixture({checkout:'success'});
+  h.replies.subscriptions.push(Error('private transport detail'));
+  const failed=await h.settle();
+  assert.match(rendered(failed),/Could not load your subscription/);
+  assert.doesNotMatch(rendered(failed),/private transport detail|Current seats/);
+  assert.equal(h.calls.reads.length,1);
+  const retry=deferred();
+  h.replies.subscriptions.push(retry.promise);
+  const press=action(failed,'Refresh status').onPress;
+  press();press();
+  assert.equal(h.calls.reads.length,2);
+  retry.resolve(active);
+  assert.match(rendered(await h.settle()),/Current seats: 8/);
+  assert.deepEqual(h.calls.replace,[]);
+  assert.equal(h.calls.cleared.length,1);
+  assert.deepEqual(h.calls.nativePurchases,[]);
+  h.unmount();
+});
+
+test('later same return marker after cleanup performs a fresh status observation; cancel neither asserts success nor reads again',async()=>{
+  const h=fixture({checkout:'seat_success'});
+  await h.settle();
+  assert.equal(h.calls.reads.length,1);
+  h.replies.subscriptions.push({...active,staffCount:9});
+  h.scope.params.checkout='seat_success';
+  const later=await h.settle();
+  assert.match(rendered(later),/Current seats: 9/);
+  assert.equal(h.calls.reads.length,2);
+  assert.equal(h.calls.cleared.length,2);
+  h.scope.params.checkout='seat_cancel';
+  const cancelled=await h.settle();
+  assert.match(rendered(cancelled),/Current seats: 9/);
+  assert.equal(h.calls.reads.length,2);
+  assert.deepEqual(h.calls.alerts.at(-1),['Extra seats','Checkout was cancelled.']);
+  assert.equal(h.calls.cleared.length,3);
+  assert.deepEqual(h.calls.replace,[]);
+  assert.deepEqual(h.calls.nativePurchases,[]);
+  h.unmount();
+});
+
+test('a later distinct return while an ordinary status read is pending supersedes that pre-return observation',async()=>{
+  const h=fixture(), beforeReturn=deferred(), returned=deferred();
+  h.replies.subscriptions.push(beforeReturn.promise,returned.promise);
+  await h.settle();
+  assert.equal(h.calls.reads.length,1);
+  h.scope.params.checkout='success';
+  await h.settle();
+  assert.equal(h.calls.reads.length,2);
+  returned.resolve({...active,staffCount:13});
+  assert.match(rendered(await h.settle()),/Current seats: 13/);
+  beforeReturn.reject(Error('stale failure'));
+  assert.match(rendered(await h.settle()),/Current seats: 13/);
+  assert.deepEqual(h.calls.nativePurchases,[]);
+  h.unmount();
+});
+
+test('ambiguous array-of-marker and unrecognized marker never imply return success or another read',async()=>{
+  for(const checkout of [['success','seat_success'],'unrecognized']){
+    const h=fixture({checkout});
+    const result=await h.settle();
+    assert.match(rendered(result),/Current seats: 8/);
+    assert.equal(h.calls.reads.length,1);
+    assert.deepEqual(h.calls.alerts,[]);
+    assert.deepEqual(h.calls.replace,[]);
+    assert.equal(h.calls.cleared.length,1);
+    h.unmount();
+  }
+});
+
+test('a same-id auth rotation hides former status until the generation commits and ignores the late old return',async()=>{
+  const h=fixture({checkout:'success'}), previous=deferred();
+  h.replies.subscriptions.push(previous.promise);
+  await h.settle();
+  h.scope.session=2;
+  assert.ok((await h.settle()).some(row=>row.type==='Spinner'));
+  assert.equal(h.calls.reads.length,1);
+  previous.resolve({...active,accountName:'Old private account'});
+  const awaiting=await h.settle();
+  assert.doesNotMatch(rendered(awaiting),/Old private account|Current seats/);
+  h.scope.identityGeneration=2;
+  h.replies.subscriptions.push({...active,accountName:'New verified account',staffCount:11});
+  const refreshed=await h.settle();
+  assert.match(rendered(refreshed),/New verified account[\s\S]*Current seats: 11/);
+  assert.equal(h.calls.reads.length,2);
+  assert.deepEqual(h.calls.nativePurchases,[]);
+  h.unmount();
+});
+
+
+test('organization keeps its configured billing return navigation rather than clearing on the owner route',async()=>{
+  const h=fixture({org:true,checkout:'success'});
+  const current=await h.settle();
+  assert.match(rendered(current),/Current seats: 8/);
+  assert.deepEqual(h.calls.reads,[{pharmacyId:42,user:12}]);
+  assert.deepEqual(h.calls.replace,['/organization/profile?billing=1']);
+  assert.deepEqual(h.calls.cleared,[]);
+  assert.deepEqual(h.calls.nativePurchases,[]);
   h.unmount();
 });

@@ -74,7 +74,10 @@ test('one phone-sized review books both original dates during a pending reductio
   await expect(review.getByText('Fixture Worker · Original accepted dates', { exact: true })).toBeVisible();
   await expect(review.getByText(/09 Dec 2026.*08:00 - 12:00.*72\.50 AUD/)).toBeVisible();
   await expect(review.getByText(/10 Dec 2026.*08:00 - 12:00.*84\.00 AUD/)).toBeVisible();
-  await expect(review.getByText('Proposed dates, not booked by this confirmation:')).toBeVisible();
+  const details = review.getByRole('region', { name: 'Review details' });
+  await expect(details).toHaveAttribute('tabindex', '0');
+  await expect(details.getByRole('heading', { name: 'ChemistTasker platform fee: AUD $50.00' })).toBeVisible();
+  await expect(review.getByText('Proposed schedule (not applied)', { exact: true })).toBeVisible();
   await expect(review.getByText(/10 Dec 2026.*09:00 - 12:00/)).toBeVisible();
   await expect(review.getByText('Fixture platform fee terms.')).toBeVisible();
   await expect(review.getByText('Fixture cancellation terms.')).toBeVisible();

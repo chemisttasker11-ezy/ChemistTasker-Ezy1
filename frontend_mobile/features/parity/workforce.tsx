@@ -5,7 +5,7 @@ import { GuardedDatePickerInput as DatePickerInput } from '@/components/security
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { workforce } from '@chemisttasker/shared-core';
+import { workforce, type WorkforceEmploymentEngagement } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
@@ -74,6 +74,10 @@ const nextIsoDate = (value: string) => {
   return date.toISOString().slice(0, 10);
 };
 
+type HistoryRead =
+  | { scope: string; rows: WorkforceEmploymentEngagement[] }
+  | { scope: string; error: string };
+
 function usePharmacy() {
   const workspace = useWorkspace();
   const router = useRouter();
@@ -99,6 +103,10 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const employmentPath = (path: string) => `${path}${path.includes('?') ? '&' : '?'}pharmacy_id=${pharmacyId}` as any;
   const shareGeneration = useRef(0);
   const shareScope = `${user?.id ?? 'signed-out'}:${pharmacyId ?? 'none'}`;
+  const historyScope = screen === 'history' && user && pharmacyId
+    ? JSON.stringify([shareScope, getSessionGeneration(), params.id]) : null;
+  const historyScopeRef = useRef(historyScope);
+  historyScopeRef.current = historyScope;
   const shareScopeRef = useRef(shareScope);
   shareScopeRef.current = shareScope;
   useEffect(() => () => { shareGeneration.current += 1; }, [user?.id, pharmacyId]);
@@ -107,6 +115,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [engagements, setEngagements] = useState<any[]>([]);
+  const [historyRead, setHistoryRead] = useState<HistoryRead | null>(null);
   const [staff, setStaff] = useState<any[]>([]);
   const [payroll, setPayroll] = useState<any>(null);
   const [periods, setPeriods] = useState<any[]>([]);
@@ -123,11 +132,13 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
 
   const load = useCallback(async () => {
     const request = ++loadGeneration.current, session = getSessionGeneration();
-    const current = () => shareScopeRef.current === shareScope && request === loadGeneration.current && session === getSessionGeneration();
+    const current = () => shareScopeRef.current === shareScope && historyScopeRef.current === historyScope
+      && request === loadGeneration.current && session === getSessionGeneration();
     if (!pharmacyId || !user) {
       setLoading(false);
       return;
     }
+    if (historyScope) setHistoryRead(null);
     setError('');
     try {
       if (screen === 'payroll-configuration') {
@@ -150,14 +161,22 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
       } else {
         const rows = await workforce.listEmploymentEngagements(pharmacyId);
         if (!current()) return;
-        setEngagements(Array.isArray(rows) ? rows : []);
+        if (historyScope) {
+          if (!Array.isArray(rows)) throw new Error('The pharmacy did not return employment history.');
+          setHistoryRead({ scope: historyScope, rows });
+        } else {
+          setEngagements(Array.isArray(rows) ? rows : []);
+        }
       }
     } catch (e) {
-      if (current()) setError(errorMessage(e, 'Unable to load workforce data.'));
+      if (current()) {
+        if (historyScope) setHistoryRead({ scope: historyScope, error: 'Couldn’t check employment history for this pharmacy.' });
+        else setError(errorMessage(e, 'Unable to load workforce data.'));
+      }
     } finally {
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId, shareScope]);
+  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -330,21 +349,28 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   }
 
   if (screen === 'history') {
-    const membershipId = target?.membership_id;
-    const rows = membershipId ? engagements.filter((row: any) => Number(row.membership_id) === Number(membershipId)) : engagements.filter((row: any) => String(row.public_id || row.id) === String(params.id));
+    const read = historyRead?.scope === historyScope ? historyRead : null;
+    const verified = read && 'rows' in read ? read.rows : null;
+    const membershipId = verified?.find((row) => String(row.public_id || row.id) === String(params.id))?.membership_id;
+    const rows = verified?.filter((row) => membershipId
+      ? Number(row.membership_id) === Number(membershipId)
+      : String(row.public_id || row.id) === String(params.id));
     return (
-      <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
-        <Section title="Dated terms">
-          {rows.length ? rows.sort((a: any,b: any) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))).map((row: any) => (
-            <DataRow
-              key={row.public_id || row.id}
-              title={row.award_classification || replaceUnderscore(row.role)}
-              subtitle={`${row.effective_from || '—'} → ${row.effective_to || 'Current'} · Weekday ${money(row.rate_weekday)}/hr`}
-              status={engagementStatus(row)}
-              onPress={() => router.push(employmentPath(`/workforce/employment-engagements/${row.public_id || row.id}`))}
-            />
-          )) : <EmptyState title="No history" body="No dated employment terms were found." />}
-        </Section>
+      <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={Boolean(historyScope && !read)}
+        error={read && 'error' in read ? read.error : undefined} onRetry={load}>
+        {rows ? (
+          <Section title="Dated terms">
+            {rows.length ? rows.sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))).map((row) => (
+              <DataRow
+                key={row.public_id || row.id}
+                title={row.award_classification || replaceUnderscore(row.role)}
+                subtitle={`${row.effective_from || '—'} → ${row.effective_to || 'Current'} · Weekday ${money(row.rate_weekday)}/hr`}
+                status={engagementStatus(row)}
+                onPress={() => router.push(employmentPath(`/workforce/employment-engagements/${row.public_id || row.id}`))}
+              />
+            )) : <EmptyState title="No history" body="No dated employment terms were found." />}
+          </Section>
+        ) : null}
       </ParityPage>
     );
   }

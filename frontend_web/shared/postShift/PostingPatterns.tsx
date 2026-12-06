@@ -107,11 +107,9 @@ export default function PostingPatterns(props: Props) {
   if (!props.isCurrent()) return null;
   const dialogName = mode?.kind === 'save' ? 'Save as a shift pattern' : mode?.kind === 'rename' ? 'Rename shift pattern'
     : mode?.kind === 'delete' ? 'Delete shift pattern' : 'My shift patterns';
-  return <Stack spacing={1} sx={{ mb: 2 }}>
-    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+  return <>
       <Button sx={patternAction} onClick={browse} disabled={blocked || busy}>My shift patterns</Button>
       {canSave && <Button sx={patternAction} onClick={openSave} disabled={blocked || busy || writeUncertain}>Save as a shift pattern</Button>}
-    </Stack>
     {writeUncertain && !mode && <Alert severity="warning">Reload My shift patterns to check the previous change.</Alert>}
     {!mode && notice && <Alert severity="success" role="status">{notice}</Alert>}
     <Dialog open={Boolean(mode)} onClose={() => close()} fullWidth maxWidth="sm" aria-labelledby={title} aria-describedby={hint}>
@@ -159,5 +157,5 @@ export default function PostingPatterns(props: Props) {
         </Button>}
       </DialogActions>
     </Dialog>
-  </Stack>;
+  </>;
 }

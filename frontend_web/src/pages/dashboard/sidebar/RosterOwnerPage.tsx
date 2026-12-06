@@ -38,7 +38,6 @@ import { calendarViews, calendarMessages, getDateRangeForView, CalendarViewKey }
 import { useAuth } from '../../../contexts/AuthContext';
 import { ROSTER_COLORS } from '../../../constants/rosterColors';
 import { rosterEventForeground } from '../../../utils/rosterEventAppearance';
-import { BRAND_COLORS, BRAND_FONTS } from '../../../constants/brandTheme';
 import RosterPlanningToolbar from '../../../components/roster/RosterPlanningToolbar';
 import { useCalendarDragScroll } from '../../../components/roster/useCalendarDragScroll';
 import RosterCoveragePanel from '../../../features/workforce/RosterCoveragePanel';
@@ -278,6 +277,7 @@ export default function RosterOwnerPage() {
           setAssignments(assignmentsData);
           setWorkerRequests(requestsData);
           setOpenShifts(openShiftData);
+          setRosterLoadError(null);
         }
       } catch (err) {
         console.error("Failed to load initial page data", err);
@@ -947,7 +947,7 @@ export default function RosterOwnerPage() {
         onChange={handleTabChange}
         sx={{
           mb: { xs: 2, md: 2.5 },
-          borderBottom: '1px solid #E3E9F2',
+          borderBottom: '1px solid var(--ct-border-color)',
           maxWidth: '100%',
           '& .MuiTabs-scroller': { overflowX: 'auto !important' },
           '& .MuiTab-root': {
@@ -955,15 +955,15 @@ export default function RosterOwnerPage() {
             minWidth: { xs: 154, md: 195 },
             maxWidth: { xs: 220, md: 320 },
             px: { xs: 1.5, md: 2 },
-            fontFamily: BRAND_FONTS.body,
+            fontFamily: 'var(--ct-font-body)',
             fontWeight: 600,
-            color: BRAND_COLORS.body,
+            color: 'var(--ct-text-secondary)',
             '&.Mui-selected': {
-              color: BRAND_COLORS.purple,
+              color: 'var(--ct-accent-strong)',
             },
           },
           '& .MuiTabs-indicator': {
-            backgroundColor: BRAND_COLORS.purple,
+            backgroundColor: 'var(--ct-accent-strong)',
             height: 3,
             borderRadius: '3px 3px 0 0',
           },
@@ -983,7 +983,7 @@ export default function RosterOwnerPage() {
         <Button
           variant="outlined"
           startIcon={<AccessTimeRoundedIcon />}
-          sx={{ minHeight: 44, borderColor: '#D8E1EF', color: '#344563', textTransform: 'none', fontWeight: 750 }}
+          sx={{ minHeight: 44, borderColor: 'var(--ct-border-color)', color: 'var(--ct-text-primary)', textTransform: 'none', fontWeight: 750 }}
           disabled={!selectedPharmacyId}
           onClick={() => navigate(`/dashboard/workforce/timesheets?pharmacy_id=${selectedPharmacyId ?? ''}`)}
         >
@@ -993,7 +993,7 @@ export default function RosterOwnerPage() {
           variant="outlined"
           disabled={!selectedPharmacyId}
           startIcon={<SettingsOutlinedIcon />}
-          sx={{ minHeight: 44, borderColor: '#D8E1EF', color: '#344563', textTransform: 'none', fontWeight: 750 }}
+          sx={{ minHeight: 44, borderColor: 'var(--ct-border-color)', color: 'var(--ct-text-primary)', textTransform: 'none', fontWeight: 750 }}
           onClick={() => navigate(`/dashboard/workforce/settings?pharmacy_id=${selectedPharmacyId ?? ''}`)}
         >
           Workforce settings
@@ -1002,17 +1002,17 @@ export default function RosterOwnerPage() {
           variant="text"
           disabled={!selectedPharmacyId}
           startIcon={<FactCheckOutlinedIcon />}
-          sx={{ minHeight: 44, color: '#5222B8', textTransform: 'none', fontWeight: 750 }}
+          sx={{ minHeight: 44, color: 'var(--ct-accent-strong)', textTransform: 'none', fontWeight: 750 }}
           onClick={() => navigate(`/dashboard/attendance/reviews?pharmacy_id=${selectedPharmacyId ?? ''}`)}
         >
           Attendance review
         </Button>
       </Stack>
 
-      {pageError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => setPageRetryToken((value) => value + 1)} sx={{ minHeight: 44, fontWeight: 800 }}>Retry</Button>}>{pageError}</Alert>}
-      {rosterLoadError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadAssignments} sx={{ minHeight: 44, fontWeight: 800 }}>Retry</Button>}>{rosterLoadError}</Alert>}
+      {pageError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => setPageRetryToken((value) => value + 1)} sx={{ minHeight: 44, fontWeight: 800 }}>Reload roster</Button>}>{pageError}</Alert>}
+      {rosterLoadError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadAssignments} sx={{ minHeight: 44, fontWeight: 800 }}>Refresh roster</Button>}>{rosterLoadError}</Alert>}
       {!selectedPharmacyId && !pageError && <Alert severity="info" sx={{ mb: 2 }}>No pharmacy roster is available in your current workspace. Select an accessible pharmacy to continue.</Alert>}
-      <RosterManagerOverview
+      {selectedPharmacyId && !pageError && !rosterLoadError && <RosterManagerOverview
         calendarDate={calendarDate}
         assignments={assignments}
         openShifts={openShifts}
@@ -1020,7 +1020,7 @@ export default function RosterOwnerPage() {
         loading={isAssignmentsLoading}
         onReviewLeave={(assignment) => handleSelectEvent({ resource: assignment })}
         onReviewCover={(request) => handleSelectEvent({ resource: { isCoverRequest: true, originalRequest: request } })}
-      />
+      />}
 
       {/* Roster V2 Weekly Planning, Draft/Publish, Validation & Templates Toolbar */}
       <RosterPlanningToolbar
@@ -1050,50 +1050,40 @@ export default function RosterOwnerPage() {
             mb: 2,
           }}>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'flex-start', sm: 'center' }}>
-                <Typography variant="h5" sx={{ fontFamily: BRAND_FONTS.heading, fontWeight: 700, color: BRAND_COLORS.navy }}>
-                  Roster Calendar
+                <Typography component="h2" variant="h5" sx={{ color: 'var(--ct-text-primary)' }}>
+                  Roster calendar
                 </Typography>
-                <ButtonGroup size="small" variant="outlined" sx={{ bgcolor: 'white', borderRadius: '8px' }}>
-                  <Button
-                    variant={calendarSubView === 'TIMELINE' ? 'contained' : 'outlined'}
-                    onClick={() => setCalendarSubView('TIMELINE')}
-                    sx={{
-                      bgcolor: calendarSubView === 'TIMELINE' ? BRAND_COLORS.purple : 'white',
-                      color: calendarSubView === 'TIMELINE' ? 'white' : BRAND_COLORS.navy,
-                      textTransform: 'none',
-                      fontWeight: 600,
-                      fontSize: 12,
-                      px: 1.75,
-                      '&:hover': {
-                        bgcolor: calendarSubView === 'TIMELINE' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-                      },
-                    }}
-                  >
-                    Horizontal Grid
+                <ButtonGroup aria-label="Calendar layout" size="small" variant="text" sx={{
+                  width: { xs: '100%', sm: 'auto' },
+                  flexWrap: 'wrap',
+                  gap: 0.5,
+                  p: 0.5,
+                  bgcolor: 'var(--ct-subtle-bg)',
+                  border: '1px solid var(--ct-border-color)',
+                  borderRadius: '12px',
+                  '& .MuiButton-root': {
+                    minHeight: 44,
+                    flexGrow: { xs: 1, sm: 0 },
+                    border: 0,
+                    borderRadius: '9px',
+                    color: 'var(--ct-text-primary)',
+                    '&:hover': { bgcolor: 'var(--ct-hover-bg)' },
+                    '&[aria-pressed="true"]': { color: 'var(--ct-tone-violet-fg)', bgcolor: 'var(--ct-tone-violet-bg)' },
+                  },
+                }}>
+                  <Button aria-pressed={calendarSubView === 'TIMELINE'} onClick={() => setCalendarSubView('TIMELINE')}>
+                    Horizontal grid
                   </Button>
-                  <Button
-                    variant={calendarSubView === 'CLASSIC' ? 'contained' : 'outlined'}
-                    onClick={() => setCalendarSubView('CLASSIC')}
-                    sx={{
-                      bgcolor: calendarSubView === 'CLASSIC' ? BRAND_COLORS.purple : 'white',
-                      color: calendarSubView === 'CLASSIC' ? 'white' : BRAND_COLORS.navy,
-                      textTransform: 'none',
-                      fontWeight: 600,
-                      fontSize: 12,
-                      px: 1.75,
-                      '&:hover': {
-                        bgcolor: calendarSubView === 'CLASSIC' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-                      },
-                    }}
-                  >
-                    Classic View
+                  <Button aria-pressed={calendarSubView === 'CLASSIC'} onClick={() => setCalendarSubView('CLASSIC')}>
+                    Classic view
                   </Button>
                 </ButtonGroup>
               </Stack>
               <FormControl sx={{ width: { xs: '100%', sm: 300 }, alignSelf: { xs: 'stretch', md: 'center' } }}>
-                  <InputLabel>Filter by Role</InputLabel>
+                  <InputLabel id="roster-calendar-role-label">Filter by Role</InputLabel>
                   <Select
                       multiple
+                      labelId="roster-calendar-role-label"
                       value={roleFilters}
                       onChange={handleRoleFilterChange}
                       input={<OutlinedInput label="Filter by Role" />}
@@ -1113,7 +1103,7 @@ export default function RosterOwnerPage() {
               </FormControl>
           </Box>
 
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2, fontFamily: BRAND_FONTS.body }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Click an empty time slot to create a new shift, or click an existing assignment to manage it. Assignments with pending leave requests are highlighted in grey.
           </Typography>
 

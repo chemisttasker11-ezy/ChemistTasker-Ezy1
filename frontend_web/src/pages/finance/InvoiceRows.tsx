@@ -79,20 +79,20 @@ export function ReceivedInvoiceRow({ invoice, busy, openHistory, onPdf }: {
       <Box sx={{ minWidth: 0, gridColumn: { xs: '1 / -1', md: 'auto' } }}>
         <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
           <Typography sx={rowTitle}>{invoice.payload.issuer_name || 'Contractor'}</Typography>
-          <FinanceStatusPill invoice={invoice} />
+          <FinanceStatusPill invoice={invoice} archived={historicalOnly} />
           {historicalOnly ? <Pill outlined label="Last sent version" title="A newer version is saved but not sent yet" /> : null}
         </Stack>
-        <Typography sx={rowMeta}>{[invoice.number, invoice.payload.customer?.name, `Issued ${formatDay(invoice.payload.invoice_date)}`, dueText(invoice)].filter(Boolean).join(' · ')}</Typography>
+        <Typography sx={rowMeta}>{[invoice.number, invoice.payload.customer?.name, `Issued ${formatDay(invoice.payload.invoice_date)}`, dueText(invoice, historicalOnly)].filter(Boolean).join(' · ')}</Typography>
         {key === 'waiting' && invoice.last_review_note ? <RowNote tone="amber">You asked: {invoice.last_review_note}</RowNote> : null}
         {historicalOnly ? <RowNote tone="neutral">The contractor saved a newer version but hasn't sent it. You're seeing the last one they sent.</RowNote> : null}
       </Box>
       <Typography sx={{ ...amountSx, textAlign: { xs: 'left', md: 'right' } }}>{dollars(invoice.calculation.payable)}</Typography>
       <Stack direction="row" spacing={0.75} justifyContent="flex-end">
-        <Button variant={key === 'review' && !historicalOnly ? 'contained' : 'outlined'} disabled={busy} startIcon={<FileText size={15} />} onClick={() => openHistory(invoice)} aria-label={`Review ${invoice.number} from ${invoice.payload.issuer_name}`} sx={{ minHeight: 40, minWidth: 112 }}>
+        <Button variant={key === 'review' && !historicalOnly ? 'contained' : 'outlined'} disabled={busy} startIcon={<FileText size={15} />} onClick={() => openHistory(invoice)} aria-label={`${key === 'review' && !historicalOnly ? 'Review' : 'View'} ${invoice.number} from ${invoice.payload.issuer_name || 'contractor'}`} sx={{ minHeight: 44, minWidth: 108 }}>
           {key === 'review' && !historicalOnly ? 'Review' : 'View'}
         </Button>
         <Tooltip title="Download PDF">
-          <IconButton aria-label={`Download ${invoice.number} PDF`} disabled={busy} onClick={() => onPdf(invoice)} sx={{ width: 40, height: 40, border: '1px solid var(--ct-border-color)', borderRadius: '12px' }}>
+          <IconButton aria-label={`Download ${invoice.number} PDF`} disabled={busy} onClick={() => onPdf(invoice)} sx={{ width: 44, height: 44, border: '1px solid var(--ct-border-color)', borderRadius: '12px' }}>
             <Download size={17} />
           </IconButton>
         </Tooltip>

@@ -1,5 +1,6 @@
 import { visuallyHidden } from '@mui/utils';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -23,6 +24,11 @@ import {
 import OwnerAssignedShiftBoard from './OwnerAssignedShiftBoard';
 import { WorkerProfileDialog } from './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog';
 import CancellationLink from '../../../features/cancellations/CancellationLink';
+import DashboardContentState from '../../../components/dashboard/DashboardContentState';
+import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
+
+type DelegatedScope = { pharmacyId: number; pharmacyName?: string | null; session: number };
+type DelegatedReadProblem = 'retry' | 'unavailable' | null;
 
 type DeferredPayrollOffer = {
   id: number;
@@ -41,15 +47,20 @@ type DeferredPayrollOffer = {
   };
 };
 
-export default function ConfirmedShiftsPage() {
+export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope?: DelegatedScope } = {}) {
   const { activePersona, activeAdminPharmacyId } = useAuth();
-  const scopedPharmacyId =
-    activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
+  const scopedPharmacyId = delegatedScope?.pharmacyId ??
+    (activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
-      : null;
+      : null);
+  const delegatedSession = delegatedScope?.session;
+  const delegatedName = delegatedScope?.pharmacyName?.trim() || "this pharmacy";
 
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loadingShifts, setLoadingShifts] = useState(true);
+  const [readProblem, setReadProblem] = useState<DelegatedReadProblem>(null);
+  const [attempt, setAttempt] = useState(0);
+  const confirmedSurface = useRef<HTMLElement | null>(null);
   const [deferredPayrollOffers, setDeferredPayrollOffers] = useState<DeferredPayrollOffer[]>([]);
   const [activatingPayrollOfferId, setActivatingPayrollOfferId] = useState<number | null>(null);
   const [profile, setProfile] = useState<ShiftUser | null>(null);
@@ -61,9 +72,14 @@ export default function ConfirmedShiftsPage() {
   });
 
   useEffect(() => {
+    let active = true;
+    const current = () => active && (delegatedSession === undefined || getSessionGeneration() === delegatedSession);
+    if (!current()) return;
     setLoadingShifts(true);
+    setReadProblem(null);
     fetchConfirmedShifts()
       .then((data) => {
+        if (!current()) return;
         const filtered =
           scopedPharmacyId != null
             ? data.filter((shift: Shift) => {
@@ -74,9 +90,18 @@ export default function ConfirmedShiftsPage() {
             : data;
         setShifts(filtered);
       })
-      .catch(() => setSnackbar({ open: true, msg: 'Failed to load confirmed shifts' }))
-      .finally(() => setLoadingShifts(false));
-  }, [scopedPharmacyId]);
+      .catch((failure: unknown) => {
+        if (!current()) return;
+        if (delegatedSession === undefined) {
+          setSnackbar({ open: true, msg: 'Failed to load confirmed shifts' });
+          return;
+        }
+        const status = (failure as { status?: number } | null)?.status;
+        setReadProblem(status === 401 || status === 403 || status === 404 ? 'unavailable' : 'retry');
+      })
+      .finally(() => { if (current()) setLoadingShifts(false); });
+    return () => { active = false; };
+  }, [scopedPharmacyId, delegatedSession, attempt]);
 
   useEffect(() => {
     let active = true;
@@ -155,6 +180,17 @@ export default function ConfirmedShiftsPage() {
       });
   };
 
+  const board = (
+    <OwnerAssignedShiftBoard
+      title="Confirmed Shifts"
+      shifts={shifts}
+      loading={loadingShifts}
+      emptyText="Shifts show here once a worker is booked and confirmed."
+      mode="confirmed"
+      onViewAssigned={openProfile}
+    />
+  );
+
   return (
     <Container maxWidth={false} disableGutters>
       <Typography component="h2" sx={visuallyHidden}>Confirmed Shifts</Typography>
@@ -204,14 +240,29 @@ export default function ConfirmedShiftsPage() {
         </Stack>
       )}
 
-      <OwnerAssignedShiftBoard
-        title="Confirmed Shifts"
-        shifts={shifts}
-        loading={loadingShifts}
-        emptyText="Shifts show here once a worker is booked and confirmed."
-        mode="confirmed"
-        onViewAssigned={openProfile}
-      />
+      {delegatedScope ? (
+        <Box component="section" aria-label="Pharmacy confirmed shifts" ref={confirmedSurface} tabIndex={-1}
+          sx={{ '&:focus': { outline: 'none' } }}>
+          {readProblem === 'retry' ? (
+            <DashboardContentState kind="error" title="Couldn’t load confirmed shifts"
+              description={`Try again to check bookings at ${delegatedName}.`}
+              actionLabel="Retry confirmed shifts" stableActionFocus onAction={() => {
+                if (getSessionGeneration() !== delegatedScope.session) return;
+                confirmedSurface.current?.focus({ preventScroll: true });
+                setReadProblem(null);
+                setLoadingShifts(true);
+                setShifts([]);
+                setAttempt(attempt + 1);
+              }} />
+          ) : readProblem === 'unavailable' ? (
+            <Stack spacing={1.5}>
+              <Alert severity="info">Confirmed shifts aren’t available to you at {delegatedName}.</Alert>
+              <Button component={Link} to={`/dashboard/admin/${delegatedScope.pharmacyId}/overview`}
+                sx={{ alignSelf: 'flex-start', minHeight: 44 }}>Go to pharmacy overview</Button>
+            </Stack>
+          ) : board}
+        </Box>
+      ) : board}
 
       <Snackbar
         open={snackbar.open}

@@ -348,11 +348,18 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     }, { replace: true });
   };
 
+  const platformSelectionIsCurrent = () => canUsePlatformWorkspace && getSessionGeneration() === mountedSession
+    && workerVerificationScopeRef.current === workerVerificationScope && navigationScopeRef.current === navigationScope;
+
+  const openPlatformFromCommunity = () => {
+    if (!platformSelectionIsCurrent() || !workerShiftBase || !routeMatchesWorker || section !== "community") return;
+    // The destination shell sets Platform after the route changes. Clearing
+    // the workspace on this denied route first can remount the old read.
+    navigate(workerShiftWorkspaceHref(workerShiftBase, "public", new URLSearchParams()));
+  };
+
   const handleSelectPlatform = () => {
-    if (!canUsePlatformWorkspace || getSessionGeneration() !== mountedSession
-        || workerVerificationScopeRef.current !== workerVerificationScope || navigationScopeRef.current !== navigationScope) {
-      return;
-    }
+    if (!platformSelectionIsCurrent()) return;
     setWorkspace("platform");
     setSelectedPharmacyId(null);
     setWorkspacePharmacyId(null);
@@ -414,6 +421,6 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     }, { replace: true });
   };
 
-  return { user, activePersona, isAdminUser, selectRolePersona, selectAdminPersona, setActivePersona, navigate, workspace, canUseInternal, selectedPharmacyId, pharmacies, isOrgUser, hasOwnPersona, delegatedAdminAssignments, canUsePlatformWorkspace, showPharmacySelector, selectedPharmacy, otherStaffRoleType, handleSelectPlatform, handleSelectPharmacy, handleSelectAllOrganizationPharmacies, publicLinkState, retryWorkerVerification, canOpenCommunity, openCommunity, communityPharmacies, workerShiftRoute,
+  return { user, activePersona, isAdminUser, selectRolePersona, selectAdminPersona, setActivePersona, navigate, workspace, canUseInternal, selectedPharmacyId, pharmacies, isOrgUser, hasOwnPersona, delegatedAdminAssignments, canUsePlatformWorkspace, showPharmacySelector, selectedPharmacy, otherStaffRoleType, handleSelectPlatform, openPlatformFromCommunity, handleSelectPharmacy, handleSelectAllOrganizationPharmacies, publicLinkState, retryWorkerVerification, canOpenCommunity, openCommunity, communityPharmacies, workerShiftRoute,
     workerDashboardHref: user?.role === "PHARMACIST" ? "/dashboard/pharmacist/overview" : user?.role === "OTHER_STAFF" ? "/dashboard/otherstaff/overview" : "/dashboard" };
 }

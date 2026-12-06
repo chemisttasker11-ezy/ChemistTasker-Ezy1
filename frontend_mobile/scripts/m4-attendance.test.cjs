@@ -53,6 +53,7 @@ function hooks() {
       return slot[i].value;
     },
     useCallback(fn, deps) { return react.useMemo(() => fn, deps); },
+    useSyncExternalStore(_subscribe, snapshot) { return snapshot(); },
     useEffect(fn, deps) {
       const i = take(), fiber = active, prior = fiber.effects.get(i);
       if (!prior || depsChanged(prior.deps, deps)) {
@@ -112,10 +113,10 @@ function hooks() {
 function screenHarness() {
   const env = { screen: 'reviews', user: { id: 5, role: 'PHARMACIST', admin_assignments: [
     { pharmacy_id: 11, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] },
-  ] }, pharmacy: 11, adminPharmacy: 11, params: {}, pathname: '/attendance/reviews' };
+  ] }, pharmacy: 11, adminPharmacy: 11, params: {}, identityGeneration: 0, pathname: '/attendance/reviews' };
   const io = { pending: [], pendingRows: [], pendingReplies: [], timeline: [],
     timelineReplies: [], correct: [], approve: [], reject: [],
-    approveReply: null, rejectReply: null, missing: [], comments: [], navigations: [] };
+    approveReply: null, rejectReply: null, missing: [], comments: [], navigations: [], workerReads: [], workerReplies: [], workerActions: [], cameraRequests: [] };
   const engine = hooks();
   const focusListeners = new Set();
   let focused = true, sessionGeneration = 0;
@@ -126,7 +127,7 @@ function screenHarness() {
   }).hasAdminCapability;
   const capability = (name, pharmacy) =>
     capabilityPolicy(env.user, name, { pharmacyId: pharmacy });
-  const auth = { useAuth: () => ({ user: env.user, hasCapability: capability }) };
+  const auth = { useAuth: () => ({ user: env.user, identityGeneration: env.identityGeneration, hasCapability: capability }) };
   const router = { push: url => io.navigations.push(url), replace: url => io.navigations.push(url) };
   const expo = { useRouter: () => router, useLocalSearchParams: () => env.params,
     usePathname: () => env.pathname,
@@ -169,7 +170,16 @@ function screenHarness() {
         io.reject.push(args);
         return io.rejectReply ? await io.rejectReply.promise : {};
       },
-      getWorkerStatus: async () => ({ has_active_session: false }),
+      getWorkerStatus: async () => {
+        io.workerReads.push({account:env.user?.id,generation:sessionGeneration});
+        const reply=io.workerReplies.shift();
+        if(reply instanceof Error)throw reply;
+        return reply?.promise ?? reply ?? { has_active_session:false, session_id:null, is_on_break:false };
+      },
+      clockIn: async () => { io.workerActions.push('clock in'); },
+      clockOut: async () => { io.workerActions.push('clock out'); },
+      breakStart: async () => { io.workerActions.push('start break'); },
+      breakEnd: async () => { io.workerActions.push('end break'); },
       getWorkerCoverTerms: async () => [], getPinPharmacies: async () => ({ pharmacies: [] }),
     },
     workforce: {
@@ -195,13 +205,13 @@ function screenHarness() {
     'react-native': { Alert: { alert() {} }, Linking: {}, View: 'View',
       StyleSheet: { create: x => x } },
     'react-native-paper': { Button: 'Button', Chip: 'Chip', Icon: 'Icon', Text: 'Text' },
-    'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [null, async () => ({})] },
+    'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [null, async () => { io.cameraRequests.push('camera permission'); return {}; }] },
     'expo-router': expo,
     '@chemisttasker/shared-core': api,
     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { default: 'TermsDialog' },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy }) },
     '@/context/AuthContext': auth,
-    '@/utils/authSession': { getSessionGeneration: () => sessionGeneration },
+    '@/utils/authSession': { getSessionGeneration: () => sessionGeneration, watchSessionGeneration: () => () => {} },
     '@/context/AdminWorkspaceContext': { useOptionalAdminWorkspace: () =>
       env.adminPharmacy == null ? null : { activePharmacyId: env.adminPharmacy, isLoading: false } },
     './ParityUI': widgets,
@@ -853,5 +863,93 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
     'no stale original event row may appear in the new session');
   assert.deepEqual(h.io.timeline, [78, 79],
     'the new session starts its own timeline and cannot inherit the former request');
+  h.engine.unmount();
+});
+
+const activeWorkerClock={has_active_session:true,session_id:41,pharmacy_name:'Fixture pharmacy',started_at:'2030-10-12T23:00:00Z',is_on_break:false};
+function workerClockHarness() {
+  const h=screenHarness();h.env.screen='clock';h.env.pathname='/attendance/clock';
+  return h;
+}
+async function settledClock(h) {
+  await h.render();return h.render();
+}
+const workerButton=(nodes,label)=>nodes.find(node=>node.type==='Button'&&node.props.children===label);
+const gpsLink=nodes=>nodes.find(node=>node.type==='ScreenLink'&&node.props.title==='Clock in or out with location');
+function assertNoClockDirection(nodes) {
+  assert.equal(nodes.some(node=>node.type==='MetricGrid'),false);
+  assert.equal(nodes.some(node=>node.type==='Section'&&/^Scan to clock|Manual fallback|Breaks$/.test(node.props.title)),false);
+  assert.equal(workerButton(nodes,'Open camera'),undefined);
+  assert.equal(workerButton(nodes,'Clock in with token'),undefined);
+  assert.equal(workerButton(nodes,'Clock out with token'),undefined);
+  assert.equal(workerButton(nodes,'Paid break (10 min)'),undefined);
+  assert.equal(nodes.some(node=>node.type==='Field'&&node.props.label==='Kiosk QR token'),false);
+}
+
+test('Expo clock distinguishes unreadable from idle, retries exactly one status GET and keeps the independently scoped GPS link', async()=>{
+  const h=workerClockHarness(), request=deferred(), retry=deferred();
+  h.io.workerReplies.push(request,retry);
+  let nodes=await settledClock(h);
+  assert.equal(h.find(nodes,'ParityPage').props.loading,true);assertNoClockDirection(nodes);
+  request.reject(Object.assign(Error('Private API transport error'),{status:503}));
+  nodes=await settledClock(h);
+  assertNoClockDirection(nodes);
+  assert.match(h.find(nodes,'ParityPage').props.error,/Could not check your current attendance status/);
+  assert.doesNotMatch(h.find(nodes,'ParityPage').props.error,/Private API transport error/);
+  gpsLink(nodes).props.onPress();assert.deepEqual(h.io.navigations,['/attendance/location']);
+  const tryAgain=h.find(nodes,'ParityPage').props.onRetry;
+  tryAgain();tryAgain();assert.equal(h.io.workerReads.length,2);
+  nodes=await settledClock(h);assertNoClockDirection(nodes);
+  retry.resolve(activeWorkerClock);
+  nodes=await settledClock(h);
+  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Clocked in');
+  assert.ok(workerButton(nodes,'Open camera'));assert.ok(workerButton(nodes,'Clock out with token'));
+  assert.ok(workerButton(nodes,'Paid break (10 min)'));
+  assert.equal(h.find(nodes,'ParityPage').props.onRetry,undefined);
+  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
+  h.engine.unmount();
+});
+
+test('Expo clock discards last verified direction on refocus, and old scanner and break callbacks cannot act',async()=>{
+  const h=workerClockHarness(), pending=deferred();
+  h.io.workerReplies.push(activeWorkerClock,pending);
+  let nodes=await settledClock(h);
+  const oldCamera=workerButton(nodes,'Open camera').props.onPress;
+  const oldBreak=workerButton(nodes,'Paid break (10 min)').props.onPress;
+  h.setFocused(false);h.setFocused(true);
+  oldCamera();oldBreak();
+  nodes=await settledClock(h);
+  assertNoClockDirection(nodes);
+  pending.reject(Error('Synthetic outage after focus'));
+  nodes=await settledClock(h);
+  assertNoClockDirection(nodes);
+  oldCamera();oldBreak();
+  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
+  h.find(nodes,'ParityPage').props.onRetry();
+  nodes=await settledClock(h);
+  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Not clocked in');
+  assert.ok(workerButton(nodes,'Clock in with token'));
+  oldCamera();oldBreak();
+  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
+  assert.equal(h.io.workerReads.length,3);
+  h.engine.unmount();
+});
+
+test('Expo clock malformed worker status and late signed-in responses cannot enable a direction',async()=>{
+  const h=workerClockHarness(), previous=deferred();
+  h.io.workerReplies.push(previous);
+  await settledClock(h);
+  h.replaceSession();
+  let nodes=await settledClock(h);assertNoClockDirection(nodes);
+  previous.resolve(activeWorkerClock);
+  nodes=await settledClock(h);assertNoClockDirection(nodes);assert.equal(h.io.workerReads.length,1);
+  h.io.workerReplies.push({has_active_session:true,session_id:null,is_on_break:false});
+  h.env.identityGeneration=1;
+  nodes=await settledClock(h);assertNoClockDirection(nodes);
+  assert.match(h.find(nodes,'ParityPage').props.error,/Could not check your current attendance status/);
+  h.find(nodes,'ParityPage').props.onRetry();
+  nodes=await settledClock(h);
+  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Not clocked in');
+  assert.deepEqual(h.io.workerReads.map(row=>row.generation),[0,1,1]);
   h.engine.unmount();
 });

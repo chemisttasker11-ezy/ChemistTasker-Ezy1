@@ -14,6 +14,7 @@ import DashboardPharmacySelector from "./dashboardShell/DashboardPharmacySelecto
 import DashboardPersonaSwitcher from "./dashboardShell/DashboardPersonaSwitcher";
 import { useDashboardWorkspaceScope } from "./dashboardShell/useDashboardWorkspaceScope";
 import DashboardContentState from "../components/dashboard/DashboardContentState";
+import { WorkerShiftRecoveryContext } from "./dashboardShell/WorkerShiftRecoveryContext";
 
 export default function DashboardTopShell({
   children,
@@ -27,6 +28,11 @@ export default function DashboardTopShell({
   const scope = useDashboardWorkspaceScope(forceAdminScope);
   const { user, workspace, selectedPharmacyId, otherStaffRoleType, showPharmacySelector, hasOwnPersona, isAdminUser } = scope;
   const isDark = useTheme().palette.mode === "dark";
+  const showPersonaSwitcher = hasOwnPersona && isAdminUser;
+  // In a delegated workspace there may be no pharmacy picker, but the
+  // role controls still need the full row on the smallest screens.
+  const separateNarrowPersona = showPersonaSwitcher;
+  const narrowCombinedScope = showPharmacySelector ? "@media (max-width: 599px)" : "@media (max-width: 383px)";
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const activePageLabel = useActiveDashboardPageLabel();
   const title = titleOverride ?? (activePageLabel && activePageLabel !== "Overview"
@@ -79,6 +85,34 @@ export default function DashboardTopShell({
     );
   }
 
+  const scopeControls = (
+    <>
+        <IconButton
+          aria-label="Open dashboard navigation"
+          aria-expanded={Boolean(menuAnchor)}
+          onClick={(event) => setMenuAnchor(event.currentTarget)}
+          sx={{
+            display: { xs: "inline-flex", lg: "none" },
+            width: 44,
+            height: 44,
+            flex: "0 0 auto",
+            color: "var(--ct-text-primary)",
+            border: "1px solid var(--ct-border-color)",
+            bgcolor: "var(--ct-surface-bg)",
+            "&:hover": { bgcolor: "var(--ct-hover-bg)" },
+            "&:focus-visible": {
+              outline: "3px solid rgba(0,141,219,.28)",
+              outlineOffset: 1,
+            },
+          }}
+        >
+          <MenuRoundedIcon />
+        </IconButton>
+        {showPharmacySelector && <DashboardPharmacySelector scope={scope.workerShiftRoute
+          ? { ...scope, pharmacies: scope.communityPharmacies, isOrgUser: false } : scope} />}
+    </>
+  );
+
   return (
     <LocalizationProvider dateAdapter={AdapterDayjs}>
       <Box
@@ -128,6 +162,7 @@ export default function DashboardTopShell({
       <Box sx={{ flex: "1 1 0%", minWidth: 0, display: "flex", flexDirection: "column" }}>
       <Box
         component="header"
+        data-ct-dashboard-masthead=""
         sx={{
           position: "sticky",
           top: 0,
@@ -138,10 +173,10 @@ export default function DashboardTopShell({
           minWidth: 0,
           maxWidth: "100%",
           minHeight: { xs: 72, md: 85 },
-          background: "rgba(255,255,255,0.93)",
+          bgcolor: isDark ? "var(--ct-surface-bg)" : "rgba(255,255,255,0.93)",
           backdropFilter: "blur(15px)",
-          borderBottom: "1px solid #EDF0F5",
-          boxShadow: "0 6px 18px rgba(6,18,58,0.035)",
+          borderBottom: "1px solid var(--ct-border-color)",
+          boxShadow: isDark ? "none" : "0 6px 18px rgba(6,18,58,0.035)",
         }}
       >
         <Stack
@@ -155,11 +190,31 @@ export default function DashboardTopShell({
             boxSizing: "border-box",
             minHeight: { xs: 72, md: 85 },
             px: { xs: 1.5, sm: 2.25, md: 2.5, xl: 4 },
+            "@media (max-width: 383px)": {
+              display: "grid",
+              gridTemplateColumns: "112px minmax(0, 1fr)",
+              gridTemplateAreas: '"brand scope" "actions actions"',
+              columnGap: 0.75,
+              rowGap: 0.75,
+              py: 0.75,
+            },
+            ...(separateNarrowPersona && {
+              [narrowCombinedScope]: {
+                display: "grid",
+                gridTemplateColumns: "112px minmax(0, 1fr)",
+                gridTemplateAreas: '"brand scope" "persona persona" "actions actions"',
+                columnGap: 0.75,
+                rowGap: 0.75,
+                py: 0.75,
+              },
+            }),
           }}
         >
         <Box
           sx={{
             width: { xs: 112, md: 132 },
+            "@media (max-width: 383px)": { gridArea: "brand" },
+            ...(separateNarrowPersona && { [narrowCombinedScope]: { gridArea: "brand" } }),
             flex: "0 0 auto",
             display: { xs: "flex", lg: "none" },
             alignItems: "center",
@@ -175,9 +230,10 @@ export default function DashboardTopShell({
               p: 0,
               justifyContent: "flex-start",
               borderRadius: 1.5,
-              "&:hover": { bgcolor: "transparent", opacity: 0.88 },
+              bgcolor: isDark ? "#fff" : "transparent",
+              "&:hover": { bgcolor: isDark ? "#fff" : "transparent", opacity: 0.88 },
               "&:focus-visible": {
-                outline: "3px solid rgba(0,141,219,.28)",
+                outline: "2px solid var(--ct-accent-strong)",
                 outlineOffset: 3,
               },
             }}
@@ -226,6 +282,8 @@ export default function DashboardTopShell({
             py: { xs: 0.75, md: 0 },
             px: { xs: 0.75, md: 1.5, xl: 2.5 },
             minHeight: { xs: 72, md: 85 },
+            "@media (max-width: 383px)": { display: "contents" },
+            ...(separateNarrowPersona && { [narrowCombinedScope]: { display: "contents" } }),
           }}
         >
           <Stack
@@ -233,8 +291,11 @@ export default function DashboardTopShell({
             alignItems="center"
             justifyContent={{ xs: "flex-start", md: "flex-end", lg: "flex-start" }}
             spacing={1}
+            useFlexGap={showPersonaSwitcher}
             sx={{
               gridArea: "scope",
+              ...(separateNarrowPersona && { [narrowCombinedScope]: { display: "contents" } }),
+              alignSelf: "center",
               minWidth: 0,
               maxWidth: "100%",
               overflowX: "auto",
@@ -243,40 +304,35 @@ export default function DashboardTopShell({
               "&::-webkit-scrollbar": { display: "none" },
             }}
           >
-          <IconButton
-            aria-label="Open dashboard navigation"
-            aria-expanded={Boolean(menuAnchor)}
-            onClick={(event) => setMenuAnchor(event.currentTarget)}
-            sx={{
-              display: { xs: "inline-flex", lg: "none" },
-              width: 44,
-              height: 44,
-              flex: "0 0 auto",
-              color: "var(--ct-text-primary)",
-              border: "1px solid var(--ct-border-color)",
-              bgcolor: "var(--ct-surface-bg)",
-              "&:hover": { bgcolor: "var(--ct-hover-bg)" },
-              "&:focus-visible": {
-                outline: "3px solid rgba(0,141,219,.28)",
-                outlineOffset: 1,
-              },
-            }}
-          >
-            <MenuRoundedIcon />
-          </IconButton>
-          {showPharmacySelector && <DashboardPharmacySelector scope={scope.workerShiftRoute
-            ? { ...scope, pharmacies: scope.communityPharmacies, isOrgUser: false } : scope} />}
-          {hasOwnPersona && isAdminUser && <DashboardPersonaSwitcher scope={scope} />}
+            {separateNarrowPersona ? (
+              <Box sx={{
+                display: "contents",
+                [narrowCombinedScope]: {
+                  gridArea: "scope", display: "flex", alignItems: "center", gap: 1, minWidth: 0,
+                },
+              }}>
+                {scopeControls}
+              </Box>
+            ) : scopeControls}
+            {showPersonaSwitcher && (separateNarrowPersona ? (
+              <Box sx={{
+                display: "contents",
+                [narrowCombinedScope]: {
+                  gridArea: "persona", display: "flex", justifyContent: "flex-start", minWidth: 0,
+                  "& > *": { minHeight: 54, height: "auto", maxWidth: "100%" },
+                  "& button": { minHeight: 44, minWidth: 44, height: "auto", overflowWrap: "anywhere" },
+                  "& button > svg": { flexShrink: 0 },
+                },
+              }}>
+                <DashboardPersonaSwitcher scope={scope} />
+              </Box>
+            ) : <DashboardPersonaSwitcher scope={scope} />)}
           </Stack>
 
           <Box
             data-ct-tokens
             sx={{
               gridArea: "title",
-              // This header stays pale in both themes; own its foregrounds
-              // instead of inheriting the surrounding dark page's light text.
-              "--ct-dashboard-accent": accent.text,
-              "--ct-text-primary": DNA.ink,
               minWidth: 0,
               display: { xs: "none", lg: "block" },
               textAlign: "left",
@@ -285,10 +341,10 @@ export default function DashboardTopShell({
               maxWidth: "100%",
             }}
           >
-            <Typography noWrap sx={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--ct-dashboard-accent)" }}>
+            <Typography noWrap sx={{ fontSize: 11.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: isDark ? "var(--ct-accent-strong)" : accent.text }}>
               {forceAdminScope ? "Internal Workspace" : workspace === "platform" ? "Public Platform" : "Internal Workspace"}
             </Typography>
-            <Typography component="div" noWrap sx={{ fontFamily: "var(--ct-font-display)", fontSize: 19, fontWeight: 600, letterSpacing: "-0.025em", lineHeight: 1.2, color: "var(--ct-text-primary)" }}>
+            <Typography component="div" noWrap sx={{ fontFamily: "var(--ct-font-display)", fontSize: 19, fontWeight: 600, letterSpacing: "-0.025em", lineHeight: 1.2, color: isDark ? "var(--ct-text-primary)" : DNA.ink }}>
               {title}
             </Typography>
           </Box>
@@ -300,6 +356,7 @@ export default function DashboardTopShell({
             spacing={{ xs: 0.5, md: 1 }}
             sx={{
               gridArea: "actions",
+              "@media (max-width: 383px)": { justifySelf: "stretch", justifyContent: "space-between" },
               minWidth: 0,
               justifySelf: "end",
               display: "flex",
@@ -340,7 +397,12 @@ export default function DashboardTopShell({
             },
           }}
         >
-          {children}
+          <WorkerShiftRecoveryContext.Provider value={scope.workerShiftRoute ? {
+            openPlatform: scope.canUsePlatformWorkspace ? scope.openPlatformFromCommunity : null,
+            backToDashboard: () => scope.navigate(scope.workerDashboardHref),
+          } : null}>
+            {children}
+          </WorkerShiftRecoveryContext.Provider>
         </Box>
       </Box>
       </Box>

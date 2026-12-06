@@ -59,9 +59,10 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
     const scheduler = createHookScheduler(), requests = [], timers = new Map(), requirementRequests = [];
     let requirementGuards = 0;
     let timer = 0;
-    const auth = { user: anonymous ? null : { id: 17, role: 'PHARMACIST', verified: true } };
+    const auth = { activePersona: 'staff', user: anonymous ? null : { id: 17, role: 'PHARMACIST', verified: true } };
     const query = new URLSearchParams();
-    const router = { push() {} }, location = { pathname: '/dashboard/pharmacist/shifts/public', search: '' };
+    const navigated = [];
+    const router = { push: arg => navigated.push(arg) }, location = { pathname: '/dashboard/pharmacist/shifts/public', search: '' };
     let delayed = null;
     const response = async params => {
       requests.push(params);
@@ -74,7 +75,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       fetchShiftInterests: async () => [], fetchSavedShifts: async () => [], fetchShiftOffersService: async () => [],
       getOnboardingDetail: async () => ({ verified: true }),
     };
-    const navigation = { useSearchParams: () => [query], useLocation: () => location, useNavigate: () => () => {}, Link: 'Link' };
+    const navigation = { useSearchParams: () => [query], useLocation: () => location, useNavigate: () => arg => navigated.push(arg), Link: 'Link' };
     const termsLogic = native ? load('roles/shared/shifts/workerShiftDetailLogic.ts', {}) : {};
     const imports = {
       react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -89,14 +90,23 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       '@/context/AuthContext': { useAuth: () => auth }, '../../../contexts/AuthContext': { useAuth: () => auth },
       '../contexts/AuthContext': { useAuth: () => auth },
       '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
-      './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'worker17' }) },
+      './useShiftSurface': { useShiftSurface: () => ({ ready: true, scopeKey: 'worker17', persona: 'pharmacist' }) },
+      './shiftSurface': load('roles/shared/shifts/shiftSurface.ts', {}),
+      './ShiftsBoard/utils/workerBoardSettings': load('../frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/utils/workerBoardSettings.ts', {}),
       './ShiftsBoard': 'ShiftsBoard', './dashboard/sidebar/ShiftsBoard': 'ShiftsBoard',
       './publicApplicationEligibility': load('roles/shared/shifts/publicApplicationEligibility.ts', {}),
       './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
       './ShiftsBoard/components/BoardTabs': { BoardTabs: 'BoardTabs' },
       './ShiftsBoard/components/ShiftEngagementTermsDialog': 'TermsDialog',
       './ShiftsBoard/utils/submitCounterOffer': {}, './workerShiftDetailLogic': termsLogic,
-      '../../../components/ui/PageHeader': 'PageHeader', '../../../components/ui/SegmentTabs': 'SegmentTabs',
+      '../../../components/ui/PageHeader': 'PageHeader',
+      '../../../components/ui/SegmentTabs': {
+        __esModule: true, default: 'SegmentTabs',
+        tabPanelProps: load('../frontend_web/src/components/ui/SegmentTabs.tsx', {
+          '@mui/material': { Tab: 'Tab', Tabs: 'Tabs' },
+          'react/jsx-runtime': { jsx, jsxs: jsx },
+        }).tabPanelProps,
+      },
       '../shiftCenter/StaffShiftCentreTabs': { STAFF_SECTION_COPY: {}, StaffShiftCentreTabs: 'StaffShiftCentreTabs' },
       '../components/PublicLogoTopBar': 'PublicLogoTopBar', '../layouts/AuthLayout': 'AuthLayout',
       '../utils/seo': { setCanonical() {}, setPageMeta() {}, setSocialMeta() {} },
@@ -141,6 +151,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       : anonymous ? '../frontend_web/src/pages/PublicJobBoardPage.tsx'
       : '../frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx';
     const Screen = load(file, imports, {
+      AbortController,
       setTimeout: fn => { timers.set(++timer, fn); return timer; }, clearTimeout: key => timers.delete(key),
       window: { location: { origin: 'https://example.test' } },
     }).default;
@@ -150,6 +161,13 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
       return (await scheduler.settle(Screen)).find(node => node.type === 'ShiftsBoard').props;
     };
     let board = await settle();
+    if (!anonymous) {
+      board.emptyBoardSettings.availability();
+      board.emptyBoardSettings.notifications();
+      assert.deepEqual(navigated, native
+        ? ['/pharmacist/availability', '/alert-settings']
+        : ['/dashboard/pharmacist/availability', '/dashboard/alerts/settings']);
+    } else assert.equal(board.emptyBoardSettings, undefined);
     board.onPageChange(3); board = await settle();
     assert.equal(requests.at(-1).page, 3);
     board.onFiltersChange({ ...board.filters, next24Hours: true }); board = await settle();
@@ -192,7 +210,7 @@ for (const surface of ['vite', 'expo', 'anonymous-vite', 'anonymous-next']) {
 }
 
 test('Expo board distinguishes open, filtered and stale-page empty states with working recovery', async () => {
-  const scheduler = createHookScheduler(), pageChanges = [], filterChanges = [];
+  const scheduler = createHookScheduler(), pageChanges = [], filterChanges = [], opened = [];
   const base = 'roles/shared/shifts/ShiftsBoard';
   const emptyIds = new Set();
   const shiftUtils = load(base + '/utils/shift.ts', { 'date-fns': {} });
@@ -226,14 +244,25 @@ test('Expo board distinguishes open, filtered and stale-page empty states with w
   const button = (nodes, label) => nodes.find(node => node.type === 'Button' && node.props.label === label);
   let nodes = await scheduler.settle(App);
   assert.equal(empty(nodes).title, 'No open shifts right now');
-  assert.equal(empty(nodes).description, 'Set your availability and turn on notifications to hear about new shifts.');
-  assert.equal(empty(nodes).onAction, undefined);
+  assert.equal(empty(nodes).onAction, undefined, 'a generic board has no worker-only actions');
+  props.emptyBoardSettings = { availability: () => opened.push('availability'), notifications: () => opened.push('notifications') };
+  nodes = await scheduler.settle(App);
+  assert.equal(empty(nodes).actionLabel, 'Set availability');
+  assert.equal(empty(nodes).secondaryAction.label, 'Notification settings');
+  empty(nodes).onAction();
+  empty(nodes).secondaryAction.onAction();
+  assert.deepEqual(opened, ['availability', 'notifications']);
+  props.readOnlyActions = true;
+  nodes = await scheduler.settle(App);
+  assert.equal(empty(nodes).secondaryAction, undefined);
+  props.readOnlyActions = false;
   assert.equal(button(nodes, 'Next'), undefined);
   assert.equal(button(nodes, 'Previous'), undefined);
 
   props.filters = { ...defaults, search: 'Unknown suburb' };
   nodes = await scheduler.settle(App);
   assert.equal(empty(nodes).title, 'No shifts match your filters');
+  assert.equal(empty(nodes).secondaryAction, undefined);
   empty(nodes).onAction();
   assert.equal(filterChanges.at(-1).search, '');
 

@@ -1,5 +1,5 @@
 // The worker's Shift Centre: History. Shifts the worker has done, with an invoice and a pharmacy rating for each.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Rating, Skeleton, Snackbar, Stack, TextField, Typography } from "@mui/material";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -14,12 +14,17 @@ import {
   type Shift,
   type ShiftRatingSummary,
 } from "@chemisttasker/shared-core";
+import DashboardContentState from "../../../components/dashboard/DashboardContentState";
 import PageHeader from "../../../components/ui/PageHeader";
 import { STAFF_SECTION_COPY, StaffShiftCentreTabs } from "../shiftCenter/StaffShiftCentreTabs";
 import { ACTION_ICONS, PharmacyDetailsDialog, WorkerBookedShiftBoard } from "../shiftCenter/WorkerBookedShifts";
 import { RowAction } from "../shiftCenter/ShiftCentreParts";
 import BookingOutcomes from "../shiftCenter/BookingOutcomes";
-import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
+import { getSessionGeneration, watchSession } from "../../../../landing_next/shared/browser-session";
+
+type PastShiftRead = {
+  identity: object;
+} & ({ status: "ready"; shifts: Shift[] } | { status: "failed" });
 
 const STAR_WORDS = ["", "Poor", "Below expectations", "Good", "Very good", "Excellent"];
 
@@ -37,6 +42,8 @@ export default function MyHistoryShiftsPage() {
     && !['pharmacy_id', 'pharmacy', 'pharmacyId'].some(key => query.has(key));
   const canViewMyOutcomes = myPlatformHistory && workspaces.length === 1 && workspaces[0] === 'platform';
   const canOpenMyOutcomes = myPlatformHistory && workspaces.length === 0;
+  // Only the explicit pharmacist Platform History route opts into this feedback.
+  const inlinePastShiftFeedback = canViewMyOutcomes && user?.role === "PHARMACIST";
   const historySession = getSessionGeneration();
   const historyScope = JSON.stringify([user?.id, activePersona, workspace, selectedPharmacyId, pathname, search, historySession]);
   const currentHistoryScope = useRef(historyScope);
@@ -47,8 +54,14 @@ export default function MyHistoryShiftsPage() {
     newQuery.set('workspace', 'platform');
     navigate(`${base}/shifts/history?${newQuery}`);
   };
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [pastShiftRead, setPastShiftRead] = useState<PastShiftRead | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [invalidatedSession, setInvalidatedSession] = useState(false);
+  const pastShiftRegion = useRef<HTMLElement | null>(null);
+  const readIdentity = useMemo(() => ({}), [historyScope, attempt]);
+  const currentReadIdentity = useRef(readIdentity);
+  currentReadIdentity.current = readIdentity;
+  const currentRead = pastShiftRead?.identity === readIdentity ? pastShiftRead : null;
   const [message, setMessage] = useState("");
   const [ratings, setRatings] = useState<Record<number, ShiftRatingSummary>>({});
   const [pharmacy, setPharmacy] = useState<Shift["pharmacyDetail"] | null>(null);
@@ -64,21 +77,45 @@ export default function MyHistoryShiftsPage() {
   const closeRating = () => { ratingGeneration.current++; setRateTarget(null); setRepeatPrompt(null); };
   useEffect(() => { closeRating(); return () => { ratingGeneration.current++; }; }, [user?.id]);
 
-  const loadRating = (id: number) =>
+  const loadRating = (id: number, isCurrent = () => true) =>
     fetchRatingsSummaryService({ targetType: "pharmacy", targetId: id })
-      .then(summary => setRatings(prev => ({ ...prev, [id]: summary })))
+      .then(summary => { if (isCurrent()) setRatings(prev => ({ ...prev, [id]: summary })); })
       .catch(() => undefined);
 
+  useLayoutEffect(() => {
+    const invalidate = () => { if (getSessionGeneration() !== historySession) setInvalidatedSession(true); };
+    const unsubscribe = watchSession(invalidate);
+    invalidate();
+    return unsubscribe;
+  }, [historySession]);
+
   useEffect(() => {
-    fetchMyHistoryShifts()
-      .then(data => {
-        setShifts(data);
-        new Set(data.map((shift: Shift) => shift.pharmacyDetail?.id).filter((id): id is number => typeof id === "number"))
-          .forEach(id => void loadRating(id));
+    if (user?.id == null || invalidatedSession) return;
+    let active = true;
+    const isCurrent = () => active && currentReadIdentity.current === readIdentity && getSessionGeneration() === historySession;
+    setRatings({});
+    if (isCurrent()) void fetchMyHistoryShifts()
+      .then(shifts => {
+        if (!isCurrent()) return;
+        setPastShiftRead({ identity: readIdentity, status: "ready", shifts });
+        new Set(shifts.map(shift => shift.pharmacyDetail?.id).filter((id): id is number => typeof id === "number"))
+          .forEach(id => void loadRating(id, isCurrent));
       })
-      .catch(() => setMessage("We could not load your past shifts. Try again in a moment."))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch(() => {
+        if (!isCurrent()) return;
+        setPastShiftRead({ identity: readIdentity, status: "failed" });
+        if (!inlinePastShiftFeedback) setMessage("We could not load your past shifts. Try again in a moment.");
+      });
+    return () => { active = false; };
+  }, [readIdentity, historySession, inlinePastShiftFeedback, invalidatedSession, user?.id]);
+
+  const retryPastShifts = () => {
+    if (invalidatedSession || !inlinePastShiftFeedback || currentRead?.status !== "failed"
+      || currentReadIdentity.current !== readIdentity || getSessionGeneration() !== historySession) return;
+    // Keep keyboard focus in the booked History section while the Retry button is replaced.
+    pastShiftRegion.current?.focus({ preventScroll: true });
+    setAttempt(attempt + 1);
+  };
 
   const openRating = async (id: number, name: string) => {
     const generation = ++ratingGeneration.current;
@@ -125,27 +162,41 @@ export default function MyHistoryShiftsPage() {
     }
   };
 
+  const bookedShifts = (
+    <WorkerBookedShiftBoard mode="history" shifts={currentRead?.status === "ready" && !invalidatedSession ? currentRead.shifts : []}
+      loading={!currentRead || invalidatedSession} ratings={ratings}
+
+      actions={shift => {
+        const p = shift.pharmacyDetail;
+        return (
+          <>
+            <RowAction kind="primary" startIcon={ACTION_ICONS.invoice}
+              onClick={() => navigate(`${base}/invoice/new?shiftId=${shift.id}&pharmacyId=${p?.id ?? ""}`)}>
+              Create invoice
+            </RowAction>
+            <RowAction startIcon={ACTION_ICONS.rate} disabled={!p?.id} onClick={() => p?.id && void openRating(p.id, p.name ?? "Pharmacy")}>
+              Rate pharmacy
+            </RowAction>
+            <RowAction startIcon={ACTION_ICONS.details} disabled={!p} onClick={() => setPharmacy(p)}>Details</RowAction>
+          </>
+        );
+      }} />
+  );
+
   return (
     <Box>
       <PageHeader title="Shift Centre" subtitle={STAFF_SECTION_COPY.history}>
         <StaffShiftCentreTabs value="history" />
       </PageHeader>
-      <WorkerBookedShiftBoard mode="history" shifts={shifts} loading={loading} ratings={ratings}
-        actions={shift => {
-          const p = shift.pharmacyDetail;
-          return (
-            <>
-              <RowAction kind="primary" startIcon={ACTION_ICONS.invoice}
-                onClick={() => navigate(`${base}/invoice/new?shiftId=${shift.id}&pharmacyId=${p?.id ?? ""}`)}>
-                Create invoice
-              </RowAction>
-              <RowAction startIcon={ACTION_ICONS.rate} disabled={!p?.id} onClick={() => p?.id && void openRating(p.id, p.name ?? "Pharmacy")}>
-                Rate pharmacy
-              </RowAction>
-              <RowAction startIcon={ACTION_ICONS.details} disabled={!p} onClick={() => setPharmacy(p)}>Details</RowAction>
-            </>
-          );
-        }} />
+      {inlinePastShiftFeedback ? (
+        <Box component="section" aria-label="Past shifts" tabIndex={-1} ref={pastShiftRegion}>
+          {invalidatedSession ? <DashboardContentState kind="error" stableActionFocus title="Your sign-in changed"
+            description="Reload to see past shifts for your current account." actionLabel="Reload page" onAction={() => window.location.reload()} />
+            : currentRead?.status === "failed" ? <DashboardContentState kind="error" stableActionFocus title="Couldn’t load your past shifts"
+              description="Try loading your completed shifts again." actionLabel="Retry past shifts" onAction={retryPastShifts} />
+            : bookedShifts}
+        </Box>
+      ) : bookedShifts}
       <BookingOutcomes accountId={user?.id} scope={canViewMyOutcomes ? { side: 'worker' } : null}
         unavailable={canOpenMyOutcomes ? 'See cancelled bookings, expired offers and no-show reports across pharmacies.'
           : 'Booking outcomes across pharmacies aren’t shown in this History view.'}

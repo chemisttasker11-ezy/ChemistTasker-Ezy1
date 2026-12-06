@@ -7,6 +7,10 @@
 <p><a href="{{ case_url }}">Return to case history</a></p>
 <form method="post">{% csrf_token %}
   {{ form.as_p }}
+  {% if form.non_field_errors %}
+  <p class="help">Check the current case before trying again. Opening the case history does not submit this form.</p>
+  <p><a href="{{ case_url }}">Review the latest case and decisions</a></p>
+  {% endif %}
   <div class="submit-row"><input type="submit" value="{% if pending_request %}Record support response{% elif pending_review %}Record support action{% else %}Record reviewed decision{% endif %}" class="default"></div>
 </form>
 {% endblock %}

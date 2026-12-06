@@ -187,3 +187,89 @@ test('private invitation logout purge retains public contacts',async()=>{
  assert.equal(JSON.parse(h.plain.get('ct.mobile.qr.saved.v1.7'))[0].url,publicUrl);
  assert.doesNotMatch(h.plain.get('ct.mobile.qr.saved.v1.7'),/abcdefghijk/);
 });
+
+test('saved screen reads contact completeness without treating faults as an empty list',async()=>{
+ const local='https://chemisttasker.com.au/organization/fixture-local-team';
+ const h=savedContactHarness({plainRows:[{url:local,synced:true}]});
+ h.setRemote(null);
+ let result=await h.api.readSavedContacts(7);
+ assert.equal(result.accountAvailable,false);
+ assert.equal(result.deviceAvailable,true);
+ assert.equal(result.contacts[0].url,local);
+ assert.deepEqual(h.mutations,[]);
+ h.setRemote([]);
+ result=await h.api.readSavedContacts(7);
+ assert.equal(result.accountAvailable,true);
+ assert.equal(result.deviceAvailable,true);
+ assert.equal(result.contacts.length,0,'known online deletion must not resurrect a formerly synced bookmark');
+ assert.deepEqual(h.mutations,[]);
+});
+
+test('failed and malformed device sources cannot hide confirmed account contacts or create a false empty',async()=>{
+ const h=savedContactHarness();
+ const secure=h.modules['expo-secure-store'];
+ h.setRemote([{id:8,kind:'ORGANIZATION',reference:'fixture-account-team',saved_at:'2026-12-03T15:25:00Z'}]);
+ for(const malformed of [false,true]){
+  secure.getItemAsync=async()=>{if(!malformed)throw Error('secure storage failed'); return '{}';};
+  const result=await h.api.readSavedContacts(7);
+  assert.equal(result.accountAvailable,true);
+  assert.equal(result.deviceAvailable,false);
+  assert.equal(result.contacts[0].url,'https://chemisttasker.com.au/organization/fixture-account-team');
+ }
+ assert.deepEqual(h.mutations,[]);
+});
+
+test('first screen load preserves existing secure migration; retry preserves valid secure history without provider or writes',async()=>{
+ const invite='https://chemisttasker.com.au/membership/apply/abcdlegacymock';
+ const h=savedContactHarness({plainRows:[{url:invite}]});
+ let verify=0;
+ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
+ const first=await h.api.readSavedContacts(7,{initialize:true});
+ assert.equal(first.contacts[0].url,invite);
+ assert.equal(first.legacyInvitePending,false);
+ assert.match(h.protectedStore.get('ct.mobile.qr.invites.v1.7'),/abcdlegacymock/);
+ assert.doesNotMatch(h.plain.get('ct.mobile.qr.saved.v1.7'),/abcdlegacymock/);
+ assert.deepEqual(h.mutations,['secure','plain']);
+ assert.equal(verify,1);
+ const retry=await h.api.readSavedContacts(7);
+ assert.equal(retry.contacts[0].url,invite);
+ assert.deepEqual(h.mutations,['secure','plain']);
+ assert.equal(verify,1);
+});
+
+test('after failed device initialization, a pure retry exposes only nonsecret legacy recovery metadata',async()=>{
+ const old='https://chemisttasker.com.au/membership/apply/abcdlegacyretry';
+ const known='https://chemisttasker.com.au/membership/apply/abcdsafeexpiry';
+ const h=savedContactHarness({plainRows:[{url:old}],protectedRows:[{url:known,expiresAt:'2099-12-31T00:00:00Z'}]});
+ let verify=0;
+ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
+ const secure=h.modules['expo-secure-store'];
+ const original=secure.getItemAsync;
+ secure.getItemAsync=async()=>{throw Error('locked storage');};
+ const incomplete=await h.api.readSavedContacts(7,{initialize:true});
+ assert.equal(incomplete.deviceAvailable,false);
+ assert.equal(incomplete.legacyInvitePending,true);
+ assert.equal(incomplete.contacts.length,0);
+ secure.getItemAsync=original;
+ const pure=await h.api.readSavedContacts(7);
+ assert.equal(pure.deviceAvailable,true);
+ assert.equal(pure.legacyInvitePending,true);
+ assert.equal(pure.contacts[0].url,known);
+ assert.doesNotMatch(JSON.stringify(pure),/abcdlegacyretry/);
+ assert.equal(verify,0);
+ assert.deepEqual(h.mutations,[]);
+});
+
+test('changed session aborts detailed initialization before the old account legacy verification',async()=>{
+ const invite='https://chemisttasker.com.au/membership/apply/abcdoldsession';
+ const h=savedContactHarness({plainRows:[{url:invite}]});
+ let verify=0,finish;
+ const pending=new Promise(resolve=>{finish=resolve;});
+ h.modules['@chemisttasker/shared-core'].getMagicMembershipInfo=async()=>{verify++;return {expires_at:'2099-12-31T00:00:00Z'};};
+ h.modules['@chemisttasker/shared-core'].listSavedProfessionalContacts=()=>pending;
+ const report=h.api.readSavedContacts(7,{initialize:true});
+ h.switchSession(); finish([]);
+ await assert.rejects(report,/Session changed/);
+ assert.equal(verify,0);
+ assert.deepEqual(h.mutations,[]);
+});

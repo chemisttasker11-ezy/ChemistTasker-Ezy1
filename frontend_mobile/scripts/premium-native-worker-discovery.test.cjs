@@ -1,0 +1,109 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createHookScheduler, load, jsx } = require('./m4-notification-harness.cjs');
+
+function fixture(role = 'PHARMACIST') {
+  const engine = createHookScheduler();
+  const routes = [];
+  const state = { scopeLoading: false, workspace: 'platform', response: { recommended_shifts: [] }, failure: false, requests: 0 };
+  const common = {
+    react: engine.react,
+    'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+    'react-native': { Platform: { OS: 'ios' }, StyleSheet: { create: style => style }, View: 'View' },
+  };
+  const design = load('constants/tokens.ts', common);
+  const fetchDashboard = async () => {
+    state.requests++;
+    if (state.failure) throw new Error('Synthetic offline dashboard');
+    return state.response;
+  };
+  const empty = async () => [];
+  const WorkerHome = load('roles/shared/dashboard/WorkerHome.tsx', {
+    ...common,
+    'react-native-paper': { Button: 'PaperButton' },
+    'expo-router': { useRouter: () => ({ push: route => routes.push(route) }) },
+    '@/constants/tokens': design,
+    'lucide-react-native': new Proxy({}, { get: (_, name) => String(name) }),
+    '@chemisttasker/shared-core': {
+      attendance: { getWorkerStatus: async () => ({ has_active_session: false }) },
+      fetchMyConfirmedShifts: empty, fetchRosterWorkerAssignments: empty, fetchShiftOffersService: empty,
+      fetchWorkerShiftRequestsService: empty, getLeaveRequests: empty, workforce: { getMyHours: empty },
+      getOnboardingDetail: async () => ({ progress_percent: 100 }),
+    },
+    '@/components/ui': { ContentState: 'ContentState', SectionCard: 'SectionCard', ViewAllLink: 'ViewAllLink' },
+    '@/context/AuthContext': { useAuth: () => ({ user: { id: 41 } }) },
+    '@/features/parity/statusTone': { statusToneFor: () => 'blue' },
+    '@/roles/shared/shifts/WorkerBookedShifts': {},
+    '@/roles/shared/shifts/utils/getShiftPharmacyName': { default: shift => shift.pharmacy_name, __esModule: true },
+    './dashboardScope': {
+      useScopedDashboard: () => ({
+        fetchDashboard, isLoading: state.scopeLoading, workspace: state.workspace,
+        selectedPharmacyId: state.workspace === 'internal' ? 71 : null,
+      }),
+    },
+    './WorkerNextAction': { WorkerNextAction: 'WorkerNextAction' },
+    './ManagerHome': {
+      HomeScroll: 'HomeScroll', NextStepCard: 'NextStepCard', BlockLoading: 'BlockLoading',
+      BlockNote: 'BlockNote', ItemRow: 'ItemRow', Rows: 'Rows',
+    },
+    './managerHomeLogic': { slotStart: () => null, roleWord: v => v ?? '', plural: (n, name) => `${n} ${name}` },
+    './workerHomeLogic': {
+      isoDay: at => at.toISOString().slice(0, 10), bookedShiftOverview: () => ({ rows: [], timingUnavailable: false }),
+      workerStep: ({ platform }) => platform ? 'publish' : 'availability',
+      ownRosterAssignments: () => [], rosterShifts: () => [], myRequests: () => [],
+    },
+  }).default;
+  const render = () => engine.settle(() => jsx(WorkerHome, { role }));
+  const card = nodes => nodes.find(n => n.type === 'SectionCard' && n.props.title === 'Shifts for you');
+  return { routes, state, render, card };
+}
+
+for (const [role, persona] of [['PHARMACIST', 'pharmacist'], ['OTHER_STAFF', 'otherstaff']]) {
+  test(`${role}: empty Home recommendations have one direct public-board action, not a promise`, async () => {
+    const h = fixture(role);
+    const n = h.card(await h.render());
+    assert.equal(n.props.action, undefined, 'do not repeat the empty action in the card heading');
+    assert.equal(n.props.children.type, 'BlockNote');
+    assert.equal(n.props.children.props.text, 'No recommended shifts right now.');
+    assert.equal(n.props.children.props.action, 'Browse public shifts');
+    n.props.children.props.onAction();
+    assert.deepEqual(h.routes, [`/${persona}/shifts?section=public`]);
+  });
+}
+
+test('worker Home separates loading and unavailable recommendations from a verified empty list, then recovers on retry', async () => {
+  const h = fixture();
+  h.state.scopeLoading = true;
+  assert.equal(h.card(await h.render()).props.children.type, 'BlockLoading');
+  assert.equal(h.state.requests, 0);
+  h.state.scopeLoading = false;
+  h.state.failure = true;
+  const failed = h.card(await h.render());
+  assert.equal(failed.props.action, undefined);
+  assert.equal(failed.props.children.props.text, 'Recommendations could not load.');
+  assert.equal(failed.props.children.props.action, 'Try again');
+  h.state.failure = false;
+  h.state.response = {};
+  await failed.props.children.props.onAction();
+  assert.equal(h.card(await h.render()).props.children.props.action, 'Try again', 'omitted recommendations are not a verified empty list');
+  h.state.response = { recommended_shifts: [] };
+  await h.card(await h.render()).props.children.props.onAction();
+  assert.equal(h.card(await h.render()).props.children.props.action, 'Browse public shifts');
+  assert.equal(h.state.requests, 3);
+  assert.deepEqual(h.routes, []);
+});
+
+test('worker Home keeps the recommendation rows and guarded board context across workspace changes', async () => {
+  const h = fixture();
+  h.state.response = { recommended_shifts: [{ id: 37, pharmacy_name: 'Bay Pharmacy', reason: 'Matches availability' }] };
+  const first = h.card(await h.render());
+  assert.equal(first.props.action.props.children, 'Browse public shifts');
+  first.props.action.props.onPress();
+  const row = first.props.children.props.children[0];
+  assert.equal(row.props.label, 'Bay Pharmacy');
+  assert.equal(row.props.detail, 'Matches availability');
+  row.props.onPress();
+  assert.deepEqual(h.routes, ['/pharmacist/shifts?section=public', '/pharmacist/shifts/37']);
+  h.state.workspace = 'internal';
+  assert.equal(h.card(await h.render()), undefined, 'internal workspace has no platform recommendations');
+});

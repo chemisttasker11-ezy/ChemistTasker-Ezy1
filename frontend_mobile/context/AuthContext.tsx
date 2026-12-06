@@ -72,6 +72,7 @@ type AuthContextType = {
   token: string | null;
   refresh: string | null;
   user: User | null;
+  identityGeneration: number | null;
   hasCapability: (capability: string, pharmacyId?: number | string | null) => boolean;
   login: (access: string, refresh: string | null, user: User) => Promise<void>;
   loginWithCredentials: (email: string, password: string, options?: { captcha_token?: string; recovery_code?: string }) => Promise<AuthenticatedLogin>;
@@ -95,6 +96,7 @@ const AuthContext = createContext<AuthContextType>({
   token: null,
   refresh: null,
   user: null,
+  identityGeneration: null,
   hasCapability: () => false,
   login: async () => { },
   loginWithCredentials: async () => ({ user: { id: 0, username: '', role: '' }, generation: 0 }),
@@ -120,7 +122,14 @@ type AuthProviderProps = {
 export function AuthProvider({ children }: AuthProviderProps) {
   const [access, setAccess] = useState<string | null>(null);
   const [refresh, setRefresh] = useState<string | null>(null);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUserState] = useState<User | null>(null);
+  // Consumers can distinguish the committed identity from an auth transition
+  // (including a new sign-in for the same account).
+  const committedIdentity = useRef<{ user: User; generation: number } | null>(null);
+  const setUser = useCallback((next: User | null) => {
+    committedIdentity.current = next ? { user: next, generation: getSessionGeneration() } : null;
+    setUserState(next);
+  }, []);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshingProfile, setIsRefreshingProfile] = useState(false);
   const [triedPhotoRefresh, setTriedPhotoRefresh] = useState(false);
@@ -139,7 +148,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setRegisteredPush(false);
     pushTokenRef.current = null;
     setIsLoading(false);
-  }, []);
+  }, [setUser]);
 
   // Load user from cookie session at app startup
   useEffect(() => {
@@ -661,6 +670,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         token: access,
         refresh,
         user,
+        identityGeneration: committedIdentity.current?.user === user ? committedIdentity.current.generation : null,
         hasCapability,
         login,
         loginWithCredentials,

@@ -5,30 +5,36 @@ import { type WorkforceTimesheetDay, type WorkforceTimesheetDetail, workforce } 
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { colors, space } from '@/constants/tokens';
 
-export default function TimesheetRosteredRecoverySheet({ timesheet, day, onClose, onSaved }: {
+export default function TimesheetRosteredRecoverySheet({ timesheet, day, onClose, onSaved, onRefresh }: {
   timesheet: WorkforceTimesheetDetail; day: WorkforceTimesheetDay;
-  onClose: () => void; onSaved: (next: WorkforceTimesheetDetail) => void;
+  onClose: () => void; onSaved: (next: WorkforceTimesheetDetail) => void; onRefresh: () => void;
 }) {
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; requiresRefresh: boolean } | null>(null);
+  const staleScope = useRef<string | null>(null);
   const active = useRef(true);
   const inFlight = useRef<string | null>(null);
   const scope = `${timesheet.id}:${timesheet.revision_number}:${day.assignment_id}:${day.session_id}:${timesheet.period_status}:${timesheet.status}:${timesheet.needs_rebuild}`;
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
-  useEffect(() => { inFlight.current = null; setBusy(false); setReason(''); setConfirmed(false); setError(''); }, [scope]);
+  useEffect(() => { inFlight.current = null; staleScope.current = null; setBusy(false); setReason(''); setConfirmed(false); setError(null); }, [scope]);
   const unavailable = timesheet.status === 'APPROVED' || timesheet.period_status === 'LOCKED'
     || timesheet.needs_rebuild || !timesheet.revision_number || !day.assignment_id;
   const zone = timesheet.period_timezone || timesheet.snapshot?.period.timezone;
   const clock = (value: string | null) => value ? new Intl.DateTimeFormat(undefined, {
     timeZone: zone, dateStyle: 'medium', timeStyle: 'short',
   }).format(new Date(value)) : 'Not recorded';
+  const refresh = () => {
+    if (!active.current || inFlight.current || scopeRef.current !== scope || staleScope.current !== scope) return;
+    inFlight.current = scope;
+    onRefresh();
+  };
   const save = async () => {
-    if (!active.current || inFlight.current || scopeRef.current !== scope || unavailable || !confirmed || !reason.trim()) return;
-    inFlight.current = scope; setBusy(true); setError('');
+    if (!active.current || inFlight.current || scopeRef.current !== scope || staleScope.current === scope || unavailable || !confirmed || !reason.trim()) return;
+    inFlight.current = scope; setBusy(true); setError(null);
     try {
       const next = await workforce.useRosteredTimes(timesheet.id, {
         assignment_id: day.assignment_id!, session_id: day.session_id,
@@ -36,7 +42,14 @@ export default function TimesheetRosteredRecoverySheet({ timesheet, day, onClose
       });
       if (active.current && scopeRef.current === scope) onSaved(next);
     } catch (failure: any) {
-      if (active.current && scopeRef.current === scope) setError(failure?.payload?.error || failure?.response?.data?.error || failure?.message || 'Unable to recover these hours. Refresh the timesheet before retrying.');
+      if (active.current && scopeRef.current === scope) {
+        const requiresRefresh = (failure?.status ?? failure?.response?.status) === 409;
+        if (requiresRefresh) staleScope.current = scope;
+        setError({
+          message: failure?.payload?.error || failure?.response?.data?.error || failure?.message || 'Unable to recover these hours.',
+          requiresRefresh,
+        });
+      }
     } finally {
       if (inFlight.current === scope) inFlight.current = null;
       if (active.current && scopeRef.current === scope) setBusy(false);
@@ -46,16 +59,18 @@ export default function TimesheetRosteredRecoverySheet({ timesheet, day, onClose
     subtitle={`Times shown in ${zone}`}
     footer={<View style={styles.actions}>
       <Button mode="outlined" disabled={busy} onPress={onClose}>Cancel</Button>
-      <Button mode="contained" loading={busy} disabled={busy || unavailable || !confirmed || !reason.trim()} onPress={() => void save()}>Save rostered hours</Button>
+      {error?.requiresRefresh
+        ? <Button mode="contained" onPress={refresh}>Refresh timesheet</Button>
+        : <Button mode="contained" loading={busy} disabled={busy || unavailable || !confirmed || !reason.trim()} onPress={() => void save()}>Save rostered hours</Button>}
     </View>}>
     <View style={styles.content}>
       <Text>Confirm {timesheet.worker.name}'s worked hours for {day.date}.</Text>
       <Text>Start: {clock(day.rostered_start)}{`\n`}Finish: {clock(day.rostered_end)}</Text>
       <Text>{day.session_id == null ? 'No attendance session was recorded. This creates manager-entered clock times.' : 'This records audited corrections or adds missing clock times.'} Recorded breaks are preserved. Planned breaks are not added as actual breaks; review any remaining break warnings.</Text>
       {unavailable ? <Text accessibilityRole="alert">Recalculate and review an open timesheet before recovering attendance.</Text> : null}
-      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
-      <Checkbox.Item label="I confirmed with the worker that these rostered start and finish times were worked." status={confirmed ? 'checked' : 'unchecked'} onPress={() => setConfirmed(value => !value)} disabled={busy || unavailable} position="leading" />
-      <TextInput mode="outlined" label="Reason for recovery" value={reason} onChangeText={setReason} maxLength={1000} multiline disabled={busy || unavailable} />
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error.message}{error.requiresRefresh ? ' Refresh to review the latest timesheet. This won’t save any hours.' : ''}</Text> : null}
+      <Checkbox.Item label="I confirmed with the worker that these rostered start and finish times were worked." status={confirmed ? 'checked' : 'unchecked'} onPress={() => setConfirmed(value => !value)} disabled={busy || unavailable || error?.requiresRefresh} position="leading" />
+      <TextInput mode="outlined" label="Reason for recovery" value={reason} onChangeText={setReason} maxLength={1000} multiline disabled={busy || unavailable || error?.requiresRefresh} />
       <Text>Your name and reason are saved with the attendance audit.</Text>
     </View>
   </BottomSheet>;

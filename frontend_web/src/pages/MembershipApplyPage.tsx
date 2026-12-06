@@ -76,11 +76,16 @@ const STUDENT_YEAR_OPTIONS = [
 
 export default function MembershipApplyPage() {
   const { token } = useParams<{ token: string }>();
+  return <MembershipApplication key={token} token={token} />;
+}
+
+function MembershipApplication({ token }: { token?: string }) {
   const { user, isLoading: authLoading } = useAuth();
 
   const [loadingInfo, setLoadingInfo] = useState(true);
   const [info, setInfo] = useState<MagicInfo | null>(null);
-  const [infoError, setInfoError] = useState<string | null>(null);
+  const [infoError, setInfoError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const [readAttempt, setReadAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -161,26 +166,37 @@ export default function MembershipApplyPage() {
 
   useEffect(() => {
     let mounted = true;
-    (async () => {
-      try {
-        if (!token) throw new Error('Missing token');
-        setLoadingInfo(true);
-        setInfoError(null);
-        const data = await browserMagicMembershipInfo<MagicInfo>({ baseUrl: API_BASE_URL }, token);
+    setLoadingInfo(true);
+    setInfoError(null);
+    setInfo(null);
+    if (!token) {
+      setInfoError({ message: 'This invitation is missing its link. Ask the pharmacy for a new invitation.', retryable: false });
+      setLoadingInfo(false);
+      return;
+    }
+    void browserMagicMembershipInfo<MagicInfo>({ baseUrl: API_BASE_URL }, token)
+      .then((data) => {
         if (mounted) setInfo(data);
-      } catch (err: any) {
-        const status = err?.response?.status ?? err?.status;
-        if (status === 410) setInfoError('This link has expired. Please contact the pharmacy to request a new link.');
-        else if (status === 404) setInfoError('This link is invalid.');
-        else setInfoError('Unable to load link information. Please try again later.');
-      } finally {
+      })
+      .catch((error: unknown) => {
+        if (!mounted) return;
+        const failure = error as { status?: number; response?: { status?: number } } | null;
+        const status = failure?.status ?? failure?.response?.status;
+        if (status === 410) {
+          setInfoError({ message: 'This invitation has expired. Ask the pharmacy for a new link.', retryable: false });
+        } else if (status === 404) {
+          setInfoError({ message: 'This invitation is invalid. Ask the pharmacy for a new link.', retryable: false });
+        } else {
+          setInfoError({ message: "Couldn't load your invitation. Try again to stay with this invitation.", retryable: true });
+        }
+      })
+      .finally(() => {
         if (mounted) setLoadingInfo(false);
-      }
-    })();
+      });
     return () => {
       mounted = false;
     };
-  }, [token]);
+  }, [token, readAttempt]);
 
   useEffect(() => {
     if (!user || !isAuthenticatedWorker) return;
@@ -296,7 +312,7 @@ export default function MembershipApplyPage() {
       return (
         <AuthLayout title="Join This Pharmacy">
           <Box textAlign="center" mt={4}>
-            <CircularProgress />
+            <CircularProgress aria-label="Loading your invitation" />
           </Box>
         </AuthLayout>
       );
@@ -305,7 +321,24 @@ export default function MembershipApplyPage() {
     if (infoError) {
       return (
         <AuthLayout title="Join This Pharmacy">
-          <Alert severity="error" sx={{ mb: 2 }}>{infoError}</Alert>
+          <Alert severity="error" sx={{ mb: 2 }}>
+            <Stack spacing={1} alignItems="flex-start">
+              <span>{infoError.message}</span>
+              {infoError.retryable && (
+                <Button
+                  type="button"
+                  variant="outlined"
+                  sx={{ minHeight: 44 }}
+                  onClick={() => {
+                    setLoadingInfo(true);
+                    setReadAttempt((value) => value + 1);
+                  }}
+                >
+                  Retry invitation
+                </Button>
+              )}
+            </Stack>
+          </Alert>
           <Typography variant="body2">
             Back to{' '}
             <Link component={RouterLink} to="/login" fontWeight="bold" color="#00a99d">

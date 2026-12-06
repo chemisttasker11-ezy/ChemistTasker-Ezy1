@@ -205,3 +205,78 @@ test('root rating push listener fences delayed unsaved navigation and allows a c
   h.unmount(); h.state.pending[2].callback(); h.state.pending[2].resolve(true);
   assert.deepEqual(h.state.routes, []); assert.equal(h.state.removed, 2);
 });
+
+function reportScreen(rawId = '48') {
+  const engine = createHookScheduler(), reads = [], posts = [], routes = [];
+  const scope = { id: rawId, page: undefined, session: 0 };
+  const component = load('features/ratings/ReportReceivedRatingScreen.tsx', {
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { ScrollView: 'ScrollView', StyleSheet: { create: value => value } },
+    'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+    'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'Card.Content' }), Text: 'Text', TextInput: 'TextInput' },
+    'expo-router': { useLocalSearchParams: () => ({ id: scope.id, page: scope.page }), useRouter: () => ({ replace: route => routes.push(route) }) },
+    '@chemisttasker/shared-core': {
+      fetchReceivedRatingsService: query => { const pending = deferred(); reads.push({ query, ...pending }); return pending.promise; },
+      reportRatingService: (id, reason) => { const pending = deferred(); posts.push({ id, reason, ...pending }); return pending.promise; },
+    },
+    '@/context/AuthContext': { useAuth: () => ({ user: { id: 7 }, isLoading: false }) },
+    '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Loading' },
+    '@/utils/authSession': { getSessionGeneration: () => scope.session },
+    '@/constants/tokens': { colors: { status: { red: {} } }, font: { outfit: {} }, radius: {}, space: {}, touch: { min: 44 } },
+  }).default;
+  return { scope, reads, posts, routes, settle: () => engine.settle(component), unmount: engine.unmount };
+}
+const ownedRating = { id: 48, stars: 4, rateeUserId: 7, direction: 'OWNER_TO_WORKER', comment: 'Fixture feedback' };
+const reportPage = rating => ({ targetType: 'worker', targetId: 7, results: rating ? [rating] : [] });
+
+test('rating report use requires a concrete rating received by this account', async () => {
+  const invalid = reportScreen('4e1');
+  let nodes = await invalid.settle();
+  assert.deepEqual(invalid.reads, []);
+  assert.ok(nodes.find(node => node.type === 'Button' && text(node) === 'Open rating history'));
+  invalid.unmount();
+
+  const report = reportScreen();
+  await report.settle();
+  report.reads[0].resolve(reportPage({ ...ownedRating, rateeUserId: 9 }));
+  nodes = await report.settle();
+  assert.doesNotMatch(text(nodes), /Fixture feedback/);
+  assert.ok(!nodes.find(node => node.type === 'TextInput'));
+  assert.deepEqual(report.posts, []);
+  report.unmount();
+});
+
+test('report button suppresses duplicate taps and ignores a receipt from the previous link', async () => {
+  const report = reportScreen();
+  await report.settle();
+  report.reads[0].resolve(reportPage(ownedRating));
+  let nodes = await report.settle();
+  const message = 'Please review this fixture';
+  nodes.find(node => node.type === 'TextInput').props.onChangeText(message);
+  nodes = await report.settle();
+  const submit = nodes.find(node => node.type === 'Button' && text(node) === 'Send report');
+  submit.props.onPress(); submit.props.onPress();
+  assert.equal(report.posts.length, 1);
+  assert.equal(report.posts[0].id, 48);
+  assert.equal(report.posts[0].reason, message);
+  report.scope.id = '49'; await report.settle();
+  report.reads[1].resolve(reportPage({ ...ownedRating, id: 49 })); await report.settle();
+  report.posts[0].resolve({ reference: 'RAT-5555' });
+  nodes = await report.settle();
+  assert.doesNotMatch(text(nodes), /RAT-5555/);
+  assert.equal(nodes.find(node => node.type === 'TextInput').props.value, '');
+  report.unmount();
+});
+
+test('a rating report opened from a later history page checks and returns to that same page', async () => {
+  const report = reportScreen();
+  report.scope.page = '2';
+  await report.settle();
+  assert.deepEqual(plain(report.reads[0].query), { page: 2 });
+  report.reads[0].resolve(reportPage(ownedRating));
+  const nodes = await report.settle();
+  nodes.find(node => node.type === 'Button' && text(node) === 'Back to ratings').props.onPress();
+  assert.deepEqual(plain(report.routes), [{ pathname: '/profile/ratings/history', params: { page: '2' } }]);
+  assert.equal(report.posts.length, 0);
+  report.unmount();
+});

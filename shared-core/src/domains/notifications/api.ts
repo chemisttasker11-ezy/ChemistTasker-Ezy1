@@ -90,12 +90,35 @@ export interface AlertPreferences {
   mandatory: string[];
   events?: Record<string, { category: string; label: string; channels: Partial<Record<AlertChannel, boolean | null>> }>;
 }
-export function getAlertPreferences() { return fetchApi<AlertPreferences>('/alert-preferences/'); }
+const preferenceRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const preferenceChannel = (value: unknown) => typeof value === 'boolean' || value === null || value === undefined;
+
+function validateAlertPreferences(value: unknown): AlertPreferences {
+  if (!preferenceRecord(value)
+    || !preferenceRecord(value.categories)
+    || !Object.values(value.categories).every(row =>
+      preferenceRecord(row) && typeof row.app_enabled === 'boolean' && typeof row.email_enabled === 'boolean')
+    || !Array.isArray(value.mandatory) || !value.mandatory.every(entry => typeof entry === 'string')
+    || (value.events !== undefined && (!preferenceRecord(value.events) || !Object.values(value.events).every(event =>
+      preferenceRecord(event) && typeof event.category === 'string' && typeof event.label === 'string'
+      && preferenceRecord(event.channels) && preferenceChannel(event.channels.app_enabled)
+      && preferenceChannel(event.channels.email_enabled))))) {
+    throw new Error('Invalid alert preferences response.');
+  }
+  return value as unknown as AlertPreferences;
+}
+
+export function getAlertPreferences() {
+  return fetchApi<unknown>('/alert-preferences/').then(validateAlertPreferences);
+}
 export function updateAlertPreferences(category: string, values: { app_enabled?: boolean; email_enabled?: boolean }) {
-  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) });
+  return fetchApi<unknown>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ category, ...values }) })
+    .then(validateAlertPreferences);
 }
 export function updateAlertEventPreference(kind: string, values: Partial<Record<AlertChannel, boolean | null>>) {
-  return fetchApi<AlertPreferences>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) });
+  return fetchApi<unknown>('/alert-preferences/', { method: 'PATCH', body: JSON.stringify({ kind, ...values }) })
+    .then(validateAlertPreferences);
 }
 
 export async function fetchAlertsPage(page = 1) {

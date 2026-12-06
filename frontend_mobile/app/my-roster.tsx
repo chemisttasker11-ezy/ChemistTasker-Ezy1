@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { Button, Chip, Dialog, Portal, Text } from 'react-native-paper';
 import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
 import {
@@ -68,6 +68,10 @@ const pharmacyNameOf = (row: any) => row?.name ?? row?.pharmacyName ?? row?.phar
 
 const openShiftSlots = (shift: any) => asArray<any>(shift?.slots);
 
+// These anchors restore browser keyboard order without changing installed screen-reader grouping.
+const webFocusRegion = (label: string) =>
+  Platform.OS === 'web' ? { tabIndex: -1 as const, role: 'region' as const, accessibilityLabel: label } : {};
+
 type EditState =
   | { type: 'leave'; assignment: any; existing?: LeaveRequest | null }
   | { type: 'cover'; assignment: any; existing?: WorkerShiftRequest | null }
@@ -115,6 +119,7 @@ function MyRosterScreenInner({
   const currentUserId = Number(user?.id || 0);
   const accountRef = useRef(accountKey);
   const [pharmacies, setPharmacies] = useState<any[]>([]);
+  const [pharmacyLoad, setPharmacyLoad] = useState<'loading' | 'failed' | 'ready'>('loading');
   const [localPharmacyId, setPharmacyId] = useState<number | null>(null);
   const pharmacyId = scopedPharmacyId !== undefined ? scopedPharmacyId : localPharmacyId;
   const pharmacyRef = useRef(pharmacyId);
@@ -123,7 +128,10 @@ function MyRosterScreenInner({
   const [assignments, setAssignments] = useState<any[]>([]);
   const [openShifts, setOpenShifts] = useState<any[]>([]);
   const [requests, setRequests] = useState<WorkerShiftRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+  const rosterScope = `${pharmacyId}:${weekStart}`;
+  const [rosterRead, setRosterRead] = useState<{ scope: string; status: 'failed' | 'ready' } | null>(null);
+  // Do not paint the last pharmacy or week's snapshot during a selection change.
+  const rosterLoad = rosterRead?.scope === rosterScope ? rosterRead.status : 'loading';
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -146,6 +154,9 @@ function MyRosterScreenInner({
   const pharmaciesRequestRef = useRef(0);
   const rosterRequestRef = useRef(0);
   const actionRequestRef = useRef(0);
+  const readRetryFocusRef = useRef<{ kind: 'directory' | 'week'; scope: string } | null>(null);
+  const readRecoveryRef = useRef<React.ComponentRef<typeof View>>(null);
+  const weekPickerRef = useRef<React.ComponentRef<typeof View>>(null);
 
   const weekEnd = useMemo(() => addDays(weekStart, 6), [weekStart]);
 
@@ -153,10 +164,12 @@ function MyRosterScreenInner({
     const seq = ++pharmaciesRequestRef.current;
     const currentScope = accountKey;
     const isCurrent = () => seq === pharmaciesRequestRef.current && accountRef.current === currentScope;
+    setPharmacyLoad('loading');
     try {
       const rows = asArray<any>(await fetchRosterWorkerPharmaciesService());
       if (!isCurrent()) return;
       setPharmacies(rows);
+      setPharmacyLoad('ready');
       if (scopedPharmacyId !== undefined) return;
       setPharmacyId((current) => {
         if (current && rows.some((row) => pharmacyIdOf(row) === current)) return current;
@@ -165,12 +178,9 @@ function MyRosterScreenInner({
         }
         return rows.length ? pharmacyIdOf(rows[0]) : null;
       });
-      if (rows.length === 0) setLoading(false);
-    } catch (e) {
-      if (isCurrent()) {
-        setError(errorMessage(e, 'Unable to load roster pharmacies.'));
-        setLoading(false);
-      }
+    } catch {
+      // In the shell, a failed name lookup must not mask the selected pharmacy's roster.
+      if (isCurrent()) setPharmacyLoad('failed');
     }
   }, [scopedPharmacyId, preferredPharmacyId, accountKey]);
 
@@ -191,7 +201,7 @@ function MyRosterScreenInner({
       setOpenShifts([]);
       setRequests([]);
       setEdit(null);
-      setLoading(false);
+      setRosterRead(null);
       setRefreshing(false);
       return;
     }
@@ -208,15 +218,13 @@ function MyRosterScreenInner({
       setAssignments(ownRosterAssignments(asArray<any>(assignmentRows), currentUserId));
       setOpenShifts(asArray<any>((openRows as any)?.results ?? openRows));
       setRequests(asArray<WorkerShiftRequest>(requestRows));
-    } catch (e) {
-      if (isCurrent()) setError(errorMessage(e, 'Unable to load your roster.'));
+      setRosterRead({ scope: rosterScope, status: 'ready' });
+    } catch {
+      if (isCurrent()) setRosterRead({ scope: rosterScope, status: 'failed' });
     } finally {
-      if (isCurrent()) {
-        setLoading(false);
-        setRefreshing(false);
-      }
+      if (isCurrent()) setRefreshing(false);
     }
-  }, [accountKey, currentUserId, pharmacyId, weekEnd, weekStart]);
+  }, [accountKey, currentUserId, pharmacyId, rosterScope, weekEnd, weekStart]);
 
   useEffect(() => {
     pharmacyRef.current = pharmacyId;
@@ -228,10 +236,7 @@ function MyRosterScreenInner({
       pharmaciesRequestRef.current += 1;
       return;
     }
-    void loadPharmacies().catch((e) => {
-      setError(errorMessage(e, 'Unable to load roster pharmacies.'));
-      setLoading(false);
-    });
+    void loadPharmacies();
   }, [loadPharmacies, workspaceLoading]);
 
   useEffect(() => {
@@ -247,7 +252,51 @@ function MyRosterScreenInner({
     };
   }, []);
 
+  const trackReadRetryFocus = (kind: 'directory' | 'week') => {
+    const active = Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement : null;
+    readRetryFocusRef.current = active?.matches(':focus-visible') ? { kind, scope: rosterScope } : null;
+  };
+
+  const reloadPharmacies = () => {
+    trackReadRetryFocus('directory');
+    void loadPharmacies();
+  };
+
+  const reloadWeek = () => {
+    trackReadRetryFocus('week');
+    setRosterRead(null);
+    void loadRoster();
+  };
+
+  useEffect(() => {
+    const retry = readRetryFocusRef.current;
+    if (!retry) return;
+    if (retry.kind === 'week' && retry.scope !== rosterScope) {
+      readRetryFocusRef.current = null;
+      return;
+    }
+    const pending = retry.kind === 'directory' ? pharmacyLoad === 'loading' : rosterLoad === 'loading';
+    if (workspaceLoading || pending) return;
+    readRetryFocusRef.current = null;
+    // The original keyboard action unmounts during its read. Never steal focus
+    // from a date, pharmacy or other control the worker chose while it ran.
+    if (Platform.OS !== 'web' || document.activeElement !== document.body) return;
+    if (retry.kind === 'directory' && (pharmacyLoad === 'failed' || !pharmacyId)) {
+      readRecoveryRef.current?.focus();
+    } else if (retry.kind === 'week' && rosterLoad === 'failed') {
+      readRecoveryRef.current?.focus();
+    } else {
+      weekPickerRef.current?.focus();
+    }
+  }, [pharmacyId, pharmacyLoad, rosterLoad, rosterScope, workspaceLoading]);
+
   const refresh = () => {
+    if (workspaceLoading) return;
+    if (scopedPharmacyId === undefined && (pharmacyLoad !== 'ready' || !pharmacyId)) {
+      if (pharmacyLoad !== 'loading') void loadPharmacies();
+      return;
+    }
+    if (!pharmacyId || rosterLoad === 'loading' || busyRef.current) return;
     setRefreshing(true);
     void loadRoster();
   };
@@ -262,7 +311,7 @@ function MyRosterScreenInner({
     setOpenShifts([]);
     setRequests([]);
     setEdit(null);
-    setLoading(true);
+    setRosterRead(null);
     setPharmacyId(id);
   };
 
@@ -278,7 +327,7 @@ function MyRosterScreenInner({
     setOpenShifts([]);
     setRequests([]);
     setEdit(null);
-    setLoading(true);
+    setRosterRead(null);
     setWeekStart(nextWeek);
   };
 
@@ -481,20 +530,47 @@ function MyRosterScreenInner({
   const coverTiming = workerRequestTimingState(edit?.type === 'cover'
     ? edit.existing?.requestTiming || edit.assignment?.requestTiming || edit.assignment?.request_timing : undefined, timingNow);
 
+  const showWeek = Boolean(pharmacyId) && (scopedPharmacyId !== undefined || pharmacyLoad === 'ready');
+
   return (
     <ParityPage
       title="My roster"
       subtitle="Your assigned shifts, leave and cover requests, and open roster slots."
-      loading={loading || workspaceLoading}
+      loading={workspaceLoading || (scopedPharmacyId === undefined && pharmacyLoad === 'loading')}
       error={error}
-      onRetry={loadRoster}
       onRefresh={refresh}
       refreshing={refreshing}
       backDisabled={isBusy}
     >
-      {scopedPharmacyId !== undefined && pharmacyId == null ? (
-        <InfoNote title="Choose a pharmacy">Select a pharmacy in the workspace header to see your roster.</InfoNote>
-      ) : scopedPharmacyId === undefined && pharmacies.length > 1 ? (
+      {scopedPharmacyId === undefined && pharmacyLoad === 'failed' ? (
+        <View ref={readRecoveryRef} {...webFocusRegion("Pharmacy list unavailable")}>
+          <ContentState
+            kind="error"
+            title="Couldn’t load your pharmacies"
+            description="Reload to check which pharmacies you can view."
+            actionLabel="Reload pharmacies"
+            onAction={reloadPharmacies}
+            compact
+          />
+        </View>
+      ) : !pharmacyId ? (
+        scopedPharmacyId === undefined ? (
+          <View ref={readRecoveryRef} {...webFocusRegion("No pharmacies on your roster")}>
+            <ContentState
+              kind="empty"
+              title="No pharmacies on your roster"
+              description="If a manager has just added you to a roster, check again."
+              actionLabel="Check for pharmacies"
+              onAction={reloadPharmacies}
+              compact
+            />
+          </View>
+        ) : (
+          <InfoNote title="Choose a pharmacy">Select a pharmacy in the workspace header to see your roster.</InfoNote>
+        )
+      ) : null}
+
+      {scopedPharmacyId === undefined && pharmacyLoad === 'ready' && pharmacies.length > 1 ? (
         <Section title="Pharmacy" description="Choose the pharmacy roster you want to review.">
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {pharmacies.map((row) => {
@@ -507,20 +583,45 @@ function MyRosterScreenInner({
         <InfoNote title="Pharmacy">{pharmacyNameOf(selectedPharmacy)}</InfoNote>
       ) : null}
 
-      <PublishedRosterNotice />
-      {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
-      {pharmacyId ? <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} /> : null}
-      {pharmacyId ? <TeamCover pharmacyId={pharmacyId} /> : null}
-      <Section title="Week" description="The same weekly roster window used by the web workspace.">
-        <DatePickerInput
-          locale="en-AU"
-          label="Week starting"
-          value={dateFromIso(weekStart)}
-          onChange={handleWeekChange}
-          inputMode="start"
-          disabled={busy}
-        />
-      </Section>
+      {showWeek ? (
+        <View ref={weekPickerRef} {...webFocusRegion("Roster week")}>
+          <Section title="Week">
+            <DatePickerInput
+              locale="en-AU"
+              label="Week starting"
+              value={dateFromIso(weekStart)}
+              onChange={handleWeekChange}
+              inputMode="start"
+              disabled={busy}
+            />
+          </Section>
+        </View>
+      ) : null}
+
+      {showWeek && rosterLoad === 'failed' ? (
+        <View ref={readRecoveryRef} {...webFocusRegion("Roster week unavailable")}>
+          <ContentState
+            kind="error"
+            title="Couldn’t load this week"
+            description="Reload to check shifts and cover requests for this week."
+            actionLabel="Reload this week"
+            onAction={reloadWeek}
+            compact
+          />
+        </View>
+      ) : null}
+      {showWeek && rosterLoad === 'loading' ? <ContentState kind="loading" title="Loading your roster…" /> : null}
+
+      {pharmacyId && showWeek ? (
+        <>
+          <PublishedRosterNotice />
+          {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
+          <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} />
+          <TeamCover pharmacyId={pharmacyId} />
+        </>
+      ) : null}
+
+      {showWeek && rosterLoad === 'ready' ? <>
 
       <MetricGrid items={[
         { label: 'Assigned', value: assignments.length },
@@ -528,7 +629,7 @@ function MyRosterScreenInner({
         { label: 'Cover requests', value: pendingRequests.length, tone: pendingRequests.length ? 'warning' : 'success' },
       ]} />
 
-      <Section title="My assigned shifts" description="Leave and cover requests are tied to the selected roster assignment, matching the web workflow.">
+      <Section title="My assigned shifts">
         {assignments.length ? assignments.map((row, index) => {
           const leave = assignmentLeave(row);
           const retained = Boolean(row.coverReleasedAt || row.cover_released_at);
@@ -645,6 +746,7 @@ function MyRosterScreenInner({
           </Dialog.Actions>
         </Dialog>
       </Portal>
+      </> : null}
     </ParityPage>
   );
 }

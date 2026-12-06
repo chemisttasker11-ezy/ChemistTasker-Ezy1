@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.template.response import TemplateResponse
-from django.urls import path
+from django.urls import path, reverse
 
 from support.models import AdminAction, DomainAction
 from support.case_history import case_choices, export_case_history, visible_case_types
@@ -42,6 +42,27 @@ class AdminActionAdmin(admin.ModelAdmin):
         return response
 
 
+# Readable labels at the form boundary; case choices still own the submitted values.
+_CASE_TYPE_LABELS = {
+    "billing.FulfillmentCheckout": "Shift booking checkout",
+    "billing.OwnerSubscription": "Platform subscription",
+    "billing.ShiftPayment": "Platform payment record",
+    "client_profile.AhpraCheck": "Ahpra registration check",
+    "client_profile.Chain": "Pharmacy chain",
+    "client_profile.ExplorerOnboarding": "Explorer onboarding",
+    "client_profile.Organization": "Organisation",
+    "client_profile.OtherStaffOnboarding": "Other staff onboarding",
+    "client_profile.OwnerOnboarding": "Owner onboarding",
+    "client_profile.PharmacistOnboarding": "Pharmacist onboarding",
+    "client_profile.Pharmacy": "Pharmacy",
+    "client_profile.PharmacyAdmin": "Pharmacy administrator assignment",
+    "shifts.BookingCancellation": "Booking cancellation or no-show",
+    "users.LegalAgreement": "Legal agreement record",
+    "users.OrganizationMembership": "Organisation membership",
+    "users.User": "User account",
+}
+
+
 class CaseExportForm(forms.Form):
     target_type = forms.ChoiceField(label="Case type")
     target_reference = forms.CharField(max_length=64, label="Case reference")
@@ -50,7 +71,9 @@ class CaseExportForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["target_type"].choices = case_choices()
+        self.fields["target_type"].choices = [
+            (value, _CASE_TYPE_LABELS.get(value, label)) for value, label in case_choices()
+        ]
 
 
 @admin.register(DomainAction)
@@ -82,7 +105,7 @@ class DomainActionAdmin(admin.ModelAdmin):
 
     def export_case(self, request):
         from support.admin_history import require_admin_permission
-        require_admin_permission(request, "support.export_domainaction")
+        actor = require_admin_permission(request, "support.export_domainaction")
         form = CaseExportForm(request.POST if request.method == "POST" else None)
         if request.method == "POST" and form.is_valid():
             try:
@@ -101,6 +124,8 @@ class DomainActionAdmin(admin.ModelAdmin):
         response = TemplateResponse(request, "admin/support/domainaction_export.html", {
             **self.admin_site.each_context(request), "title": "Export affected account case history", "form": form,
             "opts": self.model._meta,
+            "case_activity_url": reverse(f"{self.admin_site.name}:support_domainaction_changelist")
+            if actor.has_perm("support.view_domainaction") else None,
         })
         response["Cache-Control"] = "private, no-store"
         return response

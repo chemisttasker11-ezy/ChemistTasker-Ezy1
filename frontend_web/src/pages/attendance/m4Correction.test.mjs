@@ -37,6 +37,7 @@ const timezonePackages = {
 const sharedPath = '../../../../shared-core/src/utils/correctionTimestamp.ts';
 const converter = compile(existsSync(file(sharedPath)) ? sharedPath : './correctionTimestamp.ts',
   timezonePackages).correctionTimestamp;
+const { formatPharmacyShiftInstant } = compile('../../../../shared-core/src/domains/shifts/postingWindow.ts', {});
 
 test('C: web conversion retains exact offset and applies Sydney rollback/Perth wall time', () => {
   assert.equal(converter('2026-07-10T09:00', '2026-07-10T01:00:27+00:00', 'Australia/Perth'),
@@ -113,10 +114,11 @@ function mount() {
   };
   const page = compile('./ManagerAttendanceReviewPage.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-router-dom': { Link: 'Link' },
     ...timezonePackages, '@mui/material': mui, 'lucide-react': icons,
     '@chemisttasker/shared-core': {
       attendance, correctionTimestamp: converter, fetchPharmaciesService: async () => [{ id: 23, name: 'Perth A' }],
-      formatAttendanceMinutes: n => n + 'min',
+      formatAttendanceMinutes: n => n + 'min', formatPharmacyShiftInstant,
     },
     '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
     '../../components/ui/PageHeader': { default: 'PageHeader' },

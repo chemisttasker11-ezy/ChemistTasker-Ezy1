@@ -141,7 +141,7 @@ test('public header and landing use the canonical route registry and account wir
     assert.match(landing, new RegExp(`publicRoutes\\.${key}`));
   }
 
-  assert.match(landing, /const startPath=status==='anonymous'\?publicRoutes\.register:publicRoutes\.dashboard;/);
+  assert.match(landing, /const startPath=user\?publicRoutes\.dashboard:publicRoutes\.register;/);
   assert.match(landing, /<AccountControls\/>/);
   assert.match(header, /<AccountControls\s*\/>/);
 });
@@ -216,7 +216,7 @@ test('public shift cards group qualifications instead of repeating Required on e
 test('public shift filters occupy natural page height without a nested desktop scrollbar', () => {
   const board = read('migrated/pages/dashboard/sidebar/ShiftsBoard/index.tsx');
   const page = read('migrated/pages/PublicJobBoardPage.tsx');
-  assert.match(board, /!isMobile && !hideFiltersAndSort && \(/);
+  assert.match(board, /!isMobile && !hideFiltersAndSort && !hasInvalidPublicScope && \(/);
   assert.match(board, /component="aside"/);
   assert.match(board, /maxHeight: 'none'/);
   assert.match(board, /overflow: 'visible'/);

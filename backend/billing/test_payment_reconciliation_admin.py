@@ -58,6 +58,22 @@ class PaymentReconciliationAdminTests(TestCase):
         self.assertEqual(client.get(self.queue).status_code, 403)
         self.assertNotContains(client.get(reverse("otpadmin:index")), self.queue)
 
+    def test_responsive_review_content_preserves_read_only_scope(self):
+        self.support.user_permissions.set(Permission.objects.filter(
+            content_type__app_label="billing", codename="view_shiftpayment"))
+        client = self.as_user(self.support)
+        queue = client.get(self.queue, {"history": "1"})
+        self.assertContains(queue, 'aria-labelledby="payment-review-caption"')
+        self.assertContains(queue, 'payment-review-row-1 payment-review-deadline')
+        self.assertContains(queue, "8 Dec 2026 16:00 AEST")
+        self.assertContains(queue, self.detail + "?history=1")
+        detail = client.get(self.detail, {"history": "1"})
+        self.assertContains(detail, "You can review these details but do not have permission to record a decision.")
+        self.assertContains(detail, self.queue + "?history=1")
+        self.assertNotContains(detail, '<form method="post">')
+        self.assertEqual(DomainAction.objects.count(), 0)
+        self.assertEqual(AdminAction.objects.count(), 0)
+
     def test_decision_requires_csrf_and_is_not_a_payment_action(self):
         client = self.as_user(self.support, csrf=True)
         response = client.get(self.detail)
@@ -83,6 +99,37 @@ class PaymentReconciliationAdminTests(TestCase):
         self.assertNotContains(client.get(self.queue), f"Payment #{self.flagged.pk}")
         self.assertContains(client.get(self.queue, {"history": "1"}), f"Payment #{self.flagged.pk}")
         self.assertContains(client.get(self.detail), "Recorded decisions")
+
+    def test_review_round_trip_preserves_history_page_without_repeating_a_decision(self):
+        ShiftPayment.objects.bulk_create([
+            ShiftPayment(owner=self.payer, payment_type="fulfillment", payment_method="card",
+                         amount_aud=Decimal("50.00"), status="paid", reconciliation_required=True,
+                         reconciliation_reason=self.flagged.reconciliation_reason)
+            for _ in range(41)
+        ])
+        client = self.as_user(self.support, csrf=True)
+        current = client.get(self.queue, {"history": "1", "page": "2"})
+        self.assertContains(current, "Page 2 of 2")
+        payment = current.context["rows"][0][0]
+        detail = reverse("otpadmin:payment_review_detail", args=[payment.pk])
+        detail_from_queue, return_queue = detail + "?history=1&page=2", self.queue + "?history=1&page=2"
+        self.assertEqual(current.context["rows"][0][3], detail_from_queue)
+
+        page = client.get(detail_from_queue)
+        self.assertEqual(page.context["queue_url"], return_queue)
+        self.assertContains(page, "It does not issue a refund")
+        version = page.context["form"].initial["version"]
+        payload = {"decision": "REFUND", "version": version,
+                   "csrfmiddlewaretoken": client.cookies["csrftoken"].value}
+        result = client.post(detail_from_queue, payload)
+        self.assertRedirects(result, detail_from_queue)
+        conflict = client.post(detail_from_queue, payload)
+        self.assertContains(conflict, "Reload current payment details", status_code=409)
+        self.assertEqual(conflict.context["detail_url"], detail_from_queue)
+        self.assertEqual(conflict.context["queue_url"], return_queue)
+        self.assertIsNone(conflict.context["form"])
+        self.assertContains(client.get(return_queue), "Page 2 of 2")
+        self.assertEqual(DomainAction.objects.filter(category="payment", target_reference=str(payment.pk)).count(), 1)
 
     def test_view_only_staff_cannot_post_a_decision(self):
         view_permission = Permission.objects.get(content_type__app_label="billing", codename="view_shiftpayment")

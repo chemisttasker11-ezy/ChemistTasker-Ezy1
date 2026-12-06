@@ -70,6 +70,11 @@ function createHooks() {
       return slots[id].value;
     },
     useCallback(fn, deps) { return react.useMemo(() => fn, deps); },
+    useSyncExternalStore(subscribe, read) {
+      const [, notify] = react.useState(0);
+      react.useEffect(() => subscribe(() => notify(value => value + 1)), [subscribe]);
+      return read();
+    },
     useEffect(effect, deps) {
       const id = cursor++, fiber = active, prior = fiber.effects.get(id);
       if (!prior || !equal(prior.deps, deps)) {
@@ -156,10 +161,21 @@ function invoiceScreen(config = {}) {
     },
     '@chemisttasker/shared-core': core,
     '@/context/AuthContext': { useAuth: () => ({ user: { id: state.userId } }) },
+    '@/constants/tokens': { colors: { textPrimary: '#06214A', status: { amber: { bg: '#FDF0D9', fg: '#8A4B00' } } },
+      radius: { card: 20 }, space: { lg: 16, md: 12 }, font: { outfit: { semiBold: '' }, inter: { regular: '' } } },
     './shareLegacyInvoicePdf': { shareLegacyInvoicePdf: async () => {} },
   });
-  const render = () => h.settled(module.default, {});
-  return { state, calls, navigated, render, unmount: h.unmount, flush: h.flush };
+  const routes = new Map();
+  const renderStable = () => {
+    const role = state.role === 'owner' ? 'owner' : 'pharmacist';
+    if (!routes.has(role)) routes.set(role, compile(`frontend_mobile/app/${role}/invoice/[id].tsx`, {
+      'react/jsx-runtime': { jsx, jsxs: jsx }, react: h.react,
+      '@/components/FinanceAccess': { FinanceAccess: ({ children }) => children },
+      '@/roles/shared/invoices/InvoiceDetail': module,
+    }).default);
+    return h.settled(routes.get(role), {});
+  };
+  return { state, calls, navigated, render: renderStable, unmount: h.unmount, flush: h.flush };
 }
 
 test('R: mobile managed 401/403/409/500/network is never a legacy-edit fallback', async () => {
@@ -171,8 +187,33 @@ test('R: mobile managed 401/403/409/500/network is never a legacy-edit fallback'
     assert.deepEqual(app.navigated, []);
     assert.ok(nodes.some(node => node.type === 'Text' &&
       /unable to load invoice/i.test(text(node))), 'recoverable error must be visible');
+    const alert = nodes.find(node => node.props.accessibilityRole === 'alert');
+    assert.doesNotMatch(text(alert), /Finance invoice not accessible|Network offline/);
+    assert.ok(button(nodes, 'Open invoices'));
     app.unmount();
   }
+});
+
+test('invalid pharmacist invoice deep link skips all reads and opens the original role list', async () => {
+  const app = invoiceScreen();
+  app.state.id = ['48', '49'];
+  const nodes = await app.render();
+  assert.deepEqual(app.calls, []);
+  assert.ok(nodes.some(n => n.props.accessibilityRole === 'header' && /isn’t valid/.test(text(n))));
+  assert.equal(button(nodes, 'Try again'), undefined);
+  button(nodes, 'Open invoices').props.onPress();
+  assert.deepEqual(app.navigated, ['/pharmacist/invoice']);
+  assert.deepEqual(app.calls, []);
+});
+
+test('refused owner invoice opens the received list without a legacy lookup', async () => {
+  const app = invoiceScreen({ managed: () => Promise.reject(refusal(403)) });
+  app.state.role = 'owner';
+  const nodes = await app.render();
+  assert.equal(button(nodes, 'Open invoices').props.mode, 'contained');
+  button(nodes, 'Open invoices').props.onPress();
+  assert.deepEqual(app.navigated, ['/owner/invoice']);
+  assert.deepEqual(app.calls, [['received', 48, 701]]);
 });
 
 test('C: mobile explicit managed 404 retains genuine legacy invoice editor, managed 200 redirects', async () => {
@@ -268,8 +309,13 @@ const customer = () => ({
 });
 
 function financeWorkspace(config = {}) {
-  const h = createHooks(), state = { userId: 701, invoice: undefined, receivedMode: false }, shares = [], files = [], calls = [];
+  const h = createHooks(), state = { userId: 701, invoice: undefined, receivedMode: false, persona: 'owner', generation: 0, identityGeneration: 0 }, shares = [], files = [], calls = [];
   let list = [invoice(1, 'INV-1'), invoice(51, 'INV-51')];
+  const listeners = new Set();
+  const rotate = (generation) => {
+    state.generation = generation;
+    for (const listener of listeners) listener();
+  };
   const realCsv = fs.existsSync(path.join(repo, 'shared-core/src/domains/finance/csv.ts'))
     ? compile('shared-core/src/domains/finance/csv.ts', {}) : new Proxy({}, {
       get: () => () => { throw Error('M4 finance CSV helper absent on base'); },
@@ -321,22 +367,27 @@ function financeWorkspace(config = {}) {
     },
     'expo-file-system': { File, Paths: { cache: 'CACHE' } },
     'expo-sharing': sharing, '@chemisttasker/shared-core': {
-      finance, financeStatus: row => row.status === 'sent' ? 'Sent' : row.status,
+      finance, financeStatus: row => row.status === 'sent' ? 'Sent' : row.status === 'paid' ? 'Paid' : row.status,
       financeToday: () => '2026-11-07', ...realCsv,
     },
     './FinanceInvoiceEditor': { __esModule: true, default: 'FinanceInvoiceEditor' },
     './InvoiceReminderDialog': { __esModule: true, default: 'InvoiceReminderDialog' },
-    './receivedInvoicePolicy': { receivedInvoiceActions: () => ({
-      approve: false, revise: false, paid: false }) },
+    './receivedInvoicePolicy': compile('frontend_mobile/roles/shared/invoices/receivedInvoicePolicy.ts', {}),
     '@/features/parity/nativeFileBytes': { nativeFileBytes: config.bytes || (async blob => new Uint8Array(await blob.arrayBuffer())) },
     '@/constants/tokens': palette,
-    '@/context/AuthContext': { useAuth: () => ({ user: { id: state.userId } }) },
+    '@/context/AuthContext': { useAuth: () => ({ user: state.userId == null ? null : { id: state.userId }, identityGeneration: state.identityGeneration }) },
+    '@/utils/authSession': {
+      getSessionGeneration: () => state.generation,
+      watchSessionGeneration: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+    },
     '@/components/ui/SegmentTabs': { SegmentTabs: 'SegmentTabs', tabPanelProps: () => ({}) },
     '@/components/ui/ResponsiveSegmentedButtons': {
       ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' },
   });
-  const render = () => h.settled(module.default, { receivedMode: state.receivedMode });
-  return { h, state, files, shares, calls, finance, sharing, get list() { return list; },
+  const props = () => ({ receivedMode: state.receivedMode, receivedPersona: state.persona });
+  const render = () => h.settled(module.default, props());
+  const renderNow = () => h.render(module.default, props());
+  return { h, state, rotate, renderNow, files, shares, calls, finance, sharing, get list() { return list; },
     set list(value) { list = value; }, render };
 }
 const navigateTab = async (app, name) => {
@@ -359,6 +410,43 @@ const click = async (app, label) => {
   assert.equal(action.props.disabled === true, false, label + ' must be enabled');
   await action.props.onPress(); await app.h.flush();
 };
+
+test('issued invoice empty filters have a local reset without refetching', async () => {
+  const app = financeWorkspace();
+  let reads = 0;
+  app.finance.invoices = async () => { reads += 1; return app.list; };
+  let nodes = await app.render();
+  nodes.find(node => node.type === 'Searchbar').props.onChangeText('unmatched');
+  nodes.find(node => node.type === 'ResponsiveSegmentedButtons').props.onValueChange('Paid');
+  nodes = await app.render();
+  assert.ok(nodes.some(node => text(node) === 'No invoices match your filters'));
+  assert.equal(button(nodes, 'View invoice'), undefined);
+  await click(app, 'Clear filters');
+  nodes = await app.render();
+  assert.equal(nodes.find(node => node.type === 'Searchbar').props.value, '');
+  assert.equal(nodes.find(node => node.type === 'ResponsiveSegmentedButtons').props.value, 'All');
+  assert.ok(button(nodes, 'View invoice'));
+  assert.equal(reads, 1);
+  app.h.unmount();
+});
+
+test('received invoice empty search can be cleared without refetching or opening a record', async () => {
+  const app = financeWorkspace();
+  app.state.receivedMode = true;
+  let reads = 0;
+  app.finance.receivedInvoices = async () => { reads += 1; return [invoice(999, 'SYNTHETIC-RECEIVED')]; };
+  let nodes = await app.render();
+  nodes.find(node => node.type === 'Searchbar').props.onChangeText('unmatched');
+  nodes = await app.render();
+  assert.ok(nodes.some(node => text(node) === 'No received invoices match your search'));
+  assert.equal(button(nodes, 'Review invoice'), undefined);
+  await click(app, 'Clear search');
+  nodes = await app.render();
+  assert.ok(button(nodes, 'Review invoice'));
+  assert.deepEqual(app.calls, []);
+  assert.equal(reads, 1);
+  app.h.unmount();
+});
 
 test('logout unmount invalidates an in-flight private invoice PDF before another account mounts', async () => {
   const app = financeWorkspace(), pending = later();
@@ -469,12 +557,14 @@ test('account and mode switches clear finance and review while ignoring old load
     if (change === 'account') app.state.userId = 702;
     else app.state.receivedMode = true;
     nodes = await app.render();
-    assert.ok(nodes.some(n => n.type === 'Spinner' && n.props.accessibilityLabel === 'Loading finance records'));
+    if (change === 'mode') nodes = await navigateTab(app, 'Received');
+    assert.ok(change === 'mode'
+      ? nodes.some(n => text(n) === 'Loading received invoices')
+      : nodes.some(n => n.type === 'Spinner' && n.props.accessibilityLabel === 'Loading finance records'));
     assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
     assert.ok(!nodes.some(n => text(n).includes('OLD-INVOICE')));
     newLoad.resolve([invoice(4, 'NEW-INVOICE')]);
     nodes = await app.render();
-    if (change === 'mode') nodes = await navigateTab(app, 'Received');
     assert.ok(nodes.some(n => text(n) === 'NEW-INVOICE'));
     oldLoad.resolve([invoice(3, 'STALE-LOAD')]);
     history.resolve({ ...invoice(1, 'STALE-HISTORY'), version: 2 });
@@ -504,13 +594,201 @@ test('C: rejected new-account load leaves no previous finance rows', async () =>
     await app.render();
     rejected.reject(new Error('New account load failed'));
     nodes = await app.render();
-    assert.ok(nodes.some(n => text(n).includes('New account load failed')));
+    assert.ok(nodes.some(n => text(n).includes(received ? 'Could not load received invoices' : 'New account load failed')));
+    if (received) assert.ok(!nodes.some(n => text(n).includes('New account load failed')));
     for (const [tab, old] of received
       ? [['Received', 'NADIA-RECEIVED']]
       : [['Invoices', 'INV-1'], ['Customers', 'Customer A']]) {
       nodes = await navigateTab(app, tab);
       assert.ok(!nodes.some(n => text(n).includes(old)), `${tab} must not show old account rows`);
     }
+    app.h.unmount();
+  }
+});
+
+test('received refresh retires an open confirmation and recovers from the collection only', async () => {
+  const app = financeWorkspace();
+  app.state.receivedMode = true;
+  let reads = 0;
+  app.finance.receivedInvoices = async () => {
+    reads += 1;
+    if (reads === 2 || reads === 3) throw Object.assign(new Error('private transport diagnostic'), { status: 503 });
+    return [{ ...invoice(999, 'NADIA-RECEIVED'), version: reads > 1 ? 2 : 1, status: reads > 1 ? 'paid' : 'sent' }];
+  };
+  const refresh = (nodes) => nodes.find(n => n.type === 'ScrollView' && n.props.refreshControl).props.refreshControl.props.onRefresh();
+  await click(app, 'Review invoice');
+  await click(app, 'Approve for payment');
+  let nodes = await app.render();
+  assert.ok(nodes.some(n => n.type === 'Modal' && n.props.visible));
+  refresh(nodes);
+  nodes = await app.render();
+  assert.ok(nodes.some(n => text(n) === 'Last loaded invoices'));
+  assert.ok(nodes.some(n => text(n) === 'NADIA-RECEIVED'));
+  assert.ok(nodes.some(n => text(n) === 'Last loaded total'));
+  assert.ok(!nodes.some(n => text(n).includes('private transport diagnostic')));
+  assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
+  assert.ok(!button(nodes, 'Review invoice'));
+  assert.ok(!nodes.some(n => n.type === 'Chip' && text(n) === 'Sent'));
+  assert.ok(!nodes.some(n => n.type === 'ScrollView' && n.props.refreshControl));
+  nodes.find(n => n.type === 'Searchbar').props.onChangeText('nothing-matches');
+  nodes = await app.render();
+  assert.ok(nodes.some(n => text(n) === 'No last loaded invoices match your search'));
+  await click(app, 'Clear search');
+  assert.equal(reads, 2);
+  await click(app, 'Reload received invoices');
+  nodes = await app.render();
+  assert.ok(nodes.some(n => text(n) === 'Last loaded invoices'));
+  assert.ok(!button(nodes, 'Review invoice'));
+  assert.equal(reads, 3);
+  await click(app, 'Reload received invoices');
+  nodes = await app.render();
+  assert.ok(nodes.some(n => text(n) === 'Paid'));
+  assert.ok(nodes.some(n => /revision\s+2/.test(text(n))));
+  assert.ok(!nodes.some(n => text(n) === 'Last loaded invoices'));
+  assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
+  await click(app, 'Review invoice');
+  nodes = await app.render();
+  assert.equal(button(nodes, 'Approve for payment').props.disabled, true);
+  assert.equal(button(nodes, 'Mark paid').props.disabled, true);
+  assert.deepEqual(app.calls, []);
+  assert.equal(reads, 4);
+  app.h.unmount();
+});
+
+test('explicit cold received retry keeps one truthful pending control and cannot duplicate the read', async () => {
+  const app = financeWorkspace(), pending = later();
+  app.state.receivedMode = true;
+  let reads = 0;
+  app.finance.receivedInvoices = async () => {
+    if (++reads === 1) throw Object.assign(new Error('fixture outages are not user-facing'), { status: 503 });
+    return pending.promise;
+  };
+  const retryName = 'Reload received invoices';
+  let nodes = await app.render();
+  assert.equal(button(nodes, retryName).props.accessibilityState.busy, false);
+  assert.ok(!nodes.some(n => n.type === 'Searchbar'));
+  button(nodes, retryName).props.onPress();
+  nodes = await app.render();
+  assert.ok(nodes.some(n => text(n) === 'Loading received invoices'));
+  const pendingButton = button(nodes, retryName);
+  assert.equal(pendingButton.props.accessibilityState.busy, true);
+  pendingButton.props.onPress();
+  assert.equal(reads, 2);
+  assert.ok(!button(nodes, 'Review invoice'));
+  pending.resolve([invoice(19, 'NEW-AFTER-RETRY')]);
+  nodes = await app.render();
+  assert.ok(!button(nodes, retryName));
+  assert.ok(button(nodes, 'Review invoice'));
+  assert.equal(reads, 2);
+  assert.deepEqual(app.calls, []);
+  app.h.unmount();
+});
+
+test('received access denial retires formerly authorized facts without a retry loop', async () => {
+  for (const status of [401, 403]) {
+    const app = financeWorkspace();
+    app.state.receivedMode = true;
+    let nodes = await app.render();
+    assert.ok(button(nodes, 'Review invoice'));
+    app.finance.receivedInvoices = async () => { throw Object.assign(new Error('private diagnostic'), { status }); };
+    nodes.find(n => n.type === 'ScrollView' && n.props.refreshControl).props.refreshControl.props.onRefresh();
+    nodes = await app.render();
+    assert.ok(nodes.some(n => text(n) === 'Received invoices aren’t available to this account'));
+    assert.ok(!nodes.some(n => /NADIA-RECEIVED|private diagnostic|No received invoices yet/.test(text(n))));
+    assert.ok(!nodes.some(n => n.type === 'ScrollView' && n.props.refreshControl));
+    assert.ok(!nodes.some(n => n.type === 'Searchbar'));
+    assert.ok(!button(nodes, 'Reload received invoices'));
+    assert.deepEqual(app.calls, []);
+    app.h.unmount();
+  }
+});
+
+test('same-account session rotation hides received rows before provider commit and rejects the delayed old read', async () => {
+  const app = financeWorkspace(), delayed = later();
+  app.state.receivedMode = true;
+  let nodes = await app.render();
+  assert.ok(button(nodes, 'Review invoice'));
+  let reads = 0;
+  app.finance.receivedInvoices = () => ++reads === 1 ? delayed.promise : Promise.resolve([invoice(55, 'NEW-SESSION')]);
+  nodes.find(n => n.type === 'ScrollView' && n.props.refreshControl).props.refreshControl.props.onRefresh();
+  app.rotate(1);
+  nodes = app.renderNow();
+  assert.ok(!nodes.some(n => /NADIA-RECEIVED|Last loaded invoices/.test(text(n))));
+  assert.ok(nodes.some(n => text(n) === 'Loading received invoices'));
+  assert.ok(nodes.some(n => n.props.accessibilityLiveRegion === 'polite' && text(n) === 'Getting the invoices this account can view.'));
+  assert.ok(!nodes.some(n => n.type === 'Searchbar'));
+  nodes = await app.render();
+  assert.equal(reads, 1);
+  delayed.resolve([invoice(4, 'OLD-LATE')]);
+  nodes = await app.render();
+  assert.ok(!nodes.some(n => text(n) === 'OLD-LATE'));
+  app.state.identityGeneration = 1;
+  nodes = await app.render();
+  assert.equal(reads, 2);
+  assert.ok(nodes.some(n => text(n) === 'NEW-SESSION'));
+  assert.ok(!nodes.some(n => /OLD-LATE|NADIA-RECEIVED/.test(text(n))));
+  assert.deepEqual(app.calls, []);
+  app.h.unmount();
+});
+
+test('received persona changes hide the previous collection and do not invent a collection filter', async () => {
+  const app = financeWorkspace(), next = later(), calls = [];
+  app.state.receivedMode = true;
+  let nodes = await app.render();
+  assert.ok(button(nodes, 'Review invoice'));
+  app.finance.receivedInvoices = (...args) => { calls.push(args); return next.promise; };
+  app.state.persona = 'admin';
+  nodes = app.renderNow();
+  assert.ok(!nodes.some(n => text(n) === 'NADIA-RECEIVED'));
+  await app.h.flush();
+  next.resolve([invoice(19, 'NEW-PERSONA')]);
+  nodes = await app.render();
+  assert.deepEqual(calls, [[]]);
+  assert.ok(nodes.some(n => text(n) === 'NEW-PERSONA'));
+  assert.deepEqual(app.calls, []);
+  app.h.unmount();
+});
+
+test('received operation continuation cannot mark a new scope busy or put an old error on a new confirmation', async () => {
+  for (const outcome of ['failed', 'succeeded']) {
+    const app = financeWorkspace(), oldSave = later(), newSave = later();
+    app.state.receivedMode = true;
+    let readCount = 0;
+    app.finance.receivedInvoices = async () => {
+      readCount += 1;
+      return [invoice(999, app.state.persona === 'owner' ? 'OLD-OWNER' : 'NEW-ADMIN')];
+    };
+    app.finance.approveForPayment = (...args) => {
+      app.calls.push(['synthetic approve', ...args]);
+      return app.state.persona === 'owner' ? oldSave.promise : newSave.promise;
+    };
+    let nodes = await app.render();
+    nodes.find(n => n.type === 'Searchbar').props.onChangeText('OLD-OWNER');
+    await click(app, 'Review invoice');
+    await click(app, 'Approve for payment');
+    await click(app, 'Save');
+    assert.equal(app.calls.length, 1);
+    app.state.persona = 'admin';
+    nodes = await app.render();
+    assert.equal(readCount, 2);
+    assert.equal(nodes.find(n => n.type === 'Searchbar').props.value, '');
+    assert.ok(nodes.some(n => text(n) === 'NEW-ADMIN'));
+    assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
+    await click(app, 'Review invoice');
+    await click(app, 'Approve for payment');
+    await click(app, 'Save');
+    assert.equal(app.calls.length, 2);
+    if (outcome === 'failed') oldSave.reject(new Error('Previous owner operation failed'));
+    else oldSave.resolve({});
+    nodes = await app.render();
+    assert.equal(button(nodes, 'Save').props.disabled, true);
+    assert.equal(button(nodes, 'Save').props.loading, true);
+    assert.ok(!nodes.some(n => text(n).includes('Previous owner operation failed')));
+    assert.equal(readCount, 2, 'old success cannot start a new finance read');
+    newSave.resolve({});
+    nodes = await app.render();
+    assert.ok(nodes.filter(n => n.type === 'Modal').every(n => !n.props.visible));
+    assert.equal(readCount, 3);
     app.h.unmount();
   }
 });
@@ -1041,4 +1319,86 @@ test('invoice editor keeps manual fields while defaults retry and does not reloa
   assert.ok(button(nodes, 'Save revision'));
   assert.deepEqual(revision.calls, { defaults: 0, sources: 0 });
   revision.unmount();
+});
+
+function historyRoute(read) {
+  const h = createHooks();
+  const state = { id: '48', userId: 701, identity: 1, session: 1, role: 'PHARMACIST' };
+  const calls = [], routes = [];
+  const router = { replace(path) { routes.push(path); } };
+  const widgets = Object.fromEntries(['DataRow', 'EmptyState', 'ParityPage', 'Section'].map(name => [name, name]));
+  const screen = compile('frontend_mobile/features/parity/FinanceInvoiceHistory.tsx', {
+    react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'react-native': { Text: 'Text', View: 'View', StyleSheet: { create: value => value } },
+    'react-native-paper': { Button: 'Button' },
+    '@/components/ui/tone': { toneColors: () => ({}) },
+    '@/constants/tokens': { colors: {}, font: { inter: {} }, radius: {}, space: {} },
+    './statusTone': compile('frontend_mobile/features/parity/statusTone.ts', {}),
+    'expo-router': { useLocalSearchParams: () => ({ id: state.id }), useRouter: () => router },
+    '@chemisttasker/shared-core': { finance: { invoice: id => {
+      calls.push([id, state.userId]); return read(id, state.userId);
+    } }, financeStatus: row => row.status },
+    '@/context/AuthContext': { useAuth: () => ({ user: { id: state.userId, role: state.role },
+      identityGeneration: state.identity, isLoading: false }) },
+    '@/utils/authSession': { getSessionGeneration: () => state.session, watchSessionGeneration: () => () => {} },
+    './ParityUI': widgets, './utils': compile('frontend_mobile/features/parity/utils.ts', {}),
+  });
+  const route = compile('frontend_mobile/app/finance/invoices/[id]/history.tsx', {
+    '@/features/parity/FinanceInvoiceHistory': screen,
+  });
+  return { ...h, state, calls, routes, open: () => h.settled(route.default, {}) };
+}
+
+test('invoice history retries the same owned invoice without a false not-found state', async () => {
+  let reads = 0;
+  const app = historyRoute(async id => {
+    if (reads++ === 0) throw new ApiError('raw history diagnostic', 503, { detail: 'raw' });
+    return { ...invoice(id, 'INV-48'), version: 2, revisions: [
+      { version: 2, invoice_status: 'sent', review_status: 'NONE', created_at: '2026-11-01T08:00:00Z', calculation: { payable: '130' } },
+      { version: 1, invoice_status: 'sent', review_status: 'REVISION_REQUESTED', created_at: '2026-10-01T08:00:00Z', calculation: {} },
+    ] };
+  });
+  let nodes = await app.open();
+  const page = nodes.find(n => n.type === 'ParityPage');
+  assert.equal(page.props.error, 'We couldn’t check this invoice right now.');
+  assert.ok(!nodes.some(n => n.type === 'EmptyState'));
+  await page.props.onRetry();
+  nodes = await app.open();
+  assert.deepEqual(app.calls, [[48, 701], [48, 701]]);
+  assert.equal(nodes.find(n => n.type === 'ParityPage').props.error, '');
+  const labels = nodes.filter(n => n.type === 'Text').map(text);
+  assert.ok(labels.includes('Version 2 · Current'));
+  assert.ok(labels.some(label => /130\.00/.test(label)));
+  assert.ok(labels.includes('Amount unavailable'));
+  assert.ok(labels.includes('Sent'));
+  assert.ok(labels.includes('Revision requested'));
+});
+
+test('invalid, unavailable and stale-account history never mount the wrong invoice', async () => {
+  const denied = historyRoute(async () => { throw refusal(404); });
+  denied.state.id = '048';
+  let nodes = await denied.open();
+  assert.deepEqual(denied.calls, []);
+  nodes.find(n => n.type === 'EmptyState').props.onAction();
+  assert.deepEqual(denied.routes, ['/finance']);
+  denied.state.id = '48';
+  nodes = await denied.open();
+  assert.deepEqual(denied.calls, [[48, 701]]);
+  assert.equal(nodes.find(n => n.type === 'EmptyState').props.title, 'Invoice unavailable');
+  assert.ok(!nodes.find(n => n.type === 'ParityPage').props.onRetry);
+  const held = later();
+  const switched = historyRoute((id, actor) => actor === 701 ? held.promise : Promise.resolve(invoice(id, 'NEW-ACCOUNT')));
+  await switched.open();
+  switched.state.userId = 702;
+  switched.state.session = 2;
+  nodes = await switched.open();
+  assert.equal(nodes.find(n => n.type === 'ParityPage').props.loading, true);
+  assert.deepEqual(switched.calls, [[48, 701]]);
+  switched.state.identity = 2;
+  nodes = await switched.open();
+  held.resolve(invoice(48, 'OLD-ACCOUNT'));
+  await switched.flush();
+  nodes = await switched.open();
+  assert.equal(nodes.find(n => n.type === 'Section').props.title, 'NEW-ACCOUNT');
+  assert.deepEqual(switched.calls, [[48, 701], [48, 702]]);
 });

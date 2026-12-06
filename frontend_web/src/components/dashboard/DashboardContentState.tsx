@@ -20,6 +20,9 @@ export type DashboardContentStateProps = {
   description?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Opt in to a stable keyboard ring instead of the MUI focus pulse. */
+  stableActionFocus?: boolean;
+  secondaryAction?: { label: string; onAction: () => void };
   /** Use a different existing MUI icon when appropriate to the state. */
   icon?: ReactNode;
   compact?: boolean;
@@ -37,6 +40,8 @@ export default function DashboardContentState({
   description,
   actionLabel,
   onAction,
+  stableActionFocus,
+  secondaryAction,
   icon,
   compact = false,
 }: DashboardContentStateProps) {
@@ -133,9 +138,20 @@ export default function DashboardContentState({
             variant={isError ? "outlined" : "contained"}
             color={isError ? "error" : "primary"}
             onClick={onAction}
-            sx={{ mt: 1, minHeight: 44, px: 2.5 }}
+            disableFocusRipple={stableActionFocus}
+            sx={{
+              mt: 1, minHeight: 44, px: 2.5,
+              ...(stableActionFocus && {
+                "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
+              }),
+            }}
           >
             {actionLabel}
+          </Button>
+        )}
+        {secondaryAction && (
+          <Button type="button" variant="text" onClick={secondaryAction.onAction} sx={{ minHeight: 44, px: 2.5 }}>
+            {secondaryAction.label}
           </Button>
         )}
       </Stack>

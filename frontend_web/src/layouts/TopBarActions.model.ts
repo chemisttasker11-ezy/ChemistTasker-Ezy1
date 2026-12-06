@@ -24,13 +24,6 @@ export type PersonaMenuOption =
     helper?: string;
   };
 
-export const ADMIN_LEVEL_LABELS: Record<string, string> = {
-  OWNER: "Owner",
-  MANAGER: "Manager",
-  ROSTER_MANAGER: "Roster Manager",
-  COMMUNICATION_MANAGER: "Communications Manager",
-};
-
 export const ADMIN_STAFF_ROLE_LABELS: Record<string, string> = {
   PHARMACIST: "Pharmacist",
   INTERN: "Intern Pharmacist",

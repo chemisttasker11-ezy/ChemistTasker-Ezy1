@@ -4,6 +4,7 @@
 import { AwaitingBookingReview } from './AwaitingBookingReview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
+import { shiftPersonaFromRole, type ShiftPersona } from './shiftSurface';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { Portal, Snackbar, Text } from 'react-native-paper';
 import {
@@ -89,7 +90,7 @@ const coerceVerified = (value: any) => {
 export default function PublicShiftsView(props: PublicShiftsViewProps = {}) {
     const surface = useShiftSurface();
     if (!surface.ready) return <ContentState kind="loading" style={styles.state} />;
-    return <PublicShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} />;
+    return <PublicShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} workerPersona={surface.persona} />;
 }
 
 function PublicShiftsBoard({
@@ -98,7 +99,8 @@ function PublicShiftsBoard({
     hideTabs,
     onScroll,
     scopeKey,
-}: PublicShiftsViewProps & { scopeKey: string }) {
+    workerPersona,
+}: PublicShiftsViewProps & { scopeKey: string; workerPersona?: ShiftPersona | null }) {
     const scrollY = useRef(new Animated.Value(0)).current;
     const { user } = useAuth();
     const router = useRouter();
@@ -109,6 +111,9 @@ function PublicShiftsBoard({
                 ? '/otherstaff/profile-payment'
                 : null;
     const userId = user?.id;
+    const settingsPersona = userId != null && workerPersona === shiftPersonaFromRole(user?.role)
+        && (workerPersona === 'pharmacist' || workerPersona === 'otherstaff' || workerPersona === 'explorer')
+        ? workerPersona : null;
     // Only the latest request writes state: a slow page or filter response never replaces a newer one.
     const generation = useRef(0);
     const offersGeneration = useRef(0);
@@ -853,6 +858,10 @@ function PublicShiftsBoard({
                 <ShiftsBoard
                     header={boardHeader}
                     title="Public shifts"
+                    emptyBoardSettings={settingsPersona ? {
+                        availability: () => router.push(`/${settingsPersona}/availability`),
+                        notifications: () => router.push('/alert-settings'),
+                    } : undefined}
                     shifts={shifts}
                     loading={loading}
                     useServerFiltering

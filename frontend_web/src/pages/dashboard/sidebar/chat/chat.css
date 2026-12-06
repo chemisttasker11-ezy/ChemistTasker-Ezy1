@@ -175,7 +175,7 @@
 }
 .sidebar-item .preview {
   font-size: 12px;
-  color: var(--chat-muted);
+  color: var(--chat-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

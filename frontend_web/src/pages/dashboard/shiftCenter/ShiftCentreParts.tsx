@@ -159,12 +159,13 @@ export function CandidateRow({ name, meta, rating, pills, actions, tone = 'viole
 }
 
 /** A status column (Interested, Assigned, ...): tinted header, explanation, scrolling list or empty note. */
-export function CandidateColumn({ title, helper, tone, icon, count, emptyText, children }: {
+export function CandidateColumn({ title, helper, tone, icon, count, countKnown = true, emptyText, children }: {
     title: string;
     helper: string;
     tone: StatusTone;
     icon: ReactNode;
     count: number;
+    countKnown?: boolean;
     emptyText: string;
     children?: ReactNode;
 }) {
@@ -172,7 +173,7 @@ export function CandidateColumn({ title, helper, tone, icon, count, emptyText, c
     return (
         <Box
             component="section"
-            aria-label={`${title}: ${count}`}
+            aria-label={countKnown ? `${title}: ${count}` : title}
             sx={{
                 display: 'flex',
                 flexDirection: 'column',
@@ -190,9 +191,9 @@ export function CandidateColumn({ title, helper, tone, icon, count, emptyText, c
                 <Typography component="h4" sx={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, color: fg, lineHeight: 1.25 }}>
                     {title}
                 </Typography>
-                <Box component="span" sx={{ minWidth: 24, height: 24, px: 0.75, borderRadius: '999px', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 600, bgcolor: 'var(--ct-surface-bg)', color: fg }}>
+                {countKnown && <Box component="span" sx={{ minWidth: 24, height: 24, px: 0.75, borderRadius: '999px', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 600, bgcolor: 'var(--ct-surface-bg)', color: fg }}>
                     {count}
-                </Box>
+                </Box>}
             </Stack>
             <Typography sx={{ px: 1.5, pt: 1, fontSize: 12, color: 'var(--ct-text-secondary)', lineHeight: 1.4 }}>{helper}</Typography>
             <Box sx={{ p: 1.25, pt: 1, flex: 1, minHeight: 0 }}>
@@ -211,12 +212,13 @@ export function CandidateColumn({ title, helper, tone, icon, count, emptyText, c
 }
 
 /** Groups candidates by where they came from: your own network or the public platform. */
-export function SourceSection({ title, subtitle, tone, icon, count, hint, children }: {
+export function SourceSection({ title, subtitle, tone, icon, count, countKnown = true, hint, children }: {
     title: string;
     subtitle: string;
     tone: StatusTone;
     icon: ReactNode;
     count: number;
+    countKnown?: boolean;
     hint?: { title: string; body: string };
     children: ReactNode;
 }) {
@@ -232,7 +234,7 @@ export function SourceSection({ title, subtitle, tone, icon, count, hint, childr
                         <Typography component="h3" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 17, color: 'var(--ct-text-primary)', lineHeight: 1.25 }}>
                             {title}
                         </Typography>
-                        <CountBadge value={count} tone={tone} label={`${count} people`} />
+                        {countKnown && <CountBadge value={count} tone={tone} label={`${count} people`} />}
                         {hint && <InfoHint title={hint.title} body={hint.body} />}
                     </Stack>
                     <Typography sx={{ fontSize: 13, color: 'var(--ct-text-secondary)', lineHeight: 1.45 }}>{subtitle}</Typography>

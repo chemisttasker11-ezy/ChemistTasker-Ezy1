@@ -35,14 +35,19 @@ export default function PublicTalentBoard() {
           ? '/otherstaff/talent-board' : '/explorer/talent-board';
   const [filters, setFilters] = useState<TalentFilters>(clear);
   const [page, setPage] = useState(1);
-  const feed = useTalentFeed({ publicMode: true, scopeKey: account,
-    params: talentFeedParams(filters, page, 10, referenceCode) });
+  const filterParams = talentFeedParams(filters, page, 10, referenceCode);
+  const hasFilters = Object.keys(filterParams).some(key => !['page', 'page_size', 'reference_code'].includes(key));
+  const feed = useTalentFeed({ publicMode: true, scopeKey: account, params: filterParams });
   const { loading, error, reload: load } = feed;
   const rows = useMemo(() => feed.posts.map(post => projectPublicTalentCandidate(post, registry as any)), [feed.posts]);
   const complete = !loading && !error;
-  useEffect(() => setPage(1), [filters, referenceCode]);
+  useEffect(() => setPage(1), [referenceCode]);
+  const changeFilters: React.Dispatch<React.SetStateAction<TalentFilters>> = value => {
+    setFilters(value);
+    setPage(1);
+  };
   const pageCount = Math.max(1, Math.ceil(feed.totalCount / 10));
-  useEffect(() => { if (!loading && page > pageCount) setPage(pageCount); }, [loading, page, pageCount]);
+  useEffect(() => { if (complete && page > pageCount) setPage(pageCount); }, [complete, page, pageCount]);
   const shown = rows;
   const options = (key: 'roles'|'states'|'workTypes'|'skills', values: string[]) => {
     const current = filters[key];
@@ -50,7 +55,7 @@ export default function PublicTalentBoard() {
     return values.map(value => <Chip key={key + value}
       accessibilityLabel={label + ' ' + value}
       selected={current.includes(value)}
-      onPress={() => setFilters(previous => ({
+      onPress={() => changeFilters(previous => ({
         ...previous, [key]: previous[key].includes(value)
           ? previous[key].filter(item => item !== value) : [...previous[key], value],
       }))}>{key === 'skills' ? skillLabel(registry as any, value) : value}</Chip>);
@@ -61,7 +66,7 @@ export default function PublicTalentBoard() {
     ? '/explore/talent-board?reference_code=' + encodeURIComponent(referenceCode)
     : '/explore/talent-board';
   const setDate = (key: 'availabilityStart'|'availabilityEnd', value: string) =>
-    setFilters(previous => ({ ...previous, [key]: value || null }));
+    changeFilters(previous => ({ ...previous, [key]: value || null }));
 
   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -71,7 +76,7 @@ export default function PublicTalentBoard() {
       <Text style={styles.muted}>Only publicly shared skills and availability. Private contact details are not displayed.</Text>
       <TextInput mode="outlined" label="Search" accessibilityLabel="Search talent"
         value={filters.search}
-        onChangeText={search => setFilters(previous => ({ ...previous, search }))} />
+        onChangeText={search => changeFilters(previous => ({ ...previous, search }))} />
       <Text accessibilityRole="header" style={styles.title}>Role</Text>
       <View style={styles.filters} accessibilityLabel="Role filters">{options('roles', feed.facets.roles)}</View>
       <Text accessibilityRole="header" style={styles.title}>State</Text>
@@ -81,30 +86,35 @@ export default function PublicTalentBoard() {
       <Text accessibilityRole="header" style={styles.title}>Skill</Text>
       <View style={styles.filters} accessibilityLabel="Skill filters">
         {skillOptions.length ? options('skills', skillOptions)
-          : <Chip accessibilityLabel="Skill filters unavailable" disabled>No skills to filter</Chip>}
+          : complete ? <Chip accessibilityLabel="Skill filters unavailable" disabled>No skills to filter</Chip> : null}
       </View>
       <View style={styles.filters}>
         <Chip selected={filters.willingToTravel} onPress={() =>
-          setFilters(previous => ({ ...previous, willingToTravel: !previous.willingToTravel }))}>Travel</Chip>
+          changeFilters(previous => ({ ...previous, willingToTravel: !previous.willingToTravel }))}>Travel</Chip>
         <Chip selected={filters.placementSeeker} onPress={() =>
-          setFilters(previous => ({ ...previous, placementSeeker: !previous.placementSeeker }))}>Placement</Chip>
+          changeFilters(previous => ({ ...previous, placementSeeker: !previous.placementSeeker }))}>Placement</Chip>
       </View>
-      <DiscoveryPreferences filters={filters} onChange={setFilters} allowSaved={false} />
+      <DiscoveryPreferences filters={filters} onChange={changeFilters} allowSaved={false} />
       <Text accessibilityRole="header" style={styles.title}>Availability</Text>
-      <View style={styles.filters} accessibilityLabel="Availability filters">
-        <TextInput mode="outlined" label="Availability start (YYYY-MM-DD)"
-          accessibilityLabel="Availability start"
+      <View style={styles.dates} accessibilityLabel="Availability filters">
+        <Text style={styles.muted}>Enter dates as YYYY-MM-DD.</Text>
+        <TextInput mode="outlined" label="Start date"
+          accessibilityLabel="Availability start" accessibilityHint="Use year, month, day."
           value={filters.availabilityStart ?? ''}
           onChangeText={value => setDate('availabilityStart',value)} />
-        <TextInput mode="outlined" label="Availability end (YYYY-MM-DD)"
-          accessibilityLabel="Availability end"
+        <TextInput mode="outlined" label="End date"
+          accessibilityLabel="Availability end" accessibilityHint="Use year, month, day."
           value={filters.availabilityEnd ?? ''}
           onChangeText={value => setDate('availabilityEnd',value)} />
       </View>
-      <Button mode="outlined" onPress={() => {setFilters(clear);setPage(1);}}>Clear filters</Button>
+      <Button mode="outlined" contentStyle={styles.button} onPress={() => changeFilters(clear)}>Clear filters</Button>
       {loading && !rows.length ? <ActivityIndicator /> : null}
-      {error ? <View style={styles.status}><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
-        <Button onPress={() => void load()}>Retry</Button></View> : null}
+      {error ? <View style={styles.status}>
+        <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
+          Couldn’t load these results. Your filters are unchanged.
+        </Text>
+        <Button mode="contained" contentStyle={styles.button} onPress={() => void load()}>Try again</Button>
+      </View> : null}
       {complete ? <Text style={styles.muted}>{feed.totalCount} public candidates</Text> : null}
       {shown.map(item => <Card key={item.id} mode="outlined" style={styles.card}>
         <Card.Content style={styles.cardBody}>
@@ -120,10 +130,13 @@ export default function PublicTalentBoard() {
           </Button>
         </Card.Content>
       </Card>)}
-      {complete && !shown.length ? <Text>No public candidates match these filters.</Text> : null}
-      {complete && page > 1 ? <Button onPress={() => setPage(value => value - 1)}>Previous results</Button> : null}
+      {complete && !shown.length ? <View style={styles.empty}>
+        <Text style={styles.title}>{hasFilters ? 'No candidates match these filters' : 'No public candidates to show'}</Text>
+        {hasFilters ? <Button mode="outlined" contentStyle={styles.button} onPress={() => changeFilters(clear)}>Clear search filters</Button> : null}
+      </View> : null}
+      {complete && page > 1 ? <Button contentStyle={styles.button} onPress={() => setPage(value => value - 1)}>Previous results</Button> : null}
       {complete && page * 10 < feed.totalCount ?
-        <Button onPress={() => setPage(value => value + 1)}>Next results</Button> : null}
+        <Button contentStyle={styles.button} onPress={() => setPage(value => value + 1)}>Next results</Button> : null}
     </ScrollView>
   </SafeAreaView>;
 }
@@ -133,9 +146,12 @@ const styles = StyleSheet.create({
   title: { color: colors.textPrimary, fontWeight: '700' },
   muted: { color: colors.textSecondary, lineHeight: 22 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  dates: { gap: space.sm },
   card: { borderColor: colors.border, backgroundColor: colors.surfaceBg, borderRadius: radius.card },
   cardBody: { gap: space.sm },
   button: { minHeight: touch.min },
-  status: { gap: space.md },
-  error: { color: colors.status.red.fg },
+  status: { gap: space.md, padding: space.md, backgroundColor: colors.status.amber.bg, borderRadius: radius.card },
+  error: { color: colors.status.amber.fg },
+  empty: { gap: space.md, padding: space.md, backgroundColor: colors.surfaceBg, borderRadius: radius.card,
+    borderColor: colors.border, borderWidth: 1 },
 });

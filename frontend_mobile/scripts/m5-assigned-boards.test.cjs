@@ -602,6 +602,13 @@ function shiftsScreenHarness(who) {
   Object.assign(common, { './ActiveShiftsPage': board('active'), './PublicShiftsView': board('public'),
     './CommunityShiftsView': board('community') });
   const screen = load('roles/shared/shifts/ShiftsScreen.tsx', common);
+  const rendered = who.pathname === '/pharmacist/shifts'
+    ? load('app/pharmacist/shifts/index.tsx', {
+        '@/roles/pharmacist/shifts/index': load('roles/pharmacist/shifts/index.tsx', {
+          '@/roles/shared/shifts/ShiftsScreen': screen,
+        }),
+      })
+    : screen;
   const expand = node => {
     if (Array.isArray(node)) return node.map(expand);
     if (!node || typeof node !== 'object') return node;
@@ -611,7 +618,7 @@ function shiftsScreenHarness(who) {
   async function open() {
     let tree;
     for (let pass = 0; pass < 3; pass++) {
-      cursor = 0; mounted.length = 0; tree = expand(screen.default());
+      cursor = 0; mounted.length = 0; tree = expand(rendered.default());
       while (effects.length) effects.shift()();
       await flush();
     }
@@ -713,7 +720,7 @@ test('worker confirmed shifts hide raw read errors, allow retry and retain the l
     response: { data: { detail: internalText } },
   });
   const h = shiftsScreenHarness({ role: 'PHARMACIST', pathname: '/pharmacist/shifts',
-    section: 'confirmed', confirmedResponses: [failure, [{ id: 109, pharmacy: 7 }], failure] });
+    section: 'confirmed', confirmedResponses: [failure, [{ id: 109, pharmacy: 7 }], failure, { unexpected: [] }, []] });
   let tree = await h.open();
   const state = find(tree, x => x.type === 'ContentState')[0];
   assert.equal(state?.props.kind, 'error');
@@ -723,16 +730,23 @@ test('worker confirmed shifts hide raw read errors, allow retry and retain the l
   state.props.onAction();
   tree = await h.open();
   assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
-  assert.equal(find(tree, x => x.type === 'Snackbar')[0]?.props.visible, false);
+  assert.doesNotMatch(textOf(tree), /Showing the last loaded details/);
   const scrollView = find(tree, x => x.type === 'ScrollView')[0];
   scrollView.props.refreshControl.props.onRefresh();
   tree = await h.open();
   assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
-  const notice = find(tree, x => x.type === 'Snackbar')[0];
-  assert.equal(notice.props.visible, true);
-  assert.equal(textOf(notice), 'Could not refresh your confirmed shifts.');
+  const notice = find(tree, x => x.props.accessibilityRole === 'alert')[0];
+  assert.equal(textOf(notice), 'Could not refresh confirmed shifts. Showing the last loaded details.');
   assert.doesNotMatch(JSON.stringify(tree), /Internal (upstream|transport)/);
-  assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 3 });
+  buttons(tree, 'Refresh')[0].props.onPress();
+  tree = await h.open();
+  assert.match(textOf(tree), /Showing the last loaded details/);
+  assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard')[0]?.props.shift.id, 109);
+  buttons(tree, 'Refresh')[0].props.onPress();
+  tree = await h.open();
+  assert.doesNotMatch(textOf(tree), /Showing the last loaded details/);
+  assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 1);
+  assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 5 });
 });
 
 test('manager exposes booked-change controls only on confirmed board with the real assignment identity', () => {

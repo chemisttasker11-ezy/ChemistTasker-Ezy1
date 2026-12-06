@@ -429,7 +429,7 @@ const router = createBrowserRouter([
             ],
           },
           { path: 'chat', element: <ChatPage /> },
-          { path: 'calendar', element: <PharmacyCalendarPage /> },
+          { path: 'calendar', element: <PharmacyCalendarPage delegated /> },
         ],
       },
 
@@ -538,7 +538,7 @@ const router = createBrowserRouter([
           { path: 'learning', element: <LearningMaterialsPage /> },
           { path: 'chat', element: <ChatPage /> },
           { path: 'pharmacy-hub', element: <Navigate to="/dashboard/pharmacy-hub" replace /> },
-          { path: 'calendar', element: <PharmacyCalendarPage /> },
+          { path: 'calendar', element: <PharmacyCalendarPage ownerCalendar /> },
         ],
       },
 

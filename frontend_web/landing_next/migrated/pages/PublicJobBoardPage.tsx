@@ -13,7 +13,9 @@ import {
   Typography,
 } from '@mui/material';
 import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
+import type { PublicResultsError } from './dashboard/sidebar/ShiftsBoard/types';
 import {
+  ApiError,
   Shift,
   ShiftCounterOfferPayload,
   ShiftInterest,
@@ -69,6 +71,7 @@ export default function PublicJobBoardPage() {
   const [searchParams] = useSearchParams();
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
+  const [resultsError, setResultsError] = useState<PublicResultsError>();
   const [error, setError] = useState<string | null>(null);
   const [errorOpen, setErrorOpen] = useState(false);
   const [filters, setFilters] = useState<FilterConfig>(DEFAULT_FILTERS);
@@ -176,7 +179,6 @@ export default function PublicJobBoardPage() {
     async (activeFilters: FilterConfig, activePage: number) => {
       const requestId = ++latestResultsRequest.current;
       setLoading(true);
-      setError(null);
       try {
         const org = searchParams.get('organization');
         const roleFilters = activeFilters.roles
@@ -217,6 +219,7 @@ export default function PublicJobBoardPage() {
             ? publicShifts
             : [];
         setShifts((list as any[]).map(mapPublicShift));
+        setResultsError(undefined);
         setTotalCount((publicShifts as any)?.count);
 
         const nextShiftIds = new Set<number>();
@@ -233,7 +236,10 @@ export default function PublicJobBoardPage() {
       } catch (err) {
         if (requestId === latestResultsRequest.current) {
           console.error('Failed to load public shifts', err);
-          showError('Failed to load public shifts.');
+          const invalidOrganization = searchParams.has('organization')
+            && err instanceof ApiError && err.status === 400
+            && err.payload != null && typeof err.payload === 'object' && 'organization' in err.payload;
+          setResultsError(invalidOrganization ? 'invalid-organization' : 'unavailable');
         }
       } finally {
         if (requestId === latestResultsRequest.current) setLoading(false);
@@ -248,9 +254,12 @@ export default function PublicJobBoardPage() {
   }, [filters]);
 
   useEffect(() => {
+    // Resetting pagination is immediate. Wait for the new filters instead of
+    // asking for page one of the old search during that debounce window.
+    if (filters !== debouncedFilters) return;
     void loadShifts(debouncedFilters, page);
     return () => { latestResultsRequest.current += 1; };
-  }, [debouncedFilters, page, loadShifts]);
+  }, [filters, debouncedFilters, page, loadShifts]);
 
   const requireLogin = () => setLoginDialogOpen(true);
 
@@ -365,50 +374,21 @@ export default function PublicJobBoardPage() {
   };
 
   const handleCloseError = () => setErrorOpen(false);
+  const accountDestination = (path: '/login' | '/register') => {
+    const query = searchParams.toString();
+    return `${path}?next=${encodeURIComponent(`/shifts/public-board${query ? `?${query}` : ''}`)}`;
+  };
 
   return (
     <AuthLayout title="Public Job Board" maxWidth={false} noCard showTitle={false}>
       <Box sx={{ px: { xs: 0, md: 1 }, py: { xs: 1.5, md: 2.5 } }}>
-        {!user && <Box
-          sx={{
-            mb: 2,
-            p: { xs: 1.5, md: 2 },
-            border: '1px solid #E5ECF7',
-            borderRadius: '14px',
-            bgcolor: '#fff',
-            boxShadow: 'none',
-          }}
-        >
-          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={1.5}>
-            <Box>
-              <Typography sx={{ fontWeight: 850, color: '#06123A', fontSize: 17 }}>
-                Browse first. Apply when ready.
-              </Typography>
-              <Typography sx={{ mt: .4, color: '#445474', fontSize: 14, lineHeight: 1.55 }}>
-                Compare dates, location and rates before signing in.
-              </Typography>
-            </Box>
-            {!user && (
-              <Stack direction="row" spacing={1}>
-                <Button component={RouterLink} to="/register?next=%2Fshifts%2Fpublic-board" variant="outlined">Create account</Button>
-                <Button component={RouterLink} to="/login?next=%2Fshifts%2Fpublic-board" variant="contained">Log in</Button>
-              </Stack>
-            )}
-          </Stack>
-        </Box>}
-
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error} Your filters are saved. Use Refresh to try again.
-          </Alert>
-        )}
-
         <Box sx={{ minWidth: 0, width: '100%' }}>
           <ShiftsBoard
             title="Public Job Board"
             publicPresentation
             shifts={shifts}
-            loading={loading}
+            loading={loading || filters !== debouncedFilters}
+            publicResultsError={resultsError}
             useServerFiltering
             filters={filters}
             onFiltersChange={handleFiltersChange}
@@ -430,9 +410,29 @@ export default function PublicJobBoardPage() {
             onApplySlots={handleApplySlots}
             onSubmitCounterOffer={handleSubmitCounterOffer}
             hideCounterOffer={!user}
-            onRefresh={() => loadShifts(filters, page)}
+            onRefresh={() => loadShifts(debouncedFilters, page)}
           />
         </Box>
+        {!user && resultsError !== 'invalid-organization' && (
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={{ xs: 0.5, sm: 1 }}
+            alignItems={{ xs: 'flex-start', sm: 'center' }}
+            sx={{ mt: 3, pt: 1.5, borderTop: '1px solid var(--public-line)' }}
+          >
+            <Typography variant="body2" sx={{ color: 'var(--public-muted)' }}>
+              Ready to apply?
+            </Typography>
+            <Stack direction="row" flexWrap="wrap" columnGap={0.5}>
+              <Button component={RouterLink} to={accountDestination('/login')} sx={{ minHeight: 44 }}>
+                Log in
+              </Button>
+              <Button component={RouterLink} to={accountDestination('/register')} sx={{ minHeight: 44 }}>
+                Create account
+              </Button>
+            </Stack>
+          </Stack>
+        )}
       </Box>
 
         <Dialog open={loginDialogOpen} onClose={() => setLoginDialogOpen(false)}>
@@ -444,10 +444,10 @@ export default function PublicJobBoardPage() {
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setLoginDialogOpen(false)}>Cancel</Button>
-            <Button component={RouterLink} to={`/register?next=${encodeURIComponent(window.location.pathname+window.location.search)}`} variant="outlined">
+            <Button component={RouterLink} to={accountDestination('/register')} variant="outlined">
               Create account
             </Button>
-            <Button component={RouterLink} to={`/login?next=${encodeURIComponent(window.location.pathname+window.location.search)}`} variant="contained">
+            <Button component={RouterLink} to={accountDestination('/login')} variant="contained">
               Log in
             </Button>
           </DialogActions>

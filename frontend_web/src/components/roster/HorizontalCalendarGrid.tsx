@@ -20,7 +20,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import moment from 'moment';
 import { formatAttendanceMinutes } from '@chemisttasker/shared-core';
-import { BRAND_COLORS, BRAND_FONTS, BRAND_SHADOWS } from '../../constants/brandTheme';
+import { BRAND_COLORS, BRAND_FONTS } from '../../constants/brandTheme';
 import { type CalendarEventItem, type DayOperatingHours, type HorizontalCalendarGridProps, formatMinutesToTime, getPharmacyDayHours, getRoleTheme } from './HorizontalCalendarGrid.model';
 export type { CalendarEventItem, HorizontalCalendarGridProps, DayOperatingHours } from './HorizontalCalendarGrid.model';
 export { parseTimeToMinutes, formatMinutesToTime, getPharmacyDayHours } from './HorizontalCalendarGrid.model';
@@ -379,13 +379,16 @@ export default function HorizontalCalendarGrid({
 
   return (
     <Card
+      component="section"
+      aria-label="Horizontal roster calendar"
+      data-ct-tokens=""
       elevation={0}
       sx={{
         borderRadius: '16px',
-        border: `1px solid ${BRAND_COLORS.border}`,
-        boxShadow: BRAND_SHADOWS.card,
+        border: `1px solid var(--ct-border-color)`,
+        boxShadow: 'none',
         overflow: 'hidden',
-        bgcolor: 'white',
+        bgcolor: 'var(--ct-surface-bg)',
         mb: 3,
       }}
     >
@@ -395,8 +398,8 @@ export default function HorizontalCalendarGrid({
       <Box
         sx={{
           p: 2,
-          borderBottom: `1px solid ${BRAND_COLORS.border}`,
-          bgcolor: BRAND_COLORS.mist,
+          borderBottom: `1px solid var(--ct-border-color)`,
+          bgcolor: 'var(--ct-elevated-bg)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -405,10 +408,13 @@ export default function HorizontalCalendarGrid({
         }}
       >
         {/* Left: Navigation Controls & Date Range */}
-        <Stack direction="row" spacing={1.5} alignItems="center">
-          <ButtonGroup size="small" variant="outlined" sx={{ bgcolor: 'white', borderRadius: '8px' }}>
+        <Stack direction="row" gap={1.25} alignItems="center" flexWrap="wrap">
+          <ButtonGroup aria-label="Calendar week navigation" size="small" variant="outlined" sx={{
+            bgcolor: 'var(--ct-surface-bg)', borderRadius: '10px',
+            '& .MuiButtonBase-root': { minHeight: 44 },
+          }}>
             <Tooltip title="Previous Week">
-              <IconButton size="small" onClick={handlePrevWeek} sx={{ color: BRAND_COLORS.navy }}>
+              <IconButton size="small" aria-label="Previous calendar week" onClick={handlePrevWeek} sx={{ width: 44, color: 'var(--ct-text-primary)' }}>
                 <ChevronLeftIcon fontSize="small" />
               </IconButton>
             </Tooltip>
@@ -418,8 +424,8 @@ export default function HorizontalCalendarGrid({
               sx={{
                 fontWeight: 600,
                 fontSize: 12,
-                color: BRAND_COLORS.navy,
-                borderColor: BRAND_COLORS.border,
+                color: 'var(--ct-text-primary)',
+                borderColor: 'var(--ct-border-color)',
                 textTransform: 'none',
                 px: 1.5,
               }}
@@ -427,7 +433,7 @@ export default function HorizontalCalendarGrid({
               Today
             </Button>
             <Tooltip title="Next Week">
-              <IconButton size="small" onClick={handleNextWeek} sx={{ color: BRAND_COLORS.navy }}>
+              <IconButton size="small" aria-label="Next calendar week" onClick={handleNextWeek} sx={{ width: 44, color: 'var(--ct-text-primary)' }}>
                 <ChevronRightIcon fontSize="small" />
               </IconButton>
             </Tooltip>
@@ -440,7 +446,7 @@ export default function HorizontalCalendarGrid({
               fontFamily: BRAND_FONTS.heading,
               fontWeight: 700,
               fontSize: { xs: 15, sm: 17 },
-              color: BRAND_COLORS.navy,
+              color: 'var(--ct-text-primary)',
               letterSpacing: '-0.01em',
             }}
           >
@@ -455,8 +461,8 @@ export default function HorizontalCalendarGrid({
             icon={<AccessTimeIcon sx={{ fontSize: 14 }} />}
             label={`${weeklyStats.totalHours} Total Hours`}
             sx={{
-              bgcolor: BRAND_COLORS.purpleLight,
-              color: BRAND_COLORS.purple,
+              bgcolor: 'var(--ct-tone-violet-bg)',
+              color: 'var(--ct-accent-strong)',
               fontWeight: 700,
               fontSize: 12,
               borderRadius: '8px',
@@ -466,9 +472,9 @@ export default function HorizontalCalendarGrid({
             size="small"
             label={`${weeklyStats.totalShifts} Shifts`}
             sx={{
-              bgcolor: 'white',
-              border: `1px solid ${BRAND_COLORS.border}`,
-              color: BRAND_COLORS.navy,
+              bgcolor: 'var(--ct-surface-bg)',
+              border: `1px solid var(--ct-border-color)`,
+              color: 'var(--ct-text-primary)',
               fontWeight: 600,
               fontSize: 12,
               borderRadius: '8px',
@@ -477,11 +483,11 @@ export default function HorizontalCalendarGrid({
           {weeklyStats.openShifts > 0 && (
             <Chip
               size="small"
-              icon={<WarningAmberIcon sx={{ fontSize: 14, color: '#B45309' }} />}
+              icon={<WarningAmberIcon sx={{ fontSize: 14, color: 'var(--ct-status-amber-fg)' }} />}
               label={`${weeklyStats.openShifts} Open`}
               sx={{
-                bgcolor: '#FEF3C7',
-                color: '#92400E',
+                bgcolor: 'var(--ct-status-amber-bg)',
+                color: 'var(--ct-status-amber-fg)',
                 fontWeight: 700,
                 fontSize: 12,
                 borderRadius: '8px',
@@ -492,46 +498,41 @@ export default function HorizontalCalendarGrid({
 
         {/* Right: Time Range Mode Switcher */}
         <ButtonGroup
+          aria-label="Calendar time range"
           size="small"
-          variant="outlined"
+          variant="text"
           sx={{
-            bgcolor: 'white',
-            borderRadius: '8px',
+            bgcolor: 'var(--ct-subtle-bg)',
+            border: '1px solid var(--ct-border-color)',
+            borderRadius: '12px',
+            p: 0.5,
+            gap: 0.5,
+            maxWidth: '100%',
+            flexWrap: 'wrap',
             '& .MuiButton-root': {
-              fontSize: 11,
-              fontWeight: 600,
-              textTransform: 'none',
-              px: 1.5,
-              borderColor: BRAND_COLORS.border,
+              fontSize: 12,
+              fontWeight: 650,
+              px: 1.25,
+              minHeight: 44,
+              flex: '1 1 auto',
+              border: 0,
+              borderRadius: '9px',
+              color: 'var(--ct-text-primary)',
+              '&:hover': { bgcolor: 'var(--ct-hover-bg)' },
+              '&[aria-pressed="true"]': { color: 'var(--ct-tone-violet-fg)', bgcolor: 'var(--ct-tone-violet-bg)' },
             },
           }}
         >
           <Button
-            variant={timeRangeMode === 'STORE_HOURS' ? 'contained' : 'outlined'}
+            aria-pressed={timeRangeMode === 'STORE_HOURS'}
             onClick={() => setTimeRangeMode('STORE_HOURS')}
             startIcon={<StorefrontIcon sx={{ fontSize: 14 }} />}
-            sx={{
-              bgcolor: timeRangeMode === 'STORE_HOURS' ? BRAND_COLORS.purple : 'white',
-              color: timeRangeMode === 'STORE_HOURS' ? 'white' : BRAND_COLORS.navy,
-              '&:hover': {
-                bgcolor: timeRangeMode === 'STORE_HOURS' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-              },
-            }}
           >
-            Store Hours ({String(weekOperatingHours.restrictedMinHour).padStart(2, '0')}:00 – {String(weekOperatingHours.restrictedMaxHour).padStart(2, '0')}:00)
+            Around store hours ({String(weekOperatingHours.restrictedMinHour).padStart(2, '0')}:00 – {String(weekOperatingHours.restrictedMaxHour).padStart(2, '0')}:00)
           </Button>
-          <Button
-            variant={timeRangeMode === 'FULL' ? 'contained' : 'outlined'}
-            onClick={() => setTimeRangeMode('FULL')}
-            sx={{
-              bgcolor: timeRangeMode === 'FULL' ? BRAND_COLORS.purple : 'white',
-              color: timeRangeMode === 'FULL' ? 'white' : BRAND_COLORS.navy,
-              '&:hover': {
-                bgcolor: timeRangeMode === 'FULL' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-              },
-            }}
+          <Button aria-pressed={timeRangeMode === 'FULL'} onClick={() => setTimeRangeMode('FULL')}
           >
-            Full 24 Hours
+            Full 24 hours
           </Button>
         </ButtonGroup>
       </Box>
@@ -540,8 +541,12 @@ export default function HorizontalCalendarGrid({
       {/* 2. HORIZONTAL TIMELINE GRID TABLE                                  */}
       {/* =================================================================== */}
       <Box
+        role="region"
+        aria-label="Scrollable roster timeline"
+        tabIndex={0}
         sx={{
           width: '100%',
+          '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: -2 },
           overflowX: 'auto',
           minWidth: 0,
           position: 'relative',
@@ -552,8 +557,8 @@ export default function HorizontalCalendarGrid({
           <Box
             sx={{
               display: 'flex',
-              borderBottom: `2px solid ${BRAND_COLORS.border}`,
-              bgcolor: '#F8FAFC',
+              borderBottom: `2px solid var(--ct-border-color)`,
+              bgcolor: 'var(--ct-elevated-bg)',
               position: 'sticky',
               top: 0,
               zIndex: 5,
@@ -562,17 +567,17 @@ export default function HorizontalCalendarGrid({
             {/* Sticky Day Column Header */}
             <Box
               sx={{
-                width: 190,
-                minWidth: 190,
+                width: { xs: 138, sm: 190 },
+                minWidth: { xs: 138, sm: 190 },
                 p: 1.5,
-                borderRight: `2px solid ${BRAND_COLORS.border}`,
+                borderRight: `2px solid var(--ct-border-color)`,
                 fontWeight: 700,
                 fontSize: 12,
                 fontFamily: BRAND_FONTS.heading,
-                color: BRAND_COLORS.navy,
+                color: 'var(--ct-text-primary)',
                 textTransform: 'uppercase',
                 letterSpacing: '0.05em',
-                bgcolor: '#F8FAFC',
+                bgcolor: 'var(--ct-elevated-bg)',
                 position: 'sticky',
                 left: 0,
                 zIndex: 6,
@@ -599,7 +604,7 @@ export default function HorizontalCalendarGrid({
                     borderRight:
                       idx === hourTicks.length - 1
                         ? 'none'
-                        : `1px solid rgba(230, 234, 242, 0.8)`,
+                        : '1px solid var(--ct-border-color)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'flex-start',
@@ -611,7 +616,7 @@ export default function HorizontalCalendarGrid({
                     sx={{
                       fontSize: 11,
                       fontWeight: 600,
-                      color: BRAND_COLORS.body,
+                      color: 'var(--ct-text-secondary)',
                       fontFamily: BRAND_FONTS.body,
                     }}
                   >
@@ -643,24 +648,24 @@ export default function HorizontalCalendarGrid({
                 key={day.dateStr}
                 sx={{
                   display: 'flex',
-                  borderBottom: `1px solid ${BRAND_COLORS.border}`,
-                  bgcolor: day.isToday ? 'rgba(82, 34, 184, 0.02)' : 'white',
+                  borderBottom: `1px solid var(--ct-border-color)`,
+                  bgcolor: day.isToday ? 'var(--ct-subtle-bg)' : 'var(--ct-surface-bg)',
                   transition: 'background-color 0.15s ease',
                   '&:hover': {
                     bgcolor: day.isToday
-                      ? 'rgba(82, 34, 184, 0.04)'
-                      : 'rgba(245, 248, 252, 0.6)',
+                      ? 'var(--ct-tone-violet-bg)'
+                      : 'var(--ct-hover-bg)',
                   },
                 }}
               >
                 {/* 3.1 Pinned Day Header Column */}
                 <Box
                   sx={{
-                    width: 190,
-                    minWidth: 190,
+                    width: { xs: 138, sm: 190 },
+                    minWidth: { xs: 138, sm: 190 },
                     p: 1.5,
-                    borderRight: `2px solid ${BRAND_COLORS.border}`,
-                    bgcolor: day.isToday ? '#F6F2FF' : 'white',
+                    borderRight: `2px solid var(--ct-border-color)`,
+                    bgcolor: day.isToday ? 'color-mix(in srgb, var(--ct-tone-violet-fg) 10%, var(--ct-surface-bg))' : 'var(--ct-surface-bg)',
                     position: 'sticky',
                     left: 0,
                     zIndex: 4,
@@ -670,14 +675,14 @@ export default function HorizontalCalendarGrid({
                     boxShadow: '2px 0 8px rgba(6, 33, 74, 0.03)',
                   }}
                 >
-                  <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.5 }}>
+                  <Stack direction="row" gap={{ xs: 0.5, sm: 1 }} flexWrap="wrap" alignItems="center" sx={{ mb: 0.5 }}>
                     <Typography
                       variant="subtitle2"
                       sx={{
                         fontWeight: 700,
                         fontSize: 14,
                         fontFamily: BRAND_FONTS.heading,
-                        color: day.isToday ? BRAND_COLORS.purple : BRAND_COLORS.navy,
+                        color: day.isToday ? 'var(--ct-accent-strong)' : 'var(--ct-text-primary)',
                       }}
                     >
                       {day.dayShort}
@@ -688,7 +693,8 @@ export default function HorizontalCalendarGrid({
                       sx={{
                         fontWeight: 600,
                         fontSize: 12,
-                        color: BRAND_COLORS.body,
+                        color: 'var(--ct-text-secondary)',
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       {day.dateFormatted}
@@ -702,8 +708,8 @@ export default function HorizontalCalendarGrid({
                           height: 18,
                           fontSize: 10,
                           fontWeight: 700,
-                          bgcolor: BRAND_COLORS.purple,
-                          color: 'white',
+                          bgcolor: 'primary.main',
+                          color: 'primary.contrastText',
                           borderRadius: '4px',
                         }}
                       />
@@ -715,7 +721,7 @@ export default function HorizontalCalendarGrid({
                       variant="caption"
                       sx={{
                         fontSize: 11,
-                        color: BRAND_COLORS.body,
+                        color: 'var(--ct-text-secondary)',
                         fontWeight: 500,
                       }}
                     >
@@ -723,7 +729,7 @@ export default function HorizontalCalendarGrid({
                     </Typography>
                     {dayTotalHours > 0 && (
                       <>
-                        <Typography variant="caption" sx={{ color: BRAND_COLORS.border }}>
+                        <Typography variant="caption" sx={{ color: 'var(--ct-text-muted)' }}>
                           •
                         </Typography>
                         <Typography
@@ -731,7 +737,7 @@ export default function HorizontalCalendarGrid({
                           sx={{
                             fontSize: 11,
                             fontWeight: 700,
-                            color: BRAND_COLORS.navy,
+                            color: 'var(--ct-text-primary)',
                           }}
                         >
                           {Math.round(dayTotalHours * 10) / 10}h
@@ -746,13 +752,13 @@ export default function HorizontalCalendarGrid({
                     if (!dayHours) return null;
                     return (
                       <Stack direction="row" spacing={0.5} alignItems="center" sx={{ mt: 0.5 }}>
-                        <AccessTimeIcon sx={{ fontSize: 11, color: dayHours.isClosed ? '#EF4444' : BRAND_COLORS.purple }} />
+                        <AccessTimeIcon sx={{ fontSize: 11, color: dayHours.isClosed ? 'var(--ct-status-red-fg)' : 'var(--ct-accent-strong)' }} />
                         <Typography
                           variant="caption"
                           sx={{
                             fontSize: 10,
                             fontWeight: 600,
-                            color: dayHours.isClosed ? '#DC2626' : BRAND_COLORS.body,
+                            color: dayHours.isClosed ? 'var(--ct-status-red-fg)' : 'var(--ct-text-secondary)',
                           }}
                         >
                           {dayHours.isClosed ? 'Closed' : `Open ${dayHours.openLabel} – ${dayHours.closeLabel}`}
@@ -794,7 +800,7 @@ export default function HorizontalCalendarGrid({
                           borderRight:
                             idx === hourTicks.length - 1
                               ? 'none'
-                              : `1px solid rgba(230, 234, 242, 0.6)`,
+                              : '1px solid var(--ct-border-color)',
                         }}
                       />
                     ))}
@@ -814,7 +820,7 @@ export default function HorizontalCalendarGrid({
                           left: 0,
                           width: `${widthPct}%`,
                           bottom: 0,
-                          bgcolor: 'rgba(241, 245, 249, 0.65)',
+                          bgcolor: 'var(--ct-hover-bg)',
                           borderRight: '1.5px dashed rgba(82, 34, 184, 0.35)',
                           pointerEvents: 'none',
                           zIndex: 1,
@@ -828,7 +834,7 @@ export default function HorizontalCalendarGrid({
                           sx={{
                             fontSize: 9,
                             fontWeight: 600,
-                            color: '#64748B',
+                            color: 'var(--ct-text-secondary)',
                             lineHeight: 1,
                           }}
                         >
@@ -853,7 +859,7 @@ export default function HorizontalCalendarGrid({
                           left: `${leftPct}%`,
                           width: `${widthPct}%`,
                           bottom: 0,
-                          bgcolor: 'rgba(241, 245, 249, 0.65)',
+                          bgcolor: 'var(--ct-hover-bg)',
                           borderLeft: '1.5px dashed rgba(82, 34, 184, 0.35)',
                           pointerEvents: 'none',
                           zIndex: 1,
@@ -868,7 +874,7 @@ export default function HorizontalCalendarGrid({
                           sx={{
                             fontSize: 9,
                             fontWeight: 600,
-                            color: '#64748B',
+                            color: 'var(--ct-text-secondary)',
                             lineHeight: 1,
                           }}
                         >
@@ -901,8 +907,8 @@ export default function HorizontalCalendarGrid({
                     >
                       <Box
                         sx={{
-                          bgcolor: BRAND_COLORS.purple,
-                          color: 'white',
+                          bgcolor: 'primary.main',
+                          color: 'primary.contrastText',
                           px: 1,
                           py: 0.25,
                           borderRadius: '4px',
@@ -923,7 +929,7 @@ export default function HorizontalCalendarGrid({
                     </Box>
                   )}
 
-                  {/* Empty state prompt on hover */}
+                  {/* Empty timeline guidance */}
                   {laneItems.length === 0 && !dragSelection && (
                     <Box
                       sx={{
@@ -934,16 +940,13 @@ export default function HorizontalCalendarGrid({
                         display: 'flex',
                         alignItems: 'center',
                         gap: 1,
-                        opacity: 0.35,
-                        transition: 'opacity 0.2s ease',
                         pointerEvents: 'none',
-                        '&:hover': { opacity: 0.8 },
                       }}
                     >
-                      <AddIcon fontSize="small" sx={{ color: BRAND_COLORS.purple }} />
+                      <AddIcon fontSize="small" sx={{ color: 'var(--ct-accent-strong)' }} />
                       <Typography
                         variant="caption"
-                        sx={{ fontWeight: 600, color: BRAND_COLORS.body }}
+                        sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}
                       >
                         Drag or click to schedule shift (e.g. 9:30 - 17:30)
                       </Typography>
@@ -1240,8 +1243,8 @@ export default function HorizontalCalendarGrid({
       <Box
         sx={{
           p: 1.5,
-          borderTop: `1px solid ${BRAND_COLORS.border}`,
-          bgcolor: BRAND_COLORS.mist,
+          borderTop: `1px solid var(--ct-border-color)`,
+          bgcolor: 'var(--ct-elevated-bg)',
           display: 'flex',
           flexWrap: 'wrap',
           alignItems: 'center',
@@ -1259,7 +1262,7 @@ export default function HorizontalCalendarGrid({
                 bgcolor: BRAND_COLORS.purple,
               }}
             />
-            <Typography variant="caption" sx={{ fontWeight: 600, color: BRAND_COLORS.navy }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)' }}>
               Pharmacist
             </Typography>
           </Stack>
@@ -1273,7 +1276,7 @@ export default function HorizontalCalendarGrid({
                 bgcolor: BRAND_COLORS.cyan,
               }}
             />
-            <Typography variant="caption" sx={{ fontWeight: 600, color: BRAND_COLORS.navy }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)' }}>
               Intern
             </Typography>
           </Stack>
@@ -1287,7 +1290,7 @@ export default function HorizontalCalendarGrid({
                 bgcolor: BRAND_COLORS.blue,
               }}
             />
-            <Typography variant="caption" sx={{ fontWeight: 600, color: BRAND_COLORS.navy }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)' }}>
               Technician
             </Typography>
           </Stack>
@@ -1301,7 +1304,7 @@ export default function HorizontalCalendarGrid({
                 bgcolor: '#F59E0B',
               }}
             />
-            <Typography variant="caption" sx={{ fontWeight: 600, color: BRAND_COLORS.navy }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)' }}>
               Assistant
             </Typography>
           </Stack>
@@ -1316,7 +1319,7 @@ export default function HorizontalCalendarGrid({
                 border: '1px dashed #F59E0B',
               }}
             />
-            <Typography variant="caption" sx={{ fontWeight: 600, color: BRAND_COLORS.navy }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)' }}>
               Open Shift
             </Typography>
           </Stack>
@@ -1331,13 +1334,13 @@ export default function HorizontalCalendarGrid({
                 border: '1px solid #CBD5E1',
               }}
             />
-            <Typography variant="caption" sx={{ fontWeight: 600, color: BRAND_COLORS.navy }}>
+            <Typography variant="caption" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)' }}>
               Leave
             </Typography>
           </Stack>
         </Stack>
 
-        <Typography variant="caption" sx={{ color: BRAND_COLORS.body }}>
+        <Typography variant="caption" sx={{ color: 'var(--ct-text-secondary)' }}>
           Tip: Click any empty timeline cell to create a shift. Click an existing shift to edit or delete.
         </Typography>
       </Box>

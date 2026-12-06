@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Linking, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, Redirect } from 'expo-router';
@@ -12,7 +12,7 @@ import { colors, radius, space } from '@/constants/tokens';
 import { calendarEditorUrl, directionsUrl, offlineShiftKey, sanitizeConfirmedShifts, upcomingShifts, type ConfirmedShiftDisplayRow } from '@/features/nextShift/nextShiftModel';
 import { unavailablePharmacyTimezone } from '@/features/nextShift/confirmedShiftTimezone';
 import { readConfirmedShiftSnapshot, saveConfirmedShiftSnapshot } from '@/features/nextShift/offlineConfirmedShifts';
-import { getSessionGeneration } from '@/utils/authSession';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
 import { ShiftEvidenceActions, PrivateShiftEvidenceHistory } from '@/features/nextShift/ShiftEvidenceActions';
 
@@ -50,7 +50,7 @@ export async function loadNextShiftsSequence({
   void saveSnapshot(userId, current).catch(() => undefined);
  } catch {
   if (isCurrent()) {
-   onError('Live shifts could not be verified. Saved details may have changed or been cancelled.');
+   onError('Live shifts could not be verified. Refresh to check your confirmed shifts again.');
   }
  }
 }
@@ -94,7 +94,8 @@ export async function openVerifiedShiftLink({
 }
 
 export default function NextShiftScreen() {
- const { user, isLoading } = useAuth();
+ const { user, identityGeneration, isLoading } = useAuth();
+ const session = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
  // Redirect effects are too late: guard against worker API calls before the
  // child is mounted, using the same persona policy as the Shifts surface.
  const surface = resolveShiftSurface({ pathname: '/next-shifts', role: user?.role, userId: user?.id });
@@ -102,37 +103,50 @@ export default function NextShiftScreen() {
  if (!user || !isWorkerPersona(surface.persona) || surface.publicOnly) {
   return <Redirect href={surface.persona === 'explorer' ? '/explorer/shifts?section=public' : '/'} />;
  }
- // A persona switch must remount all state, not show another account's cached shifts.
- return <ScopedNextShifts key={user.id ?? 'signed-out'} userId={user.id} />;
+ // A signed-in identity must belong to the current authenticated generation
+ // before a personal snapshot or booking read is allowed to mount.
+ if (identityGeneration !== session) return <ActivityIndicator accessibilityLabel="Checking shift access" />;
+ return <ScopedNextShifts key={`${user.id}:${surface.persona}:${session}`} userId={user.id} session={session} />;
 }
 
-function ScopedNextShifts({userId}:{userId?:number}) {
+function ScopedNextShifts({userId,session}:{userId?:number;session:number}) {
  const generation=useRef(0);
  const [rows,setRows]=useState<ConfirmedShiftDisplayRow[]>([]);
  const [cachedAt,setCachedAt]=useState('');
+ const hasSnapshot=useRef(false);
  const [offline,setOffline]=useState(true);
  const [loading,setLoading]=useState(true);
+ const [loadIssue,setLoadIssue]=useState('');
  const [message,setMessage]=useState('');
  const [opening,setOpening]=useState(false);
  const openingRef=useRef(false);
 
  const load=useCallback(async()=>{
+  if(session!==getSessionGeneration())return;
   const gen=++generation.current;
-  const session=getSessionGeneration();
+  const isCurrent=()=>gen===generation.current && session===getSessionGeneration();
   if(userId==null){setRows([]);setLoading(false);return;}
   setLoading(true);setMessage('');
   try{
    await loadNextShiftsSequence({
     userId,
-    isCurrent:()=>gen===generation.current && session===getSessionGeneration(),
-    onCached:(saved)=>{setRows(saved.rows);setCachedAt(saved.savedAt);setOffline(true);},
-    onLive:(liveRows)=>{setRows(liveRows);setCachedAt(new Date().toISOString());setOffline(false);},
-    onError:(msg)=>setMessage(msg),
+    isCurrent,
+    onCached:(saved)=>{
+     // A disk fallback must not replace a more recently loaded in-memory list.
+     if(hasSnapshot.current)return;
+     hasSnapshot.current=true;
+     setRows(saved.rows);setCachedAt(saved.savedAt);setOffline(true);
+    },
+    onLive:(liveRows)=>{
+     hasSnapshot.current=true;
+     setRows(liveRows);setCachedAt(new Date().toISOString());setOffline(false);setLoadIssue('');
+    },
+    onError:(msg)=>{setOffline(true);setLoadIssue(msg);},
    });
   }finally{
-   if(gen===generation.current)setLoading(false);
+   if(isCurrent())setLoading(false);
   }
- },[userId]);
+ },[userId,session]);
 
  useEffect(()=>{
   void load();
@@ -140,9 +154,8 @@ function ScopedNextShifts({userId}:{userId?:number}) {
  },[load]);
 
  const open=async(row:ConfirmedShiftDisplayRow, kind:'calendar'|'directions')=>{
-  if(userId==null || openingRef.current)return;
+  if(userId==null || openingRef.current || session!==getSessionGeneration())return;
   openingRef.current=true;
-  const session=getSessionGeneration();
   const gen=generation.current;
   const isCurrent=()=>gen===generation.current && session===getSessionGeneration();
   setOpening(true);setMessage('');
@@ -160,6 +173,8 @@ function ScopedNextShifts({userId}:{userId?:number}) {
    if(session===getSessionGeneration())setOpening(false);
   }
  };
+ const refresh=<Button mode="contained" onPress={()=>void load()} disabled={loading || opening} loading={loading}>Refresh confirmed shifts</Button>;
+ const needsRecovery=Boolean(loadIssue || (offline && message));
  const upcoming=upcomingShifts(rows);
  const withoutZone=rows.filter(row=>row.timeZone===null);
  const dates=(row:ConfirmedShiftDisplayRow)=>{
@@ -178,17 +193,20 @@ function ScopedNextShifts({userId}:{userId?:number}) {
    <Text variant="headlineMedium" style={styles.title}>My next shifts</Text>
    <Text style={styles.muted}>Confirmed dates only. Refresh against ChemistTasker before travelling.</Text>
    {cachedAt?<Text accessibilityRole="alert" style={offline?styles.warning:styles.muted}>
-     {offline?'Saved copy only — not a live booking confirmation':'Live shift list refreshed'} · {new Date(cachedAt).toLocaleString('en-AU')}
+     {loading ? 'Checking your confirmed shifts…' : offline ? (rows.length ? 'Last loaded shift details, not a live confirmation' : 'Last checked, not a live confirmation') : 'Live shift list refreshed'}
+     {loading ? null : <> · {new Date(cachedAt).toLocaleString('en-AU')}</>}
    </Text>:null}
+   {loadIssue&&!loading?<Text accessibilityRole="alert" style={styles.warning}>{loadIssue}</Text>:null}
    {message?<Text accessibilityRole="alert" style={styles.warning}>{message}</Text>:null}
+   {needsRecovery?refresh:null}
    {loading&&!rows.length?<ActivityIndicator accessibilityLabel="Loading confirmed shifts"/>:null}
-   {upcoming.length===0&&withoutZone.length===0&&!loading&&!message?<Card mode="outlined"><Card.Content>
+   {upcoming.length===0&&withoutZone.length===0&&!loading&&!offline&&!message?<Card mode="outlined"><Card.Content>
      <Text variant="titleMedium">No upcoming confirmed shifts</Text>
      <Text style={styles.muted}>Shifts will appear here once confirmed.</Text>
    </Card.Content></Card>:null}
    {[...upcoming,...withoutZone].map((row,index)=><Card key={offlineShiftKey(row)} mode="outlined" style={styles.card}>
      <Card.Content style={styles.group}>
-      {index===0&&row.timeZone!==null?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
+      {index===0&&row.timeZone!==null&&!offline&&!loading?<Text style={styles.marker}>NEXT SHIFT</Text>:null}
       <Text variant="titleMedium" style={styles.title}>{row.pharmacy} · {row.role}</Text>
       <Text>{dates(row)}</Text>
       <Text style={row.timeZone===null?styles.warning:styles.muted}>
@@ -210,7 +228,7 @@ function ScopedNextShifts({userId}:{userId?:number}) {
       {row.timeZone!==null?<ShiftEvidenceActions row={row} />:null}
      </Card.Content>
    </Card>)}
-   <Button mode="contained" onPress={()=>void load()} disabled={loading || opening} loading={loading}>Refresh confirmed shifts</Button>
+   {!needsRecovery?refresh:null}
    <OfflineActionsPanel />
    <PrivateShiftEvidenceHistory />
   </ScrollView>

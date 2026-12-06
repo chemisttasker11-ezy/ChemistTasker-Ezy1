@@ -1,4 +1,5 @@
 import { canAccessOrganizationPharmacies, isInternalPharmacyMembership } from "@chemisttasker/shared-core";
+import { adminAssignmentLabel } from "../../utils/roleLabels";
 
 export const DNA = {
   navy: "#061A3D",
@@ -89,7 +90,7 @@ export function collectPharmacies(user: any, adminAssignments: any[]): PharmacyO
   });
 
   adminAssignments.forEach((assignment: any) => {
-    add(assignment?.pharmacy_id, assignment?.pharmacy_name, assignment?.admin_level ?? "Admin assignment");
+    add(assignment?.pharmacy_id, assignment?.pharmacy_name, adminAssignmentLabel(assignment?.admin_level, "Admin assignment"));
   });
 
   const ownerPharmacies = [user?.pharmacies, user?.owner_pharmacies, user?.owned_pharmacies].find(Array.isArray) ?? [];

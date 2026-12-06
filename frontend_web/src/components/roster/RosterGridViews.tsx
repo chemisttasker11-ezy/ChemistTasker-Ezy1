@@ -1,7 +1,7 @@
 import PlannedBreakEditor from '../../features/workforce/PlannedBreakEditor';
 import PlannedBreakSummary from '../../features/workforce/PlannedBreakSummary';
 import type { PlannedRosterBreak, PlannedRosterBreakApi } from '@chemisttasker/shared-core';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   Alert,
   Avatar,
@@ -50,7 +50,6 @@ import SearchIcon from '@mui/icons-material/Search';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import moment from 'moment';
 import { rosterV2 } from '@chemisttasker/shared-core';
-import { BRAND_COLORS, BRAND_FONTS, BRAND_SHADOWS } from '../../constants/brandTheme';
 import { type RosterGridViewsProps, getRoleStyle } from './RosterGridViews.model';
 import RosterStackedDayView from './RosterStackedDayView';
 export type { StaffShiftItem, StaffMemberSummary, StackedShiftItem, DayStackedBucket, RosterGridViewsProps } from './RosterGridViews.model';
@@ -69,6 +68,7 @@ export default function RosterGridViews({
   // Search and Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
+  const teamSearchRef = useRef<HTMLInputElement>(null);
 
   // Drag and Drop State
   const [draggedShift, setDraggedShift] = useState<{
@@ -154,6 +154,8 @@ export default function RosterGridViews({
       return matchesSearch && matchesRole;
     });
   }, [staffViewData, searchTerm, roleFilter]);
+  const noFilterMatches = staffViewData.length > 0 && filteredStaff.length === 0;
+
 
   // 3. Unassigned / Vacant Shifts Grouped by Date
   const vacantShiftsByDate = useMemo(() => {
@@ -420,129 +422,150 @@ export default function RosterGridViews({
     setQuickAddModalOpen(true);
   };
 
+  const weeklyMetrics = (
+    <>
+      <Chip
+        icon={<PersonIcon sx={{ fontSize: 15 }} />}
+        label={`${staffViewData.length} Staff`}
+        size="small"
+        sx={{ bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 700 }}
+      />
+      <Chip
+        icon={<AccessTimeIcon sx={{ fontSize: 15 }} />}
+        label={`${grandTotalWeeklyHours.toFixed(1)}h Total`}
+        size="small"
+        sx={{ bgcolor: 'var(--ct-tone-blue-bg)', color: 'var(--ct-tone-blue-fg)', fontWeight: 700 }}
+      />
+      <Chip
+        label={`${totalAssignedCount} Assigned`}
+        size="small"
+        sx={{ bgcolor: 'var(--ct-tone-cyan-bg)', color: 'var(--ct-tone-cyan-fg)', fontWeight: 700 }}
+      />
+      {vacantSlots.length > 0 && (
+        <Chip
+          label={`${vacantSlots.length} Open`}
+          size="small"
+          sx={{ bgcolor: 'var(--ct-status-amber-bg)', color: 'var(--ct-status-amber-fg)', fontWeight: 700 }}
+        />
+      )}
+    </>
+  );
+
   return (
-    <Box sx={{ mt: 2, width: '100%' }}>
-      {/* 1. Header Toolbar & Metric Badges */}
-      <Card
-        elevation={0}
-        sx={{
-          p: 2,
-          mb: 2,
-          bgcolor: BRAND_COLORS.white,
-          border: `1px solid ${BRAND_COLORS.border}`,
-          borderRadius: '12px',
-          boxShadow: BRAND_SHADOWS.card,
-        }}
-      >
-        <Stack
-          direction={{ xs: 'column', md: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'stretch', md: 'center' }}
-          gap={2}
+    <Box data-ct-tokens="" sx={{ mt: 2, width: '100%' }}>
+      {/* Staff filters only affect the weekly staff presentation. */}
+      {viewMode === 'STAFF' && (
+        <Card
+          elevation={0}
+          sx={{
+            p: 2,
+            mb: 2,
+            bgcolor: 'var(--ct-surface-bg)',
+            border: '1px solid var(--ct-border-color)',
+            borderRadius: '12px',
+            boxShadow: 'none',
+          }}
         >
-          {/* Left: Summary Metrics */}
-          <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
-            <Box>
-              <Typography
-                variant="h6"
-                sx={{
-                  fontFamily: BRAND_FONTS.heading,
-                  fontWeight: 700,
-                  color: BRAND_COLORS.navy,
-                  fontSize: 18,
-                  letterSpacing: '-0.01em',
-                }}
-              >
-                {viewMode === 'STACKED' ? 'Daily staffing plan' : 'Weekly staff schedule'}
-              </Typography>
-              <Typography variant="body2" sx={{ color: BRAND_COLORS.body, fontSize: 13 }}>
-                {viewMode === 'STACKED' ? 'Review coverage by day and edit draft shifts.' : 'Drag or use shift actions to reassign and change dates.'}
-              </Typography>
-            </Box>
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
+            justifyContent="space-between"
+            alignItems={{ xs: 'stretch', md: 'center' }}
+            gap={2}
+          >
+            {/* Left: Summary Metrics */}
+            <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap">
+              <Box>
+                <Typography
+                  variant="h6"
+                  sx={{
+                    fontFamily: 'var(--ct-font-display)',
+                    fontWeight: 700,
+                    color: 'var(--ct-text-primary)',
+                    fontSize: 18,
+                    letterSpacing: '-0.01em',
+                  }}
+                >
+                  Weekly staff schedule
+                </Typography>
+                <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', fontSize: 13 }}>
+                  {isPublished
+                    ? 'Individual shifts are view only while the week is published.'
+                    : 'Use shift actions to move or reassign editable shifts.'}
+                </Typography>
+              </Box>
 
-            <Chip
-              icon={<PersonIcon sx={{ fontSize: 15 }} />}
-              label={`${staffViewData.length} Staff`}
-              size="small"
-              sx={{ bgcolor: BRAND_COLORS.purpleLight, color: BRAND_COLORS.purple, fontWeight: 700 }}
-            />
-            <Chip
-              icon={<AccessTimeIcon sx={{ fontSize: 15 }} />}
-              label={`${grandTotalWeeklyHours.toFixed(1)}h Total`}
-              size="small"
-              sx={{ bgcolor: BRAND_COLORS.blueLight, color: BRAND_COLORS.blueText, fontWeight: 700 }}
-            />
-            <Chip
-              label={`${totalAssignedCount} Assigned`}
-              size="small"
-              sx={{ bgcolor: BRAND_COLORS.cyanLight, color: '#075B71', fontWeight: 700 }}
-            />
-            {vacantSlots.length > 0 && (
-              <Chip
-                label={`${vacantSlots.length} Open`}
+              {weeklyMetrics}
+            </Stack>
+
+            {/* Right: Search & Role Filters */}
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', sm: 'center' }}>
+              <TextField
                 size="small"
-                sx={{ bgcolor: '#FEF3C7', color: '#7B4800', fontWeight: 700 }}
-              />
-            )}
-          </Stack>
-
-          {/* Right: Search & Role Filters */}
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ xs: 'stretch', sm: 'center' }}>
-            <TextField
-              size="small"
-              label="Search team members"
-              placeholder="Name"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              InputProps={{
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchIcon sx={{ color: BRAND_COLORS.body, fontSize: 18 }} />
-                  </InputAdornment>
-                ),
-              }}
-              sx={{
-                width: { xs: '100%', sm: 220 },
-                bgcolor: BRAND_COLORS.mist,
-                borderRadius: '8px',
-                '& .MuiOutlinedInput-notchedOutline': { borderColor: BRAND_COLORS.border },
-              }}
-            />
-
-            <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 150 }, width: { xs: '100%', sm: 'auto' } }}>
-              <Select
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-                displayEmpty
-                sx={{
-                  bgcolor: BRAND_COLORS.mist,
-                  borderRadius: '8px',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  '& .MuiOutlinedInput-notchedOutline': { borderColor: BRAND_COLORS.border },
+                label="Search team members"
+                inputRef={teamSearchRef}
+                placeholder="Name"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">
+                      <SearchIcon sx={{ color: 'var(--ct-text-secondary)', fontSize: 18 }} />
+                    </InputAdornment>
+                  ),
                 }}
-              >
-                <MenuItem value="ALL">All Roles</MenuItem>
-                <MenuItem value="PHARMACIST">Pharmacists</MenuItem>
-                <MenuItem value="INTERN">Interns</MenuItem>
-                <MenuItem value="TECHNICIAN">Technicians</MenuItem>
-                <MenuItem value="ASSISTANT">Assistants</MenuItem>
-              </Select>
-            </FormControl>
-          </Stack>
-        </Stack>
-      </Card>
+                sx={{
+                  width: { xs: '100%', sm: 220 },
+                  bgcolor: 'var(--ct-elevated-bg)',
+                  borderRadius: '8px',
+                  '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ct-border-color)' },
+                }}
+              />
 
+              <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 150 }, width: { xs: '100%', sm: 'auto' } }}>
+                <Select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value)}
+                  displayEmpty
+                  sx={{
+                    bgcolor: 'var(--ct-elevated-bg)',
+                    borderRadius: '8px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    '& .MuiOutlinedInput-notchedOutline': { borderColor: 'var(--ct-border-color)' },
+                  }}
+                >
+                  <MenuItem value="ALL">All Roles</MenuItem>
+                  <MenuItem value="PHARMACIST">Pharmacists</MenuItem>
+                  <MenuItem value="INTERN">Interns</MenuItem>
+                  <MenuItem value="TECHNICIAN">Technicians</MenuItem>
+                  <MenuItem value="ASSISTANT">Assistants</MenuItem>
+                </Select>
+              </FormControl>
+            </Stack>
+          </Stack>
+        </Card>
+      )}
+
+      {viewMode === 'STAFF' && noFilterMatches && (
+        <Alert severity="info" role="status" sx={{ mb: 1.5, alignItems: 'center', flexWrap: 'wrap', '& .MuiAlert-action': { alignSelf: 'center', pt: 0 } }}
+          action={<Button type="button" color="inherit" onClick={() => {
+            setSearchTerm('');
+            setRoleFilter('ALL');
+            teamSearchRef.current?.focus();
+          }} sx={{ minHeight: 44 }}>Clear filters</Button>}>
+          No team members match your filters.
+        </Alert>
+      )}
 
       {/* A day-by-day manager planner replaces the wide weekly matrix on small screens.
           Mutations continue through the same validated draft-only handlers as desktop. */}
       <Box component="section" aria-label="Mobile weekly roster" sx={{ display: viewMode === 'STAFF' ? { xs: 'block', lg: 'none' } : 'none', mt: 1.5 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1.5} sx={{ mb: 1.5 }}>
           <Box sx={{ minWidth: 0 }}>
-            <Typography component="h3" sx={{ color: '#06123A', fontSize: 18, fontWeight: 800 }}>Daily schedule</Typography>
-            <Typography sx={{ color: '#445474', fontSize: 13, mt: 0.4 }}>Select a day to see shifts and staffing gaps.</Typography>
+            <Typography component="h3" sx={{ color: 'var(--ct-text-primary)', fontSize: 18, fontWeight: 800 }}>Daily schedule</Typography>
+            <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 13, mt: 0.4 }}>Select a day to see shifts and staffing gaps.</Typography>
           </Box>
-          <Chip size="small" label={isPublished ? 'Published' : 'Draft'} sx={{ bgcolor: isPublished ? '#E8F7F0' : '#FFF4DB', color: isPublished ? '#086046' : '#7B4800', fontWeight: 800, flexShrink: 0 }} />
+          <Chip size="small" label={isPublished ? 'Published' : 'Draft'} sx={{ bgcolor: isPublished ? 'var(--ct-status-green-bg)' : 'var(--ct-status-amber-bg)', color: isPublished ? 'var(--ct-status-green-fg)' : 'var(--ct-status-amber-fg)', fontWeight: 800, flexShrink: 0 }} />
         </Stack>
         <Stack spacing={1.5}>
           {weekDays.map((day) => {
@@ -552,31 +575,31 @@ export default function RosterGridViews({
               .map((shift) => ({ staff, shift })))
               .sort((a, b) => a.shift.start_time.localeCompare(b.shift.start_time));
             return (
-              <Paper key={day.dateStr} component="article" variant="outlined" sx={{ borderColor: day.isToday ? '#BFADE7' : '#E0E7F1', borderRadius: '12px', boxShadow: 'none', overflow: 'hidden' }}>
-                <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ p: 1.75, bgcolor: day.isToday ? '#F2EDFC' : '#F8FAFE' }}>
+              <Paper key={day.dateStr} component="article" variant="outlined" sx={{ borderColor: day.isToday ? 'var(--ct-accent-strong)' : 'var(--ct-border-color)', borderRadius: '12px', boxShadow: 'none', overflow: 'hidden' }}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ p: 1.75, bgcolor: day.isToday ? 'var(--ct-tone-violet-bg)' : 'var(--ct-subtle-bg)' }}>
                   <Box>
-                    <Typography component="h4" sx={{ color: '#06123A', fontSize: 15, fontWeight: 800 }}>{day.momentObj.format('dddd D MMM')}</Typography>
-                    <Typography sx={{ color: '#445474', fontSize: 12.5 }}>{dayAssignments.length} assigned · {dayVacancies.length} open</Typography>
+                    <Typography component="h4" sx={{ color: 'var(--ct-text-primary)', fontSize: 15, fontWeight: 800 }}>{day.momentObj.format('dddd D MMM')}</Typography>
+                    <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 12.5 }}>{dayAssignments.length} assigned · {dayVacancies.length} open</Typography>
                   </Box>
                   <Button
                     variant="outlined" size="small" startIcon={<AddIcon />}
                     disabled={isPublished || !pharmacyId}
                     onClick={() => openQuickAdd(day.dateStr)}
-                    sx={{ minHeight: 44, px: 1.5, borderColor: '#CDBBE9', color: '#5222B8', textTransform: 'none', fontWeight: 800 }}
+                    sx={{ minHeight: 44, px: 1.5, borderColor: 'var(--ct-border-color)', color: 'var(--ct-accent-strong)', textTransform: 'none', fontWeight: 800 }}
                     aria-label={'Add draft shift on ' + day.momentObj.format('dddd D MMM')}
                   >
                     Add
                   </Button>
                 </Stack>
                 {dayVacancies.length === 0 && dayAssignments.length === 0 ? (
-                  <Typography sx={{ p: 2, color: '#445474', fontSize: 14 }}>No scheduled shifts for this day.</Typography>
+                  <Typography sx={{ p: 2, color: 'var(--ct-text-secondary)', fontSize: 14 }}>No scheduled shifts for this day.</Typography>
                 ) : (
                   <Stack spacing={0} sx={{ px: 1.75, pb: 1 }}>
                     {dayVacancies.map((slot) => (
-                      <Stack key={'vacant-' + slot.slot_id} direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} sx={{ py: 1.5, borderBottom: '1px solid #EDF1F7' }}>
+                      <Stack key={'vacant-' + slot.slot_id} direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} sx={{ py: 1.5, borderBottom: '1px solid var(--ct-border-color)' }}>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography sx={{ color: '#7B4800', fontWeight: 800, fontSize: 13.5 }}>{(slot.role_needed || 'Team member').replaceAll('_', ' ')} · Unassigned</Typography>
-                          <Typography sx={{ color: '#445474', fontSize: 13 }}>{String(slot.start_time || '').slice(0, 5)} – {String(slot.end_time || '').slice(0, 5)}</Typography>
+                          <Typography sx={{ color: 'var(--ct-status-amber-fg)', fontWeight: 800, fontSize: 13.5 }}>{(slot.role_needed || 'Team member').replaceAll('_', ' ')} · Unassigned</Typography>
+                          <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 13 }}>{String(slot.start_time || '').slice(0, 5)} – {String(slot.end_time || '').slice(0, 5)}</Typography>
                           <PlannedBreakSummary value={slot.planned_breaks} legacyUnpaidMinutes={slot.planned_break_minutes} />
                         </Box>
                         <Button size="small" disabled={!canEditSlot(slot.slot_id)}
@@ -584,16 +607,16 @@ export default function RosterGridViews({
                             slotId: slot.slot_id, date: day.dateStr, workerId: null,
                             role: slot.role_needed, startTime: slot.start_time, endTime: slot.end_time,
                           })}
-                          sx={{ color: '#5222B8', minHeight: 44, flexShrink: 0, textTransform: 'none', fontWeight: 800 }}>
+                          sx={{ color: 'var(--ct-accent-strong)', minHeight: 44, flexShrink: 0, textTransform: 'none', fontWeight: 800 }}>
                           Assign
                         </Button>
                       </Stack>
                     ))}
                     {dayAssignments.map(({ staff, shift }) => (
-                      <Stack key={staff.worker_id + '-' + shift.assignment_id} direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} sx={{ py: 1.5, borderBottom: '1px solid #EDF1F7' }}>
+                      <Stack key={staff.worker_id + '-' + shift.assignment_id} direction="row" alignItems="center" justifyContent="space-between" spacing={1.5} sx={{ py: 1.5, borderBottom: '1px solid var(--ct-border-color)' }}>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography sx={{ color: '#06123A', fontWeight: 800, fontSize: 14, overflowWrap: 'anywhere' }}>{staff.worker_name}</Typography>
-                          <Typography sx={{ color: '#445474', fontSize: 12.5 }}>
+                          <Typography sx={{ color: 'var(--ct-text-primary)', fontWeight: 800, fontSize: 14, overflowWrap: 'anywhere' }}>{staff.worker_name}</Typography>
+                          <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 12.5 }}>
                             {(shift.role || 'Staff').replaceAll('_', ' ')} · {shift.start_time.slice(0, 5)} – {shift.end_time.slice(0, 5)} · {shift.hours.toFixed(1)}h
                           </Typography>
                           <PlannedBreakSummary value={shift.planned_breaks} legacyUnpaidMinutes={shift.planned_break_minutes} />
@@ -604,11 +627,11 @@ export default function RosterGridViews({
                             workerId: staff.worker_id, workerName: staff.worker_name,
                             role: shift.role, startTime: shift.start_time, endTime: shift.end_time,
                           })}
-                            sx={{ color: '#5222B8', minHeight: 44, flexShrink: 0, textTransform: 'none', fontWeight: 800 }}>
+                            sx={{ color: 'var(--ct-accent-strong)', minHeight: 44, flexShrink: 0, textTransform: 'none', fontWeight: 800 }}>
                             Edit
                           </Button>
                         ) : (
-                          <Typography sx={{ color: '#52617C', fontSize: 12, fontWeight: 750, flexShrink: 0 }}>View only</Typography>
+                          <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 12, fontWeight: 750, flexShrink: 0 }}>View only</Typography>
                         )}
                       </Stack>
                     ))}
@@ -624,6 +647,7 @@ export default function RosterGridViews({
         <RosterStackedDayView
           weekStart={weekStart}
           days={stackedViewData}
+          weeklyMetrics={weeklyMetrics}
           isPublished={isPublished}
           pharmacyId={pharmacyId ?? null}
           canEditSlot={canEditSlot}
@@ -636,33 +660,37 @@ export default function RosterGridViews({
       <TableContainer
         component={Paper}
         elevation={0}
+        role="region"
+        aria-label="Scrollable weekly staff schedule"
+        tabIndex={0}
         sx={{
           borderRadius: '12px',
-          border: `1px solid ${BRAND_COLORS.border}`,
-          boxShadow: BRAND_SHADOWS.card,
+          border: '1px solid var(--ct-border-color)',
+          boxShadow: 'none',
+          '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 },
           maxWidth: '100%',
           overflowX: 'auto',
           display: viewMode === 'STAFF' ? { xs: 'none', lg: 'block' } : 'none',
-          bgcolor: BRAND_COLORS.white,
+          bgcolor: 'var(--ct-surface-bg)',
         }}
       >
-        <Table sx={{ minWidth: 1100, borderCollapse: 'separate' }}>
+        <Table aria-label="Weekly staff schedule" sx={{ minWidth: 1100, borderCollapse: 'separate' }}>
           {/* Table Header Row: Staff Pinned Left + 7 Days of Week */}
           <TableHead>
-            <TableRow sx={{ bgcolor: BRAND_COLORS.mist }}>
+            <TableRow sx={{ bgcolor: 'var(--ct-elevated-bg)' }}>
               {/* Sticky Staff Column Header */}
               <TableCell
                 sx={{
                   position: 'sticky',
                   left: 0,
                   zIndex: 3,
-                  bgcolor: BRAND_COLORS.mist,
+                  bgcolor: 'var(--ct-elevated-bg)',
                   width: 220,
                   minWidth: 220,
                   fontWeight: 700,
-                  fontFamily: BRAND_FONTS.heading,
-                  color: BRAND_COLORS.navy,
-                  borderRight: `2px solid ${BRAND_COLORS.border}`,
+                  fontFamily: 'var(--ct-font-display)',
+                  color: 'var(--ct-text-primary)',
+                  borderRight: '2px solid var(--ct-border-color)',
                   py: 1.5,
                   px: 2,
                 }}
@@ -680,8 +708,8 @@ export default function RosterGridViews({
                     minWidth: 130,
                     py: 1.5,
                     px: 1,
-                    borderRight: `1px solid ${BRAND_COLORS.border}`,
-                    bgcolor: day.isToday ? BRAND_COLORS.purpleLight : BRAND_COLORS.mist,
+                    borderRight: '1px solid var(--ct-border-color)',
+                    bgcolor: day.isToday ? 'var(--ct-tone-violet-bg)' : 'var(--ct-elevated-bg)',
                   }}
                 >
                   <Stack spacing={0.5} alignItems="center">
@@ -691,7 +719,7 @@ export default function RosterGridViews({
                         sx={{
                           fontWeight: 800,
                           fontSize: 12,
-                          color: day.isToday ? BRAND_COLORS.purple : BRAND_COLORS.navy,
+                          color: day.isToday ? 'var(--ct-accent-strong)' : 'var(--ct-text-primary)',
                           letterSpacing: 0.5,
                         }}
                       >
@@ -702,7 +730,7 @@ export default function RosterGridViews({
                         sx={{
                           fontWeight: 700,
                           fontSize: 12,
-                          color: day.isToday ? BRAND_COLORS.purple : BRAND_COLORS.body,
+                          color: day.isToday ? 'var(--ct-accent-strong)' : 'var(--ct-text-secondary)',
                         }}
                       >
                         {day.dayMonth}
@@ -717,9 +745,9 @@ export default function RosterGridViews({
                           height: 18,
                           fontSize: 10,
                           fontWeight: 700,
-                          bgcolor: day.isToday ? BRAND_COLORS.purple : BRAND_COLORS.white,
-                          color: day.isToday ? 'white' : BRAND_COLORS.body,
-                          border: `1px solid ${BRAND_COLORS.border}`,
+                          bgcolor: day.isToday ? 'primary.main' : 'var(--ct-surface-bg)',
+                          color: day.isToday ? 'white' : 'var(--ct-text-secondary)',
+                          border: '1px solid var(--ct-border-color)',
                         }}
                       />
                       {day.isToday && (
@@ -730,8 +758,8 @@ export default function RosterGridViews({
                             height: 16,
                             fontSize: 9,
                             fontWeight: 800,
-                            bgcolor: BRAND_COLORS.purple,
-                            color: 'white',
+                            bgcolor: 'primary.main',
+                            color: 'primary.contrastText',
                           }}
                         />
                       )}
@@ -748,8 +776,8 @@ export default function RosterGridViews({
             {/* ============================================================= */}
             <TableRow
               sx={{
-                bgcolor: '#FFFDF5',
-                borderBottom: `2px solid ${BRAND_COLORS.border}`,
+                bgcolor: 'var(--ct-elevated-bg)',
+                borderBottom: '2px solid var(--ct-border-color)',
               }}
             >
               {/* Left Pinned Cell */}
@@ -758,8 +786,8 @@ export default function RosterGridViews({
                   position: 'sticky',
                   left: 0,
                   zIndex: 2,
-                  bgcolor: '#FFFDF5',
-                  borderRight: `2px solid ${BRAND_COLORS.border}`,
+                  bgcolor: 'var(--ct-elevated-bg)',
+                  borderRight: '2px solid var(--ct-border-color)',
                   p: 1.5,
                 }}
               >
@@ -768,8 +796,8 @@ export default function RosterGridViews({
                     sx={{
                       width: 32,
                       height: 32,
-                      bgcolor: '#FEF3C7',
-                      color: '#A15C07',
+                      bgcolor: 'var(--ct-status-amber-bg)',
+                      color: 'var(--ct-status-amber-fg)',
                       fontSize: 13,
                       fontWeight: 700,
                     }}
@@ -779,11 +807,11 @@ export default function RosterGridViews({
                   <Box>
                     <Typography
                       variant="subtitle2"
-                      sx={{ fontWeight: 700, color: '#B45309', fontSize: 13 }}
+                      sx={{ fontWeight: 700, color: 'var(--ct-status-amber-fg)', fontSize: 13 }}
                     >
                       Open / Vacant Shifts
                     </Typography>
-                    <Typography variant="caption" sx={{ color: '#A15C07', fontWeight: 600 }}>
+                    <Typography variant="caption" sx={{ color: 'var(--ct-status-amber-fg)', fontWeight: 600 }}>
                       {vacantSlots.length} Unassigned
                     </Typography>
                   </Box>
@@ -804,9 +832,9 @@ export default function RosterGridViews({
                     sx={{
                       p: 1,
                       verticalAlign: 'top',
-                      borderRight: `1px solid ${BRAND_COLORS.border}`,
-                      bgcolor: isDragOver ? '#FEF3C7' : 'inherit',
-                      outline: isDragOver ? '2px dashed #D97706' : 'none',
+                      borderRight: '1px solid var(--ct-border-color)',
+                      bgcolor: isDragOver ? 'var(--ct-status-amber-bg)' : 'inherit',
+                      outline: isDragOver ? '2px dashed var(--ct-status-amber-fg)' : 'none',
                       transition: 'background-color 0.15s, outline 0.15s',
                     }}
                   >
@@ -822,10 +850,13 @@ export default function RosterGridViews({
                           const roleStyle = getRoleStyle(slot.role_needed);
                           const timeStr = `${(slot.start_time || '').slice(0, 5)} - ${(slot.end_time || '').slice(0, 5)}`;
 
+                          const editable = canEditSlot(slot.slot_id);
+                          const actionContext = `${(slot.role_needed || 'Team member').replaceAll('_', ' ')}, ${day.momentObj.format('dddd D MMM')}, ${timeStr}`;
+
                           return (
                             <Paper
                               key={slot.slot_id}
-                              draggable={canEditSlot(slot.slot_id)}
+                              draggable={editable}
                               onDragStart={(e) =>
                                 handleDragStart(e, {
                                   slotId: slot.slot_id,
@@ -838,14 +869,16 @@ export default function RosterGridViews({
                               sx={{
                                 p: 1,
                                 borderRadius: '8px',
-                                border: '1.5px dashed #F59E0B',
-                                bgcolor: '#FFFBEB',
-                                cursor: canEditSlot(slot.slot_id) ? 'grab' : 'default',
+                                border: '1.5px dashed var(--ct-status-amber-fg)',
+                                bgcolor: 'var(--ct-status-amber-bg)',
+                                cursor: editable ? 'grab' : 'default',
                                 transition: 'all 0.15s',
-                                '&:hover': {
-                                  boxShadow: '0 2px 8px rgba(217, 119, 6, 0.15)',
-                                  borderColor: '#D97706',
-                                },
+                                ...(editable && {
+                                  '&:hover': {
+                                    boxShadow: '0 2px 8px rgba(217, 119, 6, 0.15)',
+                                    borderColor: 'var(--ct-status-amber-fg)',
+                                  },
+                                }),
                               }}
                             >
                               <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -860,8 +893,49 @@ export default function RosterGridViews({
                                     color: roleStyle.text,
                                   }}
                                 />
-                                <IconButton
+                                {editable && (
+                                  <IconButton
+                                    size="small"
+                                    aria-label={`Vacant shift actions: ${actionContext}`}
+                                    aria-haspopup="menu"
+                                    onClick={(e) =>
+                                      handleOpenMenu(e, {
+                                        slotId: slot.slot_id,
+                                        date: day.dateStr,
+                                        workerId: null,
+                                        role: slot.role_needed,
+                                        startTime: slot.start_time,
+                                        endTime: slot.end_time,
+                                      })
+                                    }
+                                    sx={{ p: 0.5, color: 'var(--ct-status-amber-fg)' }}
+                                  >
+                                    <MoreVertIcon sx={{ fontSize: 16 }} />
+                                  </IconButton>
+                                )}
+                              </Stack>
+
+                              <Typography
+                                variant="caption"
+                                sx={{
+                                  display: 'block',
+                                  fontWeight: 700,
+                                  color: 'var(--ct-status-amber-fg)',
+                                  fontSize: 11,
+                                  mt: 0.5,
+                                }}
+                              >
+                                {timeStr}
+                              </Typography>
+                              <PlannedBreakSummary value={slot.planned_breaks} legacyUnpaidMinutes={slot.planned_break_minutes} />
+
+                              {editable ? (
+                                <Button
                                   size="small"
+                                  variant="text"
+                                  aria-label={`Assign to... ${actionContext}`}
+                                  aria-haspopup="menu"
+                                  startIcon={<PersonAddIcon sx={{ fontSize: 13 }} />}
                                   onClick={(e) =>
                                     handleOpenMenu(e, {
                                       slotId: slot.slot_id,
@@ -872,53 +946,24 @@ export default function RosterGridViews({
                                       endTime: slot.end_time,
                                     })
                                   }
-                                  sx={{ p: 0.25, color: '#D97706' }}
+                                  sx={{
+                                    mt: 0.5,
+                                    p: 0,
+                                    fontSize: 10,
+                                    color: 'var(--ct-status-amber-fg)',
+                                    fontWeight: 700,
+                                    textTransform: 'none',
+                                    minWidth: 24,
+                                    minHeight: 24,
+                                  }}
                                 >
-                                  <MoreVertIcon sx={{ fontSize: 16 }} />
-                                </IconButton>
-                              </Stack>
-
-                              <Typography
-                                variant="caption"
-                                sx={{
-                                  display: 'block',
-                                  fontWeight: 700,
-                                  color: '#78350F',
-                                  fontSize: 11,
-                                  mt: 0.5,
-                                }}
-                              >
-                                {timeStr}
-                              </Typography>
-                              <PlannedBreakSummary value={slot.planned_breaks} legacyUnpaidMinutes={slot.planned_break_minutes} />
-
-                              {/* Quick Assign Dropdown Action */}
-                              <Button
-                                size="small"
-                                variant="text"
-                                startIcon={<PersonAddIcon sx={{ fontSize: 13 }} />}
-                                onClick={(e) =>
-                                  handleOpenMenu(e, {
-                                    slotId: slot.slot_id,
-                                    date: day.dateStr,
-                                    workerId: null,
-                                    role: slot.role_needed,
-                                    startTime: slot.start_time,
-                                    endTime: slot.end_time,
-                                  })
-                                }
-                                sx={{
-                                  mt: 0.5,
-                                  p: 0,
-                                  fontSize: 10,
-                                  color: '#B45309',
-                                  fontWeight: 700,
-                                  textTransform: 'none',
-                                  minWidth: 0,
-                                }}
-                              >
-                                Assign to...
-                              </Button>
+                                  Assign to...
+                                </Button>
+                              ) : (
+                                <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontSize: 10, fontWeight: 700, color: 'var(--ct-status-amber-fg)' }}>
+                                  View only
+                                </Typography>
+                              )}
                             </Paper>
                           );
                         })}
@@ -935,8 +980,8 @@ export default function RosterGridViews({
             {filteredStaff.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
-                  <Typography variant="body1" sx={{ color: BRAND_COLORS.body, fontWeight: 500 }}>
-                    No team members match your filter.
+                  <Typography variant="body1" sx={{ color: 'var(--ct-text-secondary)', fontWeight: 500 }}>
+                    {noFilterMatches ? 'No matching team members to display.' : 'No team members to show for this week.'}
                   </Typography>
                 </TableCell>
               </TableRow>
@@ -957,7 +1002,7 @@ export default function RosterGridViews({
                     key={staff.worker_id}
                     hover
                     sx={{
-                      '&:hover td': { bgcolor: 'rgba(245, 248, 252, 0.6)' },
+                      '&:hover td': { bgcolor: 'color-mix(in srgb, var(--ct-hover-bg), var(--ct-surface-bg))' },
                     }}
                   >
                     {/* Left Sticky Team Member Cell */}
@@ -966,8 +1011,8 @@ export default function RosterGridViews({
                         position: 'sticky',
                         left: 0,
                         zIndex: 2,
-                        bgcolor: BRAND_COLORS.white,
-                        borderRight: `2px solid ${BRAND_COLORS.border}`,
+                        bgcolor: 'var(--ct-surface-bg)',
+                        borderRight: '2px solid var(--ct-border-color)',
                         p: 1.5,
                       }}
                     >
@@ -992,9 +1037,9 @@ export default function RosterGridViews({
                             noWrap
                             sx={{
                               fontWeight: 700,
-                              color: BRAND_COLORS.navy,
+                              color: 'var(--ct-text-primary)',
                               fontSize: 13,
-                              fontFamily: BRAND_FONTS.body,
+                              fontFamily: 'var(--ct-font-body)',
                             }}
                           >
                             {staff.worker_name}
@@ -1017,7 +1062,7 @@ export default function RosterGridViews({
                               sx={{
                                 fontSize: 11,
                                 fontWeight: 700,
-                                color: isOvertime ? BRAND_COLORS.error : BRAND_COLORS.body,
+                                color: isOvertime ? 'var(--ct-status-red-fg)' : 'var(--ct-text-secondary)',
                               }}
                             >
                               {staff.total_hours.toFixed(1)}h
@@ -1042,9 +1087,9 @@ export default function RosterGridViews({
                           sx={{
                             p: 1,
                             verticalAlign: 'top',
-                            borderRight: `1px solid ${BRAND_COLORS.border}`,
-                            bgcolor: isDragOver ? BRAND_COLORS.purpleLight : 'inherit',
-                            outline: isDragOver ? `2px dashed ${BRAND_COLORS.purple}` : 'none',
+                            borderRight: '1px solid var(--ct-border-color)',
+                            bgcolor: isDragOver ? 'var(--ct-tone-violet-bg)' : 'inherit',
+                            outline: isDragOver ? '2px dashed var(--ct-accent-strong)' : 'none',
                             position: 'relative',
                             '&:hover .add-shift-btn': { opacity: 1 },
                           }}
@@ -1068,10 +1113,10 @@ export default function RosterGridViews({
                                   onClick={() => openQuickAdd(day.dateStr, staff.worker_id, staff.role)}
                                   sx={{
                                     opacity: 0,
-                                    color: BRAND_COLORS.purple,
-                                    bgcolor: BRAND_COLORS.purpleLight,
+                                    color: 'var(--ct-accent-strong)',
+                                    bgcolor: 'var(--ct-tone-violet-bg)',
                                     transition: 'opacity 0.2s',
-                                    '&:hover': { bgcolor: BRAND_COLORS.purple, color: 'white' },
+                                    '&:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
                                     width: 28,
                                     height: 28,
                                   }}
@@ -1087,10 +1132,13 @@ export default function RosterGridViews({
                                 const roleStyle = getRoleStyle(shift.role);
                                 const timeStr = `${(shift.start_time || '').slice(0, 5)} - ${(shift.end_time || '').slice(0, 5)}`;
 
+                                const editable = canEditSlot(shift.slot_id);
+                                const actionContext = `${staff.worker_name}, ${day.momentObj.format('dddd D MMM')}, ${timeStr}`;
+
                                 return (
                                   <Paper
                                     key={shift.assignment_id || shift.slot_id}
-                                    draggable={canEditSlot(shift.slot_id)}
+                                    draggable={editable}
                                     onDragStart={(e) =>
                                       handleDragStart(e, {
                                         slotId: shift.slot_id,
@@ -1104,16 +1152,18 @@ export default function RosterGridViews({
                                     sx={{
                                       p: 1,
                                       borderRadius: '8px',
-                                      border: `1px solid ${BRAND_COLORS.border}`,
+                                      border: '1px solid var(--ct-border-color)',
                                       borderLeft: `4px solid ${roleStyle.border}`,
-                                      bgcolor: BRAND_COLORS.white,
+                                      bgcolor: 'var(--ct-surface-bg)',
                                       boxShadow: '0 2px 6px rgba(6, 33, 74, 0.04)',
-                                      cursor: canEditSlot(shift.slot_id) ? 'grab' : 'default',
+                                      cursor: editable ? 'grab' : 'default',
                                       transition: 'all 0.15s ease',
-                                      '&:hover': {
-                                        boxShadow: '0 4px 12px rgba(6, 33, 74, 0.08)',
-                                        borderColor: BRAND_COLORS.borderHover,
-                                      },
+                                      ...(editable && {
+                                  '&:hover': {
+                                          boxShadow: '0 4px 12px rgba(6, 33, 74, 0.08)',
+                                          borderColor: 'var(--ct-accent-strong)',
+                                        },
+                                      }),
                                     }}
                                   >
                                     <Stack direction="row" justifyContent="space-between" alignItems="center">
@@ -1129,9 +1179,11 @@ export default function RosterGridViews({
                                         }}
                                       />
 
-                                      {!isPublished && (
+                                      {editable && (
                                         <IconButton
                                           size="small"
+                                          aria-label={`Shift actions: ${actionContext}`}
+                                          aria-haspopup="menu"
                                           onClick={(e) =>
                                             handleOpenMenu(e, {
                                               slotId: shift.slot_id,
@@ -1144,7 +1196,7 @@ export default function RosterGridViews({
                                               endTime: shift.end_time,
                                             })
                                           }
-                                          sx={{ p: 0.25, color: BRAND_COLORS.body }}
+                                          sx={{ p: 0.5, color: 'var(--ct-text-secondary)' }}
                                         >
                                           <MoreVertIcon sx={{ fontSize: 16 }} />
                                         </IconButton>
@@ -1156,7 +1208,7 @@ export default function RosterGridViews({
                                       sx={{
                                         display: 'block',
                                         fontWeight: 700,
-                                        color: BRAND_COLORS.navy,
+                                        color: 'var(--ct-text-primary)',
                                         fontSize: 11,
                                         mt: 0.5,
                                       }}
@@ -1166,14 +1218,18 @@ export default function RosterGridViews({
                                     <PlannedBreakSummary value={shift.planned_breaks} legacyUnpaidMinutes={shift.planned_break_minutes} />
 
                                     <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.25 }}>
-                                      <Typography variant="caption" sx={{ fontSize: 10, color: BRAND_COLORS.body, fontWeight: 600 }}>
+                                      <Typography variant="caption" sx={{ fontSize: 10, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
                                         {shift.hours.toFixed(1)} hrs
                                       </Typography>
 
-                                      {!isPublished && (
-                                        <Tooltip title="Drag to reorder or reassign">
-                                          <DragIndicatorIcon sx={{ fontSize: 14, color: '#94A3B8' }} />
+                                      {editable ? (
+                                        <Tooltip title="Drag to move or reassign">
+                                          <DragIndicatorIcon sx={{ fontSize: 14, color: 'var(--ct-text-muted)' }} />
                                         </Tooltip>
+                                      ) : !isPublished && (
+                                        <Typography variant="caption" sx={{ fontSize: 10, fontWeight: 700, color: 'var(--ct-text-secondary)', textAlign: 'right' }}>
+                                          View only
+                                        </Typography>
                                       )}
                                     </Stack>
                                   </Paper>
@@ -1192,17 +1248,17 @@ export default function RosterGridViews({
             {/* ============================================================= */}
             {/* Row N+1: Summary Footer Row (Daily Totals) */}
             {/* ============================================================= */}
-            <TableRow sx={{ bgcolor: BRAND_COLORS.mist, borderTop: `2px solid ${BRAND_COLORS.border}` }}>
+            <TableRow sx={{ bgcolor: 'var(--ct-elevated-bg)', borderTop: '2px solid var(--ct-border-color)' }}>
               <TableCell
                 sx={{
                   position: 'sticky',
                   left: 0,
                   zIndex: 2,
-                  bgcolor: BRAND_COLORS.mist,
+                  bgcolor: 'var(--ct-elevated-bg)',
                   fontWeight: 800,
-                  fontFamily: BRAND_FONTS.heading,
-                  color: BRAND_COLORS.navy,
-                  borderRight: `2px solid ${BRAND_COLORS.border}`,
+                  fontFamily: 'var(--ct-font-display)',
+                  color: 'var(--ct-text-primary)',
+                  borderRight: '2px solid var(--ct-border-color)',
                   py: 1.5,
                   px: 2,
                   fontSize: 13,
@@ -1212,8 +1268,8 @@ export default function RosterGridViews({
               </TableCell>
 
               {weekDays.map((day) => (
-                <TableCell key={day.dateStr} align="center" sx={{ py: 1.5, borderRight: `1px solid ${BRAND_COLORS.border}` }}>
-                  <Typography variant="subtitle2" sx={{ fontWeight: 800, color: BRAND_COLORS.navy, fontSize: 12 }}>
+                <TableCell key={day.dateStr} align="center" sx={{ py: 1.5, borderRight: '1px solid var(--ct-border-color)' }}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'var(--ct-text-primary)', fontSize: 12 }}>
                     {(dailyTotalHours[day.dateStr] || 0).toFixed(1)} hrs
                   </Typography>
                 </TableCell>
@@ -1230,23 +1286,23 @@ export default function RosterGridViews({
         <MenuItem onClick={openBreakEditor}><ListItemText primary="Edit planned breaks..." secondary="Paid 10 min or unpaid 30 min with a scheduled start" /></MenuItem>
         <MenuItem onClick={openReassignDialog}>
           <ListItemIcon>
-            <SwapHorizIcon fontSize="small" sx={{ color: BRAND_COLORS.purple }} />
+            <SwapHorizIcon fontSize="small" sx={{ color: 'var(--ct-accent-strong)' }} />
           </ListItemIcon>
           <ListItemText primary="Reassign Team Member..." secondary="Change worker or unassign" />
         </MenuItem>
 
         <MenuItem onClick={openMoveDayDialog}>
           <ListItemIcon>
-            <CalendarMonthIcon fontSize="small" sx={{ color: BRAND_COLORS.blue }} />
+            <CalendarMonthIcon fontSize="small" sx={{ color: 'var(--ct-tone-blue-fg)' }} />
           </ListItemIcon>
           <ListItemText primary="Move to Another Day..." secondary="Change scheduled weekday" />
         </MenuItem>
 
         <Divider />
 
-        <MenuItem onClick={handleDeleteActiveShift} sx={{ color: BRAND_COLORS.error }}>
+        <MenuItem onClick={handleDeleteActiveShift} sx={{ color: 'var(--ct-status-red-fg)' }}>
           <ListItemIcon>
-            <DeleteOutlineIcon fontSize="small" sx={{ color: BRAND_COLORS.error }} />
+            <DeleteOutlineIcon fontSize="small" sx={{ color: 'var(--ct-status-red-fg)' }} />
           </ListItemIcon>
           <ListItemText primary="Delete Shift" />
         </MenuItem>
@@ -1255,12 +1311,12 @@ export default function RosterGridViews({
       {/* =================================================================== */}
       {/* MODAL 1: Select / Drop Option to Staff (WCAG 2.2 AA Alternative) */}
       {/* =================================================================== */}
-      <Dialog open={reassignModalOpen} onClose={() => setReassignModalOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700, fontFamily: BRAND_FONTS.heading, color: BRAND_COLORS.navy }}>
+      <Dialog data-ct-tokens="" open={reassignModalOpen} onClose={() => setReassignModalOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700, fontFamily: 'var(--ct-font-display)', color: 'var(--ct-text-primary)' }}>
           Reassign Shift
         </DialogTitle>
         <DialogContent dividers>
-          <Typography variant="body2" sx={{ color: BRAND_COLORS.body, mb: 2 }}>
+          <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', mb: 2 }}>
             Select the team member who will work this shift, or move it to open shifts.
           </Typography>
 
@@ -1288,7 +1344,7 @@ export default function RosterGridViews({
             variant="contained"
             onClick={handleConfirmReassign}
             disabled={isActionLoading}
-            sx={{ bgcolor: BRAND_COLORS.purple, '&:hover': { bgcolor: BRAND_COLORS.purpleHover } }}
+            sx={{ bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}
           >
             {isActionLoading ? <CircularProgress size={20} color="inherit" /> : 'Confirm Reassignment'}
           </Button>
@@ -1298,12 +1354,12 @@ export default function RosterGridViews({
       {/* =================================================================== */}
       {/* MODAL 2: Move Shift to Another Day */}
       {/* =================================================================== */}
-      <Dialog open={moveDayModalOpen} onClose={() => setMoveDayModalOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700, fontFamily: BRAND_FONTS.heading, color: BRAND_COLORS.navy }}>
+      <Dialog data-ct-tokens="" open={moveDayModalOpen} onClose={() => setMoveDayModalOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700, fontFamily: 'var(--ct-font-display)', color: 'var(--ct-text-primary)' }}>
           Move Shift to Day
         </DialogTitle>
         <DialogContent dividers>
-          <Typography variant="body2" sx={{ color: BRAND_COLORS.body, mb: 2 }}>
+          <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', mb: 2 }}>
             Choose which day of the week to reschedule this shift to:
           </Typography>
 
@@ -1328,7 +1384,7 @@ export default function RosterGridViews({
             variant="contained"
             onClick={handleConfirmMoveDay}
             disabled={isActionLoading || !targetDayDate}
-            sx={{ bgcolor: BRAND_COLORS.purple, '&:hover': { bgcolor: BRAND_COLORS.purpleHover } }}
+            sx={{ bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}
           >
             {isActionLoading ? <CircularProgress size={20} color="inherit" /> : 'Move Shift'}
           </Button>
@@ -1338,8 +1394,8 @@ export default function RosterGridViews({
       {/* =================================================================== */}
       {/* MODAL 3: Quick Add Shift (Click on Empty Cell) */}
       {/* =================================================================== */}
-      <Dialog open={quickAddModalOpen} onClose={() => setQuickAddModalOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700, fontFamily: BRAND_FONTS.heading, color: BRAND_COLORS.navy }}>
+      <Dialog data-ct-tokens="" open={quickAddModalOpen} onClose={() => setQuickAddModalOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle sx={{ fontWeight: 700, fontFamily: 'var(--ct-font-display)', color: 'var(--ct-text-primary)' }}>
           Quick Add Shift
         </DialogTitle>
         <DialogContent dividers>
@@ -1415,14 +1471,14 @@ export default function RosterGridViews({
             variant="contained"
             onClick={executeQuickAddShift}
             disabled={isActionLoading}
-            sx={{ bgcolor: BRAND_COLORS.purple, '&:hover': { bgcolor: BRAND_COLORS.purpleHover } }}
+            sx={{ bgcolor: 'primary.main', '&:hover': { bgcolor: 'primary.dark' } }}
           >
             {isActionLoading ? <CircularProgress size={20} color="inherit" /> : 'Create Shift'}
           </Button>
         </DialogActions>
       </Dialog>
 
-      <Dialog open={breakEditorOpen} onClose={() => !isActionLoading && setBreakEditorOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog data-ct-tokens="" open={breakEditorOpen} onClose={() => !isActionLoading && setBreakEditorOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Planned breaks</DialogTitle><DialogContent>
           <PlannedBreakEditor value={breakEditPlan} onChange={value => { setBreakEditPlan(value); setBreakEditDirty(true); }} legacyUnpaidMinutes={breakEditLegacy} disabled={isActionLoading} />
         </DialogContent><DialogActions><Button disabled={isActionLoading} onClick={()=>setBreakEditorOpen(false)}>Cancel</Button>

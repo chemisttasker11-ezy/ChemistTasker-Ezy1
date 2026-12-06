@@ -31,6 +31,7 @@ const dashboardScope = loadTs('../dashboard/dashboardScope.tsx', {
   react: {}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { StyleSheet: { create: (s) => s } },
   'react-native-paper': {}, 'expo-router': {}, '@chemisttasker/shared-core': { ORG_PORTAL_ROLES: [] },
   '@/context/AuthContext': {}, '@/context/WorkspaceContext': {}, '@/utils/mobilePersona': {},
+  '@/utils/authSession': { getSessionGeneration: () => 0 },
   '@/roles/shared/forms/UnsavedChangesRegistryProvider': {},
   '@/roles/shared/shifts/shiftSurface': surface,
 });
@@ -325,11 +326,8 @@ test('timesheet and leave notices open the workforce screens for pharmacy manage
   }
 });
 
-test('the leave screen opens the linked pharmacy only when the user manages its roster', () => {
-  const src = readFileSync(new URL('../../../app/workforce/leave-requests.tsx', import.meta.url), 'utf8');
-  assert.match(src, /hasCapability\('MANAGE_ROSTER', linkedPharmacyId\)/);
-});
-
+// The actual linked leave destination and its permission-gated requests are
+// exercised in scripts/leave-balance-presentation.test.cjs (not source matching).
 test('slot rates: hourly employee contracts disclose each rate, annual packages do not', () => {
   const native = { StyleSheet: { create: (s) => s, hairlineWidth: 1 }, Platform: { OS: 'ios' } };
   const tokens = loadTs('../../../constants/tokens.ts', { 'react-native': native });
