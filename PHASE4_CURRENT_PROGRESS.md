@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**152 of 546 routes have scoped checks.** Expo ratings return to page one when a later page is gone, and shift reviews distinguish denied access from a temporary connection problem.
+**152 of 546 routes have scoped checks.** The previously blocked manager attendance and local-time correction tests now exercise the real mounted handlers.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -71,3 +71,4 @@ Recovery and evidence, in replay order:
 52. [Restore kiosk attendance VM verification](phase4-checkpoints/7fb2b05ce4e447540debaa17976621a9fdb02e70/README.md) and [route evidence](phase4-checkpoints/7fb2b05ce4e447540debaa17976621a9fdb02e70/route-evidence-delta.csv): 0 new scoped keys.
 53. [Public learning recovery and resource routes](phase4-checkpoints/8501cc2204693a0bdd1fc63643d0db720f2711cb/README.md) and [route evidence](phase4-checkpoints/8501cc2204693a0bdd1fc63643d0db720f2711cb/route-evidence-delta.csv): 3 new scoped keys.
 54. [Expo feedback route recovery and parity](phase4-checkpoints/d44499cd1f99345d345c20d0fee02ef3cb970901/README.md) and [route evidence](phase4-checkpoints/d44499cd1f99345d345c20d0fee02ef3cb970901/route-evidence-delta.csv): 2 new scoped keys.
+55. [Restore manager attendance and local-time test fixtures](phase4-checkpoints/913594414cfa2fdb1eee9927d3126f26449c8cca/README.md) and [route evidence](phase4-checkpoints/913594414cfa2fdb1eee9927d3126f26449c8cca/route-evidence-delta.csv): 0 new scoped keys.

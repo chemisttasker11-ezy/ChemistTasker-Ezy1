@@ -159,3 +159,6 @@ One recovery fix and two existing entries verified, three scoped routes. No form
 
 ## Expo feedback routes
 Two newly scoped routes, no installed claim. Ratings has a usable return when a result page is gone. Shift-review access errors get guidance rather than a futile refresh.
+
+## Manager attendance verification
+Two stale test fixtures repaired, direct tests now 22/22 and full 11-file adjacent cohort 180/180 with strengthened pinned route checks. No product behavior changed.

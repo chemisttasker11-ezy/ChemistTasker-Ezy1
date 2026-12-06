@@ -1,0 +1,84 @@
+diff --git a/frontend_web/src/pages/attendance/ManagerLocumReview.test.mjs b/frontend_web/src/pages/attendance/ManagerLocumReview.test.mjs
+index 3e4bd5f7681376634fa30e07231fbb99a6dca81b..fac0665e58eec881368f10109a84a5506b95c16e 100644
+--- a/frontend_web/src/pages/attendance/ManagerLocumReview.test.mjs
++++ b/frontend_web/src/pages/attendance/ManagerLocumReview.test.mjs
+@@ -58,7 +58,11 @@ async function review(rows = [locum], multi = false, actions = {}, resolvedTimez
+   const names = new Proxy({}, { get: (_, name) => String(name) });
+   const imports = {
+     react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+-    'react-router-dom': { Link: 'Link' },
++    'react-router-dom': {
++      Link: 'Link', useNavigate: () => () => assert.fail('Unexpected manager navigation'),
++      useParams: () => ({}), useSearchParams: () => [new URLSearchParams()],
++    },
++    '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
+     '@mui/material': names, 'lucide-react': names,
+     '@chemisttasker/shared-core': {
+       attendance: {
+@@ -94,11 +98,16 @@ async function review(rows = [locum], multi = false, actions = {}, resolvedTimez
+   imports['@chemisttasker/shared-core'].formatPharmacyShiftInstant =
+     load('../../../../shared-core/src/domains/shifts/postingWindow.ts').formatPharmacyShiftInstant;
+   imports['./correctionTimestamp'] = load('./correctionTimestamp.ts');
++  imports['../../utils/dashboardPath'] = load('../../utils/dashboardPath.ts');
+   const { default: Component } = load('./ManagerAttendanceReviewPage.tsx');
+   async function flush() {
+     for (let i = 0; i < 30; i++) {
+       if (dirty) {
+-        cursor = 0; dirty = false; tree = Component();
++        cursor = 0; dirty = false;
++        const entry = Component();
++        assert.equal(typeof entry.type, 'function', 'Render the real attendance child returned by the manager route');
++        assert.equal(entry.props.pinnedPharmacyId, null, 'Exercise workspace selection, not a pinned link');
++        tree = entry.type(entry.props);
+         const pending = effects; effects = []; pending.forEach(fn => fn());
+       }
+       await new Promise(setImmediate);
+diff --git a/frontend_web/src/pages/attendance/m4Correction.test.mjs b/frontend_web/src/pages/attendance/m4Correction.test.mjs
+index a9f916268683c79e4b99381ecbe0a6d02716f416..5adeaad6bab9961306cbc732cd7ba9e25549879e 100644
+--- a/frontend_web/src/pages/attendance/m4Correction.test.mjs
++++ b/frontend_web/src/pages/attendance/m4Correction.test.mjs
+@@ -114,10 +114,16 @@ function mount() {
+   };
+   const page = compile('./ManagerAttendanceReviewPage.tsx', {
+     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+-    'react-router-dom': { Link: 'Link' },
++    'react-router-dom': {
++      Link: 'Link', useNavigate: () => () => assert.fail('Unexpected manager navigation'),
++      useParams: () => ({ pharmacyId: '23' }), useSearchParams: () => [new URLSearchParams()],
++    },
++    '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
++    '../../utils/dashboardPath': compile('../../utils/dashboardPath.ts', {}),
+     ...timezonePackages, '@mui/material': mui, 'lucide-react': icons,
+     '@chemisttasker/shared-core': {
+-      attendance, correctionTimestamp: converter, fetchPharmaciesService: async () => [{ id: 23, name: 'Perth A' }],
++      attendance, correctionTimestamp: converter,
++      fetchPharmaciesService: async () => [{ id: 22, name: 'Other pharmacy' }, { id: 23, name: 'Perth A' }],
+       formatAttendanceMinutes: n => n + 'min', formatPharmacyShiftInstant,
+     },
+     '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
+@@ -141,7 +147,10 @@ function mount() {
+   }
+   function render() {
+     index = 0;
+-    return flatten(page.default());
++    const entry = page.default();
++    assert.equal(typeof entry.type, 'function', 'Render the real attendance child returned by the manager route');
++    assert.equal(entry.props.pinnedPharmacyId, 23, 'Use the pharmacy pinned by the route');
++    return flatten(entry.type(entry.props));
+   }
+   async function flush() {
+     while (effects.length) effects.shift()();
+@@ -181,7 +190,10 @@ test('C: clicking Vite event correction sends an ISO instant for the pharmacy ti
+   assert.ok(button('Save correction'));
+   await button('Save correction').props.onClick({ type: 'click' });
+   await h.flush();
+-  assert.deepEqual(h.calls.filter(row => row[0] === 'correct'), [[
+-    'correct', 44, '2026-07-10T01:00:00.000Z', 'Verified after kiosk outage',
+-  ]]);
++  assert.deepEqual(h.calls, [
++    ['pending', 23],
++    ['timeline', 8],
++    ['correct', 44, '2026-07-10T01:00:00.000Z', 'Verified after kiosk outage'],
++    ['timeline', 8],
++  ], 'Read only the pinned pharmacy, correct its exact timeline event once, then refresh the same timeline');
+ });
