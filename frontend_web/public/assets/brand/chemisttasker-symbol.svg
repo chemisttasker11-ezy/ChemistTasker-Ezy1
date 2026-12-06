@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 82 100" role="img" aria-label="ChemistTasker symbol">
-<defs><clipPath id="body"><rect x="12" y="28" width="58" height="66" rx="8"/></clipPath></defs>
-<rect x="8" y="24" width="66" height="74" rx="10" fill="#021F4C"/><rect x="21" y="2" width="40" height="24" rx="5" fill="#021F4C"/><g clip-path="url(#body)"><rect x="12" y="28" width="29" height="33" fill="#CD06BA"/><rect x="41" y="28" width="29" height="33" fill="#421CAD"/><rect x="12" y="61" width="29" height="33" fill="#01C2D9"/><rect x="41" y="61" width="29" height="33" fill="#028DE0"/></g>
-<path d="M22 62 L36 76 L62 44" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 324 443" role="img" aria-label="ChemistTasker symbol">
+  <title>ChemistTasker symbol</title>
+  <defs><clipPath id="ct-window"><rect x="31" y="131" width="262" height="281" rx="41"/></clipPath></defs>
+  <g id="ct-squares" clip-path="url(#ct-window)">
+    <rect x="31" y="131" width="131" height="143" fill="#CD06BA"/>
+    <rect x="162" y="131" width="131" height="143" fill="#421CAD"/>
+    <rect x="31" y="274" width="131" height="138" fill="#01C2D9"/>
+    <rect x="162" y="274" width="131" height="138" fill="#028DE0"/>
+  </g>
+  <g id="ct-bottle" fill="#021F4C">
+    <rect x="54" y="0" width="217" height="88" rx="15"/>
+    <rect x="79" y="80" width="167" height="32"/>
+    <path fill-rule="evenodd" d="M72 100H252A72 72 0 0 1 324 172V371A72 72 0 0 1 252 443H72A72 72 0 0 1 0 371V172A72 72 0 0 1 72 100Z M72 131A41 41 0 0 0 31 172V371A41 41 0 0 0 72 412H252A41 41 0 0 0 293 371V172A41 41 0 0 0 252 131Z"/>
+  </g>
+  <polyline id="ct-check" points="85 260 150 329 250 198" fill="none" stroke="#FFFFFF" stroke-width="39" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

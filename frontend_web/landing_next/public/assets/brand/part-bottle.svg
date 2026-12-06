@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 324 443" role="img" aria-label="ChemistTasker bottle">
+  <title>ChemistTasker bottle</title>
+  <g id="ct-bottle" fill="#021F4C">
+    <rect x="54" y="0" width="217" height="88" rx="15"/>
+    <rect x="79" y="80" width="167" height="32"/>
+    <path fill-rule="evenodd" d="M72 100H252A72 72 0 0 1 324 172V371A72 72 0 0 1 252 443H72A72 72 0 0 1 0 371V172A72 72 0 0 1 72 100Z M72 131A41 41 0 0 0 31 172V371A41 41 0 0 0 72 412H252A41 41 0 0 0 293 371V172A41 41 0 0 0 252 131Z"/>
+  </g>
+</svg>

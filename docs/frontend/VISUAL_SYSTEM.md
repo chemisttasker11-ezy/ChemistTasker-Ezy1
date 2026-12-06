@@ -22,7 +22,7 @@ Companion to [`FRONTEND_GOLDEN_RULES.md`](FRONTEND_GOLDEN_RULES.md) (how the pro
 | D8 | **Shape:** controls 10 px, web cards 12 px, dialogs and panels 16 px, mobile cards 20 px, sheets 24 px. Cards have no shadow at rest; one soft shadow on hover or for floating layers. | Identity proposal | Tighter radii read precise and premium; the current 20 px web cards feel soft and templated. |
 | D9 | **Inputs use a `#64748B` boundary** (4.76:1). | Identity proposal | Meets the 3:1 control-boundary rule the current light borders fail. |
 | D10 | **Motion:** 100 / 150 / 200 / 300 ms, ease-out, no bounce or spring; reduced motion respected. | Identity proposal | Matches the calm, professional character. |
-| D11 | **Logo:** the logo-kit SVGs (lockup without tagline for product UI, reversed lockup on dark, symbol, simplified favicon). The tagline version is for large marketing use only. | Logo kit + Front vector kit | The kit matches the logo pixels (D1); the tagline is unreadable at product sizes. |
+| D11 | **Logo: the real ChemistTasker logo only.** The vector trace of `official-logo.png` (ChemistTasker_Front `feat/brand-logo-vector`), refilled with the logo's own pixel colours. Horizontal (no tagline) for product UI; the full logo with tagline for large and marketing use. The `brand/logo-kit` SVG redraw is **rejected**: its wordmark is set in a generic font and is not our logo. | Front vector kit | It is the actual mark (rounded geometric wordmark, bottle, Rx), matches D1, and the tagline is unreadable at product sizes. |
 | D12 | **Dark mode is designed, not inverted:** page `#08111F`, surface `#101A2D`, text `#EAF1FF`, muted `#A9B8D3`, action `#AA81E9` with dark text. | Current themes + identity | Keeps the existing, already-tuned dark palette and gives violet a legible dark counterpart. |
 
 ## 1. The look in one paragraph
@@ -53,15 +53,15 @@ The machine-readable version is [`design-tokens/`](../../design-tokens/README.md
 
 ## 3. Logo
 
-Use the logo kit only (D11): SVGs in `frontend_web/public/assets/brand/` and `frontend_web/landing_next/public/assets/brand/` (copied from `brand/logo-kit/`; PNG masters and social sizes are listed in the kit README).
+Use the real logo only (D11): SVGs in `frontend_web/public/assets/brand/` and `frontend_web/landing_next/public/assets/brand/`, traced from `frontend_web/public/assets/official-logo.png` and filled with the logo's pixel colours. Do not use the `brand/logo-kit` SVG redraws (wrong wordmark). Its exact-pixel PNG masters are acceptable for raster needs (email, documents, social).
 
 | Where | File |
 | --- | --- |
-| Light surfaces (headers, auth, web) | `chemisttasker-lockup-transparent.svg` |
-| Navy or dark surfaces (dark masthead, navy panels) | `chemisttasker-lockup-reversed-transparent.svg`; **never a white box behind the logo** |
-| Small spaces, collapsed sidebar, app loading | `chemisttasker-symbol.svg` / `chemisttasker-symbol-reversed.svg` |
-| Under 32 px, favicon | `chemisttasker-symbol-simplified.svg`, `favicon.svg` |
-| Single-colour contexts | `*-one-colour-navy.svg` / `*-one-colour-white.svg` |
+| Product headers on light (web shell, auth) | `chemisttasker-logo-horizontal.svg` |
+| Product headers on navy or dark (dark masthead, navy panels) | `chemisttasker-logo-horizontal-on-dark.svg`; **never a white box behind the logo** |
+| Large and marketing use, with tagline | `chemisttasker-logo.svg` / `chemisttasker-logo-on-dark.svg` |
+| Small spaces, collapsed sidebar, app loading, favicon | `chemisttasker-symbol.svg` / `chemisttasker-symbol-on-dark.svg` |
+| Illustration vocabulary only | `part-bottle`, `part-rx`, `part-check`, `part-squares`, `wordmark`, `tagline` |
 
 Lockup minimum 120 px wide (below that, the symbol). Never redraw, recolour, stretch, crop, outline or add effects. Product UI uses the lockup without the tagline (D11). The authoritative social profile image is `brand/social-launch-pack/profiles/youtube-profile-original.png` (see `brand/README.md`).
 
@@ -115,7 +115,7 @@ Fallback covers (Hub, profile) use a navy brand ground with the reversed symbol 
 9. Placeholder copy, fake metrics, decorative "New!" or "AI" badges.
 10. Glassmorphism, neumorphism, heavy blur or 3D in working screens.
 11. Bounce, spring, overshoot, repeated pulsing or attention animations.
-12. The logo in a white box on a dark surface, or any redrawn or recoloured logo.
+12. The logo in a white box on a dark surface, or any redrawn or recoloured logo (including the `brand/logo-kit` SVG redraws).
 
 ## 9. Tokens (how this reaches code)
 
@@ -124,7 +124,7 @@ Fallback covers (Hub, profile) use a navy brand ground with the reversed symbol 
 3. **Vite** maps the tokens onto its existing `--ct-*` variables in `sleekTheme.tsx`; **Next** imports `theme.css` (and `public/theme.ts`); **Expo** derives `constants/tokens.ts`.
 4. A contract test compares the three clients' resolved values with the token source so drift fails CI.
 
-**Known drift to correct** (audit of 6 December 2026 against section 0.1): code brand colours `#06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB` → logo-pixel values (violet buttons become `#421CAD`); gradient banners (`BrandBanner`, the mobile band) → a flat navy panel; ambient radial washes in `DashboardShell` and `DashboardTopShell` → flat page; raster and white-box logos → kit SVGs (reversed lockup on dark); web card radius 20 → 12; single violet focus ring → double ring; input borders → `#64748B`; unreadable light-mode avatar initials → white on navy; Expo non-brand persona palette → the canonical map; Expo error and empty cards → the NA01 anatomy.
+**Known drift to correct** (audit of 6 December 2026 against section 0.1): code brand colours `#06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB` → logo-pixel values (violet buttons become `#421CAD`); gradient banners (`BrandBanner`, the mobile band) → a flat navy panel; ambient radial washes in `DashboardShell` and `DashboardTopShell` → flat page; raster and white-box logos → the real-logo SVGs (horizontal on light, horizontal-on-dark on dark); web card radius 20 → 12; single violet focus ring → double ring; input borders → `#64748B`; unreadable light-mode avatar initials → white on navy; Expo non-brand persona palette → the canonical map; Expo error and empty cards → the NA01 anatomy.
 
 Intentional visual changes alter the Windows appearance baselines (`frontend_web/e2e/frontend-appearance.spec.mjs`); each visual batch updates its baselines deliberately and says so.
 

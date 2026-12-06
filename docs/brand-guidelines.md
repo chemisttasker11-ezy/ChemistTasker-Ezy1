@@ -111,13 +111,12 @@ Display tracking −0.04em; headlines −0.02em. Tabular figures for dates, time
 
 | Variant | File | Use Case |
 |---------|------|----------|
-| Lockup, colour | chemisttasker-lockup-transparent.svg | Light surfaces |
-| Lockup, reversed | chemisttasker-lockup-reversed-transparent.svg | Navy and dark surfaces |
-| Lockup, one colour | chemisttasker-lockup-one-colour-navy.svg / -white.svg | Single-colour contexts |
-| Symbol | chemisttasker-symbol.svg / -reversed.svg | Small spaces, avatars, loading |
-| Simplified symbol | chemisttasker-symbol-simplified.svg, favicon.svg | Under 32 px, favicon |
+| Horizontal | chemisttasker-logo-horizontal.svg | Product headers on light |
+| Horizontal on dark | chemisttasker-logo-horizontal-on-dark.svg | Product headers on navy or dark |
+| Full logo with tagline | chemisttasker-logo.svg / chemisttasker-logo-on-dark.svg | Large and marketing use |
+| Symbol | chemisttasker-symbol.svg / chemisttasker-symbol-on-dark.svg | Small spaces, avatars, loading, favicon |
 
-Kit: `brand/logo-kit/` (PNG masters and social/print sizes listed in its README). Web copies: `frontend_web/public/assets/brand/`, `frontend_web/landing_next/public/assets/brand/`.
+Source: the real logo `frontend_web/public/assets/official-logo.png`, as vector SVGs in `frontend_web/public/assets/brand/` and `frontend_web/landing_next/public/assets/brand/` (logo-pixel colours). Do not use the `brand/logo-kit` SVG redraws; its exact-pixel PNG masters are fine for raster use.
 
 ### Clear Space
 
@@ -135,7 +134,7 @@ At least the height of the bottle cap on every side.
 ### Don'ts
 
 - Don't redraw, rotate, skew, stretch or crop the logo
-- Don't recolour it; product UI uses the lockup without the tagline
+- Don't recolour it; product UI uses the horizontal logo without the tagline
 - Don't put it in a white box on dark surfaces; use the reversed lockup
 - Don't add shadows, glows or effects
 - Don't place it on busy photos without a navy scrim
