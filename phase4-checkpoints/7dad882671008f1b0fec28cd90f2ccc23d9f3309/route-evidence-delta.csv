@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/otp-verify,Synthetic reopened private code workflow,"Production Next in loopback, temporary response distinguished from invalid, same code retry retains original fields and safe return; optional sign-in handles already-verified lost receipt without a second attempt.","Built production Next, synthetic BFF, scoped Axe",no
+next,/login,Synthetic returning verified visitor,Actual canonical sign-in takes the existing selected board return; password/credentials only fixtures and never real.,Production Next connected browser synthetic BFF,no
+next,/shifts/public-board,Synthetic authenticated selected-organization visitor,"Exact scoped board opened from canonical handoff with original query and fragment, using local cookie fixture.",Production Next connected browser synthetic BFF,no

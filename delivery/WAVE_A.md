@@ -192,3 +192,6 @@ Restored nine stale tests without changing product behavior. The app-lock source
 
 ## Native sign-in verification guard
 Existing lock behavior extends to the verification modal using the shared primitive. Focused synthetic proof only; no new route credit or installed sign-off.
+
+## Connected public verification recovery
+Existing three route scopes deepen without new keys. A lost verification response now gives an honest retry or sign-in path.

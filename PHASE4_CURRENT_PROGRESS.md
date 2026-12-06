@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**159 of 546 routes have scoped checks.** Expo's existing app-lock guard now covers the native sign-in verification window, and all 305 local release-critical checks pass.
+**159 of 546 routes have scoped checks.** Public email verification distinguishes service uncertainty from an invalid code and offers a direct route to sign-in if already verified.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -82,3 +82,4 @@ Recovery and evidence, in replay order:
 63. [Expo manager roster keeps failed reads distinct from empty schedules](phase4-checkpoints/aec4d32b397cf4ea35eb0cc475f7a2083db8b447/README.md) and [route evidence](phase4-checkpoints/aec4d32b397cf4ea35eb0cc475f7a2083db8b447/route-evidence-delta.csv): 2 new scoped keys.
 64. [Restore Expo preflight regression fixtures](phase4-checkpoints/51ac8f314c3a1a377729b5e4e2d42e8008c7b53e/README.md) and [route evidence](phase4-checkpoints/51ac8f314c3a1a377729b5e4e2d42e8008c7b53e/route-evidence-delta.csv): 0 new scoped keys.
 65. [Apply existing app-lock guard to Expo sign-in verification](phase4-checkpoints/cf1988a132d466bbb9079ed9ccd4f83a4da2e5b7/README.md) and [route evidence](phase4-checkpoints/cf1988a132d466bbb9079ed9ccd4f83a4da2e5b7/route-evidence-delta.csv): 0 new scoped keys.
+66. [Public verification preserves the route when confirmation is uncertain](phase4-checkpoints/7dad882671008f1b0fec28cd90f2ccc23d9f3309/README.md) and [route evidence](phase4-checkpoints/7dad882671008f1b0fec28cd90f2ccc23d9f3309/route-evidence-delta.csv): 0 new scoped keys.
