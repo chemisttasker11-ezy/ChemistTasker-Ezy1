@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/workforce/timesheets,Synthetic delegated roster manager without Manage Staff,"Exact pharmacy and period/catalogue reply validation, old scope and stale filters discarded; same-period verified summary only during transient filter error; odd or denied scope clears data and disables selected-period operations; read-only retry; existing Recalculate payload regression.",Built Chromium at 320 and 1440; Vite build and TypeScript,no

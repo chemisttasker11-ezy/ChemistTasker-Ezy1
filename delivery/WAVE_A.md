@@ -15,3 +15,6 @@ The 134 wrappers and 13 redirects normally need exact entry, navigation, role/pe
 
 ## First integrated checkpoint
 All five lanes delivered reviewed source in the first verified batch, with six new exact route keys on top of the two mounted roster aliases. [Source and scoped receipts](../phase4-checkpoints/1c619a1aeb33f31bb0f9003b352ce55dabafb536/README.md). This is first-batch progress, not completion of Wave A, full journeys, or installed acceptance. Next: deepen selected-period timesheets scope, roster-to-cover and invoice/booking handoffs; prepare isolated installed runner checks separately.
+
+## Web scope follow-up
+A selected period never shows an older period’s totals or actions if the new read fails. Same-period filter recovery keeps confirmed current health; access loss clears it. This verifies additional states on a route already counted.
