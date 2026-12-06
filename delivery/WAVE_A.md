@@ -99,3 +99,6 @@ Two exact actor routes verified. The unavailable, temporary outage, and sign-in 
 
 ## Kiosk QR interruption
 Verified staff can jump to the existing PIN form during a QR-only interruption. Locum guidance no longer assumes an absent code works, and manager authorization stays intact.
+
+## Public mobile checkout return
+One exact Public route verified. An app return link is not payment confirmation, while referrals remain a neutral handoff. Typography stays readable at 320px with larger text.

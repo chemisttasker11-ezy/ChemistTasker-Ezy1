@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**131 of 546 routes have scoped checks.** Unavailable invoice links return to the right list; kiosk staff can reach their PIN when the QR code is down.
+**132 of 546 routes have scoped checks.** The checkout return now distinguishes reopening ChemistTasker from confirming payment; staff and invoice recovery are also verified.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 53 / 304 |
 | Vite | 54 / 193 |
-| Next | 23 / 48 |
+| Next | 24 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -51,3 +51,4 @@ Recovery and evidence, in replay order:
 32. [Wave A organization attendance wrapper and access heading](phase4-checkpoints/5277267e236bbe4013f2df3838e9c97067399f5d/README.md) and [route evidence](phase4-checkpoints/5277267e236bbe4013f2df3838e9c97067399f5d/route-evidence-delta.csv): 1 new scoped keys.
 33. [Wave A scoped Web invoice recovery](phase4-checkpoints/dacc611ed8ea3a0e4d0f6cbe605227943e51c0b2/README.md) and [route evidence](phase4-checkpoints/dacc611ed8ea3a0e4d0f6cbe605227943e51c0b2/route-evidence-delta.csv): 2 new scoped keys.
 34. [Wave A kiosk staff PIN recovery](phase4-checkpoints/356187c9f19c96ee8d50362c7053b74733d3a145/README.md) and [route evidence](phase4-checkpoints/356187c9f19c96ee8d50362c7053b74733d3a145/route-evidence-delta.csv): 0 new scoped keys.
+35. [Wave A Public checkout return clarity](phase4-checkpoints/200002a820899ff4049a2ce360f4cadc164b8fae/README.md) and [route evidence](phase4-checkpoints/200002a820899ff4049a2ce360f4cadc164b8fae/route-evidence-delta.csv): 1 new scoped keys.

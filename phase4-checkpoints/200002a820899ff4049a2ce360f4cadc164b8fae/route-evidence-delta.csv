@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/mobile-checkout-return,Synthetic signed-out checkout or referral link recipient,"Exact production Next callback, 320px enlarged/390/1440: title fits, no payment claim or email detail in referral, preserves supported callback links, keyboard dashboard sign-in.",Built Next Chromium and scoped Axe,yes
