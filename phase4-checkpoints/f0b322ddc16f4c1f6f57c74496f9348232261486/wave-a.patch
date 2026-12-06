@@ -1,0 +1,486 @@
+diff --git a/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx b/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
+index 5f4ea86851918d85a1027183aad92e4ed2b4a764..468faec26b2cb9d0c1546a50f5943a68e6eba6b0 100644
+--- a/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
++++ b/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
+@@ -170,6 +170,9 @@ export default function PostShiftScreen() {
+     const editRecoveryBase = React.useRef<{ scope: string; site: number; signature: string } | null>(null);
+     const routePharmacyId = historyRequest?.kind === 'history' ? historyRequest.pharmacyId : parsedParams.routePharmacyId;
+     const hasAccess = canAccessPostShift(surface, routePharmacyId, hasCapability);
++    const postingWorkspaceReady = surface.ready && hasAccess;
++    const postingWorkspaceReadyRef = React.useRef(postingWorkspaceReady);
++    postingWorkspaceReadyRef.current = postingWorkspaceReady;
+     const historySite = historyRequest?.kind === 'history' ? historyRequest.pharmacyId : null;
+     // A History link already selects its exact site while the workspace preference loads.
+     const workspace = historySite !== null && (surface.scopedPharmacyId == null || surface.scopedPharmacyId === historySite)
+@@ -881,8 +884,10 @@ export default function PostShiftScreen() {
+     }, [applyBookingPrefillFromParams]);
+ 
+     const runInitLoad = useCallback(async (preserveDraft = false) => {
++        if (!postingWorkspaceReadyRef.current) return;
+         const gen = ++loadGenRef.current;
+-        const isCurrent = () => gen === loadGenRef.current && roleEditScopeRef.current === roleEditScope;
++        const isCurrent = () => postingWorkspaceReadyRef.current
++            && gen === loadGenRef.current && roleEditScopeRef.current === roleEditScope;
+         const noticeScope = wideningNoticeAuthorizationScope(roleEditScope);
+         setLoadError(null);
+         setLoading(true);
+@@ -1001,12 +1006,18 @@ export default function PostShiftScreen() {
+ 
+     useEffect(() => {
+         if (historyKey !== null) return;
++        if (!postingWorkspaceReady) {
++            if (prevInitScopeRef.current) loadGenRef.current += 1;
++            prevRoleEditScopeRef.current = null;
++            prevInitScopeRef.current = null;
++            return;
++        }
+         if (prevRoleEditScopeRef.current !== roleEditScope || shouldTriggerPostShiftInit(prevInitScopeRef.current, currentInitScope)) {
+             prevRoleEditScopeRef.current = roleEditScope;
+             prevInitScopeRef.current = currentInitScope;
+             void runInitLoad();
+         }
+-    }, [currentInitScope, roleEditScope, runInitLoad, historyKey]);
++    }, [currentInitScope, roleEditScope, runInitLoad, historyKey, postingWorkspaceReady]);
+ 
+     const retryInitialLoad = useCallback(() => {
+         // Retrying the same scope must not erase the user's unsaved form edits or replay URL prefills.
+@@ -1665,7 +1676,7 @@ export default function PostShiftScreen() {
+             : postingPurchaseDraftSignature(purchasePayload);
+     const isNewFtpt=!editingId&&['FULL_TIME','PART_TIME'].includes(employmentType);
+     const postingSurface=surface.persona&&['owner','organization','admin'].includes(surface.persona)?surface.persona as PostingPurchaseSurface:null;
+-    const purchaseRecovery=usePostingPurchase({userId:user?.id,pharmacyId,surface:postingSurface,enabled:!editingId&&hasAccess&&!hydrating&&(historyKey===null||historyCurrent),
++    const purchaseRecovery=usePostingPurchase({userId:user?.id,pharmacyId,surface:postingSurface,enabled:!editingId&&postingWorkspaceReady&&!hydrating&&(historyKey===null||historyCurrent),
+       applicable:isNewFtpt,params,scopeKey:historyCurrent?historySignature:surface.scopeKey,formSignature,freshCopyDraftId:freshDraft?.draftId,
+       onDraftSaved:row=>{if(historyActionIsCurrent())purchaseDraftRef.current=row;}});
+     const patternOwnerScope = JSON.stringify([roleEditScope, pharmacyId, getSessionGeneration()]);
+@@ -2667,7 +2678,15 @@ export default function PostShiftScreen() {
+         );
+     }
+ 
+-    if ((surface.ready && !hasAccess) || loadError?.kind === 'access') {
++    if (!surface.ready) {
++        return (
++            <SafeAreaView style={styles.container} edges={['left', 'right']}>
++                <ContentState kind="loading" title="Opening your pharmacy workspace…" />
++            </SafeAreaView>
++        );
++    }
++
++    if (!hasAccess || loadError?.kind === 'access') {
+         return (
+             <SafeAreaView style={styles.container} edges={['left', 'right']}>
+                 <ContentState
+@@ -2675,7 +2694,11 @@ export default function PostShiftScreen() {
+                     title="No access"
+                     description={loadError?.kind === 'access' ? loadError.message : "You don't have permission to post shifts in this workspace."}
+                     actionLabel="Go back"
+-                    onAction={() => router.back()}
++                    onAction={() => {
++                        if (router.canGoBack?.()) router.back();
++                        else router.replace(surface.persona === 'admin' ? '/admin' : surface.persona === 'organization'
++                            ? '/organization/dashboard' : surface.persona === 'owner' ? '/owner/dashboard' : '/');
++                    }}
+                 />
+             </SafeAreaView>
+         );
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/README.md b/frontend_mobile/scripts/fixtures/post-shift-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9bb09f47e73006b31fe6e6971fde87b309a18bc5
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/README.md
+@@ -0,0 +1,13 @@
++# Expo post-shift private draft route checks
++
++Run the app’s standard frontend dependency installs, including `frontend_web/e2e`, and build Shared Core as for normal mobile development. Install Playwright Chromium for the e2e workspace or set `CT_CHROMIUM_PATH` to an existing Chromium binary. From the repository root:
++
++```sh
++node frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
++```
++
++The runner starts and stops a local Vite renderer on loopback (override the port with `CT_POST_SHIFT_FIXTURE_PORT`). Set `CT_POST_SHIFT_EVIDENCE` to a local output directory for screenshots. A worktree that intentionally shares installed modules can set `CT_POST_SHIFT_FIXTURE_WORKSPACE` to the private directory holding those modules so Vite can serve them. This is an opt-in companion check, not automatically collected by CI.
++
++The renderer mounts the exact Expo file-route exports for owner, organization and delegated admin. It uses the real posting wizard, scope rules, React Native Paper theme and Inter/Outfit faces, private draft component, and Shared Core request adapter. It supplies local contexts and substitutes native-only device, navigation and storage seams. The `.invalid` transport never connects to a server; the browser blocks non-loopback requests. The only accepted fixture write is an explicit private draft save.
++
++The scope is workspace readiness/access, a private save under each allowed pharmacy scope, and exact retry of an unconfirmed draft without quietly saving or discarding later edits. This does not accept the native shell, installed Android/iOS, complete role sign-in, review, purchase, live posting, notification delivery, or the full connected posting journey.
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/animations.jsx b/frontend_mobile/scripts/fixtures/post-shift-route/animations.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..013f351c533ac5952422696fdfce70c6b330bdc5
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/animations.jsx
+@@ -0,0 +1,19 @@
++import { useRef } from 'react';
++import { Image, ScrollView, Text, View } from 'react-native';
++export const useSharedValue = (initial) => useRef({ value: initial }).current;
++export const useAnimatedStyle = (calc) => calc();
++export const useAnimatedScrollHandler = () => undefined;
++export const useReducedMotion = () => true;
++export const withSpring = (value) => value;
++export const withTiming = (value) => value;
++export const withRepeat = (value) => value;
++export const withDelay = (_, value) => value;
++export const cancelAnimation = () => { };
++export const Easing = new Proxy(() => { }, { get: () => (...args) => args, apply: () => () => { } });
++export const interpolate = () => 0;
++export const Extrapolation = { CLAMP: 'clamp' };
++export const FadeIn = { duration: () => undefined };
++export default { Image, ScrollView, Text, View, createAnimatedComponent: (component) => component };
++export const runOnJS = (fn) => fn;
++export const SlideInDown = FadeIn;
++export const SlideOutDown = FadeIn;
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9957a1f606e8e6ed0b032155d457b0c971a84eeb
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
+@@ -0,0 +1,132 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const port = process.env.CT_POST_SHIFT_FIXTURE_PORT ?? '4429';
++const base = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_POST_SHIFT_EVIDENCE ? resolve(process.env.CT_POST_SHIFT_EVIDENCE) : undefined;
++let serverLogs = '';
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const output of [server.stdout, server.stderr]) output.on('data', text => { serverLogs = (serverLogs + text).slice(-12000); });
++let browser;
++try {
++  for (let attempt = 0; ; attempt++) {
++    assert.equal(server.exitCode, null, serverLogs);
++    if (await fetch(base).then(res => res.ok).catch(() => false)) break;
++    if (attempt >= 100) throw Error('Local fixture did not start: ' + serverLogs);
++    await delay(100);
++  }
++  if (evidence) await mkdir(evidence, {recursive:true});
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH || undefined, headless:true });
++  async function pageFor(route, width, scenario) {
++    const page = await browser.newPage({viewport:{width,height:960},reducedMotion:'reduce'});
++    const errors = [];
++    page.on('pageerror', error => {errors.push(error.message); console.error(error.stack);});
++    const remote = [];
++    await page.route('**/*', route => {
++      if (new URL(route.request().url()).origin === base) return route.continue();
++      remote.push(route.request().url());
++      return route.abort();
++    });
++    await page.goto(`${base}/${route}?scale=${width===320?1.4:1}&scenario=${scenario}`, {timeout:60000,waitUntil:'domcontentloaded'});
++    page.setDefaultTimeout(25000);
++    return {page, async finish() {
++      assert.deepEqual(errors, [], 'no errors from mounted route');
++      assert.deepEqual(remote, [], 'no production or provider requests');
++      assert.deepEqual(await page.evaluate(() => window.unexpected), [], 'only allowed fixture requests');
++      await page.close();
++    }};
++  }
++  const getWrites = page => page.evaluate(() => window.calls.filter(call=>call.method !== 'GET'));
++  const save = page => page.getByRole('button',{name:'Save private draft',exact:true});
++  const input = page => page.getByPlaceholder('For example: busy community pharmacy, Webster packs on Tuesdays.');
++  const saved = page => page.getByText('Draft saved privately until you delete it.',{exact:true});
++  const frame = async (page, name) => {
++    if (!evidence) return;
++    await page.evaluate(async()=>{await document.fonts.ready;});
++    await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
++  };
++
++  for (const [who,site,width] of [['owner',7,390],['owner',7,320],['organization',8,390],['admin',9,390]]) {
++    const {page,finish} = await pageFor(who+'/post-shift',width,'normal');
++    await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
++    await input(page).fill('Synthetic draft from '+who);
++    const box = await save(page).boundingBox();
++    assert.ok(box && box.x >= 0 && box.x+box.width <= width+1, 'primary save control fits viewport');
++    assert.deepEqual(await getWrites(page), [], 'mount or typing does not save, post or buy');
++    await frame(page, who+'-'+width+'-before-save');
++    await save(page).click();
++    await saved(page).waitFor();
++    assert.deepEqual((await getWrites(page)).map(call=>[call.method,call.path,call.body.pharmacy_id,call.body.expected_revision,call.body.payload.description]), [
++      ['POST','/api/v1/shift-posting-drafts/',site,0,'Synthetic draft from '+who],
++    ]);
++    await frame(page, who+'-'+width+'-saved');
++    await finish();
++    console.log(`PASS /${who}/post-shift ${width}px authorized → private save at the selected pharmacy`);
++  }
++
++  for (const [scenario, destination] of [['denied','/admin'],['denied-history','back']]) {
++    const {page,finish} = await pageFor('admin/post-shift',320,scenario);
++    await page.getByText('No access',{exact:true}).waitFor();
++    assert.equal(await save(page).count(),0, 'no draft action for delegated staff without roster capability');
++    await page.getByRole('button',{name:'Go back',exact:true}).click();
++    assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
++    await frame(page,'admin-320-'+scenario);
++    assert.deepEqual(await page.evaluate(()=>window.calls),[],'blocked scope reads and writes nothing');
++    await finish();
++    console.log('PASS /admin/post-shift delegated out of scope → '+destination+', zero API reads or writes');
++  }
++
++  {
++    const {page,finish} = await pageFor('admin/post-shift',320,'loading');
++    await page.getByText('Opening your pharmacy workspace…',{exact:true}).waitFor();
++    assert.equal(await save(page).count(),0);
++    assert.deepEqual(await page.evaluate(()=>window.calls),[],'pending workspace scope reads and writes nothing');
++    await frame(page,'admin-320-loading');
++    await page.evaluate(()=>window.completeAdminWorkspace());
++    await page.getByText('Pharmacy: Synthetic pharmacy 9',{exact:true}).waitFor();
++    assert.equal(await save(page).isEnabled(),true);
++    assert.equal((await page.evaluate(()=>window.calls.filter(call=>call.path==='/api/v1/pharmacies/'))).length,1);
++    assert.deepEqual(await getWrites(page),[]);
++    await finish();
++    console.log('PASS /admin/post-shift waits for delegated scope, then reads exactly once and enables draft action');
++  }
++
++  {
++    const {page,finish} = await pageFor('owner/post-shift',320,'lost');
++    await page.getByText('Pharmacy: Synthetic pharmacy 7',{exact:true}).waitFor();
++    await input(page).fill('Initial draft');
++    await save(page).click();
++    await page.waitForFunction(()=>typeof window.releaseLostResponse==='function');
++    assert.equal(await save(page).isDisabled(),true, 'pending save blocks another press');
++    await input(page).fill('Newer draft edits');
++    await page.evaluate(()=>window.releaseLostResponse());
++    await page.getByText('Choose Save private draft to retry the earlier save.',{exact:true}).waitFor();
++    assert.equal(await saved(page).count(),0,'unverified save is not labeled saved');
++    await frame(page,'owner-320-unconfirmed');
++    await save(page).click();
++    await page.getByText('The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.',{exact:true}).waitFor();
++    const writes=await getWrites(page);
++    assert.deepEqual(writes[1],writes[0], 'retry preserves exact id, pharmacy, revision and payload');
++    assert.equal(await input(page).inputValue(),'Newer draft edits');
++    await frame(page,'owner-320-newer-unsaved');
++    await save(page).click();
++    await saved(page).waitFor();
++    const newer=(await getWrites(page))[2];
++    assert.equal(newer.method,'POST');
++    assert.equal(newer.path,'/api/v1/shift-posting-drafts/');
++    assert.equal(newer.body.id,writes[0].body.id);
++    assert.equal(newer.body.pharmacy_id,7);
++    assert.equal(newer.body.expected_revision,1);
++    assert.equal(newer.body.payload.description,'Newer draft edits');
++    await finish();
++    console.log('PASS /owner/post-shift holds newer inputs, replays exact unconfirmed draft, then saves newer revision separately');
++  }
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/inactive.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/inactive.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a3e44d518f39293ee3348f9cf8ee7b90376f402
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/inactive.mjs
+@@ -0,0 +1 @@
++export default function InactivePreview() { return null; }
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/index.html b/frontend_mobile/scripts/fixtures/post-shift-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..8383bc091c596e0016f2aaf23799a92a05dd446a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Post shift route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/mount.jsx b/frontend_mobile/scripts/fixtures/post-shift-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f576f74114d164f5c367cbd4df66c708a435f87
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/mount.jsx
+@@ -0,0 +1,19 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import Owner from '../../../app/owner/post-shift';
++import Organization from '../../../app/organization/post-shift';
++import Admin from '../../../app/admin/post-shift';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++const routes = { '/owner/post-shift': Owner, '/organization/post-shift': Organization, '/admin/post-shift': Admin };
++const Screen = routes[location.pathname];
++if (!Screen)
++    throw Error('Unknown post-shift fixture route');
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Screen /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/papericons.jsx b/frontend_mobile/scripts/fixtures/post-shift-route/papericons.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..57e3208e36ffcc1a19a169f09d6edd4dfd9ca0fe
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/papericons.jsx
+@@ -0,0 +1,2 @@
++import { ChevronRight } from 'lucide-react-native';
++export default function Icon({ size, color }) { return <ChevronRight size={size} color={color}/>; }
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/platform.jsx b/frontend_mobile/scripts/fixtures/post-shift-route/platform.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..12a6f2a75acf463f56ebae458513b85f1eb636ce
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/platform.jsx
+@@ -0,0 +1,46 @@
++import { forwardRef, useCallback, useEffect } from 'react';
++import { StyleSheet, Text as WebText, View } from 'react-native-web';
++export function useFocusEffect(effect) { useEffect(effect, [effect]); }
++const search = new URLSearchParams(location.search);
++const params = Object.fromEntries(search);
++const routes = window.fixtureRoutes = [];
++const router = { canGoBack: () => search.get('scenario') === 'denied-history', back: () => routes.push('back'), push: (path) => routes.push(path), replace: (path) => routes.push(path) };
++export const useLocalSearchParams = () => params;
++export const useRouter = () => router;
++export const usePathname = () => location.pathname;
++export const useIsFocused = () => true;
++export function useUnsavedChangesGuard() {
++    const markClean = useCallback(() => { }, []);
++    return { markClean, isDirty: false, allowNavigation: () => { } };
++}
++export const GuardedDatePickerModal = () => null;
++export const GuardedTimePickerModal = () => null;
++export const SafeAreaView = ({ edges, ...props }) => <View {...props}/>;
++export const BrandLoader = () => null;
++export const SkillIcon = () => null;
++export const useSafeAreaInsets = () => ({ top: 0, bottom: 0, left: 0, right: 0 });
++export const impactAsync = async () => { };
++export const ImpactFeedbackStyle = {};
++const storage = new Map();
++export default { getItem: async (key) => storage.get(key) ?? null,
++    setItem: async (key, value) => { storage.set(key, value); },
++    removeItem: async (key) => { storage.delete(key); } };
++const scale = Number(search.get('scale') ?? 1);
++export const Text = forwardRef(function ScaleText({ style, maxFontSizeMultiplier = 0, allowFontScaling = true, adjustsFontSizeToFit, minimumFontScale, ...rest }, ref) {
++    const computed = StyleSheet.flatten(style);
++    const factor = allowFontScaling ? (maxFontSizeMultiplier > 0 ? Math.min(scale, maxFontSizeMultiplier) : scale) : 1;
++    return <WebText {...rest} ref={ref} style={[style, factor === 1 ? null : {
++                ...(typeof computed?.fontSize === 'number' ? { fontSize: computed.fontSize * factor } : {}),
++                ...(typeof computed?.lineHeight === 'number' ? { lineHeight: computed.lineHeight * factor } : {}),
++            }]}/>;
++});
++export const SafeAreaProvider = ({ children }) => children;
++export const useSafeAreaFrame = () => ({ x: 0, y: 0, width: innerWidth, height: innerHeight });
++export { createContext } from 'react';
++import { createContext } from 'react';
++export const SafeAreaInsetsContext = createContext({ top: 0, bottom: 0, left: 0, right: 0 });
++export const SafeAreaFrameContext = createContext({ x: 0, y: 0, width: 320, height: 900 });
++export const initialWindowMetrics = null;
++export const GuardedModal = () => null;
++export { Image } from 'react-native-web';
++export const LinearGradient = ({ colors, start, end, locations, ...props }) => <View {...props}/>;
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/rn.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/rn.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3123c86e8a9b90d01437f6857a281a675f2fea01
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/rn.mjs
+@@ -0,0 +1,2 @@
++export * from 'react-native-web';
++export { Text } from './platform.jsx';
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/server.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..628b6f669b1df212f03208edd46816c0fbb39743
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/server.mjs
+@@ -0,0 +1,43 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=stub('platform');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/context/AdminWorkspaceContext',replacement:session},
++      {find:'@/utils/authSession',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:platform},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/.*\/components\/SkillIcon$/,replacement:platform},
++      {find:/^\.\/BrandLoader$/,replacement:platform},
++      {find:/^\.\/NativeShiftBoardPreview$/,replacement:resolve(here,'inactive.mjs')},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'expo-router',replacement:platform},
++      {find:'expo-haptics',replacement:platform},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:stub('animations')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:stub('papericons')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_POST_SHIFT_FIXTURE_PORT??4429),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_POST_SHIFT_FIXTURE_WORKSPACE?[process.env.CT_POST_SHIFT_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fa274b840edc0f3d53343a6e55172dd43c01333c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs
+@@ -0,0 +1,57 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const fixture = window;
++const persona = location.pathname.split('/')[1];
++const scenario = new URLSearchParams(location.search).get('scenario');
++const denied = scenario === 'denied' || scenario === 'denied-history';
++const role = persona === 'owner' ? 'OWNER' : persona === 'organization' ? 'ORG_ADMIN' : 'PHARMACIST';
++const id = persona === 'owner' ? 7 : persona === 'organization' ? 8 : 9;
++const user = { id: 47, role, memberships: persona === 'organization' ? [{ organization_id: 18, role: 'ORG_ADMIN', capabilities: ['manage_roster'] }] : [] };
++const auth = { user, hasCapability: (capability, pharmacyId) => capability === 'MANAGE_ROSTER' && pharmacyId === id && !denied };
++const workspace = { workspace: 'internal', canUsePlatform: true, selectedPharmacyId: id, isLoading: false };
++const waitingAdmin = { activePharmacyId: null, isLoading: true };
++const readyAdmin = { activePharmacyId: id, isLoading: false };
++let admin = scenario === 'loading' ? waitingAdmin : readyAdmin;
++const listeners = new Set();
++const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
++fixture.completeAdminWorkspace = () => { admin = readyAdmin; listeners.forEach(listener => listener()); };
++export const useAuth = () => auth;
++export const useWorkspace = () => workspace;
++export const useOptionalAdminWorkspace = () => useSyncExternalStore(subscribe, () => persona === 'admin' ? admin : null);
++export const getSessionGeneration = () => 1;
++export const readExpiredForm = () => null;
++export const watchExpiredForm = () => () => { };
++const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++fixture.calls = [];
++fixture.unexpected = [];
++let writes = 0;
++const transport = async (input, options = {}) => {
++    const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++    const method = options.method ?? 'GET';
++    const body = options.body ? JSON.parse(options.body) : null;
++    fixture.calls.push({ method, path: url.pathname, body });
++    if (url.origin !== 'https://fixture.invalid' || denied) {
++        fixture.unexpected.push({ method, path: url.pathname });
++        return response(500, { detail: 'Unexpected call in selected fixture' });
++    }
++    if (method === 'GET' && url.pathname === '/api/v1/pharmacies/')
++        return response(200, { results: [{
++                    id, name: 'Synthetic pharmacy ' + id, timezone: 'Australia/Brisbane', allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'], region: 'QLD',
++                }], next: null });
++    if (method === 'GET' && url.pathname === '/api/v1/shift-description-templates/')
++        return response(200, []);
++    if (method === 'GET' && url.pathname === '/api/v1/shift-posting-purchases/capability/')
++        return response(200, { enabled: false });
++    if (method === 'POST' && url.pathname === '/api/v1/shift-posting-drafts/') {
++        writes++;
++        if (scenario === 'lost' && writes === 1) {
++            await new Promise(resolve => { fixture.releaseLostResponse = resolve; });
++            return response(503, { detail: 'Could not confirm the draft save.' });
++        }
++        return response(200, { id: body.id, pharmacy_id: body.pharmacy_id, revision: body.expected_revision + 1, payload: body.payload });
++    }
++    fixture.unexpected.push({ method, path: url.pathname });
++    return response(500, { detail: 'Unexpected call in posting fixture' });
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL: 'https://fixture.invalid/api/v1', getSessionGeneration, getToken: async () => 'synthetic-only', fetchImpl: transport });

@@ -141,3 +141,6 @@ Inherited renderer route evidence expanded, no added route. Owner can get a fres
 
 ## Public journal and news
 Four newly scoped reader routes. Search and article recovery remain local to the same intent, with verified working alternatives and original editorial art intact.
+
+## Expo post-shift private drafts
+Three newly scoped posting routes. Waiting and denied workspaces make no premature draft requests; owner retry preserves newer edits. No installed, publication or full J03 acceptance.

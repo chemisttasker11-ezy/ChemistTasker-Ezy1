@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**143 of 546 routes have scoped checks.** Journal and news readers can retry their exact search or story, or continue browsing, without an outage looking like an empty result.
+**146 of 546 routes have scoped checks.** Owner, organization and delegated posting routes have scoped private-draft verification, with honest retry and workspace loading states.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 56 / 304 |
+| Expo | 59 / 304 |
 | Vite | 57 / 193 |
 | Next | 29 / 48 |
 | Kiosk | 1 / 1 |
@@ -65,3 +65,4 @@ Recovery and evidence, in replay order:
 46. [Web selected-shift application and accessibility](phase4-checkpoints/f56a3b6171fea6085f577aeda8ae4bfd1028af86/README.md) and [route evidence](phase4-checkpoints/f56a3b6171fea6085f577aeda8ae4bfd1028af86/route-evidence-delta.csv): 1 new scoped keys.
 47. [Desktop kiosk pairing recovery](phase4-checkpoints/de40763af8c3b0b1e4815512bf0c2016a67ba30a/README.md) and [route evidence](phase4-checkpoints/de40763af8c3b0b1e4815512bf0c2016a67ba30a/route-evidence-delta.csv): 0 new scoped keys.
 48. [Public journal and news recovery](phase4-checkpoints/6daf1635cecd4016f24383ea8d83e95b27adde89/README.md) and [route evidence](phase4-checkpoints/6daf1635cecd4016f24383ea8d83e95b27adde89/route-evidence-delta.csv): 4 new scoped keys.
+49. [Expo posting workspace and private draft recovery](phase4-checkpoints/f0b322ddc16f4c1f6f57c74496f9348232261486/README.md) and [route evidence](phase4-checkpoints/f0b322ddc16f4c1f6f57c74496f9348232261486/route-evidence-delta.csv): 3 new scoped keys.
