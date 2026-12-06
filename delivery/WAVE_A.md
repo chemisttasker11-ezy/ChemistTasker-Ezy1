@@ -42,3 +42,6 @@ Confirmed and History recover from temporary list failures without displaying un
 
 ## Web cancellation invoice recovery
 Historical links preserve issued/received intent, recover without replacing the invoice, and return to real cancellation cases. Kept finance permissions and dirty-draft consent intact. One new scoped route.
+
+## Expo large-text role labels
+Confirmed and History retain the full role title on narrow enlarged-text screens; existing color and normal-width controls are unchanged. Extends the same Other Staff route evidence.
