@@ -11,7 +11,7 @@ from .paid_fulfillment import finalize_paid_selection, PAYROLL_CORRECTION_PENDIN
 from .models import ShiftPayment
 from .stripe_support import _stripe_object_value, stripe
 from .checkout_reservations import BOOKING_POLICY, bind_paid_checkout
-from .platform_invoices import record_checkout_invoice
+from .platform_invoices import object_id, record_checkout_invoice
 from .money_alerts import record_payment_notice, record_refund_notice
 from .utils import user_can_pay_shift_charge_for_pharmacy
 
@@ -19,6 +19,7 @@ from .utils import user_can_pay_shift_charge_for_pharmacy
 logger = logging.getLogger(__name__)
 
 REFUND_RETRY_PENDING = 'refund_retry_pending'
+BOOKING_REFUND_FAILED = 'booking_refund_failed'
 AUTOMATIC_REFUND_REASONS = {
     'duplicate_paid_checkout_intent', 'paid_work_unavailable', 'payment_deadline_passed',
     'checkout_actor_no_longer_authorized',
@@ -27,22 +28,62 @@ AUTOMATIC_REFUND_REASONS = {
 
 def request_booking_refund(payment):
     """A failed submission keeps the ledger and asks Stripe to retry this delivery."""
-    if payment.stripe_refund_id or payment.status == 'refunded':
+    if payment.status == 'refunded':
         return None
+    if payment.reconciliation_reason == BOOKING_REFUND_FAILED:
+        return BOOKING_REFUND_FAILED
     try:
-        result = stripe.Refund.create(
-            payment_intent=payment.stripe_payment_intent_id,
-            idempotency_key=f'shift-booking-refund:{payment.stripe_payment_intent_id}',
-        )
+        if payment.stripe_refund_id:
+            result = stripe.Refund.retrieve(payment.stripe_refund_id)
+            if (_stripe_object_value(result, 'id') != payment.stripe_refund_id
+                    or object_id(_stripe_object_value(result, 'payment_intent')) != payment.stripe_payment_intent_id):
+                raise ValueError('Provider refund does not match the recorded payment.')
+        else:
+            result = stripe.Refund.create(
+                payment_intent=payment.stripe_payment_intent_id,
+                idempotency_key=f'shift-booking-refund:{payment.stripe_payment_intent_id}',
+            )
         refund_id = _stripe_object_value(result, 'id')
-        if not refund_id or _stripe_object_value(result, 'status') in ('failed', 'canceled'):
+        if not refund_id:
             raise ValueError('Provider did not accept the refund.')
     except Exception:
         logger.exception('Could not submit the booking refund for payment %s.', payment.pk)
         return REFUND_RETRY_PENDING
-    payment.stripe_refund_id = refund_id
-    payment.save(update_fields=['stripe_refund_id'])
+    if not payment.stripe_refund_id:
+        payment.stripe_refund_id = refund_id
+        payment.save(update_fields=['stripe_refund_id'])
+    if _stripe_object_value(result, 'status') in ('failed', 'canceled'):
+        payment.flag_for_reconciliation(BOOKING_REFUND_FAILED)
+        return BOOKING_REFUND_FAILED
     return None
+
+
+def reconcile_booking_refund(refund):
+    from billing.cancellation_bundle_refunds import _case_state
+    from billing.cancellation_eligibility import lock_cancelled_payment_cases
+    from billing.cancellation_payment_binding import complete_cancelled_payment
+    from shifts.models import Shift
+
+    if _stripe_object_value(refund, 'status') not in ('failed', 'canceled'):
+        return
+    refund_id = _stripe_object_value(refund, 'id')
+    intent_id = object_id(_stripe_object_value(refund, 'payment_intent'))
+    if not refund_id or not intent_id:
+        return
+    payments = ShiftPayment.objects.filter(payment_type='fulfillment', payment_method='card',
+                                          stripe_payment_intent_id=intent_id, stripe_refund_id=refund_id)
+    # Use the same Shift -> Payment -> Case order as charge reconciliation.
+    shift_ids = payments.exclude(shift_id=None).values_list('shift_id', flat=True)
+    list(Shift.objects.select_for_update().filter(pk__in=shift_ids).order_by('pk'))
+    payment = payments.select_for_update().first()
+    if not payment or payment.status == 'refunded':
+        return
+    payment.flag_for_reconciliation(BOOKING_REFUND_FAILED)
+    for case in lock_cancelled_payment_cases(payment).filter(
+            platform_remedy__in=('refund_pending', 'refund_submitted'), bundle_refund__isnull=True):
+        complete = complete_cancelled_payment(case)
+        if complete and complete.pk == payment.pk:
+            _case_state(case, 'refund_review')
 
 
 

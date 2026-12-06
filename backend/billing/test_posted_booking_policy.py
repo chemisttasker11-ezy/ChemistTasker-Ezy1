@@ -251,7 +251,9 @@ class PostedBookingPolicyTests(TestCase):
         winner = self.competing_offer(self.slot)
         older = self.checkout_for(self.offer, session_id='cs_older')
         newer = self.checkout_for(winner, session_id='cs_newer')
-        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_lost', 'status': 'succeeded'}) as refund:
+        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_lost', 'status': 'succeeded'}) as refund, patch(
+                'billing.stripe_support.stripe.Refund.retrieve',
+                return_value={'id': 're_lost', 'payment_intent': 'pi_lost', 'status': 'succeeded'}):
             self.paid(newer, intent='pi_winner')
             self.paid(newer, intent='pi_winner', event_id='evt_same_paid_intent_different_delivery')
             refund.assert_not_called()
@@ -338,7 +340,9 @@ class PostedBookingPolicyTests(TestCase):
         # recheck it at fulfillment and reuse the existing reconciliation policy.
         profile.gov_id_verified = False
         profile.save(update_fields=['gov_id_verified'])
-        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_identity_changed'}) as refund:
+        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_identity_changed'}) as refund, patch(
+                'billing.stripe_support.stripe.Refund.retrieve',
+                return_value={'id': 're_identity_changed', 'payment_intent': 'pi_identity_changed', 'status': 'pending'}):
             self.paid(attempt, intent='pi_identity_changed')
             self.paid(attempt, intent='pi_identity_changed', event_id='evt_identity_changed_replay')
             refund.assert_called_once_with(payment_intent='pi_identity_changed',

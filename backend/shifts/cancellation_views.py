@@ -17,6 +17,11 @@ from shifts.cancellation_policy import cancellable_posted_assignment, occurrence
 from shifts.cancellation_port import cancellation_services
 
 
+def _refund_payment_id(facts):
+    refund = facts.get('platform_refund')
+    return refund.get('payment_id') if isinstance(refund, dict) else None
+
+
 def case_projection(case, actor):
     from shifts.cancellation_replacements import remaining_work_context, replacement_projection
     from shifts.cancellation_referrals import referral_link, _replacement_fills_all_occurrences
@@ -42,11 +47,23 @@ def case_projection(case, actor):
     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
     remaining = remaining_work_context(case, now=now)
+    actions = list(case.actions.participant_history())
+    facts = [case.snapshot] + [entry for action in actions for entry in (action.before, action.after)]
+    payment_ids = {pk for entry in facts if type(pk := _refund_payment_id(entry)) is int}
+    visible_ids = set()
+    if payment_ids and actor.pk != case.worker_id:
+        visible_ids = cancellation_services().visible_refund_payment_ids(actor, payment_ids)
+
+    def participant_facts(entry):
+        if 'platform_refund' in entry and (type(pk := _refund_payment_id(entry)) is not int or pk not in visible_ids):
+            return {key: value for key, value in entry.items() if key != 'platform_refund'}
+        return entry
+
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
             'worker_id': case.worker_id, 'pharmacy_name': case.pharmacy.name if case.pharmacy_id else 'Former pharmacy',
             'worker_name': (case.worker.get_full_name().strip() or 'Booked worker') if case.worker_id else 'Former worker',
             'kind': case.kind, 'state': case.state, 'reason': case.reason,
-            'initiator': case.initiator, 'snapshot': case.snapshot,
+            'initiator': case.initiator, 'snapshot': participant_facts(case.snapshot),
             'fee_amount': str(case.fee_amount), 'fee_state': 'review'
                 if case.fee_amount > 0 and not service.approved_pharmacy_cancellation_pay(case) else case.fee_state,
             'incident_state': case.incident_state, 'platform_remedy': case.platform_remedy,
@@ -85,8 +102,8 @@ def case_projection(case, actor):
                           (case.initiator == 'pharmacy' and actor.pk == case.worker_id)),
             'actions': [{'id': action.pk, 'kind': action.kind,
                          'summary': 'Support recorded an initial review.' if action.kind == 'support_first_review' else action.summary,
-                         'before': action.before, 'after': action.after,
-                         'created_at': action.created_at} for action in case.actions.participant_history()]}
+                         'before': participant_facts(action.before), 'after': participant_facts(action.after),
+                         'created_at': action.created_at} for action in actions]}
 
 
 def controlled_pharmacy_ids(actor):

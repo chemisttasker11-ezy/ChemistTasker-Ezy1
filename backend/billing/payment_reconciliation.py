@@ -12,6 +12,7 @@ from django.db.models.functions import Cast, Length, RowNumber, Substr
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from billing.models import BookingCancellationRefund, PostingPublicationRefund, ShiftPayment
+from billing.payment_events import BOOKING_REFUND_FAILED
 from shifts.support_deadlines import first_review_deadline
 from support.admin_history import model_version, require_admin_permission
 from support.domain_history import record_domain_action
@@ -40,6 +41,7 @@ _REASON_LABELS = {
     'invalid_checkout_identity': 'Booking identity could not be matched',
     'checkout_amount_mismatch': 'Payment amount could not be matched',
     'checkout_metadata_mismatch': 'Payment details could not be matched',
+    BOOKING_REFUND_FAILED: 'Booking refund failed',
     'POSTING_PAID_AFTER_CONFIRMED_EXPIRY': 'Posting payment arrived after expiry',
     'POSTING_MULTIPLE_PAYMENTS': 'Multiple posting payments',
     'POSTING_REFUND_POLICY_REVIEW': 'Posting refund requires review',
@@ -180,7 +182,7 @@ def _refund_state(payment):
         return 'refund_confirmed'
     if payment._support_refund_submitted:
         return 'refund_submitted'
-    if payment._support_refund_review:
+    if payment._support_refund_review or payment.reconciliation_reason == BOOKING_REFUND_FAILED:
         return 'refund_in_review'
     if payment.status == 'partially_refunded' or payment.refunded_amount_aud > 0:
         return 'refund_partially_confirmed'

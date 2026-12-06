@@ -9,7 +9,7 @@ from functools import partial
 from attendance import account_cleanup as attendance_account_cleanup
 from billing import utils as billing_utils
 from billing import subscription_grace, money_alerts
-from billing import cancellation_finance
+from billing import cancellation_eligibility, cancellation_finance
 from billing import checkout_reservations
 from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
@@ -115,6 +115,7 @@ def configure_foundation_services():
         auto_prepare_pharmacy_bundle_refund=_live(cancellation_finance, 'auto_prepare_pharmacy_bundle_refund'),
         pharmacy_bundle_refund_preview=_live(cancellation_finance, 'pharmacy_bundle_refund_preview'),
         whole_post_checkout_review_scope=_live(cancellation_finance, 'whole_post_checkout_review_scope'),
+        visible_refund_payment_ids=_live(cancellation_eligibility, 'visible_refund_payment_ids'),
         prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),
         reliability_summary=_live(reliability, 'reliability_summary'),
         cancellation_payer_ids=_live(reward_cancellation, 'cancellation_payer_ids'),

@@ -12,7 +12,7 @@ from attendance_tests import test_kiosk_offline_protocol as offline_protocol
 from django.conf import settings
 from django.db.models import QuerySet
 from django.utils import timezone
-from attendance.protocol import calculate_event_hash, sync_offline_batch
+from attendance.protocol import calculate_event_hash, canonical_event_payload, sync_offline_batch
 from attendance.models import AttendanceEvent, AttendanceSession, KioskAttendanceEvent
 
 
@@ -22,15 +22,7 @@ from attendance.models import AttendanceEvent, AttendanceSession, KioskAttendanc
 )
 class Phase6KioskClockIntegrity(offline_protocol.KioskOfflineProtocolTests):
     def _resign(self, event):
-        payload = {
-            field: event[field]
-            for field in (
-                "protocol_version", "event_id", "device_id", "device_seq",
-                "employee_id", "shift_id", "event_type", "device_timestamp",
-                "trusted_time_estimate", "monotonic_elapsed_ms",
-                "boot_session_id", "previous_event_hash",
-            )
-        }
+        payload = canonical_event_payload(event)
         digest = calculate_event_hash(payload)
         event["event_hash"] = digest
         event["signature"] = base64.b64encode(

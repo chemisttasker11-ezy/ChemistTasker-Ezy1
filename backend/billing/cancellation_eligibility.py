@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from billing.cancellation_payment_binding import complete_cancelled_payment
 from billing.models import FulfillmentCheckout, LocumFeeConfirmation, ShiftPayment
+from billing.utils import user_can_pay_shift_charge_for_pharmacy
 from shifts.cancellation_models import BookingCancellation, CancellationReplacementOccurrence
 from shifts.models import ShiftSlotAssignment
 
@@ -15,6 +16,16 @@ from shifts.models import ShiftSlotAssignment
 ORIGINAL_STANDARD_BUNDLE_CENTS = 5000
 RETAINED_STANDARD_DAY_CENTS = 3000
 APPROVED_STANDARD_BUNDLE_REFUND_CENTS = ORIGINAL_STANDARD_BUNDLE_CENTS - RETAINED_STANDARD_DAY_CENTS
+
+
+def visible_refund_payment_ids(actor, payment_ids):
+    payments = ShiftPayment.objects.filter(pk__in=payment_ids).select_related('shift__pharmacy__owner')
+    return {
+        payment.pk for payment in payments
+        if payment.owner_id == actor.pk or (
+            payment.shift_id and user_can_pay_shift_charge_for_pharmacy(actor, payment.shift.pharmacy)
+        )
+    }
 
 
 def standard_two_to_one_refund_cents(*, paid_cents, original_day_count, surviving_day_count,
@@ -255,16 +266,20 @@ def credit_matches_replacement(credit, offers):
         return False
 
 
+def lock_cancelled_payment_cases(payment):
+    offers = {offer_id for attempt in FulfillmentCheckout.objects.filter(payment=payment)
+              for offer_id in attempt.offer_ids}
+    ids = BookingCancellation.objects.filter(cancelled_at__isnull=False,
+        occurrences__snapshot__source_offer_id__in=offers).values_list('pk', flat=True).distinct()
+    return BookingCancellation.objects.select_for_update(of=('self',)).filter(pk__in=ids).order_by('pk')
+
+
 def record_cancellation_reversal(payment, *, record_bundle_charge):
     """The caller holds Shift then Payment locks; never release new work here."""
     if not payment.refunded_amount_aud:
         return
 
-    offers = {offer_id for attempt in FulfillmentCheckout.objects.filter(payment=payment)
-              for offer_id in attempt.offer_ids}
-    ids = BookingCancellation.objects.filter(cancelled_at__isnull=False,
-        occurrences__snapshot__source_offer_id__in=offers).values_list('pk', flat=True).distinct()
-    for case in BookingCancellation.objects.select_for_update().filter(pk__in=ids).order_by('pk'):
+    for case in lock_cancelled_payment_cases(payment):
         if record_bundle_charge(case, payment):
             continue
         from shifts.booking_cancellation import _action, audit_state

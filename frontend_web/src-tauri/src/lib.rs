@@ -1477,7 +1477,8 @@ fn record_attendance_internal(
     event_type: String,
     local_request_id: String,
     break_kind: Option<String>,
-    extension: Option<(&KioskPairing, Option<&str>)>,
+    credential_generation: Option<&str>,
+    extension: Option<&KioskPairing>,
 ) -> Result<LocalEventReceipt, String> {
     if !["CLOCK_IN", "CLOCK_OUT", "BREAK_START", "BREAK_END"].contains(&event_type.as_str()) {
         return Err("Unsupported attendance event type".to_string());
@@ -1493,16 +1494,16 @@ fn record_attendance_internal(
         _ => None,
     };
     let mut connection = open_database(app)?;
-    let transaction = if let Some((pairing, _)) = extension {
+    let transaction = if let Some(pairing) = extension {
         current_pairing_transaction(&mut connection, pairing)?
     } else {
         connection.transaction().map_err(|error| error.to_string())?
     };
-    let extension_capture_time = if let Some((pairing, generation)) = extension {
+    let extension_capture_time = if let Some(pairing) = extension {
         // Recheck opt-out, revocation and grant at the actual queue write,
         // under the same write reservation as the recorded file event.
         let wall = Utc::now();
-        verify_extension_for_queue(&transaction, runtime, pairing, employee_id, generation, wall)?;
+        verify_extension_for_queue(&transaction, runtime, pairing, employee_id, credential_generation, wall)?;
         Some(wall)
     } else {
         None
@@ -1591,6 +1592,9 @@ fn record_attendance_internal(
     });
     if let Some(kind) = break_kind {
         payload["break_kind"] = json!(kind);
+    }
+    if let Some(generation) = credential_generation {
+        payload["credential_generation"] = json!(generation);
     }
     let canonical = canonical_json(payload.clone())?;
     let event_hash = hex::encode(Sha256::digest(canonical.as_bytes()));
@@ -2190,7 +2194,8 @@ fn record_offline_pin_attendance(
         requested_action.clone(),
         local_request_id,
         break_kind,
-        unreachable_pairing.map(|pairing| (pairing, credential.7.as_deref())),
+        credential.7.as_deref(),
+        unreachable_pairing,
     )?;
     Ok(OfflinePinReceipt {
         action: match requested_action.as_str() {

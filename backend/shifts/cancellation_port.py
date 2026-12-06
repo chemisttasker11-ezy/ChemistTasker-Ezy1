@@ -21,6 +21,7 @@ class CancellationServices:
     auto_prepare_pharmacy_bundle_refund: Callable = lambda case, *, actor: None
     pharmacy_bundle_refund_preview: Callable = lambda case, *, actor: None
     whole_post_checkout_review_scope: Callable = lambda shift: (set(), True)
+    visible_refund_payment_ids: Callable = lambda actor, payment_ids: set()
 
 
 _services = None
