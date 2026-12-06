@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**161 of 546 routes have scoped checks.** Managers see a clear retry or return when attendance evidence cannot be verified, rather than a false missing record or an available decision.
+**161 of 546 routes have scoped checks.** The candidate now inherits the latest main, including the staging gateway hardening. The Web, Expo and shared client trees are unchanged.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -94,3 +94,4 @@ Recovery and evidence, in replay order:
 75. [Preserve Community’s illustrated design and make sign-in identifiable](phase4-checkpoints/9119ea0dc9309dd8981d0f6f0361adee536402a3/README.md) and [route evidence](phase4-checkpoints/9119ea0dc9309dd8981d0f6f0361adee536402a3/route-evidence-delta.csv): 0 new scoped keys.
 76. [Run compact GST worksheet checks at their intended browser width](phase4-checkpoints/bedf53e035d8b7f2902379c2b1769bc9ed885f96/README.md) and [route evidence](phase4-checkpoints/bedf53e035d8b7f2902379c2b1769bc9ed885f96/route-evidence-delta.csv): 0 new scoped keys.
 77. [Keep Expo attendance decisions closed until scoped evidence is confirmed](phase4-checkpoints/3aef3b10ae08e61d536325c9cf69eb2ec0a80343/README.md) and [route evidence](phase4-checkpoints/3aef3b10ae08e61d536325c9cf69eb2ec0a80343/route-evidence-delta.csv): 2 new scoped keys.
+78. [Advance the Phase 4 baseline to staging-hardening main](phase4-checkpoints/122ae95b39a8fecb401140a4cc1033a1bbe0c841/README.md) and [route evidence](phase4-checkpoints/122ae95b39a8fecb401140a4cc1033a1bbe0c841/route-evidence-delta.csv): 0 new scoped keys.

@@ -228,3 +228,6 @@ Two test setups now use the actual named viewport; the exact six-case spec passe
 
 ## Expo scoped attendance evidence
 Two newly scoped keys. When an evidence read fails, show a truthful recovery and guard decisions until the selected review is verified. Brand treatment and actual decision authority stay unchanged.
+
+## Adopt current main
+Main `bd8c3526` is now an ancestor of the existing Phase 4 candidate. All frontend work is preserved; no additional route credit.
