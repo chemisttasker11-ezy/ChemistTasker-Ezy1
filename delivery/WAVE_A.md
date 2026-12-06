@@ -297,3 +297,6 @@ Four new scoped route keys; three already-scoped surfaces get deeper evidence. N
 
 ## Connected leave, editorial, and exchange recovery
 Seven new scoped keys verified on actual mounted routes. Kiosk regression deepens an existing route only. No device, full-journey, merge or deployment claim.
+
+## Connected frontend continuity
+Proof now follows the same synthetic leave request across worker and approver, and retains the original shift destination across login. Focus and names are clearer without a visual redesign. Device, real provider, staging and full journey acceptance remain separate.

@@ -1,0 +1,729 @@
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..3cfdd53a43ebdbaf1ce89a7a1202a7d40519ef7b
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+@@ -0,0 +1,9 @@
++# Shared shift sign-in route evidence
++
++Run from `frontend_mobile`:
++
++```sh
++CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/shift-signin node scripts/fixtures/shift-signin-route/check.mjs
++```
++
++The browser mounts the actual Expo shared link, Login, pharmacist shift detail, and Public Shift Board modules on React Native Web. Lightweight navigation only consumes application-requested route changes; it does not decide where to send the user. The sandbox supplies in-memory credential completion for a verified pharmacist and a real Shared Core facade over synthetic GET responses. All external browser requests fail the run. Vite supplies the fixture-native seams and imports the original PNGs rather than substituting artwork. No physical device, real session/provider/credential, Expo root/router integration, biometric/OTP/CAPTCHA, writes or application submission are covered.
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3b556f4f886c52598a3c2def9ac1cf60125c6f21
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
+@@ -0,0 +1,94 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const token = '837c52a2-c53a-4361-8983-c34576998734';
++const origin = 'http://127.0.0.1:' + (process.env.CT_SHIFT_SIGNIN_PORT ?? '4691');
++const exactLink = '/shifts/link?token=' + token;
++const evidence = process.env.CT_SHIFT_SIGNIN_EVIDENCE;
++const sharedEndpoint = '/api/v1/view-shared-shift/';
++const detailEndpoint = '/api/v1/shifts/314/';
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-7500); });
++try {
++  if (evidence) await mkdir(evidence, {recursive:true});
++  for (let attempt = 0; ; attempt++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await fetch(origin).then(r => r.ok).catch(() => false)) break;
++    if (attempt > 120) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH,
++    args: ['--no-sandbox', '--renderer-process-limit=1', '--disable-gpu'] });
++  for (const [scenario, width] of [['open', 390], ['denied', 320]]) {
++    const page = await browser.newPage({ viewport: {width, height: 900}, reducedMotion:'reduce' });
++    page.setDefaultTimeout(20000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', request => new URL(request.request().url()).origin === origin
++      ? request.continue() : (remote.push(request.request().url()), request.abort()));
++    await page.goto(origin + exactLink + '&scenario=' + scenario, {waitUntil:'domcontentloaded'});
++    const byText = name => page.getByText(name, {exact:true});
++    const button = name => page.getByRole('button', {name, exact:true});
++    const keyPress = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const capture = async name => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({path:resolve(evidence, name + '.png'), animations:'disabled'});
++    };
++    await byText(scenario === 'open' ? 'Ready to apply?' : 'Sign in to check access').waitFor();
++    assert.equal(await byText('Fixture private diagnostic').count(), 0);
++    await capture(scenario + '-signed-out');
++    await keyPress(button('Sign in'));
++    await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('returnTo') === exactLink);
++    await page.getByLabel('Email', {exact:true}).fill('fixture-worker@example.invalid');
++    await page.getByLabel('Password', {exact:true}).fill('synthetic-only');
++    await keyPress(button('Sign in'));
++    if (scenario === 'open') {
++      await page.waitForURL(origin + '/pharmacist/shifts/314');
++      // The actual worker detail card must load, not merely the matching route.
++      await byText('Bayside Mock Pharmacy').first().waitFor();
++      await byText('Shift Details').waitFor();
++      await page.waitForFunction(() => window.calls.some(call => call.path === '/api/v1/shifts/counter-offers-batch/'));
++      await capture('open-worker-detail');
++    } else {
++      await byText('This shared shift is unavailable').waitFor();
++      assert.equal(await button('Sign in').count(), 0);
++      assert.equal(await byText('Fixture private diagnostic').count(), 0);
++      await capture('denied-signed-in');
++      await keyPress(button('Browse available shifts'));
++      await page.waitForURL(url => url.pathname === '/shifts/public-board');
++      await byText('No shifts found').waitFor();
++      await capture('denied-board-recovery');
++    }
++    const receipt = await page.evaluate(() => ({ calls: window.calls, unexpected: window.unexpected,
++      navigation: window.navigationReceipts, attempts: window.loginAttempts }));
++    assert.deepEqual(receipt.unexpected, []);
++    assert.deepEqual(errors, []);
++    assert.deepEqual(remote, []);
++    assert.equal(receipt.attempts, 1);
++    assert.deepEqual(receipt.calls.filter(call => call.path === sharedEndpoint), [
++      { method:'GET', path:sharedEndpoint, query:{token}, auth:false },
++      { method:'GET', path:sharedEndpoint, query:{token}, auth:true },
++    ]);
++    assert.equal(receipt.calls.filter(call => call.path === detailEndpoint).length, scenario === 'open' ? 1 : 0);
++    assert.equal(receipt.calls.every(call => call.method === 'GET'), true);
++    assert.deepEqual(receipt.navigation.slice(0,2), [
++      ['pushState','/login',{returnTo:exactLink,...(scenario === 'open' ? {referral_shift_id:'314'} : {})}],
++      ['replaceState','/shifts/link',{token}],
++    ]);
++    console.log('PASS', scenario, width, JSON.stringify({calls:receipt.calls.map(({method,path,auth})=>[method,path,auth]), destinations:receipt.navigation.map(([,path])=>path)}));
++    await page.close();
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/index.html b/frontend_mobile/scripts/fixtures/shift-signin-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..f82a90c33a864511bb7c320b4c69915efeb0cfd0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shared shift sign-in route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx b/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..39bf4b87444ae5e1bc7e0dfad602915887e52280
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx
+@@ -0,0 +1,22 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import SharedShift from '../../../app/shifts/link';
++import PublicBoard from '../../../app/shifts/public-board';
++import Login from '../../../app/login';
++import WorkerShift from '../../../app/pharmacist/shifts/[id]';
++import './transport.mjs';
++
++const routes = { '/shifts/link': SharedShift, '/shifts/public-board': PublicBoard, '/login': Login };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path = usePathname();
++  const Screen = routes[path] ?? (path.startsWith('/pharmacist/shifts/') ? WorkerShift : null);
++  if (!Screen) throw new Error('Unexpected shift sign-in fixture route: ' + path);
++  return <Screen />;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx b/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4273214ca0b5ed33c8eac37bf30a5bf0fde9216
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx
+@@ -0,0 +1,35 @@
++import { useMemo, useSyncExternalStore } from 'react';
++
++const listeners = new Set();
++const read = () => location.pathname + location.search;
++const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
++const notify = () => listeners.forEach(listener => listener());
++window.addEventListener('popstate', notify);
++const allowed = /^\/(?:shifts\/(?:link|public-board)|login|mobile-verify|pharmacist\/(?:dashboard|shifts(?:\/[1-9]\d*)?))$/;
++function open(destination, method) {
++  const target = new URL(typeof destination === 'string' ? destination : destination.pathname, location.origin);
++  if (target.origin !== location.origin || !allowed.test(target.pathname)) throw new Error('Unexpected fixture navigation: ' + target.pathname);
++  if (typeof destination !== 'string') for (const [key, value] of Object.entries(destination.params ?? {})) target.searchParams.set(key, value);
++  window.navigationReceipts.push([method, target.pathname, Object.fromEntries(target.searchParams)]);
++  history[method]({}, '', target.href);
++  notify();
++}
++window.navigationReceipts = [];
++const router = { push: path => open(path, 'pushState'), replace: path => open(path, 'replaceState'),
++  canGoBack: () => history.length > 1, back: () => history.back() };
++export const useRouter = () => router;
++export const usePathname = () => useSyncExternalStore(subscribe, read).split('?')[0];
++export const useLocalSearchParams = () => {
++  const route = useSyncExternalStore(subscribe, read);
++  return useMemo(() => {
++    const url = new URL(route, location.origin);
++    const id = /^\/pharmacist\/shifts\/([1-9]\d*)$/.exec(url.pathname)?.[1];
++    return { ...Object.fromEntries(url.searchParams), ...(id ? { id } : {}) };
++  }, [route]);
++};
++export const useIsFocused = () => true;
++export const useFocusEffect = () => {};
++export const Link = () => null;
++
++export const useNavigation = () => ({setOptions: () => {}});
++export const Redirect = () => null;
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/seams.jsx b/frontend_mobile/scripts/fixtures/shift-signin-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..98ab0db00868fe2a03c7ca7edcfd66ad8402ee46
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/seams.jsx
+@@ -0,0 +1,7 @@
++export * from '../explorer-basic-info-route/seams.jsx';
++export { default } from '../explorer-basic-info-route/seams.jsx';
++export const WebView = () => null;
++
++export const GooglePlacesAutocomplete = () => null;
++
++export const StatusBar = () => null;
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..02f313d8428ce77774055ae53a9a33bebf9ba9b7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs
+@@ -0,0 +1,60 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'navigation.jsx');
++const session=resolve(here,'transport.mjs');
++const seams=resolve(here,'seams.jsx');
++const server=await createServer({
++  plugins:[{ name:'native-assets-for-browser', enforce:'pre', transform(code, id) {
++    if (!id.startsWith(mobile + '/') || id.includes('/node_modules/') || !code.includes('require(')) return;
++    const imports=[];
++    const transformed=code.replace(/require\(['"](\.{1,2}\/[^'"]+\.png)['"]\)/g, (_, asset) => {
++      const variable='nativeAsset'+imports.length;
++      imports.push('import '+variable+' from '+JSON.stringify(asset)+';');
++      return variable;
++    });
++    return imports.join('\n')+'\n'+transformed;
++  }}],
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis','process.env.EXPO_PUBLIC_RECAPTCHA_SITE_KEY':'""'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:/^.*utils\/authSession$/,replacement:session},
++      {find:/^.*context\/(?:WorkspaceContext|AdminWorkspaceContext)$/,replacement:session},
++      {find:/^.*utils\/(?:biometricAuth|nativeIdentityTransport|ownerSetup|mobilePersona)$/,replacement:session},
++      {find:'react-native-webview',replacement:seams},
++      {find:"@react-native-community/slider",replacement:seams},
++      {find:/^expo-(?:status-bar|document-picker|image-picker|clipboard)$/,replacement:seams},
++      {find:"react-native-google-places-autocomplete",replacement:seams},
++      {find:'expo-secure-store',replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/config/api',replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:'expo-router',replacement:route},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_SHIFT_SIGNIN_PORT??4691)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_SHIFT_SIGNIN_PORT??4691),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_SHIFT_SIGNIN_WORKSPACE?[process.env.CT_SHIFT_SIGNIN_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..672d8d3d4e834743b76c707ebab9134f9563fc8a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
+@@ -0,0 +1,63 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'open';
++const listeners = new Set();
++const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++let identity = { user: null, identityGeneration: 1 };
++const snapshot = () => identity;
++const worker = { id: 71, role: 'PHARMACIST', is_mobile_verified: true, email: 'fixture-worker@example.invalid' };
++const hasCapability = () => false;
++export function useAuth() {
++  return { ...useSyncExternalStore(subscribe, snapshot), hasCapability, isLoading: false, expiredSession: null,
++    loginWithCredentials: fakeCredentialCheck };
++}
++async function fakeCredentialCheck(email, password) {
++  if (email !== worker.email || password !== 'synthetic-only') throw new Error('Unexpected fixture login');
++  window.loginAttempts++;
++  identity = { user: worker, identityGeneration: identity.identityGeneration + 1 };
++  listeners.forEach(fn => fn());
++  return { user: worker, generation: identity.identityGeneration };
++}
++const workspace = { isLoading: false, selectedPharmacyId: null, canUsePlatform: true, workspace: 'platform' };
++export const useWorkspace = () => workspace;
++export const useOptionalAdminWorkspace = () => null;
++export const getSessionGeneration = () => identity.identityGeneration;
++export const getExpiredPostingDestination = () => null;
++export const resolveInitialWorkspace = async () => '/pharmacist/dashboard';
++export const getBiometricAvailability = async () => ({ available: false, label: 'biometrics' });
++export const getSavedBiometricUser = async () => null;
++export const authenticateWithBiometrics = async () => false;
++export const disableBiometricLogin = async () => {};
++export const enableBiometricLogin = async () => {};
++export const nativeIdentityTransport = {};
++export const getOwnerSetupStatus = async () => ({ nextPath: null });
++export const readPersonaSelection = async () => null;
++export const selectAdminPersona = async () => null;
++
++export const token = '837c52a2-c53a-4361-8983-c34576998734';
++const shift = { id: 314, visibility: 'PLATFORM', role_needed: 'PHARMACIST', role_label: 'Pharmacist',
++  description: 'Fixture evening dispensary cover', employment_type: 'LOCUM', rate_type: 'FIXED', fixed_rate: 70,
++  pharmacy_detail: { name: 'Bayside Mock Pharmacy', suburb: 'Seaview Fixture', state: 'QLD' },
++  slots: [{ id: 758, date: '2099-01-02', start_time: '15:00:00', end_time: '20:00:00', rate: 70 }],
++  can_apply: true, status: 'OPEN' };
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++window.calls = []; window.unexpected = []; window.loginAttempts = 0;
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET', auth = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-worker';
++  window.calls.push({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), auth });
++  if (url.origin === 'https://fixture.invalid' && method === 'GET') {
++    if (url.pathname === '/api/v1/view-shared-shift/' && url.searchParams.get('token') === token) {
++      if (!auth && scenario === 'denied') return json(403, { code: 'shared_shift_login_required', detail: 'Fixture private diagnostic' });
++      return scenario === 'denied' ? json(404, { detail: 'Fixture private diagnostic' }) : json(200, shift);
++    }
++    if (url.pathname === '/api/v1/public-job-board/' && !auth) return json(200, { results: [], count: 0, next: null });
++    if (auth && url.pathname === '/api/v1/shifts/314/') return json(200, shift);
++    if (auth && ['/api/v1/dashboard/pharmacist/', '/api/v1/pharmacist/onboarding/me/', '/api/v1/shifts/counter-offers-batch/'].includes(url.pathname)) return json(200, {});
++    if (auth && ['/api/v1/shift-interests/', '/api/v1/shift-rejections/', '/api/v1/shift-offers/'].includes(url.pathname)) return json(200, []);
++  }
++  window.unexpected.push({ method, path: url.pathname });
++  return json(500, { detail: 'Unexpected fixture request' });
++};
++configureApi({ baseURL: 'https://fixture.invalid/api/v1', fetchImpl: transport, getToken: async () => identity.user ? 'synthetic-worker' : null, getSessionGeneration });
+diff --git a/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs b/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f4546b091062060337713db9ebb633e9af19296
+--- /dev/null
++++ b/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
+@@ -0,0 +1,150 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const requestsPath = '/api/v1/workforce/leave/';
++const balancesPath = '/api/v1/workforce/leave-balances/';
++const workerPath = '/dashboard/my-leave';
++const managerPath = '/dashboard/workforce/leave?pharmacy_id=101';
++const start = '2030-01-07T01:00:00.000Z';
++const end = '2030-01-07T03:00:00.000Z';
++const leaveId = 31;
++const note = 'Fixture: appointment';
++const managerNote = 'Fixture: confirmed';
++const estimateToken = 'synthetic-connected-estimate';
++
++test.describe.configure({ retries: 0 });
++test('the same synthetic leave request moves from worker submission to manager review and back to the worker', async ({ browser, baseURL }, info) => {
++  test.setTimeout(60_000);
++  expect(new URL(baseURL).hostname).toBe('127.0.0.1');
++  const workerContext = await browser.newContext({
++    baseURL, viewport: { width: 390, height: 920 }, locale: 'en-AU',
++    timezoneId: 'Australia/Brisbane', reducedMotion: 'reduce',
++  });
++  const managerContext = await browser.newContext({
++    baseURL, viewport: { width: 1440, height: 920 }, locale: 'en-AU',
++    timezoneId: 'Australia/Brisbane', reducedMotion: 'reduce',
++  });
++  try {
++    const [worker, manager] = await Promise.all([workerContext.newPage(), managerContext.newPage()]);
++    const origin = new URL(baseURL).origin;
++    const account = {
++      account_id: 13, membership_id: 702, pharmacy_id: 101, pharmacy_name: 'Smoke Pharmacy',
++      worker_id: 4, worker_name: 'Connected fixture worker', account_code: 'ANNUAL', unit: 'hours',
++      revision: 1, status: 'READY', as_of: start, opening_as_of: start, posted: '8',
++      approved_commitments: '0', available: '8', history: [],
++    };
++    const committedAccount = { ...account, revision: 2, approved_commitments: '2', available: '6' };
++    const assignment = {
++      assignment_id: 901, start_at: start, end_at: end, timezone: 'Australia/Brisbane',
++      can_request_cover: false, role: 'PHARMACIST',
++    };
++    let leave;
++    const allowedWrites = [];
++    const unexpected = [];
++    const install = async (page, role) => {
++      await page.route('**/*', route => {
++        const actual = new URL(route.request().url());
++        return actual.origin === origin ? route.continue() : route.abort();
++      });
++      await page.routeWebSocket('**/*', ws => ws.close());
++      await installApiFixture(page, roleUsers[role], async (route, { method, path, url }) => {
++        if (url.origin !== origin) return route.abort();
++        if (path.endsWith('/pharmacies/') && method === 'GET') {
++          return json(route, [{ id: 101, name: 'Smoke Pharmacy', payroll_enabled: false }]);
++        }
++        if (method === 'GET' && [requestsPath, balancesPath].includes(path)) {
++          const scope = url.searchParams.getAll('pharmacy_id');
++          if (JSON.stringify(scope) !== JSON.stringify(role === 'owner' ? ['101'] : [])) {
++            unexpected.push([role, method, path, url.search]);
++            return json(route, {}, 418);
++          }
++          if (path === balancesPath) {
++            return json(route, [leave?.status === 'APPROVED' ? committedAccount : account]);
++          }
++          const status = url.searchParams.get('status');
++          return json(route, leave && (!status || leave.status === status) ? [leave] : []);
++        }
++        if (role === 'pharmacist' && method === 'POST' && path === requestsPath && !leave) {
++          const body = route.request().postDataJSON();
++          allowedWrites.push([role, path, body]);
++          leave = {
++            id: leaveId, pharmacy_id: 101, user_id: 4, pharmacy_name: 'Smoke Pharmacy', worker_name: 'Connected fixture worker',
++            ...body, timezone: 'Australia/Brisbane', status: 'PENDING', affected_assignments: [assignment],
++            leave_balance: { status: 'READY', account, requested_quantity: '2', unit: 'hours', approval_token: estimateToken },
++          };
++          return json(route, leave, 201);
++        }
++        if (role === 'owner' && method === 'POST' && path === `${requestsPath}${leaveId}/decision/` && leave?.status === 'PENDING') {
++          const body = route.request().postDataJSON();
++          allowedWrites.push([role, path, body]);
++          leave = {
++            ...leave, status: body.decision, manager_note: body.manager_note, staffing_decisions: body.staffing_decisions,
++            leave_balance: { status: 'COMMITTED', account: committedAccount, unit: 'hours', requested_quantity: '2',
++              policy_version: 1, commitment_id: 81, reversed: false, approval_token: null },
++            pay_treatment: { version: 1, policy: 'EMPLOYMENT_LEAVE_CLASSIFICATION_V1', classification: 'PAID',
++              timezone: 'Australia/Brisbane', start_at: start, end_at: end },
++          };
++          return json(route, { id: leaveId, status: leave.status });
++        }
++        if (method !== 'GET' && path.startsWith('/api/v1/workforce/')) {
++          unexpected.push([role, method, path, url.search]);
++          return json(route, {}, 418);
++        }
++      });
++    };
++    await Promise.all([install(worker, 'pharmacist'), install(manager, 'owner')]);
++
++    await worker.goto(workerPath);
++    await expect(worker.getByText('No leave requests yet.', { exact: true })).toBeVisible();
++    await expect(worker.getByText('Available: 8 hours', { exact: true })).toBeVisible();
++    await worker.getByRole('button', { name: 'Request leave', exact: true }).press('Enter');
++    const request = worker.getByRole('dialog').filter({ has: worker.getByRole('heading', { name: 'Request leave' }) });
++    await expect(request.getByText('Smoke Pharmacy', { exact: true })).toBeVisible();
++    await request.getByLabel('Start', { exact: true }).fill('2030-01-07T11:00');
++    await request.getByLabel('End', { exact: true }).fill('2030-01-07T13:00');
++    await request.getByRole('textbox', { name: 'Note', exact: true }).fill(note);
++    await request.getByRole('button', { name: 'Submit', exact: true }).press('Enter');
++    await expect(request).toHaveCount(0);
++    await expect(worker.getByText('PENDING', { exact: true })).toBeVisible();
++    await expect(worker.getByRole('button', { name: 'Cancel request', exact: true })).toBeVisible();
++
++    await manager.goto(managerPath);
++    await expect(manager.getByRole('heading', { name: 'Leave requests', level: 1 })).toBeVisible();
++    await expect(manager.getByText('Connected fixture worker', { exact: true }).first()).toBeVisible();
++    await manager.getByRole('button', { name: 'Review approval', exact: true }).press('Enter');
++    const review = manager.getByRole('dialog', { name: 'Approve leave and review staffing', exact: true });
++    await expect(review.getByText('Requested amount: 2 hours', { exact: true })).toBeVisible();
++    const approve = review.getByRole('button', { name: 'Approve leave', exact: true });
++    await expect(approve).toBeDisabled();
++    await review.getByRole('combobox').click();
++    await manager.getByRole('option', { name: /Keep marked as leave/ }).click();
++    await review.getByRole('textbox', { name: /manager note/i }).fill(managerNote);
++    await approve.press('Enter');
++    await expect(manager.getByText('Leave approved. Staffing choices have been recorded.', { exact: true })).toBeVisible();
++    await expect(manager.getByRole('button', { name: 'Review approval', exact: true })).toHaveCount(0);
++
++    await expect(worker.getByText('PENDING', { exact: true })).toBeVisible();
++    await worker.getByRole('button', { name: 'Refresh leave balances', exact: true }).press('Enter');
++    await expect(worker.getByText(`APPROVED · ${managerNote}`, { exact: true })).toBeVisible();
++    await expect(worker.getByText('Available: 6 hours', { exact: true })).toHaveCount(2);
++    await expect(worker.getByText('Reserved: 2 hours.', { exact: true })).toBeVisible();
++    await expect(worker.getByText('Leave pay classification: Paid.', { exact: true })).toBeVisible();
++    await expect(worker.getByRole('button', { name: 'Cancel request', exact: true })).toHaveCount(0);
++    expect(await worker.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
++    expect(allowedWrites).toEqual([
++      ['pharmacist', requestsPath, { membership_id: 702, leave_type: 'ANNUAL', start_at: start, end_at: end, note }],
++      ['owner', `${requestsPath}${leaveId}/decision/`, {
++        decision: 'APPROVED', manager_note: managerNote, staffing_decisions: [{
++          assignment_id: 901, start_at: start, end_at: end, action: 'KEEP',
++        }], balance_token: estimateToken,
++      }],
++    ]);
++    expect(unexpected).toEqual([]);
++    if (process.env.CT_LEAVE_JOURNEY_CAPTURE === '1') {
++      await worker.screenshot({ path: info.outputPath('worker-approved.png'), animations: 'disabled' });
++      await manager.screenshot({ path: info.outputPath('manager-confirmed.png'), animations: 'disabled' });
++    }
++  } finally {
++    await Promise.all([workerContext.close(), managerContext.close()]);
++  }
++});
+diff --git a/frontend_web/e2e/frontend-my-leave-read-recovery.spec.mjs b/frontend_web/e2e/frontend-my-leave-read-recovery.spec.mjs
+index a4dc6478cd88978f6223e7cc42a9bbdb574f7e1a..00b3fb724ff86d1153d9485e6bfb79b3fc4f613f 100644
+--- a/frontend_web/e2e/frontend-my-leave-read-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-my-leave-read-recovery.spec.mjs
+@@ -76,6 +76,9 @@ for (const width of [390, 1440]) {
+     expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
+     await retry.focus();
+     await expect(retry).toBeFocused();
++    await expect(retry).toHaveCSS('outline-width', '3px');
++    await expect(retry).toHaveCSS('outline-offset', '-3px');
++    await expect(retry).toHaveCSS('outline-color', 'rgb(60, 24, 168)');
+     await capture(page, info, 'temporary-failure.png');
+     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+     if (process.env.CT_MY_LEAVE_AXE_JS) {
+@@ -108,6 +111,13 @@ for (const width of [390, 1440]) {
+     await expect(page.getByText(emptyRequests, { exact: true })).toHaveCount(0);
+     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+     await capture(page, info, 'healthy-leave.png');
++    if (process.env.CT_MY_LEAVE_BASELINE !== '1') {
++      await page.getByRole('button', { name: 'Request leave', exact: true }).press('Enter');
++      const form = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Request leave', exact: true }) });
++      await expect(form.getByRole('combobox', { name: 'Pharmacy', exact: true })).toBeVisible();
++      await expect(form.getByRole('combobox', { name: 'Leave type', exact: true })).toBeVisible();
++      await form.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
++    }
+     expect(audit.unexpected).toEqual([]);
+   });
+ }
+diff --git a/frontend_web/e2e/frontend-public-goods-workspace-recovery.spec.mjs b/frontend_web/e2e/frontend-public-goods-workspace-recovery.spec.mjs
+index 092823a3e3f4947010cb24192990e3ba8db68432..016a59267635384061161def314beff4e4ecb806 100644
+--- a/frontend_web/e2e/frontend-public-goods-workspace-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-goods-workspace-recovery.spec.mjs
+@@ -113,6 +113,8 @@ for (const width of [320, 1440]) {
+     }
+     await retry(page).focus();
+     await expect(retry(page)).toBeFocused();
++    await expect(retry(page)).toHaveCSS('outline-width', '3px');
++    await expect(retry(page)).toHaveCSS('outline-color', 'rgb(82, 34, 184)');
+     await capture(page, `retry-${width}`);
+     await page.keyboard.press('Enter');
+     await expect(waiting(page)).toBeVisible();
+diff --git a/frontend_web/e2e/frontend-public-organisation-application-journey.spec.mjs b/frontend_web/e2e/frontend-public-organisation-application-journey.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..781ef909ebfc2e1cfe2a02a4a863bbf4edb64f53
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-organisation-application-journey.spec.mjs
+@@ -0,0 +1,131 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.skip(process.env.CT_RUN_PUBLIC_POLISH !== '1', 'Use only the isolated local Next public site');
++
++const organisation = {
++  id: 301,
++  slug: 'harbourview-pharmacy-group',
++  name: 'Harbourview Community Pharmacy Group',
++  about: 'An independent pharmacy group supporting neighbourhoods across South East Queensland.',
++  cover_image_url: null,
++};
++const orgPath = '/organization/' + organisation.slug;
++const boardPath = '/shifts/public-board?organization=' + organisation.id;
++const shift = {
++  id: 701,
++  role_needed: 'PHARMACIST',
++  employment_type: 'LOCUM',
++  rate_type: 'FIXED',
++  fixed_rate: 65,
++  visibility: 'PLATFORM',
++  can_apply: true,
++  single_user_only: true,
++  pharmacy_detail: { id: 710, name: 'Fictional Moreton Bay Pharmacy', suburb: 'Redcliffe', state: 'QLD' },
++  slots: [{ id: 711, date: '2099-02-15', start_time: '09:00:00', end_time: '17:00:00', rate: 65 }],
++};
++const user = { ...roleUsers.pharmacist, memberships: [], verified: true };
++
++for (const width of [320, 1440]) {
++  test(`organisation-to-application sign-in returns to the same scoped shifts without submitting at ${width}px`, async ({ page }, testInfo) => {
++    const origin = new URL(process.env.CT_PUBLIC_POLISH_ORIGIN || 'http://127.0.0.1:43979').origin;
++    expect(new URL(origin).hostname).toBe('127.0.0.1');
++    await page.setViewportSize({ width, height: 900 });
++
++    let authenticated = false;
++    let interestsAvailable = false;
++    const organisationReads = [], boardReads = [], interests = [], writes = [], logins = [];
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await installApiFixture(page, user, async (route, { path, method, url }) => {
++      if (path.endsWith('/users/login/') && method === 'POST') {
++        logins.push(route.request().postDataJSON());
++        authenticated = true;
++        return json(route, { access: 'synthetic-browser-access', user });
++      }
++      if (path.endsWith('/users/token/refresh/')) {
++        return authenticated
++          ? json(route, { access: 'synthetic-browser-access' })
++          : json(route, { detail: 'No active synthetic session' }, 401);
++      }
++      if (path.endsWith('/users/me/')) {
++        return authenticated ? json(route, user) : json(route, { detail: 'No active synthetic session' }, 401);
++      }
++      if (path === '/api/auth/session') return json(route, { detail: 'No active synthetic session' }, 401);
++      if (method !== 'GET' && method !== 'HEAD') {
++        writes.push({ path, method });
++        return json(route, { detail: 'Fixture does not submit applications' }, 405);
++      }
++      if (path.endsWith('/organizations/public/' + organisation.slug + '/')) {
++        organisationReads.push(method);
++        return json(route, organisation);
++      }
++      if (path.endsWith('/public-job-board/')) {
++        boardReads.push({ organisation: url.searchParams.get('organization'), authenticated });
++        return json(route, { count: 1, results: [shift] });
++      }
++      if (path.endsWith('/shift-interests/')) {
++        interests.push({ user: url.searchParams.get('user'), authenticated });
++        return interestsAvailable
++          ? json(route, { results: [{ id: 801, shift: shift.id, user: user.id }], count: 1, next: null })
++          : json(route, { detail: 'Synthetic private application-history diagnostic' }, 503);
++      }
++    });
++    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++
++    await page.goto(origin + orgPath);
++    const profile = page.locator('section[aria-labelledby="organisation-title"]');
++    await expect(profile.getByRole('heading', { level: 1 })).toHaveText(organisation.name);
++    const showShifts = profile.getByRole('link', { name: 'View this organisation’s shifts' });
++    await expect(showShifts).toHaveAttribute('href', boardPath);
++    await showShifts.press('Enter');
++    await expect(page).toHaveURL(origin + boardPath);
++
++    const listing = page.getByRole('heading', { name: shift.pharmacy_detail.name, exact: true });
++    const apply = page.getByRole('button', { name: 'Apply Now', exact: true });
++    await expect(listing).toBeVisible();
++    await apply.press('Enter');
++    const dialog = page.getByRole('dialog', { name: 'Log in to apply' });
++    const signIn = dialog.getByRole('link', { name: 'Log in', exact: true });
++    const loginHref = '/login?next=' + encodeURIComponent(boardPath);
++    await expect(signIn).toHaveAttribute('href', loginHref);
++    await signIn.press('Enter');
++    await expect(page).toHaveURL(origin + loginHref);
++    expect(interests).toEqual([]);
++    expect(writes).toEqual([]);
++
++    await page.getByRole('textbox', { name: 'Email' }).fill(user.email);
++    await page.getByLabel('Password', { exact: true }).fill('synthetic-fixture-password');
++    await page.getByRole('button', { name: 'Login', exact: true }).press('Enter');
++    await expect(page).toHaveURL(origin + boardPath);
++
++    const recovery = page.getByRole('button', { name: 'Check application status again' });
++    await expect(recovery).toBeVisible();
++    await expect(listing).toBeVisible();
++    await expect(apply).toBeDisabled();
++    await expect(page.getByText('Synthetic private application-history diagnostic')).toHaveCount(0);
++    expect(writes).toEqual([]);
++
++    interestsAvailable = true;
++    await recovery.press('Enter');
++    await expect(page.getByRole('group', { name: 'Shift listings' })).toBeFocused();
++    await expect(listing).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Applied', exact: true })).toBeDisabled();
++    await expect(recovery).toHaveCount(0);
++    await expect(page).toHaveURL(origin + boardPath);
++    expect(organisationReads).toEqual(['GET']);
++    expect(boardReads).toEqual([
++      { organisation: String(organisation.id), authenticated: false },
++      ...Array(2).fill({ organisation: String(organisation.id), authenticated: true }),
++    ]);
++    expect(interests).toEqual(Array(2).fill({ user: String(user.id), authenticated: true }));
++    expect(logins).toHaveLength(1);
++    expect(logins[0]).toMatchObject({ email: user.email, password: 'synthetic-fixture-password' });
++    expect(writes).toEqual([]);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++
++    if (process.env.CT_PUBLIC_ORGANISATION_JOURNEY_VISUAL === '1') {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: testInfo.outputPath(`restored-board-${width}.png`), animations: 'disabled' });
++    }
++  });
++}
+diff --git a/frontend_web/landing_next/app/(public)/marketplace/marketplace.css b/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
+index b263b0a4b59582966c70a0567d9b434562f2e967..693080587876da5849d2c07b240625d60a17ab3c 100644
+--- a/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
++++ b/frontend_web/landing_next/app/(public)/marketplace/marketplace.css
+@@ -28,6 +28,7 @@
+ .marketplace-page button:focus-visible,
+ .market-workspace a:focus-visible,
+ .market-workspace button:focus-visible{outline:3px solid var(--public-cyan,#00bdd2);outline-offset:3px}
++.market-workspace .workspace-read-retry:focus-visible{outline-color:var(--ct-purple)}
+ .marketplace-listing,.workspace-panel,.transfer-list>article{border-color:var(--public-line,#e5ecf7)}
+ .marketplace-item-summary{border-color:var(--public-line,#e5ecf7);box-shadow:0 16px 42px rgba(6,18,58,.07)}
+ .marketplace-contact-form textarea,.marketplace-contact-form select,.inline-upload input{font:inherit}
+diff --git a/frontend_web/landing_next/features/marketplace/workspace.tsx b/frontend_web/landing_next/features/marketplace/workspace.tsx
+index a5612fd734cdf2b57af5fb5f1155cd9dd7b0b6ff..3c1f311abf8427c5dcb24c0e575dfe74724dfaeb 100644
+--- a/frontend_web/landing_next/features/marketplace/workspace.tsx
++++ b/frontend_web/landing_next/features/marketplace/workspace.tsx
+@@ -64,7 +64,7 @@ function GoodsWorkspaceForAccount({accountId,generation,view}:{accountId:number;
+    {read.state==='loading'?<section className="workspace-panel" role="status"><p>Loading your {noun}…</p></section>
+     :read.state==='failed'?<section className="workspace-panel workspace-empty">
+       <h2>Couldn’t load your {noun}</h2><p role="alert">Try again to check your current {noun}.</p>
+-      <button className="button secondary" type="button" onClick={retry}>Try again</button>
++      <button className="button secondary workspace-read-retry" type="button" onClick={retry}>Try again</button>
+      </section>
+     :read.state==='signed-out'?<Empty title="Sign in again to continue" body={`Sign in to check your ${noun}.`} href={loginHref(`/marketplace/${view}`)} label="Sign in"/>
+     :read.state==='denied'?<Empty title={`Your ${noun} are unavailable`} body={`We can’t show these ${noun} for your current account.`} href="/marketplace" label="Browse marketplace"/>
+diff --git a/frontend_web/src/features/workforce/MyLeavePage.tsx b/frontend_web/src/features/workforce/MyLeavePage.tsx
+index 99e9f67533d80efd9481427bf7d60362cfeb0627..ba05ec08940c6b3676f2e608fe2d88423d64b252 100644
+--- a/frontend_web/src/features/workforce/MyLeavePage.tsx
++++ b/frontend_web/src/features/workforce/MyLeavePage.tsx
+@@ -7,6 +7,12 @@ import { resolveDashboardPath } from '../../utils/dashboardPath';
+ import { createWorkforceLeave, decideWorkforceLeave, listWorkforceLeave, listWorkforceLeaveBalances } from './api';
+ import LeavePayTreatment from './LeavePayTreatment';
+ import { LeaveBalanceAccounts, LeaveBalanceEstimate } from './LeaveBalanceSummary';
++const recoveryAction = {
++  mt: 1,
++  minHeight: 44,
++  '&.Mui-focusVisible, &:focus-visible': { outline: '3px solid var(--ct-accent-strong)', outlineOffset: '-3px' },
++};
++
+ export default function MyLeavePage(){
+   const { user } = useAuth();
+   const accountKey = user ? String(user.id ?? user.email ?? '') : '';
+@@ -75,10 +81,10 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
+               : 'Try again to check your leave requests and balances.'}
+           </Typography>
+           {readFailure === 'denied'
+-            ? <Button component={Link} to={resolveDashboardPath(user?.role)} sx={{ mt: 1, minHeight: 44 }}>Open dashboard</Button>
+-            : <Button disabled={loading || busy} onClick={() => void load()} sx={{ mt: 1, minHeight: 44 }}>{loading ? 'Checking leave…' : 'Try again'}</Button>}
++            ? <Button component={Link} to={resolveDashboardPath(user?.role)} sx={recoveryAction}>Open dashboard</Button>
++            : <Button disabled={loading || busy} onClick={() => void load()} sx={recoveryAction}>{loading ? 'Checking leave…' : 'Try again'}</Button>}
+         </Alert>
+       ) : <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={() => void load()} />}
+       {!loading && !readFailure && !error && !rows.length && <Alert severity="info">No leave requests yet.</Alert>}
+-      {rows.map(row=><Paper key={row.id} variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}><Box flex={1}><Typography fontWeight={900}>{row.pharmacy_name} · {row.leave_type}</Typography><Typography variant="body2">{new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Typography><Typography variant="body2" color="text.secondary">{row.status}{row.manager_note?` · ${row.manager_note}`:''}</Typography></Box>{row.status==='PENDING'&&<Button color="warning" disabled={busy} onClick={()=>void mutate(()=>decideWorkforceLeave(row.id,'CANCELLED','Cancelled by worker'))}>Cancel request</Button>}</Stack><LeaveBalanceEstimate value={row.leave_balance}/>{row.status==='APPROVED'&&<LeavePayTreatment value={row.pay_treatment}/>}</Paper>)}</Stack><Dialog open={open} onClose={()=>setOpen(false)} maxWidth="sm" fullWidth><DialogTitle>Request leave</DialogTitle><DialogContent dividers><Stack spacing={2} pt={0.5}><FormControl><InputLabel>Pharmacy</InputLabel><Select label="Pharmacy" value={form.membership_id} onChange={e=>setForm(f=>({...f,membership_id:String(e.target.value)}))}>{memberships.map((m:any)=><MenuItem key={m.id} value={String(m.id)}>{m.pharmacy_name||m.pharmacy?.name||`Pharmacy #${m.pharmacy_id||m.pharmacy?.id}`}</MenuItem>)}</Select></FormControl><FormControl><InputLabel>Leave type</InputLabel><Select label="Leave type" value={form.leave_type} onChange={e=>setForm(f=>({...f,leave_type:String(e.target.value)}))}>{WORKFORCE_LEAVE_TYPE_OPTIONS.map(({ value, label })=><MenuItem key={value} value={value}>{label}</MenuItem>)}</Select></FormControl><TextField type="datetime-local" label="Start" InputLabelProps={{shrink:true}} value={form.start_at} onChange={e=>setForm(f=>({...f,start_at:e.target.value}))}/><TextField type="datetime-local" label="End" InputLabelProps={{shrink:true}} value={form.end_at} onChange={e=>setForm(f=>({...f,end_at:e.target.value}))}/><TextField multiline minRows={2} label="Note" value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))}/></Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" disabled={busy||!form.membership_id||!form.start_at||!form.end_at} onClick={submit}>Submit</Button></DialogActions></Dialog></Container>;
++      {rows.map(row=><Paper key={row.id} variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}><Box flex={1}><Typography fontWeight={900}>{row.pharmacy_name} · {row.leave_type}</Typography><Typography variant="body2">{new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Typography><Typography variant="body2" color="text.secondary">{row.status}{row.manager_note?` · ${row.manager_note}`:''}</Typography></Box>{row.status==='PENDING'&&<Button color="warning" disabled={busy} onClick={()=>void mutate(()=>decideWorkforceLeave(row.id,'CANCELLED','Cancelled by worker'))}>Cancel request</Button>}</Stack><LeaveBalanceEstimate value={row.leave_balance}/>{row.status==='APPROVED'&&<LeavePayTreatment value={row.pay_treatment}/>}</Paper>)}</Stack><Dialog open={open} onClose={()=>setOpen(false)} maxWidth="sm" fullWidth><DialogTitle>Request leave</DialogTitle><DialogContent dividers><Stack spacing={2} pt={0.5}><FormControl><InputLabel id="my-leave-pharmacy-label">Pharmacy</InputLabel><Select labelId="my-leave-pharmacy-label" label="Pharmacy" value={form.membership_id} onChange={e=>setForm(f=>({...f,membership_id:String(e.target.value)}))}>{memberships.map((m:any)=><MenuItem key={m.id} value={String(m.id)}>{m.pharmacy_name||m.pharmacy?.name||`Pharmacy #${m.pharmacy_id||m.pharmacy?.id}`}</MenuItem>)}</Select></FormControl><FormControl><InputLabel id="my-leave-type-label">Leave type</InputLabel><Select labelId="my-leave-type-label" label="Leave type" value={form.leave_type} onChange={e=>setForm(f=>({...f,leave_type:String(e.target.value)}))}>{WORKFORCE_LEAVE_TYPE_OPTIONS.map(({ value, label })=><MenuItem key={value} value={value}>{label}</MenuItem>)}</Select></FormControl><TextField type="datetime-local" label="Start" InputLabelProps={{shrink:true}} value={form.start_at} onChange={e=>setForm(f=>({...f,start_at:e.target.value}))}/><TextField type="datetime-local" label="End" InputLabelProps={{shrink:true}} value={form.end_at} onChange={e=>setForm(f=>({...f,end_at:e.target.value}))}/><TextField multiline minRows={2} label="Note" value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))}/></Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" disabled={busy||!form.membership_id||!form.start_at||!form.end_at} onClick={submit}>Submit</Button></DialogActions></Dialog></Container>;
+ }

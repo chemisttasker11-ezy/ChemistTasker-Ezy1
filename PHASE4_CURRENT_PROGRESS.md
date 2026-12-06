@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**200 of 546 routes have scoped checks.** Seven new scoped route keys through Web My Leave, the grouped Expo Explore editorial routes, and the Public ordinary exchanges workspace.
+**202 of 546 routes have scoped checks.** Connected frontend leave approval and Public/Expo shift returns; visible keyboard outlines for Leave and exchanges. Existing route evidence deepened, with two newly tested Expo keys.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 83 / 304 |
+| Expo | 85 / 304 |
 | Vite | 78 / 193 |
 | Next | 38 / 48 |
 | Kiosk | 1 / 1 |
@@ -117,3 +117,4 @@ Recovery and evidence, in replay order:
 98. [Verify delegated posting, alerts, admin activity and public Marketplace recovery](phase4-checkpoints/362ccd2601eef3c1ce2a3fb849fa66c8eea15429/README.md) and [route evidence](phase4-checkpoints/362ccd2601eef3c1ce2a3fb849fa66c8eea15429/route-evidence-delta.csv): 7 new scoped keys.
 99. [Verify attendance continuity, Explorer recovery and Job Board browsing](phase4-checkpoints/df5e6f1bef77ccfd4111f944d1404635475ed2ac/README.md) and [route evidence](phase4-checkpoints/df5e6f1bef77ccfd4111f944d1404635475ed2ac/route-evidence-delta.csv): 4 new scoped keys.
 100. [Verify leave, Expo Explore and ordinary exchange recovery](phase4-checkpoints/a67a727694983703886666ddc6d48c726b99a26d/README.md) and [route evidence](phase4-checkpoints/a67a727694983703886666ddc6d48c726b99a26d/route-evidence-delta.csv): 7 new scoped keys.
+101. [Verify connected leave and shift journeys and improve keyboard recovery](phase4-checkpoints/f2b7fee092929dd3cccdb40193eb2a0117b67c4c/README.md) and [route evidence](phase4-checkpoints/f2b7fee092929dd3cccdb40193eb2a0117b67c4c/route-evidence-delta.csv): 2 new scoped keys.
