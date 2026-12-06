@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**134 of 546 routes have scoped checks.** Invoice dates stay fully visible at larger text, and an expense receipt outage no longer looks like a missing record.
+**135 of 546 routes have scoped checks.** The dashboard handoff now offers a single useful retry and distinguishes a temporary outage from an unassigned workspace.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 55 / 304 |
 | Vite | 54 / 193 |
-| Next | 24 / 48 |
+| Next | 25 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -55,3 +55,4 @@ Recovery and evidence, in replay order:
 36. [Wave A Expo received invoice states](phase4-checkpoints/8a2ef943db72dc300859d581fd9f2ed0212fe929/README.md) and [route evidence](phase4-checkpoints/8a2ef943db72dc300859d581fd9f2ed0212fe929/route-evidence-delta.csv): 1 new scoped keys.
 37. [Wave A compact native invoice dates](phase4-checkpoints/492dabcd1af162b10dec5c88d22a66fc9f1c3592/README.md) and [route evidence](phase4-checkpoints/492dabcd1af162b10dec5c88d22a66fc9f1c3592/route-evidence-delta.csv): 0 new scoped keys.
 38. [Wave A Expo expense receipt recovery](phase4-checkpoints/80720ab0b91513ff9683875f05a6f8e5ec1d0fab/README.md) and [route evidence](phase4-checkpoints/80720ab0b91513ff9683875f05a6f8e5ec1d0fab/route-evidence-delta.csv): 1 new scoped keys.
+39. [Wave A Public dashboard handoff](phase4-checkpoints/e8d90528f7356ab8f14e9f3c8f8846da565575fa/README.md) and [route evidence](phase4-checkpoints/e8d90528f7356ab8f14e9f3c8f8846da565575fa/route-evidence-delta.csv): 1 new scoped keys.

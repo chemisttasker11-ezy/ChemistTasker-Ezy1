@@ -1,0 +1,348 @@
+diff --git a/frontend_web/e2e/frontend-public-dashboard-gate.spec.mjs b/frontend_web/e2e/frontend-public-dashboard-gate.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..60b815142231447f89d35a89d1ef5cd574b23808
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-dashboard-gate.spec.mjs
+@@ -0,0 +1,167 @@
++import { expect, test } from '@playwright/test';
++
++test.skip(process.env.CT_RUN_PUBLIC_POLISH !== '1', 'Requires a local production Next build with synthetic accounts');
++
++const baseline = process.env.CT_DASHBOARD_BASELINE === '1';
++const origin = new URL(process.env.CT_PUBLIC_POLISH_ORIGIN || 'http://127.0.0.1:43998').origin;
++const accountPath = '/api/platform/users/me/';
++const owner = { id: 20, first_name: 'Fixture', role: 'OWNER', email: 'owner@example.invalid' };
++const manager = { ...owner, role: 'PHARMACY_MANAGER', admin_assignments: [
++  { id: 1, pharmacy_id: 100, admin_level: 'OWNER' },
++  { id: 18, pharmacy_id: 160, admin_level: 'ADMIN' },
++  { id: 8, pharmacy_id: 140, admin_level: 'ADMIN' },
++] };
++
++async function local(page, account) {
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Dashboard gate suite requires loopback');
++  const result = { reads: 0, forwards: [], blocked: [] };
++  await page.route('**/*', async route => {
++    const request = route.request();
++    const { origin: target, pathname } = new URL(request.url());
++    if (target !== origin) return route.abort();
++    if (request.method() === 'GET' && pathname === accountPath) {
++      result.reads += 1;
++      return account(route, result.reads);
++    }
++    if (pathname.startsWith('/api/')) {
++      result.blocked.push(`${request.method()} ${pathname}`);
++      return route.fulfill({ status: 401, json: { detail: 'Synthetic signed-out response' } });
++    }
++    if (pathname.startsWith('/dashboard/') && request.isNavigationRequest()) {
++      result.forwards.push(pathname);
++      return route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Vite destination fixture</h1>' });
++    }
++    if (request.method() !== 'GET') {
++      result.blocked.push(`${request.method()} ${pathname}`);
++      return route.abort();
++    }
++    return route.continue();
++  });
++  return result;
++}
++
++async function capture(page, main, testInfo, name) {
++  await page.evaluate(() => document.fonts.ready);
++  const fit = await main.evaluate(node => Array.from(node.querySelectorAll('h1,p,a,button')).every(item => {
++    const rect = item.getBoundingClientRect();
++    return rect.left >= -1 && rect.right <= innerWidth + 1 && item.scrollWidth <= item.clientWidth + 1;
++  }));
++  if (!baseline) expect(fit).toBe(true);
++  if (process.env.CT_AXE_SCRIPT) {
++    await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++    const violations = await main.evaluate(node => window.axe.run(node, {
++      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
++    }).then(result => result.violations.map(({ id }) => id)));
++    await testInfo.attach(`${name}-axe`, { body: JSON.stringify(violations), contentType: 'application/json' });
++    if (!baseline) expect(violations).toEqual([]);
++  }
++  if (process.env.CT_DASHBOARD_EVIDENCE_DIR) {
++    await page.screenshot({ path: `${process.env.CT_DASHBOARD_EVIDENCE_DIR}/${name}.png`, animations: 'disabled' });
++  }
++}
++
++const widths = [{ width: 320, height: 780, zoom: 1.6 }, { width: 390, height: 844 }, { width: 1440, height: 960 }];
++for (const { width, height, zoom } of widths) {
++  test(`dashboard check failure and retry at ${width}px`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height });
++    let release;
++    const hold = new Promise(resolve => { release = resolve; });
++    const audit = await local(page, async (route, attempt) => {
++      if (attempt === 1) return route.fulfill({ status: 503, json: { detail: 'Unpublished fixture failure' } });
++      await hold;
++      return route.fulfill({ status: 200, json: owner });
++    });
++    await page.goto(origin + '/dashboard');
++    if (zoom) await page.evaluate(value => { document.documentElement.style.zoom = value; }, zoom);
++    const main = page.getByRole('main');
++    await expect(main.getByRole('heading')).toHaveText(baseline ? 'Your account is temporarily unavailable.' : 'We couldn’t open your dashboard');
++    await expect(main).not.toContainText('Unpublished fixture failure');
++    await expect(main.getByRole('link', { name: 'Request access' })).toHaveCount(0);
++    await expect(page).toHaveURL(origin + '/dashboard');
++    await capture(page, main, testInfo, `outage-${width}`);
++    const retry = main.getByRole('button', { name: baseline ? 'Try again' : 'Retry dashboard' });
++    if (!baseline) expect(await retry.evaluate(node => node.getBoundingClientRect().bottom)).toBeLessThan(height);
++    await retry.press('Enter');
++    await expect.poll(() => audit.reads).toBe(2);
++    await page.keyboard.press('Enter');
++    if (baseline) {
++      await expect.poll(() => audit.reads).toBe(3);
++    } else {
++      await expect(retry).toBeFocused();
++      await expect(retry).toHaveAttribute('aria-disabled', 'true');
++      await expect(main.getByRole('status')).toHaveText('Checking your dashboard…');
++      expect(audit.reads).toBe(2);
++      if (width === 320) await capture(page, main, testInfo, 'pending-320');
++    }
++    release();
++    await expect(page).toHaveURL(origin + '/dashboard/owner/overview');
++    await expect(page.getByRole('heading', { name: 'Vite destination fixture' })).toBeVisible();
++    expect(audit.forwards).toEqual(['/dashboard/owner/overview']);
++    expect(audit.blocked).toEqual([]);
++  });
++
++  test(`authenticated account without an assigned workspace gets the canonical access action at ${width}px`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height });
++    const audit = await local(page, route => route.fulfill({ status: 200, json: { ...owner, role: 'UNASSIGNED' } }));
++    await page.goto(origin + '/dashboard');
++    if (zoom) await page.evaluate(value => { document.documentElement.style.zoom = value; }, zoom);
++    const main = page.getByRole('main');
++    await expect(main.getByRole('heading', { name: baseline ? 'Access unavailable' : 'No dashboard has been assigned' })).toBeVisible();
++    const request = main.getByRole('link', { name: 'Request access' });
++    await expect(request).toHaveAttribute('href', '/contact?request=access&path=%2Fdashboard');
++    await expect(main.getByRole('button', { name: /retry|try again/i })).toHaveCount(0);
++    await capture(page, main, testInfo, `unassigned-${width}`);
++    if (!baseline) expect(await request.evaluate(node => node.getBoundingClientRect().bottom)).toBeLessThan(height);
++    await request.press('Enter');
++    await expect(page).toHaveURL(url => url.pathname === '/contact' && url.searchParams.get('request') === 'access' && url.searchParams.get('path') === '/dashboard');
++    expect(audit.forwards).toEqual([]);
++    expect(audit.blocked).toEqual([]);
++  });
++}
++
++test('signed-out Dashboard goes to canonical sign-in rather than a permission or outage screen', async ({ page }) => {
++  const audit = await local(page, route => route.fulfill({ status: 401, json: { detail: 'Synthetic signed-out account' } }));
++  await page.goto(origin + '/dashboard');
++  await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === '/dashboard');
++  expect(audit.forwards).toEqual([]);
++  expect(audit.blocked.every(call => /\/api\/v1\/(?:users\/)?(?:csrf|token\/refresh)/.test(call))).toBeTruthy();
++});
++
++for (const [name, user, destination] of [
++  ['assigned manager', manager, '/dashboard/admin/140/overview'],
++  ['unassigned manager', { ...manager, admin_assignments: [] }, '/dashboard/admin-invitations'],
++  ['verified pharmacist', { ...owner, role: 'PHARMACIST' }, '/dashboard/pharmacist/overview'],
++]) {
++  test(`dashboard keeps the existing destination for a synthetic ${name}`, async ({ page }) => {
++    const audit = await local(page, route => route.fulfill({ status: 200, json: user }));
++    await page.goto(origin + '/dashboard');
++    await expect(page).toHaveURL(origin + destination);
++    await expect(page.getByRole('heading', { name: 'Vite destination fixture' })).toBeVisible();
++    expect(audit.forwards).toEqual([destination]);
++    expect(audit.blocked).toEqual([]);
++  });
++}
++
++
++test('persistent outage leaves recovery enabled and a working route back to ChemistTasker', async ({ page }, testInfo) => {
++  test.skip(baseline, 'Final recovery-state regression');
++  await page.setViewportSize({ width: 320, height: 780 });
++  const audit = await local(page, route => route.fulfill({ status: 503, json: { detail: 'Unpublished fixture failure' } }));
++  await page.goto(origin + '/dashboard');
++  await page.evaluate(() => { document.documentElement.style.zoom = 1.6; });
++  const main = page.getByRole('main');
++  const retry = main.getByRole('button', { name: 'Retry dashboard' });
++  await retry.press('Enter');
++  await expect(main.getByRole('status')).toHaveText('The dashboard still can’t open.');
++  await expect(retry).toBeEnabled();
++  await expect(retry).toBeFocused();
++  expect(audit.reads).toBe(2);
++  await capture(page, main, testInfo, 'persistent-320');
++  await page.keyboard.press('Tab');
++  const home = main.getByRole('link', { name: 'Back to ChemistTasker' });
++  await expect(home).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(origin + '/');
++  expect(audit.forwards).toEqual([]);
++  expect(audit.blocked).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/app/dashboard/dashboard-gate.module.css b/frontend_web/landing_next/app/dashboard/dashboard-gate.module.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..281f38ad81df476a7f2dcad4a34dcd414a9c75f3
+--- /dev/null
++++ b/frontend_web/landing_next/app/dashboard/dashboard-gate.module.css
+@@ -0,0 +1,87 @@
++.shell {
++  min-height: 100svh;
++  padding: clamp(2rem, 8vh, 6rem) clamp(.75rem, 5vw, 2rem);
++  background: radial-gradient(ellipse at top, #f6f0ff, var(--ct-surface-muted) 60%);
++}
++
++.panel {
++  display: grid;
++  justify-items: start;
++  gap: var(--ct-space-4);
++  max-width: 40rem;
++  margin: auto;
++  padding: clamp(1rem, 5vw, 2.5rem);
++  border: 1px solid var(--ct-border);
++  border-radius: var(--ct-radius-xl);
++  background: var(--ct-surface);
++  box-shadow: var(--ct-shadow-md);
++  overflow-wrap: anywhere;
++}
++
++.panel h1 {
++  font-size: clamp(1.75rem, 4vw, 2.5rem);
++}
++
++.actions {
++  display: flex;
++  align-items: center;
++  flex-wrap: wrap;
++  gap: var(--ct-space-2) var(--ct-space-5);
++}
++
++.actions :is(button, a) {
++  max-width: 100%;
++  border: 0;
++  font-size: .9375rem;
++  white-space: normal;
++}
++
++.actions button[aria-disabled="true"] {
++  cursor: wait;
++  transform: none;
++}
++
++.feedback {
++  font-size: .875rem;
++}
++
++.feedback:empty {
++  margin-top: calc(-1 * var(--ct-space-4));
++}
++
++.icon {
++  display: grid;
++  place-items: center;
++}
++
++@media (max-width: 35rem) {
++  .shell {
++    padding-block: var(--ct-space-4);
++  }
++
++  .panel {
++    gap: var(--ct-space-3);
++  }
++
++  .panel h1 {
++    font-size: 1.5rem;
++  }
++
++  .panel p {
++    line-height: 1.5;
++  }
++
++  .icon {
++    width: var(--ct-space-8);
++    height: var(--ct-space-8);
++  }
++
++  .icon svg {
++    width: 1.2rem;
++    height: 1.2rem;
++  }
++
++  .feedback:empty {
++    margin-top: calc(-1 * var(--ct-space-3));
++  }
++}
+diff --git a/frontend_web/landing_next/app/dashboard/page.tsx b/frontend_web/landing_next/app/dashboard/page.tsx
+index 7df8d1beba421ac3281e02f0466c4a5b47f1de85..6f271ce61dda4bf0ee2f43d3f41af6567d8c4936 100644
+--- a/frontend_web/landing_next/app/dashboard/page.tsx
++++ b/frontend_web/landing_next/app/dashboard/page.tsx
+@@ -1,8 +1,71 @@
+ 'use client';
+-import {useEffect} from 'react';
+-import {useSession} from '@/shared/session-provider';
+-import {loginHref} from '@/shared/browser-session';
+-import {resolveUserHomePath} from '@/migrated/utils/dashboardPath';
+-import {authDomain} from '@chemisttasker/shared-core';
++
++import { useEffect, useRef, useState } from 'react';
+ import Link from 'next/link';
+-export default function DashboardGate(){const {user,status,reload}=useSession();useEffect(()=>{if(status==='anonymous')window.location.replace(loginHref('/dashboard'));else if(status==='authenticated'&&user){const path=resolveUserHomePath(user);if(path!=='/dashboard')window.location.replace(path);}},[user,status]);return <main className="container" style={{padding:'64px 24px'}}>{status==='unavailable'?<><h1>Your account is temporarily unavailable.</h1><button onClick={()=>void reload()}>Try again</button></>:user&&resolveUserHomePath(user)==='/dashboard'?<><h1>Access unavailable</h1><p>Your current account does not have a dashboard assigned. Ask the ChemistTasker team to review which workspace you need.</p><Link href={authDomain.accessRequestHref('/dashboard')}>Request access</Link><p>Your permissions stay the same until an authorised person changes them.</p></>:<p role="status">Opening your dashboard…</p>}</main>;}
++import { LayoutDashboard } from 'lucide-react';
++import { authDomain } from '@chemisttasker/shared-core';
++import { useSession } from '@/shared/session-provider';
++import { loginHref } from '@/shared/browser-session';
++import { resolveUserHomePath } from '@/migrated/utils/dashboardPath';
++import styles from './dashboard-gate.module.css';
++
++export default function DashboardGate() {
++  const { user, status, reload } = useSession();
++  const retryInFlight = useRef(false);
++  const [retry, setRetry] = useState<'idle' | 'checking' | 'finished'>('idle');
++  const homePath = status === 'authenticated' && user ? resolveUserHomePath(user) : null;
++
++  useEffect(() => {
++    if (status === 'anonymous') window.location.replace(loginHref('/dashboard'));
++    else if (homePath && homePath !== '/dashboard') window.location.replace(homePath);
++  }, [status, homePath]);
++
++  async function retryDashboard() {
++    if (retryInFlight.current) return;
++    retryInFlight.current = true;
++    setRetry('checking');
++    try {
++      await reload();
++    } finally {
++      retryInFlight.current = false;
++      setRetry('finished');
++    }
++  }
++
++  return (
++    <main className={styles.shell}>
++      <section className={styles.panel} aria-labelledby="dashboard-title">
++        <span className={`icon-box purple ${styles.icon}`} aria-hidden="true"><LayoutDashboard size={23} /></span>
++        {status === 'unavailable' ? (
++          <>
++            <h1 id="dashboard-title">We couldn’t open your dashboard</h1>
++            <p>We couldn’t check your workspace. Try again shortly.</p>
++            <div className={styles.actions}>
++              <button type="button" className="button primary" aria-disabled={retry === 'checking'}
++                onClick={() => void retryDashboard()}>Retry dashboard</button>
++              <Link className="text-link" href="/">Back to ChemistTasker</Link>
++            </div>
++            <p role="status" className={styles.feedback}>
++              {retry === 'checking' ? 'Checking your dashboard…'
++                : retry === 'finished' ? 'The dashboard still can’t open.' : ''}
++            </p>
++          </>
++        ) : homePath === '/dashboard' ? (
++          <>
++            <h1 id="dashboard-title">No dashboard has been assigned</h1>
++            <p>Ask the team to review which workspace you need.</p>
++            <div className={styles.actions}>
++              <Link className="button primary" href={authDomain.accessRequestHref('/dashboard')}>Request access</Link>
++            </div>
++            <p className={styles.feedback}>Your permissions stay the same until an authorised person changes them.</p>
++          </>
++        ) : (
++          <>
++            <h1 id="dashboard-title">Opening your dashboard</h1>
++            <p role="status">{status === 'anonymous' ? 'Taking you to sign-in…' : 'Finding your workspace…'}</p>
++          </>
++        )}
++      </section>
++    </main>
++  );
++}

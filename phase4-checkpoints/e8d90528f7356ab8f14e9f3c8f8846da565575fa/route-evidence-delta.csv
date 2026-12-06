@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/dashboard,Synthetic public sign-in and workspace handoff personas,"Exact Next route distinguishing temporary read failure from known unassigned identity; single retry, keyboard focus, working canonical sign-in and recovery or scoped access paths.",Built Next Chromium and scoped Axe,yes

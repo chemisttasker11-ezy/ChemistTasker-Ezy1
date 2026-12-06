@@ -111,3 +111,6 @@ Resolved verified pre-existing clipping, without redesigning the existing docume
 
 ## Expo expense receipt recovery
 One exact Expo entry scoped. Temporary load failure, unavailable record and access denial are distinguishable and have their own working next step.
+
+## Public dashboard handoff
+Scoped receipts now cover all 11 inventory entries in Public-J01. That is not connected-journey or family acceptance. The exact bridge distinguishes retry, access and sign-in without changing existing role destinations.
