@@ -28,7 +28,7 @@ function harness(screen = 'engagements') {
   const { WorkforceParityScreen } = load('features/parity/workforce.tsx', {
     react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { View: 'View' },
-    'react-native-paper': { Button: 'Button', Card: 'Card', Checkbox: 'Checkbox', Chip: 'Chip', IconButton: 'IconButton', Switch: 'Switch', Text: 'Text' },
+    'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'Card.Content' }), Checkbox: 'Checkbox', Chip: 'Chip', IconButton: 'IconButton', Switch: 'Switch', Text: 'Text' },
     '@/components/security/GuardedModal': { GuardedDatePickerInput: 'DatePickerInput' },
     'expo-router': { useRouter: () => ({ push: path => pushes.push(path) }), useLocalSearchParams: () => params },
     'expo-file-system': { File: class {}, Paths: {} }, 'expo-sharing': {},
@@ -38,6 +38,7 @@ function harness(screen = 'engagements') {
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 9, selectedPharmacyName: 'Other workspace' }) },
     '@/context/AuthContext': { useAuth: () => ({ user, hasCapability: () => true }) },
     '@/utils/authSession': { getSessionGeneration: () => session },
+    '@/constants/tokens': { colors: { tone: { violet: {} } }, font: { outfit: {} }, radius: {}, space: {}, touch: { min: 44 } },
     './ParityUI': { ...components, palette: {} }, './utils': load('features/parity/utils.ts', {}),
   });
   const Component = () => jsx(WorkforceParityScreen, { screen });
@@ -101,14 +102,41 @@ test('rate history discards a late response from a previously selected pharmacy'
   h.setParams({ pharmacy_id: '9', id: 'term-9' });
   h.setPending(active.promise);
   await h.scheduler.settle(h.Component);
-  old.resolve([{ public_id: 'term-42', membership_id: 42, award_classification: 'Other pharmacy terms' }]);
-  active.resolve([{ public_id: 'term-9', membership_id: 9, award_classification: 'Correct pharmacy terms' }]);
+  old.resolve([{ public_id: 'term-42', pharmacy_id: 42, membership_id: 42, award_classification: 'Other pharmacy terms' }]);
+  active.resolve([{ public_id: 'term-9', pharmacy_id: 9, membership_id: 9, award_classification: 'Correct pharmacy terms' }]);
   const nodes = await h.scheduler.settle(h.Component);
-  const rows = nodes.filter(node => node.type === 'DataRow');
-  assert.deepEqual(rows.map(row => row.props.title), ['Correct pharmacy terms']);
-  rows[0].props.onPress();
+  assert.ok(nodes.find(node => node.type === 'Text' && node.props.children === 'Correct pharmacy terms'));
+  assert.ok(!nodes.find(node => node.type === 'Text' && node.props.children === 'Other pharmacy terms'));
+  nodes.find(node => node.type === 'Button' && node.props.children === 'View terms').props.onPress();
   assert.deepEqual(h.pushes, ['/workforce/employment-engagements/term-9?pharmacy_id=9']);
   assert.deepEqual(h.calls, [42, 9]);
+});
+
+test('history access and stale links have direct destinations without retry or leaked terms', async () => {
+  const cases = [
+    [() => Promise.reject({ status: 403 }), 'Open dashboard', '/owner/dashboard'],
+    [() => Promise.reject({ status: 401 }), 'Sign in', '/login'],
+    [() => Promise.reject({ status: 404 }), 'Open employment list', '/workforce/employment-engagements?pharmacy_id=42'],
+    [() => Promise.resolve([{ pharmacy_id: 9, public_id: 'term-42', award_classification: 'Private other terms' }]),
+      'Open dashboard', '/owner/dashboard'],
+    [() => Promise.resolve([{ pharmacy_id: 42, public_id: 'another-worker', award_classification: 'Private other terms' }]),
+      'Open employment list', '/workforce/employment-engagements?pharmacy_id=42'],
+  ];
+  for (const [fixture, label, path] of cases) {
+    const h = harness('history');
+    h.setParams({ pharmacy_id: '42', id: 'term-42' });
+    const request = deferred();
+    h.setPending(request.promise);
+    await h.scheduler.settle(h.Component);
+    await fixture().then(request.resolve, request.reject);
+    const nodes = await h.scheduler.settle(h.Component);
+    assert.equal(nodes.some(node => node.type === 'DataRow' || node.type === 'EmptyState'), false);
+    assert.equal(nodes.find(node => node.type === 'ParityPage').props.onRetry, undefined);
+    assert.ok(!nodes.find(node => node.type === 'Text' && node.props.children === 'Private other terms'));
+    nodes.find(node => node.type === 'Button' && node.props.children === label).props.onPress();
+    assert.deepEqual(h.pushes, [path]);
+    assert.deepEqual(h.calls, [42]);
+  }
 });
 
 test('late employment read after logout cannot repopulate the new account', async () => {
