@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { staffPersonas } from './persona-data';
 import { mobileAppLinks, publicRoutes } from '@/public/routes';
 import {useSession} from '@/shared/session-provider';
+import {loginHref} from '@/shared/browser-session';
 import AccountControls from '@/shared/account-controls';
 import { useEffect, useRef, useState } from 'react';
 import { MeasuringCylinder } from '@/features/paediatric-calculator/components/measuring-cylinder';
@@ -40,6 +41,7 @@ export default function LandingPage() {
   const [staffRole, setStaffRole] = useState(4);
   const staffRailRef = useRef<HTMLDivElement>(null);
   const activeStaff = staffPersonas[staffRole];
+  const isManager = activeStaff.signupRole === null;
   const roleSignupLabel = activeStaff.signupRole === 'OWNER' ? 'Create a pharmacy owner account'
     : activeStaff.signupRole === 'PHARMACIST' ? 'Create a pharmacist account' : 'Create a pharmacy team account';
   const orderedStaff = staffPersonas.map((_, position) => {
@@ -158,13 +160,13 @@ export default function LandingPage() {
           <div className="role-copy persona-copy" key={`copy-${staffRole}`}>
             <h3>Made for your role.</h3>
             <ul className="check-list">{activeStaff.benefits.map(benefit => <li key={benefit}><Check/>{benefit}</li>)}</ul>
-            {status === 'anonymous' && !activeStaff.signupRole &&
-              <p>Manager access comes from your pharmacy owner’s invitation. Open the invitation to join. If you’ve already joined, sign in.</p>}
+            {isManager && status === 'anonymous' &&
+              <p>Manager access comes from your pharmacy owner’s invitation. Use the account they invited. <strong>No invitation yet?</strong> Ask your pharmacy owner to send one to the email you use for ChemistTasker.</p>}
             <div className="persona-actions">
               {status === 'authenticated' && <LinkButton path={publicRoutes.dashboard}>Open my workspace</LinkButton>}
-              {status === 'anonymous' && (activeStaff.signupRole
-                ? <LinkButton path={`${publicRoutes.register}?role=${activeStaff.signupRole}`}>{roleSignupLabel}</LinkButton>
-                : <LinkButton path="/login">Sign in to my workspace</LinkButton>)}
+              {status === 'anonymous' && (isManager
+                ? <LinkButton path={loginHref(publicRoutes.adminInvitations)}>Sign in to check invitations</LinkButton>
+                : <LinkButton path={`${publicRoutes.register}?role=${activeStaff.signupRole}`}>{roleSignupLabel}</LinkButton>)}
               {status === 'loading' && <span role="status">Checking your session…</span>}
               {status === 'unavailable' && <button type="button" className="button secondary" onClick={() => void reload()}>Retry account check</button>}
               <Link className="text-link persona-secondary" href={activeStaff.secondaryPath}>{activeStaff.secondary}<ArrowRight size={18}/></Link>

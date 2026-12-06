@@ -42,7 +42,7 @@ test('public manager choice gives invite guidance and newcomer opens Explorer wi
   const workspaces = page.locator('#workspaces');
   await workspaces.getByRole('button', { name: 'Show Pharmacy Manager benefits' }).press('Enter');
   await expect(workspaces.getByText(/Manager access comes from your pharmacy owner/)).toBeVisible();
-  await expect(workspaces.getByRole('link', { name: 'Sign in to my workspace' })).toHaveAttribute('href', '/login');
+  await expect(workspaces.getByRole('link', { name: 'Sign in to check invitations' })).toHaveAttribute('href', '/login?next=%2Fdashboard%2Fadmin-invitations');
   await page.getByRole('link', { name: 'New to pharmacy', exact: true }).first().press('Enter');
   await expect(page).toHaveURL(/\/register\?role=EXPLORER$/, { timeout: 30000 });
   await expect(page.getByRole('radio', { name: /New to pharmacy in Australia/ })).toBeChecked();
