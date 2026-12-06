@@ -94,6 +94,23 @@ def assert_no_internal_detail(testcase, response):
         testcase.assertNotIn(marker, body)
 
 
+class PublicNotFoundTests(SimpleTestCase):
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=['testserver'])
+    def test_unknown_api_and_page_paths(self):
+        from rest_framework.exceptions import NotFound
+        from rest_framework.settings import api_settings
+
+        response = self.client.get('/api/v1/does-not-exist', secure=True)
+        expected = api_settings.EXCEPTION_HANDLER(NotFound(), {'request': None})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response['Content-Type'], 'application/json')
+        self.assertEqual(response.json(), expected.data)
+        assert_no_internal_detail(self, response)
+        page = self.client.get('/no-such-page/', secure=True)
+        self.assertEqual(page.status_code, 404)
+        self.assertNotIn('application/json', page['Content-Type'])
+
+
 class StaticErrorSurfaceTests(SimpleTestCase):
     def test_no_debug_markers_in_string_literals(self):
         offenders = [
