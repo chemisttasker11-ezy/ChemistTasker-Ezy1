@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**164 of 546 routes have scoped checks.** The technician’s worked booking now opens only its verified draft. The Explorer overview keeps all metrics readable at enlarged text. Two new scoped keys, not two complete journeys.
+**164 of 546 routes have scoped checks.** The Phase 4 candidate preserves and integrates the verified Finance panel split and two Marketplace client contracts, without overwriting later work.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -103,3 +103,4 @@ Recovery and evidence, in replay order:
 84. [Return confirmed Expo attendance decisions to the fresh scoped review queue](phase4-checkpoints/2b0ef28d2b46372a2ac318ea123fa6d23c42f5a0/README.md) and [route evidence](phase4-checkpoints/2b0ef28d2b46372a2ac318ea123fa6d23c42f5a0/route-evidence-delta.csv): 0 new scoped keys.
 85. [Record the mandatory post-Phase 4 milestones in the master plan](phase4-checkpoints/1e00df5c8298ac41bf27bfe96f40a398e39fa319/README.md) and [route evidence](phase4-checkpoints/1e00df5c8298ac41bf27bfe96f40a398e39fa319/route-evidence-delta.csv): 0 new scoped keys.
 86. [Verify linked booking to invoice and polish compact Explorer metrics](phase4-checkpoints/c7f658767993503128994857938171e98c3564b3/README.md) and [route evidence](phase4-checkpoints/c7f658767993503128994857938171e98c3564b3/route-evidence-delta.csv): 2 new scoped keys.
+87. [Integrate verified Finance and Marketplace work without replaying the draft](phase4-checkpoints/1c66bb2b29cc03a8cd0b88d6f08470f54583db31/README.md) and [route evidence](phase4-checkpoints/1c66bb2b29cc03a8cd0b88d6f08470f54583db31/route-evidence-delta.csv): 0 new scoped keys.

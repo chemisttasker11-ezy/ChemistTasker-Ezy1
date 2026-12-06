@@ -255,3 +255,6 @@ The existing master plan now records optional onboarding dashboard, contextual f
 
 ## Connected Web delivery batch
 History to a verified unsaved invoice and compact Explorer overview after role handoff. Two new Web route keys, existing eligible invoice and Explorer keys get deeper evidence only.
+
+## Verified cross-agent integration
+Take only the disjoint Finance panels and typed Marketplace client methods with checks. Preserve evolved linked-invoice recovery, account/scope fences and approved artwork; no duplicate route credit.
