@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**165 of 546 routes have scoped checks.** Both Web hosts now guide users with expired or unavailable reset links to a fresh next step before showing a form; one new Web route has evidence.
+**166 of 546 routes have scoped checks.** Closing an invoice returns to the exact cancellation case, Expo checks uncertain roster publication without repeating the write, and Public returns genuine HTTP 404 for unavailable articles. One newly scoped Web route.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 65 / 304 |
-| Vite | 63 / 193 |
+| Vite | 64 / 193 |
 | Next | 36 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -108,3 +108,4 @@ Recovery and evidence, in replay order:
 89. [Verify connected kiosk offline recovery and keep Disconnect accessible](phase4-checkpoints/97566ba44a2643677b405a223cc7e21dfe06116d/README.md) and [route evidence](phase4-checkpoints/97566ba44a2643677b405a223cc7e21dfe06116d/route-evidence-delta.csv): 0 new scoped keys.
 90. [Confirm the exact roster publication after a lost response without replay](phase4-checkpoints/8ea50a731eb56549e2c5f8a0e28d672720efb26d/README.md) and [route evidence](phase4-checkpoints/8ea50a731eb56549e2c5f8a0e28d672720efb26d/route-evidence-delta.csv): 0 new scoped keys.
 91. [Verify password reset links before presenting the Web forms](phase4-checkpoints/a62a57e9ae2a171d53b159cc4d30b609c5d9c4bc/README.md) and [route evidence](phase4-checkpoints/a62a57e9ae2a171d53b159cc4d30b609c5d9c4bc/route-evidence-delta.csv): 1 new scoped keys.
+92. [Verify cancellation, roster publication and editorial recovery together](phase4-checkpoints/517d94ca99d3f9d440c6a7d0c16ee04aa05fe789/README.md) and [route evidence](phase4-checkpoints/517d94ca99d3f9d440c6a7d0c16ee04aa05fe789/route-evidence-delta.csv): 1 new scoped keys.

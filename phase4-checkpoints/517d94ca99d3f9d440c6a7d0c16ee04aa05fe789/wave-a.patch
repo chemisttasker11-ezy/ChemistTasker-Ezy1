@@ -1,0 +1,726 @@
+diff --git a/frontend_mobile/features/parity/roster.tsx b/frontend_mobile/features/parity/roster.tsx
+index 39fec467b13f4042bb2d0d73e391a7822258ea98..809398458d3cd73b557d2229333230dc7a6ffc1d 100644
+--- a/frontend_mobile/features/parity/roster.tsx
++++ b/frontend_mobile/features/parity/roster.tsx
+@@ -32,6 +32,8 @@ type RosterScreen =
+   | 'templates'
+   | 'approvals'
+   | 'audit';
++type RepublishRecovery = 'unconfirmed' | 'checking' | 'retry' | 'published';
++type RepublishNotify = 'worker' | 'team' | 'none';
+ 
+ const roster = rosterV2;
+ 
+@@ -121,11 +123,22 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState('');
+   const [readFailure, setReadFailure] = useState<RosterReadFailure | null>(null);
+-  const [republishNotify, setRepublishNotify] = useState<'worker' | 'team' | 'none'>('worker');
++  const [republishNotify, setRepublishNotify] = useState<RepublishNotify>('worker');
+   const [republishReview, setRepublishReview] = useState<{ slotId: number; warnings: RosterRepublishWarning[] } | null>(null);
++  const [republishRecoveries, setRepublishRecoveries] = useState<Record<string, RepublishRecovery>>({});
++  const latestRepublishRecoveries = useRef<Record<string, RepublishRecovery>>({});
++  const previousRepublishNotify = useRef<Record<string, RepublishNotify>>({});
++  const setRepublishRecovery = (key: string, status?: RepublishRecovery) => {
++    const next = { ...latestRepublishRecoveries.current };
++    if (status) next[key] = status;
++    else delete next[key];
++    latestRepublishRecoveries.current = next;
++    setRepublishRecoveries(next);
++  };
+ 
+   const [coverAssignment, setCoverAssignment] = useState<number | null>(null);
+   const [coverNotice, setCoverNotice] = useState('');
++  const [publicationNotice, setPublicationNotice] = useState('');
+   const slotMutation = useRef<object | null>(null);
+   const acquireSlotMutation = () => {
+     if (!authorityCurrent() || slotMutation.current || loading || busy) return null;
+@@ -210,7 +223,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+     return <ParityPage title={titles[screen]}><PharmacyRequired onOpen={() => router.push(dashboard)} /></ParityPage>;
+   }
+ 
+-  if (screen === 'workspace' && readFailure) {
++  if (readFailure) {
+     return <RosterEntryRecovery title={titles[screen]} pharmacyName={pharmacyName} failure={readFailure}
+       onRetry={load} onDashboard={() => router.replace(dashboard)} />;
+   }
+@@ -262,6 +275,19 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+   const slotIdFor = (row: any) => Number(row?.slot_id ?? row?.slotId ?? row?.slot?.id ?? 0);
+   const shiftIdFor = (row: any) => Number(row?.shift_id ?? row?.shiftId ?? row?.shift?.id ?? row?.shift ?? 0);
+   const isRowUnpublished = (row: any) => Boolean(row?.is_unpublished ?? row?.isUnpublished);
++  const occurrenceFor = (row: any) => {
++    const slotId = slotIdFor(row);
++    const shiftId = shiftIdFor(row);
++    const date = row?.date ?? row?.slot_date ?? row?.slotDate;
++    if (!Number.isSafeInteger(slotId) || slotId <= 0 || !Number.isSafeInteger(shiftId) || shiftId <= 0
++      || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
++    return { slotId, shiftId, date, key: `${shiftId}:${slotId}:${date}` };
++  };
++  const publicationIsUncertain = (row: any) => {
++    const occurrence = occurrenceFor(row);
++    return occurrence && Boolean(republishRecoveries[occurrence.key]) &&
++      (republishRecoveries[occurrence.key] !== 'published' || isRowUnpublished(row));
++  };
+ 
+   const unpublishRosterShift = async (row: any) => {
+     const slotId = slotIdFor(row);
+@@ -275,6 +301,11 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+     setError('');
+     try {
+       await ticket.run(() => roster.unpublishShift(slotId));
++      const occurrence = occurrenceFor(row);
++      if (occurrence && ticket.isCurrent() && authorityCurrent()) {
++        setRepublishRecovery(occurrence.key);
++        delete previousRepublishNotify.current[occurrence.key];
++      }
+       release();
+       if (authorityCurrent()) await load();
+     } catch (e) {
+@@ -283,29 +314,85 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+   };
+ 
+   const republishRosterShift = async (row: any) => {
+-    const slotId = slotIdFor(row);
+-    if (!slotId) {
+-      setError('This roster shift is missing its slot id.');
++    const occurrence = occurrenceFor(row);
++    if (!occurrence) {
++      setError('This shift could not be verified. Refresh the roster before republishing.');
+       return;
+     }
++    const { key, slotId } = occurrence;
++    if (latestRepublishRecoveries.current[key]) return;
+     const release = acquireSlotMutation();
+     if (!release) return;
+     const ticket = requestScope.begin('action');
+     setError('');
++    setCoverNotice('');
++    setPublicationNotice('');
++    previousRepublishNotify.current[key] = republishNotify;
+     try {
+       const keys = republishReview?.slotId === slotId ? republishReview.warnings.map(item => item.warning_key) : undefined;
+-      await ticket.run(() => roster.republishShift(slotId, republishNotify, keys));
++      const result = await ticket.run(() => roster.republishShift(slotId, republishNotify, keys)) as
++        { slot_id?: unknown; is_unpublished?: unknown } | null;
++      if (!ticket.isCurrent() || !authorityCurrent()) return;
++      if (result?.slot_id !== slotId || result.is_unpublished !== false) {
++        setRepublishRecovery(key, 'unconfirmed');
++        return;
++      }
++      setRepublishRecovery(key, 'published');
+       release();
+-      if (authorityCurrent()) { setCoverNotice(row.cover_released_at ? 'Shift republished. Manage outside-cover offers in Shifts.' : 'Shift republished.'); await load(); }
++      setCoverNotice(row.cover_released_at ? 'Shift republished. Manage outside-cover offers in Shifts.' : 'Shift republished.');
++      await load();
+     } catch (e) {
+       if (ticket.isCurrent() && authorityCurrent()) {
+         const warnings = rosterRepublishWarnings(e);
+         setRepublishReview(warnings ? { slotId, warnings } : null);
+-        if (!warnings) setError(errorMessage(e, 'Unable to republish shift.'));
++        if (!warnings) {
++          if (rosterReadFailure(e) === 'access') { setPeriod(null); setReadFailure('access'); }
++          else setRepublishRecovery(key, 'unconfirmed');
++        }
+       }
+     } finally { release(); }
+   };
+ 
++  const checkShiftPublication = async (row: any) => {
++    const occurrence = occurrenceFor(row);
++    if (!occurrence) return;
++    const { key, slotId, shiftId, date } = occurrence;
++    const status = latestRepublishRecoveries.current[key];
++    if (status !== 'unconfirmed' && status !== 'retry' && !(status === 'published' && isRowUnpublished(row))) return;
++    const release = acquireSlotMutation();
++    if (!release) return;
++    const ticket = requestScope.begin('action');
++    setPublicationNotice('');
++    setRepublishRecovery(key, 'checking');
++    try {
++      // Re-read only this selected pharmacy and week; a missing/mismatched row
++      // is not authority to either announce publication or resend a command.
++      const refreshed = await ticket.run(() => roster.getPeriod(pharmacyId, weekStart));
++      if (!ticket.isCurrent() || !authorityCurrent()) return;
++      const scoped = refreshed?.pharmacy_id === pharmacyId && refreshed.week_start === weekStart
++        && refreshed.period_id === periodId && refreshed.status === 'PUBLISHED';
++      const matching = scoped ? [...asArray<any>(refreshed.assignments), ...asArray<any>(refreshed.vacant_slots)]
++        .filter(item => item?.slot_id === slotId && item?.shift_id === shiftId && item?.date === date) : [];
++      if (matching.length && matching.every(item => item.is_unpublished === false)) {
++        setPeriod(refreshed);
++        setRepublishRecovery(key, 'published');
++        setRepublishReview(null);
++        setPublicationNotice('The roster confirms this shift is published.');
++      } else if (matching.length && matching.every(item => item.is_unpublished === true)) {
++        setPeriod(refreshed);
++        setRepublishRecovery(key);
++        setRepublishReview(null);
++        const original = previousRepublishNotify.current[key];
++        if (original) setRepublishNotify(original);
++        setPublicationNotice('This shift is still unpublished. Review your notification choice before republishing.');
++      } else setRepublishRecovery(key, 'retry');
++    } catch (e) {
++      if (!ticket.isCurrent() || !authorityCurrent()) return;
++      if (rosterReadFailure(e) === 'access') { setPeriod(null); setReadFailure('access'); }
++      else setRepublishRecovery(key, 'retry');
++    } finally { release(); }
++  };
++
+   const editRosterShift = (row: any) => {
+     const shiftId = shiftIdFor(row);
+     const slotId = slotIdFor(row);
+@@ -335,6 +422,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+   const renderShiftActions = (row: any) => {
+     const unpublished = isRowUnpublished(row);
+     const published = String(period?.status || '').toUpperCase() === 'PUBLISHED';
++    const occurrence = occurrenceFor(row);
++    const recovery = occurrence ? republishRecoveries[occurrence.key] : undefined;
+     const warnings = republishReview?.slotId === slotIdFor(row) ? republishReview?.warnings : undefined;
+     const retained = Boolean(row.cover_released_at);
+     const review: RosterCoverReview | undefined = row.cover_review;
+@@ -344,6 +433,15 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+     return (
+       <View style={{ gap: 6, marginTop: 6 }}>
+         {retained ? <InfoNote title="Original assignment retained">The worker’s original assignment and pay history remain recorded.</InfoNote> : null}
++        {publicationIsUncertain(row) ? <>
++          <View accessibilityLiveRegion="polite"><InfoNote title="Publication not yet confirmed" tone="warning">
++            {recovery === 'retry' ? 'We couldn’t verify this shift. Check again before republishing.'
++              : 'Check this shift before trying to publish it again.'}
++          </InfoNote></View>
++          <Button mode="contained" contentStyle={{ minHeight: 44 }} disabled={controlsDisabled || recovery === 'checking'} onPress={() => void checkShiftPublication(row)}>
++            {recovery === 'checking' ? 'Checking shift status…' : 'Check shift status'}
++          </Button>
++        </> : <>
+         {published && !unpublished && !retained ? (
+           <Button mode="outlined" disabled={controlsDisabled} onPress={() => void unpublishRosterShift(row)}>
+             Unpublish for editing
+@@ -365,7 +463,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+             <InfoNote title="Unpublished">Hidden from workers until this shift is republished.</InfoNote>
+             <ChoiceChips
+               value={republishNotify}
+-              onChange={(value) => setRepublishNotify(value as 'worker' | 'team' | 'none')}
++              onChange={(value) => setRepublishNotify(value as RepublishNotify)}
+               disabled={controlsDisabled}
+               options={[
+                 { value: 'worker', label: 'Notify worker' },
+@@ -379,6 +477,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+             </Button>
+           </>
+         ) : unpublished ? <InfoNote title="Draft week">Edit this shift, then review and publish the whole week to make it visible to workers.</InfoNote> : null}
++        </>}
+       </View>
+     );
+   };
+@@ -528,6 +627,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+         { label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success' },
+       ]} />
+       {coverNotice ? <InfoNote title="Roster update" tone="success">{coverNotice}</InfoNote> : null}
++      {publicationNotice ? <View accessibilityLiveRegion="polite"><InfoNote title="Shift status">{publicationNotice}</InfoNote></View> : null}
+       {!!period?.removed_member_work?.length && <Section title="Review work for members who have left">
+         <Text>These assignments were retained when membership access ended. Review them and open cover where needed.</Text>
+         <MemberWorkReview rows={period.removed_member_work} onSaved={load} />
+@@ -535,8 +635,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+       {screen === 'staff' ? <Section title="Staff allocation">
+         {(grouped as any[]).length ? (grouped as any[]).map((group:any,index:number)=><Card key={index} mode="outlined"><Card.Content style={{gap:8}}><Text variant="titleSmall">{group.label}</Text>{group.rows.map((row:any,i:number)=><View key={i} style={{gap:4}}><Text variant="bodySmall" style={{color:palette.muted}}>{slotSummary(row)} · {replaceUnderscore(row.role || row.role_needed || '')}</Text>{renderShiftActions(row)}</View>)}</Card.Content></Card>) : <EmptyState title="No assignments" body="Create roster shifts or assign workers to this week." />}
+       </Section> : <Section title={screen === 'calendar' ? 'Week schedule' : 'Roster assignments'}>
+-        {assignments.length ? assignments.map((row:any,index:number)=><View key={row.assignment_id || row.id || index} style={{gap:4}}><DataRow title={row.worker_name || row.user_name || row.user?.name || 'Assigned worker'} subtitle={`${slotSummary(row)} · ${replaceUnderscore(row.role || row.role_needed || row.shift?.role_needed || '')}`} status={row.cover_released_at ? "Original retained" : isRowUnpublished(row) ? "Unpublished" : "Assigned"} />{renderShiftActions(row)}</View>) : <EmptyState title="No assignments" body="This roster week has no assigned shifts yet." />}
+-        {vacant.map((row:any,index:number)=><View key={'vacant'+(row.id||index)} style={{gap:4}}><DataRow title={replaceUnderscore(row.role || row.role_needed || 'Open role')} subtitle={slotSummary(row)} status={isRowUnpublished(row) ? "Unpublished" : "Vacant"} />{renderShiftActions(row)}</View>)}
++        {assignments.length ? assignments.map((row:any,index:number)=><View key={row.assignment_id || row.id || index} style={{gap:4}}><DataRow title={row.worker_name || row.user_name || row.user?.name || 'Assigned worker'} subtitle={`${slotSummary(row)} · ${replaceUnderscore(row.role || row.role_needed || row.shift?.role_needed || '')}`} status={row.cover_released_at ? "Original retained" : publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Assigned"} />{renderShiftActions(row)}</View>) : <EmptyState title="No assignments" body="This roster week has no assigned shifts yet." />}
++        {vacant.map((row:any,index:number)=><View key={'vacant'+(row.id||index)} style={{gap:4}}><DataRow title={replaceUnderscore(row.role || row.role_needed || 'Open role')} subtitle={slotSummary(row)} status={publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Vacant"} />{renderShiftActions(row)}</View>)}
+       </Section>}
+       {screen === 'workspace' ? <Section title="Roster tools">
+         <ScreenLink title="Roster operations" subtitle="Manage existing assignments, open shifts and legacy cover requests." onPress={() => router.push('/manager/roster/operations' as any)} />
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+index 88553e9792e1543d1350d0a7bb536ba1e3e11d4c..c079a78800dccb35a955b9d82c3654656a5aeb4b 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+@@ -4,3 +4,5 @@ From the repository root, after normal frontend dependency installation and Shar
+ `node frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs`. Set `CT_CHROMIUM_PATH` to the local Playwright-compatible Chromium and `CT_MANAGER_ROSTER_EVIDENCE` for PNGs. Vite fixture listens on loopback only, port 4466 by default; override via `CT_MANAGER_ROSTER_FIXTURE_PORT`. When using shared-worktree dependencies, give Vite their parent directory with `CT_MANAGER_ROSTER_FIXTURE_WORKSPACE`. The `--baseline` characterization is intended for the unchanged product source with the fixture copied in.
+ 
+ Mounts Expo's actual manager roster and operations entries in branded React Native Web. It substitutes native route infrastructure, native date widgets, and a synthetic authenticated Sydney manager with a selected pharmacy. The route component, view state and Core adapter are real. The fixture refuses writes/non-scope reads and browser routes outside loopback. The two screens prove distinct real-empty, not-confirmed retry and denied access, a local-destination proof for the no-pharmacy case, plus planner-to-existing-operations route navigation. Healthy data/time results are compared across baseline and candidate; this is not proof of native date-picker interaction, roster mutation, authorization against a deployed server, offline or installed acceptance.
++
++Run with `--publication` for individual prepared-cover republish recovery. Each candidate profile allows exactly one in-memory republish request from the synthetic signed-in manager and drops its response. Every subsequent request must read the same pharmacy and week. The profiles check a wrong-pharmacy response followed by a confirmed publication (320px with enlarged text and 390px), confirmed unpublished with the original notification choice (390px), and a 403 with the dashboard destination instead of roster data/actions (390px). `--publication --baseline` on the original product source reproduces the unsafe repeat button. No request reaches a roster server and no notification is sent.
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs
+index 34e06277ec33231026114d7af3b517708d860a4d..a05db7cbf09ec1ed8ec62ab27904b6374d2d1600 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs
+@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
+ import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+ 
+ const baseline = process.argv.includes('--baseline');
++const publication = process.argv.includes('--publication');
+ const base = 'http://127.0.0.1:' + (process.env.CT_MANAGER_ROSTER_FIXTURE_PORT ?? '4466');
+ const evidence = process.env.CT_MANAGER_ROSTER_EVIDENCE;
+ let serverLogs = '';
+@@ -33,8 +34,9 @@ try {
+       return request.abort();
+     });
+     await page.clock.setFixedTime(new Date('2027-01-13T00:00:00Z'));
+-    page.setDefaultTimeout(18000);
+-    await page.goto(base+route+'?scale='+(width === 320 ? '1.4' : '1')+'&scenario='+scenario);
++    page.setDefaultTimeout(45000);
++    await page.goto(base+route+'?scale='+(width === 320 ? '1.4' : '1')+'&scenario='+scenario,
++      {waitUntil:'commit', timeout:90000});
+     return {page, async finish() {
+       assert.deepEqual(errors, []);
+       assert.deepEqual(remote, []);
+@@ -47,7 +49,72 @@ try {
+     await page.evaluate(()=>document.fonts.ready);
+     await page.screenshot({path:resolve(evidence,name+'.png'), animations:'disabled'});
+   };
+-  for (const entry of [{route:'/manager/roster', title:'Roster workspace', label:'planner', marker:'Taylor Fixture', fake:'No assignments'},
++  if (publication) for (const [width, scenario] of baseline ? [[390,'publication-lost']]
++    : [[320,'publication-lost'], [390,'publication-lost'], [390,'publication-unpublished'], [390,'publication-denied']]) {
++    const {page,finish}=await pageFor('/manager/roster',width,scenario);
++    const readPath='/api/v1/attendance/roster/period/';
++    const calls=()=>page.evaluate(()=>window.calls);
++    const original=page.getByRole('button',{name:'No notification',exact:true});
++    const publish=page.getByRole('button',{name:'Republish shift',exact:true});
++    const verify=page.getByRole('button',{name:'Check shift status',exact:true});
++    const notifyFill=()=>original.evaluate(node=>getComputedStyle(node.firstElementChild).backgroundColor);
++    const initialFill=await notifyFill();
++    await original.click();
++    const selectedFill=await notifyFill();
++    assert.notEqual(selectedFill,initialFill,'the original notification option is visually selected');
++    await frame(page,`publication-${width}-${scenario}-ready`);
++    await publish.click();
++    await page.waitForFunction(()=>window.calls.filter(row=>row.method==='POST').length===1);
++    if (baseline) {
++      await page.getByText('Unable to load',{exact:true}).waitFor();
++      assert.equal(await publish.isEnabled(),true,'baseline offers a repeat after the response was lost');
++      assert.equal(await verify.count(),0,'baseline has no exact readback action');
++      await frame(page,`publication-${width}-${scenario}-baseline-lost`);
++      console.log('PASS baseline reproduction: lost confirmation exposes another write without readback');
++    } else {
++      await page.getByText('Publication not yet confirmed',{exact:true}).waitFor();
++      assert.equal(await publish.count(),0,'uncertainty does not allow a new write');
++      await verify.scrollIntoViewIfNeeded();
++      await frame(page,`publication-${width}-${scenario}-uncertain`);
++      const box=await verify.boundingBox();
++      assert.ok(box && box.x>=0 && box.x+box.width<=width+1 && box.height>=44);
++      await verify.press('Enter');
++      await page.getByRole('button',{name:'Checking shift status…',exact:true}).waitFor();
++      assert.equal(await publish.count(),0);
++      assert.equal(await page.getByRole('button',{name:'Checking shift status…',exact:true}).isEnabled(),false);
++      await page.waitForFunction(()=>window.calls.filter(row=>row.path==='/api/v1/attendance/roster/period/').length===2);
++      await page.evaluate(()=>window.finishPublicationRead());
++      if (scenario === 'publication-lost') {
++        await page.getByText('We couldn’t verify this shift. Check again before republishing.',{exact:true}).waitFor();
++        assert.equal(await page.getByText('Wrong pharmacy private row',{exact:true}).count(),0,
++          'ignore the wrong-pharmacy response without rendering it');
++        assert.equal(await publish.count(),0);
++        await verify.press('Enter');
++        await page.getByText('The roster confirms this shift is published.',{exact:true}).waitFor();
++        assert.equal(await publish.count(),0);
++      } else if (scenario === 'publication-unpublished') {
++        await page.getByText('This shift is still unpublished. Review your notification choice before republishing.',{exact:true}).waitFor();
++        assert.equal(await publish.isEnabled(),true);
++        assert.equal(await notifyFill(),selectedFill,'same choice after exact read, no automatic command');
++      } else {
++        await page.getByText('Roster access unavailable',{exact:true}).waitFor();
++        assert.equal(await page.getByText('Taylor Fixture',{exact:true}).count(),0);
++        assert.equal(await verify.count(),0);
++        assert.equal(await publish.count(),0);
++        await page.getByRole('button',{name:'Open your dashboard',exact:true}).press('Enter');
++        await page.getByText('Fixture destination: /admin-invitations',{exact:true}).waitFor();
++      }
++      console.log('PASS',width,scenario,'exact selected-pharmacy readback');
++    }
++    const actual=await calls();
++    assert.deepEqual(actual.filter(row=>row.method==='POST').map(row=>row.body),[{slot_id:71,notify:'none'}]);
++    const reads=actual.filter(row=>row.path===readPath);
++    assert.equal(reads.length,baseline?1:scenario==='publication-lost'?3:2);
++    assert.ok(reads.every(row=>JSON.stringify(row.query)===JSON.stringify(reads[0].query)));
++    assert.equal(reads[0].query.pharmacy_id,'11');
++    await finish();
++  }
++  if (!publication) for (const entry of [{route:'/manager/roster', title:'Roster workspace', label:'planner', marker:'Taylor Fixture', fake:'No assignments'},
+                        {route:'/manager/roster/operations', title:'Roster operations', label:'operations', marker:'New assignment', fake:'New assignment'}]) {
+     const {route,label,title,marker,fake} = entry;
+     for (const width of [320,390]) {
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/haptics.jsx b/frontend_mobile/scripts/fixtures/manager-roster-route/haptics.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..cdeaf6d457686fe6e27c414c4fa922630e2a0b21
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/haptics.jsx
+@@ -0,0 +1,3 @@
++export const ImpactFeedbackStyle = {};
++export const impactAsync = async () => {};
++export const selectionAsync = async () => {};
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs
+index 7859d31a55957577883b19b21648f46ef8db3527..bee289328a28472986a2ceaad35ad698669b481a 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs
+@@ -21,7 +21,7 @@ const server=await createServer({
+       {find:'@react-native-async-storage/async-storage',replacement:platform},
+       {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:stub('guard')},
+       {find:'expo-router',replacement:stub('navigation')},
+-      {find:'expo-haptics',replacement:platform},
++      {find:'expo-haptics',replacement:stub('haptics')},
+       {find:'expo-image',replacement:platform},
+       {find:'expo-linear-gradient',replacement:platform},
+       {find:'react-native-safe-area-context',replacement:platform},
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+index f212d5486b1b27aeabc47c1ff50711939488c6ad..cb3a342904414b2c65049a9833a6c1824a2bd534 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+@@ -1,6 +1,7 @@
+ import { configureApi } from '@chemisttasker/shared-core';
+ const fixture = window;
+ const scenario = new URLSearchParams(location.search).get('scenario');
++const publication = scenario?.startsWith('publication-');
+ const site = 11;
+ const user = { id: 77, role: 'PHARMACY_MANAGER', is_mobile_verified: true };
+ const auth = { user, hasCapability: (permission, pharmacyId) => permission === 'MANAGE_ROSTER' && pharmacyId === site };
+@@ -19,18 +20,41 @@ const readPaths = new Set(['/api/v1/attendance/roster/period/', '/api/v1/roster-
+   '/api/v1/roster-shifts/list-open-shifts/', '/api/v1/worker-shift-requests/', '/api/v1/roster-owner/members-for-roster/']);
+ fixture.calls = [];
+ fixture.unexpected = [];
++let releasePublicationRead;
++fixture.finishPublicationRead = () => releasePublicationRead?.();
+ const transport = async (input, options = {}) => {
+   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+   const method = options.method ?? 'GET';
+   const query = Object.fromEntries(url.searchParams);
+   const key = url.pathname;
+   fixture.calls.push({ method, path:key, query });
++  // Only the explicitly selected synthetic publication scenarios permit this exact in-memory command.
++  if (publication && url.origin === 'https://fixture.invalid' && method === 'POST'
++      && key === '/api/v1/attendance/roster/shift/republish/') {
++    const body = JSON.parse(options.body);
++    fixture.calls.at(-1).body = body;
++    if (body.slot_id !== 71 || body.notify !== 'none' || fixture.calls.filter(row => row.method === 'POST').length !== 1) {
++      fixture.unexpected.push(fixture.calls.at(-1));
++      return response(500, { detail: 'Unexpected publication fixture request' });
++    }
++    throw new TypeError('Synthetic transport stopped before the confirmation arrived');
++  }
+   if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || scenario === 'no-site' || !readPaths.has(key)
+       || Number(query.pharmacy_id ?? query.pharmacy) !== site) {
+     fixture.unexpected.push(fixture.calls.at(-1));
+     return response(500, { detail: 'Unexpected roster fixture request' });
+   }
+   const attempt = fixture.calls.filter(x => x.path === key).length;
++  if (publication && key.endsWith('/period/')) {
++    if (attempt === 2) await new Promise(resolve => { releasePublicationRead = resolve; });
++    if (attempt > 1 && scenario === 'publication-denied') return response(403, { detail: 'Synthetic private denial diagnostic' });
++    const published = scenario === 'publication-lost' && attempt > 1;
++    return response(200, { period_id:101, pharmacy_id:published && attempt === 2 ? 12 : site,
++      week_start:query.week_start, status:'PUBLISHED', draft_revision:2, total_assignments:1,
++      assignments:[{...assignment, date: '2027-01-13',
++        worker_name: published && attempt === 2 ? 'Wrong pharmacy private row' : 'Taylor Fixture',
++        cover_released_at:'2027-01-10T08:00:00+11:00', is_unpublished:!published}], vacant_slots:[] });
++  }
+   if (scenario === 'forbidden' && (key.endsWith('/period/') || key.endsWith('/roster-owner/')))
+     return response(403, { detail:'Internal fixture authorization diagnostic' });
+   if (scenario === 'retry' && attempt === 1 && (key.endsWith('/period/') || key.endsWith('/roster-owner/')))
+diff --git a/frontend_web/e2e/frontend-cancellation-invoice-return.spec.mjs b/frontend_web/e2e/frontend-cancellation-invoice-return.spec.mjs
+index d297d1fe60bb4771a4a7ab6099e0c879abb6958a..ac96f8ae81c7c5cc50d871f6e92edf495507ae17 100644
+--- a/frontend_web/e2e/frontend-cancellation-invoice-return.spec.mjs
++++ b/frontend_web/e2e/frontend-cancellation-invoice-return.spec.mjs
+@@ -11,10 +11,6 @@ const receivedList = rows => ({ results: rows, count: rows.length, next: null, p
+ async function wire(page, persona, override) {
+   const fallback = persona === 'owner' ? reviewApi() : financeApi();
+   const calls = [];
+-  await page.route('**/*', route => {
+-    const { hostname } = new URL(route.request().url());
+-    return hostname === '127.0.0.1' || hostname === 'localhost' ? route.continue() : route.abort();
+-  });
+   await installApiFixture(page, roleUsers[persona], async (route, ctx) => {
+     if (/\/(finance|booking-cancellations)\//.test(ctx.path)) {
+       calls.push([ctx.method, ctx.path]);
+@@ -24,11 +20,18 @@ async function wire(page, persona, override) {
+         return true;
+       }
+     }
++    const result = await override?.(route, ctx);
++    if (result != null) return result;
+     if (ctx.path.endsWith('/booking-cancellations/')) return json(route, {
+       bookings: [], cases: [], reliability: { qualifying_incidents: 0, warning_active: false, pending_reviews: 0 },
+     });
+-    return await override?.(route, ctx) ?? fallback(route, ctx);
++    return fallback(route, ctx);
++  });
++  await page.route('**/*', route => {
++    const { hostname } = new URL(route.request().url());
++    return hostname === '127.0.0.1' || hostname === 'localhost' ? route.fallback() : route.abort();
+   });
++  await page.routeWebSocket('**/*', socket => socket.close());
+   return calls;
+ }
+ 
+@@ -152,3 +155,54 @@ test('return from an edited cancellation invoice requires explicit discard witho
+   await checkReturned(page);
+   noWrites(calls);
+ });
++
++const focusedCase = '826ec7d7-c83f-4d48-a048-ac820087e226';
++const unrelatedCase = '826ec7d7-c83f-4d48-a048-ac820087e227';
++function trailCase(id, reason, invoiceId = null) {
++  return {
++    id, reason, pharmacy_id: 101, pharmacy_name: 'Smoke Pharmacy', shift_id: 501,
++    worker_id: 4, worker_name: 'Synthetic worker', kind: 'cancel', state: 'cancelled', initiator: 'pharmacy',
++    snapshot: { fee_recipient: 'worker', occurrences: [] }, fee_amount: '24.00', fee_state: 'assessed',
++    platform_remedy: 'none', actions: [], available_remedies: [], repost_audiences: [],
++    invoice_id: invoiceId, invoice_workspace: invoiceId ? 'received' : null,
++  };
++}
++
++for (const lostCase of [false, true]) test(`focused case keeps its exact pharmacy trail through the received invoice${lostCase ? ' after the case is no longer returned' : ''}`, async ({ page }, info) => {
++  await page.setViewportSize({ width: lostCase ? 1440 : 390, height: 900 });
++  let includeFocused = true;
++  const boardReads = [];
++  const calls = await wire(page, 'owner', (route, ctx) => {
++    if (ctx.path.endsWith('/booking-cancellations/')) {
++      boardReads.push(ctx.url.searchParams.getAll('pharmacy_id'));
++      return json(route, {
++        bookings: [], cases: [
++          ...(includeFocused ? [trailCase(focusedCase, 'Selected case only', 41)] : []),
++          trailCase(unrelatedCase, 'Another authorised case'),
++        ], reliability: { qualifying_incidents: 0, warning_active: false, pending_reviews: 0 },
++      });
++    }
++  });
++  const exactCaseRoute = `${casesRoute}/${focusedCase}`;
++  await page.goto(exactCaseRoute + '?pharmacy_id=101');
++  await expect(page.getByText('Reason: Selected case only')).toBeVisible();
++  await expect(page.getByText('Reason: Another authorised case')).toHaveCount(0);
++  await page.getByRole('link', { name: 'Review cancellation invoice', exact: true }).press('Enter');
++  const review = page.getByRole('dialog', { name: 'INV-0041', exact: true });
++  await expect(review).toBeVisible();
++  const readsBeforeReturn = boardReads.length;
++  if (lostCase) includeFocused = false;
++  await review.getByRole('button', { name: 'Close', exact: true }).press('Enter');
++  await expect(page.getByRole('heading', { name: 'Cancellations and incidents' })).toBeVisible();
++  await expect(page.getByText(lostCase ? /Another authorised case|This case is unavailable/ : 'Reason: Selected case only').first()).toBeVisible();
++  await capture(page, info, lostCase ? 'focused-case-unavailable.png' : 'focused-case-return.png');
++  await expect(page).toHaveURL(url => url.pathname === exactCaseRoute && url.searchParams.get('pharmacy_id') === '101' && !url.searchParams.has('invoice'));
++  await expect(page.getByText('Reason: Another authorised case')).toHaveCount(0);
++  if (lostCase) {
++    await expect(page.getByText(/This case is unavailable to your current account/)).toBeVisible();
++    await expect(page.getByRole('link', { name: 'Review all my cases and bookings' })).toBeVisible();
++  } else await expect(page.getByText('Reason: Selected case only')).toBeVisible();
++  expect(boardReads.slice(readsBeforeReturn)).toEqual([['101']]);
++  expect(calls.filter(([, path]) => path.includes('/finance/'))).toEqual([['GET', '/api/v1/finance/received-invoices/']]);
++  noWrites(calls);
++});
+diff --git a/frontend_web/landing_next/app/(article)/blog/[slug]/page.tsx b/frontend_web/landing_next/app/(article)/blog/[slug]/page.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..cffc33cd068dc7f4fb2628221552da350203c54f
+--- /dev/null
++++ b/frontend_web/landing_next/app/(article)/blog/[slug]/page.tsx
+@@ -0,0 +1,4 @@
++import ArticleDetail, { articleMetadata } from '@/app/(hub)/components/article-detail';
++type Props = { params: Promise<{ slug: string }> };
++export async function generateMetadata({ params }: Props) { return articleMetadata((await params).slug, 'blog'); }
++export default async function Page({ params }: Props) { return <ArticleDetail slug={(await params).slug} kind="blog"/>; }
+diff --git a/frontend_web/landing_next/app/(article)/error.tsx b/frontend_web/landing_next/app/(article)/error.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a98b50287c2dc07443b38015738367a87b02bd7
+--- /dev/null
++++ b/frontend_web/landing_next/app/(article)/error.tsx
+@@ -0,0 +1,3 @@
++'use client';
++
++export { default } from '@/app/(hub)/error';
+diff --git a/frontend_web/landing_next/app/(article)/layout.tsx b/frontend_web/landing_next/app/(article)/layout.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..38d32bafc38f6ec9dbfdcde506161a4832bcc096
+--- /dev/null
++++ b/frontend_web/landing_next/app/(article)/layout.tsx
+@@ -0,0 +1,4 @@
++// Keep article details outside the journal loading boundary: sending that
++// streamed fallback before the lookup settles would commit HTTP 200 for a
++// confirmed missing story. Both groups still use the same editorial shell.
++export { default } from '@/app/(hub)/layout';
+diff --git a/frontend_web/landing_next/app/(article)/news/[slug]/page.tsx b/frontend_web/landing_next/app/(article)/news/[slug]/page.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..006e6865d1a75e3002eca1bc8c7e010ed3e6a3b6
+--- /dev/null
++++ b/frontend_web/landing_next/app/(article)/news/[slug]/page.tsx
+@@ -0,0 +1,4 @@
++import ArticleDetail, { articleMetadata } from '@/app/(hub)/components/article-detail';
++type Props = { params: Promise<{ slug: string }> };
++export async function generateMetadata({ params }: Props) { return articleMetadata((await params).slug, 'news'); }
++export default async function Page({ params }: Props) { return <ArticleDetail slug={(await params).slug} kind="news"/>; }
+diff --git a/frontend_web/landing_next/app/(article)/not-found.tsx b/frontend_web/landing_next/app/(article)/not-found.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..57fb5cfce2688fe78aa4889f40135f8d88f236ea
+--- /dev/null
++++ b/frontend_web/landing_next/app/(article)/not-found.tsx
+@@ -0,0 +1 @@
++export { default } from '@/app/(hub)/not-found';
+diff --git a/frontend_web/landing_next/app/(hub)/blog/[slug]/page.tsx b/frontend_web/landing_next/app/(hub)/blog/[slug]/page.tsx
+deleted file mode 100644
+index a504b6631617287aea323051efc3df1a36cd7560..0000000000000000000000000000000000000000
+--- a/frontend_web/landing_next/app/(hub)/blog/[slug]/page.tsx
++++ /dev/null
+@@ -1,4 +0,0 @@
+-import ArticleDetail, { articleMetadata } from '../../components/article-detail';
+-type Props = { params: Promise<{ slug: string }> };
+-export async function generateMetadata({ params }: Props) { return articleMetadata((await params).slug, 'blog'); }
+-export default async function Page({ params }: Props) { return <ArticleDetail slug={(await params).slug} kind="blog"/>; }
+diff --git a/frontend_web/landing_next/app/(hub)/news/[slug]/page.tsx b/frontend_web/landing_next/app/(hub)/news/[slug]/page.tsx
+deleted file mode 100644
+index 957a45ed4b762d7164a140b59b9554749b399080..0000000000000000000000000000000000000000
+--- a/frontend_web/landing_next/app/(hub)/news/[slug]/page.tsx
++++ /dev/null
+@@ -1,4 +0,0 @@
+-import ArticleDetail, { articleMetadata } from '../../components/article-detail';
+-type Props = { params: Promise<{ slug: string }> };
+-export async function generateMetadata({ params }: Props) { return articleMetadata((await params).slug, 'news'); }
+-export default async function Page({ params }: Props) { return <ArticleDetail slug={(await params).slug} kind="news"/>; }
+diff --git a/frontend_web/src/features/cancellations/BookingCancellationsPage.tsx b/frontend_web/src/features/cancellations/BookingCancellationsPage.tsx
+index 4ee4ca987c4dbed630301c771523f02cd6d85634..a3acb8461b81ca8941d121c3f1d4bbefab4864cd 100644
+--- a/frontend_web/src/features/cancellations/BookingCancellationsPage.tsx
++++ b/frontend_web/src/features/cancellations/BookingCancellationsPage.tsx
+@@ -118,7 +118,8 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
+       </>}
+       <Divider /><Typography component="h2" variant="h5">Cases and decisions</Typography>
+       {!state.data.cases.length && <Typography>No cancellation case has been recorded for your current access.</Typography>}
+-      {controller.current && cases.map(item => <CancellationCaseCard key={`${item.id}:${item.actions.slice(-1)[0]?.id ?? ''}:${item.state}`} item={item} controller={controller.current!} busy={busy} />)}
++      {controller.current && cases.map(item => <CancellationCaseCard key={`${item.id}:${item.actions.slice(-1)[0]?.id ?? ''}:${item.state}`}
++        item={item} controller={controller.current!} busy={busy} invoiceTrail={caseId ? { caseId, filters } : undefined} />)}
+       <Divider />
+       <Stack spacing={.75} sx={{ maxWidth: '68ch' }}>
+         <Typography component="h2" variant="h6">My public-booking reliability</Typography>
+diff --git a/frontend_web/src/features/cancellations/CancellationCaseCard.tsx b/frontend_web/src/features/cancellations/CancellationCaseCard.tsx
+index 685a542ab4f714ebae8d8971794919c2c50fe5e5..beaff60f5c92d29e1081dfaff704eefc910c3e81 100644
+--- a/frontend_web/src/features/cancellations/CancellationCaseCard.tsx
++++ b/frontend_web/src/features/cancellations/CancellationCaseCard.tsx
+@@ -18,8 +18,9 @@ const labels: Partial<Record<CancellationActionInput['action'], string>> = {
+   prepare_remaining: 'Prepare remaining work for replacement',
+ };
+ 
+-export default function CancellationCaseCard({ item, controller, busy }: {
++export default function CancellationCaseCard({ item, controller, busy, invoiceTrail }: {
+   item: BookingCancellationCase; controller: CancellationController; busy: boolean;
++  invoiceTrail?: Parameters<typeof cancellationInvoicePath>[2];
+ }) {
+   const [action, setAction] = useState<CancellationActionInput['action'] | null>(null);
+   const [message, setMessage] = useState(''), [evidence, setEvidence] = useState('');
+@@ -85,7 +86,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
+     try { await navigator.clipboard.writeText(shareUrl); if (current()) setShareStatus('Replacement invitation copied.'); }
+     catch { if (current()) setShareStatus('Copy was unavailable. Select and copy the invitation below.'); }
+   };
+-  const invoice = cancellationInvoicePath(item.invoice_id, item.invoice_workspace);
++  const invoice = cancellationInvoicePath(item.invoice_id, item.invoice_workspace, invoiceTrail);
+   return <Paper component="article" variant="outlined" sx={{ p: { xs: 2, md: 3 }, overflowWrap: 'anywhere' }}><Stack spacing={2}>
+     <Typography variant="h6" component="h3">{item.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Typography>
+     {item.worker_name && <Typography>{item.worker_name}</Typography>}
+diff --git a/frontend_web/src/features/cancellations/CancellationInvoicePage.tsx b/frontend_web/src/features/cancellations/CancellationInvoicePage.tsx
+index 7420afa79c18595f7f38d76029e7a99dfd134c54..eabc41ab7e625d86a1f58af96d177b10bb829363 100644
+--- a/frontend_web/src/features/cancellations/CancellationInvoicePage.tsx
++++ b/frontend_web/src/features/cancellations/CancellationInvoicePage.tsx
+@@ -4,14 +4,14 @@ import { useAuth } from '../../contexts/AuthContext';
+ import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
+ import FinanceWorkspace from '../../pages/finance/FinanceWorkspace';
+ import FinanceTheme from '../../pages/finance/FinanceTheme';
+-import { cancellationBoardPath, cancellationFilters, positiveId } from './links';
++import { cancellationInvoiceReturn, positiveId } from './links';
+ 
+ /** Reuse the canonical finance workspace; its service verifies current invoice authority. */
+ export default function CancellationInvoicePage() {
+   const { user } = useAuth();
+   const navigate = useNavigate();
+   const [params] = useSearchParams();
+-  const casesPath = cancellationBoardPath({ pharmacy_id: cancellationFilters(params)?.pharmacy_id });
++  const { path: casesPath, label: returnLabel } = cancellationInvoiceReturn(params);
+   const ids = params.getAll('invoice');
+   const workspaces = params.getAll('workspace');
+   const workspace = workspaces.length === 0 ? 'issued' : workspaces[0];
+@@ -20,9 +20,9 @@ export default function CancellationInvoicePage() {
+   return <FinanceTheme>
+     <FinanceWorkspace key={`${user.id}:${getSessionGeneration()}:${ids[0]}:${workspace}`} receivedMode={workspace === 'received'}
+       linkedInvoiceExit={{
+-        label: 'Return to cancellation cases',
++        label: returnLabel,
+         onExit: () => navigate(casesPath, { replace: true }),
+-        navigation: <Container sx={{ pt: 2 }}><Button sx={{ minHeight: 44 }} component={Link} to={casesPath}>Return to cancellation cases</Button></Container>,
++        navigation: <Container sx={{ pt: 2 }}><Button sx={{ minHeight: 44 }} component={Link} to={casesPath}>{returnLabel}</Button></Container>,
+       }} />
+   </FinanceTheme>;
+ }
+diff --git a/frontend_web/src/features/cancellations/links.ts b/frontend_web/src/features/cancellations/links.ts
+index 28b28bc2b0c76ddf5d0df4770baad9523437b851..0a9c5bd36b0d8a3f5547470fde47728e5da3269d 100644
+--- a/frontend_web/src/features/cancellations/links.ts
++++ b/frontend_web/src/features/cancellations/links.ts
+@@ -21,15 +21,40 @@ export function cancellationFilters(params: URLSearchParams): CancellationFilter
+   return result;
+ }
+ 
+-export function cancellationBoardPath(filters: CancellationFilters = {}) {
++export function cancellationBoardPath(filters: CancellationFilters = {}, caseId?: string) {
+   const query = new URLSearchParams();
+   for (const [key, value] of Object.entries(filters)) if (positiveId(value) || (key === 'intent' && value === 'report_no_show')) query.set(key, String(value));
+-  return `/dashboard/booking-cancellations${query.size ? `?${query}` : ''}`;
++  const casePath = caseId && caseIdPattern.test(caseId) ? `/${caseId}` : '';
++  return `/dashboard/booking-cancellations${casePath}${query.size ? `?${query}` : ''}`;
+ }
+ 
+-export function cancellationInvoicePath(id: unknown, workspace: unknown): string | null {
++type CancellationCaseTrail = {
++  caseId: string;
++  filters: Pick<CancellationFilters, 'pharmacy_id' | 'worker_id' | 'shift_id'>;
++};
++
++export function cancellationInvoicePath(id: unknown, workspace: unknown, trail?: CancellationCaseTrail): string | null {
+   if (!positiveId(id) || !['issued', 'received'].includes(String(workspace))) return null;
+-  return `/dashboard/booking-cancellation-invoice?${new URLSearchParams({ invoice: String(id), workspace: String(workspace) })}`;
++  const params = new URLSearchParams({ invoice: String(id), workspace: String(workspace) });
++  if (trail && caseIdPattern.test(trail.caseId)) {
++    params.set('return_case', trail.caseId);
++    for (const key of ['pharmacy_id', 'worker_id', 'shift_id'] as const) {
++      const value = trail.filters[key];
++      if (positiveId(value)) params.set(key, String(value));
++    }
++  }
++  return `/dashboard/booking-cancellation-invoice?${params}`;
++}
++
++/** Return hints select a current case view only; both destinations still check authority. */
++export function cancellationInvoiceReturn(params: URLSearchParams) {
++  const filters = cancellationFilters(params);
++  const cases = params.getAll('return_case');
++  if (filters && cases.length === 1 && caseIdPattern.test(cases[0])) {
++    const { pharmacy_id, worker_id, shift_id } = filters;
++    return { path: cancellationBoardPath({ pharmacy_id, worker_id, shift_id }, cases[0]), label: 'Return to cancellation case' };
++  }
++  return { path: cancellationBoardPath({ pharmacy_id: filters?.pharmacy_id }), label: 'Return to cancellation cases' };
+ }
+ 
+ export function replacementReviewPath(value: unknown, shiftId: unknown, pharmacyId: unknown): string | null {
+diff --git a/frontend_web/src/features/cancellations/routes.test.mjs b/frontend_web/src/features/cancellations/routes.test.mjs
+index 0c7a3c94c3f8859b2c65e1b864ba4a931b668942..143803752af6496cfe8c767696f96b0166cfe2ce 100644
+--- a/frontend_web/src/features/cancellations/routes.test.mjs
++++ b/frontend_web/src/features/cancellations/routes.test.mjs
+@@ -67,7 +67,8 @@ test('actual Next redirect matching preserves signed referral and invoice parame
+   // verify the default development port using Next's destination compiler below.
+   const publicOrigin = 'https://dashboard.synthetic.example.test';
+   const config = nextConfig('development', publicOrigin);
+-  for (const suffix of [`booking-cancellation-referral?token=${encodeURIComponent(token)}`, `booking-cancellations/${caseId}?pharmacy_id=8&worker_id=12`, 'booking-cancellation-invoice?invoice=44&workspace=received']) {
++  for (const suffix of [`booking-cancellation-referral?token=${encodeURIComponent(token)}`, `booking-cancellations/${caseId}?pharmacy_id=8&worker_id=12`,
++                       `booking-cancellation-invoice?invoice=44&workspace=received&return_case=${caseId}&pharmacy_id=8`]) {
+     const source = new URL(`/dashboard/${suffix}`, 'http://localhost:3000');
+     const response = await unstable_getResponseFromNextConfig({ url: source.href, nextConfig: config });
+     assert.equal(response.status, 307);
+@@ -77,6 +78,20 @@ test('actual Next redirect matching preserves signed referral and invoice parame
+   }
+ });
+ 
++test('focused invoice navigation only retains an exact case and validated filters, never a write intent', () => {
++  const ui = page('./BookingCancellationsPage.tsx');
++  const { cancellationInvoicePath, cancellationInvoiceReturn } = ui.load(new URL('./links.ts', import.meta.url));
++  const invoice = cancellationInvoicePath(44, 'received', { caseId, filters: { pharmacy_id: 8, worker_id: 12, shift_id: 19, intent: 'report_no_show' } });
++  const params = new URL(invoice, 'https://dashboard.synthetic.example.test').searchParams;
++  assert.equal(params.has('intent'), false);
++  assert.equal(cancellationInvoiceReturn(params).path, `/dashboard/booking-cancellations/${caseId}?pharmacy_id=8&worker_id=12&shift_id=19`);
++  for (const query of ['return_case=%2F%2Foutside.invalid&pharmacy_id=8', `return_case=${caseId}&return_case=${caseId}&pharmacy_id=8`,
++                       'pharmacy_id=8']) {
++    assert.equal(cancellationInvoiceReturn(new URLSearchParams(query)).path, '/dashboard/booking-cancellations?pharmacy_id=8');
++  }
++  assert.equal(cancellationInvoiceReturn(new URLSearchParams(`return_case=${caseId}&pharmacy_id=8&pharmacy_id=9`)).path, '/dashboard/booking-cancellations');
++});
++
+ test('actual Next destination compilation retains the configured default development port and signed token', async () => {
+   const config = nextConfig('development');
+   const rule = (await config.redirects()).find(value => value.source === '/dashboard/booking-cancellation-referral/:path*');

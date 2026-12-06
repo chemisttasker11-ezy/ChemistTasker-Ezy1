@@ -270,3 +270,6 @@ Check current scoped publication before offering any write, preserve exact manag
 
 ## Password-link recovery in both Web hosts
 Check the existing link authority before asking for a password; preserve one-time authoritative submission, generic invalid results and a safe fresh-link action. One new Vite route key only.
+
+## Linked cancellation, roster publication and editorial recovery
+One new Web scoped route for case-to-invoice return. Expo and Public have deeper proof only; two Public source pointers updated to the exact article route group. No full or installed acceptance.
