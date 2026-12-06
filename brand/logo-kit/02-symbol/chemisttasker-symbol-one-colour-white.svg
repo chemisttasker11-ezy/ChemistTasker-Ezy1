@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 82 100" role="img" aria-label="ChemistTasker symbol">
+<defs><clipPath id="body"><rect x="12" y="28" width="58" height="66" rx="8"/></clipPath></defs>
+<rect x="8" y="24" width="66" height="74" rx="10" fill="#FFFFFF"/><rect x="21" y="2" width="40" height="24" rx="5" fill="#FFFFFF"/>
+<path d="M22 62 L36 76 L62 44" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

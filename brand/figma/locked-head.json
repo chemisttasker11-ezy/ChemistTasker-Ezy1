@@ -1,0 +1,16 @@
+{
+ "buildRule": "IMPROVE, DON'T JUST CONVERT (Eslam, 2 Dec 2026). For every screen and component, compare (a) the PR #281 code at the locked head (authority for what the product does), (b) the existing Dashboard Figma file 'ChemistTasker Dashboard - Copy -' (file_key m4xv4a7c2wruhlYK4RyCXe, ~40 screens \u2014 read-only, copy frames into the new Dashboard + Mobile file and re-skin to Set A navy + decided values; reuse the design and thinking, NOT the purple look), (c) Wave 1 foundation and the Wave 2 library. Pick the best per screen/area and record one line per screen/area in the state files saying which source won and why. Where the code or the new build is better, use that. Where the existing file and the code disagree with a decided Grill Me outcome, the code at the locked head governs what ships \u2014 flag the disagreement (v2 trace \u00a74 contradictions list is the reference). Nothing is rebuilt from zero blindly while a better version already exists.",
+ "lockedHead": {
+  "branch": "phase3/acceptance-20261202",
+  "sha": "8f25af2c1da8235ac077b53dbc6b11c5419272f6",
+  "pr": 283,
+  "note": "Head MOVED through the full pass: 6c8cec4a (locked head at pass start) -> 567ff208 (2026-12-02 01:18 UTC) -> f74eaa08 (merge of PR #284, 2026-12-02 03:19 UTC; #284 itself package.json-only) -> ae7c5175 -> 8f25af2c (2026-12-02 07:58:43 UTC, \"Tell kiosk email recipients how to report an unexpected pairing code\"). The mirror covers 8f25af2c: 226 screens, counts re-verified live in Figma 2026-12-02 (49 public + 62 web + 115 mobile). PR #283 body says \"Do not merge or deploy from this pull request\" (QA checks only); Eslam overrode that for the Hostinger staging deploy and the Figma update. Auto-deploy is ON \u2014 the tip may keep moving; the mirror is pinned to 8f25af2c until the next delta.",
+  "verifiedAtAest": "2026-12-02T23:49:27+10:00",
+  "verifiedAtUtc": "2026-12-02T13:49:27Z",
+  "verifiedBy": "Live Figma count check 2026-12-02 (count-live-pub.js, count-live-dash.js: 49 + 62 + 115 = 226) + delta files delta-567ff208.md, delta-f74eaa08.md, delta-ae7c5175.md, delta-8f25af2c.md"
+ },
+ "sourceRule": "Build source is the PR #283 branch code at the locked head (phase3/acceptance-20261202, 8f25af2c). NOT staging.chemisttasker.com.au and NOT main. Next public app is frontend_web/landing_next at that head; Vite dashboard is frontend_web at that head; Expo Web is frontend_mobile at that head. If a screen cannot be run locally, capture from the code and record it per screen \u2014 never substitute a staging screenshot.",
+ "pr": 283,
+ "prTitle": "Phase 3 QA: combined engineering acceptance candidate",
+ "previousHead": "6c8cec4ad508867e355b7a196937bfc8fc5f5ee7"
+}

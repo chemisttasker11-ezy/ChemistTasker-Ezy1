@@ -1,0 +1,366 @@
+/* ==========================================================================
+   ChemistTasker — Brand tokens & components, v2 DRAFT (Set A "Checked, in navy")
+   Status: DRAFT for Eslam's review, 1 Dec 2026. Replaces v1 tokens.
+   Licences: Inter / Outfit — SIL OFL 1.1 (Figtree, the earlier face, also SIL OFL 1.1); IBM Plex Mono — SIL OFL 1.1; Lucide icons — ISC. See guidelines §3.
+   Base: LOGO-PIXEL values. Navy #021F4C, purple #421CAD, magenta #CD06BA,
+   teal #01C2D9, blue #028DE0 (sampled from official-logo.png pixels, v1 §1).
+
+   ✓ DECIDED 1 Dec 2026 — TOKENS (§21 of the v2 guidelines):
+   Logo-pixel values below are the tokens. The code tokens in
+   shared-core/src/constants/brandIdentity.ts are
+   #06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB — the superseded
+   alternative, kept for the record in the guidelines (§4.2/§4.3).
+   Do NOT ship both: the two sets differ in every colour (largest gap:
+   purple). Changing direction would mean changing five hex values +
+   the brandIdentity test. The logo stays as it is.
+
+   ✓ DECIDED 1 Dec 2026 — FONTS (§20 of the v2 guidelines):
+   Inter + Outfit (below) — Outfit for display, Inter for text.
+   Figtree was the Set A face in the earlier draft and is superseded;
+   it is kept only as the clearly-marked alternative block at the end
+   of this file. Sizes / line heights / weights / tracking are
+   identical either way; display tracking is now -0.04em (the code's
+   value in public/theme.ts).
+
+   Contrast: every text ratio in this file was re-computed (WCAG 2.2,
+   Python, 1 Dec 2026) — see §4.3 of the v2 guidelines. Brand magenta
+   #CD06BA is 4.85:1 on white and PASSES body text; the superseded code
+   magenta #D600C8 is 4.47:1 on white and FAILS body text; #C000B4 at
+   5.38:1 is used for text. Blue #028DE0 (3.57:1) and teal #01C2D9 (2.16:1) are
+   fills only, never text.
+   ========================================================================== */
+
+:root {
+  /* ---------- Colour: core (light mode) ---------- */
+  --ct-navy: #021F4C; --ct-navy-hover: #0B2A5B; --ct-navy-active: #011633;
+  --ct-ink: #16283F; --ct-muted: #475569; --ct-faint: #64748B;
+  --ct-surface: #F6F8FA; --ct-page: #F7F9FC; --ct-card: #FFFFFF;
+  --ct-border: #D9E2EC;            /* decorative card/divider borders ONLY */
+  --ct-border-strong: #94A3B8;     /* hover borders, seen dividers (2.56:1 — NOT a control boundary) */
+  --ct-border-input: #64748B;      /* input/select/checkbox boundary — 4.76:1, passes 3:1 UI rule */
+  --ct-white: #FFFFFF;
+  --ct-blue-text: #0266B3; --ct-purple: #421CAD;
+  --ct-magenta-text: #A8009A; --ct-magenta-aa: #C000B4; /* AA magenta for text in product UI */
+  --ct-teal-text: #007A8A;
+  --ct-success: #0F6B3A; --ct-success-bg: #E6F4EA; /* tints: verify vs sleekTheme before shipping */
+  --ct-danger: #B42318; --ct-danger-bg: #FDECEA;
+  --ct-warning: #8A6D00; --ct-warning-bg: #FEF6D8;
+  --ct-danger-hover: #8F1B13;
+  --ct-available-bg: #E6F7F8;      /* Available pill background (section 8.8) */
+  --ct-magenta-fill: #CD06BA; --ct-teal-fill: #01C2D9; --ct-blue-fill: #028DE0;
+  --ct-selected-bg: #EAF0F7;       /* selected option / active nav ground */
+  --ct-dark-text-on-navy: #E6F2FF; /* 14.21:1 on navy */
+
+  /* ---------- Colour: persona accents (canonical map, logo-pixel values) ----------
+     owner/admin navy, pharmacist purple, otherStaff magenta, explorer teal,
+     organization blue. The mobile non-brand set (owner #4F46E5 etc. in
+     frontend_mobile/constants/tokens.ts) CONTRADICTS this map and must be
+     replaced when tokens ship — do not present it as the brand set. */
+  --ct-persona-owner: #021F4C; --ct-persona-admin: #021F4C;
+  --ct-persona-pharmacist: #421CAD;
+  --ct-persona-other-staff-fill: #CD06BA; --ct-persona-other-staff-text: #C000B4;
+  --ct-persona-explorer-fill: #01C2D9; --ct-persona-explorer-text: #007A8A;
+  --ct-persona-organization-fill: #028DE0; --ct-persona-organization-text: #0266B3;
+
+  /* ---------- Colour: dark mode (sleek theme / mobile dark tokens) ----------
+     Dark primary #AA81E9 is 6.33:1 on #08111F (passes) but 2.99:1 on white
+     (fails) — never use it on light grounds. */
+  --ct-dark-page: #08111F; --ct-dark-surface: #101A2D;
+  --ct-dark-text: #EAF1FF; --ct-dark-muted: #A9B8D3;
+  --ct-dark-primary: #AA81E9; --ct-dark-border: #22304D; /* verify vs sleekTheme */
+
+  /* ---------- Type: Inter + Outfit — DECIDED 1 Dec 2026 (§20). Outfit = display, Inter = text.
+     Figtree is the superseded alternative (see the block at the end). ---------- */
+  --ct-font: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ct-font-display: "Outfit", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Scale: size / line-height / weight / tracking — §3 of the v2 guidelines */
+  --ct-display-xl: 700 56px/60px var(--ct-font-display);   /* tracking: var(--ct-display-tracking) */
+  --ct-display-lg: 700 44px/48px var(--ct-font-display);   /* tracking: var(--ct-display-tracking) */
+  --ct-headline-lg: 700 32px/40px var(--ct-font-display);  /* tracking: var(--ct-headline-tracking) */
+  --ct-headline-md: 700 28px/36px var(--ct-font-display);  /* tracking: var(--ct-headline-tracking) */
+  --ct-headline-sm: 600 24px/32px var(--ct-font-display);  /* tracking: var(--ct-headline-tracking) */
+  /* Tracking is a real token, not a comment: letter-spacing cannot be
+     expressed inside a font-shorthand custom property, so consumers apply
+     --ct-display-tracking to display text and --ct-headline-tracking to
+     headline text (decided §20: display -0.04em, headlines -0.02em). */
+  --ct-display-tracking: -0.04em;
+  --ct-headline-tracking: -0.02em;
+  --ct-title-lg: 600 20px/28px var(--ct-font-display);
+  --ct-title-md: 600 18px/26px var(--ct-font-display);
+  --ct-title-sm: 600 16px/24px var(--ct-font-display);
+  --ct-body-lg: 400 18px/28px var(--ct-font);
+  --ct-body-md: 400 16px/24px var(--ct-font);
+  --ct-body-sm: 400 14px/20px var(--ct-font);
+  --ct-label-lg: 600 15px/20px var(--ct-font);
+  --ct-label-xl: 600 16px/20px var(--ct-font);
+  --ct-label-md: 600 14px/20px var(--ct-font);
+  --ct-label-sm: 600 13px/18px var(--ct-font);             /* eyebrows: uppercase, +0.01em */
+  --ct-caption: 500 12px/16px var(--ct-font);
+  /* Proposed mono face (§3.1 of the guidelines): IBM Plex Mono for shift
+     times/rates in tables only. NOT a code fact — the code uses no mono
+     face. Until Eslam accepts it, use tabular figures, not this face. */
+  --ct-font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* ---------- Layout ---------- */
+  --ct-radius-sm: 8px; --ct-radius: 10px; --ct-radius-lg: 12px; --ct-radius-xl: 16px; /* dialogs */
+  --ct-radius-card-mobile: 20px; --ct-radius-sheet: 24px; --ct-radius-pill: 999px;
+  /* Double focus ring (§4.1 of the guidelines): 2px white inner + 3px #0266B3 outer.
+     A single #0266B3 ring is 2.73:1 on navy (fails); a single #00BDD2 ring (the Next
+     theme's outline) is 2.28:1 on white (fails). No single colour works on both grounds. */
+  --ct-focus: 0 0 0 2px #fff, 0 0 0 5px #0266B3;
+  --ct-shadow: 0 1px 2px rgba(2,31,76,.08), 0 4px 16px rgba(2,31,76,.08);
+  --ct-shadow-hover: 0 2px 4px rgba(2,31,76,.10), 0 8px 24px rgba(2,31,76,.12);
+  --ct-scrim: rgba(2,31,76,.5);
+
+  /* ---------- Motion (§9) ---------- */
+  --ct-motion-instant: 100ms ease-out;
+  --ct-motion-fast: 150ms ease-out;
+  --ct-motion-base: 200ms ease-out;
+  --ct-motion-slow: 300ms ease-out;
+  --ct-motion-spin: .8s linear infinite;
+}
+* { box-sizing: border-box; }
+body { font-family: var(--ct-font); color: var(--ct-ink); background: var(--ct-page); } /* --ct-white stays for cards/surfaces needing pure white */
+
+/* ---------- Buttons (v1, kept) ---------- */
+.ct-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--ct-font); font-weight: 600; border-radius: var(--ct-radius);
+  border: 1.5px solid transparent; cursor: pointer; text-decoration: none;
+  transition: background var(--ct-motion-fast), border-color var(--ct-motion-fast), box-shadow var(--ct-motion-fast), transform var(--ct-motion-instant); white-space: nowrap; }
+.ct-btn:active { transform: scale(.98); }
+.ct-btn:focus-visible { outline: none; box-shadow: var(--ct-focus); }
+.ct-btn--lg { height: 48px; padding: 0 20px; font-size: 16px; }
+.ct-btn--md { height: 40px; padding: 0 16px; font-size: 15px; }
+.ct-btn--sm { height: 32px; padding: 0 12px; font-size: 14px; }
+.ct-btn--primary { background: var(--ct-navy); color: #fff; }
+.ct-btn--primary:hover { background: var(--ct-navy-hover); }
+.ct-btn--primary:active { background: var(--ct-navy-active); }
+.ct-btn--secondary { background: #fff; border-color: var(--ct-navy); color: var(--ct-navy); }
+.ct-btn--secondary:hover { background: var(--ct-surface); }
+.ct-btn--ghost { background: transparent; color: var(--ct-navy); }
+.ct-btn--ghost:hover { background: #EAF0F7; }
+.ct-btn--danger { background: var(--ct-danger); color: #fff; }
+.ct-btn--danger:hover { background: var(--ct-danger-hover); }
+.ct-btn--danger-secondary { background: #fff; border-color: var(--ct-danger); color: var(--ct-danger); }
+.ct-btn--success { background: var(--ct-success); color: #fff; }
+.ct-btn:disabled, .ct-btn--disabled { background: var(--ct-border); color: var(--ct-faint); border-color: transparent; cursor: not-allowed; transform: none; }
+.ct-btn--block { width: 100%; }
+.ct-btn--icon { width: 40px; height: 40px; padding: 0; border-radius: var(--ct-radius); }
+.ct-btn .ct-spinner { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 50%; animation: ct-spin var(--ct-motion-spin); }
+@keyframes ct-spin { to { transform: rotate(360deg); } }
+@media (max-width: 640px) { .ct-btn--md, .ct-btn--lg, .ct-btn--sm { min-height: 44px; } .ct-btn--icon { width: 44px; height: 44px; } /* 44px is the web-mobile / iOS value; Android is 48px in Expo, per platform (§8.1, §10.3) */ .ct-btn { border-radius: var(--ct-radius-lg); } /* mobile control radius 12px, §8.1 */
+  .ct-card, .ct-shift-card, .ct-talent-card { padding: 16px; border-radius: var(--ct-radius-card-mobile); } /* §8.3 mobile */ }
+
+/* ---------- Forms: text field, textarea, checkbox, radio ---------- */
+.ct-field label { display: block; font-size: 14px; font-weight: 600; color: var(--ct-ink); margin-bottom: 6px; }
+.ct-field__hint { font-size: 12px; color: var(--ct-muted); margin-top: 6px; }
+.ct-field__error { color: var(--ct-danger); font-size: 13px; margin-top: 6px; }
+.ct-input, .ct-textarea { width: 100%; height: 48px; padding: 0 14px;
+  background: #fff; border: 1.5px solid var(--ct-border-input); border-radius: var(--ct-radius);
+  font: 400 16px var(--ct-font); color: var(--ct-ink); }
+.ct-textarea { height: auto; min-height: 96px; padding: 12px 14px; resize: vertical; }
+.ct-input::placeholder, .ct-textarea::placeholder { color: var(--ct-faint); }
+.ct-input:hover, .ct-textarea:hover { border-color: var(--ct-faint); }
+.ct-input:focus-visible, .ct-textarea:focus-visible { outline: none; border-color: var(--ct-blue-text); box-shadow: var(--ct-focus); }
+.ct-input:disabled, .ct-textarea:disabled { background: var(--ct-surface); color: var(--ct-faint); cursor: not-allowed; }
+.ct-field--error .ct-input, .ct-field--error .ct-textarea { border-color: var(--ct-danger); }
+.ct-check, .ct-radio { display: flex; align-items: flex-start; gap: 8px; font-size: 16px; cursor: pointer; }
+.ct-check input, .ct-radio input { width: 20px; height: 20px; accent-color: var(--ct-navy); flex: 0 0 auto; margin: 0; }
+
+/* ---------- Dropdown / Select (v1, kept — border fixed to --ct-border-input, §4.3) ---------- */
+.ct-select { position: relative; width: 100%; max-width: 360px; }
+.ct-select__button { width: 100%; height: 48px; padding: 0 40px 0 14px; text-align: left;
+  background: #fff; border: 1.5px solid var(--ct-border-input); border-radius: var(--ct-radius);
+  font: 500 15px var(--ct-font); color: var(--ct-ink); cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); /* Lucide ChevronDown, not a text glyph (§6.1) */
+  background-repeat: no-repeat; background-position: right 14px center; }
+.ct-select__button:hover { border-color: var(--ct-faint); }
+.ct-select__button:focus-visible, .ct-select--open .ct-select__button { outline: none; border-color: var(--ct-blue-text); box-shadow: var(--ct-focus); }
+.ct-select__list { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; max-height: 240px; overflow-y: auto;
+  background: #fff; border: 1px solid var(--ct-border); border-radius: var(--ct-radius-lg); box-shadow: var(--ct-shadow); padding: 6px; list-style: none; margin: 0; }
+.ct-select__option { padding: 10px 12px; border-radius: 8px; font-size: 15px; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.ct-select__option:hover, .ct-select__option--focused { background: var(--ct-surface); }
+.ct-select__option--selected { background: var(--ct-selected-bg); color: var(--ct-navy); font-weight: 600; padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23021F4C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); /* Lucide Check, not a text glyph (§6.1) */
+  background-repeat: no-repeat; background-position: right 12px center; }
+.ct-field--error .ct-select__button { border-color: var(--ct-danger); }
+.ct-select__button:disabled { background: var(--ct-surface); color: var(--ct-faint); cursor: not-allowed; }
+
+/* ---------- Cards ---------- */
+.ct-card { background: var(--ct-card); border: 1px solid var(--ct-border); border-radius: var(--ct-radius-lg); padding: 20px; }
+.ct-card--selected { border: 2px solid var(--ct-navy); background: var(--ct-selected-bg); } /* §8.3 selected card */
+.ct-card__header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.ct-card__title { font: var(--ct-title-md); color: var(--ct-ink); margin: 0; }
+.ct-card--hover:hover { box-shadow: var(--ct-shadow-hover); transform: translateY(-2px); transition: box-shadow var(--ct-motion-base), transform var(--ct-motion-base); }
+.ct-shift-card, .ct-talent-card { background: var(--ct-card); border: 1px solid var(--ct-border); border-radius: var(--ct-radius-lg); padding: 20px; }
+.ct-shift-card__meta, .ct-talent-card__meta { font: var(--ct-body-sm); color: var(--ct-muted); }
+.ct-shift-card__rate { font: var(--ct-title-md); color: var(--ct-navy); font-variant-numeric: tabular-nums; }
+
+/* ---------- Modal / dialog ---------- */
+.ct-dialog-scrim { position: fixed; inset: 0; background: var(--ct-scrim); display: grid; place-items: center; z-index: 50; }
+.ct-dialog { background: #fff; border-radius: var(--ct-radius-xl); box-shadow: var(--ct-shadow-hover); max-width: 480px; width: calc(100% - 32px); padding: 24px; }
+.ct-dialog--wide { max-width: 560px; }
+.ct-dialog__title { font: var(--ct-title-md); color: var(--ct-ink); margin: 0 0 8px; }
+.ct-dialog__title--danger { color: var(--ct-danger); }
+.ct-dialog__body { font: var(--ct-body-md); color: var(--ct-ink); margin: 0 0 20px; }
+.ct-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ---------- Toast / snackbar ---------- */
+.ct-toasts { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 8px; } /* above the dialog scrim (z 50); mobile override in the media query below */
+.ct-toast { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: var(--ct-radius-lg);
+  box-shadow: var(--ct-shadow-hover); padding: 12px 16px; font: var(--ct-body-md); max-width: 480px;
+  border-left: 3px solid var(--ct-blue-text); }
+.ct-toast--success { border-left-color: var(--ct-success); }
+.ct-toast--error { border-left-color: var(--ct-danger); }
+.ct-toast--info { border-left-color: var(--ct-blue-text); }
+
+/* ---------- Tabs ---------- */
+.ct-segment-tabs { display: inline-flex; background: var(--ct-surface); border-radius: var(--ct-radius-pill); padding: 4px; gap: 4px;
+  overflow-x: auto; scrollbar-width: thin; } /* scrolls horizontally when it overflows a 390 px screen (§8.7) */
+.ct-segment-tabs button { height: 40px; padding: 0 16px; border: 0; border-radius: var(--ct-radius-pill); background: transparent;
+  font: var(--ct-label-md); color: var(--ct-muted); cursor: pointer; white-space: nowrap; }
+.ct-segment-tabs button[aria-selected="true"] { background: #fff; color: var(--ct-navy); box-shadow: var(--ct-shadow); }
+.ct-segment-tabs button:focus-visible, .ct-underline-tabs button:focus-visible, .ct-chip:focus-visible { outline: none; box-shadow: var(--ct-focus); }
+.ct-underline-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--ct-border);
+  overflow-x: auto; scrollbar-width: thin; } /* scrolls horizontally when it overflows a 390 px screen (§8.7) */
+.ct-underline-tabs button { padding: 12px 0; border: 0; background: transparent; font: var(--ct-label-lg); color: var(--ct-muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.ct-underline-tabs button[aria-selected="true"] { color: var(--ct-navy); border-bottom-color: var(--ct-navy); }
+.ct-underline-tabs button:hover { color: var(--ct-ink); }
+
+/* ---------- Badges / pills / chips ---------- */
+.ct-pill { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 10px; border-radius: var(--ct-radius-pill);
+  font: 600 12px/1 var(--ct-font); white-space: nowrap; }
+.ct-pill--available { color: var(--ct-teal-text); background: var(--ct-available-bg); }
+.ct-pill--confirmed { color: var(--ct-navy); background: var(--ct-selected-bg); }
+.ct-pill--filled { color: var(--ct-muted); background: var(--ct-surface); }
+.ct-pill--cancelled { color: var(--ct-danger); background: var(--ct-danger-bg); }
+.ct-pill--verified { color: var(--ct-success); background: var(--ct-success-bg); }
+.ct-pill--recommended { color: #fff; background: var(--ct-magenta-aa); } /* #C000B4, 5.38:1 — NEVER #D600C8 (4.47:1) for white text */
+.ct-badge-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--ct-radius-pill);
+  background: var(--ct-danger); color: #fff; font: 700 12px/1 var(--ct-font); }
+.ct-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--ct-radius-pill);
+  background: #fff; border: 1.5px solid var(--ct-border); font: 500 14px var(--ct-font); color: var(--ct-ink); cursor: pointer; }
+.ct-chip--selected { background: var(--ct-selected-bg); border-color: var(--ct-navy); color: var(--ct-navy); }
+.ct-chip[aria-pressed="true"] { background: var(--ct-selected-bg); border-color: var(--ct-navy); color: var(--ct-navy); } /* chips are real buttons; pressed state matches the visible label, §8.8 */
+
+/* ---------- Avatars ---------- */
+.ct-avatar { display: inline-grid; place-items: center; border-radius: 50%; background: var(--ct-persona-pharmacist); color: #fff;
+  font: 700 18px/1 var(--ct-font); width: 40px; height: 40px; flex: 0 0 auto; }
+.ct-avatar--sm { width: 24px; height: 24px; font-size: 11px; }
+.ct-avatar--md { width: 32px; height: 32px; font-size: 14px; }
+.ct-avatar--lg { width: 56px; height: 56px; font-size: 22px; }
+.ct-avatar--xl { width: 80px; height: 80px; font-size: 28px; }
+.ct-avatar--owner { background: var(--ct-persona-owner); }
+.ct-avatar--other-staff { background: var(--ct-persona-other-staff-fill); } /* white on #CD06BA = 4.85:1, passes */
+.ct-avatar--explorer { background: var(--ct-persona-explorer-fill); color: var(--ct-navy); } /* white on teal fails (2.16:1), so navy text */
+.ct-avatar--organization { background: var(--ct-persona-organization-text); } /* white on #0266B3 = 5.91:1 */
+.ct-avatar--photo { background-size: cover; background-position: center; box-shadow: 0 0 0 2px #fff; }
+
+/* ---------- Tables ---------- */
+.ct-table { width: 100%; border-collapse: collapse; font: var(--ct-body-sm); color: var(--ct-ink); }
+.ct-table th { font: var(--ct-label-sm); text-transform: uppercase; letter-spacing: .01em; color: var(--ct-muted);
+  text-align: left; padding: 12px; border-bottom: 1px solid var(--ct-border); }
+.ct-table thead th { position: sticky; top: 0; z-index: 1; background: var(--ct-card); } /* §8.11 sticky header; hidden below 640px where the table stacks */
+.ct-table td { padding: 12px; border-bottom: 1px solid #EAF0F7; height: 56px; }
+.ct-table tbody tr:hover { background: var(--ct-surface); }
+.ct-table td.ct-num, .ct-table th.ct-num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Proposed mono (see --ct-font-mono above): shift times/rates in tables
+   only, and only once the §3.1 proposal is accepted. */
+.ct-mono { font-family: var(--ct-font-mono); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+
+/* ---------- States: empty / loading / error ---------- */
+.ct-state { text-align: center; padding: 48px 20px; }
+.ct-state__title { font: var(--ct-headline-sm); letter-spacing: var(--ct-headline-tracking); color: var(--ct-ink); margin: 0 0 8px; }
+.ct-state__body { font: var(--ct-body-sm); color: var(--ct-muted); margin: 0 0 20px; }
+.ct-state__title--error { color: var(--ct-danger); }
+.ct-skeleton { border-radius: var(--ct-radius); background: linear-gradient(90deg, var(--ct-surface) 25%, #EAF0F7 50%, var(--ct-surface) 75%); background-size: 200% 100%; animation: ct-shimmer 1.2s ease-in-out infinite; }
+@keyframes ct-shimmer { to { background-position: -200% 0; } }
+
+/* ---------- Scroll (v1, kept) ---------- */
+.ct-scroll { scrollbar-width: thin; scrollbar-color: #94A3B8 #EAF0F7; }
+.ct-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.ct-scroll::-webkit-scrollbar-track { background: #EAF0F7; border-radius: 999px; }
+.ct-scroll::-webkit-scrollbar-thumb { background: #94A3B8; border-radius: 999px; }
+.ct-scroll::-webkit-scrollbar-thumb:hover { background: #64748B; }
+.ct-scroll-x { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
+.ct-scroll-x > * { scroll-snap-align: start; flex: 0 0 auto; }
+.ct-sticky { position: sticky; top: 0; z-index: 10; background: #fff; }
+
+/* ---------- Progress tracking (v1, kept) ---------- */
+.ct-progress { height: 8px; background: #E6EAF2; border-radius: 999px; overflow: hidden; }
+.ct-progress__fill { height: 100%; background: var(--ct-navy); border-radius: 999px; transition: width var(--ct-motion-slow); }
+.ct-progress__label { font-size: 13px; color: var(--ct-muted); display: flex; justify-content: space-between; margin-bottom: 6px; }
+.ct-steps { display: flex; align-items: flex-start; list-style: none; margin: 0; padding: 0; }
+.ct-steps li { flex: 1; text-align: center; position: relative; font-size: 13px; color: var(--ct-muted); }
+.ct-steps li::before { content: ""; position: absolute; top: 16px; left: -50%; width: 100%; height: 2px; background: var(--ct-border); z-index: 0; }
+.ct-steps li:first-child::before { display: none; }
+.ct-steps__dot { position: relative; z-index: 1; width: 32px; height: 32px; margin: 0 auto 6px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; background: #fff; border: 2px solid var(--ct-border); font-weight: 700; color: var(--ct-muted); }
+.ct-steps li.is-done .ct-steps__dot { background: var(--ct-navy); border-color: var(--ct-navy); color: #fff; }
+.ct-steps li.is-done::before { background: var(--ct-navy); }
+.ct-steps li.is-current .ct-steps__dot { border-color: var(--ct-navy); color: var(--ct-navy); box-shadow: var(--ct-focus); }
+/* --ct-p is set inline per instance (0–100, e.g. style="--ct-p: 75") and is
+   intentionally NOT a :root token: one ring = one value. */
+.ct-ring { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: var(--ct-navy);
+  background: conic-gradient(var(--ct-navy) calc(var(--ct-p, 0) * 1%), #E6EAF2 0); }
+.ct-ring span { background: #fff; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; }
+
+/* ---------- Dark mode: theme-owned, no block here ----------
+   Dark mode is owned by the sleek theme / mobile dark tokens (guidelines
+   section 4.5). This file carries NO @media (prefers-color-scheme: dark)
+   block: a partial remap (page + card only) left dark ink on dark surfaces.
+   The section 4.5 table is the token reference; themes apply it. */
+
+/* ---------- Reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .ct-btn, .ct-progress__fill, .ct-card--hover, .ct-skeleton { transition: none; animation: none; }
+}
+
+/* ---------- Responsive type (mobile sizes, §3.1) ---------- */
+@media (max-width: 640px) {
+  :root {
+    --ct-display-xl: 700 40px/44px var(--ct-font-display);
+    --ct-display-lg: 700 36px/40px var(--ct-font-display);
+    --ct-headline-lg: 700 28px/36px var(--ct-font-display);
+    --ct-headline-md: 700 24px/32px var(--ct-font-display);
+  }
+  .ct-toasts { top: 16px; bottom: auto; left: 16px; right: 16px; transform: none; } /* toast goes top, full width, §8.6 */
+  .ct-toast { max-width: none; }
+  /* Dialog becomes a bottom sheet (§8.5): full-width, bottom-anchored,
+     24 px top radius via --ct-radius-sheet, actions pinned at the bottom. */
+  .ct-dialog-scrim { place-items: end center; }
+  .ct-dialog { width: 100%; max-width: none; border-radius: var(--ct-radius-sheet) var(--ct-radius-sheet) 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .ct-dialog__actions { position: sticky; bottom: 0; background: #fff; padding-top: 12px; }
+  /* Tables become stacked cards (§8.11): one card per row, label + value
+     pairs. Each cell carries a data-label attribute naming its column; the
+     label is shown via ::before. Never a horizontally scrolling table. */
+  .ct-table thead { display: none; }
+  .ct-table, .ct-table tbody, .ct-table tr, .ct-table td { display: block; width: 100%; }
+  .ct-table tbody tr { background: var(--ct-card); border: 1px solid var(--ct-border); border-radius: var(--ct-radius-lg);
+    margin-bottom: 12px; padding: 4px 12px; }
+  .ct-table tbody tr:hover { background: var(--ct-card); }
+  .ct-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+    height: auto; border-bottom: 0; padding: 8px 0; text-align: left; }
+  .ct-table td::before { content: attr(data-label); font: var(--ct-label-sm); text-transform: uppercase;
+    letter-spacing: .01em; color: var(--ct-muted); flex: 0 0 auto; }
+  .ct-table td.ct-num, .ct-table th.ct-num { text-align: left; }
+}
+
+/* ==========================================================================
+   ALTERNATIVE — Figtree (the earlier draft's Set A face).
+   SUPERSEDED 1 Dec 2026 (§20 decided: Inter + Outfit). This block is the
+   §20 Option A alternative, kept for the record. It is NOT active: it is
+   commented out on purpose. To adopt it, uncomment this block AND comment
+   out the Inter / Outfit --ct-font / --ct-font-display lines above. Do NOT
+   run both faces at once. Sizes, line heights, weights and tracking do not
+   change. Only the family names change. Display tracking was -0.03em for
+   Figtree (the Set A equivalent); the decided value is -0.04em (the code's
+   value in public/theme.ts).
+   --------------------------------------------------------------------------
+   :root {
+     --ct-font: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+     --ct-font-display: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+   }
+   ========================================================================== */

@@ -1,0 +1,178 @@
+{
+ "runId": "chemisttasker-figma-foundation-2026-12-01",
+ "scope": "tokens-foundations-only",
+ "sourceHead": "3b33d6a6154ca0e4a10f70ac6431d2f306fec53c",
+ "sourceRepo": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+ "account": "asy019@mhs.uwks.ac.id",
+ "planKey": "team::1676332297458910093",
+ "files": {
+  "public": {
+   "name": "ChemistTasker \u2014 Public",
+   "fileKey": "vEWO5rnUbT3nrjBQsH99TY",
+   "url": "https://www.figma.com/design/vEWO5rnUbT3nrjBQsH99TY",
+   "collections": {
+    "Brand": "VariableCollectionId:2:2",
+    "Color": "VariableCollectionId:2:3",
+    "Spacing": "VariableCollectionId:2:4",
+    "Radius": "VariableCollectionId:2:5",
+    "Typography": "VariableCollectionId:2:6"
+   },
+   "colorModes": {
+    "Light": "2:1",
+    "Dark": "2:2"
+   },
+   "primitivesCreated": 112,
+   "primitiveIds": [
+    "VariableID:2:7",
+    "VariableID:2:118"
+   ],
+   "assets": [
+    {
+     "file": "chemisttasker-logo-no-tagline-transparent.png",
+     "imageHash": "82530f301bc4592d410306c8f63ce291570353bd",
+     "nodeId": "1:5"
+    },
+    {
+     "file": "chemisttasker-lockup-reversed-transparent-1200.png",
+     "imageHash": "f6bef7dba3327649237581f0c1db949237b35272",
+     "nodeId": "1:3"
+    },
+    {
+     "file": "chemisttasker-lockup-one-colour-navy-1200.png",
+     "imageHash": "7305f377262cd5ffcaad9413fefb894bf04756b6",
+     "nodeId": "1:2"
+    },
+    {
+     "file": "chemisttasker-symbol-transparent-1024.png",
+     "imageHash": "623785748096e2afe2aeba40e968a905849618c2",
+     "nodeId": "1:6"
+    },
+    {
+     "file": "chemisttasker-symbol-reversed-transparent-1024.png",
+     "imageHash": "0ade940eee6bb97e65b3651628cbe204cca157ab",
+     "nodeId": "1:4"
+    }
+   ],
+   "variableCounts": {
+    "Brand": 112,
+    "Color": 63,
+    "Spacing": 8,
+    "Radius": 12,
+    "Typography": 51,
+    "total": 246
+   },
+   "aliasedValues": 126,
+   "brokenAliases": 0,
+   "missingCodeSyntax": 0,
+   "missingScopes": 0,
+   "effectStyles": [
+    "Elevation/Floating"
+   ],
+   "pages": {
+    "Assets \u2014 Logo": "0:1",
+    "00 \u2014 Foundations": "3:136"
+   },
+   "foundationsTitleNode": "3:137",
+   "foundationsBodyNode": "3:138",
+   "elevationStyleId": "S:eeca52f7f6fd47eab3720836f1153967b33bce5c"
+  },
+  "dashboard": {
+   "name": "ChemistTasker \u2014 Dashboard + Mobile",
+   "fileKey": "v27mvg0NQIkUEWwxCAz7jG",
+   "url": "https://www.figma.com/design/v27mvg0NQIkUEWwxCAz7jG",
+   "assets": [
+    {
+     "file": "chemisttasker-lockup-reversed-transparent-1200.png",
+     "imageHash": "f6bef7dba3327649237581f0c1db949237b35272",
+     "nodeId": "1:2"
+    },
+    {
+     "file": "chemisttasker-logo-no-tagline-transparent.png",
+     "imageHash": "82530f301bc4592d410306c8f63ce291570353bd",
+     "nodeId": "1:3"
+    },
+    {
+     "file": "chemisttasker-symbol-reversed-transparent-1024.png",
+     "imageHash": "0ade940eee6bb97e65b3651628cbe204cca157ab",
+     "nodeId": "1:4"
+    },
+    {
+     "file": "chemisttasker-symbol-transparent-1024.png",
+     "imageHash": "623785748096e2afe2aeba40e968a905849618c2",
+     "nodeId": "1:5"
+    }
+   ],
+   "collections": {
+    "Brand": "VariableCollectionId:2:2",
+    "Color": "VariableCollectionId:2:3",
+    "Spacing": "VariableCollectionId:2:4",
+    "Radius": "VariableCollectionId:2:5",
+    "Typography": "VariableCollectionId:2:6"
+   },
+   "colorModes": {
+    "Light": "2:1",
+    "Dark": "2:2"
+   },
+   "variableCounts": {
+    "Brand": 112,
+    "Color": 63,
+    "Spacing": 8,
+    "Radius": 12,
+    "Typography": 51,
+    "total": 246
+   },
+   "primitivesCreated": 112,
+   "aliasedValues": 126,
+   "brokenAliases": 0,
+   "missingCodeSyntax": 0,
+   "missingScopes": 0,
+   "effectStyles": [
+    "Elevation/Floating"
+   ],
+   "pages": {
+    "Assets \u2014 Logo": "0:1",
+    "00 \u2014 Foundations": "2:253"
+   },
+   "foundationsTitleNode": "2:254",
+   "foundationsBodyNode": "2:255",
+   "elevationStyleId": "S:7b4a9f02d7cab0d71106b5ca6e5b090169c89e5b"
+  }
+ },
+ "decidedDecisions2026-12-01": [
+  "Brand values: DECIDED 1 Dec 2026 by Eslam \u2014 LOGO-PIXEL values applied in both files (brand/navy #021F4C, brand/violet #421CAD, brand/magenta #CD06BA, brand/cyan #01C2D9, brand/blue #028DE0). Code values superseded in Figma. Full record: state-tokens-decided.json.",
+  "Fonts: DECIDED 1 Dec 2026 \u2014 Inter (body) + Outfit (display), the code pair. Figtree NOT used. Typography family variables already read Outfit / Inter, so no variable change was needed.",
+  "Look: DECIDED 1 Dec 2026 \u2014 Set A navy; replaces the existing Figma dashboard's purple/magenta gradient look across the dashboard.",
+  "Persona UI tones in tokens.ts (indigo/sky/green/orange) differ from the brandIdentity persona-brand map (navy/violet/magenta/cyan/blue); both are built \u2014 persona/brand/* from brandIdentity.ts (now on logo-pixel values), persona/ui/* from tokens.ts (unchanged; see state-tokens-decided.json for the reason).",
+  "DONE 2 Dec 2026 \u2014 violet 50\u2013900 scale re-derived around logo violet #421CAD (Wave 2 Step 1, violet-scale.md): primary (Light) now resolves to #421CAD in both files; violet/400 is fills/borders only (ink 4.41:1 / white 3.38:1, both fail).",
+  "OPEN ITEM \u2014 Figma now differs from brandIdentity.ts at PR #281 head 3b33d6a6 (still code values). Wiring back into code means updating brandIdentity.ts and the mobile tokens that mirror it \u2014 a Step 5 read-back item.",
+  "DONE 2 Dec 2026 \u2014 Wave 2 Step 2 shared component library (state-library.json): 47 named components (25 sets + 22 singles, 192 variants/singles) on page '06 \u2014 Components' (9:2) in BOTH files; 257 variables/file (11 added this step), 0 broken aliases, violet/400 audit PASS, 9/9 gates passed. Library status: DONE."
+ ],
+ "completedSteps": [
+  "files-created",
+  "assets-uploaded",
+  "public-collections-primitives",
+  "public-semantics",
+  "dashboard-collections-primitives",
+  "dashboard-semantics",
+  "pages-and-decision-note",
+  "final-count-validation",
+  "tokens-migrated-decided-2026-12-01",
+  "violet-scale-rederived-2026-12-02",
+  "shared-component-library-2026-12-02"
+ ],
+ "pendingValidations": [],
+ "notes": [
+  "Outfit available in Figma (9 styles) and Inter (18 styles) \u2014 text styles not yet built; foundations scope only.",
+  "No approval cards blocked any write; all use_figma/upload_assets calls returned success immediately.",
+  "Existing files m4xv4a7c2wruhlYK4RyCXe and VJPsyF0fDNqrGvgFdVEeuA untouched. No GitHub writes.",
+  "1 Dec 2026 token migration: the five brand primitives in both files moved from code values to logo-pixel values (navy #021F4C, violet #421CAD, magenta #CD06BA, cyan #01C2D9, blue #028DE0); Foundations frames now record all three decisions as DECIDED 1 Dec 2026; validation read-back confirmed 246 vars/file, 0 broken aliases, persona/brand/* resolving to the new values. Violet 50\u2013900 scale and persona/ui/* left unchanged \u2014 see state-tokens-decided.json.",
+  "Type scale values (display/headline/title/body/label) are the mobile tokens.ts ramp, shared into both files; web code has no numeric type scale of its own.",
+  "Wave 2 Step 2 (2 Dec 2026): library built identically in both files; see state-library.json. Open items carried forward: P10 ruling (Eslam), Dark-mode screenshot check, table 20/page + ShellTabBar tab lists + DatePicker behaviour + Invoice wording to confirm against locked head 59685a8d in Wave 3."
+ ],
+ "corrections2026-12-02": {
+  "publicCollections": "CORRECTED 2026-12-02 (coordinator, full pass): the Public file's collections ARE VariableCollectionId:2:2 (Brand), 2:3 (Color), 2:4 (Spacing), 2:5 (Radius), 2:6 (Typography) \u2014 verified live via getLocalVariableCollectionsAsync 2026-12-02 13:46 UTC (Brand 116 vars, Color 63, Spacing 8, Radius 13, Typography 57 = 257 total). The NOTES-for-review \u00a75 flag claiming the Public collections are 3:x was MISTAKEN \u2014 it conflated collection IDs with variable IDs. Do NOT change the collection IDs in this file to 3:x.",
+  "variableIdSplit": "The real per-file split is VARIABLE IDs, not collection IDs: Public variables are VariableID:3:x, Dashboard + Mobile variables are VariableID:2:x. That is the black-fill root cause \u2014 Wave 3 helpers hardcoded Public 3:x variable IDs in the Dashboard file, where they resolve to null and leave solid-black paint. Never use a 2:x variable ID in the Public file or a 3:x variable ID in the Dashboard file. Bind by NAME, never by ID arithmetic.",
+  "publicPrimitiveIdsWrong": "The Public entry's primitiveIds [\"VariableID:2:7\", \"VariableID:2:118\"] in this file are DASHBOARD-file IDs and are NOT valid Public variable IDs \u2014 do not use them as Public references. The Public equivalents were not re-derived; the collections above are the authoritative Public references.",
+  "variableCountsNow": "Foundation recorded 246 vars/file (Brand 112, Color 63, Spacing 8, Radius 12, Typography 51). The Wave 2 library step added 11 variables/file (257 total: Brand 116, Radius 13, Typography 57) \u2014 see state-library.json. The 246 figures above are the historical foundation record, not the current counts."
+ }
+}

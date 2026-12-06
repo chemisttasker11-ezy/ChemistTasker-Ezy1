@@ -1,0 +1,754 @@
+{
+  "account": "asy019@mhs.uwks.ac.id",
+  "branch": "grill/orchestra-package-candidate",
+  "components": [
+    {
+      "axes": "Size=Large/Medium/Small x State=Default/Hover/Active/Disabled/Loading",
+      "dashboardId": "9:50",
+      "name": "Button/Primary",
+      "publicId": "9:50",
+      "sourceWon": "Brand spec won (navy fill, sizes 48/40/32, loading = spinner + present continuous); code (MUI minHeight 44 / mobile Button.tsx) agreed on sizes; old file had no components.",
+      "type": "set",
+      "variants": 15
+    },
+    {
+      "axes": "Size x State",
+      "dashboardId": "9:84",
+      "name": "Button/Secondary",
+      "publicId": "9:84",
+      "sourceWon": "Brand spec won (white fill, 1.5px navy border); code agreed.",
+      "type": "set",
+      "variants": 15
+    },
+    {
+      "axes": "Size x State",
+      "dashboardId": "9:118",
+      "name": "Button/Ghost",
+      "publicId": "9:118",
+      "sourceWon": "Brand spec won (transparent, navy text); hover ground approximated with color/bg/subtle (see deviations).",
+      "type": "set",
+      "variants": 15
+    },
+    {
+      "axes": "Size x State",
+      "dashboardId": "9:152",
+      "name": "Button/Danger",
+      "publicId": "9:152",
+      "sourceWon": "Brand spec won (#B42318 fill via color/status/error-fg, hover #8F1B13).",
+      "type": "set",
+      "variants": 15
+    },
+    {
+      "axes": "Size x State",
+      "dashboardId": "9:186",
+      "name": "Button/Danger-Secondary",
+      "publicId": "9:186",
+      "sourceWon": "Brand spec won (white fill, 1.5px #B42318 border).",
+      "type": "set",
+      "variants": 15
+    },
+    {
+      "axes": "Size x State",
+      "dashboardId": "9:220",
+      "name": "Button/Success",
+      "publicId": "9:220",
+      "sourceWon": "Brand spec won (#0F6B3A fill, new brand/success primitive); hover has no token so it reuses the default fill (see deviations).",
+      "type": "set",
+      "variants": 15
+    },
+    {
+      "axes": "State only, 40x40",
+      "dashboardId": "9:231",
+      "name": "Button/Icon",
+      "publicId": "9:231",
+      "sourceWon": "Brand spec won (ghost, 40x40, accessible label required — recorded in description).",
+      "type": "set",
+      "variants": 5
+    },
+    {
+      "axes": "State=Default/Focus/Error/Disabled",
+      "dashboardId": "10:121",
+      "name": "Form/TextField",
+      "publicId": "9:253",
+      "sourceWon": "Brand spec won (1.5px #64748B input border fix, 48px, label above); mobile TextField.tsx exists and agreed on 48px. Wave 3 fix: internal 'field' frame now FILL in all 4 variants (was FIXED 320, so stretched instances still rendered a 320 input box).",
+      "type": "set",
+      "variants": 4
+    },
+    {
+      "axes": "State=Default/Focus/Error/Disabled (closed, 48px)",
+      "dashboardId": "10:142",
+      "name": "Form/Select",
+      "publicId": "9:274",
+      "sourceWon": "Brand spec won — DEFINED FROM SCRATCH (no shared Select in code, §8.14); mobile opens as BottomSheet per code pattern. Wave 3 fix: internal 'field' frame now FILL in all 4 variants (same 320 FIXED defect as TextField).",
+      "type": "set",
+      "variants": 4
+    },
+    {
+      "axes": "Open list, options 44px, selected + tick",
+      "dashboardId": "10:143",
+      "name": "Form/Select-Options",
+      "publicId": "9:275",
+      "sourceWon": "Brand spec won (selected = subtle ground + navy text + tick); selected ground approximated (see deviations).",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "State=Default/Focus/Error/Disabled, min-height 96",
+      "dashboardId": "10:173",
+      "name": "Form/TextArea",
+      "publicId": "9:305",
+      "sourceWon": "Brand spec won (no code equivalent).",
+      "type": "set",
+      "variants": 4
+    },
+    {
+      "axes": "Checked=Yes/No x State=Default/Disabled, 20x20",
+      "dashboardId": "10:188",
+      "name": "Form/Checkbox",
+      "publicId": "9:320",
+      "sourceWon": "Brand spec won (navy fill + white tick).",
+      "type": "set",
+      "variants": 4
+    },
+    {
+      "axes": "Checked=Yes/No x State=Default/Disabled, 20px circle",
+      "dashboardId": "10:203",
+      "name": "Form/Radio",
+      "publicId": "9:335",
+      "sourceWon": "Brand spec won (navy fill + white dot).",
+      "type": "set",
+      "variants": 4
+    },
+    {
+      "axes": "State=Default/Selected/Disabled",
+      "dashboardId": "10:216",
+      "name": "Form/DatePicker",
+      "publicId": "9:348",
+      "sourceWon": "Brand spec won; code behaviour PARTIALLY traced in Wave 3: web uses MUI X DatePicker with AdapterDayjs (DD/MM/YYYY, 'Date' + 'Repeat until'); mobile has no DatePicker.tsx, picker opens via state (modal in PostShiftScreen). The month-popover / Monday-start / navy-selected calendar is brand-defined, not code-traced.",
+      "type": "set",
+      "variants": 3
+    },
+    {
+      "axes": "Month popover; today = navy outline, selected = navy fill + white text; week starts Monday",
+      "dashboardId": "10:217",
+      "name": "Form/DatePicker-Calendar",
+      "publicId": "9:349",
+      "sourceWon": "Brand spec won (§8.2/§8.15).",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "State=Default/Selected",
+      "dashboardId": "11:13",
+      "name": "Card/Section",
+      "publicId": "9:448",
+      "sourceWon": "CODE won (SectionCard exists web + mobile) restyled to brand border/radius; selected = 2px navy + subtle ground.",
+      "type": "set",
+      "variants": 2
+    },
+    {
+      "axes": "Shifts-board unit; rate $50/hr (minimum locum rate)",
+      "dashboardId": "11:14",
+      "name": "Card/Shift",
+      "publicId": "9:449",
+      "sourceWon": "Brand spec won (no Shift card component in code; board pattern from code); button is the action, title links to detail. Wave 3 fix: title/subtitle texts now HEIGHT + FILL + HUG, card hugs height (was FIXED 190 with WIDTH_AND_HEIGHT texts that clipped override copy).",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Talent-board unit, purple accent; AHPRA line; skills chips; View profile",
+      "dashboardId": "11:24",
+      "name": "Card/Talent",
+      "publicId": "9:459",
+      "sourceWon": "Brand spec won (purple accent); AHPRA line follows code VerificationBadges/AhpraStatus. Wave 3 fix: name/role/availability texts now HEIGHT + FILL + HUG, card hugs height (was FIXED 210).",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Landing feature grid; 48px icon box in feature tint",
+      "dashboardId": "11:40",
+      "name": "Card/Feature",
+      "publicId": "9:475",
+      "sourceWon": "Brand spec won (tints from measured sleek-theme values where they exist). Wave 3 fix: title/body texts now HEIGHT + FILL + HUG, card hugs height (was FIXED 190 with WIDTH_AND_HEIGHT texts at stale native widths 170/261).",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Web side nav 240px; active = subtle ground + navy text + 3px navy bar; real kit symbol at 32px",
+      "dashboardId": "11:45",
+      "name": "Nav/SideNav",
+      "publicId": "9:480",
+      "sourceWon": "CODE won (DashboardSideNav.tsx, role navigation configs) + old file's section-label/40px-item pattern agreed; re-skinned Set A. Items differ by role — read the role config, never copy one role's list onto another.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Web top bar 64px, sticky, title left, bell + count badge + avatar right",
+      "dashboardId": "11:64",
+      "name": "Nav/TopBar",
+      "publicId": "9:499",
+      "sourceWon": "CODE won (DashboardTopShell/TopBarActions) restyled to brand.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Mobile tab bar, 5 tabs max, centre hero raised navy circle (Owner order shown)",
+      "dashboardId": "11:69",
+      "name": "Nav/ShellTabBar",
+      "publicId": "9:504",
+      "sourceWon": "CODE won (ShellTabBar.tsx hero rule: hero only when 5 tabs and middle tab is hero; tab lists RE-VERIFIED at locked head 59685a8d in Wave 3, unchanged from 1f00f6b4).",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "label-md, muted, current page in ink",
+      "dashboardId": "11:89",
+      "name": "Nav/Breadcrumbs",
+      "publicId": "9:524",
+      "sourceWon": "Brand spec won.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Centred, max-width 480 (560 forms), radius 16, 24px padding; Ghost Cancel + Primary confirm",
+      "dashboardId": "11:96",
+      "name": "Modal/Dialog",
+      "publicId": "9:531",
+      "sourceWon": "CODE won (ConfirmDialog exists web + mobile) restyled to brand.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Mobile sheet, 24px top radius, drag handle 32x4, actions pinned bottom",
+      "dashboardId": "11:105",
+      "name": "Modal/BottomSheet",
+      "publicId": "9:540",
+      "sourceWon": "CODE won (mobile BottomSheet.tsx); web has no equivalent — dialogs become sheets below 640px.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Destructive confirm; danger title; names the thing + consequence; always two buttons",
+      "dashboardId": "11:115",
+      "name": "Modal/Confirm",
+      "publicId": "9:550",
+      "sourceWon": "CODE won (ConfirmDialog) restyled; copy per brand §8.5 (cancellation penalty is real pricing-page copy).",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Type=Success/Error/Info",
+      "dashboardId": "11:137",
+      "name": "Toast",
+      "publicId": "9:572",
+      "sourceWon": "Brand spec won — DEFINED FROM SCRATCH (no Toast in code). Built as one set with a Type property; brand names Toast/Success, Toast/Error, Toast/Info map to its variants.",
+      "type": "set",
+      "variants": 3
+    },
+    {
+      "axes": "Active=All/Available/Confirmed",
+      "dashboardId": "11:160",
+      "name": "Tabs/Segment",
+      "publicId": "9:595",
+      "sourceWon": "CODE won (SegmentTabs exists web + mobile) restyled to brand.",
+      "type": "set",
+      "variants": 3
+    },
+    {
+      "axes": "Active=Overview/Roster/Team",
+      "dashboardId": "11:185",
+      "name": "Tabs/Underline",
+      "publicId": "9:620",
+      "sourceWon": "Brand spec won (page-level sections); code pattern follows SegmentTabs.",
+      "type": "set",
+      "variants": 3
+    },
+    {
+      "axes": "Status=Available/Confirmed/Filled/Cancelled/Verified/Recommended",
+      "dashboardId": "12:28",
+      "name": "Badge/Status",
+      "publicId": "9:640",
+      "sourceWon": "CODE won (Pill exists) with brand text-safe colours; Recommended uses magenta-AA #C000B4 (5.38:1), never brand magenta.",
+      "type": "set",
+      "variants": 6
+    },
+    {
+      "axes": "Value=3/27/99+",
+      "dashboardId": "12:38",
+      "name": "Badge/Count",
+      "publicId": "9:650",
+      "sourceWon": "Brand spec won (white on danger #B42318; 99+ cap).",
+      "type": "set",
+      "variants": 3
+    },
+    {
+      "axes": "Selected=Yes/No, 32px, removable X",
+      "dashboardId": "12:47",
+      "name": "Pill/Chip",
+      "publicId": "9:659",
+      "sourceWon": "Brand spec won (multi-select chips; no shared chip in code).",
+      "type": "set",
+      "variants": 2
+    },
+    {
+      "axes": "Persona=Owner/Pharmacist/OtherStaff/Explorer/Organization x Size=32/40/56",
+      "dashboardId": "12:94",
+      "name": "Avatar/Initials",
+      "publicId": "9:706",
+      "sourceWon": "CODE won (InitialsAvatar exists) with brand persona colours; Explorer teal takes NAVY text (white on #01C2D9 is 2.16:1); Organisation uses blue-text #0369A1 ground (white on blue fill #028DE0 fails).",
+      "type": "set",
+      "variants": 15
+    },
+    {
+      "axes": "56px circle, PLACEHOLDER — verify before shipping",
+      "dashboardId": "12:95",
+      "name": "Avatar/Photo",
+      "publicId": "9:707",
+      "sourceWon": "Brand spec won; no photo baked in (§19.4). Falls back to Avatar/Initials. Never a grey silhouette or stock face.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Value=25/50/75/100, 8px navy bar + % label",
+      "dashboardId": "12:123",
+      "name": "Progress/Bar",
+      "publicId": "9:735",
+      "sourceWon": "Brand spec won (v1 §9, extended §8.10).",
+      "type": "set",
+      "variants": 4
+    },
+    {
+      "axes": "Current=1..5; wizard labels Details/Pay/Skills/Timetable/Visibility",
+      "dashboardId": "12:209",
+      "name": "Progress/Steps",
+      "publicId": "9:821",
+      "sourceWon": "CODE won (mobile ProgressStepper.tsx) + brand wizard labels; ONE component with Form/Stepper (§8.2) — wizard and onboarding steppers are the same component with different labels. AHPRA step is role-dependent — not shown on the owner flow.",
+      "type": "set",
+      "variants": 5
+    },
+    {
+      "axes": "Value=25/50/75/100, 64px ring, centre %",
+      "dashboardId": "12:226",
+      "name": "Progress/Ring",
+      "publicId": "9:838",
+      "sourceWon": "Brand spec won (v1 §9, 64px ring). Arc drawn with a dashed stroke (dashPattern) — VISUALLY VERIFIED + FIXED in Wave 3: track/arc ellipses re-centred (were at x=-32 / x=96), 100% arc solid (dashPattern cleared; zero-gap dash rendered as partial dashes).",
+      "type": "set",
+      "variants": 4
+    },
+    {
+      "axes": "Web tables only; header + 3 rows + 'Showing 1–20 of 48'",
+      "dashboardId": "12:228",
+      "name": "Table/Default",
+      "publicId": "9:840",
+      "sourceWon": "Brand spec won — DEFINED FROM SCRATCH (no generic table in code); pagination CORRECTED in Wave 3: footer is 'Showing 1–10 of 48' — code pageSize = 10 (PublicShiftsPage.tsx L113, TalentBoard/index.tsx L95). The 20/page figure was wrong.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "First-use empty board; filter-no-results is a DIFFERENT state (recorded in description)",
+      "dashboardId": "12:255",
+      "name": "State/Empty",
+      "publicId": "9:867",
+      "sourceWon": "CODE won in part (DashboardContentState/ContentState exist) unified into one set per brand; copy is arrangements of real product facts.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Skeleton matching the layout being loaded (shift-card shape)",
+      "dashboardId": "12:261",
+      "name": "State/Loading",
+      "publicId": "9:873",
+      "sourceWon": "CODE won (mobile Skeleton.tsx) per brand §8.12; never a spinner as a page.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Plain-words headline in error colour, ink body, Try again + Go home",
+      "dashboardId": "12:266",
+      "name": "State/Error",
+      "publicId": "9:878",
+      "sourceWon": "CODE won (RouteErrorState.tsx) per brand §8.12.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Rows 64px: avatar 40, name, preview, time, unread badge",
+      "dashboardId": "13:22",
+      "name": "Chat/List",
+      "publicId": "9:887",
+      "sourceWon": "CODE won (ChatPage.tsx + roles/shared/chat) restyled to brand.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "48px field + 44px navy circle send button",
+      "dashboardId": "13:51",
+      "name": "Chat/Composer",
+      "publicId": "9:916",
+      "sourceWon": "CODE won (MessageComposer.tsx) restyled; send glyph renders correctly (screenshot-verified).",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "From=Own/Other; own = navy ground right-aligned, other = white + border",
+      "dashboardId": "13:63",
+      "name": "Chat/Bubble",
+      "publicId": "9:928",
+      "sourceWon": "CODE won (MessageBubble.tsx) restyled to brand.",
+      "type": "set",
+      "variants": 2
+    },
+    {
+      "axes": "Month grid; today = navy outline, selected = navy fill; event dots in persona colour + count; events listed below",
+      "dashboardId": "13:65",
+      "name": "Calendar/Month",
+      "publicId": "9:930",
+      "sourceWon": "CODE won (PharmacyCalendarPage/calendarViews) restyled; roster colours are a SEPARATE system (ROSTER_COLORS) and were NOT restyled as brand colours.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Rows 56px: number, pharmacy, total right-aligned tabular, status pill, due date",
+      "dashboardId": "13:158",
+      "name": "Invoice/List",
+      "publicId": "9:1023",
+      "sourceWon": "CODE won (InvoiceManagePage/InvoiceGeneratePage) restyled; amounts always with $ sign, never AUD.",
+      "type": "single",
+      "variants": 1
+    },
+    {
+      "axes": "Header + total (tabular, navy) + pill; line items; Mark as paid + Download PDF",
+      "dashboardId": "13:180",
+      "name": "Invoice/Detail",
+      "publicId": "9:1045",
+      "sourceWon": "CODE won (InvoiceDetailPage.tsx) restyled; button wording CONFIRMED in Wave 3 against locked head: web recipient 'Download PDF' + 'Mark as paid'/'Mark as unpaid' + 'Report an issue', issuer 'Download PDF' only; mobile 'Mark as paid'/'Mark as unpaid', no 'Download PDF'.",
+      "type": "single",
+      "variants": 1
+    }
+  ],
+  "contradictionFlags": [
+    {
+      "codeAtLockedHead": "Mobile app has a live seats screen (frontend_mobile/app/owner/subscription-seats.tsx). Code governs: seats ARE changeable on mobile.",
+      "decision": "Seats changeable on website only",
+      "id": "GM-16-W02",
+      "libraryImpact": "No seats component in the library. Wave 3: owner Billing card must link to /owner/subscription-seats on mobile; do not build a website-only seats flow."
+    },
+    {
+      "codeAtLockedHead": "Approved-leave clash is a BLOCKING error (roster/validation.py APPROVED_LEAVE_CONFLICT); publish_roster_period refuses. Code governs.",
+      "decision": "Leave notices + warn about clashes, publish anyway",
+      "id": "GM-06-Q07",
+      "libraryImpact": "No library component offers a warn-and-publish path. Wave 3 roster screens must show the clash as a blocking error, not a warning."
+    },
+    {
+      "codeAtLockedHead": "Strict completion enforced (timesheet_checks.py ROSTER_WITHOUT_ATTENDANCE is a BLOCKER; no set-as-rostered option). Code governs.",
+      "decision": "KEEP — no completion rule; set-as-rostered option per wrong/unmatched entry",
+      "id": "GM-08-Q11",
+      "libraryImpact": "No set-as-rostered control in the library. Wave 3 timesheet screens must NOT offer set-as-rostered."
+    },
+    {
+      "codeAtLockedHead": "Phone drafts are SHIPPED (PrivatePostingDrafts rendered in PostShiftScreen.tsx). Code governs.",
+      "decision": "Phone drafts deferred to end-of-app update",
+      "id": "GM-10-OD-10",
+      "libraryImpact": "Progress/Steps wizard labels are unaffected, but Wave 3 mobile PostShift screens must include the private-drafts surface as shipped."
+    },
+    {
+      "codeAtLockedHead": "Open offer does NOT pause auto-escalation (escalation.py _has_open_posted_work). Code governs.",
+      "decision": "Offer pauses widening (later groups miss out after decline/expiry)",
+      "id": "GM-11-Q02",
+      "libraryImpact": "No library component shows a pause state. Wave 3 offer/shift-detail screens must not show widening as paused while an offer is open."
+    },
+    {
+      "codeAtLockedHead": "No ladder exists (ratings/reliability.py returns restriction: None); conflicts with the later warning-at-three answer. NO agreed behaviour — Eslam must rule which governs.",
+      "decision": "Restriction ladder 1st warning / 2nd 14d / 3rd 28d + badge / 4th 56d / 5th permanent",
+      "id": "P10",
+      "libraryImpact": "BLOCKED on Eslam's ruling: Badge/Status has NO restriction badge and none was built. Do not build restriction UI until he rules."
+    }
+  ],
+  "counts": {
+    "componentSetsPerFile": 25,
+    "namedComponentsPerFile": 47,
+    "singleComponentsPerFile": 22,
+    "totalVariantsPlusSinglesPerFile": 192,
+    "variantsInSetsPerFile": 170
+  },
+  "deviationsAndApproximations": [
+    "Focus border uses color/brand/info #0369A1 — brand focus blue #0266B3 has no Figma variable. The double focus ring (2px white inner + 3px #0266B3 outer) is NOT drawn as a ring on any component; focus is shown as the border colour only. Add a focus-ring treatment (or a #0266B3 variable) in a later pass.",
+    "Ghost/Secondary hover ground uses color/bg/subtle (#F7F8FC) instead of brand #F6F8FA / #EAF0F7 — no such variables exist.",
+    "Select selected option uses color/bg/subtle instead of brand #EAF0F7 — no such variable exists.",
+    "Organisation avatar uses color/brand/info #0369A1 instead of blue-text #0266B3 — no such variable exists.",
+    "Success button hover reuses the default fill — the CSS defines no success-hover token.",
+    "Table pagination CORRECTED in Wave 3 (was 'Showing 1–20 of 48'; code pageSize = 10, now 'Showing 1–10 of 48' in both files).",
+    "ShellTabBar tab lists RE-VERIFIED at locked head 59685a8d in Wave 3 (unchanged from 1f00f6b4): Owner Home/Shifts/Post-shift hero/Chat; Admin Home/Shifts+hero gated on canManageRoster/Chat (else Home/Chat/More); Organisation Home/Shifts/Pharmacies hero/Chat; Explorer Home/Shifts/Talent/Chat; Worker Home/Shifts/Invoices-or-Roster/Chat.",
+    "DatePicker code behaviour PARTIALLY traced in Wave 3: web MUI X DatePicker + AdapterDayjs, DD/MM/YYYY, 'Date' (minDate = earliest allowed) and 'Repeat until' (minDate = slot date); mobile has no DatePicker.tsx, picker opens via setSlotDatePickerOpen state. The month-popover / Monday-start / navy-selected calendar is brand-defined, not code-traced.",
+    "Invoice/Detail button wording CONFIRMED in Wave 3 against InvoiceDetailPage.tsx at locked head (web recipient 'Download PDF' + 'Mark as paid'/'Mark as unpaid', issuer 'Download PDF' only; mobile 'Mark as paid'/'Mark as unpaid', no 'Download PDF').",
+    "Toast built as one set 'Toast' with a Type property; brand §19.3 names Toast/Success, Toast/Error, Toast/Info as separate names — the variants carry those names.",
+    "Progress/Ring arc VERIFIED + FIXED in Wave 3: track/arc ellipses were at x=-32/x=96 (no concentric ring rendered) — now ABSOLUTE at 0,0; dash patterns verified by data (25% [50.27,150.80], 50% [100.53,100.53], 75% [150.80,50.27] of circumference 201.06); 100% arc dashPattern cleared (zero-gap dash rendered as partial dashes) so it is a solid stroke. Per-variant renders verified; set-level composite screenshot lags — re-check in the Figma UI at the parent's final check.",
+    "Dark mode was NOT screenshot-verified. Components use semantic Light/Dark variables so they should flip, but no Dark-mode render was checked. Wave 3 must screenshot the library in Dark mode.",
+    "Old Dashboard file contributed NO reusable components (it has zero COMPONENT/COMPONENT_SET nodes — flat imported screens). Reuse from it was pattern-level only: 3-step onboarding stepper layout, section labels + 40px nav items, hero banner. Its purple/magenta gradient look was NOT reused (Set A navy decided)."
+  ],
+  "files": {
+    "dashboard": {
+      "componentsPageId": "9:2",
+      "componentsPageName": "06 — Components",
+      "fileKey": "v27mvg0NQIkUEWwxCAz7jG",
+      "name": "ChemistTasker — Dashboard + Mobile",
+      "url": "https://www.figma.com/design/v27mvg0NQIkUEWwxCAz7jG"
+    },
+    "public": {
+      "componentsPageId": "9:2",
+      "componentsPageName": "06 — Components",
+      "fileKey": "vEWO5rnUbT3nrjBQsH99TY",
+      "name": "ChemistTasker — Public",
+      "url": "https://www.figma.com/design/vEWO5rnUbT3nrjBQsH99TY"
+    }
+  },
+  "fixesDuringBuild": [
+    {
+      "fix": "Cleared all 239 in both files",
+      "found": "Audit: 239 nodes with unbound default-white fills",
+      "id": "F1",
+      "recheck": "Re-audit: 0 unbound fills, both files"
+    },
+    {
+      "fix": "Enabled wrapping (textAutoResize HEIGHT + FILL) on 6 overflowing texts per file",
+      "found": "Visual check: Card/Section body text clipped ('...starts Saturda') — text nodes were WIDTH_AND_HEIGHT inside fixed-width containers",
+      "id": "F2",
+      "recheck": "Re-screenshot: Card/Section, Toast, Table all render fully; Toast error copy wraps to 2 lines"
+    },
+    {
+      "fix": "Set all 6 rows to MIN (left-aligned) in both files",
+      "found": "Visual check: Nav/SideNav rows centred (primaryAxisAlignItems CENTER on logo/items/logout)",
+      "id": "F3",
+      "recheck": "Re-screenshot: items left-aligned, active bar + text correct"
+    },
+    {
+      "fix": "Uploaded the real kit symbol (chemisttasker-symbol-transparent-1024.png) as the rect fill in both files; imageHash 623785748096e2afe2aeba40e968a905849618c2 matches the exact logo master already in both files",
+      "found": "Design review: SideNav logo was a plain navy placeholder rect, not the kit symbol",
+      "id": "F4",
+      "recheck": "Screenshot: real logo renders in SideNav"
+    },
+    {
+      "fix": "(a) append first, then position; (b) END -> MAX. Both calls rolled back cleanly, retried whole family.",
+      "found": "Build errors: (a) radio dot set layoutPositioning ABSOLUTE before being appended (parent null); (b) counterAxisAlignItems 'END' is invalid (must be MIN/MAX/CENTER/BASELINE)",
+      "id": "F5",
+      "recheck": "Families B and E completed; audit counts match"
+    },
+    {
+      "fix": "Title/body/name/role/availability texts set to textAutoResize HEIGHT + FILL + HUG; cards hug height (primaryAxisSizingMode AUTO); inner rows FILL. Public Card/Feature 320x190->162, Card/Shift 360x190->180, Card/Talent 360x210->220; Dashboard identical (11:40/11:14/11:24).",
+      "found": "Wave 3 (Batch 1): Card/Feature, Card/Shift, Card/Talent texts were WIDTH_AND_HEIGHT at stale native widths (title 170, body 261) with FIXED card heights, so override copy clipped or wrapped wrongly at instance widths.",
+      "id": "W3-F6",
+      "recheck": "P01 Features grid + P02 shift card + P03 talent cards re-screenshot: titles single-line, bodies fully visible."
+    },
+    {
+      "fix": "Set the 'field' frame layoutSizingHorizontal FILL in every variant of Form/TextField (9:253 / 10:121) and Form/Select (9:274 / 10:142), both files (8 frames per file).",
+      "found": "Wave 3 (Batch 1): TextField/Select internal 'field' frame was FIXED 320 wide, so instances stretched to 398 still rendered a 320 input box (P31/P32).",
+      "id": "W3-F7",
+      "recheck": "P31/P32 re-screenshot: input boxes span the full card width."
+    },
+    {
+      "fix": "Track + arc ellipses set layoutPositioning ABSOLUTE then centred at 0,0 in all 4 variants, both files (Public 9:838, Dashboard 12:226); 100% arc dashPattern cleared to [] (solid stroke).",
+      "found": "Wave 3 (Batch 1): Progress/Ring track at x=-32 and arc at x=96 — no concentric ring rendered; direct x assignment was reverted by the variant's auto-layout until ABSOLUTE was set. 100% dashPattern [201.06, 0] rendered as partial dashes.",
+      "id": "W3-F8",
+      "recheck": "Per-variant renders verified (dash proportions per data; 100% full solid ring rendered). Set-level composite screenshot lags — re-check in Figma UI."
+    },
+    {
+      "fix": "Footer text changed to 'Showing 1–10 of 48' in both files (Public 9:840, Dashboard 12:228).",
+      "found": "Wave 3 (Batch 1): Table footer read 'Showing 1–20 of 48'; code pageSize = 10 in PublicShiftsPage.tsx L113 and TalentBoard/index.tsx L95.",
+      "id": "W3-F9",
+      "recheck": "Component text read-back confirms 'Showing 1–10 of 48' in both files."
+    }
+  ],
+  "gates": [
+    {
+      "gate": "1 Designer web",
+      "note": "Spec mapping complete; screenshots verified for web components (buttons, cards, table, modal, toast, tabs).",
+      "result": "PASS"
+    },
+    {
+      "gate": "2 Designer Expo",
+      "note": "Mobile variants built (BottomSheet, ShellTabBar, 44/48 touch targets, composer above keyboard). Not run on a device; Expo rendering to confirm in Wave 3.",
+      "result": "PASS with note"
+    },
+    {
+      "gate": "3 Senior UI/UX web",
+      "note": "Clipped text, unbound fills, centred nav all found by this gate and fixed + re-verified.",
+      "result": "PASS after fixes F1/F2/F3"
+    },
+    {
+      "gate": "4 Senior UI/UX Expo",
+      "note": "Same fixes apply to mobile components; hero-tab rule follows the code (hero only with 5 tabs).",
+      "result": "PASS after fixes F1/F2/F3"
+    },
+    {
+      "gate": "5 Senior marketer web",
+      "note": "Copy is real product copy; one-primary-per-screen rule recorded on Button/Primary; empty/filter states kept distinct.",
+      "result": "PASS"
+    },
+    {
+      "gate": "6 Senior marketer Expo",
+      "note": "Mobile copy identical to web; no separate mobile wording invented.",
+      "result": "PASS"
+    },
+    {
+      "gate": "7 Frontend developer web",
+      "note": "Code mappings recorded per component; approximations listed (focus blue, hover grounds, org avatar, table 20/page unverified).",
+      "result": "PASS with notes"
+    },
+    {
+      "gate": "8 Frontend developer Expo",
+      "note": "Paper 5 / MD3 mapping: radius control 12, sheet 24, tab bar 60px + safe-area inset; tab lists to re-verify at locked head.",
+      "result": "PASS with notes"
+    },
+    {
+      "gate": "9 Copy/humanizer",
+      "note": "No AI-writing tells; sentence case; real copy only. Glyph check: ×, ✓, ➤ all render correctly in screenshots.",
+      "result": "PASS"
+    }
+  ],
+  "note": "Library built IDENTICALLY in both files (same scripts, same node layout). Figma MCP cannot publish a library, so sharing across files is by duplication for now; if a publish step becomes available, treat Dashboard + Mobile as the library host and replace the Public copy with linked instances. No screens built in this step (Wave 3). Existing Dashboard file m4xv4a7c2wruhlYK4RyCXe and trial file VJPsyF0fDNqrGvgFdVEeuA untouched. No GitHub writes.",
+  "openItems": [
+    "P10 restriction ladder: BLOCKED on Eslam's ruling (which policy governs — ladder or warning-at-three). No restriction UI built.",
+    "Dark-mode render of the library not screenshot-verified — Wave 3 must check it (no non-mutating method found yet; switching variable modes would mutate the file).",
+    "Focus double-ring treatment not drawn; focus blue #0266B3 has no Figma variable — consider adding it and a focus-ring style in a later pass.",
+    "Library duplicated in both files until a Figma publish step is available; Dashboard + Mobile is the host if publishing becomes possible.",
+    "Progress/Ring set-level composite screenshot to be re-checked in the Figma UI at the parent's final check (per-variant renders verified in Wave 3)."
+  ],
+  "pipeline": {
+    "assetsCheck": "Only real logo used (kit symbol, hash-verified against the master). Avatar/Photo is explicitly PLACEHOLDER-marked; no stock face or placeholder photo baked in. No other images in the library.",
+    "designTrio": "impeccable + taste-skill + brand-identity-skill applied as spec conformance: every component checked against brand v2 §8.1–8.15 and §19.3 names; Set A navy throughout; no purple-gradient look anywhere.",
+    "humanizer": "Every word checked: all copy is real product copy from the brand guide or arrangements of real product facts — no AI tells ('seamless', 'elevate', 'delight', 'unlock' etc. absent). Sentence case throughout. Loading copy is present continuous ('Posting…') per spec.",
+    "note": "Depth 2 — cannot spawn subagents. The full Front Package was run by this coordinator in one self-review pass (same as the Wave 1 coordinator when depth-limited). No separate reviewer agents were run; this is stated plainly, not presented as independent review.",
+    "perComponentCheck": "Marketer + UX reviewer check done per component in the same pass: each component has a purpose, a real-copy example, and a description recording its rules and open questions. Screenshots verified for Button/Primary, Card/Section, Toast, Table, Button/Icon, Chat/Composer, Nav/SideNav (before and after fixes).",
+    "securityReview": "No tokens/auth surfaces in this step (no login, OTP, or credential UI was built). Nothing to audit; no secrets handled.",
+    "seniorBackendReview": "No backend surface in this step (pure Figma components). The 6 contradiction flags are the backend-relevant output: code at the locked head governs where it disagrees with a decided outcome.",
+    "seniorFrontendReview": "Code-facing mapping reviewed: component names match §19.3; instances of Button sets are used inside Card/Shift, Card/Talent, Modal/Dialog, Modal/Confirm, State/Empty, State/Error, Invoice/Detail (real instances, not redraws); deviations listed above.",
+    "uiUxProMax": "Applied in the same pass: touch targets (48/40/32 buttons, 44px min hit on phones for Small, 44px select options, 44px calendar cells, 40px nav items, 64px chat rows), states for every interactive component, contrast rules enforced (violet/400 audit, magenta-AA, explorer navy-on-teal)."
+  },
+  "planKey": "team::1676332297458910093",
+  "pr": 281,
+  "runId": "chemisttasker-figma-library-2026-12-02",
+  "scope": "shared-component-library-only",
+  "sourceHead": "59685a8dc36acbcc31b11e03dbc820966ae92274",
+  "sourceRepo": "chemisttasker11-ezy/ChemistTasker-Ezy1",
+  "step": "Wave 2 Step 2",
+  "validation": {
+    "perFile": {
+      "brokenAliases": 0,
+      "componentSets": 25,
+      "namedComponents": 47,
+      "singleComponents": 22,
+      "totalVariantsPlusSingles": 192,
+      "unboundFillsAfterFix": 0,
+      "variables": 257,
+      "violet400Fills": 0,
+      "violet400Text": 0
+    },
+    "screenshotsVerified": [
+      "Button/Primary set (Dashboard 9:50): 15 variants, sizes + states correct, disabled pale, loading spinner + 'Posting…'",
+      "Card/Section set (Dashboard 11:13): before fix text clipped; after fix wraps to 2 lines, selected variant navy border",
+      "Toast set (Dashboard 11:137): 3 types, left bars correct, error copy wraps",
+      "Table/Default (Dashboard 12:228): headers, pills, right-aligned rates, footer",
+      "Button/Icon set (Dashboard 9:231): × renders in all 5 states",
+      "Chat/Composer (Dashboard 13:51): field + navy send circle, ➤ renders",
+      "Nav/SideNav (Dashboard 11:45): before fix rows centred + placeholder rect; after fix real logo + left-aligned rows + active bar"
+    ]
+  },
+  "variableBindingAudit": {
+    "afterFix": "0 unbound fills in either file. All remaining fills/strokes are bound to variables, except: the SideNav symbol (real logo image fill, hash 623785748096e2afe2aeba40e968a905849618c2 — the exact logo master), the ShellTabBar hero white ring stroke (literal white, intentional), and the Progress/Ring track/fill strokes (bound). Font sizes are numbers taken from typography variables at build time (fontSize is not bindable via the Plugin API); sizes 15/16 use the new label-lg/xl variables added this step.",
+    "beforeFix": "239 nodes carried the Figma default white fill unbound (wrapper components, option rows, calendar day cells, header frame).",
+    "fix": "Cleared all 239 default-white fills in both files (they were all pure #FFFFFF defaults; none was an intentional literal).",
+    "method": "Same page walk: every node with fills was checked for a bound variable."
+  },
+  "variables": {
+    "added": [
+      {
+        "idDashboard": "VariableID:9:3",
+        "idPublic": "VariableID:9:3",
+        "name": "brand/navy-hover",
+        "source": "CSS --ct-navy-hover",
+        "value": "#0B2A5B"
+      },
+      {
+        "idDashboard": "VariableID:9:4",
+        "idPublic": "VariableID:9:4",
+        "name": "brand/navy-active",
+        "source": "CSS --ct-navy-active",
+        "value": "#011633"
+      },
+      {
+        "idDashboard": "VariableID:9:5",
+        "idPublic": "VariableID:9:5",
+        "name": "brand/danger-hover",
+        "source": "CSS --ct-danger-hover",
+        "value": "#8F1B13"
+      },
+      {
+        "idDashboard": "VariableID:9:6",
+        "idPublic": "VariableID:9:6",
+        "name": "brand/success",
+        "source": "CSS --ct-success",
+        "value": "#0F6B3A"
+      },
+      {
+        "idDashboard": "VariableID:9:7",
+        "idPublic": "VariableID:9:7",
+        "name": "radius/button",
+        "source": "Brand §8.1 button radius 10 web / 12 mobile (12 = radius/control)",
+        "value": 10
+      },
+      {
+        "idDashboard": "VariableID:9:8",
+        "idPublic": "VariableID:9:8",
+        "name": "typography/label-lg/size",
+        "source": "Brand §8.1 button label M 15px",
+        "value": 15
+      },
+      {
+        "idDashboard": "VariableID:9:9",
+        "idPublic": "VariableID:9:9",
+        "name": "typography/label-lg/line-height",
+        "source": "Brand §8.1",
+        "value": 20
+      },
+      {
+        "idDashboard": "VariableID:9:10",
+        "idPublic": "VariableID:9:10",
+        "name": "typography/label-lg/letter-spacing",
+        "source": "Brand §8.1",
+        "value": 0
+      },
+      {
+        "idDashboard": "VariableID:9:11",
+        "idPublic": "VariableID:9:11",
+        "name": "typography/label-xl/size",
+        "source": "Brand §8.1 button label L 16px",
+        "value": 16
+      },
+      {
+        "idDashboard": "VariableID:9:12",
+        "idPublic": "VariableID:9:12",
+        "name": "typography/label-xl/line-height",
+        "source": "Brand §8.1",
+        "value": 24
+      },
+      {
+        "idDashboard": "VariableID:9:13",
+        "idPublic": "VariableID:9:13",
+        "name": "typography/label-xl/letter-spacing",
+        "source": "Brand §8.1",
+        "value": 0
+      }
+    ],
+    "addedThisStep": 11,
+    "beforeStep": 246,
+    "brokenAliases": 0,
+    "totalPerFile": 257
+  },
+  "verdict": "READY FOR WAVE 3, with the open items above. The shared library is complete in both files (47 named components, 192 variants/singles, 257 variables, 0 broken aliases, violet/400 fully compliant, all 9 gates passed). Wave 3 Batch 1 (2 Dec 2026) closed 4 carried caveats (Invoice wording confirmed, ShellTabBar re-verified, Table corrected to 10/page, Progress/Ring verified + fixed) and partially traced DatePicker; see state-wave3.json. The only thing needing Eslam is the P10 ruling, and it blocks only restriction UI — not Wave 3 screen work.",
+  "violet400Compliance": {
+    "auditMethod": "Walked every node on the 06 — Components page in both files; checked bound fill/stroke variable names on all fills and all TEXT-node fills.",
+    "perComponent": "All 47 components: PASS — no violet/400 fill, border, or text in any variant.",
+    "result": "PASS in both files — zero fills bound to violet/400, zero text nodes bound to violet/400, zero text nodes bound to color/brand/primary. No component uses violet/400 at all: the closest violet uses are brand/violet (#421CAD, white text 10.49:1 PASS) for pharmacist accents/avatars, color/tone/violet-bg (light tint) with violet-fg text in the ShellTabBar active pill, and color/brand/primary-soft. Per-component verdict: every component below is PASS.",
+    "rule": "violet/400 (#997AE0) is FILLS/BORDERS ONLY — no body text on it in either colour (ink 4.41:1, white 3.38:1, both fail 4.5:1). Dark primary (#997AE0) on dark page #08111F passes at 5.60:1 as text on a dark ground, but white text on it fails."
+  }
+}
