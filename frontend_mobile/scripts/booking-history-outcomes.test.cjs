@@ -70,7 +70,8 @@ function mount(side) {
   common['./BookingHistoryOutcomes'] = load(root + 'BookingHistoryOutcomes.tsx', common);
   common['./HistoryShiftsView'] = load(root + 'HistoryShiftsView.tsx', common);
   const Screen = worker ? load(root + 'WorkerHistoryShiftsView.tsx', common).default : common['./HistoryShiftsView'].default;
-  const render = () => jsx(Screen, worker ? { invoiceRoute: '/invoice-route' } : {});
+  const render = () => jsx(Screen, worker
+    ? { invoiceRoute: scope.user.role === 'OTHER_STAFF' ? '/otherstaff/invoice/new' : '/pharmacist/invoice/new' } : {});
   const settle = () => hooks.settle(render);
   const focus = async () => { await settle(); hooks.focus(); return settle(); };
   const select = async (value = 'outcomes') => {
@@ -287,4 +288,18 @@ test('outcome cards identify the kind and distinct valid dates without turning a
   assert.match(copy(rows), /Offer dates\n2 Dec 2026/);
   assert.doesNotMatch(copy(rows), /PRIVATE EXPIRED|bad date/);
   assert.equal(buttons(rows, 'View booking case').length, 1);
+});
+
+test('worked history hands the selected shift and pharmacy to the worker invoice route, never an outcome', async () => {
+  for (const [role, base] of [['PHARMACIST', 'pharmacist'], ['OTHER_STAFF', 'otherstaff']]) {
+    const h = mount('worker');
+    h.scope.user.role = role;
+    const worked = await h.focus();
+    press(worked, 'Create invoice');
+    assert.deepEqual(h.routes, [`/${base}/invoice/new?shiftId=55&pharmacyId=42`]);
+    h.responses.push(page([receipt('cancelled', { caseId })]));
+    assert.equal(buttons(await h.select(), 'Create invoice').length, 0);
+    assert.deepEqual(h.requests, [{ side: 'worker' }]);
+    h.unmount();
+  }
 });

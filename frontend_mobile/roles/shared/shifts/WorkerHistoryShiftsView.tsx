@@ -36,9 +36,9 @@ export function buildWorkerInvoicePath(
   shiftId: number,
   pharmacyId?: number | null,
 ): string | null {
-  if (!invoiceRoute) return null;
-  const pId = pharmacyId != null ? String(pharmacyId) : '';
-  return `${invoiceRoute}?shiftId=${shiftId}&pharmacyId=${pId}`;
+  if (!invoiceRoute || !Number.isSafeInteger(shiftId) || shiftId <= 0
+    || pharmacyId == null || !Number.isSafeInteger(pharmacyId) || pharmacyId <= 0) return null;
+  return `${invoiceRoute}?shiftId=${shiftId}&pharmacyId=${pharmacyId}`;
 }
 
 export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute?: string }) {
