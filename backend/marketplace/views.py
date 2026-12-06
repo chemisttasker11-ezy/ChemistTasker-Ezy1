@@ -594,6 +594,7 @@ class ExchangeAction(APIView):
             if action == "propose-terms":
                 require_current_pharmacy_trade(exchange.listing.pharmacy_id, exchange.buying_pharmacy_id, actor=request.user)
                 exchange.proposed_terms = validate_terms(request.data.get("terms"), exchange.listing, quantity=exchange.quantity)
+                exchange.proposed_by = request.user
         elif action == "confirm-completion":
             if exchange.state not in (
                 MarketplaceExchange.State.ACCEPTED,
