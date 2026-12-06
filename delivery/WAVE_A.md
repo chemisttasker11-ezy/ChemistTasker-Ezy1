@@ -36,3 +36,6 @@ Unattended receipt expiry now has terminal and enlarged-text regression proof. S
 
 ## Public referee invitation recovery
 Both exact public reference entries now distinguish transient retry from unavailable links with a direct next step. Existing healthy forms, invited-account handoff, and brand unchanged.
+
+## Expo worker booked shifts
+Confirmed and History recover from temporary list failures without displaying unavailable data as empty. Definite denied access clears earlier private rows. One new exact Other Staff route; extends the Pharmacist route.

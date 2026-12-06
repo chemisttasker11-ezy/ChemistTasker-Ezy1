@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**116 of 546 routes have scoped checks.** People opening an unavailable public reference link now get a clear next step: ask the inviter for a fresh link or open Contact support. Both exact public link surfaces are verified in Chromium; installed acceptance remains separate.
+**117 of 546 routes have scoped checks.** Confirmed and past shifts now distinguish a temporary refresh problem from lost access. Workers can retry the same list; a confirmed denial clears cached private bookings. This adds one scoped Other Staff route, not native or full journey acceptance.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 48 / 304 |
+| Expo | 49 / 304 |
 | Vite | 48 / 193 |
 | Next | 19 / 48 |
 | Kiosk | 1 / 1 |
@@ -30,3 +30,4 @@ Recovery and evidence, in replay order:
 11. [Wave A narrow public account navigation](phase4-checkpoints/47c20980fa1486e0a1f0743120e19a1be3bb2bad/README.md) and [route evidence](phase4-checkpoints/47c20980fa1486e0a1f0743120e19a1be3bb2bad/route-evidence-delta.csv): 1 new scoped keys.
 12. [Wave A kiosk receipt privacy and focus](phase4-checkpoints/c5e12118e09fee28cf78c00bfa0088ffe0bffcfa/README.md) and [route evidence](phase4-checkpoints/c5e12118e09fee28cf78c00bfa0088ffe0bffcfa/route-evidence-delta.csv): 0 new scoped keys.
 13. [Wave A public reference link recovery](phase4-checkpoints/237deb802153718bc4dfcd12e3d958248f16079d/README.md) and [route evidence](phase4-checkpoints/237deb802153718bc4dfcd12e3d958248f16079d/route-evidence-delta.csv): 2 new scoped keys.
+14. [Wave A Expo worker booking recovery](phase4-checkpoints/c4e57ccc8ce2ae4bace36cf3c4b3ed12f33040fc/README.md) and [route evidence](phase4-checkpoints/c4e57ccc8ce2ae4bace36cf3c4b3ed12f33040fc/route-evidence-delta.csv): 1 new scoped keys.

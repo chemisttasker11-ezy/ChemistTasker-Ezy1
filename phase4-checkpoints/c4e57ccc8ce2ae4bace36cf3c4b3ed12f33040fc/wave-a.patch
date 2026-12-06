@@ -1,0 +1,394 @@
+diff --git a/frontend_mobile/roles/shared/shifts/WorkerConfirmedShiftsView.tsx b/frontend_mobile/roles/shared/shifts/WorkerConfirmedShiftsView.tsx
+index b6c88e31da007f4fed643eee12fbfbbcbc086bd0..6a4134e0df6581a6aa6f909e026b05257f589a93 100644
+--- a/frontend_mobile/roles/shared/shifts/WorkerConfirmedShiftsView.tsx
++++ b/frontend_mobile/roles/shared/shifts/WorkerConfirmedShiftsView.tsx
+@@ -8,6 +8,7 @@ import { ContentState } from '@/components/ui';
+ import { colors, radius, space } from '@/constants/tokens';
+ import { useWorkspace } from '@/context/WorkspaceContext';
+ import { filterWorkerShiftsByWorkspace } from './HistoryShiftsView';
++import { workerBookingReadFailure } from './shiftsScreenLogic';
+ import { useShiftSurface } from './useShiftSurface';
+ import { BookedShiftsState, PharmacyDetailsDialog, WorkerBookedShiftCard } from './WorkerBookedShifts';
+ 
+@@ -17,7 +18,7 @@ export default function WorkerConfirmedShiftsView() {
+   const [shifts, setShifts] = useState<Shift[]>([]);
+   const [loading, setLoading] = useState(true);
+   const [refreshing, setRefreshing] = useState(false);
+-  const [error, setError] = useState(false);
++  const [error, setError] = useState<ReturnType<typeof workerBookingReadFailure> | null>(null);
+   const [pharmacy, setPharmacy] = useState<Shift['pharmacyDetail'] | null>(null);
+   const loadGenRef = useRef(0);
+ 
+@@ -29,14 +30,19 @@ export default function WorkerConfirmedShiftsView() {
+       const data = await fetchMyConfirmedShifts();
+       if (gen !== loadGenRef.current) return;
+       if (!Array.isArray(data)) {
+-        setError(true);
++        setError('connection');
+         return;
+       }
+       setShifts((prev) => (prev.length === 0 && data.length === 0 ? prev : data));
+-      setError(false);
+-    } catch {
++      setError(null);
++    } catch (err) {
+       if (gen !== loadGenRef.current) return;
+-      setError(true);
++      const failure = workerBookingReadFailure(err);
++      if (failure === 'access') {
++        setShifts([]);
++        setPharmacy(null);
++      }
++      setError(failure);
+     } finally {
+       if (gen === loadGenRef.current) {
+         setLoading(false);
+@@ -57,6 +63,18 @@ export default function WorkerConfirmedShiftsView() {
+ 
+   const displayedShifts = filterWorkerShiftsByWorkspace(shifts, surface.workspace, selectedPharmacyId);
+ 
++  if (!loading && error === 'access') {
++    return (
++      <ContentState
++        kind="forbidden"
++        title="Confirmed shifts are not available"
++        description="Check you're in the right account or workspace, then check access again."
++        actionLabel="Check access again"
++        onAction={() => void loadShifts()}
++      />
++    );
++  }
++
+   if (!loading && error && displayedShifts.length === 0) {
+     return (
+       <ContentState
+diff --git a/frontend_mobile/roles/shared/shifts/WorkerHistoryShiftsView.tsx b/frontend_mobile/roles/shared/shifts/WorkerHistoryShiftsView.tsx
+index cd71b56d30811a4a4c9cc9540aa4790ec23cc83b..f3b62b5ab934a2685b90204d66ed2d2539862a0c 100644
+--- a/frontend_mobile/roles/shared/shifts/WorkerHistoryShiftsView.tsx
++++ b/frontend_mobile/roles/shared/shifts/WorkerHistoryShiftsView.tsx
+@@ -24,6 +24,7 @@ import {
+   createInitialRatingState,
+   isRatingSaveDisabled,
+   shouldApplyRatingResponse,
++  workerBookingReadFailure,
+ } from './shiftsScreenLogic';
+ import { useShiftSurface } from './useShiftSurface';
+ import { BookedShiftsState, PharmacyDetailsDialog, WorkerBookedShiftCard } from './WorkerBookedShifts';
+@@ -49,7 +50,7 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
+   const [shifts, setShifts] = useState<Shift[]>([]);
+   const [loading, setLoading] = useState(true);
+   const [refreshing, setRefreshing] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
++  const [error, setError] = useState<ReturnType<typeof workerBookingReadFailure> | null>(null);
+   const [message, setMessage] = useState('');
+   const [ratings, setRatings] = useState<Record<number, ShiftRatingSummary>>({});
+   const [pharmacy, setPharmacy] = useState<Shift['pharmacyDetail'] | null>(null);
+@@ -72,42 +73,52 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
+       })
+       .catch(() => undefined), []);
+ 
++  const closeRating = useCallback(() => {
++    ratingGenRef.current++;
++    saveGenRef.current++;
++    rateTargetRef.current = null;
++    setRatingState(createInitialRatingState<{ id: number; name: string }>(null));
++  }, []);
++
+   const loadShifts = useCallback(async (isRefresh = false) => {
+     const gen = ++loadGenRef.current;
+     if (isRefresh) setRefreshing(true);
+     else setLoading(true);
+-    setError(null);
+     try {
+       const data = await fetchMyHistoryShifts();
+       if (gen !== loadGenRef.current) return;
+-      const list = Array.isArray(data) ? data : [];
++      if (!Array.isArray(data)) {
++        setError('connection');
++        return;
++      }
++      const list = data;
++      setError(null);
+       setShifts((prev) => (prev.length === 0 && list.length === 0 ? prev : list));
+       new Set(list.map((shift) => shift.pharmacyDetail?.id).filter((id): id is number => typeof id === 'number'))
+         .forEach((id) => void loadRating(id, gen));
+-    } catch (err: any) {
++    } catch (err) {
+       if (gen !== loadGenRef.current) return;
+-      const msg = err?.response?.data?.detail || err?.message || 'We could not load your past shifts. Try again in a moment.';
+-      setError(msg);
+-      setMessage(msg);
++      const failure = workerBookingReadFailure(err);
++      if (failure === 'access') {
++        setShifts([]);
++        setRatings({});
++        setPharmacy(null);
++        setMessage('');
++        closeRating();
++      }
++      setError(failure);
+     } finally {
+       if (gen === loadGenRef.current) {
+         setLoading(false);
+         setRefreshing(false);
+       }
+     }
+-  }, [loadRating]);
++  }, [closeRating, loadRating]);
+ 
+   useEffect(() => {
+     void loadShifts();
+   }, [loadShifts]);
+ 
+-  const closeRating = useCallback(() => {
+-    ratingGenRef.current++;
+-    saveGenRef.current++;
+-    rateTargetRef.current = null;
+-    setRatingState(createInitialRatingState<{ id: number; name: string }>(null));
+-  }, []);
+-
+   useEffect(() => {
+     return () => {
+       loadGenRef.current++;
+@@ -182,7 +193,7 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
+   const allowAccountOutcomes = surface.ready && (surface.persona === 'pharmacist' || surface.persona === 'otherstaff')
+     && !(surface.workspace === 'internal' && selectedPharmacyId != null);
+ 
+-  const shiftHistory = loading && shifts.length === 0 ? (
++  const shiftHistory = loading && displayedShifts.length === 0 ? (
+         <ContentState kind="loading" />
+       ) : displayedShifts.length === 0 ? (
+         <BookedShiftsState mode="history" loading={false} />
+@@ -191,6 +202,17 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
+           contentContainerStyle={styles.list}
+           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadShifts(true)} />}
+         >
++          {error === 'connection' ? (
++            <View style={styles.refreshNotice}>
++              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.refreshNoticeText}>
++                Could not refresh shift history. Showing the last loaded details.
++              </Text>
++              <Button mode="outlined" disabled={refreshing} loading={refreshing}
++                onPress={() => void loadShifts(true)} contentStyle={styles.actionBtn}>
++                Refresh
++              </Button>
++            </View>
++          ) : null}
+           {displayedShifts.map((shift) => {
+             const p = shift.pharmacyDetail;
+             const invoicePath = buildWorkerInvoicePath(invoiceRoute, shift.id, p?.id);
+@@ -241,9 +263,13 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
+   return (
+     <View style={{ flex: 1 }}>
+       <BookingHistorySections side="worker" scopeKey={surface.scopeKey} enabled={allowAccountOutcomes}>
+-        {!loading && error && shifts.length === 0 ? (
+-          <ContentState kind="error" title="Could not load shift history" description={error}
+-            onAction={() => void loadShifts()} />
++        {!loading && error === 'access' ? (
++          <ContentState kind="forbidden" title="Shift history is not available"
++            description="Check you're in the right account or workspace, then check access again."
++            actionLabel="Check access again" onAction={() => void loadShifts()} />
++        ) : !loading && error && displayedShifts.length === 0 ? (
++          <ContentState kind="error" title="Could not load shift history"
++            description="Try again to check the shifts you have worked." onAction={() => void loadShifts()} />
+         ) : shiftHistory}
+       </BookingHistorySections>
+ 
+@@ -331,6 +357,8 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
+ 
+ const styles = StyleSheet.create({
+   list: { padding: space.md, gap: space.md, paddingBottom: 40 },
++  refreshNotice: { gap: space.sm, padding: space.md, borderRadius: radius.card, backgroundColor: colors.status.amber.bg },
++  refreshNoticeText: { color: colors.status.amber.fg },
+   muted: { fontSize: 13.5, lineHeight: 20, color: colors.textSecondary },
+   stars: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
+   star: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+diff --git a/frontend_mobile/roles/shared/shifts/shiftsScreenLogic.ts b/frontend_mobile/roles/shared/shifts/shiftsScreenLogic.ts
+index 00c08a80e60651aaf3b4b4755484f747b49a8de6..14badc7e94a0a6b849eb95aa0985bb37cd0c7f2f 100644
+--- a/frontend_mobile/roles/shared/shifts/shiftsScreenLogic.ts
++++ b/frontend_mobile/roles/shared/shifts/shiftsScreenLogic.ts
+@@ -1,6 +1,13 @@
+ // Pure rules for the shared Shifts screen. Only imports shiftSurface, so the node test can load it.
+ import { isWorkerPersona, type ShiftPersona, type ShiftSection, type ShiftSurface } from './shiftSurface';
+ 
++/** A rejected booking-list read cannot keep private bookings or their actions on screen. */
++export function workerBookingReadFailure(error: unknown): 'access' | 'connection' {
++  const failure = error as { status?: number; response?: { status?: number } } | null;
++  const status = failure?.status ?? failure?.response?.status;
++  return status === 401 || status === 403 || status === 404 ? 'access' : 'connection';
++}
++
+ /** Where "Create invoice" goes from History; explorers have no invoices on web, so none. */
+ export function workerInvoiceRoute(persona: ShiftPersona | null): string | undefined {
+   return persona === 'pharmacist' || persona === 'otherstaff' ? `/${persona}/invoice/new` : undefined;
+diff --git a/frontend_mobile/scripts/m5-assigned-boards.test.cjs b/frontend_mobile/scripts/m5-assigned-boards.test.cjs
+index 8de9b5756188601ebd0ffff217045b353b6cffe6..af54e4bd4e9d54c68f6fa58bb1f13bf16cd63345 100644
+--- a/frontend_mobile/scripts/m5-assigned-boards.test.cjs
++++ b/frontend_mobile/scripts/m5-assigned-boards.test.cjs
+@@ -529,14 +529,21 @@ function shiftsScreenHarness(who) {
+   const core = Object.fromEntries(['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts',
+     'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService', 'getRepeatWorkPrompt', 'submitRepeatWorkResponse',
+     'createRatingService', 'viewAssignedShiftProfileService', 'activateShiftOfferPayrollService'].map(name => [name, count(name)]));
+-  if (who.confirmedResponses) core.fetchMyConfirmedShifts = async () => {
+-    const index = calls.fetchMyConfirmedShifts || 0;
+-    calls.fetchMyConfirmedShifts = index + 1;
+-    const response = who.confirmedResponses[index];
+-    if (response instanceof Error) throw response;
+-    return response ?? [];
+-  };
+-  const router = { push() {}, setParams() {} };
++  for (const [name, responses] of [
++    ['fetchMyConfirmedShifts', who.confirmedResponses],
++    ['fetchMyHistoryShifts', who.historyResponses],
++  ]) {
++    if (!responses) continue;
++    core[name] = async () => {
++      const index = calls[name] || 0;
++      calls[name] = index + 1;
++      const response = responses[index];
++      if (response instanceof Error) throw response;
++      return response ?? [];
++    };
++  }
++  const destinations = [];
++  const router = { push(path) { destinations.push(path); }, setParams() {} };
+   const expo = { useRouter: () => router, usePathname: () => who.pathname,
+     useFocusEffect: action => react.useEffect(action, [action]),
+     useLocalSearchParams: () => ({ section: who.section }) };
+@@ -577,7 +584,7 @@ function shiftsScreenHarness(who) {
+     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+     'lucide-react-native': roleIcons, './shiftsScreenLogic': logic, './shiftSurface': policy,
+     './WorkerBookedShifts': { BookedShiftsState: 'BookedShiftsState', PharmacyDetailsDialog: 'PharmacyDetailsDialog',
+-      WorkerBookedShiftCard: 'WorkerBookedShiftCard' },
++      WorkerBookedShiftCard: props => jsx('WorkerBookedShiftCard', { ...props, children: props.actions }) },
+     './ShiftSectionTabs': { ShiftSectionTabs: 'ShiftSectionTabs', useShiftSection: sections =>
+       [policy.pickShiftSection(sections, who.section), () => {}] },
+   };
+@@ -602,9 +609,13 @@ function shiftsScreenHarness(who) {
+   Object.assign(common, { './ActiveShiftsPage': board('active'), './PublicShiftsView': board('public'),
+     './CommunityShiftsView': board('community') });
+   const screen = load('roles/shared/shifts/ShiftsScreen.tsx', common);
+-  const rendered = who.pathname === '/pharmacist/shifts'
+-    ? load('app/pharmacist/shifts/index.tsx', {
+-        '@/roles/pharmacist/shifts/index': load('roles/pharmacist/shifts/index.tsx', {
++  const workerRoute = who.pathname.match(/^\/(pharmacist|otherstaff)\/shifts$/);
++  const persona = workerRoute?.[1];
++  const workerScreen = persona === 'pharmacist' ? 'pharmacist/shifts/index.tsx' : 'otherstaff/shifts.tsx';
++  const workerImport = persona === 'pharmacist' ? '@/roles/pharmacist/shifts/index' : '@/roles/otherstaff/shifts';
++  const rendered = persona
++    ? load(`app/${persona}/shifts/index.tsx`, {
++        [workerImport]: load(`roles/${workerScreen}`, {
+           '@/roles/shared/shifts/ShiftsScreen': screen,
+         }),
+       })
+@@ -624,7 +635,7 @@ function shiftsScreenHarness(who) {
+     }
+     return tree;
+   }
+-  return { calls, mounted, open, renderWorkerHistoryCard(shift) {
++  return { calls, mounted, destinations, open, renderWorkerHistoryCard(shift) {
+     const card = common['./WorkerBookedShifts'].WorkerBookedShiftCard;
+     return expand(jsx(card, { shift, mode: 'history', actions: jsx('Button', { children: 'Rate your shift' }) }));
+   } };
+@@ -749,6 +760,101 @@ test('worker confirmed shifts hide raw read errors, allow retry and retain the l
+   assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 5 });
+ });
+ 
++for (const [persona, role] of [['pharmacist', 'PHARMACIST'], ['otherstaff', 'OTHER_STAFF']]) {
++  const pathname = `/${persona}/shifts`;
++  const booked = { id: 109, pharmacy: 7, pharmacyDetail: { id: 7, name: 'Synthetic North Pharmacy' } };
++  const denied = Object.assign(new Error('Unexpected private payload'), { status: 403 });
++  const expired = Object.assign(new Error('Unexpected auth payload'), { response: { status: 401 } });
++  const failed = Object.assign(new Error('Unexpected transport payload'), { status: 503 });
++
++  test(`${pathname} Confirmed removes cached records and pharmacy details on confirmed access loss`, async () => {
++    const h = shiftsScreenHarness({ role, pathname, section: 'confirmed', confirmedResponses: [[booked], denied, []] });
++    let tree = await h.open();
++    buttons(tree, 'Pharmacy details')[0].props.onPress();
++    tree = await h.open();
++    assert.equal(find(tree, x => x.type === 'PharmacyDetailsDialog')[0].props.pharmacy.id, 7);
++    find(tree, x => x.type === 'ScrollView')[0].props.refreshControl.props.onRefresh();
++    tree = await h.open();
++    const state = find(tree, x => x.type === 'ContentState')[0];
++    assert.equal(state?.props.kind, 'forbidden');
++    assert.equal(state.props.actionLabel, 'Check access again');
++    assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard' || x.type === 'PharmacyDetailsDialog' || x.type === 'BookedShiftsState').length, 0);
++    state.props.onAction();
++    tree = await h.open();
++    assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 1);
++    assert.equal(find(tree, x => x.type === 'PharmacyDetailsDialog')[0].props.pharmacy, null);
++    assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 3 });
++  });
++
++  test(`${pathname} History distinguishes temporary or malformed refresh, denied access and successful empty`, async () => {
++    const h = shiftsScreenHarness({ role, pathname, section: 'history',
++      historyResponses: [[booked], failed, { malformed: [] }, expired, []] });
++    let tree = await h.open();
++    buttons(tree, 'Create invoice')[0].props.onPress();
++    assert.deepEqual(h.destinations, [`/${persona}/invoice/new?shiftId=109&pharmacyId=7`]);
++    buttons(tree, 'Details')[0].props.onPress();
++    tree = await h.open();
++    assert.equal(find(tree, x => x.type === 'PharmacyDetailsDialog')[0].props.pharmacy.id, 7);
++    find(tree, x => x.type === 'ScrollView')[0].props.refreshControl.props.onRefresh();
++    tree = await h.open();
++    assert.match(textOf(tree), /Could not refresh shift history.*Showing the last loaded details/);
++    assert.ok(buttons(tree, 'Create invoice').length);
++    assert.doesNotMatch(JSON.stringify(tree), /Unexpected transport payload/);
++    buttons(tree, 'Refresh')[0].props.onPress();
++    tree = await h.open();
++    assert.match(textOf(tree), /Showing the last loaded details/);
++    assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 0);
++    buttons(tree, 'Refresh')[0].props.onPress();
++    tree = await h.open();
++    const state = find(tree, x => x.type === 'ContentState')[0];
++    assert.equal(state?.props.kind, 'forbidden');
++    assert.equal(state.props.actionLabel, 'Check access again');
++    assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard').length, 0);
++    assert.equal(find(tree, x => x.type === 'PharmacyDetailsDialog')[0].props.pharmacy, null);
++    assert.equal(buttons(tree, 'Create invoice').length, 0);
++    assert.doesNotMatch(JSON.stringify(tree), /Unexpected auth payload/);
++    state.props.onAction();
++    tree = await h.open();
++    assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 1);
++    assert.equal(h.calls.fetchMyHistoryShifts, 5);
++    assert.equal(h.calls.fetchRatingsSummaryService, 1);
++  });
++}
++
++for (const section of ['confirmed', 'history']) {
++  test(`worker ${section}: a slow earlier refresh cannot restore details after a newer denial`, async () => {
++    let finishEarlier;
++    const earlier = new Promise(resolve => { finishEarlier = resolve; });
++    const row = { id: 109, pharmacy: 7, pharmacyDetail: { id: 7, name: 'Last visible site' } };
++    const denial = Object.assign(new Error('Expected denial'), { status: 404 });
++    const h = shiftsScreenHarness({ role: 'OTHER_STAFF', pathname: '/otherstaff/shifts', section,
++      [`${section}Responses`]: [[row], earlier, denial] });
++    let tree = await h.open();
++    const refresh = find(tree, x => x.type === 'ScrollView')[0].props.refreshControl.props.onRefresh;
++    refresh();
++    refresh();
++    tree = await h.open();
++    assert.equal(find(tree, x => x.type === 'ContentState')[0]?.props.kind, 'forbidden');
++    finishEarlier([row]);
++    tree = await h.open();
++    assert.equal(find(tree, x => x.type === 'ContentState')[0]?.props.kind, 'forbidden');
++    assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard').length, 0);
++  });
++}
++
++test('worker History treats a malformed first result as unavailable, not as verified empty', async () => {
++  const h = shiftsScreenHarness({ role: 'OTHER_STAFF', pathname: '/otherstaff/shifts', section: 'history',
++    historyResponses: [{ malformed: [] }, []] });
++  let tree = await h.open();
++  const state = find(tree, x => x.type === 'ContentState')[0];
++  assert.equal(state?.props.kind, 'error');
++  assert.equal(state.props.title, 'Could not load shift history');
++  assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 0);
++  state.props.onAction();
++  tree = await h.open();
++  assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 1);
++});
++
+ test('manager exposes booked-change controls only on confirmed board with the real assignment identity', () => {
+   const change = { assignmentId: 31, version: 'v1', offerId: 52, date: '2026-11-08' };
+   const h = boardHarness();
