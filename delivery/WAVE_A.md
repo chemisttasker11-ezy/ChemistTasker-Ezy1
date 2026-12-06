@@ -198,3 +198,6 @@ Existing three route scopes deepen without new keys. A lost verification respons
 
 ## Worker dashboard preflight fixture
 Repair obsolete selectors to test the same two user jobs with stronger real navigation evidence. No product modification.
+
+## Attendance workspace picker preflight fixture
+The acceptance case now checks the actual keyboard site switch and confirms the late first-site response remains excluded.
