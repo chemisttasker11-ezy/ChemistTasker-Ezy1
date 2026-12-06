@@ -5,8 +5,8 @@
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 45 / 304 |
-| Vite | 45 / 193 |
-| Next | 13 / 48 |
+| Vite | 47 / 193 |
+| Next | 16 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
