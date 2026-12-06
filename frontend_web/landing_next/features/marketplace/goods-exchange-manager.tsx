@@ -1,8 +1,8 @@
 'use client';
 
 import {useEffect, useRef, useState} from 'react';
-import {marketplaceAgreementSummary, marketplaceTermsDraft, marketplaceTermsPayload, PLATFORM_ENDPOINTS,
-  type MarketplaceAgreementTerms, type MarketplaceExchange, type MarketplaceStateResult, type MarketplaceTermsDraft} from '@chemisttasker/shared-core';
+import {marketplaceAgreementSummary, marketplaceTermsDraft, marketplaceTermsPayload,
+  type MarketplaceAgreementTerms, type MarketplaceExchange, type MarketplaceTermsDraft} from '@chemisttasker/shared-core';
 import {getSessionGeneration} from '@/shared/browser-session';
 import {marketplaceApi} from './api';
 
@@ -129,10 +129,7 @@ export default function GoodsExchangeManager({initial, accountId}: {initial: unk
     try {
       let check: CompletionCheck = initial;
       try {
-        const response = await marketplaceApi.request<MarketplaceStateResult & {id?: string}>(
-          PLATFORM_ENDPOINTS.marketplace.exchangeAction(row.id, completion),
-          {method: 'POST', retryAuth: false, body: {expected_version: row.version, client_request_id: clientRequestId}},
-        );
+        const response = await marketplaceApi.confirmExchangeCompletion(row.id, {expected_version: row.version, client_request_id: clientRequestId});
         if (response?.id === row.id && safeVersion(response.version) && response.version >= initial.minimumVersion) {
           check = {...initial, minimumVersion: response.version, outcome: 'recorded'};
         }

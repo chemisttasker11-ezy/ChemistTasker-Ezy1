@@ -22,7 +22,7 @@ async function open(page, responses = [], url = shared, user = null) {
   await page.route('**/*', route =>
     new URL(route.request().url()).origin === new URL(origin).origin ? route.fallback() : route.abort());
   await installApiFixture(page, user, async (route, { path, method, url }) => {
-    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
+    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/v1/auth/session') {
       return path.endsWith('/users/me/') && user
         ? json(route, user)
         : json(route, { detail: 'No active account' }, 401);

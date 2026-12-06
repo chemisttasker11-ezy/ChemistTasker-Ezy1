@@ -22,7 +22,7 @@ function app(platform: string, transport: any, online = true) {
   const state: any[] = [], effects: Array<() => void> = [], cleanups: Array<() => void> = [];
   let index = 0, refreshes = 0;
   const react = {
-    useState(initial: any) { const id = index++; if (!(id in state)) state[id] = initial; return [state[id], (value: any) => { state[id] = typeof value === 'function' ? value(state[id]) : value; }]; },
+    useState(initial: any) { const id = index++; if (!(id in state)) state[id] = typeof initial === 'function' ? initial() : initial; return [state[id], (value: any) => { state[id] = typeof value === 'function' ? value(state[id]) : value; }]; },
     useRef(initial: any) { return state[index++] ??= { current: initial }; },
     useEffect(fn: () => any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old[i])) effects.push(() => { cleanups[id]?.(); cleanups[id] = fn(); }); state[id] = deps; },
   };
@@ -34,6 +34,9 @@ function app(platform: string, transport: any, online = true) {
   const exports: any = {};
   new Function('exports', 'require', 'navigator', code)(exports, (name: string) => {
     if (name === 'react') return react;
+    if (name === 'react-router-dom') return { Link: 'Link' };
+    if (name.endsWith('/browser-session')) return { getSessionGeneration: () => 0, watchSession: () => () => {} };
+    if (name.endsWith('/dashboardPath')) return { resolveDashboardPath: () => '/dashboard' };
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
     if (['@mui/material', 'react-native', 'react-native-paper', '@/features/parity/ParityUI'].includes(name)) return ui;
     if (name === '@react-native-community/netinfo') return { default: { fetch: async () => ({ isConnected: online }) } };
@@ -94,13 +97,16 @@ describe('real Vite and Expo team-cover interactions', () => {
     const late = app(platform, api({ respond: () => new Promise<void>(resolve => { finish = resolve; }) }));
     late.render(); await tick(); late.press('Decline cover'); await tick(); late.unmount(); finish(); await tick(); expect(late.refreshes()).toBe(0);
   });
-  it.each(['web', 'mobile'])('%s cancels an older review on refresh and rejects mismatched pharmacy responses', async platform => {
+  it.each(['web', 'mobile'])('%s handles refresh during review and rejects mismatched pharmacy responses', async platform => {
     let resolve: (value: unknown) => void = () => {};
     const screen = app(platform, api({ preview: () => new Promise(done => { resolve = done; }) }));
-    screen.render(); await tick(); screen.press('Review my cover terms'); screen.press('Refresh team cover'); await tick(); resolve(preview); await tick();
-    expect(screen.buttons('Accept cover and my terms')).toHaveLength(0);
+    screen.render(); await tick(); screen.press('Review my cover terms');
+    if (platform === 'web') expect(screen.button('Refresh team cover').disabled).toBe(true);
+    else screen.press('Refresh team cover');
+    await tick(); resolve(preview); await tick();
+    expect(screen.buttons('Accept cover and my terms')).toHaveLength(platform === 'web' ? 1 : 0);
     const wrong = app(platform, api({ preview: async () => ({ ...preview, snapshot: { ...preview.snapshot, pharmacy_id: 99 } }) }));
     wrong.render(); await tick(); wrong.press('Review my cover terms'); await tick(); expect(wrong.buttons('Accept cover and my terms')).toHaveLength(0);
-    expect(JSON.stringify(wrong.render())).toContain('changed pharmacies');
+    expect(JSON.stringify(wrong.render())).toContain(platform === 'web' ? 'Reload team cover' : 'changed pharmacies');
   });
 });

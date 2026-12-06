@@ -57,3 +57,22 @@ describe('marketplace keyed saves send Idempotency-Key', () => {
     expect(JSON.parse(String(calls[2].body)).client_request_id).toBe(KEY);
   });
 });
+
+
+it('checks an image receipt with its key and confirms completion without an auth retry', async () => {
+  const { calls, market } = recordingApi();
+  await market.checkImageUpload('L1', KEY);
+  await market.confirmExchangeCompletion('E1', { expected_version: 3, client_request_id: KEY });
+  expect(calls.map(({ url, method, key }) => ({ url, method, key }))).toEqual([
+    { url: 'https://example.test/api/v1/marketplace/listings/L1/images/', method: 'GET', key: KEY },
+    { url: 'https://example.test/api/v1/marketplace/exchanges/E1/confirm-completion/', method: 'POST', key: null },
+  ]);
+  expect(JSON.parse(String(calls[1].body))).toEqual({ expected_version: 3, client_request_id: KEY });
+
+  const refresh = vi.fn(async () => 'new-token');
+  const fetchImpl = vi.fn(async () => new Response('{}', { status: 401, headers: { 'content-type': 'application/json' } }));
+  const api = createChemistTaskerApi({ baseUrl: 'https://example.test/api/v1', getAuthToken: () => 'token', refreshAuthToken: refresh, fetchImpl: fetchImpl as typeof fetch });
+  await expect(api.marketplace.confirmExchangeCompletion('E1', { expected_version: 3, client_request_id: KEY })).rejects.toThrow();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});

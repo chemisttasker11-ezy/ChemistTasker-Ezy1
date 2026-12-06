@@ -4,7 +4,7 @@ import {FormEvent,useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowRight,Clock3,ImagePlus,PackagePlus,RefreshCw,ShieldCheck} from 'lucide-react';
 import {getSessionGeneration,loginHref} from '@/shared/browser-session';
 import {useSession} from '@/shared/session-provider';
-import {ApiError,PLATFORM_ENDPOINTS} from '@chemisttasker/shared-core';
+import {ApiError} from '@chemisttasker/shared-core';
 import {marketplaceApi,type GoodsAccess} from './api';
 import MarketplaceAccessSteps from './access-steps';
 import ListingPriceEditor from './listing-price-editor';
@@ -132,9 +132,7 @@ function GoodsListingsForAccount(){
   const {key}=previous;
   updatePhoto(row.id,{status:'checking',key});
   try{
-   const result=await marketplaceApi.request<{status:string}>(PLATFORM_ENDPOINTS.marketplace.images(row.id),{
-    method:'GET',headers:{'Idempotency-Key':key},
-   });
+   const result=await marketplaceApi.checkImageUpload(row.id,key);
    if(!currentAccount())return;
    if(result?.status==='applied'){
     if(document.activeElement===trigger)nextPhotoFocus.current=row.id;
