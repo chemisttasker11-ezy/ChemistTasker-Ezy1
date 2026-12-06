@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**164 of 546 routes have scoped checks.** The kiosk’s connected offline-to-upload browser check keeps the held Disconnect action named and blocked without changing the appearance or sync rules.
+**164 of 546 routes have scoped checks.** Organisation managers can verify a lost publication response on the exact selected shift without sending the publication or notifications again.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -106,3 +106,4 @@ Recovery and evidence, in replay order:
 87. [Integrate verified Finance and Marketplace work without replaying the draft](phase4-checkpoints/1c66bb2b29cc03a8cd0b88d6f08470f54583db31/README.md) and [route evidence](phase4-checkpoints/1c66bb2b29cc03a8cd0b88d6f08470f54583db31/route-evidence-delta.csv): 0 new scoped keys.
 88. [Serve the approved original mark as the small, versioned site icon](phase4-checkpoints/5b961dd50627e4eb09560d58190e8aa914027017/README.md) and [route evidence](phase4-checkpoints/5b961dd50627e4eb09560d58190e8aa914027017/route-evidence-delta.csv): 0 new scoped keys.
 89. [Verify connected kiosk offline recovery and keep Disconnect accessible](phase4-checkpoints/97566ba44a2643677b405a223cc7e21dfe06116d/README.md) and [route evidence](phase4-checkpoints/97566ba44a2643677b405a223cc7e21dfe06116d/route-evidence-delta.csv): 0 new scoped keys.
+90. [Confirm the exact roster publication after a lost response without replay](phase4-checkpoints/8ea50a731eb56549e2c5f8a0e28d672720efb26d/README.md) and [route evidence](phase4-checkpoints/8ea50a731eb56549e2c5f8a0e28d672720efb26d/route-evidence-delta.csv): 0 new scoped keys.

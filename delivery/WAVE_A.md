@@ -264,3 +264,6 @@ Use the exact approved original symbol, small versioned SVG and a 16/32 fallback
 
 ## Connected kiosk offline receipt
 Real renderer, simulated authority/bridge, matched visual plates unchanged and destructive control remains accessible while blocked. No added route key or installed Windows proof.
+
+## Web J06 no replay after uncertain republish
+Check current scoped publication before offering any write, preserve exact manager acknowledgement/choice, and verify allowed vs out-of-scope worker visibility. No extra route credit.

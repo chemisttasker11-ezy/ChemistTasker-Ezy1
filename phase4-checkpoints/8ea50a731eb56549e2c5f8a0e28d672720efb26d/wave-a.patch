@@ -1,0 +1,586 @@
+diff --git a/frontend_web/e2e/frontend-organisation-cover-publication-recovery.spec.mjs b/frontend_web/e2e/frontend-organisation-cover-publication-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2809b5108239fb7ce311f47e1d48a092b90fdb3
+--- /dev/null
++++ b/frontend_web/e2e/frontend-organisation-cover-publication-recovery.spec.mjs
+@@ -0,0 +1,269 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const hiddenSite = { id: 102, name: 'River Community Pharmacy', timezone: 'Australia/Sydney', can_edit: true };
++const foreignSite = { id: 101, name: 'Coast Community Pharmacy', timezone: 'Australia/Brisbane', can_edit: true };
++const sites = [foreignSite, hiddenSite];
++const orgManager = { ...roleUsers.organization, memberships: roleUsers.organization.memberships.map(row => ({
++  ...row, pharmacies: sites, organization_pharmacies: sites,
++})) };
++const slotId = 77, assignmentId = 311, shiftId = 926;
++const day = '2026-12-04';
++const leaveWorker = 'Private Worker';
++const leaveAssignment = {
++  assignment_id: assignmentId, start_at: day + 'T09:00:00+11:00', end_at: day + 'T13:00:00+11:00',
++  timezone: hiddenSite.timezone, can_request_cover: true, role: 'PHARMACIST',
++  cover_vacancy: { id: 501, shift_id: shiftId, status: 'OPEN', audience: 'LOCUM_CASUAL' },
++};
++const leave = {
++  id: 31, status: 'APPROVED', leave_type: 'ANNUAL', worker_name: leaveWorker, pharmacy_name: hiddenSite.name,
++  start_at: leaveAssignment.start_at, end_at: leaveAssignment.end_at, timezone: hiddenSite.timezone,
++  affected_assignments: [leaveAssignment], staffing_decisions: [{ assignment_id: assignmentId, action: 'NEEDS_COVER' }],
++};
++const booking = unpublished => ({
++  id: assignmentId, shift: shiftId, slot: slotId, slot_date: day, user: 61,
++  slot_start_time: '09:00:00', slot_end_time: '13:00:00', is_rostered: true,
++  is_published_roster: true, is_unpublished: unpublished,
++  slot_detail: { id: slotId, date: day, start_time: '09:00:00', end_time: '13:00:00',
++    is_published_roster: true, is_unpublished: unpublished },
++  shift_detail: { id: shiftId, pharmacy_name: hiddenSite.name, role_needed: 'PHARMACIST', visibility: 'LOCUM_CASUAL' },
++  user_detail: { id: 61, first_name: 'Private', last_name: 'Worker' },
++  leave_request: { id: 31, status: 'APPROVED', leave_type: 'ANNUAL', requester_name: leaveWorker },
++});
++const opportunity = {
++  id: shiftId, role_needed: 'PHARMACIST', visibility: 'LOCUM_CASUAL',
++  eligibility: { eligible: true }, employment_type: 'LOCUM', fixed_rate: '75.00', rate_type: 'FIXED',
++  pharmacy_detail: { ...hiddenSite, suburb: 'Fixture suburb', state: 'NSW' },
++  slots: [{ id: slotId, date: day, start_time: '09:00:00', end_time: '13:00:00', rate: '75.00' }],
++};
++const roster = '/dashboard/organization/manage-pharmacies/roster?workspace=internal&pharmacy=102&pharmacy_id=102';
++const publicationPath = '/api/v1/attendance/roster/shift/republish/';
++const detail = `/dashboard/pharmacist/shifts/${shiftId}?workspace=internal&pharmacy_id=102`;
++const collection = results => ({ results, count: results.length, next: null, previous: null });
++const baseline = process.env.CT_ORG_COVER_BASELINE === '1';
++
++async function install(page, baseURL, actor, extra) {
++  const origin = new URL(baseURL).origin;
++  const unexpected = [], offsite = [];
++  await page.clock.setFixedTime(new Date('2026-12-03T02:00:00Z'));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await installApiFixture(page, actor, async (route, ctx) => {
++    const handled = await extra(route, ctx);
++    if (handled !== undefined) return handled;
++    if (ctx.method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(ctx.path)) {
++      unexpected.push([ctx.method, ctx.path]);
++      return json(route, { detail: 'Fixture permits no mutation here.' }, 405);
++    }
++  });
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    if (url.origin === origin || (url.origin === 'http://127.0.0.1:8000' && url.pathname.startsWith('/api/'))) return route.fallback();
++    offsite.push(url.origin); return route.abort();
++  });
++  return { unexpected, offsite };
++}
++
++async function leaveToPreparedSlot(page) {
++  await page.goto('/dashboard/workforce/leave?pharmacy_id=102');
++  await expect(page.getByRole('heading', { name: 'Leave requests', level: 1 })).toBeVisible();
++  await page.getByRole('combobox', { name: 'Status', exact: true }).click();
++  await page.getByRole('option', { name: 'Approved', exact: true }).click();
++  const reviewLink = page.getByRole('link', { name: 'Review in roster', exact: true });
++  await expect(reviewLink).toHaveAttribute('href', roster);
++  await reviewLink.press('Enter');
++  return openSelectedSlot(page);
++}
++
++async function openSelectedSlot(page) {
++  await expect(page.getByRole('heading', { name: 'Workforce roster', level: 1 })).toBeVisible();
++  await expect(page.getByRole('tab', { name: hiddenSite.name })).toHaveAttribute('aria-selected', 'true');
++  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
++  const shiftCard = page.getByRole('button', { name: /Private Worker.*Manage shift/i });
++  await expect(shiftCard).toBeVisible();
++  await shiftCard.press('Enter');
++  const dialog = page.getByRole('dialog');
++  await expect(dialog.getByText('UNPUBLISHED · HIDDEN FROM WORKERS')).toBeVisible();
++  return dialog;
++}
++
++test('organisation manager verifies an exact lost republish response without replaying it', async ({ page, browser, baseURL }, info) => {
++  test.setTimeout(60_000);
++  const state = { committed: false, posts: [], rosterReads: [], leaveReads: [], workerReads: [], failRecheck: !baseline, wrongSlot: !baseline };
++  const manager = await install(page, baseURL, orgManager, async (route, { path, method, url }) => {
++    if (path === '/api/v1/pharmacies/') return json(route, sites);
++    if (path === '/api/v1/workforce/leave-balances/') return json(route, []);
++    if (path === '/api/v1/workforce/leave/') {
++      state.leaveReads.push(url.searchParams.get('pharmacy_id'));
++      return json(route, url.searchParams.get('status') === 'APPROVED' ? [leave] : []);
++    }
++    if (path === '/api/v1/roster-owner/') {
++      state.rosterReads.push(Object.fromEntries(url.searchParams));
++      if (state.committed && state.failRecheck) {
++        state.failRecheck = false;
++        return json(route, { detail: 'Fixture temporary verification error' }, 503);
++      }
++      if (state.committed && state.wrongSlot) {
++        state.wrongSlot = false;
++        const unrelated = booking(false);
++        return json(route, collection([{ ...unrelated, slot: slotId + 1, slot_detail: { ...unrelated.slot_detail, id: slotId + 1 } }]));
++      }
++      return json(route, collection([booking(!state.committed)]));
++    }
++    if (path === '/api/v1/attendance/roster/period/') return json(route, { period_id: 501, draft_revision: 2, published_revision: 1, status: 'PUBLISHED', staff_view: [], stacked_view: [], vacant_slots: [] });
++    if (method === 'POST' && path === publicationPath) {
++      state.posts.push(route.request().postDataJSON());
++      if (state.committed) return json(route, { error: 'This shift is not unpublished.' }, 400);
++      state.committed = true;
++      await route.abort('failed');
++      return true;
++    }
++  });
++  await page.setViewportSize({ width: 1440, height: 960 });
++  const workerContext = await browser.newContext({ timezoneId: 'Australia/Brisbane', viewport: { width: 390, height: 960 } });
++  const allowed = await workerContext.newPage();
++  const foreignContext = await browser.newContext({ timezoneId: 'Australia/Brisbane', viewport: { width: 390, height: 960 } });
++  const foreign = await foreignContext.newPage();
++  async function configureWorker(worker, allowedScope) {
++    const me = { ...roleUsers.pharmacist, memberships: roleUsers.pharmacist.memberships.map(row => ({
++      ...row, pharmacy_id: allowedScope ? hiddenSite.id : foreignSite.id, pharmacy_name: allowedScope ? hiddenSite.name : foreignSite.name,
++    })) };
++    return install(worker, baseURL, me, (route, { path }) => {
++      if (/\/(pharmacist|otherstaff)\/onboarding\/me\/$/.test(path)) return json(route, { verified: true, ahpra_verified: true });
++      if (path === `/api/v1/shifts/${shiftId}/`) {
++        const visible = allowedScope && state.committed;
++        state.workerReads.push({ allowed: allowedScope, visible });
++        return visible ? json(route, opportunity) : json(route, { detail: 'Fixture private posting.' }, 403);
++      }
++    });
++  }
++  try {
++    const eligibleSession = await configureWorker(allowed, true);
++    const foreignSession = await configureWorker(foreign, false);
++    const dialog = await leaveToPreparedSlot(page);
++    await allowed.goto(new URL(detail, baseURL).href);
++    await expect(allowed.getByRole('heading', { name: 'This shift is unavailable' })).toBeVisible();
++    await expect(allowed.getByRole('main').getByText(hiddenSite.name, { exact: true })).toHaveCount(0);
++
++    await dialog.getByRole('combobox').click();
++    await page.getByRole('option', { name: 'No notification' }).click();
++    await dialog.getByRole('button', { name: 'Republish shift', exact: true }).press('Enter');
++    await expect.poll(() => state.posts).toEqual([{ slot_id: slotId, notify: 'none' }]);
++    const beforeReadback = state.rosterReads.length;
++
++    if (baseline) {
++      await expect(page.getByText(/Unable to republish shift/)).toBeVisible();
++      await expect(dialog.getByRole('button', { name: 'Republish shift', exact: true })).toBeEnabled();
++      expect(state.rosterReads).toHaveLength(beforeReadback);
++      if (process.env.CT_ORG_COVER_CAPTURE) await page.screenshot({ path: info.outputPath('unconfirmed-before.png') });
++      return; // Do not activate the enabled duplicate submission on the baseline.
++    }
++
++    const recovery = dialog.getByRole('alert').filter({ hasText: 'Publication not yet confirmed' });
++    await expect(recovery).toBeVisible();
++    await expect(dialog.getByRole('button', { name: 'Republish shift', exact: true })).toHaveCount(0);
++    if (process.env.CT_ORG_COVER_CAPTURE) await page.screenshot({ path: info.outputPath('unconfirmed-after.png') });
++    await dialog.getByRole('button', { name: 'Close', exact: true }).press('Enter');
++    await expect(dialog).toHaveCount(0);
++    await page.getByRole('button', { name: /Private Worker.*Manage shift/i }).press('Enter');
++    await expect(recovery).toBeVisible();
++    await expect(dialog.getByRole('button', { name: 'Republish shift', exact: true })).toHaveCount(0);
++    const recheck = recovery.getByRole('button', { name: 'Check shift status' });
++    await recheck.press('Enter');
++    await expect(recovery).toContainText('We couldn’t verify this shift');
++    expect(state.posts).toHaveLength(1);
++    await expect.poll(() => state.rosterReads.length).toBe(beforeReadback + 1);
++    await recovery.getByRole('button', { name: 'Check shift status' }).press('Enter');
++    await expect(recovery).toContainText('We couldn’t verify this shift');
++    expect(state.posts).toHaveLength(1);
++    await expect.poll(() => state.rosterReads.length).toBe(beforeReadback + 2);
++    await recovery.getByRole('button', { name: 'Check shift status' }).press('Enter');
++    await expect(dialog).toHaveCount(0);
++    await expect(page.getByText('The roster confirms this shift is published.')).toBeVisible();
++    const exact = state.rosterReads.slice(beforeReadback).filter(query => query.start_date === day && query.end_date === day);
++    expect(exact).toHaveLength(3);
++    expect(exact.every(query => query.pharmacy === '102')).toBe(true);
++    expect(state.leaveReads.every(id => id === '102')).toBe(true);
++
++    await allowed.reload();
++    await expect(allowed.getByRole('main').getByText(hiddenSite.name, { exact: true }).first()).toBeVisible();
++    await expect(allowed.getByText(leaveWorker, { exact: true })).toHaveCount(0);
++    await foreign.goto(new URL(detail, baseURL).href);
++    await expect(foreign.getByRole('heading', { name: 'This shift is unavailable' })).toBeVisible();
++    await expect(foreign.getByRole('main').getByText(hiddenSite.name, { exact: true })).toHaveCount(0);
++    expect(state.workerReads).toEqual([{ allowed: true, visible: false }, { allowed: true, visible: true }, { allowed: false, visible: false }]);
++    expect(state.posts).toEqual([{ slot_id: slotId, notify: 'none' }]);
++    expect([manager.unexpected, eligibleSession.unexpected, foreignSession.unexpected]).toEqual([[], [], []]);
++  } finally { await workerContext.close(); await foreignContext.close(); }
++});
++
++test('retained approved leave still asks for a deliberate acknowledgement', async ({ page, baseURL }) => {
++  test.skip(baseline, 'The lost-response baseline is captured in the connected case above.');
++  const posts = [];
++  const warning = 'This shift has approved leave. Review before republishing.';
++  const manager = await install(page, baseURL, orgManager, async (route, { path, method }) => {
++    if (path === '/api/v1/pharmacies/') return json(route, sites);
++    if (path === '/api/v1/roster-owner/') return json(route, collection([booking(posts.length < 2)]));
++    if (path === '/api/v1/attendance/roster/period/') return json(route, { period_id: 501, status: 'PUBLISHED', staff_view: [], stacked_view: [], vacant_slots: [] });
++    if (method === 'POST' && path === publicationPath) {
++      posts.push(route.request().postDataJSON());
++      if (posts.length === 1) return json(route, fixtureRetainedWarning(warning), 409);
++      if (posts.length === 2) return json(route, { slot_id: slotId, is_unpublished: false });
++      return json(route, { detail: 'Unexpected replay.' }, 400);
++    }
++  });
++  await page.goto(roster);
++  const dialog = await openSelectedSlot(page);
++  await dialog.getByRole('combobox').click();
++  await page.getByRole('option', { name: 'No notification' }).click();
++  await dialog.getByRole('button', { name: 'Republish shift', exact: true }).press('Enter');
++  await expect(dialog.getByText(warning, { exact: true })).toBeVisible();
++  expect(posts).toEqual([{ slot_id: slotId, notify: 'none' }]);
++  await dialog.getByRole('button', { name: 'Acknowledge and republish', exact: true }).press('Enter');
++  await expect(dialog).toHaveCount(0);
++  await expect(page.getByText('Shift republished successfully.')).toBeVisible();
++  expect(posts).toEqual([{ slot_id: slotId, notify: 'none' }, {
++    slot_id: slotId, notify: 'none', acknowledged_warning_keys: ['fixture-approved-leave'],
++  }]);
++  expect(manager.unexpected).toEqual([]);
++});
++
++test('an exact still-unpublished read restores the reviewed action but does not send it', async ({ page, baseURL }, info) => {
++  test.skip(baseline, 'The lost-response baseline is captured in the connected case above.');
++  const posts = [], reads = [];
++  const manager = await install(page, baseURL, orgManager, async (route, { path, method, url }) => {
++    if (path === '/api/v1/pharmacies/') return json(route, sites);
++    if (path === '/api/v1/roster-owner/') {
++      reads.push({ ...Object.fromEntries(url.searchParams) });
++      return json(route, collection([booking(true)]));
++    }
++    if (path === '/api/v1/attendance/roster/period/') return json(route, { period_id: 501, status: 'PUBLISHED', staff_view: [], stacked_view: [], vacant_slots: [] });
++    if (method === 'POST' && path === publicationPath) {
++      posts.push(route.request().postDataJSON());
++      return json(route, { slot_id: slotId + 1, is_unpublished: false });
++    }
++  });
++  await page.setViewportSize({ width: 390, height: 960 });
++  await page.goto(roster);
++  const dialog = await openSelectedSlot(page);
++  await dialog.getByRole('combobox').click();
++  await page.getByRole('option', { name: 'No notification' }).click();
++  await dialog.getByRole('button', { name: 'Republish shift', exact: true }).press('Enter');
++  const recovery = dialog.getByRole('alert').filter({ hasText: 'Publication not yet confirmed' });
++  await expect(recovery).toBeVisible();
++  if (process.env.CT_ORG_COVER_CAPTURE) await page.screenshot({ path: info.outputPath('unconfirmed-narrow.png') });
++  await recovery.getByRole('button', { name: 'Check shift status' }).press('Enter');
++  await expect(dialog.getByRole('button', { name: 'Republish shift', exact: true })).toBeEnabled();
++  await expect(dialog.getByRole('combobox')).toHaveText('No notification');
++  await expect(page.getByText('This shift is still unpublished. Review your notification choice before republishing.')).toBeVisible();
++  expect(reads.filter(query => query.start_date === day && query.end_date === day)).toEqual([
++    { pharmacy: '102', start_date: day, end_date: day, page: '1' },
++  ]);
++  expect(posts).toEqual([{ slot_id: slotId, notify: 'none' }]);
++  expect(manager.unexpected).toEqual([]);
++});
++
++function fixtureRetainedWarning(message) {
++  return { code: 'ROSTER_WARNINGS_REQUIRE_ACKNOWLEDGEMENT', warnings: [{
++    type: 'APPROVED_LEAVE_RETAINED', message, warning_key: 'fixture-approved-leave',
++  }] };
++}
+diff --git a/frontend_web/src/components/roster/RosterRepublishReview.tsx b/frontend_web/src/components/roster/RosterRepublishReview.tsx
+index ed2562b28b56ce8b69da25ef253755ce99f2de2c..4288c110dd77fcdbbd57d2caaae258df347b2776 100644
+--- a/frontend_web/src/components/roster/RosterRepublishReview.tsx
++++ b/frontend_web/src/components/roster/RosterRepublishReview.tsx
+@@ -1,21 +1,40 @@
+-import { useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import { Alert, Button, CircularProgress, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
+ import type { RosterRepublishWarning } from '@chemisttasker/shared-core';
+ 
+ export type RepublishNotify = 'worker' | 'team' | 'none';
++export type RepublishRecovery = 'unconfirmed' | 'checking' | 'retry' | 'unavailable' | 'published';
+ 
+ type Props = {
+   busy: boolean;
++  initialNotify?: RepublishNotify;
++  recovery?: RepublishRecovery;
++  onCheckPublication: () => Promise<void>;
+   onRepublish: (notify: RepublishNotify, keys?: readonly string[]) => Promise<RosterRepublishWarning[] | undefined>;
+ };
+ 
+-export default function RosterRepublishReview({ busy, onRepublish }: Props) {
+-  const [notify, setNotify] = useState<RepublishNotify>('worker');
++export default function RosterRepublishReview({ busy, initialNotify = 'worker', recovery, onCheckPublication, onRepublish }: Props) {
++  const [notify, setNotify] = useState<RepublishNotify>(initialNotify);
+   const [warnings, setWarnings] = useState<RosterRepublishWarning[]>([]);
++  const recoveryTitle = useRef<HTMLDivElement>(null);
++  useEffect(() => { if (recovery === 'unconfirmed') recoveryTitle.current?.focus(); }, [recovery]);
+   const submit = async () => {
+     const current = await onRepublish(notify, warnings.length ? warnings.map(row => row.warning_key) : undefined);
+     setWarnings(current ?? []);
+   };
++  if (recovery) return <Alert severity={recovery === 'published' ? 'success' : 'warning'}>
++    <div ref={recoveryTitle} tabIndex={-1}>
++      {recovery === 'published' ? 'The roster confirms this shift is published.' : 'Publication not yet confirmed'}
++    </div>
++    {recovery === 'retry' && <p>We couldn’t verify this shift. Check it again rather than sending it again.</p>}
++    {recovery === 'unavailable' && <p>You can’t verify this shift here. Close this review and check your pharmacy access.</p>}
++    {recovery === 'unconfirmed' && <p>Check this shift before trying to publish it again.</p>}
++    {recovery !== 'published' && recovery !== 'unavailable' && <Button
++      size="small" sx={{ minHeight: 44 }} disabled={busy || recovery === 'checking'}
++      onClick={() => void onCheckPublication()}>
++      {recovery === 'checking' ? 'Checking shift status…' : 'Check shift status'}
++    </Button>}
++  </Alert>;
+   return (<>
+     <FormControl fullWidth size="small">
+       <InputLabel>Republish notification</InputLabel>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/RosterOwnerDialogs.tsx b/frontend_web/src/pages/dashboard/sidebar/RosterOwnerDialogs.tsx
+index eb57f85a0d6661cfece425be72c1249bf874b64b..382710605806a78a392010097a561cb855bf04bc 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/RosterOwnerDialogs.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/RosterOwnerDialogs.tsx
+@@ -1,5 +1,5 @@
+ import PlannedBreakEditor from '../../../features/workforce/PlannedBreakEditor';
+-import RosterRepublishReview, { type RepublishNotify } from '../../../components/roster/RosterRepublishReview';
++import RosterRepublishReview, { type RepublishNotify, type RepublishRecovery } from '../../../components/roster/RosterRepublishReview';
+ import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
+ import type { Dispatch, SetStateAction } from 'react';
+ import {
+@@ -100,6 +100,9 @@ type AssignmentOptionsDialogProps = {
+   setIsEscalateDialogOpen: Setter<boolean>;
+   handleDeleteAssignment: () => void | Promise<void>;
+   handleUnpublishRosterShift: () => void | Promise<void>;
++  republishRecovery?: RepublishRecovery;
++  previousRepublishNotify?: RepublishNotify;
++  handleCheckShiftPublication: () => Promise<void>;
+   handleRepublishRosterShift: (notify: RepublishNotify, keys?: readonly string[]) => Promise<RosterRepublishWarning[] | undefined>;
+   onOpenTimesheets: () => void;
+   onOpenWorkforce: () => void;
+@@ -237,6 +240,9 @@ export default function RosterOwnerDialogs({
+     setIsEscalateDialogOpen,
+     handleDeleteAssignment,
+     handleUnpublishRosterShift,
++    republishRecovery,
++    previousRepublishNotify,
++    handleCheckShiftPublication,
+     handleRepublishRosterShift,
+     onOpenTimesheets,
+     onOpenWorkforce,
+@@ -383,10 +389,10 @@ export default function RosterOwnerDialogs({
+       </Dialog>
+ 
+       {/* Existing Options Dialog (Unchanged) */}
+-      <Dialog open={isOptionsDialogOpen} onClose={() => setIsOptionsDialogOpen(false)}>
++      <Dialog open={isOptionsDialogOpen} onClose={() => !isActionLoading && setIsOptionsDialogOpen(false)}>
+         <DialogTitle>Manage Assignment</DialogTitle>
+         <DialogContent>
+-            {selectedAssignment && <List>
++            {selectedAssignment && republishRecovery !== 'unavailable' && <List>
+                 <ListItem><ListItemText primary="Staff" secondary={
+                   selectedAssignment.isOpenShift ? 'Open Shift' : `${selectedAssignment.userDetail.firstName} ${selectedAssignment.userDetail.lastName}`
+                 } /></ListItem>
+@@ -397,7 +403,7 @@ export default function RosterOwnerDialogs({
+                 {selectedAssignment.leaveRequest?.status === 'APPROVED' &&
+                   <ListItem><Chip label="LEAVE APPROVED" color="error" size="small" /></ListItem>
+                 }
+-                {isUnpublished && (
++                {isUnpublished && !republishRecovery && (
+                   <ListItem><Chip label="UNPUBLISHED · HIDDEN FROM WORKERS" color="warning" size="small" /></ListItem>
+                 )}
+                 {publishedMutationLocked && (
+@@ -409,7 +415,7 @@ export default function RosterOwnerDialogs({
+                   </ListItem>
+                 )}
+             </List>}
+-            {selectedAssignment && !selectedAssignment.isOpenShift && (
++            {selectedAssignment && republishRecovery !== 'unavailable' && !selectedAssignment.isOpenShift && (
+               <RosterWorkforceSummary
+                 assignment={selectedAssignment}
+                 onOpenTimesheets={() => {
+@@ -424,6 +430,11 @@ export default function RosterOwnerDialogs({
+             )}
+         </DialogContent>
+         <DialogActions sx={{ flexDirection: 'column', alignItems: 'stretch', p: 2, gap: 1}}>
++          {republishRecovery ? <>
++            <RosterRepublishReview busy={isActionLoading} recovery={republishRecovery}
++              onCheckPublication={handleCheckShiftPublication} onRepublish={handleRepublishRosterShift} />
++            <Button onClick={() => setIsOptionsDialogOpen(false)} disabled={isActionLoading}>Close</Button>
++          </> : <>
+             {publishedMutationLocked ? (
+               <Button
+                 variant="contained"
+@@ -460,6 +471,8 @@ export default function RosterOwnerDialogs({
+             {selectedAssignment && isOptionsDialogOpen && isUnpublished && isPublishedRoster && <RosterRepublishReview
+               key={String(selectedAssignment.slotDetail?.id ?? selectedAssignment.slot)}
+               busy={isActionLoading}
++              initialNotify={previousRepublishNotify}
++              onCheckPublication={handleCheckShiftPublication}
+               onRepublish={handleRepublishRosterShift}
+             />}
+             <Button
+@@ -506,6 +519,7 @@ export default function RosterOwnerDialogs({
+                 {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Delete Assignment'}
+             </Button>
+             <Button onClick={() => setIsOptionsDialogOpen(false)} sx={{mt: 1}} disabled={isActionLoading}>Cancel</Button>
++          </>}
+         </DialogActions>
+       </Dialog>
+ 
+diff --git a/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx b/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
+index c88dfae6a8204b3c55c337d8dd3a03a0d78c4834..438ebea6bb354479fe95033c05f6c1cb45503b34 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
+@@ -1,5 +1,5 @@
+ import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
+-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
++import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+ import type { SyntheticEvent } from 'react';
+ import { useNavigate, useLocation } from 'react-router-dom';
+ import {
+@@ -78,6 +78,8 @@ import {
+   ALL_STAFF,
+ } from './RosterOwnerPage.model';
+ import PageHeader from "../../../components/ui/PageHeader";
++import type { RepublishRecovery } from '../../../components/roster/RosterRepublishReview';
++import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
+ 
+ const localizer = momentLocalizer(moment);
+ 
+@@ -154,6 +156,34 @@ export default function RosterOwnerPage() {
+   const [selectedAssignment, setSelectedAssignment] = useState<AssignmentViewModel | null>(null);
+   const [selectedUserForAssignment, setSelectedUserForAssignment] = useState<number | null>(null);
+   const [isOptionsDialogOpen, setIsOptionsDialogOpen] = useState(false);
++  const republishWrites = useRef(new Set<string>());
++  const previousRepublishNotify = useRef<Record<string, 'worker' | 'team' | 'none'>>({});
++  const [republishRecoveries, setRepublishRecoveries] = useState<Record<string, RepublishRecovery>>({});
++  const latestRepublishRecoveries = useRef<Record<string, RepublishRecovery>>({});
++  const setRepublishRecovery = (key: string, recovery?: RepublishRecovery) => {
++    const values = { ...latestRepublishRecoveries.current };
++    if (recovery) values[key] = recovery;
++    else delete values[key];
++    latestRepublishRecoveries.current = values;
++    setRepublishRecoveries(values);
++  };
++  const activeRepublishScope = useRef<string | null>(null);
++  const publicationSession = getSessionGeneration();
++  const republishScope = useMemo(() => {
++    const slotId = selectedAssignment?.slotDetail?.id ?? selectedAssignment?.slot;
++    const shiftId = selectedAssignment?.shift;
++    const date = selectedAssignment?.slotDate;
++    const pharmacyId = selectedPharmacyId;
++    if (!slotId || !shiftId || !date || !pharmacyId) return null;
++    const key = [publicationSession, pharmacyId, shiftId, slotId, date].join(':');
++    return { session: publicationSession, slotId, shiftId, date, pharmacyId, key, isOpenShift: selectedAssignment.isOpenShift };
++  }, [publicationSession, selectedAssignment, selectedPharmacyId]);
++  useLayoutEffect(() => {
++    activeRepublishScope.current = isOptionsDialogOpen ? republishScope?.key ?? null : null;
++    return () => { activeRepublishScope.current = null; };
++  }, [isOptionsDialogOpen, republishScope]);
++  const canUpdatePublicationFor = (scope: NonNullable<typeof republishScope>) =>
++    activeRepublishScope.current === scope.key && getSessionGeneration() === scope.session;
+   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+   const [isEscalateDialogOpen, setIsEscalateDialogOpen] = useState(false);
+   const [isPostShiftModalOpen, setIsPostShiftModalOpen] = useState(false);
+@@ -462,6 +492,10 @@ export default function RosterOwnerPage() {
+     setIsActionLoading(true);
+     try {
+       await rosterV2.unpublishShift(Number(slotId));
++      if (republishScope && canUpdatePublicationFor(republishScope)) {
++        setRepublishRecovery(republishScope.key);
++        delete previousRepublishNotify.current[republishScope.key];
++      }
+       setSelectedAssignment((current) => current ? {
+         ...current,
+         isUnpublished: true,
+@@ -477,26 +511,89 @@ export default function RosterOwnerPage() {
+   };
+ 
+   const handleRepublishRosterShift = async (notify: 'worker' | 'team' | 'none', keys?: readonly string[]) => {
+-    const slotId = selectedAssignment?.slotDetail?.id ?? selectedAssignment?.slot;
+-    if (!slotId) {
++    const scope = republishScope;
++    if (!scope) {
+       showSnackbar("This roster shift is missing its slot id.");
+       return;
+     }
++    if (!canUpdatePublicationFor(scope) || latestRepublishRecoveries.current[scope.key]
++      || republishWrites.current.has(scope.key)) return;
++    if (!navigator.onLine) {
++      showSnackbar('Reconnect before republishing. Your notification choice is kept.');
++      return;
++    }
++    republishWrites.current.add(scope.key);
++    previousRepublishNotify.current[scope.key] = notify;
+     setIsActionLoading(true);
+     try {
+-      await rosterV2.republishShift(Number(slotId), notify, keys);
++      const result = await rosterV2.republishShift(Number(scope.slotId), notify, keys) as
++        { slot_id?: unknown; is_unpublished?: unknown } | null;
++      if (result?.slot_id !== scope.slotId || result.is_unpublished !== false) {
++        setRepublishRecovery(scope.key, 'unconfirmed');
++        return;
++      }
++      setRepublishRecovery(scope.key, 'published');
++      if (!canUpdatePublicationFor(scope)) return;
+       showSnackbar("Shift republished successfully.");
+       setIsOptionsDialogOpen(false);
+       reloadAssignments();
+-    } catch (err: any) {
++    } catch (err: unknown) {
+       const warnings = rosterRepublishWarnings(err);
+-      if (warnings) return warnings;
+-      showSnackbar(`Unable to republish shift: ${err?.message || 'Failed'}`);
++      if (warnings) return canUpdatePublicationFor(scope) ? warnings : undefined;
++      const status = err instanceof ApiError ? err.status : undefined;
++      setRepublishRecovery(scope.key, status === 401 || status === 403 ? 'unavailable' : 'unconfirmed');
+     } finally {
++      republishWrites.current.delete(scope.key);
+       setIsActionLoading(false);
+     }
+   };
+ 
++  const handleCheckShiftPublication = async () => {
++    const scope = republishScope;
++    const recovery = scope && latestRepublishRecoveries.current[scope.key];
++    if (!scope || !canUpdatePublicationFor(scope) || (recovery !== 'unconfirmed' && recovery !== 'retry')) return;
++    setRepublishRecovery(scope.key, 'checking');
++    try {
++      // Read the original pharmacy and occurrence, never resend the command
++      // or treat absence, missing fields or another slot as confirmation.
++      const filter = { pharmacyId: scope.pharmacyId, startDate: scope.date, endDate: scope.date };
++      let visibility: (boolean | undefined)[];
++      if (scope.isOpenShift) {
++        const weekStart = moment(scope.date, 'YYYY-MM-DD', true).startOf('isoWeek').format('YYYY-MM-DD');
++        const period = await rosterV2.getPeriod(scope.pharmacyId, weekStart);
++        visibility = period.pharmacy_id === scope.pharmacyId && period.week_start === weekStart && period.status === 'PUBLISHED'
++          ? [...(period.assignments ?? []), ...(period.vacant_slots ?? [])]
++            .filter(row => row.shift_id === scope.shiftId && row.slot_id === scope.slotId && row.date === scope.date)
++            .map(row => row.is_unpublished)
++          : [];
++      } else {
++        const rows = await fetchRosterOwnerAssignments(filter);
++        visibility = rows.filter(row => row.shift === scope.shiftId && row.slot === scope.slotId && row.slotDate === scope.date)
++          .map(row => row.isPublishedRoster === true ? row.isUnpublished : undefined);
++      }
++      if (!canUpdatePublicationFor(scope)) return;
++      const published = visibility.length > 0 && visibility.every(row => row === false);
++      const unpublished = visibility.length > 0 && visibility.every(row => row === true);
++      if (published) {
++        setRepublishRecovery(scope.key, 'published');
++        showSnackbar('The roster confirms this shift is published.');
++        setIsOptionsDialogOpen(false);
++        reloadAssignments();
++      } else if (unpublished) {
++        setRepublishRecovery(scope.key);
++        showSnackbar('This shift is still unpublished. Review your notification choice before republishing.');
++      } else {
++        setRepublishRecovery(scope.key, 'retry');
++      }
++    } catch (err: unknown) {
++      if (!canUpdatePublicationFor(scope)) return;
++      const status = err instanceof ApiError ? err.status : undefined;
++      setRepublishRecovery(scope.key, status === 401 || status === 403 ? 'unavailable' : 'retry');
++    } finally {
++      if (latestRepublishRecoveries.current[scope.key] === 'checking') setRepublishRecovery(scope.key, 'unconfirmed');
++    }
++  };
++
+   const handleSaveChanges = async () => {
+     if (!shiftToEdit) return;
+     // Existing work opens cover on its own shift/slot; never create-and-delete a replacement post.
+@@ -1343,6 +1440,9 @@ export default function RosterOwnerPage() {
+           setIsEscalateDialogOpen,
+           handleDeleteAssignment,
+           handleUnpublishRosterShift,
++          republishRecovery: republishScope ? republishRecoveries[republishScope.key] : undefined,
++          previousRepublishNotify: republishScope ? previousRepublishNotify.current[republishScope.key] : undefined,
++          handleCheckShiftPublication,
+           handleRepublishRosterShift,
+           onOpenTimesheets: () => navigate(`/dashboard/workforce/timesheets?pharmacy_id=${selectedPharmacyId ?? ''}`),
+           onOpenWorkforce: () => navigate(`/dashboard/workforce/settings?pharmacy_id=${selectedPharmacyId ?? ''}`),

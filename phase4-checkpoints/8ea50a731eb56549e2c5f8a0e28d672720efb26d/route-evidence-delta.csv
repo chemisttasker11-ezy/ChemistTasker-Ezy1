@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/organization/manage-pharmacies/roster,Synthetic organisation manager,Exact roster cover publication with a lost response checks the current scoped shift before any further publication; stale/mismatched reads cannot unlock a replay.,Connected Vite loopback browser,no
+vite,/dashboard/workforce/leave,Synthetic organisation manager,Connected approved-leave cover handoff to the permitted organisation roster and its exact slot.,Connected Vite loopback browser,no
+vite,/dashboard/pharmacist/shifts/:id,Synthetic allowed and out-of-scope workers,Connected roster publication worker readback stays fenced by the intended eligible audience.,Connected Vite loopback browser,no
