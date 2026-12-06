@@ -331,6 +331,37 @@ test('Expo saves the current path with its query and rejects unsafe return desti
   }
 });
 
+test('Expo web expires the tab when cookie refresh returns a different account', async () => {
+  const env = browserEnvironment();
+  const accessToken = id => `header.${Buffer.from(JSON.stringify({ user_id: String(id) })).toString('base64url')}.signature`;
+  const disk = browserStorage();
+  const AsyncStorage = {
+    getItem: async key => disk.getItem(key),
+    setItem: async (key, value) => disk.setItem(key, value),
+    removeItem: async key => disk.removeItem(key),
+  };
+  const noop = async () => {};
+  let cookieUserId = 7;
+  const mobile = load('../utils/authSession.ts', {
+    ...env, AsyncStorage, Platform: { OS: 'web' }, SecureStore: {}, EXPIRED_POSTING_TTL: 0,
+    secureGet: AsyncStorage.getItem, secureSet: AsyncStorage.setItem, secureRemove: AsyncStorage.removeItem,
+    stopCalendarSession: noop, stopProfileQrSession: noop, stopLeavePendingSession: noop,
+    clearConfirmedShiftSnapshot: noop, clearShiftMarkers: noop, clearOfflineActions: noop, clearPrivateInvitations: noop,
+    browserRefreshSession: async () => ({ access: accessToken(cookieUserId) }),
+  }, ['writeStoredSession', 'refreshAccessToken', 'readStoredSession', 'watchSessionExpiry']);
+  const url = 'https://example.test';
+  let expiries = 0;
+  mobile.watchSessionExpiry(() => expiries++);
+  await mobile.writeStoredSession({ user: { id: 7 } });
+  assert.equal(await mobile.refreshAccessToken(url, true), accessToken(7));
+
+  cookieUserId = 9;
+  assert.equal(await mobile.refreshAccessToken(url, true), null);
+  assert.equal(expiries, 1);
+  assert.equal(await mobile.readStoredSession(), null);
+  assert.equal(disk.getItem('ACCESS_KEY'), null);
+});
+
 test('Expo clears the offline shift snapshot on logout and expiry, and retries only the old refresh token', async () => {
   const secure = browserStorage();
   const disk = browserStorage();

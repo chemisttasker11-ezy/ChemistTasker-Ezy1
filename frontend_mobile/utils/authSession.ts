@@ -207,6 +207,17 @@ function isJwtExpired(token: string): boolean {
   }
 }
 
+function accessTokenMatchesUser(token: string, userId: number): boolean {
+  try {
+    const [, payload] = token.split('.');
+    if (!payload) return false;
+    const claim = JSON.parse(decodeBase64Url(payload))?.user_id;
+    return (typeof claim === 'string' || typeof claim === 'number') && String(claim) === String(userId);
+  } catch {
+    return false;
+  }
+}
+
 async function readLegacyAsyncSession(): Promise<StoredUserSession | null> {
   try {
     const raw = await AsyncStorage.getItem(LEGACY_SESSION_STORAGE_KEY);
@@ -427,6 +438,12 @@ export async function refreshAccessToken(baseURL: string, reportFailure = false)
       const nextRefresh = normalizeRefreshToken(data.refresh) ?? refresh;
       if (!nextAccess) {
         throw new Error('Refresh response missing access token');
+      }
+
+      const userId = (session?.user as { id?: number } | undefined)?.id;
+      if (Platform.OS === 'web' && userId != null && !accessTokenMatchesUser(nextAccess, userId)) {
+        await expireAuthSession();
+        return null;
       }
 
       const saved = await writeStoredSession({
