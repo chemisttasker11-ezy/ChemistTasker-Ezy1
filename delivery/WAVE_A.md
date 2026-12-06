@@ -219,3 +219,6 @@ Existing route scope, zero new keys. A local single-offer read makes the promise
 
 ## Invoice saved status and stale list fixture
 The acceptance case now verifies both actual user-visible states without relaxing the one-write guard.
+
+## Genjutsu media-bearing Community control
+Proves the synthetic illustration actually loads and existing art treatment remains. Accessible signed-out link distinction fixed. No extra keys.

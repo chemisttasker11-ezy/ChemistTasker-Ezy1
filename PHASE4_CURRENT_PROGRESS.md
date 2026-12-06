@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**159 of 546 routes have scoped checks.** The invoice browser check confirms approval succeeded while a failed list refresh separately warns and locks stale actions.
+**159 of 546 routes have scoped checks.** A loaded illustration now proves healthy Community visuals, and the signed-out sign-in link is identifiable without relying on colour.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -91,3 +91,4 @@ Recovery and evidence, in replay order:
 72. [Keep the Expo roster’s branded status and metrics readable](phase4-checkpoints/c8029ec88312c0eb669daaba6294c6889c568232/README.md) and [route evidence](phase4-checkpoints/c8029ec88312c0eb669daaba6294c6889c568232/route-evidence-delta.csv): 0 new scoped keys.
 73. [Give Community workers a working refresh for an unavailable offer date](phase4-checkpoints/145e0a1d4ae1d6b82cead5b8a3488675e9d084cd/README.md) and [route evidence](phase4-checkpoints/145e0a1d4ae1d6b82cead5b8a3488675e9d084cd/route-evidence-delta.csv): 0 new scoped keys.
 74. [Verify invoice approval and list freshness as separate states](phase4-checkpoints/c22f5e9a68b6763ec0d0d0c30b45ac8045f3478c/README.md) and [route evidence](phase4-checkpoints/c22f5e9a68b6763ec0d0d0c30b45ac8045f3478c/route-evidence-delta.csv): 0 new scoped keys.
+75. [Preserve Community’s illustrated design and make sign-in identifiable](phase4-checkpoints/9119ea0dc9309dd8981d0f6f0361adee536402a3/README.md) and [route evidence](phase4-checkpoints/9119ea0dc9309dd8981d0f6f0361adee536402a3/route-evidence-delta.csv): 0 new scoped keys.
