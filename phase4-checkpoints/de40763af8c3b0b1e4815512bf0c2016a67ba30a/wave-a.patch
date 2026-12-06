@@ -1,0 +1,324 @@
+diff --git a/frontend_web/e2e/frontend-kiosk-desktop-pairing.spec.mjs b/frontend_web/e2e/frontend-kiosk-desktop-pairing.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec57dd4efd5d8067c9d454bcbfa415371ce777a9
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-desktop-pairing.spec.mjs
+@@ -0,0 +1,197 @@
++import { expect, test } from '@playwright/test';
++
++const entry = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
++const pharmacy = 'Banksia Commons Community Pharmacy';
++const rejectedCode = '{"error":"Invalid or expired pairing code. Please request a new code from the owner\u0027s mobile app."}';
++const wrongTerminalCode = '{"error":"This code was authorized for a different terminal type. Request a new code for this terminal."}';
++const unknownError = 'Synthetic terminal connection error: fixture internal I/O path';
++const name = 'Dispensary counter';
++
++async function mount(page, baseURL, { compact }) {
++  await page.setViewportSize(compact ? { width: 320, height: 860 } : { width: 1280, height: 900 });
++  await page.clock.setFixedTime(new Date('2026-12-06T02:00:00Z'));
++  const pageErrors = [], unexpectedRequests = [];
++  const origin = new URL(baseURL).origin;
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    const method = route.request().method();
++    if (url.origin === origin && method === 'GET' && !url.pathname.startsWith('/api/')) return route.continue();
++    unexpectedRequests.push({ origin: url.origin, method, path: url.pathname });
++    return route.abort();
++  });
++  page.on('pageerror', error => pageErrors.push(error.message));
++  await page.addInitScript(({ pharmacy, compact }) => {
++    if (compact) {
++      const style = document.createElement('style');
++      style.textContent = 'html { font-size: 125%; }';
++      document.addEventListener('DOMContentLoaded', () => document.head.append(style), { once: true });
++    }
++    window.calls = [];
++    window.pairingAttempts = [];
++    window.terminalPaired = false;
++    const status = () => ({
++      public_signing_key: 'synthetic-signing-key', paired: window.terminalPaired,
++      installation_id: window.terminalPaired ? 'synthetic-installation' : null,
++      pharmacy_id: window.terminalPaired ? 101 : null,
++      pharmacy_name: window.terminalPaired ? pharmacy : null,
++      pharmacy_timezone: window.terminalPaired ? 'Australia/Brisbane' : null,
++    });
++    window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
++      window.calls.push(cmd);
++      if (cmd === 'kiosk_status') return status();
++      if (cmd === 'pair_device') {
++        return new Promise((resolve, reject) => {
++          window.pairingAttempts.push({
++            args,
++            reject,
++            connect: () => { window.terminalPaired = true; resolve(status()); },
++          });
++        });
++      }
++      if (cmd === 'fetch_online_qr' && window.terminalPaired) {
++        return { qr_token: 'synthetic-staff-qr', expires_at: new Date(Date.now() + 45000).toISOString(),
++          refresh_interval_seconds: 45, pharmacy_id: 101, pharmacy_name: pharmacy };
++      }
++      throw new Error('Unexpected fixture command: ' + cmd);
++    } };
++  }, { pharmacy, compact });
++  await page.goto(entry);
++  await expect(page.getByText('Set up your pharmacy terminal', { exact: true })).toBeVisible();
++  return { pageErrors, unexpectedRequests };
++}
++
++const pairingCode = page => page.getByRole('textbox', { name: 'Pairing code', exact: true });
++const submit = page => page.getByRole('button', { name: 'Connect terminal', exact: true });
++const terminalName = page => page.getByRole('textbox', { name: 'Terminal name', exact: true });
++const count = page => page.evaluate(() => window.pairingAttempts.length);
++const rejected = (page, index, error) => page.evaluate(({ index, error }) => window.pairingAttempts[index].reject(error), { index, error });
++
++async function fill(page, code) {
++  await pairingCode(page).fill(code);
++  await terminalName(page).fill(name);
++  await page.getByLabel('Dashboard PIN', { exact: true }).fill('901234');
++  await page.getByLabel('Confirm PIN', { exact: true }).fill('901233');
++  await expect(page.getByText('PINs do not match')).toBeVisible();
++  await expect(submit(page)).toBeDisabled();
++  expect(await count(page)).toBe(0);
++  await page.getByLabel('Confirm PIN', { exact: true }).fill('901234');
++}
++
++async function check(page, info, label, audit, captureRegion) {
++  const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
++  expect(horizontalOverflow).toBeLessThanOrEqual(0);
++  if (audit && process.env.CT_KIOSK_AXE_JS) {
++    if (!(await page.evaluate(() => Boolean(window.axe)))) await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++    const results = await page.evaluate(async () => (await window.axe.run({
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++    })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })));
++    await info.attach(label + '-axe', { body: JSON.stringify(results), contentType: 'application/json' });
++    expect(results).toEqual([]);
++  }
++  if (!process.env.CT_DESKTOP_PAIR_CAPTURE) return;
++  await page.evaluate(() => document.fonts.ready);
++  await (captureRegion || page).screenshot({ path: info.outputPath(label + '.png'), animations: 'disabled' });
++}
++
++async function assertQuiet(page, facts) {
++  expect(facts.pageErrors).toEqual([]);
++  expect(facts.unexpectedRequests).toEqual([]);
++  expect(await page.evaluate(() => window.calls.every(command =>
++    ['kiosk_status', 'pair_device', 'fetch_online_qr'].includes(command)))).toBe(true);
++}
++
++for (const compact of [true, false]) {
++  const device = compact ? '320px / 125% text' : '1280px desktop';
++
++  test(`healthy desktop setup stays ready without pairing at ${device}`, async ({ page, baseURL }, info) => {
++    const facts = await mount(page, baseURL, { compact });
++    await expect(pairingCode(page)).toBeEditable();
++    await expect(page.locator('svg title').filter({ hasText: 'Open terminal linking' })).toHaveCount(1);
++    await expect(submit(page)).toBeDisabled();
++    expect(await count(page)).toBe(0);
++    await check(page, info, 'healthy', process.env.CT_PAIR_BASELINE !== '1');
++    await assertQuiet(page, facts);
++  });
++
++  test(`desktop setup can recover a rejected pairing code and open the confirmed terminal at ${device}`, async ({ page, baseURL }, info) => {
++    const facts = await mount(page, baseURL, { compact });
++    await fill(page, '123456');
++    await page.getByLabel('Confirm PIN', { exact: true }).press('Enter');
++    await expect.poll(() => count(page)).toBe(1);
++    await expect(page.getByRole('button', { name: 'Connecting…' })).toBeDisabled();
++    await expect(page.getByText('Terminal connected')).toHaveCount(0);
++    await page.locator('form').evaluate(form => form.requestSubmit());
++    expect(await count(page)).toBe(1);
++
++    await rejected(page, 0, compact ? rejectedCode : wrongTerminalCode);
++    const alert = page.getByRole('alert');
++    await expect(alert).toContainText('That pairing code can’t be used');
++    await expect(alert).not.toContainText('{"error"');
++    await expect(alert).toBeFocused();
++    await expect(pairingCode(page)).toHaveAttribute('aria-invalid', 'true');
++    await expect(submit(page)).toBeDisabled();
++    await page.locator('form').evaluate(form => form.requestSubmit());
++    expect(await count(page)).toBe(1);
++    await expect(terminalName(page)).toHaveValue(name);
++    await expect(page.getByLabel('Confirm PIN', { exact: true })).toHaveValue('901234');
++    await check(page, info, 'expired-code', true, alert);
++
++    const showQr = alert.getByRole('button', { name: 'Show setup QR code' });
++    await showQr.focus();
++    await page.keyboard.press('Enter');
++    const qrHeading = page.getByRole('heading', { name: /Scan with the owner's phone/ });
++    await expect(qrHeading).toBeFocused();
++    await expect(qrHeading).toBeInViewport();
++    await expect(page.locator('svg').filter({ has: page.locator('title', { hasText: 'Open terminal linking' }) })).toBeInViewport({ ratio: 0.9 });
++    await check(page, info, 'qr-recovery', false);
++    expect(await count(page)).toBe(1);
++    await pairingCode(page).fill('654321');
++    await expect(alert).toHaveCount(0);
++    await expect(pairingCode(page)).toHaveAttribute('aria-invalid', 'false');
++    await submit(page).click();
++    await expect.poll(() => count(page)).toBe(2);
++    expect(await page.evaluate(() => {
++      const [first, second] = window.pairingAttempts.map(({ args }) => args);
++      return first.pairingCode === '123456' && second.pairingCode === '654321'
++        && first.deviceName === second.deviceName && first.dashboardPin === second.dashboardPin
++        && first.apiBaseUrl === second.apiBaseUrl && first.appVersion === second.appVersion;
++    })).toBe(true);
++    await page.evaluate(() => window.pairingAttempts[1].connect());
++    const open = page.getByRole('button', { name: 'Open attendance terminal' });
++    await expect(page.getByRole('heading', { name: 'Terminal connected' })).toBeVisible();
++    await expect(page.getByText(pharmacy, { exact: true })).toBeVisible();
++    await expect(open).toBeFocused();
++    await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toHaveCount(0);
++    await check(page, info, 'confirmed', true);
++
++    await page.keyboard.press('Enter');
++    await expect(page.getByRole('heading', { name: pharmacy, level: 1 })).toBeVisible();
++    await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toBeVisible();
++    await expect(page.locator('svg title').filter({ hasText: 'Attendance QR code' })).toHaveCount(1);
++    await check(page, info, 'staff-arrival', true);
++    await assertQuiet(page, facts);
++  });
++
++  test(`unconfirmed desktop connection retries the same input without raw bridge text at ${device}`, async ({ page, baseURL }, info) => {
++    const facts = await mount(page, baseURL, { compact });
++    await fill(page, '123456');
++    await submit(page).click();
++    await expect.poll(() => count(page)).toBe(1);
++    await rejected(page, 0, unknownError);
++    const alert = page.getByRole('alert');
++    await expect(alert).toContainText('Connection not confirmed');
++    await expect(alert).not.toContainText(unknownError);
++    await expect(pairingCode(page)).toHaveValue('123456');
++    await expect(pairingCode(page)).toHaveAttribute('aria-invalid', 'false');
++    await expect(page.getByText('Terminal connected')).toHaveCount(0);
++    await check(page, info, 'not-confirmed', true, alert);
++
++    await page.getByRole('button', { name: 'Try connecting again' }).click();
++    await expect.poll(() => count(page)).toBe(2);
++    expect(await page.evaluate(() => JSON.stringify(window.pairingAttempts[0].args) === JSON.stringify(window.pairingAttempts[1].args))).toBe(true);
++    await page.evaluate(() => window.pairingAttempts[1].connect());
++    await expect(page.getByRole('button', { name: 'Open attendance terminal' })).toBeFocused();
++    await assertQuiet(page, facts);
++  });
++}
+diff --git a/frontend_web/src/kiosk/KioskSetup.tsx b/frontend_web/src/kiosk/KioskSetup.tsx
+index 40b12953347ff17292244b5066307c50f2e10253..55b0e37a77b2802502d246f82a3884695b2bf8c4 100644
+--- a/frontend_web/src/kiosk/KioskSetup.tsx
++++ b/frontend_web/src/kiosk/KioskSetup.tsx
+@@ -1,5 +1,6 @@
+-import { useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import { Alert, Box, Button, CircularProgress, Divider, Paper, Stack, TextField, ThemeProvider, Typography, createTheme } from '@mui/material';
++import { visuallyHidden } from '@mui/utils';
+ import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
+ import LockOutlined from '@mui/icons-material/LockOutlined';
+ import { QRCodeSVG } from 'qrcode.react';
+@@ -13,46 +14,83 @@ const setupTheme = createTheme({
+   components: { MuiButton: { styleOverrides: { root: { minHeight: 48 }, contained: { boxShadow: 'none' } } }, MuiTextField: { defaultProps: { fullWidth: true, variant: 'outlined' } } },
+ });
+ 
++function isRejectedCode(error: unknown) {
++  // Tauri passes the HTTP response body as a string. Only recognize the exact
++  // server messages that identify a code problem; everything else is unconfirmed.
++  if (typeof error !== 'string') return false;
++  try {
++    const { error: message } = JSON.parse(error);
++    return message === "Invalid or expired pairing code. Please request a new code from the owner's mobile app."
++      || message === 'This code was authorized for a different terminal type. Request a new code for this terminal.';
++  } catch {
++    return false;
++  }
++}
++
+ export default function KioskSetup({ onPaired, initialError }: { onPaired: (status: DesktopKioskStatus) => void; initialError: string | null }) {
+   const [code, setCode] = useState('');
+   const [name, setName] = useState('Front counter');
+   const [pin, setPin] = useState('');
+   const [confirm, setConfirm] = useState('');
+   const [busy, setBusy] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
++  const [failure, setFailure] = useState<'code' | 'unconfirmed' | null>(null);
+   const [paired, setPaired] = useState<DesktopKioskStatus | null>(null);
++  const pairingInFlight = useRef(false);
++  const errorSummary = useRef<HTMLDivElement>(null);
++  const qrPlate = useRef<HTMLDivElement>(null);
++  const qrInstruction = useRef<HTMLHeadingElement>(null);
++  const visibleFailure = failure ?? (initialError ? 'unconfirmed' : null);
++  useEffect(() => { if (failure) errorSummary.current?.focus(); }, [failure]);
+   const link = `frontendmobile://kiosk-link?source=kiosk&device_name=${encodeURIComponent(name.trim() || 'Front counter')}`;
+   const valid = /^\d{6}$/.test(code) && /^\d{6}$/.test(pin) && pin === confirm && !!name.trim();
+   const submit = async () => {
+-    if (!valid) return;
+-    setBusy(true); setError(null);
++    if (!valid || visibleFailure === 'code' || pairingInFlight.current) return;
++    pairingInFlight.current = true;
++    setBusy(true); setFailure(null);
+     try { setPaired(await pairDesktopKiosk({ pairingCode: code, deviceName: name.trim(), dashboardPin: pin, apiBaseUrl: API_BASE_URL, appVersion: '0.1.0' })); }
+-    catch (e) { setError(String(e)); }
+-    finally { setBusy(false); }
++    catch (error) { setFailure(isRejectedCode(error) ? 'code' : 'unconfirmed'); }
++    finally { pairingInFlight.current = false; setBusy(false); }
+   };
+   return <ThemeProvider theme={setupTheme}><Box sx={{ minHeight: '100dvh', bgcolor: 'background.default', color: 'text.primary', p: { xs: 2, md: 5 }, display: 'grid', placeItems: 'center' }}>
+-    <Box sx={{ width: '100%', maxWidth: 1040 }}>
++    <Box component="main" sx={{ width: '100%', maxWidth: 1040 }}>
+       <Stack direction="row" alignItems="center" spacing={1.5} sx={{ mb: 3 }}><StorefrontOutlined color="primary" /><Typography fontWeight={750}>ChemistTasker <Box component="span" sx={{ color: 'text.secondary', fontWeight: 400 }}> / Attendance terminal</Box></Typography></Stack>
+       {paired ? <Paper variant="outlined" sx={{ p: 5, textAlign: 'center' }}>
+-        <Typography variant="h4" fontWeight={700}>Terminal connected</Typography>
+-        <Typography variant="h6" sx={{ mt: 2 }}>{paired.pharmacy_name}</Typography>
++        <Typography component="h1" variant="h4" fontWeight={700}>Terminal connected</Typography>
++        <Typography component="p" variant="h6" sx={{ mt: 2 }}>{paired.pharmacy_name}</Typography>
+         <Typography color="text.secondary" sx={{ my: 2 }}>{name} will record attendance for this pharmacy.</Typography>
+-        <Button variant="contained" onClick={() => onPaired(paired)}>Open attendance terminal</Button>
++        <Button variant="contained" autoFocus onClick={() => onPaired(paired)}>Open attendance terminal</Button>
+       </Paper> : <Paper variant="outlined" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '0.9fr 1.1fr' }, overflow: 'hidden', borderColor: '#D6DEEA' }}>
+         <Stack spacing={2.5} sx={{ p: { xs: 3, md: 4 }, bgcolor: '#EEF2F8' }}>
+-          <Typography variant="h4" sx={{ fontWeight: 750, letterSpacing: '-0.03em' }}>Set up your pharmacy terminal</Typography>
++          <Typography component="h1" variant="h4" sx={{ fontWeight: 750, letterSpacing: '-0.03em' }}>Set up your pharmacy terminal</Typography>
+           <Typography color="text.secondary">One terminal. One pharmacy. Your team can record attendance here, even during an outage after initial setup.</Typography>
+-          <Box sx={{ p: 2, bgcolor: 'white', borderRadius: 2, alignSelf: 'flex-start' }}><QRCodeSVG value={link} size={164} title="Open terminal linking in the ChemistTasker mobile app" /></Box>
+-          <Typography fontWeight={700}>1. Scan with the owner's phone</Typography>
++          <Box ref={qrPlate} sx={{ p: 2, bgcolor: 'white', borderRadius: 2, alignSelf: 'flex-start', maxWidth: '100%', scrollMarginTop: 2 }}><QRCodeSVG value={link} size={164} title="Open terminal linking in the ChemistTasker mobile app" /></Box>
++          <Typography component="h2" ref={qrInstruction} tabIndex={-1} fontWeight={700}
++            sx={{ fontFamily: setupTheme.typography.fontFamily, scrollMarginBlock: 3, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 4 } }}>1. Scan with the owner's phone</Typography>
+           <Typography color="text.secondary">Open the link in ChemistTasker, choose the pharmacy, and tap “Confirm pharmacy and create code”.</Typography>
+           <Typography fontWeight={700}>2. Enter the code here</Typography>
+           <Typography color="text.secondary">The code lasts 15 minutes and connects only one terminal. The phone must use the same ChemistTasker backend as this computer.</Typography>
+         </Stack>
+         <Box component="form" onSubmit={e => { e.preventDefault(); void submit(); }} sx={{ p: { xs: 3, md: 4 } }}>
+           <Stack spacing={2.5}>
+-            <Typography variant="h5" fontWeight={700}>Connect this terminal</Typography>
+-            {(error || initialError) && <Alert severity="error">{error || initialError}</Alert>}
+-            <TextField label="Pairing code" helperText="Six digits from the owner's phone" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} disabled={busy} autoFocus inputProps={{ inputMode: 'numeric', maxLength: 6, style: { fontSize: 26, letterSpacing: 8, fontWeight: 650 } }} />
++            <Typography component="h2" variant="h5" fontWeight={700}>Connect this terminal</Typography>
++            {visibleFailure && <Alert severity="error" ref={errorSummary} tabIndex={-1}
++              sx={{ '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 4 } }}>
++              <Typography fontWeight={700}>{visibleFailure === 'code' ? 'That pairing code can’t be used' : 'Connection not confirmed'}</Typography>
++              {visibleFailure === 'code'
++                ? <>Ask the owner to scan the setup QR code for this terminal and enter the new code here.
++                  <Button type="button" variant="outlined" onClick={() => {
++                    qrInstruction.current?.focus({ preventScroll: true });
++                    qrPlate.current?.scrollIntoView({ block: 'start' });
++                  }} sx={{ mt: 1, display: 'block', textAlign: 'left' }}>Show setup QR code</Button></>
++                : 'Check this terminal’s internet connection, then try again with the same code.'}
++            </Alert>}
++            <TextField label="Pairing code" helperText={visibleFailure === 'code' ? 'Enter the new six-digit code' : "Six digits from the owner's phone"}
++              error={visibleFailure === 'code'} value={code}
++              onChange={e => {
++                const nextCode = e.target.value.replace(/\D/g, '').slice(0, 6);
++                if (nextCode !== code && failure === 'code') setFailure(null);
++                setCode(nextCode);
++              }} disabled={busy} autoFocus inputProps={{ inputMode: 'numeric', maxLength: 6, style: { fontSize: 26, letterSpacing: 8, fontWeight: 650 } }} />
+             <TextField label="Terminal name" value={name} onChange={e => setName(e.target.value)} inputProps={{ maxLength: 100 }} disabled={busy} helperText="For example, Front counter or Staff room" />
+             <Divider />
+             <Stack direction="row" spacing={1} alignItems="center"><LockOutlined fontSize="small" /><Typography fontWeight={650}>Protect manager access</Typography></Stack>
+@@ -61,7 +99,8 @@ export default function KioskSetup({ onPaired, initialError }: { onPaired: (stat
+               <TextField label="Dashboard PIN" type="password" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))} disabled={busy} inputProps={{ inputMode: 'numeric', maxLength: 6 }} helperText="Exactly 6 digits" />
+               <TextField label="Confirm PIN" type="password" value={confirm} onChange={e => setConfirm(e.target.value.replace(/\D/g, '').slice(0, 6))} disabled={busy} inputProps={{ inputMode: 'numeric', maxLength: 6 }} error={!!confirm && pin !== confirm} helperText={confirm && pin !== confirm ? 'PINs do not match' : 'Enter the same PIN'} />
+             </Stack>
+-            <Button type="submit" variant="contained" disabled={!valid || busy} startIcon={busy ? <CircularProgress size={18} color="inherit" /> : undefined}>{busy ? 'Connecting…' : 'Connect terminal'}</Button>
++            <Button type="submit" variant="contained" disabled={!valid || busy || visibleFailure === 'code'} startIcon={busy ? <CircularProgress size={18} color="inherit" /> : undefined}>{busy ? 'Connecting…' : visibleFailure === 'unconfirmed' ? 'Try connecting again' : 'Connect terminal'}</Button>
++            <Box role="status" sx={visuallyHidden}>{busy ? 'Connecting this terminal' : ''}</Box>
+             {!valid && <Typography variant="caption" color="text.secondary">Enter the pairing code and matching six-digit dashboard PINs to continue.</Typography>}
+           </Stack>
+         </Box>

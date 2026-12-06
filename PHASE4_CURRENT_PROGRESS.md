@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**139 of 546 routes have scoped checks.** Shift dates now have distinct screen-reader labels, and the exact one-date application and reload path was verified.
+**139 of 546 routes have scoped checks.** Desktop kiosk pairing distinguishes an unusable code from an unconfirmed connection and gives each a useful next step.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -63,3 +63,4 @@ Recovery and evidence, in replay order:
 44. [Wave B kiosk PIN setup keyboard focus](phase4-checkpoints/df2afca4e41e00c743ba597dcdc67fd866ea78b9/README.md) and [route evidence](phase4-checkpoints/df2afca4e41e00c743ba597dcdc67fd866ea78b9/route-evidence-delta.csv): 0 new scoped keys.
 45. [Reconcile Phase 4 with reviewed main](phase4-checkpoints/5b0816b50cd260dcb9a393baac9d30c43f89f44e/README.md) and [route evidence](phase4-checkpoints/5b0816b50cd260dcb9a393baac9d30c43f89f44e/route-evidence-delta.csv): 0 new scoped keys.
 46. [Web selected-shift application and accessibility](phase4-checkpoints/f56a3b6171fea6085f577aeda8ae4bfd1028af86/README.md) and [route evidence](phase4-checkpoints/f56a3b6171fea6085f577aeda8ae4bfd1028af86/route-evidence-delta.csv): 1 new scoped keys.
+47. [Desktop kiosk pairing recovery](phase4-checkpoints/de40763af8c3b0b1e4815512bf0c2016a67ba30a/README.md) and [route evidence](phase4-checkpoints/de40763af8c3b0b1e4815512bf0c2016a67ba30a/route-evidence-delta.csv): 0 new scoped keys.

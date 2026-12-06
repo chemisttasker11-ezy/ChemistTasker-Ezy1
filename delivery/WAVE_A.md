@@ -135,3 +135,6 @@ This recovery checkpoint inherits upstream main `5695f0b0` and keeps the existin
 
 ## Web selected-shift application
 One new otherstaff public route and supplemental pharmacist detail evidence. Preserved existing visual styling and actual business rules; no booking or payment.
+
+## Kiosk desktop pairing
+Inherited renderer route evidence expanded, no added route. Owner can get a fresh code or retry the same connection appropriately. The synthetic check is not a real pairing or device acceptance.
