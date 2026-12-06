@@ -222,3 +222,6 @@ The acceptance case now verifies both actual user-visible states without relaxin
 
 ## Genjutsu media-bearing Community control
 Proves the synthetic illustration actually loads and existing art treatment remains. Accessible signed-out link distinction fixed. No extra keys.
+
+## Compact GST browser fixture
+Two test setups now use the actual named viewport; the exact six-case spec passes with no change to the product.
