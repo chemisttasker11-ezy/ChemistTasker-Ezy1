@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/content,Synthetic signed-out visitor and authorized/denied writer,"Actual local publishing workspace, canonical linked sign-in/access, selected grant/document navigation, distinct transient and denied states, same-account draft retention and scope-safe recovery without writes.","Built Next Chromium, synthetic backend and targeted Axe",yes

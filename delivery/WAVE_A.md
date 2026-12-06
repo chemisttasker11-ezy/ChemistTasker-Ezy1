@@ -162,3 +162,6 @@ Two newly scoped routes, no installed claim. Ratings has a usable return when a 
 
 ## Manager attendance verification
 Two stale test fixtures repaired, direct tests now 22/22 and full 11-file adjacent cohort 180/180 with strengthened pinned route checks. No product behavior changed.
+
+## Public publishing workspace
+One newly scoped route. Public J15 has scoped evidence for all 12 inventory entries; connected journey acceptance remains open. No publication or real account actions.

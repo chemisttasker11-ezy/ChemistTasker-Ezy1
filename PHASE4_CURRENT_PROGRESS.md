@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**152 of 546 routes have scoped checks.** The previously blocked manager attendance and local-time correction tests now exercise the real mounted handlers.
+**153 of 546 routes have scoped checks.** Publishing workspace outages offer a safe retry or a direct community exit instead of suggesting the account lacks access.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 61 / 304 |
 | Vite | 58 / 193 |
-| Next | 32 / 48 |
+| Next | 33 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -72,3 +72,4 @@ Recovery and evidence, in replay order:
 53. [Public learning recovery and resource routes](phase4-checkpoints/8501cc2204693a0bdd1fc63643d0db720f2711cb/README.md) and [route evidence](phase4-checkpoints/8501cc2204693a0bdd1fc63643d0db720f2711cb/route-evidence-delta.csv): 3 new scoped keys.
 54. [Expo feedback route recovery and parity](phase4-checkpoints/d44499cd1f99345d345c20d0fee02ef3cb970901/README.md) and [route evidence](phase4-checkpoints/d44499cd1f99345d345c20d0fee02ef3cb970901/route-evidence-delta.csv): 2 new scoped keys.
 55. [Restore manager attendance and local-time test fixtures](phase4-checkpoints/913594414cfa2fdb1eee9927d3126f26449c8cca/README.md) and [route evidence](phase4-checkpoints/913594414cfa2fdb1eee9927d3126f26449c8cca/route-evidence-delta.csv): 0 new scoped keys.
+56. [Recover the public publishing workspace without changing access](phase4-checkpoints/c4f5e613c4081c1a08e1ca5081a3359dc974f6a4/README.md) and [route evidence](phase4-checkpoints/c4f5e613c4081c1a08e1ca5081a3359dc974f6a4/route-evidence-delta.csv): 1 new scoped keys.
