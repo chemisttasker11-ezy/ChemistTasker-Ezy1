@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.db.models import Count, Q
 from rest_framework import generics, permissions, serializers
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from .models import BoardReport, ContentDocument, CommunityReport
 from .permissions import HUBS, member_hubs, VerifiedMember
@@ -111,6 +112,8 @@ class PublicComment(serializers.Serializer):
 
 class Hubs(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'public_hub_community'
 
     def get(self, request):
         ensure_public()

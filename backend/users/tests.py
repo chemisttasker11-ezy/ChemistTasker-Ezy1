@@ -1,11 +1,13 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.contrib.auth.tokens import default_token_generator
-from django.test import Client, TestCase, override_settings
+from django.core.cache import cache
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 from django.utils import timezone
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 from unittest.mock import patch
 
@@ -130,6 +132,24 @@ class PublicAndPrivateRoutePreservationTests(TestCase):
         self.assertEqual(client.patch(path, {'name': 'Changed'}, format='json').status_code, 404)
         client.force_authenticate(owner)
         self.assertEqual(client.get(path).status_code, 200)
+
+
+class MobileAppConfigThrottleTests(SimpleTestCase):
+    url = '/api/v1/users/mobile/app-config/'
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_anonymous_app_config_throttles_after_120_requests(self):
+        for _ in range(120):
+            self.assertEqual(self.client.get(self.url, secure=True).status_code, 200)
+        self.assertEqual(self.client.get(self.url, secure=True).status_code, 429)
+
+    @patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': '1/day'})
+    def test_anonymous_app_config_bypasses_daily_limit(self):
+        self.assertEqual(self.client.get(self.url, secure=True).status_code, 200)
+        self.assertEqual(self.client.get(self.url, secure=True).status_code, 200)
 
 
 class AuthenticatedScopePayloadTests(TestCase):
