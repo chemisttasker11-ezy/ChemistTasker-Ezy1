@@ -1,0 +1,1187 @@
+diff --git a/frontend_mobile/app/admin/more.tsx b/frontend_mobile/app/admin/more.tsx
+index 37b5934adc404ef9fc6711023a3364ed9ebbb826..845a7a99058f6b17d225053b1789836c0eaa2e36 100644
+--- a/frontend_mobile/app/admin/more.tsx
++++ b/frontend_mobile/app/admin/more.tsx
+@@ -1,25 +1,41 @@
+ import React, { useCallback } from 'react';
+ import { getOwnerDashboard } from '@chemisttasker/shared-core';
++import { History } from 'lucide-react-native';
+ import { MoreScreen } from '@/components/shell';
++import { SectionCard } from '@/components/ui';
+ import { useAdminWorkspace } from '@/context/AdminWorkspaceContext';
+ import { useAuth } from '@/context/AuthContext';
+-import { type DashboardPayload } from '@/roles/shared/dashboard/dashboardScope';
++import { type DashboardPayload, usePersonaSwitch } from '@/roles/shared/dashboard/dashboardScope';
++import { BlockNote } from '@/roles/shared/dashboard/ManagerHome';
+ import { RecentActivity } from '@/roles/shared/dashboard/RecentActivity';
+ 
+ /** Admin More: the shell groups plus the activity feed of the active pharmacy, which used to sit on Home. */
+ export default function AdminMore() {
+-  const { activePharmacyId: pharmacyId } = useAdminWorkspace();
+-  const { hasCapability } = useAuth();
++  const { activePharmacyId: pharmacyId, isLoading } = useAdminWorkspace();
++  const { hasCapability, user } = useAuth();
++  const { openRoleWorkspace } = usePersonaSwitch(user?.role);
+   const canRoster = Boolean(pharmacyId && hasCapability('MANAGE_ROSTER', pharmacyId));
+   const canComms = canRoster || Boolean(pharmacyId && (hasCapability('MANAGE_STAFF', pharmacyId) || hasCapability('MANAGE_COMMUNICATIONS', pharmacyId)));
+   const load = useCallback(
+-    async () =>
+-      (await getOwnerDashboard(pharmacyId ? { workspace: 'internal', pharmacy_id: pharmacyId } : { workspace: 'internal' })) as DashboardPayload,
++    async () => pharmacyId == null
++      ? null
++      : (await getOwnerDashboard({ workspace: 'internal', pharmacy_id: pharmacyId })) as DashboardPayload,
+     [pharmacyId],
+   );
+   return (
+     <MoreScreen>
+-      <RecentActivity load={load} scopeKey={`admin:${pharmacyId}`} persona="admin" canRoster={canRoster} canComms={canComms} />
++      {!isLoading && (pharmacyId == null ? (
++        <SectionCard title="Recent activity" icon={<History />} flush dense>
++          <BlockNote
++            dense
++            text="No pharmacy is selected. Activity is shown separately for each pharmacy."
++            action="Return to my workspace"
++            onAction={openRoleWorkspace}
++          />
++        </SectionCard>
++      ) : (
++        <RecentActivity load={load} scopeKey={`admin:${user?.id}:${pharmacyId}`} persona="admin" canRoster={canRoster} canComms={canComms} />
++      ))}
+     </MoreScreen>
+   );
+ }
+diff --git a/frontend_mobile/features/notifications/NotificationsScreen.tsx b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+index 05eb060d17b5dde3e4ad5ae5ec2c5a1fded2ef27..f2ca174674a150b666e590c40d44ad88372cd503 100644
+--- a/frontend_mobile/features/notifications/NotificationsScreen.tsx
++++ b/frontend_mobile/features/notifications/NotificationsScreen.tsx
+@@ -39,6 +39,7 @@ type Notification = {
+ };
+ 
+ type ReadTarget = number | 'all';
++type AlertCheckFailure = { kind: 'retryable' | 'unavailable'; id: number; scope: string };
+ type NotificationAction = { kind: 'verified' } | { kind: 'route'; route: string } | { kind: 'read' };
+ const notificationFocusId = (id: number) => `inbox-notification-${id}`;
+ type WebReadFocus = { control: Element; row: HTMLElement };
+@@ -83,7 +84,9 @@ export default function NotificationsScreen() {
+   const [failedRead, setFailedRead] = useState<ReadTarget | null>(null);
+   const [pendingReads, setPendingReads] = useState<ReadonlySet<ReadTarget>>(() => new Set());
+   const readRequests = useRef(new Set<ReadTarget>());
+-  const [navigationError, setNavigationError] = useState('');
++  const alertCheckScope = JSON.stringify([inboxScope, pathname, user?.role]);
++  const [alertCheckFailure, setAlertCheckFailure] = useState<AlertCheckFailure | null>(null);
++  const activeAlertCheckFailure = alertCheckFailure?.scope === alertCheckScope ? alertCheckFailure : null;
+   const [olderError, setOlderError] = useState(false);
+   const [nextPage, setNextPage] = useState<number | null>(null);
+   const [loadingMore, setLoadingMore] = useState(false);
+@@ -119,7 +122,7 @@ export default function NotificationsScreen() {
+         readRequests.current = new Set();
+         setFailedRead(null);
+         setPendingReads(new Set());
+-        setNavigationError('');
++        setAlertCheckFailure(null);
+         setLoadError(false);
+         setOlderError(false);
+       }
+@@ -302,6 +305,7 @@ export default function NotificationsScreen() {
+   // Use the same authorized destination decision for the row semantics and
+   // activation. A missing action URL alone does not make a payload-only alert passive.
+   const notificationAction = (item: Notification): NotificationAction | null => {
++    if (activeAlertCheckFailure?.kind === 'unavailable' && activeAlertCheckFailure.id === item.id) return null;
+     const marketplaceRoute = resolveVerifiedAccountNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+     if (marketplaceRoute !== undefined) {
+       // A denied sensitive receipt must not fall into another route or a row
+@@ -383,7 +387,7 @@ export default function NotificationsScreen() {
+     return readOnly;
+   };
+ 
+-  const handleNotificationPress = (item: Notification) => {
++  const handleNotificationPress = (item: Notification, retrying = false) => {
+     if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
+     const action = notificationAction(item);
+     if (!action) return;
+@@ -394,14 +398,17 @@ export default function NotificationsScreen() {
+       const key = `${notificationSession}:${accountId}:${item.id}`;
+       if (!current() || pendingMarketplace.current.has(key)) return;
+       pendingMarketplace.current.add(key);
+-      setNavigationError('');
++      if (!retrying) setAlertCheckFailure(null);
++      const fail = (kind: AlertCheckFailure['kind']) => setAlertCheckFailure({ kind, id: item.id, scope: alertCheckScope });
+       void (async () => {
+         try {
+           const alert = await getAlertById(item.id);
+-          if (!current() || alert.id !== item.id) return;
++          if (!current()) return;
++          if (alert?.id !== item.id) { fail('unavailable'); return; }
+           const destination = resolveVerifiedAccountNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload, userRole: user?.role });
+           const sameFamily = verifiedAccountNotificationFamily(item.payload) === verifiedAccountNotificationFamily(alert.payload);
+-          if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
++          if (!destination || !sameFamily) { fail('unavailable'); return; }
++          setAlertCheckFailure(null);
+           const navigate = () => {
+             if (!current()) return;
+             if (!item.readAt) void submitRead(item.id);
+@@ -409,7 +416,11 @@ export default function NotificationsScreen() {
+           };
+           if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
+           else navigate();
+-        } catch { if (current()) setNavigationError('This alert is no longer available. Refresh alerts and try again.'); }
++        } catch (error) {
++          if (!current()) return;
++          const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
++          fail(status === 401 || status === 403 || status === 404 || status === 410 ? 'unavailable' : 'retryable');
++        }
+         finally { pendingMarketplace.current.delete(key); }
+       })();
+       return;
+@@ -419,6 +430,9 @@ export default function NotificationsScreen() {
+   };
+ 
+   const shownNotifications = currentAccount() ? notifications : [];
++  const retryableAlert = activeAlertCheckFailure?.kind === 'retryable'
++    ? shownNotifications.find(item => item.id === activeAlertCheckFailure.id && notificationAction(item)?.kind === 'verified')
++    : undefined;
+   const canReturnFromSettings = settingsView && router.canGoBack();
+   const renderItem = ({ item }: { item: Notification }) => {
+     const unread = !item.readAt;
+@@ -515,7 +529,7 @@ export default function NotificationsScreen() {
+               </View>}
+             </View>
+             {preferenceScope !== null && <AlertPreferencesSection key={preferenceScope} isCurrentScope={currentPreferenceScope} />}
+-            {!settingsView && (loadError || failedRead !== null || navigationError) ? <Surface elevation={0} style={styles.errorCard}>
++            {!settingsView && (loadError || failedRead !== null || activeAlertCheckFailure) ? <Surface elevation={0} style={styles.errorCard}>
+               {loadError ? <>
+                 <Text accessibilityRole="alert" style={styles.errorTitle}>Could not load notifications</Text>
+                 <Text style={styles.errorBody}>{shownNotifications.length
+@@ -523,10 +537,15 @@ export default function NotificationsScreen() {
+                   : 'Try again to see your latest alerts.'}</Text>
+                 <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications()}>Try again</Button>
+               </> : null}
+-              {navigationError ? <>
+-                <Text accessibilityRole="alert" style={styles.errorTitle}>Alert unavailable</Text>
+-                <Text style={styles.errorBody}>{navigationError}</Text>
+-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(); }}>Refresh alerts</Button>
++              {activeAlertCheckFailure ? <>
++                <Text accessibilityRole="alert" variant="titleSmall" style={styles.errorTitle}>{retryableAlert ? 'Could not check this alert' : 'Alert unavailable'}</Text>
++                <Text variant="bodyMedium" style={styles.errorBody}>{retryableAlert
++                  ? 'Your alerts are still here.'
++                  : 'This alert can’t be opened. Refresh to see your latest alerts.'}</Text>
++                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => {
++                  if (retryableAlert) handleNotificationPress(retryableAlert, true);
++                  else { setAlertCheckFailure(null); void fetchNotifications(); }
++                }}>{retryableAlert ? 'Check again' : 'Refresh alerts'}</Button>
+               </> : null}
+               {failedRead !== null ? <>
+                 <Text accessibilityRole="alert" style={styles.errorTitle}>Read status not saved</Text>
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/README.md b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c5c50fbffa33c9ae395b409c2a965c56702d527
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+@@ -0,0 +1,5 @@
++# Admin More route fixture
++
++Mounts the existing Expo Admin More route, its MoreScreen and RecentActivity components, and the received invoice route in React Native Web. Navigation chrome, session and admin workspace selection are synthetic; Shared Core sees only the explicitly tracked read-only fixture transport.
++
++Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/admin-more-route/check.mjs`. Requires Expo, Shared Core, Vite and Playwright dependencies already installed. Optional environment: `CT_ADMIN_MORE_EVIDENCE`, `CT_ADMIN_MORE_PORT`, `CT_ADMIN_MORE_WORKSPACE` (for linked dependencies), `CT_ADMIN_MORE_PROFILE` (isolate one browser profile under load). No full device, native router, role rehydration or installed-device acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a246c033ec3e8aff7c7dca3f429d007b577d64da
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+@@ -0,0 +1,79 @@
++import assert from 'node:assert/strict';
++import {spawn} from 'node:child_process';
++import {setTimeout as delay} from 'node:timers/promises';
++import {mkdir} from 'node:fs/promises';
++import {resolve} from 'node:path';
++import {fileURLToPath} from 'node:url';
++import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin='http://127.0.0.1:'+(process.env.CT_ADMIN_MORE_PORT??'4598');
++const selected=process.env.CT_ADMIN_MORE_PROFILE;
++const target=process.env.CT_ADMIN_MORE_EVIDENCE;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let logs='',browser;
++for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
++const all=[['healthy',390,1],['retry',390,1],['unselected',320,1.4]];
++const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
++assert.ok(profiles.length);
++try{
++  if(target) await mkdir(target,{recursive:true});
++  for(let i=0;!(await fetch(origin).then(r=>r.ok).catch(()=>false));i++){
++    assert.equal(server.exitCode,null,logs);
++    if(i>140) throw Error(logs);
++    await delay(100);
++  }
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true});
++  for(const [scenario,width,scale] of profiles){
++    const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
++    const errors=[],remote=[];
++    page.on('pageerror',error=>errors.push(error.stack??error.message));
++    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
++    await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
++    await page.goto(origin+'/admin/more?scenario='+scenario+'&scale='+scale);
++    const frame=async label=>{
++      if(!target) return;
++      await page.evaluate(()=>document.fonts.ready);
++      await page.screenshot({path:resolve(target,`${scenario}-${label}.png`),animations:'disabled'});
++    };
++    const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
++    const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
++    if(scenario==='unselected'){
++      await page.getByText('No pharmacy is selected. Activity is shown separately for each pharmacy.',{exact:true}).waitFor();
++      const back=page.getByRole('button',{name:'Return to my workspace',exact:true});
++      await back.scrollIntoViewIfNeeded();
++      const fits=await back.evaluate(node=>{const b=node.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth&&b.height>=44});
++      assert.equal(fits,true);
++      await frame('fallback');
++      assert.deepEqual(await findReads(),[]);
++      await keyboard(back);
++      await page.waitForURL('**/pharmacist/dashboard');
++    } else {
++      if(scenario==='retry'){
++        await page.getByText('Activity could not load.',{exact:true}).waitFor();
++        assert.equal((await findReads()).length,1);
++        await frame('outage');
++        await keyboard(page.getByRole('button',{name:'Try again',exact:true}));
++      }
++      const row=page.getByRole('button',{name:'Invoice ready for review, Banksia Pharmacy',exact:true});
++      await row.scrollIntoViewIfNeeded();
++      const reads=await findReads();
++      assert.equal(reads.length,scenario==='retry'?2:1);
++      assert.ok(reads.every(c=>c.authorised&&c.method==='GET'&&c.search==='?workspace=internal&pharmacy_id=101'));
++      await frame('activity');
++      await keyboard(row);
++      await page.waitForURL('**/admin/invoice');
++      await page.getByText('Received invoices',{exact:true}).waitFor();
++      await page.getByText('No received invoices yet',{exact:true}).waitFor();
++      const invoices=await page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/finance/received-invoices/'));
++      assert.equal(invoices.length,1);
++      assert.ok(invoices[0].authorised&&invoices[0].method==='GET');
++    }
++    assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++    assert.ok(await page.evaluate(()=>window.calls.every(c=>c.method==='GET'&&c.authorised)));
++    assert.deepEqual(remote,[]);
++    assert.deepEqual(errors,[]);
++    console.log('PASS',scenario,width,scale);
++    await page.close();
++  }
++}catch(error){ console.error(logs);throw error; }
++finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/guard.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/guard.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..54501e297fbb941d5af4ac8d7e3e445b16bfe5e2
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/guard.mjs
+@@ -0,0 +1,2 @@
++export const useGuardedNavigation=()=>run=>run();
++export const useUnsavedChangesRegistry=()=>null;
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/index.html b/frontend_mobile/scripts/fixtures/admin-more-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..f4b8cfd1db8b849472839b12326a2663ca06861a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Admin More route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/mount.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..93a96f8fbc0653922b1e7b721a52f484473a3215
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/mount.jsx
+@@ -0,0 +1,30 @@
++import {createRoot} from 'react-dom/client';
++import {PaperProvider} from 'react-native-paper';
++import {Clock} from 'lucide-react-native';
++import {usePathname,useRouter} from 'expo-router';
++import {ShellContext} from '../../../components/shell/ShellContext';
++import {theme} from '../../../constants/theme';
++import {useAdminWorkspace} from '@/context/AdminWorkspaceContext';
++import More from '../../../app/admin/more';
++import Invoice from '../../../app/admin/invoice';
++import './session';
++
++const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
++const style=document.createElement('style');
++style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++
++function Fixture(){
++  const path=usePathname();
++  const router=useRouter();
++  const {activePharmacyId}=useAdminWorkspace();
++  const shell={
++    tabs:[],titles:{},fallbackTitle:'Admin',account:[],photoUrl:null,profileRoute:'/pharmacist/profile',
++    navigate:router.push,onBack:router.back,openNotifications:()=>{},unreadCount:0,
++    more:activePharmacyId==null?[]:[{title:'This week',tone:'violet',items:[{label:'Roster',icon:Clock,route:'/manager/roster'}]}],
++  };
++  return <ShellContext.Provider value={shell}>
++    {path==='/admin/more'?<More/>:path==='/admin/invoice'?<Invoice/>:null}
++  </ShellContext.Provider>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Fixture/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/network.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/network.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2204104b342c0a60a42b8bdec5318c4609f1030f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/network.mjs
+@@ -0,0 +1 @@
++export const useNetInfo = () => ({isConnected:true,isInternetReachable:true});
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..00df803d38df4bc1d940ee55f9036eac46d55b86
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
+@@ -0,0 +1,52 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const native=resolve(here,'unused-native.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:/^.*context\/AdminWorkspaceContext$/,replacement:session},
++      {find:/^.*context\/WorkspaceContext$/,replacement:session},
++      {find:'@/config/api',replacement:session},
++      {find:'expo-notifications',replacement:native},
++      {find:'@react-native-community/netinfo',replacement:resolve(here,'network.mjs')},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/.*UnsavedChangesRegistryProvider$/,replacement:resolve(here,'guard.mjs')},
++      {find:/.*expo-linking$/,replacement:native},
++      {find:/.*expo-web-browser$/,replacement:native},
++      {find:'@/utils/authSession',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'expo-file-system',replacement:native},
++      {find:'expo-sharing',replacement:native},
++      {find:/.*FinanceInvoiceEditor$/,replacement:native},
++      {find:/.*InvoiceReminderDialog$/,replacement:native},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_ADMIN_MORE_PORT??4598),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_ADMIN_MORE_WORKSPACE?[process.env.CT_ADMIN_MORE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa91860fd83af985aaf9b74968622e9dfc612f8d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+@@ -0,0 +1,41 @@
++import {configureApi, createChemistTaskerApi, presentedLegalVersions} from '@chemisttasker/shared-core';
++const mode = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
++const user = {id:77, role:'PHARMACIST'};
++const pharmacy = mode === 'unselected' ? null : 101;
++const activeAdmin = {activePharmacyId:pharmacy,isLoading:false};
++const workspace = {workspace:'internal', selectedPharmacyId:pharmacy, reloadWorkspace:async()=>{}};
++const hasCapability = (name, id) => id===101 && name==='MANAGE_ROSTER';
++export const useAuth = () => ({user,hasCapability,identityGeneration:1,logout:async()=>{throw Error('No session changes in fixture');}});
++export const useAdminWorkspace = () => activeAdmin;
++export const useOptionalAdminWorkspace = () => activeAdmin;
++export const useWorkspace = () => workspace;
++export const getSessionGeneration = () => 1;
++export const watchSessionGeneration = () => () => {};
++const baseURL='https://fixture.invalid/api/v1';
++const calls=window.calls=[];
++const unexpected=window.unexpected=[];
++const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++let attempts=0;
++const transport=async (input,init={})=>{
++  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++  const {pathname:path,search}=url;
++  const method=init.method??'GET';
++  const authorised=new Headers(init.headers).get('Authorization')==='Bearer synthetic-only';
++  calls.push({method,path,search,authorised});
++  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});
++    if(path==='/api/v1/users/legal/agreements/') { const current_versions=presentedLegalVersions(); return json(200,{requires_acceptance:false,current_versions,agreements:Object.entries(current_versions).map(([document,version])=>({document,version,content_sha256:'0'.repeat(64),accepted_at:'2026-12-06T00:00:00Z'}))}); }
++    if(path==='/api/v1/dashboard/owner/'&&search==='?workspace=internal&pharmacy_id=101'){
++      if(mode==='retry'&&++attempts===1) return json(503,{detail:'Temporary fixture outage'});
++      return json(200,{activity:[{title:'Invoice ready for review',description:'Banksia Pharmacy',action_url:'/dashboard/admin/101/invoice'}]});
++    }
++    if(path==='/api/v1/finance/received-invoices/') return json(200,{results:[],next:null});
++  }
++  unexpected.push({method,path,search});
++  return json(500,{detail:'Unexpected fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-only',getSessionGeneration});
++export const chemistTaskerApi=createChemistTaskerApi({
++  baseUrl:baseURL,fetchImpl:transport,getAuthToken:async()=> 'synthetic-only',getSessionGeneration
++});
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/unused-native.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/unused-native.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..2949aa7f8b42119e292ab3bb5e760b94515e77ee
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/unused-native.jsx
+@@ -0,0 +1,5 @@
++export default function ExcludedEditor() { throw new Error('Invoice writes are not in scope'); }
++export class File { constructor() { throw new Error('Invoice file actions are not in scope'); } }
++export const Paths={cache:null};
++export const isAvailableAsync=async()=>false;
++export const shareAsync=async()=>{throw new Error('Invoice sharing is not in scope');};
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/README.md b/frontend_mobile/scripts/fixtures/notification-receipt-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..26c4248db310b7b9cdca46378b69464b6cd5ab2d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/README.md
+@@ -0,0 +1,5 @@
++# Owner and organisation notification receipt fixture
++
++Run `node frontend_mobile/scripts/fixtures/notification-receipt-route/check.mjs` after installing the existing Expo, Shared Core, Vite and Playwright dependencies. Set `CT_CHROMIUM_PATH` to an installed Chromium binary and `CT_NOTIFICATION_RECEIPT_EVIDENCE` to a screenshot directory. The local server defaults to port 4612; use `CT_NOTIFICATION_RECEIPT_PORT` to change it.
++
++Mounts the actual owner and organisation Expo wrappers and the existing Pill rewards destination on React Native Web. Expo navigation, authentication identity and remote transport are simulated; all in-app requests use the shared client and the loopback fixture asserts only listed read requests, never real account or business writes. `--baseline` runs the equivalent historical temporary error/no-change healthy controls. This is not installed-device or physical screen-reader acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/check.mjs b/frontend_mobile/scripts/fixtures/notification-receipt-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..06aa0e7065b3dec5c14421088b4f5ced39f6d304
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/check.mjs
+@@ -0,0 +1,100 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline=process.argv.includes('--baseline');
++const base='http://127.0.0.1:'+(process.env.CT_NOTIFICATION_RECEIPT_PORT??'4612');
++const evidence=process.env.CT_NOTIFICATION_RECEIPT_EVIDENCE;
++const selected=process.env.CT_NOTIFICATION_RECEIPT_CASE;
++let logs='', browser;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++for(const out of [server.stdout,server.stderr])out.on('data',chunk=>{logs=(logs+chunk).slice(-10000);});
++try{
++  if(evidence)await mkdir(evidence,{recursive:true});
++  for(let count=0;;count++){
++    assert.equal(server.exitCode,null,logs);
++    if(await fetch(base).then(r=>r.ok).catch(()=>false))break;
++    if(count>100)throw Error(logs);
++    await delay(100);
++  }
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true});
++  const cases=[['retry','owner',320,2],['healthy','owner',390,1],['healthy','organization',390,1],
++    ...(baseline?[]:[['unavailable','organization',320,1.4],['switch','owner',390,1]])];
++  for(const [scenario,persona,width,scale] of cases.filter(c=>!selected||selected===c[0])){
++    const description=persona+'-'+scenario;const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
++    const errors=[], remote=[];
++    page.setDefaultTimeout(14000);
++    page.on('pageerror',error=>errors.push(error.message));
++    await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():(remote.push(route.request().url()),route.abort()));
++    await page.clock.setFixedTime(new Date('2027-01-13T10:00:00Z'));
++    await page.goto(base+'/'+persona+'/notifications?scenario='+scenario+'&scale='+scale);
++    const frame=async state=>{
++      if(evidence){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:resolve(evidence,description+'-'+state+'.png'),animations:'disabled'});}
++    };
++    const alert=page.getByRole('button',{name:/Pill balance changed/});
++    const exactReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/alerts/42/'));
++    const listReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/alerts/'));
++    const waitReads=async n=>page.waitForFunction(k=>window.calls.filter(c=>c.path==='/api/v1/alerts/42/').length===k,n);
++    const press=async node=>{await node.focus();await page.keyboard.press('Enter');};
++    const fits=async node=>{
++      assert.ok(await node.evaluate(el=>el.scrollWidth<=el.clientWidth));
++      const box=await node.boundingBox();
++      assert.ok(box.x>=0&&box.x+box.width<=width&&box.height>=44);
++    };
++    await alert.waitFor();
++    if(scenario==='healthy'){
++      await frame('list');
++    }else{
++      await press(alert); await waitReads(1);
++      if(baseline){
++        await page.getByText('Alert unavailable',{exact:true}).waitFor();
++        assert.equal(await page.getByRole('button',{name:'Check again',exact:true}).count(),0);
++        await page.getByRole('button',{name:'Refresh alerts',exact:true}).waitFor();await frame('false-unavailable');
++      }else if(scenario==='retry'){
++        await page.getByText('Could not check this alert',{exact:true}).waitFor();
++        const retry=page.getByRole('button',{name:'Check again',exact:true});
++        await fits(retry); assert.ok(await retry.getByText('Check again',{exact:true}).evaluate(el=>el.scrollWidth<=el.clientWidth)); await frame('retry');
++        assert.equal(await alert.count(),1);
++        await press(retry); await page.keyboard.press('Enter'); await waitReads(2);
++        assert.equal((await listReads()).length,1);
++        assert.deepEqual((await exactReads()).map(x=>x.scope),[77,77]);
++        assert.equal(new URL(page.url()).pathname,'/owner/notifications');
++        await page.evaluate(()=>window.releaseCheck());
++        await page.waitForURL('**/rewards/pills');
++        await page.getByRole('heading',{name:'Pill rewards',exact:true}).waitFor();
++        await page.getByText('17',{exact:true}).waitFor();
++        await page.getByText('synthetic-code',{exact:true}).waitFor();await frame('linked-destination');
++        assert.equal(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/pill-rewards/balance/'&&c.scope===77)),true);
++      }else if(scenario==='unavailable'){
++        await page.getByText('Alert unavailable',{exact:true}).waitFor();
++        assert.equal(await page.getByRole('button',{name:'Check again',exact:true}).count(),0);
++        assert.equal(await alert.count(),0);
++        const refresh=page.getByRole('button',{name:'Refresh alerts',exact:true});
++        await fits(refresh); await frame('unavailable'); await press(refresh);
++        await page.getByText('No notifications',{exact:true}).waitFor();
++        assert.equal((await exactReads()).length,1);
++        assert.deepEqual((await listReads()).map(x=>x.scope),[88,88]);
++      }else if(scenario==='switch'){
++        await page.evaluate(()=>window.switchToOrganisation());await page.waitForURL('**/organization/notifications');
++        await page.getByText('Organisation inbox only',{exact:true}).waitFor();
++        await page.evaluate(()=>window.releaseCheck());
++        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++        assert.equal(await alert.count(),0);
++        assert.equal(await page.getByRole('alert').count(),0);
++        assert.deepEqual((await exactReads()).map(x=>x.scope),[77]);
++        assert.deepEqual((await listReads()).map(x=>x.scope),[77,88]);
++        assert.equal(new URL(page.url()).pathname,'/organization/notifications');
++      }
++    }
++    const calls=await page.evaluate(()=>window.calls);
++    assert.ok(calls.every(x=>x.method==='GET'&&x.authorised));
++    assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++    assert.deepEqual(remote,[]);assert.deepEqual(errors,[]);
++    console.log('PASS',baseline?'baseline':'candidate',description,width,scale);
++    await page.close();
++  }
++}catch(error){console.error(logs);throw error;}finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/index.html b/frontend_mobile/scripts/fixtures/notification-receipt-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..2f71991877482b936eed89d652ababd8753d8cac
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Notification receipt route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/mount.jsx b/frontend_mobile/scripts/fixtures/notification-receipt-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..3344b9109d99e4a28321580523499703b263f88f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/mount.jsx
+@@ -0,0 +1,19 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Owner from '../../../app/owner/notifications';
++import Organisation from '../../../app/organization/notifications';
++import Pills from '../../../app/rewards/pills';
++import './session';
++const routes={'/owner/notifications':Owner,'/organization/notifications':Organisation,'/rewards/pills':Pills};
++const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
++const style=document.createElement('style');
++style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const Screen=routes[usePathname()];
++  if(!Screen)throw new Error('Unexpected notification fixture navigation');
++  return <Screen/>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/server.mjs b/frontend_mobile/scripts/fixtures/notification-receipt-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5aa02a9d89f9eb844b901eeba179315adb366771
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/server.mjs
+@@ -0,0 +1,39 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/utils/authSession',replacement:session},
++      {find:'@/context/AdminWorkspaceContext',replacement:session},
++      {find:'@/utils/apiClient',replacement:session},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:session},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_NOTIFICATION_RECEIPT_PORT??4612),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_NOTIFICATION_RECEIPT_WORKSPACE?[process.env.CT_NOTIFICATION_RECEIPT_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/session.mjs b/frontend_mobile/scripts/fixtures/notification-receipt-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..76562f8bbd4229fc7908a8c09858886e7801ef44
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/session.mjs
+@@ -0,0 +1,60 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++import { router } from '../manager-roster-route/navigation';
++const opts=new URLSearchParams(location.search);
++const scenario=opts.get('scenario')??'healthy';
++const initialOrg=location.pathname.startsWith('/organization/');
++let state={id:initialOrg?88:77, role:initialOrg?'ORG_ADMIN':'OWNER'};
++let generation=1;
++const listeners=new Set();
++const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
++const snapshot=()=>state;
++export const useAuth=()=>({user:useSyncExternalStore(subscribe,snapshot),hasCapability:()=>false});
++export const useAdminCan=()=>()=>false;
++export const getSessionGeneration=()=>generation;
++export const fetchWsTicket=async()=>null;
++export const useUnsavedChangesRegistry=()=>null;
++export const useGuardedNavigation=()=>run=>run();
++window.switchToOrganisation=()=>{
++  generation+=1;
++  state={id:88,role:'ORG_ADMIN'};
++  router.replace('/organization/notifications');
++  listeners.forEach(fn=>fn());
++};
++const baseURL='https://fixture.invalid/api/v1';
++const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++const receipt={id:42,title:'Pill balance changed',body:'See your updated rewards in your account.',created_at:'2027-01-11T03:00:00Z',
++  read_at:'2027-01-11T03:15:00Z',type:'system',action_url:'/dashboard/rewards/pills',payload:{kind:'pill_balance_changed'}};
++const ordinary={id:80,title:'Organisation inbox only',body:'A new neutral update.',created_at:'2027-01-11T03:00:00Z',read_at:'2027-01-11T03:15:00Z',type:'system'};
++window.calls=[];window.unexpected=[];
++let exact=0, lists=0;
++let release;
++const held=new Promise(resolve=>{release=resolve;});
++window.releaseCheck=release;
++const transport=async(input,options={})=>{
++  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++  const method=options.method??'GET';const captured=state;const path=url.pathname;
++  const authorised=new Headers(options.headers).get('Authorization')==='Bearer synthetic-'+captured.id;
++  window.calls.push({method,path,scope:captured.id,authorised,url:url.pathname+url.search});
++  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(path==='/api/v1/alerts/'&&url.search==='?page=1'){
++      lists++;
++      if(scenario==='switch'&&captured.id===88)return json(200,{results:[ordinary],next:null});
++      return json(200,{results:scenario==='unavailable'&&lists>1?[]:[receipt],next:null});
++    }
++    if(path==='/api/v1/alerts/42/'){
++      exact++;
++      if(scenario==='retry'&&exact===1)return json(503,{detail:'Simulated check interrupted'});
++      if(scenario==='unavailable')return json(404,{detail:'No alert'});
++      if(scenario==='switch'||scenario==='retry')await held;
++      return json(200,receipt);
++    }
++    if(path==='/api/v1/pill-rewards/balance/')return json(200,{balance:17,shift_post_cost:2});
++    if(path==='/api/v1/pill-rewards/referral-code/')return json(200,{referral_code:'synthetic-code'});
++    if(['/api/v1/pill-rewards/history/','/api/v1/pill-rewards/referrals/'].includes(path))return json(200,{results:[]});
++  }
++  window.unexpected.push({method,path,scope:captured.id});
++  return json(500,{detail:'Unexpected fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-'+state.id,getSessionGeneration});
+diff --git a/frontend_mobile/scripts/m4-notifications.test.cjs b/frontend_mobile/scripts/m4-notifications.test.cjs
+index 78dbfdaeac360d667c71441991a45513a13106e7..b344bc476abaf58ad7736bed0aab8c18cb46562f 100644
+--- a/frontend_mobile/scripts/m4-notifications.test.cjs
++++ b/frontend_mobile/scripts/m4-notifications.test.cjs
+@@ -694,3 +694,47 @@ test('an unread informational alert marks read once and then drops the non-actio
+   assert.deepEqual(JSON.parse(JSON.stringify(h.calls)).filter(([method]) => method === 'POST'), [['POST', [301], 1001]]);
+   assert.deepEqual(h.routes, []);
+ });
++
++test('owner temporary alert check offers exactly one specific retry and never implies expiry', async () => {
++  const h = createInbox({ entry: 'app/owner/notifications.tsx' });
++  h.scope.pathname = '/owner/notifications';
++  h.scope.user = { id: 77, role: 'OWNER' };
++  const alert = notice(42, { actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } });
++  h.waitFor(1, page([alert])); await h.focus();
++  h.waitForAlert(42, Object.assign(new Error('Unavailable upstream'), { status: 503 }));
++  let nodes = await h.press(42);
++  assert.match(h.readError(nodes), /Could not check this alert/);
++  assert.doesNotMatch(h.readError(nodes), /Alert unavailable/);
++  const retry = nodes.find(node => node.type === 'Button' && h.text(node) === 'Check again');
++  assert.ok(retry);
++  const held = deferred(); h.waitForAlert(42, held);
++  retry.props.onPress(); retry.props.onPress();
++  assert.equal(h.calls.filter(([method, id]) => method === 'GET_ALERT' && id === 42).length, 2);
++  assert.deepEqual(h.routes, []);
++  held.resolve(alert); await h.flush(); nodes = await h.settle();
++  assert.deepEqual(h.routes, ['/rewards/pills']);
++  assert.doesNotMatch(h.readError(nodes), /Could not check this alert/);
++  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), []);
++  h.unmount();
++});
++
++test('organisation confirmed unavailable alert only offers inbox refresh, with no stale action', async () => {
++  const h = createInbox({ entry: 'app/organization/notifications.tsx' });
++  h.scope.pathname = '/organization/notifications';
++  h.scope.user = { id: 88, role: 'ORG_ADMIN' };
++  const alert = notice(42, { actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } });
++  h.waitFor(1, page([alert])); await h.focus();
++  h.waitForAlert(42, Object.assign(new Error('Not found'), { status: 404 }));
++  let nodes = await h.press(42);
++  assert.match(h.readError(nodes), /Alert unavailable/);
++  assert.ok(!nodes.some(node => node.type === 'Button' && h.text(node) === 'Check again'));
++  const refresh = nodes.find(node => node.type === 'Button' && h.text(node) === 'Refresh alerts');
++  assert.ok(refresh);
++  h.waitFor(1, page([]));
++  refresh.props.onPress(); await h.flush(); nodes = await h.settle();
++  assert.deepEqual(Array.from(h.rows(nodes)), []);
++  assert.deepEqual(h.routes, []);
++  assert.equal(h.calls.filter(([method]) => method === 'GET_ALERT').length, 1);
++  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), []);
++  h.unmount();
++});
+diff --git a/frontend_web/e2e/frontend-delegated-post-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-delegated-post-shift-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb25477bc103c7101cdf105dcff43657e3345911
+--- /dev/null
++++ b/frontend_web/e2e/frontend-delegated-post-shift-recovery.spec.mjs
+@@ -0,0 +1,148 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const postingPath = '/dashboard/admin/101/post-shift';
++const overviewPath = '/dashboard/admin/101/overview';
++const base = '/api/v1/shift-posting-drafts/';
++const purchase = '/api/v1/billing/posting-purchases/';
++const sites = [
++  { id: 101, name: 'Bayside Fixture Pharmacy', timezone: 'Australia/Brisbane', software: [] },
++  { id: 102, name: 'River Fixture Pharmacy', timezone: 'Australia/Sydney', software: [] },
++];
++const description = 'Leave the synthetic handover at the dispensary counter.';
++const scope = '?workspace=internal&pharmacy_id=101';
++const tools = page => page.getByRole('group', { name: 'Draft and shift pattern tools' });
++const button = (page, name) => tools(page).getByRole('button', { name, exact: true });
++const editor = page => page.getByRole('textbox', { name: 'Description', exact: true });
++
++async function wire(page, appUrl, { width = 390, dark = false, denied = false, outage = false } = {}) {
++  await page.setViewportSize({ width, height: 950 });
++  await page.clock.setFixedTime(new Date('2026-12-05T01:00:00Z'));
++  await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light', reducedMotion: 'reduce' });
++  await page.addInitScript(({ dark, width }) => {
++    localStorage.setItem('ct-theme-mode', dark ? 'dark' : 'light');
++    if (width === 320) document.addEventListener('DOMContentLoaded', () => {
++      document.documentElement.style.fontSize = '140%';
++    });
++  }, { dark, width });
++  const errors = [], reads = [], writes = [], capabilities = [], unexpected = [];
++  let stored;
++  page.on('pageerror', error => errors.push(error.message));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  const user = { ...roleUsers.admin, admin_assignments: [
++    { ...roleUsers.admin.admin_assignments[0], pharmacy_name: sites[0].name,
++      admin_level: denied ? 'COMMUNICATION_MANAGER' : 'ROSTER_MANAGER',
++      capabilities: denied ? ['MANAGE_COMMUNICATIONS'] : ['MANAGE_ROSTER'] },
++    { ...roleUsers.admin.admin_assignments[0], id: 202, pharmacy_id: 102, pharmacy_name: sites[1].name,
++      admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] },
++  ] };
++  await installApiFixture(page, user, async (route, { path, method, url }) => {
++    if (method === 'GET' && path === '/api/v1/pharmacies/') return json(route, sites);
++    if (method === 'GET' && path === purchase + 'capability/') {
++      capabilities.push(path);
++      return json(route, { enabled: false });
++    }
++    if (method === 'GET' && path === base) {
++      const site = Number(url.searchParams.get('pharmacy_id'));
++      reads.push([path, site]);
++      expect(site).toBe(101);
++      if (outage && reads.length === 1) return json(route, { detail: 'Saved drafts are temporarily unavailable.' }, 503);
++      return json(route, stored ? [stored] : []);
++    }
++    if (method === 'GET' && path.startsWith(base)) {
++      reads.push([path, null]);
++      expect(path).toBe(base + stored?.id + '/');
++      return json(route, stored);
++    }
++    if (method === 'POST' && path === base) {
++      const body = route.request().postDataJSON();
++      writes.push(body);
++      expect(denied).toBe(false);
++      expect(body.pharmacy_id).toBe(101);
++      expect(body.expected_revision).toBe(0);
++      stored = { id: body.id, pharmacy_id: body.pharmacy_id, payload: body.payload, revision: 1,
++        created_at: '2026-12-05T01:00:00Z', updated_at: '2026-12-05T01:00:00Z' };
++      return json(route, stored, 201);
++    }
++    if (method === 'POST' && /\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
++      if (path.endsWith('/ws-ticket/')) return json(route, {}, 503);
++      return undefined;
++    }
++    if (method !== 'GET' || path.startsWith(purchase)) {
++      unexpected.push([method, path]);
++      return json(route, {}, 405);
++    }
++  });
++  await page.route(url => url.origin !== new URL(appUrl).origin, route => route.abort());
++  return { reads, writes, capabilities, unexpected, errors };
++}
++
++async function assertCompactState(page, node, width, evidence, info) {
++  await page.evaluate(() => document.fonts.ready);
++  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++  const axeFile = process.env.CT_AXE_PATH;
++  if (axeFile) {
++    await page.addScriptTag({ path: axeFile });
++    expect(await node.evaluate(async el => (await window.axe.run(el)).violations.map(issue => issue.id))).toEqual([]);
++  }
++  await page.screenshot({ path: info.outputPath(evidence + '.png'), animations: 'disabled' });
++}
++
++test('a delegated communication manager must not enter another capability through the posting URL', async ({ page, baseURL }, info) => {
++  const audit = await wire(page, baseURL, { width: 320, denied: true });
++  await page.goto(postingPath + '?workspace=internal&pharmacy_id=102');
++  const notice = page.getByRole('alert').filter({ hasText: 'You don’t have permission to post shifts for this pharmacy.' });
++  await expect(notice).toBeVisible();
++  await expect(editor(page)).toHaveCount(0);
++  await expect(button(page, 'My saved drafts')).toHaveCount(0);
++  const back = notice.getByRole('link', { name: 'Back to overview', exact: true });
++  expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  await assertCompactState(page, notice, 320, 'delegated-denied', info);
++  await back.focus();
++  await expect(back).toBeFocused();
++  await back.press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === overviewPath && url.search === scope);
++  await expect(page.getByRole('heading', { name: 'Pharmacy operations' })).toBeVisible();
++  expect(audit).toEqual({ reads: [], writes: [], capabilities: [], unexpected: [], errors: [] });
++});
++
++for (const [width, dark] of [[390, false], [1440, true]]) {
++  test(`delegated roster manager reopens the exact private draft after a same-site read outage (${width})`, async ({ page, baseURL }, info) => {
++    const audit = await wire(page, baseURL, { width, dark, outage: true });
++    await page.goto(postingPath + '?workspace=internal&pharmacy_id=102');
++    await expect(page).toHaveURL(url => url.pathname === postingPath && url.search === scope);
++    await expect(page.getByRole('heading', { name: 'Create a New Shift' })).toBeVisible();
++    const details = page.getByRole('region', { name: 'Details step' });
++    await expect(details.getByText(sites[0].name, { exact: true })).toBeVisible();
++    await expect(details.getByText(sites[1].name, { exact: true })).toHaveCount(0);
++    await expect(details.getByRole('combobox', { name: 'Pharmacy', exact: true })).toHaveCount(0);
++    await page.evaluate(() => document.activeElement?.blur());
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: info.outputPath(`delegated-healthy-${width}.png`), animations: 'disabled' });
++
++    await details.getByRole('radio', { name: 'Pharmacist', exact: true }).press('Enter');
++    await editor(page).fill(description);
++    await button(page, 'Save private draft').press('Enter');
++    await expect(tools(page).getByText('Draft saved privately. It stays available until you delete it.')).toBeVisible();
++    expect(audit.writes.map(body => [body.pharmacy_id, body.expected_revision, body.payload.description]))
++      .toEqual([[101, 0, description]]);
++
++    await page.reload();
++    await button(page, 'My saved drafts').press('Enter');
++    await expect(tools(page).getByRole('alert')).toBeVisible();
++    await expect(page.getByRole('dialog', { name: 'My saved drafts' })).toHaveCount(0);
++    expect(audit.reads).toEqual([[base, 101]]);
++    await button(page, 'My saved drafts').press('Enter');
++    const dialog = page.getByRole('dialog', { name: 'My saved drafts' });
++    await expect(dialog.getByText(description, { exact: true })).toBeVisible();
++    page.once('dialog', confirm => confirm.accept());
++    await dialog.getByRole('button', { name: 'Load draft', exact: true }).press('Enter');
++    await expect(editor(page)).toHaveValue(description);
++    await expect(tools(page).getByText('Draft loaded. Review dates, rates and audience before posting.')).toBeVisible();
++    await expect(page).toHaveURL(url => url.pathname === postingPath && url.search === scope);
++    expect(audit.reads).toEqual([[base, 101], [base, 101], [base + audit.writes[0].id + '/', null]]);
++    expect(audit.writes).toHaveLength(1);
++    expect(audit.unexpected).toEqual([]);
++    expect(audit.errors).toEqual([]);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-public-marketplace-browse.spec.mjs b/frontend_web/e2e/frontend-public-marketplace-browse.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7727571e46081fe96d1d03ebd0f66f64cf127cec
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-marketplace-browse.spec.mjs
+@@ -0,0 +1,177 @@
++import { test, expect } from '@playwright/test';
++import { json } from './support/apiFixture.mjs';
++
++const origin = process.env.CT_MARKETPLACE_BROWSE_ORIGIN;
++const screenshots = process.env.CT_MARKETPLACE_BROWSE_EVIDENCE;
++const axeScript = process.env.CT_MARKETPLACE_BROWSE_AXE;
++const pagePath = '/marketplace';
++const id = 'aa8b8439-58d0-4a4f-8aed-76f041b8ea5e';
++const photo = '/api/marketplace/images/298/';
++const listingsPath = '/api/platform/marketplace/listings/';
++const listing = {
++  id, slug: 'riverside-display-cabinet', title: 'Riverside display cabinet',
++  summary: 'A timber cabinet used to display books and stationery.',
++  mode: 'FREE', item_amount: '0.00', category: { name: 'Pharmacy fixtures', slug: 'pharmacy-fixtures' },
++  seller_role_label: 'Verified member', coarse_location: 'Northern NSW',
++  images: [{ url: photo, alt: 'Synthetic timber cabinet' }],
++};
++const pagination = rows => ({ results: rows, count: rows.length, next: null });
++const detail = pagePath + '/items/' + id + '/' + listing.slug;
++
++test.skip(!origin, 'Run against an isolated local production Next build.');
++
++async function fixture(page, profile, width) {
++  await page.setViewportSize({ width, height: 900 });
++  if (width === 320) await page.addInitScript(() => {
++    document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '125%'; }, { once: true });
++  });
++  const reads = [], unexpected = [], itemReads = [];
++  let attempt = 0;
++  await page.route('**/*', async route => {
++    const url = new URL(route.request().url()), method = route.request().method(), path = url.pathname;
++    if (url.origin !== origin) {
++      unexpected.push({ path, method, external: true });
++      await route.abort();
++      return;
++    }
++    if (path.endsWith('/users/csrf/') && method === 'GET') return json(route, { csrfToken: 'local-fixture' });
++    if (['/api/auth/session', '/api/auth/session/'].includes(path) && method === 'GET' ||
++        path.endsWith('/users/token/refresh/') && method === 'POST' ||
++        path.endsWith('/users/me/') && method === 'GET') {
++      return json(route, { detail: 'No active account' }, 401);
++    }
++    if (path === photo && method === 'GET') {
++      return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#eaf0f6"/><rect x="120" y="55" width="160" height="200" rx="8" fill="#855d4a"/><path stroke="#fabd84" stroke-width="5" d="M128 120h144m-144 65h144"/></svg>' });
++    }
++    if (path === listingsPath && method === 'GET') {
++      reads.push(Object.fromEntries(url.searchParams));
++      attempt++;
++      if (profile === 'denied') return json(route, { detail: 'Synthetic private HTTP refusal detail' }, 403);
++      if (profile === 'retry' && attempt === 1) return json(route, { detail: 'Synthetic private HTTP timeout detail' }, 503);
++      if (profile === 'empty' || url.searchParams.get('search') === 'unlikely fixture') return json(route, pagination([]));
++      return json(route, pagination([listing]));
++    }
++    if (path === listingsPath + id + '/' && method === 'GET') {
++      itemReads.push(path);
++      return json(route, listing);
++    }
++    if (path.startsWith('/api/') || !['GET', 'HEAD'].includes(method)) {
++      unexpected.push({ path, method });
++      await route.abort();
++      return;
++    }
++    return route.continue();
++  });
++  return { reads, unexpected, itemReads };
++}
++
++async function capture(page, label) {
++  if (!screenshots) return;
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: screenshots + '/' + label + '-' + page.viewportSize().width + '.png', animations: 'disabled' });
++}
++
++async function assertVisibleAction(action) {
++  const box = await action.boundingBox();
++  expect(box.height).toBeGreaterThanOrEqual(44);
++  expect(box.x).toBeGreaterThanOrEqual(0);
++  expect(box.width).toBeGreaterThan(40);
++}
++
++for (const width of [320, 1440]) {
++  test(`healthy ordinary goods and working signed-out item view at ${width}`, async ({ page }) => {
++    const audit = await fixture(page, 'healthy', width);
++    await page.goto(origin + pagePath);
++    const headline = page.getByRole('heading', { name: 'Useful gear. Passed on.' });
++    await expect(headline).toBeVisible();
++    const hero = page.locator('.marketplace-hero-media img');
++    await expect.poll(() => hero.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
++    const row = page.getByRole('article').filter({ has: page.getByRole('heading', { name: listing.title, exact: true }) });
++    await expect(row).toBeVisible();
++    await expect.poll(() => row.getByRole('img', { name: 'Synthetic timber cabinet' })
++      .evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
++    await capture(page, 'healthy-hero');
++    const link = row.getByRole('link', { name: 'View listing' });
++    await link.focus();
++    await capture(page, 'healthy-item');
++    await link.press('Enter');
++    await expect(page).toHaveURL(origin + detail);
++    await expect(page.getByRole('heading', { name: listing.title, exact: true })).toBeVisible();
++    await expect(page.getByRole('link', { name: 'Sign in to contact seller' })).toBeVisible();
++    expect(audit.reads).toEqual([{}]);
++    expect(audit.itemReads).toEqual([listingsPath + id + '/']);
++    expect(audit.unexpected).toEqual([]);
++  });
++
++  test(`503 preserves category through keyboard retry; filtered empty clears at ${width}`, async ({ page }) => {
++    const audit = await fixture(page, 'retry', width);
++    await page.goto(origin + pagePath + '?category=pharmacy-fixtures#browse');
++    const browse = page.getByRole('region', { name: 'Browse approved listings.' });
++    const retry = browse.getByRole('button', { name: 'Try again' });
++    await expect(browse.getByRole('alert')).toContainText("We couldn't load listings.");
++    await expect(browse.getByText(/No listings|0 approved listings|Synthetic private/)).toHaveCount(0);
++    await assertVisibleAction(retry);
++    await retry.focus();
++    await capture(page, 'retry');
++    await retry.press('Enter');
++    await expect(browse.getByRole('heading', { name: listing.title })).toBeVisible();
++    expect(audit.reads).toEqual([{ category:'pharmacy-fixtures' }, { category:'pharmacy-fixtures' }]);
++    await browse.getByRole('textbox', { name: 'Search listings' }).fill('unlikely fixture');
++    await expect(browse.getByRole('heading', { name: 'No listings match your filters.' })).toBeVisible();
++    await expect(browse.getByRole('alert')).toHaveCount(0);
++    const clear = browse.locator('.marketplace-state').getByRole('button', { name: 'Clear filters' });
++    await clear.press('Enter');
++    await expect(browse.getByRole('heading', { name: listing.title })).toBeVisible();
++    await expect(page).toHaveURL(origin + pagePath + '#browse');
++    expect(audit.reads.slice(2)).toEqual([{ search:'unlikely fixture', category:'pharmacy-fixtures' }, {}]);
++    expect(audit.unexpected).toEqual([]);
++  });
++
++  test(`confirmed empty is different from failed or denied at ${width}`, async ({ page }) => {
++    const audit = await fixture(page, 'empty', width);
++    await page.goto(origin + pagePath);
++    const browse = page.getByRole('region', { name: 'Browse approved listings.' });
++    await expect(browse.getByRole('heading', { name: 'No listings yet.' })).toBeVisible();
++    await expect(browse.getByRole('status')).toHaveText('0 approved listings');
++    await expect(browse.getByRole('alert')).toHaveCount(0);
++    await browse.locator('.marketplace-state').scrollIntoViewIfNeeded();
++    await capture(page, 'verified-empty');
++    expect(audit.reads).toEqual([{}]);
++    expect(audit.unexpected).toEqual([]);
++  });
++
++  test(`403 offers support without repeating the refused catalogue read at ${width}`, async ({ page }) => {
++    const audit = await fixture(page, 'denied', width);
++    await page.goto(origin + pagePath + '?category=pharmacy-fixtures#browse');
++    const browse = page.getByRole('region', { name: 'Browse approved listings.' });
++    const notice = browse.getByRole('alert');
++    await expect(notice).toBeVisible();
++    if (process.env.CT_MARKETPLACE_BROWSE_BASELINE === '1') {
++      await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible();
++      expect(audit.reads).toEqual([{ category:'pharmacy-fixtures' }]);
++      expect(audit.unexpected).toEqual([]);
++      await notice.scrollIntoViewIfNeeded();
++      await capture(page, 'denied');
++      return;
++    }
++    await expect(notice.getByRole('heading', { name: 'Marketplace listings are unavailable.' })).toBeVisible();
++    await expect(browse.getByRole('button', { name: 'Try again' })).toHaveCount(0);
++    await expect(browse.getByText(/No listings|0 approved listings|Synthetic private/)).toHaveCount(0);
++    const support = notice.getByRole('link', { name: 'Contact support' });
++    await assertVisibleAction(support);
++    await support.focus();
++    await capture(page, 'denied');
++    if (axeScript) {
++      await page.addScriptTag({ path: axeScript });
++      const violations = await page.evaluate(async () => (await axe.run('#browse .marketplace-state', {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
++      })).violations.map(row => row.id));
++      expect(violations).toEqual([]);
++    }
++    await support.press('Enter');
++    await expect(page).toHaveURL(origin + '/contact');
++    await expect(page.getByRole('main').getByRole('textbox', { name: /email/i })).toBeVisible();
++    expect(audit.reads).toEqual([{ category:'pharmacy-fixtures' }]);
++    expect(audit.unexpected).toEqual([]);
++  });
++}
+diff --git a/frontend_web/landing_next/app/(public)/marketplace/marketplace-catalogue.tsx b/frontend_web/landing_next/app/(public)/marketplace/marketplace-catalogue.tsx
+index ac90f41e0846557501279061322aa2b51dff8f36..a99346bf7f7b7fb772b1ab518048e40442b35583 100644
+--- a/frontend_web/landing_next/app/(public)/marketplace/marketplace-catalogue.tsx
++++ b/frontend_web/landing_next/app/(public)/marketplace/marketplace-catalogue.tsx
+@@ -41,7 +41,7 @@ export default function MarketplaceCatalogue({initialCategory='' }:{initialCateg
+  const router=useRouter();
+  const [query,setQuery]=useState('');const [category,setCategory]=useState(initialCategory);const [mode,setMode]=useState('');
+  const [listings,setListings]=useState<PublicListing[]>([]);const [count,setCount]=useState(0);
+- const [state,setState]=useState<'loading'|'ready'|'error'>('loading');const [reloadKey,setReloadKey]=useState(0);
++ const [state,setState]=useState<'loading'|'ready'|'error'|'denied'>('loading');const [reloadKey,setReloadKey]=useState(0);
+  const [paging,setPaging]=useState(firstPaging);
+  const scopeRef=useRef<CatalogueScope|null>(null);
+  const renderedCategory=useRef(category);
+@@ -71,7 +71,10 @@ export default function MarketplaceCatalogue({initialCategory='' }:{initialCateg
+     scope.next=Array.isArray(data)?null:nextListingPage(data.next,1,scope.filters);
+     setPaging({...firstPaging,next:scope.next});
+     setListings(rows);setCount(Array.isArray(data)?rows.length:data.count??rows.length);setState('ready');
+-   } catch(error){if(isCurrent(scope)&&(error as Error).name!=='AbortError')setState('error');}
++   } catch(error){
++    const failure=error as {name?:string;status?:number}|null;
++    if(isCurrent(scope)&&failure?.name!=='AbortError')setState(failure?.status===403?'denied':'error');
++   }
+   },query?250:0);
+   return()=>{window.clearTimeout(timer);scope.controller.abort();if(scopeRef.current===scope)scopeRef.current=null;};
+  },[query,category,mode,reloadKey,invalidateScope,isCurrent]);
+@@ -100,5 +103,5 @@ export default function MarketplaceCatalogue({initialCategory='' }:{initialCateg
+  const hasFilters=Boolean(query||category||mode);
+  const resultLabel=useMemo(()=>count+' approved '+(count===1?'listing':'listings')+(paging.appended?'; '+listings.length+' shown':''),[count,listings.length,paging.appended]);
+  const clear=()=>{invalidateScope();setQuery('');setCategory('');setMode('');const url=new URL(window.location.href);syncCategorySearchParam(url,'');router.replace(url.pathname+url.search+'#browse',{scroll:false});};
+- return <section id="browse" className="marketplace-catalogue" aria-labelledby="browse-title"><div className="container"><div className="marketplace-section-heading catalogue-heading"><h2 id="browse-title">Browse approved listings.</h2><p>Search by item, then narrow by category or exchange type.</p></div><form className="marketplace-filters" role="search" onSubmit={event=>event.preventDefault()}><label className="marketplace-search"><span>Search listings</span><div><Search size={19}/><input value={query} onChange={event=>{if(query!==event.target.value){invalidateScope();setQuery(event.target.value);}}} placeholder="Try textbooks, uniforms or shelving"/></div></label><label><span>Category</span><select value={category} onChange={event=>{const value=event.target.value;if(category!==value){invalidateScope();setCategory(value);}const url=new URL(window.location.href);syncCategorySearchParam(url,value);router.replace(`${url.pathname}${url.search}#browse`,{scroll:false});}}>{categoryOptions.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label><fieldset><legend>Exchange type</legend><div className="marketplace-mode-options">{modeOptions.map(([value,label])=><button type="button" key={value||'all'} aria-pressed={mode===value} onClick={()=>{if(mode!==value){invalidateScope();setMode(value);}}}>{label}</button>)}</div></fieldset></form><div className="marketplace-results-bar"><span role="status" aria-live="polite">{state==='ready'?resultLabel:state==='loading'?'Checking approved listings':null}</span>{hasFilters&&<button type="button" onClick={clear}><SlidersHorizontal size={16}/> Clear filters</button>}</div>{state==='loading'&&<div className="marketplace-listing-grid" aria-label="Loading marketplace listings">{Array.from({length:4},(_,index)=><div className="marketplace-skeleton" key={index}><span/><span/><span/></div>)}</div>}{state==='error'&&<div className="marketplace-state marketplace-error" role="alert"><TriangleAlert size={29}/><h3>We couldn&apos;t load listings.</h3><button className="button secondary" onClick={()=>setReloadKey(value=>value+1)}><RefreshCw size={17}/> Try again</button></div>}{state==='ready'&&listings.length===0&&<div className="marketplace-state"><PackageOpen size={31}/><h3>{hasFilters?'No listings match your filters.':'No listings yet.'}</h3><p>{hasFilters?'Try clearing a filter or searching more broadly.':'New approved goods will appear here once published.'}</p>{hasFilters&&<button className="button secondary" onClick={clear}>Clear filters</button>}</div>}{state==='ready'&&listings.length>0&&<div className="marketplace-listing-grid">{listings.map(listing=>{const image=listingImage(listing);return <article className="marketplace-listing" key={listing.id}><Link className="marketplace-listing-image" href={`/marketplace/items/${listing.id}/${listing.slug||'listing'}`}><ListingPhoto src={image} alt={listing.images?.[0]?.alt||listing.title}/></Link><div className="marketplace-listing-body"><div className="marketplace-listing-meta"><span>{modeLabel(listing)}</span><span>{categoryName(listing)}</span></div><h3><Link href={`/marketplace/items/${listing.id}/${listing.slug||'listing'}`}>{listing.title}</Link></h3>{listing.summary&&<p>{listing.summary}</p>}<strong className="marketplace-price">{amountLabel(listing)}</strong><div className="marketplace-seller"><span>{listing.seller_role_label||'Verified member'}</span>{listing.coarse_location&&<span><MapPin size={14}/>{listing.coarse_location}</span>}</div><Link className="marketplace-card-link" href={`/marketplace/items/${listing.id}/${listing.slug||'listing'}`}>View listing <ArrowRight size={16}/></Link></div></article>})}</div>}{state==='ready'&&listings.length>0&&paging.next!==null&&<div className="marketplace-state">{paging.status==='error'&&<p role="alert">We couldn&apos;t load more listings.</p>}<button type="button" className="button secondary" onClick={()=>void loadMore()} aria-disabled={paging.status==='loading'}>{paging.status==='loading'?'Loading more listings…':paging.status==='error'?'Try loading more again':'Load more listings'}</button></div>}</div></section>;
++ return <section id="browse" className="marketplace-catalogue" aria-labelledby="browse-title"><div className="container"><div className="marketplace-section-heading catalogue-heading"><h2 id="browse-title">Browse approved listings.</h2><p>Search by item, then narrow by category or exchange type.</p></div><form className="marketplace-filters" role="search" onSubmit={event=>event.preventDefault()}><label className="marketplace-search"><span>Search listings</span><div><Search size={19}/><input value={query} onChange={event=>{if(query!==event.target.value){invalidateScope();setQuery(event.target.value);}}} placeholder="Try textbooks, uniforms or shelving"/></div></label><label><span>Category</span><select value={category} onChange={event=>{const value=event.target.value;if(category!==value){invalidateScope();setCategory(value);}const url=new URL(window.location.href);syncCategorySearchParam(url,value);router.replace(`${url.pathname}${url.search}#browse`,{scroll:false});}}>{categoryOptions.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label><fieldset><legend>Exchange type</legend><div className="marketplace-mode-options">{modeOptions.map(([value,label])=><button type="button" key={value||'all'} aria-pressed={mode===value} onClick={()=>{if(mode!==value){invalidateScope();setMode(value);}}}>{label}</button>)}</div></fieldset></form><div className="marketplace-results-bar"><span role="status" aria-live="polite">{state==='ready'?resultLabel:state==='loading'?'Checking approved listings':null}</span>{hasFilters&&<button type="button" onClick={clear}><SlidersHorizontal size={16}/> Clear filters</button>}</div>{state==='loading'&&<div className="marketplace-listing-grid" aria-label="Loading marketplace listings">{Array.from({length:4},(_,index)=><div className="marketplace-skeleton" key={index}><span/><span/><span/></div>)}</div>}{state==='error'&&<div className="marketplace-state marketplace-error" role="alert"><TriangleAlert size={29}/><h3>We couldn&apos;t load listings.</h3><button className="button secondary" onClick={()=>setReloadKey(value=>value+1)}><RefreshCw size={17}/> Try again</button></div>}{state==='denied'&&<div className="marketplace-state marketplace-error" role="alert"><TriangleAlert size={29} aria-hidden="true"/><h3>Marketplace listings are unavailable.</h3><p>If you need help opening the marketplace, contact support.</p><Link className="button secondary" href="/contact" referrerPolicy="no-referrer">Contact support</Link></div>}{state==='ready'&&listings.length===0&&<div className="marketplace-state"><PackageOpen size={31}/><h3>{hasFilters?'No listings match your filters.':'No listings yet.'}</h3><p>{hasFilters?'Try clearing a filter or searching more broadly.':'New approved goods will appear here once published.'}</p>{hasFilters&&<button className="button secondary" onClick={clear}>Clear filters</button>}</div>}{state==='ready'&&listings.length>0&&<div className="marketplace-listing-grid">{listings.map(listing=>{const image=listingImage(listing);return <article className="marketplace-listing" key={listing.id}><Link className="marketplace-listing-image" href={`/marketplace/items/${listing.id}/${listing.slug||'listing'}`}><ListingPhoto src={image} alt={listing.images?.[0]?.alt||listing.title}/></Link><div className="marketplace-listing-body"><div className="marketplace-listing-meta"><span>{modeLabel(listing)}</span><span>{categoryName(listing)}</span></div><h3><Link href={`/marketplace/items/${listing.id}/${listing.slug||'listing'}`}>{listing.title}</Link></h3>{listing.summary&&<p>{listing.summary}</p>}<strong className="marketplace-price">{amountLabel(listing)}</strong><div className="marketplace-seller"><span>{listing.seller_role_label||'Verified member'}</span>{listing.coarse_location&&<span><MapPin size={14}/>{listing.coarse_location}</span>}</div><Link className="marketplace-card-link" href={`/marketplace/items/${listing.id}/${listing.slug||'listing'}`}>View listing <ArrowRight size={16}/></Link></div></article>})}</div>}{state==='ready'&&listings.length>0&&paging.next!==null&&<div className="marketplace-state">{paging.status==='error'&&<p role="alert">We couldn&apos;t load more listings.</p>}<button type="button" className="button secondary" onClick={()=>void loadMore()} aria-disabled={paging.status==='loading'}>{paging.status==='loading'?'Loading more listings…':paging.status==='error'?'Try loading more again':'Load more listings'}</button></div>}</div></section>;
+ }
+diff --git a/frontend_web/landing_next/features/marketplace/catalogueBrowseStates.test.mjs b/frontend_web/landing_next/features/marketplace/catalogueBrowseStates.test.mjs
+index 5e52fcc10225876e3194c48cc4f0492d58cf40a3..1a5c6d24a1910961a9bc21b8a609aaf3c88372b1 100644
+--- a/frontend_web/landing_next/features/marketplace/catalogueBrowseStates.test.mjs
++++ b/frontend_web/landing_next/features/marketplace/catalogueBrowseStates.test.mjs
+@@ -80,6 +80,22 @@ test('public catalogue settles errors and distinguishes an empty catalogue from
+     app.unmount();
+ });
+ 
++test('a confirmed refusal offers a token-free support path instead of retry or empty results', async () => {
++    const app = mount();
++    await app.render();
++    app.calls[0].reject(Object.assign(new Error('private fixture refusal'), { status: 403 }));
++    const tree = await app.render();
++    const alert = alerts(tree)[0];
++    assert.match(text(alert), /Marketplace listings are unavailable/);
++    assert.doesNotMatch(text(alert), /private fixture refusal|Try again|No listings/);
++    assert.equal(text(status(tree)), '');
++    const support = tree.find(node => node.props?.href === '/contact');
++    assert.equal(support?.props.referrerPolicy, 'no-referrer');
++    assert.equal(text(support), 'Contact support');
++    assert.equal(app.calls.length, 1);
++    app.unmount();
++});
++
+ const rows = (count, start = 1, prefix = 'Listing') => Array.from({ length: count }, (_, index) =>
+     ({ id: start + index, title: prefix + ' ' + (start + index) }));
+ const titles = tree => tree.filter(node => node.type === 'article').map(text);
+diff --git a/frontend_web/src/pages/dashboard/admin/AdminPostShiftPage.tsx b/frontend_web/src/pages/dashboard/admin/AdminPostShiftPage.tsx
+index d67b87817b2b1594af964954521bdd09269e7f65..0366e94b555e28772af1f539162881c46331e083 100644
+--- a/frontend_web/src/pages/dashboard/admin/AdminPostShiftPage.tsx
++++ b/frontend_web/src/pages/dashboard/admin/AdminPostShiftPage.tsx
+@@ -1,7 +1,29 @@
++import { Alert, Button, Stack, Typography } from "@mui/material";
++import { Link as RouterLink } from "react-router-dom";
++import { ADMIN_CAPABILITY_MANAGE_ROSTER } from "../../../constants/adminCapabilities";
+ import { useAdminScope } from "../../../contexts/AdminScopeContext";
++import { useAuth } from "../../../contexts/AuthContext";
+ import PostShiftPage from "../sidebar/PostShiftPage";
+ 
+ export default function AdminPostShiftPage() {
+-  useAdminScope();
++  const { pharmacyId } = useAdminScope();
++  const { hasCapability } = useAuth();
++
++  // The admin shell confirms an assignment, not roster authority for its site.
++  // Match the same pharmacy capability used for posting and private drafts.
++  if (!hasCapability(ADMIN_CAPABILITY_MANAGE_ROSTER, pharmacyId)) {
++    const scope = new URLSearchParams({ workspace: "internal", pharmacy_id: String(pharmacyId) });
++    return (
++      <Alert severity="warning" sx={{ "& .MuiAlert-message": { minWidth: 0 } }}>
++        <Stack spacing={1} alignItems="flex-start">
++          <Typography>You don’t have permission to post shifts for this pharmacy.</Typography>
++          <Button component={RouterLink} to={`/dashboard/admin/${pharmacyId}/overview?${scope}`} color="inherit" sx={{ minHeight: 44 }}>
++            Back to overview
++          </Button>
++        </Stack>
++      </Alert>
++    );
++  }
++
+   return <PostShiftPage />;
+ }

@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**182 of 546 routes have scoped checks.** Two new delegated-admin Web invoice paths and two Expo pharmacist invoice aliases have scoped evidence; Public share-to-board proof deepens without credit expansion.
+**189 of 546 routes have scoped checks.** Seven scoped routes across delegated posting, owner/organisation alerts and rewards, Admin More and received invoices, and the ordinary-goods Public catalogue.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 71 / 304 |
-| Vite | 74 / 193 |
-| Next | 36 / 48 |
+| Expo | 76 / 304 |
+| Vite | 75 / 193 |
+| Next | 37 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -114,3 +114,4 @@ Recovery and evidence, in replay order:
 95. [Keep checkout recovery aligned with the selected pharmacy](phase4-checkpoints/c75ef5feb06443030abaa5a9f3212be8de718372/README.md) and [route evidence](phase4-checkpoints/c75ef5feb06443030abaa5a9f3212be8de718372/route-evidence-delta.csv): 4 new scoped keys.
 96. [Verify pharmacy access, availability, public imagery and kiosk review](phase4-checkpoints/3238e244d733b594069fddc3a4b192effabf5dd4/README.md) and [route evidence](phase4-checkpoints/3238e244d733b594069fddc3a4b192effabf5dd4/route-evidence-delta.csv): 6 new scoped keys.
 97. [Verify invoice recovery and closed shift alternatives](phase4-checkpoints/72dce22ecbbc13866b41b7de0586661cb0c2d2cc/README.md) and [route evidence](phase4-checkpoints/72dce22ecbbc13866b41b7de0586661cb0c2d2cc/route-evidence-delta.csv): 4 new scoped keys.
+98. [Verify delegated posting, alerts, admin activity and public Marketplace recovery](phase4-checkpoints/362ccd2601eef3c1ce2a3fb849fa66c8eea15429/README.md) and [route evidence](phase4-checkpoints/362ccd2601eef3c1ce2a3fb849fa66c8eea15429/route-evidence-delta.csv): 7 new scoped keys.

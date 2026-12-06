@@ -288,3 +288,6 @@ Six newly scoped keys split across Web and Expo. Public, kiosk and Marketplace a
 
 ## Invoice and closed-share recovery
 Four newly scoped covered route keys. Web invoice scenarios attach to existing taxonomy; no reclassification. Public adds connected proof only. No installed or release acceptance.
+
+## Bounded delegated and public recovery
+Seven new scoped keys. Includes actual existing rewards and confirmed-empty received-invoice destinations, not entire J12/J14 or all Marketplace states. No installed or release acceptance.

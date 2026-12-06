@@ -1,6 +1,6 @@
 # Phase 4 delivery tracker
 
-182 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
+189 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
 
 - [Accelerated delivery plan](delivery/ChemistTasker-Phase-4-Accelerated-Plan.md)
 - [Download the full tracker with all 546 route entries](delivery/ChemistTasker-Phase-4-Progress-Tracker.xlsx)
@@ -16,16 +16,16 @@
 | Expo-J02 | Owner pharmacy and invitation | B | 48 | 8 | Scoped evidence |
 | Expo-J03 | Post, edit and draft | B | 3 | 3 | Scoped evidence |
 | Expo-J04 | Browse, apply and offers | B | 17 | 6 | Scoped evidence |
-| Expo-J05 | Booking and payment | A | 7 | 3 | Scoped evidence |
+| Expo-J05 | Booking and payment | A | 7 | 4 | Scoped evidence |
 | Expo-J06 | Roster, cover, leave | A | 28 | 10 | Scoped evidence |
 | Expo-J07 | Attendance and timesheets | A | 17 | 12 | Scoped evidence |
-| Expo-J08 | Finance and history | A | 30 | 11 | Scoped evidence |
+| Expo-J08 | Finance and history | A | 30 | 12 | Scoped evidence |
 | Expo-J09 | Change, cancel, dispute | B | 3 | 3 | Scoped evidence |
 | Expo-J10 | Talent and availability | B | 9 | 3 | Scoped evidence |
 | Expo-J11 | Marketplace | C | 32 | 4 | Scoped evidence |
-| Expo-J12 | Chat, notifications and Hub | C | 38 | 3 | Scoped evidence |
+| Expo-J12 | Chat, notifications and Hub | C | 38 | 5 | Scoped evidence |
 | Expo-J13 | Account/security | C | 31 | 4 | Scoped evidence |
-| Expo-J14 | Support/admin operations | C | 1 | 0 | Planned |
+| Expo-J14 | Support/admin operations | C | 1 | 1 | Scoped evidence |
 | Expo-J15 | Public visitor | A | 11 | 0 | Planned |
 | Kiosk-J07 | Attendance and timesheets | A | 1 | 1 | Scoped evidence |
 | Public-J01 | Register, verify, role/workspace | A | 11 | 11 | Scoped evidence |
@@ -33,12 +33,12 @@
 | Public-J04 | Browse, apply and offers | B | 2 | 2 | Scoped evidence |
 | Public-J05 | Booking and payment | A | 1 | 1 | Scoped evidence |
 | Public-J10 | Talent and availability | B | 1 | 1 | Scoped evidence |
-| Public-J11 | Marketplace | C | 14 | 2 | Scoped evidence |
+| Public-J11 | Marketplace | C | 14 | 3 | Scoped evidence |
 | Public-J12 | Chat, notifications and Hub | C | 3 | 3 | Scoped evidence |
 | Public-J13 | Account/security | C | 3 | 3 | Scoped evidence |
 | Public-J15 | Public visitor | A | 12 | 12 | Scoped evidence |
 | Web-J01 | Register, verify, role/workspace | A | 34 | 6 | Scoped evidence |
-| Web-J02 | Owner pharmacy and invitation | B | 32 | 16 | Scoped evidence |
+| Web-J02 | Owner pharmacy and invitation | B | 32 | 17 | Scoped evidence |
 | Web-J03 | Post, edit and draft | B | 2 | 2 | Scoped evidence |
 | Web-J04 | Browse, apply and offers | B | 39 | 15 | Scoped evidence |
 | Web-J05 | Booking and payment | A | 7 | 1 | Scoped evidence |
