@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**153 of 546 routes have scoped checks.** Posting validation is visible above Next, compact dates fit, and the existing expanded preview shows the full date and time.
+**156 of 546 routes have scoped checks.** Public community browsing stays within the community after missing links; outages retry the same page without losing its context.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 61 / 304 |
 | Vite | 58 / 193 |
-| Next | 33 / 48 |
+| Next | 36 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -75,3 +75,4 @@ Recovery and evidence, in replay order:
 56. [Recover the public publishing workspace without changing access](phase4-checkpoints/c4f5e613c4081c1a08e1ca5081a3359dc974f6a4/README.md) and [route evidence](phase4-checkpoints/c4f5e613c4081c1a08e1ca5081a3359dc974f6a4/route-evidence-delta.csv): 1 new scoped keys.
 57. [Web shift review: full compact times and fee retry focus](phase4-checkpoints/c93a676952caa3eff4a2a4157010c6eb200c6583/README.md) and [route evidence](phase4-checkpoints/c93a676952caa3eff4a2a4157010c6eb200c6583/route-evidence-delta.csv): 0 new scoped keys.
 58. [Expo posting dates stay readable from entry to preview](phase4-checkpoints/0c26006777cc8739f23d657441dcef8f1ab81f2b/README.md) and [route evidence](phase4-checkpoints/0c26006777cc8739f23d657441dcef8f1ab81f2b/route-evidence-delta.csv): 0 new scoped keys.
+59. [Public community navigation and contextual recovery](phase4-checkpoints/108b77856e0c54ec186cebe42676792ab89101b5/README.md) and [route evidence](phase4-checkpoints/108b77856e0c54ec186cebe42676792ab89101b5/route-evidence-delta.csv): 3 new scoped keys.

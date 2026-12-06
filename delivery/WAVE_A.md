@@ -171,3 +171,6 @@ Two existing route scopes deepened, zero new keys. Compact time fields and tempo
 
 ## Expo date-to-review workflow
 Three existing route scopes extended; no new entry. Small-screen scheduling and read-only preview confirmed. Nothing posted, booked or charged.
+
+## Public community read journey
+Three newly scoped routes. Known missing goes back to communities; temporary failure keeps exact route/query and retries a fresh read. No actual account or publishing.

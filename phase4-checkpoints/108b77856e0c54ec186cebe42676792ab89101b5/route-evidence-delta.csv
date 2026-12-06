@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/hubs,Synthetic signed-out visitor,"Actual directory opens selected community and receives actual return link; same-URL directory retry obtains fresh read, with working home alternative.",Built Next Chromium at 320 enlarged and 1440,yes
+next,/hubs/:hub,Synthetic signed-out visitor,"Exact selected hub renders feed, opens scoped conversation via visible link, returns, and separates confirmed missing from temporary read/retry.",Built Next Chromium matched healthy and recovery,yes
+next,/hubs/posts/:id,Synthetic signed-out visitor,"Exact scoped conversation and comments read, no write access controls activated; known missing and malformed recover to community; 5xx fresh scoped retry and working alternate.",Built Next Chromium and scoped Axe,yes
