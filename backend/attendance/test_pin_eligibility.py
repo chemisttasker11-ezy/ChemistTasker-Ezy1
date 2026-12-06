@@ -363,7 +363,7 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
             format="json",
         ), existing=True)
 
-    def signed_event(self, worker, event_type):
+    def signed_event(self, worker, event_type, *, generation=None):
         self.sequence += 1
         payload = {
             "protocol_version": 1, "event_id": str(uuid4()),
@@ -373,6 +373,8 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
             "monotonic_elapsed_ms": self.sequence * 1000, "boot_session_id": "pin-eligibility",
             "previous_event_hash": self.previous_hash,
         }
+        if generation is not None:
+            payload['credential_generation'] = generation
         digest = calculate_event_hash(payload)
         self.previous_hash = digest
         return {
@@ -589,9 +591,9 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
         for site, employment_type in cases:
             with self.subTest(site=site, employment_type=employment_type):
                 membership = self.member(site, employment_type=employment_type)
-                self.seed_pin(membership)
+                generation = credentials.worker_pin_generation(self.seed_pin(membership))
                 for event_type in ("CLOCK_IN", "CLOCK_OUT"):
-                    result = sync_offline_batch(self.device, [self.signed_event(membership.user, event_type)])
+                    result = sync_offline_batch(self.device, [self.signed_event(membership.user, event_type, generation=generation)])
                     self.assertEqual(result["results"][0]["result"], "accepted", result)
                 session = AttendanceSession.objects.get(user=membership.user)
                 self.assertFalse(session.is_open)

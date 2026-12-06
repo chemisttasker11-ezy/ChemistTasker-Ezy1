@@ -79,6 +79,26 @@ class MarketplaceAgreementTests(AgreementFixture, TestCase):
         self.assertFalse(MarketplaceRequestReceipt.objects.filter(action='EXCHANGE_PROPOSE_TERMS').exists())
         self.assertFalse(MarketplaceNotificationOutbox.objects.filter(event_type='exchange_terms_proposed').exists())
 
+    def test_seller_cannot_accept_own_counterproposal(self):
+        exchange = self.enquiry(self.published())
+        terms = {**exchange.proposed_terms, 'notes': 'Seller counterproposal'}
+        counter = self.proposed(exchange, actor=self.tom, terms=terms)
+        self.assertEqual(counter.status_code, 200, counter.data)
+        exchange.refresh_from_db()
+
+        detail = self.client_for(self.tom).get(API + f'exchanges/{exchange.pk}/')
+        self.assertNotIn('accept', detail.data['allowed_actions'])
+        self.assertEqual(self.exchange_action(self.tom, exchange, 'accept').status_code, 409)
+        self.assertEqual(self.exchange_action(self.nadia, exchange, 'accept').status_code, 403)
+        self.assertFalse(MarketplaceReservation.objects.filter(exchange=exchange).exists())
+
+        endorsed = self.proposed(exchange, terms=terms)
+        self.assertEqual(endorsed.status_code, 200, endorsed.data)
+        exchange.refresh_from_db()
+        self.assertEqual(self.exchange_action(self.tom, exchange, 'accept').status_code, 200)
+        exchange.refresh_from_db()
+        self.assertEqual(exchange.agreed_terms, terms)
+
     def test_quote_required_can_be_proposed_but_acceptance_requires_a_known_cost(self):
         exchange = self.enquiry(self.published())
         self.assertEqual(self.proposed(exchange, terms=self.postage(exchange, quote=True)).status_code, 200)

@@ -331,7 +331,122 @@ test('Expo saves the current path with its query and rejects unsafe return desti
   }
 });
 
-test('Expo clears the offline shift snapshot on logout and expiry, and retries only the old refresh token', async () => {
+function expoWebSession() {
+  const env = browserEnvironment();
+  const accessToken = (id, signature = 'refreshed') =>
+    'header.' + Buffer.from(JSON.stringify({ user_id: String(id) })).toString('base64url') + '.' + signature;
+  const disk = browserStorage();
+  const AsyncStorage = {
+    getItem: async key => disk.getItem(key),
+    setItem: async (key, value) => disk.setItem(key, value),
+    removeItem: async key => disk.removeItem(key),
+  };
+  const noop = async () => {};
+  let cookieUserId = 7;
+  let revoked = 0;
+  let refreshes = 0;
+  const leaveCache = new Map([[7, 'pending leave command']]);
+  const browserLogoutQueue = env.createBrowserLogoutQueue(async () => { revoked++; cookieUserId = null; });
+  const mobile = load('../utils/authSession.ts', {
+    ...env, AsyncStorage, Platform: { OS: 'web' }, SecureStore: {}, EXPIRED_POSTING_TTL: 0,
+    secureGet: AsyncStorage.getItem, secureSet: AsyncStorage.setItem, secureRemove: AsyncStorage.removeItem,
+    stopCalendarSession: noop, stopProfileQrSession: noop, stopLeavePendingSession: noop,
+    clearConfirmedShiftSnapshot: noop, clearShiftMarkers: noop, clearOfflineActions: noop, clearPrivateInvitations: noop,
+    clearLeaveCommandSessions: () => leaveCache.clear(),
+    browserLogoutQueue,
+    browserRefreshSession: async () => {
+      refreshes++;
+      if (cookieUserId === null) throw Object.assign(new Error('revoked'), { status: 401 });
+      return { access: accessToken(cookieUserId) };
+    },
+  }, ['writeStoredSession', 'refreshAccessToken', 'readStoredSession', 'getValidAccessToken', 'getSessionGeneration',
+    'signOutStoredSession', 'watchSessionExpiry', 'watchWebAccountChange']);
+  return {
+    env, disk, mobile, accessToken, leaveCache, url: 'https://example.test',
+    setCookieUser: userId => { cookieUserId = userId; },
+    getCookieUser: () => cookieUserId,
+    revocations: () => revoked,
+    refreshes: () => refreshes,
+  };
+}
+
+test('Expo web detaches a stale tab without changing the newer shared session', async () => {
+  const { env, disk, mobile, url, accessToken, setCookieUser, getCookieUser, revocations, refreshes, leaveCache } = expoWebSession();
+  await mobile.writeStoredSession({ access: accessToken(7, 'old'), user: { id: 7 } });
+  const generation = mobile.getSessionGeneration();
+  let expiries = 0;
+  let accountChanges = 0;
+  mobile.watchSessionExpiry(() => expiries++);
+  mobile.watchWebAccountChange(() => accountChanges++);
+  setCookieUser(9);
+  disk.setItem('ACCESS_KEY', accessToken(9, 'newer'));
+  disk.setItem('AUTH_USER', JSON.stringify({ id: 9 }));
+  disk.setItem('REFRESH_KEY', 'legacy refresh record');
+  disk.setItem('user', 'legacy record');
+  env.localStorage.setItem('ct:cookie-session-version', 'newer');
+  const saved = { ...disk };
+  const markers = { ...env.localStorage };
+
+  assert.equal(await mobile.refreshAccessToken(url, true), null);
+  assert.equal(mobile.getSessionGeneration(), generation + 1);
+  assert.equal(accountChanges, 1);
+  assert.equal(expiries, 0);
+  assert.equal(leaveCache.size, 0);
+  assert.equal(await mobile.readStoredSession(), null);
+  assert.equal(await mobile.getValidAccessToken(url), null);
+  assert.equal(await mobile.refreshAccessToken(url, true), null);
+  assert.equal(await mobile.writeStoredSession({ access: accessToken(7, 'old'), user: { id: 7 } }, generation), false);
+  assert.equal(await mobile.writeStoredSession({ access: accessToken(7, 'old'), user: { id: 7 } }), false);
+  assert.equal(await mobile.signOutStoredSession(url, 7), true);
+  assert.deepEqual({ ...disk }, saved);
+  assert.deepEqual({ ...env.localStorage }, markers);
+  assert.equal(env.browserSessionIsSignedOut(), false);
+  assert.equal(getCookieUser(), 9);
+  assert.equal(revocations(), 0);
+  assert.equal(refreshes(), 1);
+
+  assert.equal(await mobile.writeStoredSession({ access: accessToken(9), user: { id: 9 } },
+    mobile.getSessionGeneration(), { fromSignIn: true }), true);
+  assert.equal(await mobile.getValidAccessToken(url), accessToken(9));
+});
+
+test('Expo web saves and returns a same-account refresh', async () => {
+  const { env, disk, mobile, url, accessToken } = expoWebSession();
+  await mobile.writeStoredSession({ access: accessToken(7, 'old'), user: { id: 7 } });
+  const generation = mobile.getSessionGeneration();
+  assert.equal(await mobile.refreshAccessToken(url, true), accessToken(7));
+  assert.equal(disk.getItem('ACCESS_KEY'), accessToken(7));
+  assert.equal((await mobile.readStoredSession()).user.id, 7);
+  assert.equal(mobile.getSessionGeneration(), generation);
+  assert.equal(env.browserSessionIsSignedOut(), false);
+});
+
+test('Expo web logout clears credentials and marks the browser signed out', async () => {
+  const { env, disk, mobile, url, accessToken, getCookieUser, revocations } = expoWebSession();
+  await mobile.writeStoredSession({ access: accessToken(7), user: { id: 7 } });
+  assert.equal(await mobile.signOutStoredSession(url, 7), true);
+  assert.equal(disk.getItem('ACCESS_KEY'), null);
+  assert.equal(disk.getItem('AUTH_USER'), null);
+  assert.equal(env.localStorage.getItem('ct:signed-out'), '1');
+  assert.equal(getCookieUser(), null);
+  assert.equal(revocations(), 1);
+});
+
+test('Expo web rejected refresh still expires the session and marks the browser signed out', async () => {
+  const { env, disk, mobile, url, accessToken, setCookieUser } = expoWebSession();
+  await mobile.writeStoredSession({ access: accessToken(7), user: { id: 7 } });
+  let expiries = 0;
+  mobile.watchSessionExpiry(() => expiries++);
+  setCookieUser(null);
+  assert.equal(await mobile.refreshAccessToken(url, true), null);
+  assert.equal(expiries, 1);
+  assert.equal(await mobile.readStoredSession(), null);
+  assert.equal(disk.getItem('ACCESS_KEY'), null);
+  assert.equal(disk.getItem('AUTH_USER'), null);
+  assert.equal(env.localStorage.getItem('ct:signed-out'), '1');
+});
+
+test('Expo clears the offline shift snapshot on logout and expiry, and retries only the old refresh token', async t => {
   const secure = browserStorage();
   const disk = browserStorage();
   const AsyncStorage = {
@@ -345,11 +460,16 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   const { clearShiftMarkers } = load('../features/nextShift/offlineShiftMarkers.ts', { AsyncStorage }, ['clearShiftMarkers']);
   const SecureStore = { getItemAsync: key => secure.getItem(key), setItemAsync: (key, value) => secure.setItem(key, value),
     deleteItemAsync: async key => secure.removeItem(key) };
-  const { clearOfflineActions } = load('../features/nextShift/offlineActions.ts', {
-    SecureStore, idempotencyKey: require('node:crypto').randomUUID,
-    submitOfflineAvailabilityChange: async () => { throw Error('must not sync while clearing'); },
-    recordWorkerShiftEvidence: async () => { throw Error('must not sync while clearing'); },
-  }, ['clearOfflineActions']);
+  const { randomUUID } = require('node:crypto');
+  const synced = [];
+  const { clearOfflineActions, offlineActions } = load('../features/nextShift/offlineActions.ts', {
+    SecureStore, idempotencyKey: randomUUID,
+    submitOfflineAvailabilityChange: async () => { throw Error('unexpected availability sync'); },
+    recordWorkerShiftEvidence: async payload => {
+      synced.push(payload);
+      return { id: 1, request_id: payload.request_id, kind: payload.kind, status: 'recorded' };
+    },
+  }, ['clearOfflineActions', 'offlineActions']);
   let offline = true;
   const sent = [];
   const { logoutSession } = load(`${core}/domains/auth/api.ts`, {
@@ -358,7 +478,7 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
       if (offline) throw new Error('offline');
     },
   }, ['logoutSession']);
-  let finishRotation;
+  let finishRotation, holdLogoutWrite, failLogoutWrite;
   const calendarStops = [];
   let profileQrStops = 0;
   let leaveStops = 0;
@@ -369,21 +489,29 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
     stopLeavePendingSession: async () => { leaveStops++; },
     stopCalendarSession: async userId => { calendarStops.push(userId); }, calendarDeviceId: async () => null,
     ...queue, AsyncStorage, clearConfirmedShiftSnapshot, clearShiftMarkers, clearOfflineActions, clearPrivateInvitations: async () => {}, Platform: { OS: 'android' },
-    SecureStore: { getItemAsync: key => secure.getItem(key), setItemAsync: (key, value) => secure.setItem(key, value),
-      deleteItemAsync: async key => secure.removeItem(key) },
+    SecureStore: {
+      ...SecureStore,
+      setItemAsync: async (key, value) => {
+        if (key === 'PENDING_LOGOUTS' && failLogoutWrite) throw new Error('secure storage write failed');
+        if (key === 'PENDING_LOGOUTS' && holdLogoutWrite) await holdLogoutWrite;
+        secure.setItem(key, value);
+      },
+    },
     secureGet: key => secure.getItem(key), secureSet: (key, value) => secure.setItem(key, value),
     secureRemove: async key => secure.removeItem(key),
     logoutSession,
-    refreshNativeSession: () => new Promise(resolve => { finishRotation = resolve; }),
+    refreshNativeSession: (_url, token) => token === 'rejected-refresh'
+      ? Promise.reject(Object.assign(new Error('revoked'), { status: 401 }))
+      : new Promise(resolve => { finishRotation = resolve; }),
   };
-  const mobileExports = ['primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken', 'watchExpiredForm', 'readExpiredForm', 'claimExpiredPosting', 'getExpiredPostingDestination', 'clearStoredSession'];
+  const mobileExports = ['getSessionGeneration', 'primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken', 'watchExpiredForm', 'readExpiredForm', 'claimExpiredPosting', 'getExpiredPostingDestination', 'clearStoredSession'];
   const mobile = load('../utils/authSession.ts', mobileDependencies, mobileExports);
   await AsyncStorage.setItem('ct.offline.confirmed-shifts.v2.7', 'private old shifts');
   await AsyncStorage.setItem('saved_shift_ids:pharmacist:platform:all:7', '[11]');
   await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.header', 'private pending draft');
   await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.0', 'private note');
   mobile.primeInMemorySession({ refresh: 'old-refresh', user: { id: 7 } });
-  assert.equal(await mobile.signOutStoredSession('https://example.test', 7, 'old-push'), false);
+  assert.equal(await mobile.signOutStoredSession('https://example.test', 7, 'old-push'), 'queued');
   assert.equal(await AsyncStorage.getItem('ct.offline.confirmed-shifts.v2.7'), null);
   assert.deepEqual(calendarStops, [7]);
   assert.equal(profileQrStops, 1, 'logout invalidates saved QR requests synchronously');
@@ -435,13 +563,92 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   assert.equal(mobile.readExpiredForm(12, 'owner:posting'), undefined);
   mobile.primeInMemorySession({ refresh: 'same-account', user: { id: 9 } });
   assert.equal(mobile.readExpiredForm(9, 'owner:posting'), undefined, 'switching account erased the form');
-  mobile.primeInMemorySession({ refresh: 'unrotated', user: { id: 12 } });
-  const refresh = mobile.refreshAccessToken('https://example.test');
-  await new Promise(setImmediate);
-  const logout = mobile.signOutStoredSession('https://example.test', 12);
-  assert.equal(await mobile.readStoredSession(), null);
-  finishRotation({ access: 'rotated-access', refresh: 'rotated-refresh' });
-  assert.equal(await refresh, null);
-  assert.equal(await logout, true);
-  assert.deepEqual(sent.at(-1).body, { refresh: 'rotated-refresh' });
+  await t.test('rejected refresh keeps an offline draft scoped to the original account', async () => {
+    mobile.primeInMemorySession({ refresh: 'rejected-refresh', user: { id: 21 } });
+    const generation = mobile.getSessionGeneration();
+    const originalScope = offlineActions.scope(21, () => mobile.getSessionGeneration() === generation);
+    const payload = {
+      kind: 'note', request_id: randomUUID(), assignment_id: 8, shift_id: 2, slot_id: 3,
+      work_date: '2026-12-06', expected_start: '2026-12-06T00:00:00Z', expected_end: '2026-12-06T08:00:00Z',
+      observed_at: new Date().toISOString(), note: 'Saved offline',
+    };
+    await offlineActions.enqueue(originalScope, { kind: 'note', payload });
+    assert.equal(await mobile.refreshAccessToken('https://example.test', true), null);
+    assert.equal(await mobile.readStoredSession(), null);
+    await assert.rejects(offlineActions.list(originalScope), /session changed/);
+
+    mobile.primeInMemorySession({ refresh: 'other-account', user: { id: 22 } });
+    await offlineActions.sync(offlineActions.scope(22, () => true));
+    assert.deepEqual(synced, []);
+    mobile.primeInMemorySession({ refresh: 'same-account', user: { id: 21 } });
+    await offlineActions.sync(offlineActions.scope(21, () => true));
+    assert.deepEqual(synced, [payload]);
+  });
+
+  await t.test('native logout durably queues revocation before removing credentials while refresh is pending', async () => {
+    mobile.primeInMemorySession({ refresh: 'unrotated', user: { id: 12 } });
+    secure.setItem('REFRESH_KEY', 'unrotated');
+    const refresh = mobile.refreshAccessToken('https://example.test');
+    await new Promise(setImmediate);
+    let releaseWrite;
+    holdLogoutWrite = new Promise(resolve => { releaseWrite = resolve; });
+    offline = true;
+    const logout = mobile.signOutStoredSession('https://example.test', 12);
+    try {
+      await new Promise(setImmediate);
+      assert.equal(secure.getItem('REFRESH_KEY'), 'unrotated');
+      releaseWrite();
+      await new Promise(setImmediate);
+      assert.deepEqual(JSON.parse(secure.getItem('PENDING_LOGOUTS')), ['unrotated']);
+      assert.equal(secure.getItem('REFRESH_KEY'), null);
+      assert.equal(await mobile.readStoredSession(), null);
+    } finally {
+      holdLogoutWrite = undefined;
+      releaseWrite();
+      finishRotation({ access: 'rotated-access', refresh: 'rotated-refresh' });
+      await Promise.all([refresh, logout]);
+    }
+    assert.equal(await refresh, null);
+    assert.equal(await logout, 'queued');
+    assert.deepEqual(JSON.parse(secure.getItem('PENDING_LOGOUTS')), ['rotated-refresh']);
+    offline = false;
+    await mobile.retryQueuedLogout();
+    assert.deepEqual(sent.at(-1).body, { refresh: 'rotated-refresh' });
+    assert.equal(secure.getItem('PENDING_LOGOUTS'), null);
+  });
+
+  for (const serverRevokes of [true, false]) {
+    await t.test(`native logout clears disk when queue write fails and server revocation ${serverRevokes ? 'succeeds' : 'fails'}`, async () => {
+      const session = load('../utils/authSession.ts', mobileDependencies, mobileExports);
+      secure.setItem('ACCESS_KEY', 'saved-access');
+      secure.setItem('REFRESH_KEY', 'saved-refresh');
+      disk.setItem('AUTH_USER', JSON.stringify({ id: 23 }));
+      disk.setItem('user', JSON.stringify({ refresh: 'legacy-refresh', user: { id: 23 } }));
+      disk.setItem('ct.offline.confirmed-shifts.v2.23', 'private shifts');
+      secure.setItem('ct.offline.safe.v1.23.0.header', 'private draft header');
+      secure.setItem('ct.offline.safe.v1.23.0.0', 'private draft');
+      assert.equal((await session.readStoredSession()).refresh, 'saved-refresh');
+
+      failLogoutWrite = true;
+      offline = !serverRevokes;
+      const previousRequests = sent.length;
+      try {
+        assert.equal(await session.signOutStoredSession('https://example.test', 23, 'saved-push'), serverRevokes);
+      } finally {
+        failLogoutWrite = false;
+      }
+
+      assert.deepEqual(sent.slice(previousRequests).map(({ body }) => body), [
+        { refresh: 'saved-refresh', device_token: 'saved-push' },
+      ]);
+      for (const key of ['ACCESS_KEY', 'REFRESH_KEY', 'PENDING_LOGOUTS', 'ct.offline.safe.v1.23.0.header', 'ct.offline.safe.v1.23.0.0']) {
+        assert.equal(secure.getItem(key), null, key);
+      }
+      for (const key of ['AUTH_USER', 'user', 'ct.offline.confirmed-shifts.v2.23']) {
+        assert.equal(disk.getItem(key), null, key);
+      }
+      const restarted = load('../utils/authSession.ts', mobileDependencies, mobileExports);
+      assert.equal(await restarted.readStoredSession(), null);
+    });
+  }
 });

@@ -15,9 +15,14 @@ class MarketplaceListingAdmin(admin.ModelAdmin):
     @transaction.atomic
     def save_model(self, request, obj, form, change):
         if change:
-            previous = MarketplaceListing.objects.select_for_update().get(pk=obj.pk)
-            obj.version = previous.version + 1
-        super().save_model(request, obj, form, change)
+            edits = {field: getattr(obj, field) for field in form.changed_data}
+            obj.refresh_from_db(from_queryset=MarketplaceListing.objects.select_for_update())
+            for field, value in edits.items():
+                setattr(obj, field, value)
+            obj.version += 1
+            obj.save(update_fields=(*edits, 'version', 'updated_at'))
+        else:
+            super().save_model(request, obj, form, change)
         record_marketplace_update(event_type='listing_updated' if change else 'listing_created',
                                   target_type='listing', target_id=obj.pk, version=obj.version)
     @admin.action(description="Publish reviewed listings")

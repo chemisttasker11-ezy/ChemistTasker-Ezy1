@@ -231,6 +231,7 @@ class MarketplaceExchange(TimeStamped):
     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="marketplace_exchanges")
     buying_pharmacy = models.ForeignKey("client_profile.Pharmacy", null=True, blank=True, on_delete=models.PROTECT, related_name="marketplace_purchases")
     proposed_terms = models.JSONField(default=dict)
+    proposed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     agreed_terms = models.JSONField(default=dict)
     quantity = models.PositiveIntegerField(default=1)
     seller_confirmed = models.BooleanField(default=False)

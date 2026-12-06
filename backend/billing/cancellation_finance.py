@@ -15,7 +15,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from billing.models import BookingCancellationRefund, FulfillmentCheckout, ShiftPayment
-from billing.payment_events import request_booking_refund, REFUND_RETRY_PENDING
+from billing.payment_events import BOOKING_REFUND_FAILED, REFUND_RETRY_PENDING, request_booking_refund
 from billing.checkout_reservations import release_cancelled_paid_work
 from billing.release_guards import get_stripe_mode
 from billing.utils import user_can_pay_shift_charge_for_pharmacy
@@ -181,8 +181,15 @@ def _retry_full_cancellation_refund(case_id):
     else:
         if payment.status == 'refunded':
             case.platform_remedy = 'refund_confirmed'
-        elif request_booking_refund(payment) != REFUND_RETRY_PENDING:
-            case.platform_remedy = 'refund_submitted'
+        else:
+            result = request_booking_refund(payment)
+            if result == BOOKING_REFUND_FAILED:
+                from billing.cancellation_bundle_refunds import _case_state
+
+                _case_state(case, 'refund_review')
+                return case.platform_remedy
+            if result != REFUND_RETRY_PENDING:
+                case.platform_remedy = 'refund_submitted'
     case.save(update_fields=['platform_remedy', 'updated_at'])
     return case.platform_remedy
 

@@ -191,6 +191,22 @@ test('duplicate taps preserve the saved key while changed payload with the same 
   await Promise.all([h.queue.sync(h.scope), h.queue.sync(h.scope)]); assert.equal(h.sent.length, 1);
 });
 
+test('an expired draft does not deduplicate a fresh action with the same intent', async () => {
+  const h = setup();
+  const old = note();
+  await h.queue.enqueue(h.scope, old);
+  const time = fixed + 15 * 86400000;
+  h.setTime(time);
+  const fresh = note();
+  fresh.payload.observed_at = stamp(time);
+  assert.equal(await h.queue.enqueue(h.scope, fresh), fresh.payload.request_id);
+  await h.queue.sync(h.scope);
+  assert.deepEqual(h.sent, [fresh]);
+  const [remaining] = await h.queue.list(h.scope);
+  assert.equal(remaining.id, old.payload.request_id);
+  assert.equal(remaining.state, 'needs-review');
+});
+
 const evidence = load('./ShiftEvidenceActions.tsx', {
   react: {}, 'react-native': { Platform: { OS: 'ios' } }, 'react-native-paper': {},
   'expo-location': { Accuracy: { Balanced: 3 } }, '@chemisttasker/shared-core': {},

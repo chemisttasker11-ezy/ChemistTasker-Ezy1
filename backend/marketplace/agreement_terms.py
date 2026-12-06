@@ -4,7 +4,7 @@ from decimal import Decimal
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
-from .models import ListingDeliveryTerms, MarketplaceDeliveryLeg
+from .models import ListingDeliveryTerms, MarketplaceDeliveryLeg, MarketplaceExchange
 
 
 class StrictTermsSerializer(serializers.Serializer):
@@ -92,7 +92,16 @@ def listing_terms(listing, *, quantity=1):
         return None
 
 
+def proposal_acceptance_blocker(exchange):
+    # Opening enquiries are buyer proposals. Older counterproposals have no recorded author.
+    if exchange.state == MarketplaceExchange.State.TERMS_PROPOSED and exchange.proposed_by_id != exchange.buyer_id:
+        return 'The buyer must submit the current terms before the seller can accept.'
+    return None
+
+
 def acceptance_blocker(exchange):
+    if blocker := proposal_acceptance_blocker(exchange):
+        return blocker
     try:
         validate_terms(exchange.proposed_terms, exchange.listing, quantity=exchange.quantity, accepting=True)
     except ValidationError:

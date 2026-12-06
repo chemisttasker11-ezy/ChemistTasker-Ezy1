@@ -70,8 +70,11 @@ def transfer_payload(user, row):
             or pharmacy_rereview_blocker(row.destination_pharmacy) or pharmacy_trade_blocker(row.destination_pharmacy)
             or user_restriction_blocker(user)):
         actions.remove('authorise')
-    if 'dispatch' in actions and not source_trade:
+    if 'dispatch' in actions and (not source_trade or not scope['destination']
+                                  or row.listing.availability_status != 'RESERVED'):
         actions.remove('dispatch')
+        if row.listing.availability_status == 'RESERVED':
+            actions.append('cancel')
     return {
         'id': row.pk, 'listing_id': str(row.listing_id), 'listing_title': row.listing.title,
         'source_pharmacy': {'id': row.source_pharmacy_id, 'label': row.source_pharmacy.name},
@@ -120,6 +123,9 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
         raise NotFound()
     if existing:
         return existing.outcome
+    release = action == 'cancel' and row.state == 'AUTHORISED'
+    if release:
+        previous = 'AUTHORISED'
     if row.state != previous or row.version != expected_version:
         raise TransferConflict({'code': 'INVALID_OR_STALE_TRANSITION'})
     if action == 'authorise':
@@ -145,11 +151,13 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
         assert_listing_manager(actor, listing)
         if not scope['destination'] or listing.availability_status != 'RESERVED':
             raise TransferConflict({'code': 'TRANSFER_STOCK_OR_DESTINATION_CHANGED'})
-    if action in ('authorise', 'receive'):
+    elif release:
+        if listing.availability_status != 'RESERVED' or (scope['destination'] and source_can_trade(row)):
+            raise TransferConflict({'code': 'INVALID_OR_STALE_TRANSITION'})
+        listing.availability_status = 'AVAILABLE'
+    if action in ('authorise', 'receive') or release:
         listing.version += 1
-        # This is an authorized stock/custody transition, not a new listing save.
-        # In particular, receiving already committed goods must not trigger the
-        # seller's new-listing pre-save policy after a later account restriction.
+        # Releasing or receiving already committed stock must work after a trade restriction.
         MarketplaceListing.objects.filter(pk=listing.pk).update(
             availability_status=listing.availability_status, version=listing.version, updated_at=timezone.now())
     row.state, row.version = target, row.version + 1

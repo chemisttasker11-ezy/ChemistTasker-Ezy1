@@ -128,7 +128,7 @@ def _attach_employment_engagements(day_rows, membership, period: TimesheetPeriod
     return serialized, sorted(missing_dates)
 
 
-def _roster_rows(user_id, period: TimesheetPeriod, tz):
+def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_ids=()):
     qs = (
         ShiftSlotAssignment.objects.filter(
             user_id=user_id,
@@ -136,7 +136,9 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz):
             is_rostered=True,
             slot_date__gte=period.start_date,
             slot_date__lte=period.end_date,
-        ).filter(Q(cover_released_at__isnull=True) | Q(cover_vacancy__leave__isnull=False))
+        )
+        .annotate(requires_attendance_link=Q(cover_released_at__isnull=False, cover_vacancy__leave__isnull=True))
+        .filter(Q(requires_attendance_link=False) | Q(pk__in=attended_assignment_ids))
         .select_related("slot", "shift", "shift__pharmacy")
         .order_by("slot_date", "slot__start_time", "pk")
     )
@@ -158,6 +160,7 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz):
         start, end = assignment_interval(assignment)
         rows.append({
             "assignment_id": assignment.pk,
+            "requires_attendance_link": assignment.requires_attendance_link,
             "shift_id": assignment.shift_id,
             "slot_id": assignment.slot_id,
             "date": work_date,

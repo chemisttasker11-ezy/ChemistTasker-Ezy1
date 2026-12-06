@@ -26,7 +26,7 @@ from attendance.models import (
 )
 from attendance.protocol import calculate_event_hash, canonical_event_payload, sync_offline_batch
 from attendance import kiosk_review
-from attendance.credentials import revoke_kiosk_device, set_worker_personal_code
+from attendance.credentials import manage_worker_pin, revoke_kiosk_device, set_worker_personal_code, worker_pin_generation
 from attendance.transitions import clock_out, start_break
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
 from memberships.models import Membership
@@ -84,6 +84,11 @@ class KioskReviewFixture:
             )
         return worker, session
 
+    def enrolled_generation(self, worker):
+        membership = Membership.objects.get(pharmacy=self.pharmacy, user=worker)
+        pin = getattr(membership, 'worker_pin', None) or set_worker_personal_code(self.owner, membership, '1357')
+        return worker_pin_generation(pin)
+
     def queue(self, worker, event_type="CLOCK_IN", blocked_flag=None):
         self.sequence += 1
         payload = {
@@ -139,8 +144,9 @@ class KioskReviewFixture:
 class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
     REJECTION = "Attendance could not be recorded. Contact the pharmacy manager."
 
-    def signed_event(self, worker, sequence, *, previous_hash="", event_type="CLOCK_IN"):
-        timestamp = (self.now + timedelta(seconds=sequence)).isoformat()
+    def signed_event(self, worker, sequence, *, previous_hash="", event_type="CLOCK_IN", generation=None,
+                     occurred_at=None):
+        timestamp = (occurred_at or self.now + timedelta(seconds=sequence)).isoformat()
         payload = {
             "protocol_version": 1, "event_id": str(uuid.uuid4()),
             "device_id": str(self.device.installation_id), "device_seq": sequence,
@@ -149,7 +155,11 @@ class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
             "monotonic_elapsed_ms": sequence * 1000, "boot_session_id": "privacy-boot",
             "previous_event_hash": previous_hash,
         }
-        digest = calculate_event_hash(payload)
+        if generation is None:
+            generation = self.enrolled_generation(worker)
+        if generation:
+            payload["credential_generation"] = generation
+        digest = calculate_event_hash(canonical_event_payload(payload))
         return {
             **payload, "event_hash": digest,
             "signature": base64.b64encode(self.private_key.sign(digest.encode("ascii"))).decode("ascii"),
@@ -160,6 +170,58 @@ class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
             "/api/v1/attendance/kiosk/sync/batch/", {"events": list(events)},
             format="json", HTTP_X_DEVICE_TOKEN="private-device-token",
         )
+
+    def test_offline_punch_with_reset_pin_is_not_applied(self):
+        worker, _ = self.prepare_worker()
+        membership = Membership.objects.get(user=worker, pharmacy=self.pharmacy)
+        set_worker_personal_code(self.owner, membership, "1357")
+        enrolled = client_for().post('/api/v1/attendance/kiosk/workers/enrol/', {
+            'identifier': worker.email, 'pin': '1357',
+        }, format='json', HTTP_X_DEVICE_TOKEN='private-device-token')
+        self.assertEqual(enrolled.status_code, 200, enrolled.data)
+        self.assertIs(enrolled.data['supports_signed_credential_generation'], True)
+        self.assertEqual(enrolled.data['credential_generation'], self.enrolled_generation(worker))
+        manage_worker_pin(self.owner, membership, 'reset')
+        event = self.signed_event(worker, 1, generation=enrolled.data['credential_generation'],
+                                  occurred_at=timezone.now())
+
+        response = self.sync(event)
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['acknowledged_through'], 1)
+        self.assertEqual(response.data['results'][0]['result'], 'rejected', response.data)
+        self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
+
+        legacy = self.signed_event(worker, 2, previous_hash=event['event_hash'], generation='')
+        self.assertNotIn('credential_generation', canonical_event_payload(legacy))
+        legacy_receipt = self.sync(legacy).data
+        self.assertEqual(legacy_receipt['acknowledged_through'], 2)
+        self.assertEqual(legacy_receipt['results'][0]['result'], 'needs_review')
+        self.assertIn('PIN_GENERATION_MISSING', legacy_receipt['results'][0]['integrity_flags'])
+        self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
+        set_worker_personal_code(self.owner, membership, '2468')
+        fresh = self.signed_event(worker, 3, previous_hash=legacy['event_hash'])
+        self.assertEqual(self.sync(fresh).data['results'][0]['result'], 'accepted')
+
+    def test_offline_punch_generation_is_covered_by_the_signature(self):
+        worker, _ = self.prepare_worker()
+        original = self.signed_event(worker, 1)
+        altered = dict(original, credential_generation='replaced')
+        removed = {key: value for key, value in original.items() if key != 'credential_generation'}
+        for tampered in (altered, removed):
+            with self.subTest(generation=tampered.get('credential_generation')):
+                receipt = self.sync(tampered).data
+                self.assertEqual(receipt['acknowledged_through'], 0)
+                self.assertEqual(receipt['results'][0]['result'], 'rejected')
+                self.assertEqual(receipt['results'][0]['reason'], 'Event hash does not match its canonical payload.')
+
+        altered['event_hash'] = calculate_event_hash(canonical_event_payload(altered))
+        receipt = self.sync(altered).data
+        self.assertEqual(receipt['acknowledged_through'], 0)
+        self.assertEqual(receipt['results'][0]['result'], 'rejected')
+        self.assertEqual(receipt['results'][0]['reason'], 'Event signature is invalid.')
+        self.assertFalse(KioskAttendanceEvent.objects.filter(event_id=original['event_id']).exists())
+        self.assertEqual(self.sync(original).data['results'][0]['result'], 'accepted')
 
     def legacy_rejection(self, worker, sequence, reason, *, previous_hash=""):
         raw = self.signed_event(worker, sequence, previous_hash=previous_hash)

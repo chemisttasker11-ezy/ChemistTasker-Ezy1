@@ -55,6 +55,7 @@ class ClockLockOrderPostgresTests(KioskReviewFixture, TransactionTestCase):
             "device_timestamp": when.isoformat(), "trusted_time_estimate": when.isoformat(),
             "monotonic_elapsed_ms": self.sequence * 1000, "boot_session_id": "review-boot",
             "previous_event_hash": self.previous_hash,
+            "credential_generation": self.enrolled_generation(worker),
         }
         digest = calculate_event_hash(payload)
         self.previous_hash = digest

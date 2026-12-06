@@ -1765,6 +1765,25 @@ test('changing audience retains a provisional edit for a still-editable tier but
   assert.equal(host.submitted[0].escalate_to_owner_chain, secondWidening);
 });
 
+test('returning to a pharmacy after restoring its draft uses the pharmacy default rates', async () => {
+  const first = { ...manualSite, rate_weekday: '60' };
+  const second = { ...manualSite, id: 5, name: 'Other pharmacy', rate_weekday: '80' };
+  const host = realPostShiftHost('owner', { pharmacies: [first, second], realPricing: true });
+  let tree = await host.settle();
+  const draft = () => nodeType(tree, 'PrivatePostingDrafts').props;
+  assert.equal(draft().onRestore({ id: 'rate-draft', pharmacy_id: 4, revision: 1, payload: {
+    roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', rateType: 'FIXED', rateWeekday: '70', slots: [],
+  } }), true);
+  tree = await host.settle();
+  assert.equal(draft().draft().rateWeekday, '70');
+  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(5);
+  tree = await host.settle();
+  assert.equal(draft().draft().rateWeekday, '80');
+  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(4);
+  tree = await host.settle();
+  assert.equal(draft().draft().rateWeekday, '60');
+});
+
 test('changing pharmacy drops an unresolved edit but preserves already retained private-draft instants', async () => {
   const otherSite = { ...manualSite, id: 5, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
   const host = realPostShiftHost('owner', { pharmacies: [manualSite, otherSite], realPricing: true });

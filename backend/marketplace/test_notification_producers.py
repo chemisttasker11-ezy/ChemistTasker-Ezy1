@@ -10,6 +10,7 @@ from uuid import uuid4
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 from django.db import close_old_connections, connection
+from django.forms import modelform_factory
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -287,6 +288,30 @@ class MarketplaceNotificationTests(NotificationAssertions, ReplayFixture, TestCa
         self.assert_denied_channels(event, self.tom)
         forged = Notification.objects.create(user=self.tom, title='Forged', payload={'kind': 'marketplace_update'}, action_url='/marketplace')
         self.assertEqual(self.client_for(self.tom).get(f'/api/v1/alerts/{forged.pk}/').status_code, 404)
+
+    def test_admin_title_edit_preserves_a_concurrent_hide_and_reservation(self):
+        from marketplace.admin import MarketplaceListingAdmin
+
+        listing_id = self.published()
+        listing = MarketplaceListing.objects.get(pk=listing_id)
+        moderator = User.objects.create_user(email='market-moderator@example.test', is_active=True, is_staff=True, is_superuser=True, role='OWNER')
+        request = SimpleNamespace(user=moderator)
+        listing_admin = MarketplaceListingAdmin(MarketplaceListing, admin.site)
+        form = modelform_factory(MarketplaceListing, fields=('title',))({'title': 'Updated title'}, instance=listing)
+        self.assertTrue(form.is_valid(), form.errors)
+        stale = form.save(commit=False)
+
+        listings = MarketplaceListing.objects.filter(pk=listing_id)
+        listing_admin.hide_selected(request, listings)
+        listings.update(availability_status='RESERVED')
+        hidden = listings.get()
+        listing_admin.save_model(request, stale, form, True)
+
+        saved = listings.get()
+        self.assertEqual(saved.title, 'Updated title')
+        self.assertEqual(saved.publication_status, 'HIDDEN')
+        self.assertEqual(saved.availability_status, 'RESERVED')
+        self.assertEqual(saved.version, hidden.version + 1)
 
     def test_real_report_and_admin_moderation_actions_are_audited_and_idempotent(self):
         from marketplace.admin import MarketplaceImageAdmin, MarketplaceListingAdmin, MarketplaceReportAdmin

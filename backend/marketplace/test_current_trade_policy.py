@@ -18,6 +18,7 @@ from marketplace.test_receiving_manager import TransferFixture
 from marketplace.test_replay import API
 from notifications.models import AlertEvent
 from organizations.models import Pharmacy
+from users.models import AccountLifecycle
 
 
 class RestrictionFixture:
@@ -33,6 +34,18 @@ class RestrictionFixture:
 @override_settings(MARKETPLACE_NEW_LISTINGS_ENABLED=True, MARKETPLACE_ALL_WRITES_ENABLED=True,
                    MARKETPLACE_NEW_COMMITMENTS_ENABLED=True, MARKETPLACE_CONTACT_ENABLED=True, MARKETPLACE_READ_ENABLED=True)
 class CurrentTradePolicyTests(RestrictionFixture, AgreementFixture, TestCase):
+    def test_paused_seller_cannot_publish_or_accept_but_can_read_existing_exchange(self):
+        draft_id = self.listing_for()
+        exchange = self.enquiry(self.published())
+        AccountLifecycle.objects.create(user=self.tom, state=AccountLifecycle.State.PAUSED)
+
+        access = self.client_for(self.tom).get(API + 'me/access/')
+        self.assertIn('ACCOUNT_INACTIVE', {row['code'] for row in access.data['blockers']})
+        self.assertEqual(self.submit(draft_id, uuid4()).status_code, 403)
+        self.assertEqual(self.exchange_action(self.tom, exchange, 'accept').status_code, 403)
+        self.assertFalse(MarketplaceReservation.objects.filter(exchange=exchange).exists())
+        self.assertEqual(self.client_for(self.tom).get(API + f'exchanges/{exchange.pk}/').status_code, 200)
+
     def test_explicit_revocation_cannot_be_overridden_by_legacy_profile_verification(self):
         self.tom_profile.gov_id_verified = True; self.tom_profile.save(update_fields=['gov_id_verified'])
         for status in ('REVOKED', 'REJECTED'):
@@ -346,6 +359,29 @@ class CurrentTransferPolicyTests(RestrictionFixture, TransferFixture, TestCase):
             self.assertNotIn('authorise', detail.data['allowed_actions'])
         self.assertEqual(self.act(self.manager, row, 'authorise').status_code, 409)
         self.assertEqual(self.act(self.tom, row, 'cancel').status_code, 200)
+
+    def test_source_owner_can_release_authorised_stock_when_restriction_blocks_dispatch(self):
+        authorised = self.act(self.manager, self.propose(), 'authorise')
+        self.assertEqual(authorised.status_code, 200, authorised.data)
+        row = authorised.data
+        self.assertEqual(self.act(self.tom, row, 'cancel').status_code, 409)
+        self.restrict(pharmacy=self.tom_site)
+
+        listing = MarketplaceListing.objects.get(pk=self.listing_id)
+        self.assertEqual(listing.availability_status, 'RESERVED')
+        self.assertEqual(self.act(self.tom, row, 'dispatch').status_code, 403)
+        detail = self.client_for(self.tom).get(API + f'internal-transfers/{row["id"]}/')
+        self.assertEqual(detail.data['allowed_actions'], ['cancel'])
+        self.assertEqual(self.act(self.manager, row, 'cancel').status_code, 404)
+        key = uuid4()
+        cancelled = self.act(self.tom, row, 'cancel', key=key)
+        self.assertEqual(cancelled.status_code, 200, cancelled.data)
+        self.assertEqual(cancelled.data['state'], 'CANCELLED')
+        self.assertEqual(self.act(self.tom, row, 'cancel', key=key).data, cancelled.data)
+        self.assertEqual(self.act(self.tom, cancelled.data, 'dispatch').status_code, 409)
+        version = listing.version
+        listing.refresh_from_db()
+        self.assertEqual((listing.availability_status, listing.version), ('AVAILABLE', version + 1))
 
     def test_in_transit_receipt_can_complete_after_restriction_without_reopening_stock(self):
         row = self.propose(); row = self.act(self.manager, row, 'authorise').data

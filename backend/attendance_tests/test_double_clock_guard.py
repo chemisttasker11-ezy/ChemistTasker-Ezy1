@@ -346,6 +346,8 @@ class OfflineDoubleClockExemptionTests(DoubleClockFixture):
             public_signing_key=base64.b64encode(public_key).decode("ascii"),
         )
         start = self.now
+        # A current kiosk signs the PIN credential generation it was enrolled with.
+        generation = credentials.worker_pin_generation(WorkerPIN.objects.get(membership=self.membership))
         events, previous_hash = [], ""
         for sequence, (kind, seconds) in enumerate((("CLOCK_IN", 0), ("CLOCK_OUT", 30), ("CLOCK_IN", 45)), 1):
             payload = {
@@ -354,7 +356,7 @@ class OfflineDoubleClockExemptionTests(DoubleClockFixture):
                 "event_type": kind, "device_timestamp": (start + timedelta(seconds=seconds)).isoformat(),
                 "trusted_time_estimate": (start + timedelta(seconds=seconds)).isoformat(),
                 "monotonic_elapsed_ms": (seconds + 1) * 1000, "boot_session_id": "clock-test-boot",
-                "previous_event_hash": previous_hash,
+                "previous_event_hash": previous_hash, "credential_generation": generation,
             }
             digest = calculate_event_hash(payload)
             events.append({**payload, "event_hash": digest,

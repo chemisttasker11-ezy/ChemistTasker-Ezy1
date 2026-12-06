@@ -9,17 +9,17 @@ from functools import partial
 from attendance import account_cleanup as attendance_account_cleanup
 from billing import utils as billing_utils
 from billing import subscription_grace, money_alerts
-from billing import cancellation_finance
+from billing import cancellation_eligibility, cancellation_finance
 from billing import checkout_reservations
 from invoicing import events as invoice_events, payment_notifications
 from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
 from marketplace.notification_port import configure_marketplace_notifications
 from notifications.receivers import receive_booking_alert, receive_current_recipient_alert, receive_current_booking_alert, receive_financial_alert
-from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
+from notifications.delivery_port import configure_alert_delivery_policy, configure_chat_delivery_policy, configure_email_delivery_policy
 from notifications.content_port import configure_alert_content
 from pharmacy_hub import tag_alerts
-from chat import moderation
+from chat import moderation, realtime
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services, alerts as reward_alerts
 from rewards import cancellation as reward_cancellation
@@ -115,6 +115,7 @@ def configure_foundation_services():
         auto_prepare_pharmacy_bundle_refund=_live(cancellation_finance, 'auto_prepare_pharmacy_bundle_refund'),
         pharmacy_bundle_refund_preview=_live(cancellation_finance, 'pharmacy_bundle_refund_preview'),
         whole_post_checkout_review_scope=_live(cancellation_finance, 'whole_post_checkout_review_scope'),
+        visible_refund_payment_ids=_live(cancellation_eligibility, 'visible_refund_payment_ids'),
         prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),
         reliability_summary=_live(reliability, 'reliability_summary'),
         cancellation_payer_ids=_live(reward_cancellation, 'cancellation_payer_ids'),
@@ -184,6 +185,9 @@ def configure_foundation_services():
         is_worker_blocked=_live(rating_private_blocks, 'is_worker_blocked'),
     ))
     configure_alert_delivery_policy('hub_tag', _live(tag_alerts, 'authorize_tag_alert'))
+    configure_chat_delivery_policy(
+        lambda conversation_id, user_id: realtime.authorized_participant(conversation_id, user_id) is not None,
+    )
     configure_alert_delivery_policy('chat_report_created', _live(moderation, 'authorize_report_alert'))
     configure_alert_delivery_policy('chat_report_assigned', _live(moderation, 'authorize_report_alert'))
     configure_alert_delivery_policy('subscription_payment_failed', _live(subscription_grace, 'authorize_renewal_alert'))

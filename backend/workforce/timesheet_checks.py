@@ -21,7 +21,11 @@ def _nearest_roster(session_row, roster_rows, used_assignment_ids):
         for row in roster_rows:
             if row["assignment_id"] == session_row["assignment_id"]:
                 return row
-    candidates = [r for r in roster_rows if r["date"] == session_row["date"] and r["assignment_id"] not in used_assignment_ids]
+    candidates = [
+        row for row in roster_rows
+        if row["date"] == session_row["date"] and row["assignment_id"] not in used_assignment_ids
+        and not row["requires_attendance_link"]
+    ]
     if not candidates:
         return None
     return min(candidates, key=lambda r: abs((r["start"] - session_row["actual_start"]).total_seconds()))

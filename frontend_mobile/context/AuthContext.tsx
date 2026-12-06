@@ -19,7 +19,7 @@ import { getSessionReturnRoute } from '../utils/authReturnRoute';
 import { resolveApiBaseUrl } from '../utils/apiUrl';
 import { registerForPushNotificationsAsync, registerDeviceTokenWithBackend } from '../utils/pushNotifications';
 import * as Device from 'expo-device';
-import { claimExpiredPosting, clearStoredSession, getSessionGeneration, invalidateSessionGeneration, getValidAccessToken, primeInMemorySession, readStoredSession, retryQueuedLogout, signOutStoredSession, watchSessionExpiry, writeStoredSession } from '../utils/authSession';
+import { claimExpiredPosting, clearStoredSession, getSessionGeneration, invalidateSessionGeneration, getValidAccessToken, primeInMemorySession, readStoredSession, retryQueuedLogout, signOutStoredSession, watchSessionExpiry, watchWebAccountChange, writeStoredSession } from '../utils/authSession';
 import {
   addNetworkDiagnostic,
   describeRequestError,
@@ -280,6 +280,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setExpiredSession({ returnTo: returnTo ?? getSessionReturnRoute() });
       clearLocalAuthState();
     });
+    const stopWatchingAccountChange = Platform.OS === 'web' ? watchWebAccountChange(() => {
+      unverifiedGenerationRef.current = null;
+      pushRegistrationRef.current = null;
+      setIsRefreshingProfile(false);
+      setTriedPhotoRefresh(false);
+      clearExpiredSession();
+      clearLocalAuthState();
+    }) : undefined;
     const stopBrowserLogoutRetry = Platform.OS === 'web' ? startBrowserLogoutRetry() : undefined;
     if (!stopBrowserLogoutRetry) void retryQueuedLogout();
     loadStoredAuth();
@@ -297,11 +305,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     });
     return () => {
       stopWatchingExpiry();
+      stopWatchingAccountChange?.();
       stopBrowserLogoutRetry?.();
       appStateSubscription.remove();
       unsubscribeNetInfo();
     };
-  }, [clearLocalAuthState]);
+  }, [clearExpiredSession, clearLocalAuthState]);
 
   useEffect(() => {
     const generation = getSessionGeneration();
@@ -358,7 +367,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       access: newAccess || null,
       refresh: newRefresh || null,
       user: baseUser,
-    }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+    }, generation, { fromSignIn: true }) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
     const recoveryDestination = await claimExpiredPosting(baseUser.id, generation);
     if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
     if (recoveryDestination) setExpiredSession({ returnTo: recoveryDestination });
@@ -640,10 +649,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     clearExpiredSession();
     const revocation = signOutStoredSession(resolveApiBaseUrl() || '', user?.id, deviceToken);
     clearLocalAuthState();
-    if (!await revocation) {
-      if (Platform.OS === 'web') window.alert(LOGOUT_QUEUED_MESSAGE);
-      else Alert.alert('Sign out', LOGOUT_QUEUED_MESSAGE);
-    }
+    const result = await revocation;
+    if (Platform.OS === 'web' && !result) window.alert(LOGOUT_QUEUED_MESSAGE);
+    else if (result === 'queued') Alert.alert('Sign out', LOGOUT_QUEUED_MESSAGE);
+    else if (!result) Alert.alert('Sign out', 'Signed out on this device. We could not complete sign-out on the server.');
   };
 
   const hasCapability = useCallback((capability: string, pharmacyId?: number | string | null) => {

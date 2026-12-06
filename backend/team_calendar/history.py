@@ -4,10 +4,9 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from organizations.access import org_wide_admin_organization_ids
 from team_calendar.models import CalendarChange
 from team_calendar.scope import request_calendar_scope
-from users.models import OrganizationMembership
-from users.org_roles import ORG_WIDE_ADMIN_ROLES
 
 
 class CalendarHistoryView(APIView):
@@ -25,7 +24,7 @@ class CalendarHistoryView(APIView):
             rows = CalendarChange.objects.filter(pharmacy_id=pharmacy_id)
         elif request.query_params.get('organization_id'):
             organization_id = positive.run_validation(request.query_params['organization_id'])
-            if not OrganizationMembership.objects.filter(user=request.user, organization_id=organization_id, role__in=ORG_WIDE_ADMIN_ROLES).exists():
+            if organization_id not in org_wide_admin_organization_ids(request.user):
                 raise PermissionDenied('Organization calendar history requires current organization administration.')
             rows = CalendarChange.objects.filter(organization_id=organization_id, pharmacy__isnull=True)
         else:

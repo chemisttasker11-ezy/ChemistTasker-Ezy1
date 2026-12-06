@@ -22,6 +22,7 @@ class RecordedBreakKindTests(KioskReviewFixture, TestCase):
             'device_timestamp': (self.now - timedelta(minutes=30) if needs_review else self.now).isoformat(),
             'trusted_time_estimate': self.now.isoformat(), 'monotonic_elapsed_ms': 1000 * self.sequence,
             'boot_session_id': 'typed-break', 'previous_event_hash': self.previous_hash,
+            'credential_generation': self.enrolled_generation(worker),
         }
         if kind is not None:
             payload['break_kind'] = kind

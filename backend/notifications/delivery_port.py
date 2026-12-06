@@ -20,6 +20,7 @@ CURRENT_ACCESS_KINDS = frozenset({'referee_request', 'referee_declined', 'bookin
 GUARDED_EMAIL_TEMPLATES = frozenset({'emails/pharmacy_claim_request.html', 'emails/pharmacy_claim_response.html', 'emails/referee_declined_candidate.html', 'emails/referee_request.html', 'emails/referee_reminder.html', 'emails/shift_posted.html', 'emails/shift_availability_match.html', 'emails/shift_updated.html', 'emails/contact_us.html'})
 
 _email_policies: dict[str, Callable] = {}
+_chat_delivery_policy: Callable[[int, int], bool] | None = None
 
 
 def configure_alert_delivery_policy(kind, policy, *, dispatch_policy=None):
@@ -37,6 +38,15 @@ def authorize_alert_delivery(event, *, dispatch=False):
         return False
     current_policy, dispatch_policy = policies
     return (dispatch_policy if dispatch else current_policy)(event) is True
+
+
+def configure_chat_delivery_policy(policy):
+    global _chat_delivery_policy
+    _chat_delivery_policy = policy
+
+
+def authorize_chat_delivery(conversation_id, user_id):
+    return _chat_delivery_policy is not None and _chat_delivery_policy(conversation_id, user_id) is True
 
 
 def configure_email_delivery_policy(template_name, policy):

@@ -21,8 +21,11 @@ from billing.cancellation_finance import retry_cancellation_refund, settle_due_r
 from billing.models import FulfillmentCheckout, ShiftPayment
 from billing.payment_events import handle_charge_refunded
 from billing.posted_trial import _replacement_credits
+from billing.utils import user_can_pay_shift_charge_for_pharmacy
 from client_profile.characterization_support import client_for, make_user
+from memberships.models import Membership
 from onboarding.models import PharmacistOnboarding
+from organizations.models import PharmacyAdmin
 from organizations.proprietor_test_support import verified_publication_proprietor
 from shifts.booking_cancellation import choose_platform_remedy
 from shifts.cancellation_models import BookingCancellation, CancellationReplacementOccurrence
@@ -319,6 +322,43 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         self.assertEqual(_replacement_credits(self.shift, [offer])[0], [])
         self.case.refresh_from_db()
         self.assertEqual(self.case.platform_remedy, 'refund_confirmed')
+
+    def test_pharmacy_payment_authority_controls_refund_billing_details_in_the_cancellation_api(self):
+        with transaction.atomic():
+            handle_charge_refunded(self.refund_event(1000))
+            handle_charge_refunded(self.refund_event())
+        manager = make_user('PHARMACY_MANAGER')
+        PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.MANAGER)
+        # A worker with a second pharmacy role still reads this case as the booked worker.
+        PharmacyAdmin.objects.create(user=self.worker, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER)
+        member = make_user('PHARMACIST')
+        Membership.objects.create(user=member, pharmacy=self.pharmacy, role='PHARMACIST',
+                                  employment_type='FULL_TIME', status=Membership.Status.ACCEPTED, is_active=True)
+        self.assertTrue(user_can_pay_shift_charge_for_pharmacy(manager, self.pharmacy))
+        self.assertTrue(user_can_pay_shift_charge_for_pharmacy(self.worker, self.pharmacy))
+        self.assertFalse(user_can_pay_shift_charge_for_pharmacy(member, self.pharmacy))
+
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        self.assertEqual(client_for(member).get(endpoint).status_code, 404)
+        refund = {
+            'payment_id': self.payment.pk, 'refunded_amount_aud': '45.00', 'payment_status': 'refunded',
+        }
+        for actor, can_read in ((self.owner, True), (manager, True), (self.worker, False)):
+            with self.subTest(actor=actor.pk):
+                response = client_for(actor).get(endpoint)
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(response.data['platform_remedy'], 'refund_confirmed')
+                actions = [row for row in response.data['actions'] if row['kind'] == 'provider_refund_recorded']
+                self.assertEqual(len(actions), 2)
+                if can_read:
+                    self.assertEqual(response.data['snapshot'].get('platform_refund'), refund)
+                    self.assertTrue(all('platform_refund' in action['after'] for action in actions))
+                    self.assertTrue(any('platform_refund' in action['before'] for action in actions))
+                else:
+                    self.assertNotIn('platform_refund', response.data['snapshot'])
+                    for action in actions:
+                        self.assertNotIn('platform_refund', action['before'])
+                        self.assertNotIn('platform_refund', action['after'])
 
     def test_refund_after_confirmation_keeps_replacement_and_records_review(self):
         self.repost()
