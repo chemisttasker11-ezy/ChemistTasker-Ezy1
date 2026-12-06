@@ -186,3 +186,6 @@ Existing renderer scope. A safe shared-screen exit does not change the stored ac
 
 ## Expo manager roster entries
 Two exact newly scoped route keys. Existing role actions preserved; unavailable rosters no longer look empty or editable.
+
+## Expo preflight fixture repair
+Restored nine stale tests without changing product behavior. The app-lock source requirement remains separate and was not suppressed.

@@ -1,0 +1,186 @@
+diff --git a/frontend_mobile/roles/shared/shifts/postShiftScopeMutations.test.mjs b/frontend_mobile/roles/shared/shifts/postShiftScopeMutations.test.mjs
+index 3e74fac7d39de53965b846ab7b08dbb87e8616ed..8f66a3df41b34eba8cc432cdaa806303a626bb2d 100644
+--- a/frontend_mobile/roles/shared/shifts/postShiftScopeMutations.test.mjs
++++ b/frontend_mobile/roles/shared/shifts/postShiftScopeMutations.test.mjs
+@@ -1,6 +1,8 @@
+ import test from 'node:test';
+ import assert from 'node:assert/strict';
+ import { readFileSync } from 'node:fs';
++import vm from 'node:vm';
++import ts from 'typescript';
+ const code = readFileSync(new URL('./PostShiftScreen.tsx', import.meta.url), 'utf8');
+ test('template mutations ignore late pharmacy or role callbacks', () => {
+   assert.match(code, /const templateScope = `\$\{pharmacyId\}:\$\{roleNeeded\}`/);
+@@ -8,9 +10,59 @@ test('template mutations ignore late pharmacy or role callbacks', () => {
+   assert.match(code, /if \(!stillCurrent\(\)\) return;\s*setDescriptionTemplate\(data as ShiftDescriptionTemplate\)/);
+   assert.match(code, /if \(stillCurrent\(\)\) setDescriptionTemplateSaving\(false\)/);
+ });
+-test('confirmed delete cannot execute in a different scoped pharmacy', () => {
+-  assert.match(code, /if \(templateScopeRef\.current !== scope\) return/);
+-  assert.match(code, /deleteShiftDescriptionTemplate\(selectedTemplateId\)/);
++test('an open delete prompt only acts in its original live pharmacy, role and session', async () => {
++  const ast = ts.createSourceFile('PostShiftScreen.tsx', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
++  let declaration;
++  function find(node) {
++    if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'handleDeleteDescriptionTemplate') declaration = node;
++    ts.forEachChild(node, find);
++  }
++  find(ast);
++  assert.ok(declaration, 'Real deletion callback must exist');
++  const { outputText } = ts.transpileModule(`const ${declaration.getText(ast)}; exports.open = handleDeleteDescriptionTemplate;`, {
++    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
++  });
++  for (const replacement of ['pharmacy', 'role', 'session', 'unchanged']) {
++    const templateScopeRef = { current: '7:PHARMACIST' };
++    const roleEditScopeRef = { current: 'owner:7' };
++    const templateMutationGen = { current: 0 };
++    const writes = [], saving = [], toasts = [];
++    let prompt, sessionIsCurrent = true, descriptionTemplate = { id: 47 };
++    const globals = {
++      exports: {}, useCallback: callback => callback,
++      descriptionTemplate, descriptionTemplateSaving: false,
++      templateScope: templateScopeRef.current, roleEditScope: roleEditScopeRef.current,
++      templateScopeRef, roleEditScopeRef, templateMutationGen,
++      historyActionIsCurrent: () => sessionIsCurrent,
++      Alert: { alert: (_title, _body, actions) => { prompt = actions; } },
++      deleteShiftDescriptionTemplate: async id => { writes.push(id); },
++      setDescriptionTemplate: update => { descriptionTemplate = update(descriptionTemplate); },
++      setDescriptionTemplateSaving: state => saving.push(state),
++      setToast: message => toasts.push(message),
++    };
++    vm.runInNewContext(outputText, globals);
++    globals.exports.open();
++    assert.ok(prompt, 'Current route can open confirmation');
++    const confirm = prompt.find(action => action.style === 'destructive');
++    assert.equal(confirm.text, 'Delete template');
++    assert.deepEqual(writes, [], 'Opening the prompt never writes');
++    if (replacement === 'pharmacy') templateScopeRef.current = '8:PHARMACIST';
++    if (replacement === 'role') roleEditScopeRef.current = 'organization:7';
++    if (replacement === 'session') sessionIsCurrent = false;
++    confirm.onPress();
++    await new Promise(setImmediate);
++    if (replacement === 'unchanged') {
++      assert.deepEqual(writes, [47]);
++      assert.deepEqual(saving, [true, false]);
++      assert.equal(descriptionTemplate, null);
++      assert.deepEqual(toasts, ['Description template removed']);
++    } else {
++      assert.deepEqual(writes, []);
++      assert.deepEqual(saving, []);
++      assert.equal(descriptionTemplate.id, 47);
++      assert.deepEqual(toasts, []);
++    }
++  }
+ });
+ test('rate changes cannot overwrite data or busy state for another pharmacy', () => {
+   assert.match(code, /const rateMutationGen = React\.useRef\(0\)/);
+diff --git a/frontend_mobile/roles/shared/shifts/postShiftSlotRepair.test.mjs b/frontend_mobile/roles/shared/shifts/postShiftSlotRepair.test.mjs
+index 09bb99789012528772e100e3176824b4902b22a5..b4062a27e5bfd48115832e8a92d52d32593782de 100644
+--- a/frontend_mobile/roles/shared/shifts/postShiftSlotRepair.test.mjs
++++ b/frontend_mobile/roles/shared/shifts/postShiftSlotRepair.test.mjs
+@@ -18,7 +18,8 @@ function load(file, extra = {}) {
+   return exports;
+ }
+ 
+-const posting = load('../../../../shared-core/src/domains/shifts/postingDraft.ts');
++const commercialRates = load('../../../../shared-core/src/domains/shifts/commercialRates.ts');
++const posting = load('../../../../shared-core/src/domains/shifts/postingDraft.ts', { './commercialRates': commercialRates });
+ const windowPolicy = load('../../../../shared-core/src/domains/shifts/postingWindow.ts');
+ const helpers = load('./PostShiftScreen.helpers.ts', { '@chemisttasker/shared-core': { ...posting, ...windowPolicy } });
+ const { validateSlotEntry, validateSlotEntries } = helpers;
+@@ -87,7 +88,9 @@ for (const path of ['single', 'per-date', 'bulk', 'recurring']) {
+         assert.equal(slot.endTime, times.endTime);
+         assert.equal(slot.isRecurring, path === 'recurring');
+       }
+-      assert.equal(posting.validateShiftPostingDraft({ pharmacyId: 1, roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', slots: state.slots }), null);
++      const draft = { pharmacyId: 1, roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', slots: state.slots };
++      assert.equal(posting.validateShiftPostingDraft({ ...draft, rateWeekday: '80.00' }), null);
++      assert.match(posting.validateShiftPostingDraft({ ...draft, rateWeekday: '49.99' }), /minimum AUD/);
+     }
+   });
+ 
+diff --git a/frontend_mobile/roles/shared/shifts/shiftsBoard.test.mjs b/frontend_mobile/roles/shared/shifts/shiftsBoard.test.mjs
+index 56e7f0200aeb19f73c6dc8fc1e1ab8e42e3b42e0..68f030a9f5e36e34ebc8404f071ff0eeac39aef9 100644
+--- a/frontend_mobile/roles/shared/shifts/shiftsBoard.test.mjs
++++ b/frontend_mobile/roles/shared/shifts/shiftsBoard.test.mjs
+@@ -103,7 +103,11 @@ test('every persona gets its sections; a worker board follows the workspace', ()
+   assert.deepEqual(sections({ pathname: '/otherstaff/shifts', workspace: 'platform', canUsePlatform: true }), ['public', 'confirmed', 'history']);
+   // Platform asked for but not allowed: the worker stays on Community.
+   assert.deepEqual(sections({ pathname: '/pharmacist/shifts', workspace: 'platform', canUsePlatform: false }), ['community', 'confirmed', 'history']);
+-  assert.deepEqual(sections({ pathname: '/explorer/shifts' }), ['public', 'community']);
+-  assert.equal(resolveShiftSurface({ pathname: '/explorer/shifts' }).publicOnly, true, 'explorer Community is the locked state');
++  // The current official main explicitly keeps Explorers public-only.
++  const explorer = resolveShiftSurface({ pathname: '/explorer/shifts', workspace: 'internal' });
++  assert.deepEqual([...shiftSections(explorer)], ['public']);
++  assert.equal(explorer.publicOnly, true);
++  assert.equal(explorer.workspace, 'platform', 'An internal input does not select the Explorer community workspace');
++  assert.equal(surface.pickShiftSection(shiftSections(explorer), 'community'), 'public', 'A stale community deep link keeps public browsing usable');
+   assert.equal(resolveShiftSurface({ pathname: '/pharmacist/shifts' }).publicOnly, false);
+ });
+diff --git a/frontend_mobile/scripts/app-lock-pickers.test.cjs b/frontend_mobile/scripts/app-lock-pickers.test.cjs
+index bb12e0d063d523606eaae772c5a5209085277ab1..5c96eae7820639330e8e44e1931a237d104aacae 100644
+--- a/frontend_mobile/scripts/app-lock-pickers.test.cjs
++++ b/frontend_mobile/scripts/app-lock-pickers.test.cjs
+@@ -174,10 +174,11 @@ for (const [file, index, field, expected] of cases) {
+       untilDate: new Date(2026, 10, 2), dateOfBirth: '1990-01-01',
+       form: { dateOfBirth: '1990-01-01' }, dobOpen: false, dobPickerOpen: false,
+       busy: false, historical: false, completedHistorical: false,
++      rosterRead: { scope: '42:2026-11-02', status: 'ready' }, slotMutation: { current: null },
+       busyRef: { current: false }, actionRequestRef: { current: 0 }, rosterRequestRef: { current: 0 },
+       ...helpers,
+     };
+-    for (const key of ['weekStart', 'date', 'target', 'effectiveFrom', 'effectiveTo', 'expiry', 'untilDate', 'dateOfBirth', 'dobOpen', 'dobPickerOpen', 'busy', 'assignments', 'openShifts', 'requests', 'edit', 'loading', 'preview']) {
++    for (const key of ['weekStart', 'date', 'target', 'effectiveFrom', 'effectiveTo', 'expiry', 'untilDate', 'dateOfBirth', 'dobOpen', 'dobPickerOpen', 'busy', 'assignments', 'openShifts', 'requests', 'edit', 'loading', 'preview', 'rosterRead']) {
+       state[`set${key[0].toUpperCase()}${key.slice(1)}`] = value => { state[key] = value; };
+     }
+     state.update = (key, value) => { state[key] = value; state.form[key] = value; };
+@@ -229,6 +230,16 @@ for (const [file, index, field, expected] of cases) {
+     modal(element).props.onConfirm({ date: chosen });
+     assert.equal(state[field], expected === 'date' ? chosen : expected, 'Production callback stores the selected date');
+     assert.equal(modal(leaf()).props.visible, false, 'Confirmation dismisses the dialog');
++    if (file === 'app/my-roster.tsx') {
++      assert.equal(state.rosterRead, null, 'Changing week clears the previously confirmed read');
++      assert.equal(state.rosterRequestRef.current, 1, 'Changing week invalidates the prior roster request');
++    }
++    if (file === 'features/parity/roster.tsx' && field === 'weekStart') {
++      state.slotMutation.current = { pending: true };
++      leaf().props.inputButton.props.onPress();
++      modal(leaf()).props.onConfirm({ date: new Date(2026, 10, 18) });
++      assert.equal(state.weekStart, expected, 'A pending slot mutation blocks a week change');
++    }
+     if (field === 'effectiveFrom') assert.equal(state.preview, null, 'Changing effective date still clears stale preview');
+   });
+ }
+diff --git a/frontend_mobile/scripts/m6-posting-fee-preview.test.cjs b/frontend_mobile/scripts/m6-posting-fee-preview.test.cjs
+index 5088087ec8e257cc154c1e14fa48509a6f64c046..0fd148c6344adc4d52570f9a3bfaf02815a13d84 100644
+--- a/frontend_mobile/scripts/m6-posting-fee-preview.test.cjs
++++ b/frontend_mobile/scripts/m6-posting-fee-preview.test.cjs
+@@ -55,13 +55,27 @@ for (const [client, file] of [
+       return { lines: ['Verified retry: AUD $30.00.'] };
+     });
+     let nodes = await h.engine.settle(h.Host);
+-    assert.match(h.text(nodes), /Unable to review/);
++    const web = client === 'Vite shared form';
++    if (web) {
++      assert.match(h.text(nodes), /We couldn’t load the fee estimate/);
++      assert.doesNotMatch(h.text(nodes), /Unable to review this pharmacy fee/);
++    } else {
++      assert.match(h.text(nodes), /Unable to review/);
++    }
+     assert.doesNotMatch(h.text(nodes), /AUD \$/);
+     failing = false;
+     const retry = nodes.find(node => node.type === 'Button');
++    const focused = [];
++    if (web) {
++      const heading = nodes.find(node => node.type === 'Typography' && node.props.children === 'Platform fee estimate');
++      assert.equal(heading.props.tabIndex, -1);
++      heading.props.ref.current = { focus: options => focused.push(options) };
++    }
+     (retry.props.onClick || retry.props.onPress)();
++    if (web) assert.deepEqual(JSON.parse(JSON.stringify(focused)), [{ preventScroll: true }]);
+     nodes = await h.engine.settle(h.Host);
+     assert.match(h.text(nodes), /Verified retry/);
++    assert.deepEqual(h.requests[1], h.requests[0], 'Retries the same pharmacy and exact normalized dates');
+     assert.equal(h.requests.length, 2);
+     h.engine.unmount();
+   });
