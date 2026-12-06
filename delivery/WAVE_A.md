@@ -261,3 +261,6 @@ Take only the disjoint Finance panels and typed Marketplace client methods with 
 
 ## Original mark as the site icon
 Use the exact approved original symbol, small versioned SVG and a 16/32 fallback. Production-mode local response verification, no added routes or release action.
+
+## Connected kiosk offline receipt
+Real renderer, simulated authority/bridge, matched visual plates unchanged and destructive control remains accessible while blocked. No added route key or installed Windows proof.
