@@ -1,0 +1,235 @@
+diff --git a/frontend_web/e2e/frontend-community-dated-offer-refresh.spec.mjs b/frontend_web/e2e/frontend-community-dated-offer-refresh.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1e59a337aab943e81cf6e260544432fe61dbd05
+--- /dev/null
++++ b/frontend_web/e2e/frontend-community-dated-offer-refresh.spec.mjs
+@@ -0,0 +1,116 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { reviewApi } from './support/reviewFixture.mjs';
++
++const worker = roleUsers.pharmacist;
++const slot = { id: 61, date: '2030-01-07', start_time: '09:00:00', end_time: '17:00:00', is_recurring: true };
++const shift = { id: 51, visibility: 'LOCUM_CASUAL', pharmacy: 101, role_needed: 'PHARMACIST', employment_type: 'LOCUM',
++  pharmacy_detail: { id: 101, name: 'Synthetic Community Pharmacy' }, slots: [slot] };
++const offer = (id, date) => ({ id, shift: shift.id, shift_detail: shift, user: worker.id, slot: slot.id, slot_detail: slot,
++  status: 'PENDING', offered_slot_date: date, offered_start_time: date ? '09:00:00' : null,
++  offered_end_time: date ? '17:00:00' : null, offered_rate: '87.65' });
++
++for (const viewport of [{ width: 320, height: 760 }, { width: 1440, height: 900 }]) {
++  test(`Community retries only the unavailable occurrence, without responding, at ${viewport.width}px`, async ({ page }, info) => {
++    await page.setViewportSize(viewport);
++    await page.emulateMedia({ reducedMotion: 'reduce' });
++    await page.route(url => !['localhost', '127.0.0.1'].includes(url.hostname), route => route.abort());
++    const fallback = reviewApi();
++    const exactReads = [], listReads = [], writes = [];
++    let response = 'outage';
++    let release;
++    const first = new Promise(resolve => { release = resolve; });
++    await installApiFixture(page, worker, async (route, ctx) => {
++      const { path, method, url } = ctx;
++      if (path.includes('/shift-offers/')) {
++        if (method !== 'GET') {
++          writes.push([method, path]);
++          return json(route, { detail: 'No offer response expected' }, 405);
++        }
++        if (path.endsWith('/shift-offers/')) {
++          listReads.push(url.searchParams.get('status'));
++          return json(route, url.searchParams.get('status') === 'PENDING' ? [offer(91, null), offer(92, '2030-01-21')] : []);
++        }
++        exactReads.push([path, url.searchParams.get('status')]);
++        if (response === 'outage') {
++          await first;
++          return json(route, { detail: 'Temporarily unavailable' }, 503);
++        }
++        const latest = offer(91, '2030-01-14');
++        if (response === 'different offer') latest.id = 95;
++        if (response === 'no longer pending') latest.status = 'ACCEPTED';
++        if (response === 'different worker') latest.user = worker.id + 1;
++        if (response === 'different shift') latest.shift_detail = { ...shift, id: 73 };
++        return json(route, latest);
++      }
++      return fallback(route, ctx);
++    });
++    await page.goto('/dashboard/pharmacist/shifts/community?workspace=internal');
++    await page.getByRole('tab', { name: 'Offers', exact: true }).click();
++    const region = page.getByRole('region', { name: 'Offers for specific dates' });
++    const heading = page.getByRole('heading', { name: 'Date or time unavailable', exact: true });
++    const unavailable = region.getByRole('article').filter({ has: heading });
++    const healthy = region.getByRole('article').filter({ hasText: '21 Jan 2030' });
++    const refresh = unavailable.getByRole('button', { name: 'Refresh offers', exact: true });
++    await expect(heading).toBeVisible();
++    await expect(unavailable.getByRole('button', { name: /^(Accept|Decline)/ })).toHaveCount(0);
++    if (viewport.width === 320) await page.locator('html').evaluate(root => { root.style.fontSize = '130%'; });
++    await page.evaluate(() => document.fonts.ready);
++    const snapshotHealthyCard = () => healthy.evaluate(card => {
++      const style = element => {
++        const computed = getComputedStyle(element);
++        return [computed.backgroundColor, computed.color, computed.borderColor, computed.borderRadius,
++          computed.fontFamily, computed.fontWeight, computed.fontSize];
++      };
++      return [card.textContent, style(card), ...Array.from(card.querySelectorAll('h3, button')).map(style)];
++    });
++    await page.mouse.move(0, 0);
++    const healthyBefore = await snapshotHealthyCard();
++    await healthy.screenshot({ path: info.outputPath('healthy-before.png'), animations: 'disabled' });
++    await unavailable.screenshot({ path: info.outputPath('unavailable-recovery.png'), animations: 'disabled' });
++    await expect(refresh).toBeVisible();
++    const bounds = await refresh.boundingBox();
++    expect(bounds.height).toBeGreaterThanOrEqual(44);
++    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
++    if (process.env.CT_AXE_SCRIPT) {
++      await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++      expect(await unavailable.evaluate(async card => (await window.axe.run(card, {
++        runOnly: { type: 'rule', values: ['button-name', 'aria-allowed-attr', 'color-contrast'] },
++      })).violations.map(rule => rule.id))).toEqual([]);
++    }
++    const initialListReads = [...listReads];
++
++    await refresh.press('Enter');
++    await expect.poll(() => exactReads.length).toBe(1);
++    await expect(refresh).toBeDisabled();
++    release();
++    await expect(page.getByText('Could not refresh this offer. Please try again.', { exact: true }).first()).toBeVisible();
++    await expect(refresh).toBeEnabled();
++    await expect(refresh).toBeFocused();
++
++    for (const rejectedScope of ['different offer', 'no longer pending', 'different worker', 'different shift']) {
++      response = rejectedScope;
++      const expectedReads = exactReads.length + 1;
++      await refresh.press('Enter');
++      await expect.poll(() => exactReads.length).toBe(expectedReads);
++      await expect(refresh).toBeEnabled();
++      await expect(heading).toBeVisible();
++      await expect(refresh).toBeFocused();
++      await expect(region.getByRole('button', { name: /Accept offer for .*14 Jan/ })).toHaveCount(0);
++    }
++
++    response = 'matching';
++    await refresh.press('Enter');
++    const recovered = region.getByRole('article').filter({ hasText: '14 Jan 2030' });
++    await expect(recovered.getByRole('button', { name: /Accept offer for .*14 Jan 2030, 09:00/ })).toBeVisible();
++    await expect(recovered.getByRole('heading')).toBeFocused();
++    await expect(heading).toHaveCount(0);
++    await recovered.screenshot({ path: info.outputPath('recovered-date.png'), animations: 'disabled' });
++    await page.mouse.move(0, 0);
++    await healthy.screenshot({ path: info.outputPath('healthy-after.png'), animations: 'disabled' });
++    expect(await snapshotHealthyCard()).toEqual(healthyBefore);
++    expect(exactReads).toEqual(Array.from({ length: 6 }, () => [expect.stringMatching(/\/shift-offers\/91\/$/), 'PENDING']));
++    expect(listReads).toEqual(initialListReads);
++    expect(writes).toEqual([]);
++  });
++}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
+index fe1b95573dd955b23ff061785399b634d67bd79b..0a676cd896826abed83021e1b52e330cf3481aeb 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
+@@ -527,6 +527,33 @@ export default function CommunityShiftsPage({
+     }
+   }, [boardTab, loadOffers]);
+ 
++  const refreshDatedOffer = async (offerId: number) => {
++    const current = dated.find(row => row.offer.id === offerId && !row.occurrence);
++    if (!current || !reviewIsCurrent() || termsConfirming ||
++        (pendingOfferReview.current && !pendingOfferReview.current.signal.aborted)) return;
++    const request = new AbortController();
++    pendingOfferReview.current = request;
++    setTermsConfirming(true);
++    try {
++      const [latest] = await fetchShiftOffersService({ status: 'PENDING', offerIds: [offerId], signal: request.signal });
++      if (request.signal.aborted || !reviewIsCurrent()) return;
++      if (!latest || latest.id !== offerId || latest.status !== 'PENDING' ||
++          latest.user !== Number(user.id) || latest.shift !== current.shift.id ||
++          latest.shiftDetail?.id !== current.shift.id) {
++        showError('This offer is no longer available to review.');
++        return;
++      }
++      setOffers(previous => previous.map(offer => offer.id === offerId ? latest : offer));
++    } catch {
++      if (!request.signal.aborted && reviewIsCurrent()) showError('Could not refresh this offer. Please try again.');
++    } finally {
++      if (pendingOfferReview.current === request) {
++        pendingOfferReview.current = null;
++        if (!request.signal.aborted && reviewIsCurrent()) setTermsConfirming(false);
++      }
++    }
++  };
++
+   const acceptOffers = async (list: ShiftOffer[], payload?: ShiftOfferAcceptancePayload, expected?: WorkerOfferOccurrence) => {
+     if (list.length === 0 || !reviewIsCurrent()) return;
+     const cancellationRequired = (offer: ShiftOffer) =>
+@@ -742,7 +769,8 @@ export default function CommunityShiftsPage({
+           </Alert>}
+           <WorkerOfferRequirementsInbox />
+               {!offersLoading && <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} scopeKey={offerReviewKey} />}
+-              {!offersLoading && <DatedWorkerOffers rows={dated} busy={termsConfirming}
++              {!offersLoading && <DatedWorkerOffers rows={dated} busy={termsConfirming || !reviewIsCurrent()}
++                onRefreshOffer={id => void refreshDatedOffer(id)}
+                 onConfirm={selection => void handleConfirmDated(selection)} onDecline={selection => void handleDeclineDated(selection)} />}
+               {offersLoading ? (
+                 <Typography color="text.secondary">Loading offers...</Typography>
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/DatedWorkerOffers.tsx b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/DatedWorkerOffers.tsx
+index ef19402d950c60a8c2d1820ff59dca2cac6eec9b..da37a6b1b3f597b1497e5989de227ea95e071e80 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/DatedWorkerOffers.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/DatedWorkerOffers.tsx
+@@ -1,4 +1,4 @@
+-import { useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import { ROLE_LABELS } from '@chemisttasker/shared-core';
+ import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Stack, Typography } from '@mui/material';
+ import { getShiftPharmacyName, getShiftRoleLabel } from '../utils/shift';
+@@ -10,13 +10,23 @@ type Props = {
+   onConfirm: (selection: WorkerOfferOccurrence) => void;
+   onDecline: (selection: WorkerOfferOccurrence) => void;
+   onRefresh?: () => void;
++  onRefreshOffer?: (id: number) => void;
+   bookingHint?: string;
+ };
+ 
+-export default function DatedWorkerOffers({ rows, busy, onConfirm, onDecline, onRefresh, bookingHint }: Props) {
++export default function DatedWorkerOffers({ rows, busy, onConfirm, onDecline, onRefresh, onRefreshOffer, bookingHint }: Props) {
+   const [decline, setDecline] = useState<WorkerOfferOccurrence | null>(null);
+   const aud = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
+   const activeDecline = decline && rows.some(row => isSameWorkerOfferOccurrence(decline, row.offer)) ? decline : null;
++  const recovering = useRef<{ id: number; trigger: HTMLButtonElement; heading: HTMLElement | null } | null>(null);
++  useEffect(() => {
++    const target = recovering.current;
++    if (!target || busy) return;
++    recovering.current = null;
++    if (document.activeElement !== document.body && document.activeElement !== target.trigger) return;
++    if (rows.some(row => row.offer.id === target.id && row.occurrence)) target.heading?.focus();
++    else if (target.trigger.isConnected) target.trigger.focus();
++  }, [rows, busy]);
+   if (!rows.length) return null;
+ 
+   return (
+@@ -39,9 +49,10 @@ export default function DatedWorkerOffers({ rows, busy, onConfirm, onDecline, on
+               bgcolor: 'var(--ct-subtle-bg)',
+             }}>
+             <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+-              <Typography component="h3" sx={{
++              <Typography component="h3" tabIndex={onRefreshOffer ? -1 : undefined} sx={{
+                 color: 'var(--ct-text-primary)', fontFamily: 'var(--ct-font-display)', fontWeight: 600,
+                 fontSize: { xs: 18, md: 20 }, lineHeight: 1.25, fontVariantNumeric: 'tabular-nums',
++                ...(onRefreshOffer && { '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: '3px', borderRadius: '2px' } }),
+               }}>
+                 {date ?? 'Date or time unavailable'}
+               </Typography>
+@@ -63,8 +74,15 @@ export default function DatedWorkerOffers({ rows, busy, onConfirm, onDecline, on
+                 <Button variant="outlined" sx={{ minHeight: 44, '&:not(.Mui-disabled)': { color: 'var(--ct-accent-strong)' } }} disabled={busy}
+                   aria-label={`Decline offer for ${date}`} onClick={() => setDecline(occurrence)}>Decline</Button>
+               </Stack>
+-            ) : onRefresh && (
+-              <Button variant="outlined" disabled={busy} onClick={onRefresh}
++            ) : (onRefreshOffer || onRefresh) && (
++              <Button variant="outlined" disabled={busy} onClick={event => {
++                if (!onRefreshOffer) return onRefresh?.();
++                const trigger = event.currentTarget;
++                if (document.activeElement === trigger) {
++                  recovering.current = { id: offer.id, trigger, heading: trigger.closest('article')?.querySelector('h3') ?? null };
++                }
++                onRefreshOffer(offer.id);
++              }}
+                 sx={{ minHeight: 44, alignSelf: { xs: 'flex-start', lg: 'center' }, flexShrink: 0 }}>
+                 Refresh offers
+               </Button>

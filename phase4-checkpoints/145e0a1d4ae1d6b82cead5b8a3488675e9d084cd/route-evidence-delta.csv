@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/pharmacist/shifts/community,Synthetic pharmacist with an existing pending offer,"Actual scoped Community pending card shows recovery; keyboard refresh reads one exact offer only, rejects mismatched/lost records, and restores date focus after matching success without a response mutation.","Production Vite Chromium, scoped Axe, compact enlarged and desktop",no

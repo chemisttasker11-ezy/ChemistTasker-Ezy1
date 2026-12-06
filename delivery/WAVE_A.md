@@ -213,3 +213,6 @@ Verified both existing affected cases after semantic locator updates without wea
 
 ## Genjutsu roster metric fit
 Same existing route, no credit change. Reflow improves readability without shrinking type or losing the brand’s violet/green status treatment.
+
+## Community offer date recovery
+Existing route scope, zero new keys. A local single-offer read makes the promised recovery actionable without altering offer acceptance or design.
