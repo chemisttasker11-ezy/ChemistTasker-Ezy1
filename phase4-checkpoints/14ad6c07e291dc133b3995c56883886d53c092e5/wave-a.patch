@@ -1,0 +1,198 @@
+diff --git a/frontend_mobile/features/parity/ParityUI.tsx b/frontend_mobile/features/parity/ParityUI.tsx
+index 07b33ffeaa4c09db8a9a851fa77943b6bcbfac78..c27b28253759c4805d08213eb34732c3301c558a 100644
+--- a/frontend_mobile/features/parity/ParityUI.tsx
++++ b/frontend_mobile/features/parity/ParityUI.tsx
+@@ -1,5 +1,5 @@
+ import React, { createContext, type ReactNode, useContext } from 'react';
+-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
++import { RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+ import { HelperText, Icon, TextInput } from 'react-native-paper';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import Animated, {
+@@ -172,13 +172,35 @@ const metricTones: Record<MetricTone, { bg: string; fg: string }> = {
+   danger: colors.status.red,
+ };
+ 
+-export function MetricGrid({ items, minItemWidth = 88 }: {
+-  items: Array<{ label: string; value: string | number; tone?: MetricTone }>;
++type MetricItems = Array<{ label: string; value: string | number; tone?: MetricTone }>;
++
++export function MetricGrid({ items, minItemWidth = 88, reflowText = false }: {
++  items: MetricItems;
+   minItemWidth?: number;
++  /** Let complete values wrap at the preferred text size and prioritise the first tile on compact screens. */
++  reflowText?: boolean;
++}) {
++  return reflowText ? <ResponsiveMetrics items={items} /> : <MetricTiles items={items} minItemWidth={minItemWidth} />;
++}
++
++function ResponsiveMetrics({ items }: { items: MetricItems }) {
++  const { width, fontScale } = useWindowDimensions();
++  const minItemWidth = Math.ceil(108 * Math.max(1, fontScale));
++  const rowWidth = items.length * minItemWidth + (items.length - 1) * space.sm + 2 * space.lg;
++  const stack = fontScale >= 1.4 && width < 440;
++  return <MetricTiles items={items} wrapValues leadFullWidth={width < rowWidth} minItemWidth={minItemWidth} stack={stack} />;
++}
++
++function MetricTiles({ items, minItemWidth, wrapValues = false, leadFullWidth = false, stack = false }: {
++  items: MetricItems;
++  minItemWidth: number;
++  wrapValues?: boolean;
++  leadFullWidth?: boolean;
++  stack?: boolean;
+ }) {
+   return (
+     <View style={styles.metricGrid}>
+-      {items.map((item) => {
++      {items.map((item, index) => {
+         const { bg, fg } = metricTones[item.tone ?? 'primary'];
+         // Figures get the big tabular face; words ("Clocked in", a pharmacy name) a size that fits two lines.
+         const figure = typeof item.value === 'number' || !/[A-Za-z]/.test(String(item.value));
+@@ -187,14 +209,18 @@ export function MetricGrid({ items, minItemWidth = 88 }: {
+             key={item.label}
+             accessible
+             accessibilityLabel={`${item.label}, ${item.value}`}
+-            style={[styles.metric, { backgroundColor: bg, flexBasis: minItemWidth, minWidth: minItemWidth }]}
++            style={[styles.metric, {
++              backgroundColor: bg,
++              flexBasis: stack || (leadFullWidth && index === 0) ? '100%' : minItemWidth,
++              minWidth: wrapValues ? 0 : minItemWidth,
++            }]}
+           >
+             <Text style={[styles.metricLabel, { color: fg }]}>{item.label}</Text>
+             <Text
+-              numberOfLines={figure ? 1 : 2}
+-              adjustsFontSizeToFit
+-              minimumFontScale={figure ? 0.7 : 0.85}
+-              maxFontSizeMultiplier={1.2}
++              numberOfLines={wrapValues ? undefined : figure ? 1 : 2}
++              adjustsFontSizeToFit={!wrapValues}
++              minimumFontScale={wrapValues ? undefined : figure ? 0.7 : 0.85}
++              maxFontSizeMultiplier={wrapValues ? undefined : 1.2}
+               style={[figure ? styles.metricFigure : styles.metricWords, { color: fg }]}
+             >
+               {item.value}
+diff --git a/frontend_mobile/features/parity/attendance.tsx b/frontend_mobile/features/parity/attendance.tsx
+index fcf8fde614506f6d61236597af8a585220054c1a..49d29be307fc38fb4ca1ec3663dbd6d8c643806a 100644
+--- a/frontend_mobile/features/parity/attendance.tsx
++++ b/frontend_mobile/features/parity/attendance.tsx
+@@ -95,7 +95,7 @@ function AttendanceParityContent({
+   const pharmacyRef=useRef(pharmacyId);
+   pharmacyRef.current=pharmacyId;
+   const canManageKiosk=pharmacyId!=null&&canManageKioskDevices(user,pharmacyId);
+-  const [status,setStatus]=useState<any>(null);
++  const [status,setStatus]=useState<AttendanceWorkerStatus|null>(null);
+   const [pending,setPending]=useState<any[]>([]);
+   const [pinPharmacies,setPinPharmacies]=useState<any[]>([]);
+   const [kioskDevices,setKioskDevices]=useState<any[]>([]);
+@@ -144,6 +144,11 @@ function AttendanceParityContent({
+       if(screen==='home') {
+         const nextStatus=await attendance.getWorkerStatus();
+         if(!isCurrent()) return;
++        if(typeof nextStatus?.has_active_session!=='boolean'||typeof nextStatus.is_on_break!=='boolean'
++          ||(!nextStatus.has_active_session&&nextStatus.is_on_break)
++          ||(nextStatus.pharmacy_name!=null&&typeof nextStatus.pharmacy_name!=='string')){
++          throw new Error('Try again to check your clock status.');
++        }
+         setStatus(nextStatus);
+       }
+       if(isReviewScreen(screen)){
+@@ -324,14 +329,11 @@ function AttendanceParityContent({
+       busy={deciding} canDecide={canDecide} submitDecision={submitDecision}/>;
+   }
+ 
+-  const active=Boolean(status?.has_active_session);
+-  return <ParityPage title="Attendance" subtitle="Clocking, breaks, attendance exceptions and manager review." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing}>
+-    <MetricGrid items={[
+-      {label:'Status',value:active?'Clocked in':'Not clocked in',tone:active?'success':'primary'},
+-      {label:'Pharmacy',value:status?.pharmacy_name||'—'},
+-      {label:'Break',value:status?.is_on_break?'On break':'Working',tone:status?.is_on_break?'warning':'success'},
+-    ]}/>
+-    <ProvisionalNote status={status}/>
++  const refreshHome=()=>{setRefreshing(true);void load();};
++  const confirmedStatus=error||refreshing?null:status;
++  return <ParityPage title="Attendance" subtitle="Clocking, breaks, attendance exceptions and manager review." loading={loading} error={error} onRetry={refreshHome} onRefresh={refreshHome} refreshing={refreshing}>
++    <AttendanceSummary status={confirmedStatus} checking={refreshing}/>
++    <ProvisionalNote status={confirmedStatus}/>
+     <CoverTerms key={accountKey}/>
+     <Section title="Attendance tools">
+       <ScreenLink title="Clock & breaks" subtitle="Clock in/out from a pharmacy QR token and manage breaks." onPress={()=>router.push('/attendance/clock' as any)}/>
+@@ -344,6 +346,16 @@ function AttendanceParityContent({
+   </ParityPage>;
+ }
+ 
++function AttendanceSummary({status,checking}:{status:AttendanceWorkerStatus|null;checking:boolean}) {
++  const active=Boolean(status?.has_active_session);
++  // Give the current clock status its own row when three readable tiles don't fit.
++  return <MetricGrid reflowText items={[
++    {label:'Status',value:checking?'Checking…':status?(active?'Clocked in':'Not clocked in'):'Not confirmed',tone:active?'success':'primary'},
++    {label:'Pharmacy',value:status?.pharmacy_name||'—'},
++    {label:'Break',value:status?(active?(status.is_on_break?'On break':'Working'):'None'):'—',tone:active?(status?.is_on_break?'warning':'success'):'primary'},
++  ]}/>;
++}
++
+ const UNBOOKED_HINT='No booking or membership here: a manager must approve this before any time is payable.';
+ const CLOCK_OUT_REQUIRED='The worker needs to clock out before you can approve these hours.';
+ const hasRecordedClockOut=(row:any)=>typeof row?.ended_at==='string'&&Number.isFinite(Date.parse(row.ended_at));
+diff --git a/frontend_mobile/features/parity/attendanceLocum.test.mjs b/frontend_mobile/features/parity/attendanceLocum.test.mjs
+index 1bc5d4775194176419972a1376d4b5f0c9d9184f..dd75e27a64ddf34606b0b395fb2cadb5639db541 100644
+--- a/frontend_mobile/features/parity/attendanceLocum.test.mjs
++++ b/frontend_mobile/features/parity/attendanceLocum.test.mjs
+@@ -44,7 +44,7 @@ function load(relative, imports) {
+   return exports;
+ }
+ 
+-async function attendanceScreen({ screen = 'reviews', rows = [locum], status = provisional, identityGeneration = 1 } = {}) {
++async function attendanceScreen({ screen = 'reviews', rows = [locum], status = provisional, statusError = '', expectedError = '', identityGeneration = 1 } = {}) {
+   const instances = new Map(), calls = [], fallbacks = [], routes = [];
+   const manager = ['reviews', 'review-detail', 'review-decision', 'exception'].includes(screen);
+   const detail = manager && screen !== 'reviews';
+@@ -99,7 +99,7 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
+         async getWorkerCoverTerms() { return []; },
+         async getManagerPending(id) { calls.push(['pending', id]); return structuredClone(rows); },
+         async getManagerTimeline(id) { calls.push(['timeline', id]); return { timeline: [] }; },
+-        async getWorkerStatus() { calls.push(['status']); return structuredClone(status); },
++        async getWorkerStatus() { calls.push(['status']); if (statusError) throw new Error(statusError); return structuredClone(status); },
+       }, workforce: {}, canManageKioskDevices: () => false,
+     },
+     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
+@@ -133,7 +133,7 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
+       }
+       assert.deepEqual(calls, manager ? [['pending', 9], ...(detail ? [['timeline', locum.session_id]] : [])] : [['status']], 'Render the public screen through its real data load');
+       assert.equal(tree.props.loading, false);
+-      assert.equal(tree.props.error, '');
++      assert.equal(tree.props.error, expectedError);
+       return { tree, fallbacks, routes };
+     }
+   }
+@@ -183,6 +183,30 @@ test('mobile ordinary provisional cover keeps the existing manager-review note',
+   assert.doesNotMatch(text(note), /unbooked|no booking/i);
+ });
+ 
++test('mobile attendance home shows a confirmed inactive worker without implying they are working', async () => {
++  const ui = await attendanceScreen({ screen: 'home', status: {
++    ...provisional, has_active_session: false, pharmacy_name: null, is_provisional: false,
++  } });
++  const summary = nodes(ui.tree, 'MetricGrid')[0];
++  assert.equal(summary.props.reflowText, true);
++  assert.equal(summary.props.items.find(item => item.label === 'Status').value, 'Not clocked in');
++  assert.equal(summary.props.items.find(item => item.label === 'Break').value, 'None');
++});
++
++for (const failure of [
++  { statusError: 'Try again to check your clock status.' },
++  { status: { has_active_session: true } },
++]) {
++  test(`mobile attendance home does not infer clock or break state after a ${failure.statusError ? 'failed read' : 'malformed read'}`, async () => {
++    const ui = await attendanceScreen({ screen: 'home', expectedError: 'Try again to check your clock status.', ...failure });
++    const summary = nodes(ui.tree, 'MetricGrid')[0];
++    assert.equal(summary.props.items.find(item => item.label === 'Status').value, 'Not confirmed');
++    assert.equal(summary.props.items.find(item => item.label === 'Break').value, '—');
++    assert.equal(typeof ui.tree.props.onRetry, 'function');
++    assert.equal(nodes(ui.tree, 'InfoNote').length, 0);
++  });
++}
++
+ for (const coverType of ['UNROSTERED_LOCAL', 'CROSS_SITE_CHAIN', 'CROSS_SITE_ORG']) {
+   test(`mobile pending list keeps existing ${coverType} readable`, async () => {
+     const ui = await attendanceScreen({ rows: [{ ...locum, cover_type: coverType, source_membership: 4, source_pharmacy: 3, source_pharmacy_name: 'Home Pharmacy' }] });

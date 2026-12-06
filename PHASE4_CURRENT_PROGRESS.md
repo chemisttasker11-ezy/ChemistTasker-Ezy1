@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**127 of 546 routes have scoped checks.** An unavailable publishing invitation now gives the invitee a useful next step, without exposing any invitation information. Valid invitation and sign-in behavior and brand are preserved.
+**128 of 546 routes have scoped checks.** The Expo Attendance hub now keeps the full status and pharmacy name readable at larger text. It distinguishes an unavailable status from a confirmed off-shift state without changing attendance or access rules.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 52 / 304 |
+| Expo | 53 / 304 |
 | Vite | 51 / 193 |
 | Next | 23 / 48 |
 | Kiosk | 1 / 1 |
@@ -47,3 +47,4 @@ Recovery and evidence, in replay order:
 28. [Wave A Expo attendance review queue clarity](phase4-checkpoints/3e1ae64eb1cbd7f469041cdca6a7ffa8d350aa6f/README.md) and [route evidence](phase4-checkpoints/3e1ae64eb1cbd7f469041cdca6a7ffa8d350aa6f/route-evidence-delta.csv): 1 new scoped keys.
 29. [Wave A kiosk mixed attendance sync outcomes](phase4-checkpoints/80324ca202651a37941111a7cadb03ac27e32bbc/README.md) and [route evidence](phase4-checkpoints/80324ca202651a37941111a7cadb03ac27e32bbc/route-evidence-delta.csv): 0 new scoped keys.
 30. [Wave A Public publishing invitation recovery](phase4-checkpoints/82459e43847dde8921ed44d9ff9b4d8555bd732a/README.md) and [route evidence](phase4-checkpoints/82459e43847dde8921ed44d9ff9b4d8555bd732a/route-evidence-delta.csv): 1 new scoped keys.
+31. [Wave A Expo attendance hub legibility and status](phase4-checkpoints/14ad6c07e291dc133b3995c56883886d53c092e5/README.md) and [route evidence](phase4-checkpoints/14ad6c07e291dc133b3995c56883886d53c092e5/route-evidence-delta.csv): 1 new scoped keys.

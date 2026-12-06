@@ -87,3 +87,6 @@ Exact recovered base verified. Managers can distinguish mixed outcomes at larger
 
 ## Public publishing invitation recovery
 One new exact J02 route. Definitive unavailability now leads to a real safe next step; existing account and dispatch behavior preserved.
+
+## Expo Attendance hub compact metrics
+One new exact route. High text scale no longer hides the pharmacy name or mislabels an unconfirmed shift; original controls and attendance rules preserved.
