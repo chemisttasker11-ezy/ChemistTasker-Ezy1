@@ -252,3 +252,6 @@ Verify the measured decision, same-pharmacy fresh queue and next exact review as
 
 ## Mandatory post-Phase 4 milestones
 The existing master plan now records optional onboarding dashboard, contextual first-time navigator, final Senior Package and real device acceptance, and controlled staging acceptance and launch readiness.
+
+## Connected Web delivery batch
+History to a verified unsaved invoice and compact Explorer overview after role handoff. Two new Web route keys, existing eligible invoice and Explorer keys get deeper evidence only.

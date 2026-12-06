@@ -1,0 +1,5 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/otherstaff/shifts/history,Other Staff technician,Worked synthetic booking card initiates the linked invoice action from the actual history screen.,Connected production-mode browser,yes
+vite,/dashboard/otherstaff/invoice/new,Other Staff technician,Legacy New invoice bridge preserves exact booked shift and presents read-only verification before editor.,Connected production-mode browser,yes
+vite,/dashboard/otherstaff/invoice,Other Staff technician,"Exact booking-to-draft, held/denied/absent/mismatch, retry and multi-date checks; no actual save.",Connected production-mode browser,no
+vite,/dashboard/explorer/overview,Explorer,"Matched compact full labels and brand, stable desktop after real J01 handoff.",Independent visual and connected browser,no

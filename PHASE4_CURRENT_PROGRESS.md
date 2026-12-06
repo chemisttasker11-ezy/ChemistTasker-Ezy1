@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**162 of 546 routes have scoped checks.** The existing master plan now includes all four post-Phase 4 milestones without expanding the current feature scope.
+**164 of 546 routes have scoped checks.** The technician’s worked booking now opens only its verified draft. The Explorer overview keeps all metrics readable at enlarged text. Two new scoped keys, not two complete journeys.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 65 / 304 |
-| Vite | 60 / 193 |
+| Vite | 62 / 193 |
 | Next | 36 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -102,3 +102,4 @@ Recovery and evidence, in replay order:
 83. [Verify the Explorer sign-in, mobile check and Web workspace journey](phase4-checkpoints/5f925f27d62f827a0deb04d20dc6eb329baa910c/README.md) and [route evidence](phase4-checkpoints/5f925f27d62f827a0deb04d20dc6eb329baa910c/route-evidence-delta.csv): 1 new scoped keys.
 84. [Return confirmed Expo attendance decisions to the fresh scoped review queue](phase4-checkpoints/2b0ef28d2b46372a2ac318ea123fa6d23c42f5a0/README.md) and [route evidence](phase4-checkpoints/2b0ef28d2b46372a2ac318ea123fa6d23c42f5a0/route-evidence-delta.csv): 0 new scoped keys.
 85. [Record the mandatory post-Phase 4 milestones in the master plan](phase4-checkpoints/1e00df5c8298ac41bf27bfe96f40a398e39fa319/README.md) and [route evidence](phase4-checkpoints/1e00df5c8298ac41bf27bfe96f40a398e39fa319/route-evidence-delta.csv): 0 new scoped keys.
+86. [Verify linked booking to invoice and polish compact Explorer metrics](phase4-checkpoints/c7f658767993503128994857938171e98c3564b3/README.md) and [route evidence](phase4-checkpoints/c7f658767993503128994857938171e98c3564b3/route-evidence-delta.csv): 2 new scoped keys.

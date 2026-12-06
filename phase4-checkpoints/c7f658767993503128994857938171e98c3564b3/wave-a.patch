@@ -1,0 +1,575 @@
+diff --git a/frontend_web/e2e/frontend-booked-shift-invoice-handoff.spec.mjs b/frontend_web/e2e/frontend-booked-shift-invoice-handoff.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..989b74a95ffb02bb4cb5ed9be1e0b5e40d4068e2
+--- /dev/null
++++ b/frontend_web/e2e/frontend-booked-shift-invoice-handoff.spec.mjs
+@@ -0,0 +1,217 @@
++import { expect, test } from '@playwright/test';
++import { financeApi, invoice } from './support/financeFixture.mjs';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const history = '/dashboard/otherstaff/shifts/history?workspace=platform';
++const finance = '/dashboard/otherstaff/invoice';
++const pharmacy = { id: 101, name: 'Harbour Crest Pharmacy', timezone: 'Australia/Brisbane' };
++const shift = {
++  id: 1711, pharmacy_detail: pharmacy, role_needed: 'TECHNICIAN', rate_type: 'FIXED',
++  fixed_rate: '62.50', owner_adjusted_rate: '62.50', workload_tags: [], support_on_shift: [],
++  published_rates_visible: true, slots: [{ id: 3765, date: '2026-11-18', start_time: '09:00:00', end_time: '17:00:00' }],
++  assigned_occurrences: [], booking_changes: [], line_items: [],
++};
++const source = {
++  assignment_id: 2541, shift_id: shift.id, slot_id: 3765, date: '2026-11-18',
++  start_time: '09:00', end_time: '17:00', hours: '8.00', rate: '62.50',
++  pharmacy: { id: 101, name: pharmacy.name, abn: '', legal_name: '', email: '', address: '17 Example lane' },
++};
++const otherSource = { ...source, assignment_id: 3794, shift_id: 1712, slot_id: 3767, pharmacy: { ...source.pharmacy, name: 'Unrelated Pharmacy' } };
++const secondDate = { ...source, assignment_id: 2542, slot_id: 3766, date: '2026-11-20' };
++const methodPath = { path: '/api/v1/finance/invoices/internal-prefill/', method: 'POST' };
++const before = process.env.CT_BOOKING_INVOICE_BASELINE === '1';
++
++function draft(assignment = source) {
++  const details = invoice(41, 'UNSAVED').payload;
++  return {
++    ...details, source_assignment_ids: [assignment.assignment_id],
++    customer: { ...details.customer, name: assignment.pharmacy.name, address: assignment.pharmacy.address },
++    lines: [{ description: 'Verified booked technician shift', quantity: assignment.hours, unit_price: assignment.rate, discount: '0.00',
++      unit: 'Hours', source_assignment_id: assignment.assignment_id, worked_on: assignment.date }],
++  };
++}
++
++async function mount(page, baseURL, { sources, isMulti = false, prefill = (route, selected) => json(route, draft(selected)) }) {
++  const facts = { prefills: [], previews: [], writes: [], foreign: [], sourceReads: 0 };
++  const financeRead = financeApi();
++  const origin = new URL(baseURL).origin;
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    if (url.origin === origin || (url.origin === 'http://127.0.0.1:8000' && url.pathname.startsWith('/api/'))) return route.fallback();
++    facts.foreign.push(url.origin);
++    return route.abort();
++  });
++  await installApiFixture(page, roleUsers.otherstaff, async (route, ctx) => {
++    const { path, method } = ctx;
++    if (path === '/api/v1/my-history-shifts/') return json(route, { count: 1, next: null, previous: null, results: [isMulti ? { ...shift, slots: [...shift.slots, { ...shift.slots[0], id: secondDate.slot_id, date: secondDate.date }] } : shift] });
++    if (path.endsWith('/ratings/summary/')) return json(route, { target_type: 'pharmacy', target_id: 101, count: 0, average: 0 });
++    if (path === '/api/v1/finance/invoices/internal-sources/' && method === 'GET') {
++      facts.sourceReads++;
++      return sources(route, facts.sourceReads);
++    }
++    if (path === methodPath.path && method === methodPath.method) {
++      const request = route.request().postDataJSON();
++      facts.prefills.push(request);
++      const selected = [source, secondDate].find(row => request.assignment_ids?.length === 1 && request.assignment_ids[0] === row.assignment_id);
++      if (!selected) return json(route, { detail: 'Unexpected booking selection' }, 400);
++      return prefill(route, selected, facts.prefills.length);
++    }
++    if (path === '/api/v1/finance/invoices/preview/' && method === 'POST') {
++      facts.previews.push(route.request().postDataJSON());
++      return financeRead(route, ctx);
++    }
++    if (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
++      facts.writes.push({ method, path });
++      return json(route, { detail: 'Fixture does not permit writes' }, 405);
++    }
++    return financeRead(route, ctx);
++  });
++  return facts;
++}
++
++async function startFromWorkedBooking(page) {
++  await page.goto(history);
++  const card = page.getByRole('article', { name: pharmacy.name });
++  await expect(card.getByText(/Worked · (1 date|2 dates)/)).toBeVisible();
++  await card.getByRole('button', { name: 'Create invoice' }).click();
++  await expect(page).toHaveURL(new RegExp(`${finance}\\?.*shift=${shift.id}`));
++}
++
++function noWrites(facts) {
++  expect(facts.writes).toEqual([]);
++  expect(facts.foreign).toEqual([]);
++}
++
++async function capture(page, testInfo, name, selector) {
++  if (process.env.CT_BOOKING_INVOICE_CAPTURE !== '1') return;
++  await page.evaluate(() => document.fonts.ready);
++  if (selector && process.env.CT_BOOKING_INVOICE_AXE) {
++    await page.addScriptTag({ path: process.env.CT_BOOKING_INVOICE_AXE });
++    const violations = await page.evaluate(async root => (await window.axe.run(root)).violations.map(item => item.id), selector);
++    expect(violations).toEqual([]);
++  }
++  await page.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: 'disabled' });
++}
++
++async function exactDraft(page, facts, picked = source) {
++  await expect(page.getByRole('heading', { name: 'New invoice' })).toBeVisible();
++  await expect(page.getByText('From a ChemistTasker shift', { exact: true })).toBeVisible();
++  await expect(page.getByRole('paragraph').filter({ hasText: picked.pharmacy.address })).toBeVisible();
++  await expect(page.getByLabel('Work date')).toHaveValue(picked.date);
++  await expect(page.getByRole('button', { name: 'Save invoice' })).toBeEnabled();
++  await expect.poll(() => facts.previews.length).toBeGreaterThan(0);
++  expect(facts.previews.every(receipt => JSON.stringify(receipt.source_assignment_ids) === JSON.stringify([picked.assignment_id]))).toBe(true);
++  noWrites(facts);
++}
++
++test('worked technician booking opens its exact unsaved invoice through History', async ({ page, baseURL }, testInfo) => {
++  await page.setViewportSize({ width: 1440, height: 960 });
++  const facts = await mount(page, baseURL, { sources: route => json(route, [otherSource, source]) });
++  await startFromWorkedBooking(page);
++  await exactDraft(page, facts);
++  expect(facts.prefills).toEqual([{ assignment_ids: [source.assignment_id] }]);
++  await capture(page, testInfo, 'exact-unsaved-booking');
++});
++
++test('authoritatively unavailable booking does not offer a blank substitute or a misleading retry', async ({ page, baseURL }, testInfo) => {
++  await page.setViewportSize({ width: 390, height: 960 });
++  const facts = await mount(page, baseURL, { sources: route => json(route, [otherSource]) });
++  await startFromWorkedBooking(page);
++  if (before) {
++    await expect(page.getByRole('alert').filter({ hasText: 'You can still create the invoice below' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Save invoice' })).toBeEnabled();
++    await capture(page, testInfo, 'unavailable-booking');
++  } else {
++    await expect(page.getByRole('heading', { name: 'This shift isn’t available to invoice' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Save invoice' })).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
++    await capture(page, testInfo, 'unavailable-booking', 'section[aria-label="Booked shift invoice"]');
++    await page.getByRole('button', { name: 'Back to invoices' }).click();
++    await expect(page.getByRole('heading', { name: 'Invoices', exact: true })).toBeVisible();
++    // An intentional separate invoice still begins from the existing list action.
++    await page.getByRole('button', { name: 'New invoice', exact: true }).first().click();
++    await expect(page.getByRole('heading', { name: 'New invoice' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Save invoice' })).toBeEnabled();
++  }
++  expect(facts.prefills).toEqual([]);
++  noWrites(facts);
++});
++
++test('held linked read exposes no draft and transient failure retries the same eligible booking only', async ({ page, baseURL }) => {
++  let release;
++  const held = new Promise(resolve => { release = resolve; });
++  const facts = await mount(page, baseURL, {
++    sources: async (route, attempt) => {
++      if (attempt === 1) {
++        await held;
++        return json(route, { detail: 'Untrusted fixture failure text' }, 503);
++      }
++      return json(route, [otherSource, source]);
++    },
++  });
++  try {
++    await startFromWorkedBooking(page);
++    await expect(page.getByText('Checking this shift…')).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Save invoice' })).toHaveCount(0);
++    release();
++    await expect(page.getByRole('heading', { name: 'Couldn’t check this shift' })).toBeVisible();
++    await expect(page.getByText('Untrusted fixture failure text')).toHaveCount(0);
++    const retry = page.getByRole('button', { name: 'Try again' });
++    await retry.focus();
++    await page.keyboard.press('Enter');
++    await exactDraft(page, facts);
++    expect(facts.sourceReads).toBe(2);
++    expect(facts.prefills).toEqual([{ assignment_ids: [source.assignment_id] }]);
++  } finally { release(); }
++});
++
++test('an explicit booking access refusal opens no editor or automatic retry', async ({ page, baseURL }) => {
++  const facts = await mount(page, baseURL, { sources: route => json(route, { detail: 'Fixture denied' }, 403) });
++  await startFromWorkedBooking(page);
++  await expect(page.getByRole('heading', { name: 'You can’t access this shift' })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Save invoice' })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Back to invoices' })).toBeVisible();
++  expect(facts.prefills).toEqual([]);
++  noWrites(facts);
++});
++
++test('a multi-date booking waits for the worker to choose the exact accepted date', async ({ page, baseURL }) => {
++  const facts = await mount(page, baseURL, { isMulti: true, sources: route => json(route, [otherSource, source, secondDate]) });
++  await startFromWorkedBooking(page);
++  await expect(page.getByRole('heading', { name: 'Choose the shift date' })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Save invoice' })).toHaveCount(0);
++  expect(facts.prefills).toEqual([]);
++  await page.getByRole('button', { name: /20 Nov 2026/ }).click();
++  await exactDraft(page, facts, secondDate);
++  expect(facts.prefills).toEqual([{ assignment_ids: [secondDate.assignment_id] }]);
++});
++
++test('a failed prefill never falls through to a different available date on retry', async ({ page, baseURL }) => {
++  const facts = await mount(page, baseURL, {
++    sources: (route, n) => json(route, n === 1 ? [source] : [secondDate]),
++    prefill: route => json(route, { detail: 'Temporary fixture failure' }, 503),
++  });
++  await startFromWorkedBooking(page);
++  await expect(page.getByRole('heading', { name: 'Couldn’t check this shift' })).toBeVisible();
++  await page.getByRole('button', { name: 'Try again' }).click();
++  await expect(page.getByRole('heading', { name: 'This shift isn’t available to invoice' })).toBeVisible();
++  expect(facts.prefills).toEqual([{ assignment_ids: [source.assignment_id] }]);
++  await expect(page.getByRole('button', { name: 'Save invoice' })).toHaveCount(0);
++  noWrites(facts);
++});
++
++test('a mismatched prefill response does not put another booking in the invoice editor', async ({ page, baseURL }) => {
++  const facts = await mount(page, baseURL, {
++    sources: route => json(route, [source]),
++    prefill: route => json(route, draft(otherSource)),
++  });
++  await startFromWorkedBooking(page);
++  await expect(page.getByRole('heading', { name: 'Couldn’t check this shift' })).toBeVisible();
++  await expect(page.getByText(otherSource.pharmacy.name, { exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Save invoice' })).toHaveCount(0);
++  expect(facts.prefills).toEqual([{ assignment_ids: [source.assignment_id] }]);
++  expect(facts.previews).toEqual([]);
++  noWrites(facts);
++});
+diff --git a/frontend_web/e2e/frontend-connected-explorer-mobile-gate.spec.mjs b/frontend_web/e2e/frontend-connected-explorer-mobile-gate.spec.mjs
+index b26c96125d11ab660ce5afcbe47c2c2f8f1be202..bb9108adafb55052be64b2dc4bd8e69b6f77a751 100644
+--- a/frontend_web/e2e/frontend-connected-explorer-mobile-gate.spec.mjs
++++ b/frontend_web/e2e/frontend-connected-explorer-mobile-gate.spec.mjs
+@@ -190,7 +190,36 @@ for (const width of [320, 1440]) {
+     expect(await page.evaluate(() => [localStorage, sessionStorage].every(storage =>
+       !storage.getItem('ct_access') && !storage.getItem('ct_refresh') && !storage.getItem('ct:return-to')))).toBe(true);
+ 
++    const metrics = page.getByRole('region', { name: 'Key figures' });
++    const opportunities = metrics.getByText('Public Opportunities', { exact: true });
++    await expect(opportunities).toBeVisible();
++    await expect(opportunities.locator('xpath=..').getByText('7', { exact: true })).toBeVisible();
++    const metricLayout = await metrics.evaluate(strip => {
++      const tiles = [...strip.children].map(tile => tile.getBoundingClientRect());
++      const clipping = [...strip.querySelectorAll('p')].some(p => p.scrollWidth > p.clientWidth + 1);
++      const longWordSplit = [...strip.querySelectorAll('p')].some(p => [...p.childNodes].some(node => {
++        if (node.nodeType !== Node.TEXT_NODE) return false;
++        for (const match of node.textContent.matchAll(/\b(?:Opportunities|committed)\b/gi)) {
++          const range = document.createRange();
++          range.setStart(node, match.index);
++          range.setEnd(node, match.index + match[0].length);
++          if (range.getClientRects().length !== 1) return true;
++        }
++        return false;
++      }));
++      return {
++        columns: new Set(tiles.map(tile => Math.round(tile.left))).size,
++        clipping,
++        longWordSplit,
++        iconCount: strip.querySelectorAll('svg').length,
++      };
++    });
++    expect(metricLayout).toEqual({ columns: width === 320 ? 1 : 4, clipping: false, longWordSplit: false, iconCount: 4 });
+     await capture(page, `j01-explorer-arrival-${width}`);
++    if (process.env.CT_CONNECTED_EXPLORER_EVIDENCE_DIR) {
++      await metrics.screenshot({ path: join(process.env.CT_CONNECTED_EXPLORER_EVIDENCE_DIR,
++        `j01-explorer-metrics-${width}.png`), animations: 'disabled' });
++    }
+     await page.reload();
+     await expect(page.getByText(proof, { exact: true })).toBeVisible();
+     await capture(page, `j01-explorer-reload-${width}`);
+diff --git a/frontend_web/src/components/dashboard/DashboardOverviewTemplate.tsx b/frontend_web/src/components/dashboard/DashboardOverviewTemplate.tsx
+index 54e752d0d88c368a84a07e5f9e563daad22e6a2b..08e37196bb8d8745b0de50824271d60127c6e39c 100644
+--- a/frontend_web/src/components/dashboard/DashboardOverviewTemplate.tsx
++++ b/frontend_web/src/components/dashboard/DashboardOverviewTemplate.tsx
+@@ -139,6 +139,7 @@ export default function DashboardOverviewTemplate({
+   showUpcoming = true,
+   activity = [],
+   metrics,
++  stackNarrowMetrics,
+   invoicePanel,
+   onOpenShifts,
+   onOpenActivity,
+@@ -164,6 +165,7 @@ export default function DashboardOverviewTemplate({
+   showUpcoming?: boolean;
+   activity?: DashboardActivity[];
+   metrics: DashboardMetric[];
++  stackNarrowMetrics?: boolean;
+   invoicePanel?: DashboardInvoicePanel;
+   onOpenShifts?: () => void;
+   onOpenActivity?: () => void;
+@@ -236,6 +238,7 @@ export default function DashboardOverviewTemplate({
+       />
+ 
+       <MetricStrip
++        stackNarrow={stackNarrowMetrics}
+         items={metrics.map((item) => ({ label: item.label, value: item.value, caption: item.helper, icon: item.icon, tone: tone[item.tone] }))}
+       />
+ 
+diff --git a/frontend_web/src/components/ui/MetricStrip.tsx b/frontend_web/src/components/ui/MetricStrip.tsx
+index 9e3d05d0e240932e3dbedcc75048e6c0869ce24f..136e2c97b701704a41e84e50d34f4768d7894e5e 100644
+--- a/frontend_web/src/components/ui/MetricStrip.tsx
++++ b/frontend_web/src/components/ui/MetricStrip.tsx
+@@ -13,7 +13,7 @@ export type MetricItem = {
+ };
+ 
+ /** Figma metric band: one card split into cells, each a tinted icon tile + label, figure and caption. */
+-export default function MetricStrip({ items, loading = false, label = "Key figures", compact = false }: { items: MetricItem[]; loading?: boolean; label?: string; compact?: boolean }) {
++export default function MetricStrip({ items, loading = false, label = "Key figures", compact = false, stackNarrow = false }: { items: MetricItem[]; loading?: boolean; label?: string; compact?: boolean; stackNarrow?: boolean }) {
+   const count = items.length;
+   return (
+     <Paper
+@@ -23,6 +23,7 @@ export default function MetricStrip({ items, loading = false, label = "Key figur
+       sx={{
+         display: "grid",
+         gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", lg: `repeat(${count}, minmax(0, 1fr))` },
++        ...(stackNarrow ? { "@media (max-width: 379px)": { gridTemplateColumns: "minmax(0, 1fr)" } } : {}),
+         borderRadius: "var(--ct-card-radius)",
+         borderColor: "var(--ct-border-color)",
+         bgcolor: "var(--ct-surface-bg)",
+@@ -68,6 +69,7 @@ export default function MetricStrip({ items, loading = false, label = "Key figur
+           py: { xs: compact ? 1.25 : 2, md: compact ? 1.75 : 2.5 },
+           borderRight: { xs: lastInRowXs ? "none" : "1px solid var(--ct-border-color)", lg: lastLg ? "none" : "1px solid var(--ct-border-color)" },
+           borderBottom: { xs: index < count - 2 ? "1px solid var(--ct-border-color)" : "none", lg: "none" },
++          ...(stackNarrow ? { "@media (max-width: 379px)": { borderRight: "none", borderBottom: lastLg ? "none" : "1px solid var(--ct-border-color)" } } : {}),
+         } as const;
+         return item.onClick ? (
+           <ButtonBase
+diff --git a/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx b/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
+index 257bb6e2b52584944054eed37f449991f5094e09..0de205f28926fb51b736d24b9fde60e866f473fe 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/OverviewPageStaff.tsx
+@@ -300,6 +300,7 @@ export default function OverviewPageStaff() {
+       upcomingTitle="My Shift Commitments"
+       activity={activityItems}
+       metrics={metrics}
++      stackNarrowMetrics={isExplorer}
+       invoicePanel={isExplorer || activePersona === "admin" ? undefined : {
+         title: "Invoices",
+         total: data?.invoice_summary?.total_billed ?? data?.bills_summary?.total_billed ?? "$0.00",
+diff --git a/frontend_web/src/pages/finance/InvoiceComposer.tsx b/frontend_web/src/pages/finance/InvoiceComposer.tsx
+index fb15aa5102746bd5e66a60db2d5f8e915c6d3834..d047664588a1879053ad38f720342522d781332b 100644
+--- a/frontend_web/src/pages/finance/InvoiceComposer.tsx
++++ b/frontend_web/src/pages/finance/InvoiceComposer.tsx
+@@ -9,6 +9,7 @@ import PageHeader from '../../components/ui/PageHeader';
+ import { Pill } from '../../components/ui/Pill';
+ import { InvoiceSection, formatDay } from '../dashboard/sidebar/Invoices/invoiceParts';
+ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
++import LinkedBookingDraftGate from './LinkedBookingDraftGate';
+ 
+ const grid = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 };
+ const lineColumns = 'minmax(200px, 2.4fr) 150px .7fr 1fr 1fr 1.1fr 1fr 44px';
+@@ -16,12 +17,39 @@ const muted = { color: 'var(--ct-text-secondary)', fontSize: 13.5 } as const;
+ const accordion = { border: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)', borderRadius: 'var(--ct-card-radius) !important', boxShadow: 'none' } as const;
+ const categoryName = (category: string) => category.replace(/([A-Z])/g, ' $1').trim();
+ 
+-export default function InvoiceComposer({ initial, prefillShiftId, previous, customers, items, onClose, closeLabel = 'Back to invoices', onSaved }: {
+-  initial?: FinanceInvoice; prefillShiftId?: number; previous?: FinanceInvoice; customers: FinanceCustomer[]; items: FinanceItem[]; onClose: () => void; closeLabel?: string; onSaved: () => Promise<void>;
+-}) {
+-  const [value, setValue] = useState<FinanceDraft>(() => initial ? { ...initial.payload, version: initial.version, request_key: initial.request_key } : createFinanceDraft(crypto.randomUUID(), previous));
++type InvoiceComposerProps = {
++  initial?: FinanceInvoice; prefillShiftId?: number; previous?: FinanceInvoice;
++  customers: FinanceCustomer[]; items: FinanceItem[]; onClose: () => void;
++  closeLabel?: string; onSaved: () => Promise<void>;
++};
++
++function draftCustomer(draft: FinanceDraft): FinanceCustomer | null {
++  if (!draft.customer) return null;
++  return {
++    id: draft.customer_id, ...draft.customer, phone: '', payment_terms_days: 14, notes: '', active: true,
++  };
++}
++
++export default function InvoiceComposer(props: InvoiceComposerProps) {
++  if (!props.initial && props.prefillShiftId !== undefined) {
++    return <LinkedBookingDraftGate shiftId={props.prefillShiftId} onClose={props.onClose}
++      closeLabel={props.closeLabel ?? 'Back to invoices'}>
++      {draft => <InvoiceEditor {...props} preparedDraft={draft} />}
++    </LinkedBookingDraftGate>;
++  }
++  return <InvoiceEditor {...props} />;
++}
++
++function InvoiceEditor({ initial, preparedDraft, previous, customers, items, onClose, closeLabel = 'Back to invoices', onSaved }:
++  InvoiceComposerProps & { preparedDraft?: FinanceDraft }) {
++  const [value, setValue] = useState<FinanceDraft>(() => initial
++    ? { ...initial.payload, version: initial.version, request_key: initial.request_key }
++    : preparedDraft ?? createFinanceDraft(crypto.randomUUID(), previous));
+   const original = useRef(JSON.stringify(value));
+-  const [customerOptions, setCustomers] = useState(customers);
++  const [customerOptions, setCustomers] = useState(() => {
++    const linked = preparedDraft ? draftCustomer(preparedDraft) : null;
++    return linked && !customers.some(item => item.id === linked.id) ? [...customers, linked] : customers;
++  });
+   const [itemOptions, setItems] = useState(items);
+   const [inline, setInline] = useState<'customer' | 'item' | null>(null);
+   const [selectedItem, setSelectedItem] = useState<FinanceItem | null>(null);
+@@ -63,17 +91,11 @@ export default function InvoiceComposer({ initial, prefillShiftId, previous, cus
+     return () => window.removeEventListener('beforeunload', beforeUnload);
+   }, [value]);
+   useEffect(() => {
+-    if (initial) return;
++    if (initial || preparedDraft) return;
+     let active = true;
+     Promise.all([finance.invoiceDefaults(), finance.internalSources()]).then(([defaults, sources]) => {
+       if (!active) return;
+       setInternalSources(sources);
+-      if (prefillShiftId) {
+-        // Opened from a shift (e.g. Shift history → Create invoice): start from that accepted shift.
+-        const source = sources.find(item => item.shift_id === prefillShiftId);
+-        if (source) void applyInternalSource(source);
+-        else setError("That shift can't be invoiced from here yet: it needs an accepted ABN booking that hasn't been invoiced. You can still create the invoice below.");
+-      }
+       setValue(current => {
+         const next = {
+         ...current,
+@@ -95,20 +117,15 @@ export default function InvoiceComposer({ initial, prefillShiftId, previous, cus
+       });
+     }).catch(failure => setError(`Your saved business details didn't load. You can still fill them in. ${errorMessage(failure)}`));
+     return () => { active = false; };
+-  }, [initial]);
++  }, [initial, preparedDraft]);
+   const applyInternalSource = async (source: FinanceInternalSource | null) => {
+     setSelectedInternalSource(source);
+     if (!source) return;
+     try {
+       const draft = await finance.internalPrefill([source.assignment_id]);
+       setValue(draft);
+-      if (draft.customer && !customerOptions.some(item => item.id === draft.customer_id)) {
+-        setCustomers(current => [...current, {
+-          id: draft.customer_id, name: draft.customer!.name, legal_name: draft.customer!.legal_name,
+-          abn: draft.customer!.abn, contact_name: draft.customer!.contact_name, email: draft.customer!.email,
+-          phone: '', address: draft.customer!.address, payment_terms_days: 14, notes: '', active: true,
+-        }]);
+-      }
++      const linked = draftCustomer(draft);
++      if (linked && !customerOptions.some(item => item.id === linked.id)) setCustomers(current => [...current, linked]);
+     } catch (failure) { setError(errorMessage(failure)); }
+   };
+   useEffect(() => {
+diff --git a/frontend_web/src/pages/finance/LinkedBookingDraftGate.tsx b/frontend_web/src/pages/finance/LinkedBookingDraftGate.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5ce363776e0b8efc78196cbcdf801c20aad4e3b
+--- /dev/null
++++ b/frontend_web/src/pages/finance/LinkedBookingDraftGate.tsx
+@@ -0,0 +1,136 @@
++import { useEffect, useRef, useState, type ReactNode } from 'react';
++import { Box, Button, Paper, Stack, Typography } from '@mui/material';
++import { ApiError, finance, type FinanceDraft, type FinanceInternalSource } from '@chemisttasker/shared-core';
++import { getSessionGeneration, watchSession } from '../../../landing_next/shared/browser-session';
++import DashboardContentState from '../../components/dashboard/DashboardContentState';
++import PageHeader from '../../components/ui/PageHeader';
++import { formatDay } from '../dashboard/sidebar/Invoices/invoiceParts';
++
++type LinkedState =
++  | { kind: 'checking' | 'unavailable' | 'denied' | 'retry' }
++  | { kind: 'pick'; sources: FinanceInternalSource[] }
++  | { kind: 'ready'; draft: FinanceDraft };
++
++type Props = {
++  shiftId: number;
++  onClose: () => void;
++  closeLabel: string;
++  children: (draft: FinanceDraft) => ReactNode;
++};
++
++const isId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
++const validSource = (row: FinanceInternalSource) => isId(row.assignment_id) && isId(row.slot_id)
++  && typeof row.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.date)
++  && typeof row.start_time === 'string' && /^\d{2}:\d{2}(:\d{2})?$/.test(row.start_time)
++  && typeof row.end_time === 'string' && /^\d{2}:\d{2}(:\d{2})?$/.test(row.end_time);
++const matchingDraft = (draft: FinanceDraft, source: FinanceInternalSource) =>
++  Boolean(draft?.customer && draft.request_key && draft.source_assignment_ids?.length === 1
++    && draft.source_assignment_ids[0] === source.assignment_id && Array.isArray(draft.lines) && draft.lines.length
++    && draft.lines.every(line => line?.source_assignment_id === source.assignment_id
++      && (line.shift_id == null || line.shift_id === source.shift_id)));
++
++/** Verify an invoice source from History before mounting an editable draft. No invoice is persisted here. */
++export default function LinkedBookingDraftGate({ shiftId, onClose, closeLabel, children }: Props) {
++  const [state, setState] = useState<LinkedState>({ kind: 'checking' });
++  const [attempt, setAttempt] = useState(0);
++  const [sessionChanged, setSessionChanged] = useState(false);
++  const session = useRef(getSessionGeneration());
++  const requestedAssignment = useRef<number | null>(null);
++  const transitioning = useRef(false);
++  const region = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    const onSession = () => { if (getSessionGeneration() !== session.current) setSessionChanged(true); };
++    const unsubscribe = watchSession(onSession);
++    onSession();
++    return unsubscribe;
++  }, []);
++
++  useEffect(() => {
++    let active = true;
++    const isCurrent = () => active && session.current === getSessionGeneration();
++    const report = (next: LinkedState) => {
++      if (!isCurrent()) return;
++      transitioning.current = false;
++      setState(next);
++    };
++    const load = async () => {
++      if (!isCurrent()) return;
++      if (!isId(shiftId)) { report({ kind: 'unavailable' }); return; }
++      let readingPrefill = false;
++      try {
++        const all = await finance.internalSources();
++        if (!isCurrent()) return;
++        if (!Array.isArray(all)) { report({ kind: 'retry' }); return; }
++        const matches = all.filter(row => row?.shift_id === shiftId);
++        if (!matches.every(validSource) || new Set(matches.map(row => row.assignment_id)).size !== matches.length) {
++          report({ kind: 'retry' });
++          return;
++        }
++        const requested = requestedAssignment.current;
++        if (requested === null && matches.length > 1) { report({ kind: 'pick', sources: matches }); return; }
++        const source = requested === null ? matches[0] : matches.find(row => row.assignment_id === requested);
++        if (!source) { report({ kind: 'unavailable' }); return; }
++        // The retry is a read of the same selected booking, never a new selection
++        // or invoice mutation. The backend rechecks eligibility for this exact id.
++        requestedAssignment.current = source.assignment_id;
++        readingPrefill = true;
++        const draft = await finance.internalPrefill([source.assignment_id]);
++        report(matchingDraft(draft, source) ? { kind: 'ready', draft } : { kind: 'retry' });
++      } catch (failure) {
++        const status = failure instanceof ApiError ? failure.status : undefined;
++        if (status === 401 || status === 403) report({ kind: 'denied' });
++        else if (readingPrefill && status != null && [400, 404, 409, 410, 422].includes(status)) report({ kind: 'unavailable' });
++        else report({ kind: 'retry' });
++      }
++    };
++    void load();
++    return () => { active = false; };
++  }, [shiftId, attempt]);
++
++  const loadAgain = (assignmentId?: number) => {
++    if (transitioning.current || getSessionGeneration() !== session.current) return;
++    transitioning.current = true;
++    if (assignmentId !== undefined) requestedAssignment.current = assignmentId;
++    region.current?.focus({ preventScroll: true });
++    setState({ kind: 'checking' });
++    setAttempt(value => value + 1);
++  };
++
++  if (state.kind === 'ready' && !sessionChanged && session.current === getSessionGeneration()) return children(state.draft);
++
++  return <Box ref={region} component="section" aria-label="Booked shift invoice" tabIndex={-1}>
++    <PageHeader title="New invoice" subtitle="Check the booking before starting an invoice."
++      actions={!sessionChanged && state.kind === 'checking'
++        ? <Button sx={{ minHeight: 44 }} variant="outlined" onClick={onClose}>{closeLabel}</Button> : undefined} />
++    {sessionChanged || session.current !== getSessionGeneration()
++      ? <DashboardContentState kind="error" cardTitleLevel="h2" title="Your sign-in changed"
++          description="Return to Invoices to continue with your current account." actionLabel={closeLabel} onAction={onClose} stableActionFocus />
++      : state.kind === 'checking'
++        ? <DashboardContentState kind="loading" title="Checking this shift…" />
++        : state.kind === 'pick'
++          ? <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, borderRadius: 'var(--ct-card-radius)' }}>
++              <Stack gap={1.5}>
++                <Typography component="h2" variant="h6">Choose the shift date</Typography>
++                <Typography color="text.secondary">Choose the accepted date and time you want to invoice.</Typography>
++                <Stack alignItems="flex-start" gap={1}>
++                  {state.sources.map(source => <Button key={source.assignment_id} variant="outlined"
++                    sx={{ minHeight: 44, maxWidth: '100%', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'left' }}
++                    onClick={() => loadAgain(source.assignment_id)}>
++                    {formatDay(source.date)} · {source.start_time.slice(0, 5)}–{source.end_time.slice(0, 5)}
++                  </Button>)}
++                  <Button sx={{ minHeight: 44 }} onClick={onClose}>{closeLabel}</Button>
++                </Stack>
++              </Stack>
++            </Paper>
++          : state.kind === 'retry'
++            ? <DashboardContentState kind="error" cardTitleLevel="h2" title="Couldn’t check this shift"
++                description="Check the booking again before starting an invoice. Nothing has been saved."
++                actionLabel="Try again" onAction={() => loadAgain()} secondaryAction={{ label: closeLabel, onAction: onClose }} stableActionFocus />
++            : <DashboardContentState kind="error" cardTitleLevel="h2"
++                title={state.kind === 'denied' ? 'You can’t access this shift' : 'This shift isn’t available to invoice'}
++                description={state.kind === 'denied' ? 'Return to Invoices to check records available to your account.'
++                  : 'This booking can’t start an invoice. Return to Invoices to check your records.'}
++                actionLabel={closeLabel} onAction={onClose} stableActionFocus />}
++  </Box>;
++}
