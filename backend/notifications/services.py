@@ -19,7 +19,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from notifications.models import AlertEvent, AlertPreference, Notification, NotificationPushPreference
-from notifications.delivery_port import CURRENT_ACCESS_KINDS, authorize_alert_delivery
+from notifications.delivery_port import CURRENT_ACCESS_KINDS, authorize_alert_delivery, authorize_chat_delivery
 from users.models import DeviceToken, RevokedSession, UserSession
 from notifications.recipient_lock import lock_notification_recipients, require_notification_recipient
 
@@ -373,13 +373,11 @@ def notification_is_authorized(notification, *, dispatch=False):
         return False
     payload = notification.payload or {}
     if dispatch and notification.type == Notification.Type.MESSAGE and 'conversation_id' in payload:
-        from chat.realtime import authorized_participant
-
         conversation_id = payload['conversation_id']
         if type(conversation_id) is not int or conversation_id <= 0:
             return False
         try:
-            if authorized_participant(conversation_id, notification.user_id) is None:
+            if not authorize_chat_delivery(conversation_id, notification.user_id):
                 return False
         except Exception:
             logger.exception('Notification %s current room access check unavailable', notification.pk)

@@ -16,10 +16,10 @@ from marketplace import public_sitemap as marketplace_sitemap
 from marketplace import notification_events as marketplace_notifications
 from marketplace.notification_port import configure_marketplace_notifications
 from notifications.receivers import receive_booking_alert, receive_current_recipient_alert, receive_current_booking_alert, receive_financial_alert
-from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
+from notifications.delivery_port import configure_alert_delivery_policy, configure_chat_delivery_policy, configure_email_delivery_policy
 from notifications.content_port import configure_alert_content
 from pharmacy_hub import tag_alerts
-from chat import moderation
+from chat import moderation, realtime
 from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
 from rewards import registration, services as reward_services, alerts as reward_alerts
 from rewards import cancellation as reward_cancellation
@@ -185,6 +185,9 @@ def configure_foundation_services():
         is_worker_blocked=_live(rating_private_blocks, 'is_worker_blocked'),
     ))
     configure_alert_delivery_policy('hub_tag', _live(tag_alerts, 'authorize_tag_alert'))
+    configure_chat_delivery_policy(
+        lambda conversation_id, user_id: realtime.authorized_participant(conversation_id, user_id) is not None,
+    )
     configure_alert_delivery_policy('chat_report_created', _live(moderation, 'authorize_report_alert'))
     configure_alert_delivery_policy('chat_report_assigned', _live(moderation, 'authorize_report_alert'))
     configure_alert_delivery_policy('subscription_payment_failed', _live(subscription_grace, 'authorize_renewal_alert'))

@@ -8,7 +8,7 @@ from users.normalization import normalize_email as clean_email
 def apply_referees_tab(instance, vdata: dict, submit: bool):
     """
     Two referees are required on submit.
-    Required per referee: name, relation, workplace, email.
+    Required per unconfirmed referee: name, relation, workplace, email.
     If referee is already confirmed -> ignore edits (lock).
     On change for a pending referee -> reset confirmed/rejected + last_sent.
     On submit -> send referee emails (no final-eval). Scheduling happens in utils.
@@ -73,6 +73,8 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
         errors = {}
         for idx in [1, 2]:
             prefix = f"referee{idx}_"
+            if getattr(instance, f"{prefix}confirmed", False):
+                continue
             name = getattr(instance, f"{prefix}name")
             relation = getattr(instance, f"{prefix}relation")
             email = getattr(instance, f"{prefix}email")

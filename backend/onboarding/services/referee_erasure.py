@@ -65,7 +65,6 @@ def erase_account_reference_requests(user):
                     continue
                 updates = {f'referee{index}_{name}': None if model._meta.get_field(
                     f'referee{index}_{name}').null else '' for name in CONTACT_FIELDS}
-                updates[f'referee{index}_confirmed'] = False
                 model.objects.filter(pk=profile.pk).update(**updates)
                 RefereeResponse.objects.filter(content_type=content_type,
                     object_id=profile.pk, referee_index=index).delete()

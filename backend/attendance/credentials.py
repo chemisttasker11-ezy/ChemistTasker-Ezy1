@@ -689,8 +689,10 @@ def validate_worker_pin(raw_pin, worker):
 
 
 def worker_pin_generation(worker_pin):
-    return hashlib.sha256(
-        f"{worker_pin.pk}:{int(worker_pin.is_enabled)}:{worker_pin.pin_hash}".encode("utf-8")
+    return salted_hmac(
+        "chemisttasker.kiosk.worker_pin_generation",
+        f"{worker_pin.pk}:{int(worker_pin.is_enabled)}:{worker_pin.pin_hash}",
+        algorithm="sha256",
     ).hexdigest()
 
 

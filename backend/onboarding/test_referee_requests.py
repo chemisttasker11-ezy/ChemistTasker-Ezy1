@@ -269,13 +269,9 @@ class RefereeRequestTests(TestCase):
         cancel.assert_called_once()
         self.assertEqual(RefereeResponse.objects.count(), 1)
 
-    def test_erasure_removes_private_contents_and_allows_replacement(self):
-        from onboarding.services.referees import apply_referees_tab, erase_account_reference_requests
+    def test_erasure_preserves_confirmation_and_allows_resubmission(self):
+        from onboarding.services.referees import erase_account_reference_requests
 
-        PharmacistOnboarding.objects.filter(pk=self.profile.pk).update(
-            referee2_name='Second Referee', referee2_email='second@example.test',
-            referee2_relation='manager', referee2_workplace='Other pharmacy', referee2_confirmed=True,
-        )
         with patch('onboarding.referee_requests.cancel_referee_reminder'):
             response = client_for().post(self.url(), {'would_rehire': 'yes', 'additional_comments': 'Private referee statement'}, format='json')
         self.assertEqual(response.status_code, 201)
@@ -284,16 +280,26 @@ class RefereeRequestTests(TestCase):
         self.assertEqual((self.request.state, self.request.recipient_email, self.request.referee_id), ('REVOKED', '', None))
         self.assertFalse(RefereeResponse.objects.exists())
         self.assertEqual(client_for().get(self.url()).status_code, 403)
+        with (
+            patch('onboarding.emails.async_task') as send,
+            patch('onboarding.verification.reminders.schedule_referee_reminder') as schedule,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            response = client_for(self.candidate).patch(BASE + 'pharmacist/onboarding/me/', {
+                'tab': 'referees', 'submitted_for_verification': True,
+                'referee1_email': 'replacement@example.test',
+                'referee2_name': 'Second Referee', 'referee2_email': 'second@example.test',
+                'referee2_relation': 'manager', 'referee2_workplace': 'Other pharmacy',
+            }, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
         self.profile.refresh_from_db()
-        self.assertFalse(self.profile.referee1_email)
-
-        with patch('onboarding.emails.send_referee_emails') as send:
-            apply_referees_tab(self.profile, {
-                'referee1_name': 'Replacement Referee', 'referee1_email': 'replacement@example.test',
-                'referee1_relation': 'manager', 'referee1_workplace': 'Replacement pharmacy',
-            }, submit=True)
-        send.assert_called_once_with(self.profile, is_reminder=False)
-        self.profile.refresh_from_db()
-        self.assertEqual(self.profile.referee1_email, 'replacement@example.test')
-        self.assertFalse(self.profile.referee1_confirmed)
-        self.assertTrue(self.profile.referee2_confirmed)
+        self.assertTrue(self.profile.referee1_confirmed)
+        for field in ('name', 'email', 'relation', 'workplace', 'last_sent'):
+            self.assertIsNone(getattr(self.profile, f'referee1_{field}'))
+        requests = RefereeRequest.objects.filter(candidate=self.candidate)
+        self.assertEqual(list(requests.filter(referee_index=1).values_list('pk', 'state')),
+                         [(self.request.pk, 'REVOKED')])
+        second_request = requests.get(referee_index=2, state='OPEN')
+        self.assertEqual(second_request.recipient_email, 'second@example.test')
+        send.assert_called_once_with('onboarding.tasks.deliver_referee_message', str(second_request.pk), reminder=False)
+        schedule.assert_called_once_with('pharmacistonboarding', self.profile.pk, 2)
