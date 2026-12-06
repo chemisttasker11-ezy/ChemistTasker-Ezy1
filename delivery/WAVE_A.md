@@ -177,3 +177,6 @@ Three newly scoped routes. Known missing goes back to communities; temporary fai
 
 ## Shared Core preflight
 Five blocked team-cover verification checks restored and one session-change regression added; 1,245/1,245 local Shared Core. No product change or route credit.
+
+## Organization roster entry
+One newly scoped Web route. Existing site scope and operational rules preserved. No full manager roster or installed acceptance.

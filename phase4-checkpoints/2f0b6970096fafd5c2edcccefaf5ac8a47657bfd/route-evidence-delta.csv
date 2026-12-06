@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/organization/manage-pharmacies/roster,Synthetic authorized organization roster manager and denied linked site,"At 320 enlarged and 1440, selected pharmacy timeline and real timesheets. A temporary read failure hides false draft and editing, retries same scope, and only confirmed empty shows empty; denied/stale link has safe My Pharmacies, no site fallback or automatic retry.",Built Vite Chromium with scoped Axe and paired healthy controls,yes

@@ -1,0 +1,393 @@
+diff --git a/frontend_web/e2e/phase4-organization-roster-scope.README.md b/frontend_web/e2e/phase4-organization-roster-scope.README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f0d19c8e8d7b44eda0e3e607d2c5b1631bd6a31
+--- /dev/null
++++ b/frontend_web/e2e/phase4-organization-roster-scope.README.md
+@@ -0,0 +1,24 @@
++# Organization roster entry regression
++
++Runs the actual production-built Vite route through loopback Chromium. From
++`frontend_web`, start a preview with a local API base:
++
++```sh
++VITE_API_URL=/api/v1 VITE_PUBLIC_SITE_ENABLED=0 npm run build
++npx vite preview --host 127.0.0.1 --port 4288 --strictPort
++```
++
++In `frontend_web/e2e`, with a standard Playwright Chromium installed:
++
++```sh
++PLAYWRIGHT_PORT=4288 npx playwright test phase4-organization-roster-scope.spec.mjs --workers=1
++```
++
++`CT_ORG_ROSTER_EVIDENCE` saves matched pages. Set `CT_AXE_SCRIPT` to a local
++Axe Core bundle for scoped recovery control checks. `CT_ORG_ROSTER_CHARACTERIZE=1`
++asserts the old behavior with the same fixture on the pre-fix build only.
++
++All user, pharmacy, assignment and timetable rows are synthetic. The test
++permits only fixture reads, blocks external browser requests, rejects writes,
++and asserts the real Timesheets and My Pharmacies destinations. It does not
++test live service permissions, mutations, publication, or a full roster journey.
+diff --git a/frontend_web/e2e/phase4-organization-roster-scope.spec.mjs b/frontend_web/e2e/phase4-organization-roster-scope.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8862412e91c81de44d1767d9a7bc98fd7c4ce5d2
+--- /dev/null
++++ b/frontend_web/e2e/phase4-organization-roster-scope.spec.mjs
+@@ -0,0 +1,182 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const routePath = '/dashboard/organization/manage-pharmacies/roster';
++const rosterPath = routePath + '?workspace=internal&pharmacy_id=102&pharmacy=102';
++const summary = page => page.getByRole('region', { name: 'Weekly roster snapshot' });
++const heading = page => page.getByRole('heading', { name: 'Workforce roster', level: 1 });
++const pharmacy = 'River Community Pharmacy';
++const sites = [
++  { id: 101, name: 'Coast Community Pharmacy', timezone: 'Australia/Brisbane', can_edit: true },
++  { id: 102, name: pharmacy, timezone: 'Australia/Sydney', can_edit: true },
++];
++const allowedOrg = { ...roleUsers.organization,
++  memberships: roleUsers.organization.memberships.map(row => ({ ...row, pharmacies: sites, organization_pharmacies: sites })),
++};
++const characterize = process.env.CT_ORG_ROSTER_CHARACTERIZE === '1';
++const rosterAssignment = {
++  id: 31, shift: 12, slot: 13, slot_date: '2026-12-03', slot_start_time: '09:00', slot_end_time: '17:00',
++  shift_detail: { id: 12, pharmacy_name: pharmacy, role_needed: 'PHARMACIST' },
++  user_detail: { id: 25, first_name: 'Sample', last_name: 'Worker' },
++};
++
++async function fixture(page, { width, theme, firstStatus = 200, populated = false, visibleSites = sites }) {
++  await page.setViewportSize({ width, height: 960 });
++  await page.clock.setFixedTime(new Date('2026-12-03T02:00:00Z'));
++  await page.addInitScript(({ width, theme }) => {
++    localStorage.setItem('ct-theme-mode', theme);
++    if (width === 320) document.addEventListener('DOMContentLoaded', () => {
++      document.documentElement.style.fontSize = '140%';
++      document.body.style.fontSize = '1rem';
++    });
++  }, { width, theme });
++  const primaryReads = [], periodReads = [], timesheetReads = [], unintendedWrites = [], external = [], pageErrors = [];
++  page.on('pageerror', error => pageErrors.push(error.message));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    if (['127.0.0.1', 'localhost'].includes(url.hostname)) return route.fallback();
++    external.push(url.origin);
++    return route.abort();
++  });
++  await installApiFixture(page, allowedOrg, async (route, { path, method, url }) => {
++    if (method === 'GET' && path === '/api/v1/pharmacies/') return json(route, visibleSites);
++    if (method === 'GET' && path.endsWith('/roster-owner/')) {
++      primaryReads.push(Object.fromEntries(url.searchParams.entries()));
++      if ((primaryReads.length === 1 || firstStatus === 403) && firstStatus !== 200) return json(route, { detail: 'Synthetic roster read rejected' }, firstStatus);
++      return json(route, { results: populated ? [rosterAssignment] : [], next: null, count: populated ? 1 : 0 });
++    }
++    if (method === 'GET' && path.endsWith('/attendance/roster/period/')) {
++      periodReads.push(url.searchParams.get('pharmacy_id'));
++      return json(route, { period_id: 501, draft_revision: 1, published_revision: 0, status: 'DRAFT',
++        staff_view: [], stacked_view: [], vacant_slots: [] });
++    }
++    if (method === 'GET' && path.endsWith('/workforce/timesheet-periods/')) {
++      timesheetReads.push(url.searchParams.get('pharmacy_id'));
++      return json(route, []);
++    }
++    if (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
++      unintendedWrites.push([method, path]);
++      return json(route, { detail: 'No writes in this fixture' }, 405);
++    }
++  });
++  return { primaryReads, periodReads, timesheetReads, assertNoMutations() {
++    expect(unintendedWrites).toEqual([]);
++    expect(external).toEqual([]);
++    expect(pageErrors).toEqual([]);
++    if (visibleSites.length === sites.length) {
++      expect(primaryReads.every(query => query.pharmacy === '102')).toBe(true);
++      expect(periodReads.every(id => id === '102')).toBe(true);
++    }
++  } };
++}
++
++async function screenshot(page, name) {
++  if (!process.env.CT_ORG_ROSTER_EVIDENCE) return;
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ animations: 'disabled', path: process.env.CT_ORG_ROSTER_EVIDENCE + '/' + name + '.png' });
++}
++
++for (const [width, theme] of [[320, 'dark'], [1440, 'light']]) {
++  test(`organization sees the exact selected roster and opens its timesheets (${width}px)`, async ({ page }) => {
++    test.setTimeout(60_000);
++    const state = await fixture(page, { width, theme, populated: true });
++    await page.goto(rosterPath);
++    await expect(heading(page)).toBeVisible();
++    await expect(page.locator('html')).toHaveAttribute('data-ct-theme', theme);
++    await expect(page.getByRole('tab', { name: pharmacy })).toHaveAttribute('aria-selected', 'true');
++    await expect(summary(page)).toBeVisible();
++    await expect(summary(page).getByText('Assigned shifts', { exact: true })).toBeVisible();
++    await expect(summary(page).getByText('1', { exact: true })).toBeVisible();
++    await expect(summary(page).getByText('Nothing scheduled in this week.')).toHaveCount(0);
++    await expect.poll(() => state.periodReads).toEqual(['102']);
++    expect(state.primaryReads).toHaveLength(1);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++    await screenshot(page, `healthy-${width}`);
++
++    await page.getByRole('button', { name: 'Timesheets', exact: true }).press('Enter');
++    await expect(page.getByRole('heading', { name: 'Timesheets', level: 1 })).toBeVisible();
++    expect(new URL(page.url()).pathname).toBe('/dashboard/workforce/timesheets');
++    expect(new URL(page.url()).searchParams.get('pharmacy_id')).toBe('102');
++    await expect.poll(() => state.timesheetReads).toEqual(['102']);
++    state.assertNoMutations();
++  });
++}
++
++test('temporary roster read failure retries the exact site before showing a genuine empty week', async ({ page }) => {
++  test.setTimeout(60_000);
++  const state = await fixture(page, { width: 320, theme: 'dark', firstStatus: 503 });
++  await page.goto(rosterPath);
++  await expect(heading(page)).toBeVisible();
++  const reload = page.getByRole('button', { name: 'Reload roster', exact: true });
++  await expect(reload).toBeVisible();
++  await expect(summary(page)).toHaveCount(0);
++  expect(state.primaryReads).toHaveLength(1);
++  await reload.scrollIntoViewIfNeeded();
++  if (!characterize) {
++    await expect(page.getByText('We couldn’t open this roster', { exact: true })).toBeVisible();
++    await expect(page.getByRole('region', { name: 'Weekly roster planning' })).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Add shift', exact: true })).toHaveCount(0);
++    expect(state.periodReads).toEqual([]);
++  }
++  await screenshot(page, 'transient-320');
++  await reload.press('Enter');
++  await expect(summary(page).getByText('Nothing scheduled in this week.', { exact: true })).toBeVisible();
++  expect(state.primaryReads).toEqual([state.primaryReads[0], state.primaryReads[0]]);
++  if (!characterize) await expect(page.getByRole('region', { name: 'Workforce roster content' })).toBeFocused();
++  await expect(page.getByRole('tab', { name: pharmacy })).toHaveAttribute('aria-selected', 'true');
++  state.assertNoMutations();
++});
++
++test('denied roster access points to the organization’s pharmacy list instead of retrying the same link', async ({ page }) => {
++  test.setTimeout(60_000);
++  const state = await fixture(page, { width: 320, theme: 'dark', firstStatus: 403 });
++  await page.goto(rosterPath);
++  await expect(heading(page)).toBeVisible();
++  await expect(summary(page)).toHaveCount(0);
++  if (characterize) {
++    await expect(page.getByRole('button', { name: 'Reload roster' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Add shift', exact: true })).toBeEnabled();
++    await screenshot(page, 'denied-320');
++  } else {
++    const alert = page.getByRole('alert').filter({ hasText: 'This roster isn’t available to you' });
++    const open = alert.getByRole('button', { name: 'Open My Pharmacies', exact: true });
++    await expect(open).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Reload roster' })).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Add shift', exact: true })).toHaveCount(0);
++    await expect(page.getByRole('region', { name: 'Weekly roster planning' })).toHaveCount(0);
++    expect(state.periodReads).toEqual([]);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++    await open.focus();
++    await screenshot(page, 'denied-320');
++    if (process.env.CT_AXE_SCRIPT) {
++      await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++      expect(await alert.evaluate(async element => (await window.axe.run(element, {
++        runOnly: { type: 'rule', values: ['button-name', 'aria-allowed-attr', 'aria-valid-attr-value'] },
++      })).violations.map(rule => rule.id))).toEqual([]);
++    }
++    await open.press('Enter');
++    await expect(page.getByRole('heading', { name: 'My Pharmacies', level: 1 })).toBeVisible();
++    expect(new URL(page.url()).pathname).toBe('/dashboard/organization/manage-pharmacies/my-pharmacies');
++    expect(new URL(page.url()).searchParams.has('pharmacy_id')).toBe(false);
++  }
++  if (characterize) expect(state.periodReads.length).toBeGreaterThan(0);
++  else expect(state.primaryReads).toHaveLength(1);
++  state.assertNoMutations();
++});
++
++test('a linked pharmacy missing from the authorized list does not fall back to a different roster', async ({ page }) => {
++  const state = await fixture(page, { width: 320, theme: 'dark', visibleSites: [sites[0]] });
++  await page.goto(rosterPath);
++  await expect(heading(page)).toBeVisible();
++  if (characterize) {
++    await expect(page.getByRole('tab', { name: sites[0].name })).toHaveAttribute('aria-selected', 'true');
++    expect(state.primaryReads.map(query => query.pharmacy)).toContain('101');
++  } else {
++    await expect(page.getByRole('alert').filter({ hasText: 'This roster isn’t available to you' })).toBeVisible();
++    await expect(page.getByRole('tab', { name: sites[0].name })).toHaveCount(0);
++    expect(state.primaryReads).toEqual([]);
++    expect(state.periodReads).toEqual([]);
++  }
++  state.assertNoMutations();
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx b/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
+index df1643030340e00989c9234adc234bff0b43f7fb..c88dfae6a8204b3c55c337d8dd3a03a0d78c4834 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/RosterOwnerPage.tsx
+@@ -45,6 +45,7 @@ import TeamCover from '../../../features/workforce/TeamCover';
+ import RosterManagerOverview from '../../../components/roster/RosterManagerOverview';
+ import HorizontalCalendarGrid from '../../../components/roster/HorizontalCalendarGrid';
+ import {
++  ApiError,
+   PharmacySummary,
+   WorkerShiftRequest,
+   OpenShift,
+@@ -99,6 +100,7 @@ export default function RosterOwnerPage() {
+   const { activePersona, activeAdminPharmacyId } = useAuth();
+   const navigate = useNavigate();
+   const location = useLocation();
++  const isOrganizationRoster = location.pathname.replace(/\/$/, '') === '/dashboard/organization/manage-pharmacies/roster';
+   const startCalendarDragScroll = useCalendarDragScroll();
+   const scopedPharmacyId =
+     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
+@@ -125,7 +127,10 @@ export default function RosterOwnerPage() {
+   const [isDialogDataLoading, setIsDialogDataLoading] = useState(false);
+   const [isCreatingShift, setIsCreatingShift] = useState(false);
+   const [isActionLoading, setIsActionLoading] = useState(false); // General purpose for dialog actions
+-  const [pageError, setPageError] = useState<string | null>(null);
++  const [pageError, setPageError] = useState<'denied' | 'unavailable' | null>(null);
++  const organizationLoadedSite = useRef<number | null>(null);
++  const rosterRoot = useRef<HTMLDivElement>(null);
++  const focusAfterRetry = useRef(false);
+   const [rosterLoadError, setRosterLoadError] = useState<string | null>(null);
+   const [pageRetryToken, setPageRetryToken] = useState(0);
+   const [coverageRefreshKey, setCoverageRefreshKey] = useState(0);
+@@ -233,11 +238,13 @@ export default function RosterOwnerPage() {
+ 
+   // --- DATA LOADING ---
+   useEffect(() => {
++    let current = true;
+     const loadInitialData = async () => {
+       setIsPageLoading(true);
+       setPageError(null);
+       try {
+         const loadedPharmacies = await fetchPharmaciesService({});
++        if (!current) return;
+         // Normalize ids to numbers to mirror old behavior and keep tab selection stable
+         const normalizedPharmacies = loadedPharmacies.map((ph: PharmacySummary) => ({
+           ...ph,
+@@ -252,6 +259,14 @@ export default function RosterOwnerPage() {
+ 
+         setPharmacies(availablePharmacies);
+ 
++        // A saved organization link must not silently fall back to a different
++        // pharmacy when the linked location is no longer available.
++        if (isOrganizationRoster && initialPharmacyFromUrl != null &&
++            !availablePharmacies.some((ph: PharmacySummary) => ph.id === initialPharmacyFromUrl)) {
++          setSelectedPharmacyId(null);
++          setPageError('denied');
++          return;
++        }
+         const defaultPharmacyId: number | null =
+           scopedPharmacyId != null
+             ? (filteredByScope.length ? scopedPharmacyId : null)
+@@ -261,7 +276,9 @@ export default function RosterOwnerPage() {
+             ? Number(availablePharmacies[0].id)
+             : null;
+ 
+-        setSelectedPharmacyId(defaultPharmacyId);
++        // For the organization entry do not mount editable planner sections,
++        // or launch the selection refresh, before the initial read is confirmed.
++        if (!isOrganizationRoster || defaultPharmacyId == null) setSelectedPharmacyId(defaultPharmacyId);
+         if (defaultPharmacyId == null) {
+           setAssignments([]);
+           setWorkerRequests([]);
+@@ -272,29 +289,49 @@ export default function RosterOwnerPage() {
+           const startDate = start.format('YYYY-MM-DD');
+           const endDate = end.format('YYYY-MM-DD');
+           const assignmentsData = await fetchRosterOwnerAssignments({ pharmacyId: defaultPharmacyId, startDate, endDate });
++          if (!current) return;
+           const requestsData = await fetchWorkerShiftRequestsService({ pharmacyId: defaultPharmacyId, startDate, endDate });
++          if (!current) return;
+           const openShiftData = await fetchOwnerOpenShifts({ pharmacyId: defaultPharmacyId, startDate, endDate });
++          if (!current) return;
+           setAssignments(assignmentsData);
+           setWorkerRequests(requestsData);
+           setOpenShifts(openShiftData);
+           setRosterLoadError(null);
++          if (isOrganizationRoster) {
++            organizationLoadedSite.current = defaultPharmacyId;
++            setSelectedPharmacyId(defaultPharmacyId);
++          }
+         }
+       } catch (err) {
++        if (!current) return;
+         console.error("Failed to load initial page data", err);
+-        setPageError('Your roster could not be loaded. Please try again.');
++        setPageError(isOrganizationRoster && err instanceof ApiError && err.status === 403 ? 'denied' : 'unavailable');
+       } finally {
+-        setIsPageLoading(false);
++        if (current) setIsPageLoading(false);
+       }
+     };
+     loadInitialData();
+-  }, [scopedPharmacyId, initialPharmacyFromUrl, pageRetryToken]);
++    return () => { current = false; };
++  }, [scopedPharmacyId, initialPharmacyFromUrl, pageRetryToken, isOrganizationRoster]);
+ 
+   useEffect(() => {
++    if (isOrganizationRoster && selectedPharmacyId != null && organizationLoadedSite.current === selectedPharmacyId) {
++      organizationLoadedSite.current = null;
++      return;
++    }
+     if (!isPageLoading && selectedPharmacyId) {
+       reloadAssignments();
+     }
+   }, [selectedPharmacyId, calendarDate, calendarView]);
+ 
++  useEffect(() => {
++    if (!isPageLoading && focusAfterRetry.current) {
++      focusAfterRetry.current = false;
++      if (document.activeElement === document.body) rosterRoot.current?.focus();
++    }
++  }, [isPageLoading]);
++
+   useEffect(() => {
+     if ((isAddAssignmentDialogOpen || isEditDialogOpen) && selectedPharmacyId) {
+       loadMembersForRoster(selectedPharmacyId);
+@@ -926,9 +963,39 @@ export default function RosterOwnerPage() {
+     return <RosterPageSkeleton />;
+   }
+ 
++  if (isOrganizationRoster && (pageError || selectedPharmacyId == null)) {
++    return (
++      <Box ref={rosterRoot} role="region" aria-label="Workforce roster content" tabIndex={-1} sx={{ width: '100%', minWidth: 0 }}>
++        <PageHeader title="Workforce roster" />
++        <Alert severity={pageError ? 'warning' : 'info'} sx={{ mb: 2, '& .MuiAlert-message': { minWidth: 0 } }}>
++          <Typography fontWeight={700}>
++            {pageError === 'denied' ? 'This roster isn’t available to you' : pageError ? 'We couldn’t open this roster' : 'No pharmacy roster is available'}
++          </Typography>
++          <Typography sx={{ mt: .5 }}>
++            {pageError === 'unavailable' ? 'Retry to check this same roster.' : 'Open My Pharmacies to find a location you can access.'}
++          </Typography>
++          <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
++            {pageError === 'unavailable' && (
++              <Button variant="outlined" color="inherit" sx={{ minHeight: 44 }} onClick={(event) => {
++                focusAfterRetry.current = event.currentTarget.matches(':focus-visible');
++                setPageRetryToken((value) => value + 1);
++              }}>Reload roster</Button>
++            )}
++            <Button variant="text" color="inherit" sx={{ minHeight: 44 }}
++              onClick={() => navigate('/dashboard/organization/manage-pharmacies/my-pharmacies')}>
++              Open My Pharmacies
++            </Button>
++          </Stack>
++        </Alert>
++      </Box>
++    );
++  }
++
+   // --- Render Method ---
+   return (
+-    <Box sx={{ width: '100%', minWidth: 0 }}>
++    <Box ref={isOrganizationRoster ? rosterRoot : undefined} role={isOrganizationRoster ? 'region' : undefined}
++      aria-label={isOrganizationRoster ? 'Workforce roster content' : undefined}
++      tabIndex={isOrganizationRoster ? -1 : undefined} sx={{ width: '100%', minWidth: 0 }}>
+       <PageHeader
+         title="Workforce roster"
+         subtitle="Plan the week, resolve staffing requests and publish shifts when ready."
+@@ -1009,7 +1076,7 @@ export default function RosterOwnerPage() {
+         </Button>
+       </Stack>
+ 
+-      {pageError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => setPageRetryToken((value) => value + 1)} sx={{ minHeight: 44, fontWeight: 800 }}>Reload roster</Button>}>{pageError}</Alert>}
++      {pageError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => setPageRetryToken((value) => value + 1)} sx={{ minHeight: 44, fontWeight: 800 }}>Reload roster</Button>}>Your roster could not be loaded. Please try again.</Alert>}
+       {rosterLoadError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadAssignments} sx={{ minHeight: 44, fontWeight: 800 }}>Refresh roster</Button>}>{rosterLoadError}</Alert>}
+       {!selectedPharmacyId && !pageError && <Alert severity="info" sx={{ mb: 2 }}>No pharmacy roster is available in your current workspace. Select an accessible pharmacy to continue.</Alert>}
+       {selectedPharmacyId && !pageError && !rosterLoadError && <RosterManagerOverview
