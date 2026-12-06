@@ -12,3 +12,6 @@ Baseline: isolated Phase 4 candidate ed483d8 on main aa8c9cf. These are independ
 Separate owners are working each branch. Integrate only reviewed and tested scope. Use focused regression and matched representative renders per batch; reserve full Senior Package Testing and installed acceptance for the integrated candidate. Preserve distinct photography, illustration, layouts, brand and workflow tone when sharing primitives.
 
 The 134 wrappers and 13 redirects normally need exact entry, navigation, role/permission and behavioural verification rather than individual visual redesigns. A materially distinct screen or shell is still reviewed visually. See the workbook's Verification focus column. Baseline evidence enrichment adds no new route checks and does not claim installed or family completion.
+
+## First integrated checkpoint
+All five lanes delivered reviewed source in the first verified batch, with six new exact route keys on top of the two mounted roster aliases. [Source and scoped receipts](../phase4-checkpoints/1c619a1aeb33f31bb0f9003b352ce55dabafb536/README.md). This is first-batch progress, not completion of Wave A, full journeys, or installed acceptance. Next: deepen selected-period timesheets scope, roster-to-cover and invoice/booking handoffs; prepare isolated installed runner checks separately.

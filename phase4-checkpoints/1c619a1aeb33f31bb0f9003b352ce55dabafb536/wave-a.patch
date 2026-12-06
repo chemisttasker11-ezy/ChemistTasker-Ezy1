@@ -1,0 +1,2881 @@
+diff --git a/docs/frontend/CONTENT_STATE_INLINE.md b/docs/frontend/CONTENT_STATE_INLINE.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..f6c8294160633515373df0566d8070dff3b65e23
+--- /dev/null
++++ b/docs/frontend/CONTENT_STATE_INLINE.md
+@@ -0,0 +1,45 @@
++# Inline recovery pilot for dashboard content states
++
++Use `presentation="inline"` when the state replaces content **inside** an existing
++work area, for example, a filtered list of timesheets or one unavailable
++pharmacy-period summary. The icon tone, typefaces, dark mode and table/page
++hierarchy are inherited from the existing Vite dashboard theme. Use the default
++centered card where the state is the principal content of the page. Loading
++still uses the existing skeleton; this opt-in does not change any caller today.
++
++```tsx
++<DashboardContentState
++  kind="empty"
++  presentation="inline"
++  title="No timesheets match"
++  description="Try another name or approval status."
++  actionLabel="Clear filters"
++  onAction={clearCurrentFilters}
++/>
++```
++
++- Pick the heading/copy from the real server or filter state. A failed load is
++  not an empty list, and a denied read should not offer a futile retry.
++- Supply the exact next step as a label and a callback. Keep labels specific and
++  short; use a secondary action only for a different useful next step. A
++  missing callback never produces an action; the primitive takes no ownership
++  of retry, submission, focus restoration, or authorisation.
++- Inline puts the message in one alert/status region and the buttons outside
++  it. Keyboard rings are stable, targets are at least 44 px, and reduced-motion
++  users get no button transition. The icon and text can stack in narrow
++  containers independently of viewport size, including expanded text.
++- Before applying this to a screen, verify its actual role, scope, action
++  outcome and composition on that route, including 320/390px and desktop. This
++  component fixture does **not** verify any route or installed device.
++
++From `frontend_web`, with the existing Web and e2e dependencies and Playwright
++Chromium installed:
++
++```sh
++node e2e/component-content-state.mjs
++```
++
++Set `CONTENT_STATE_CHROMIUM` to a local Chromium executable when needed.
++`CONTENT_STATE_EVIDENCE` optionally collects screenshots. The script builds a
++static synthetic fixture in a temporary directory and intercepts all network
++traffic except the fixture server.
+diff --git a/frontend_mobile/app/finance/invoices/[id]/payment.tsx b/frontend_mobile/app/finance/invoices/[id]/payment.tsx
+index 2752f8a52f7d8d54e38cf4a6eac55d8aa5fdd422..e02809962954ae33b71458f9d2bd53a1d0d04580 100644
+--- a/frontend_mobile/app/finance/invoices/[id]/payment.tsx
++++ b/frontend_mobile/app/finance/invoices/[id]/payment.tsx
+@@ -1,3 +1 @@
+-import React from 'react';
+-import { FinanceParityScreen } from '@/features/parity/finance';
+-export default function Screen(){ return <FinanceParityScreen screen="invoice-payment" />; }
++export { default } from '@/features/parity/FinanceInvoicePayment';
+diff --git a/frontend_mobile/features/parity/FinanceInvoicePayment.tsx b/frontend_mobile/features/parity/FinanceInvoicePayment.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc30b396e3f1852879b68daddb27bc53a668417e
+--- /dev/null
++++ b/frontend_mobile/features/parity/FinanceInvoicePayment.tsx
+@@ -0,0 +1,217 @@
++import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
++import { StyleSheet, View } from 'react-native';
++import { Button, Checkbox, Text } from 'react-native-paper';
++import { useLocalSearchParams, useRouter } from 'expo-router';
++import { finance, financeStatus, financeToday, type FinanceInvoice } from '@chemisttasker/shared-core';
++import { colors, radius, space, touch } from '@/constants/tokens';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { EmptyState, Field, InfoNote, ParityPage, Section } from './ParityUI';
++import { dateFromIso, idempotencyKey, money } from './utils';
++import {
++  canRecordInvoicePayment, confirmsInvoicePayment, isOwnedPaymentInvoice, ownedInvoicePaymentId,
++  paymentAccessUnavailable, paymentCents, paymentHttpStatus, type InvoicePaymentInput,
++} from './invoicePaymentPolicy';
++
++type Read = { kind: 'loading' | 'unavailable' | 'error' } | { kind: 'ready'; invoice: FinanceInvoice };
++type Outcome = 'draft' | 'saving' | 'unconfirmed' | 'recorded';
++const title = 'Record payment';
++const subtitle = 'Log a payment already made. This does not move money.';
++const maxPaymentCents = 9_999_999_999;
++
++export default function FinanceInvoicePayment() {
++  const { id } = useLocalSearchParams<{ id?: string }>();
++  const { user, identityGeneration, isLoading } = useAuth();
++  const session = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const router = useRouter();
++  const invoiceId = ownedInvoicePaymentId(id);
++  if (isLoading || (user && identityGeneration !== session)) {
++    return <ParityPage title={title} subtitle={subtitle} loading>{null}</ParityPage>;
++  }
++  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
++  if (invoiceId == null) {
++    return <ParityPage title={title} subtitle={subtitle}>
++      <EmptyState title="This invoice link isn’t valid" body="Find the invoice in Finance."
++        actionLabel="Open Finance" onAction={() => router.replace('/finance' as any)} />
++    </ParityPage>;
++  }
++  return <ScopedPayment key={`${user.id}:${invoiceId}:${session}`} id={invoiceId} session={session} />;
++}
++
++function ScopedPayment({ id, session }: { id: number; session: number }) {
++  const router = useRouter();
++  const readAttempt = useRef(0);
++  const active = useRef(false);
++  const writing = useRef(false);
++  const blocked = useRef(false);
++  const initialised = useRef(false);
++  const [read, setRead] = useState<Read>({ kind: 'loading' });
++  const [outcome, setOutcome] = useState<Outcome>('draft');
++  const [checking, setChecking] = useState(false);
++  const [checkIssue, setCheckIssue] = useState('');
++  const [note, setNote] = useState('');
++  const [submitted, setSubmitted] = useState<InvoicePaymentInput | null>(null);
++  const [amount, setAmount] = useState('');
++  const [date, setDate] = useState(financeToday());
++  const [reference, setReference] = useState('');
++  const [fundConfirmed, setFundConfirmed] = useState(false);
++
++  const isActive = useCallback(() => active.current && getSessionGeneration() === session, [session]);
++  const load = useCallback(async (keepVisible = false) => {
++    if (!isActive()) return;
++    const attempt = ++readAttempt.current;
++    const isCurrent = () => isActive() && readAttempt.current === attempt;
++    setCheckIssue('');
++    if (keepVisible) setChecking(true);
++    else setRead({ kind: 'loading' });
++    try {
++      // Never fetch the list or fall back to received invoices for this owned record.
++      const invoice = await finance.invoice(id);
++      if (!isCurrent()) return;
++      if (!isOwnedPaymentInvoice(invoice, id)) throw new Error();
++      setRead({ kind: 'ready', invoice });
++      if (!initialised.current) {
++        initialised.current = true;
++        setAmount(invoice.balance);
++      }
++    } catch (error) {
++      if (!isCurrent()) return;
++      if (paymentAccessUnavailable(paymentHttpStatus(error))) {
++        // Do not retain payment rows when the account no longer has access.
++        setRead({ kind: 'unavailable' });
++      } else if (keepVisible) {
++        setCheckIssue('Couldn’t refresh the recorded payments. The last checked amounts are shown below.');
++      } else {
++        setRead({ kind: 'error' });
++      }
++    } finally {
++      if (isCurrent()) setChecking(false);
++    }
++  }, [id, isActive]);
++
++  useEffect(() => {
++    active.current = true;
++    void load();
++    return () => { active.current = false; readAttempt.current += 1; };
++  }, [load]);
++
++  const openFinance = () => { if (isActive() && !writing.current) router.replace('/finance' as any); };
++  const invoice = read.kind === 'ready' ? read.invoice : null;
++  const cents = paymentCents(amount.trim());
++  const dateOkay = !!dateFromIso(date) && date <= financeToday()
++    && (!invoice?.payload?.invoice_date || date >= invoice.payload.invoice_date);
++  const amountOkay = cents != null && cents > 0 && cents <= maxPaymentCents
++    && cents <= (paymentCents(invoice?.balance) ?? 0);
++  const canSave = !!invoice && canRecordInvoicePayment(invoice) && amountOkay
++    && dateOkay && reference.trim().length <= 120
++    && (invoice.kind !== 'super_request' || fundConfirmed);
++
++  async function save() {
++    if (!invoice || !isActive() || !canSave || writing.current || blocked.current) return;
++    writing.current = true;
++    blocked.current = true;
++    setOutcome('saving');
++    setNote('');
++    const input: InvoicePaymentInput = {
++      request_key: idempotencyKey('payment'), amount: amount.trim(), date, reference: reference.trim(),
++      fund_payment_confirmed: invoice.kind === 'super_request' && fundConfirmed,
++    };
++    setSubmitted(input);
++    try {
++      const result = await finance.payment(invoice.id, input);
++      if (!isActive()) return;
++      if (!confirmsInvoicePayment(invoice, result, input)) throw new Error();
++      setRead({ kind: 'ready', invoice: result });
++      setOutcome('recorded');
++    } catch (error) {
++      if (!isActive()) return;
++      const status = paymentHttpStatus(error);
++      if (paymentAccessUnavailable(status)) {
++        setOutcome('unconfirmed');
++        setRead({ kind: 'unavailable' });
++      } else if (status === 400 || status === 422) {
++        // Explicit backend validation rejection, not an ambiguous response.
++        // Keep the draft editable without replaying any request automatically.
++        blocked.current = false;
++        setOutcome('draft');
++        setNote('The payment wasn’t recorded. Check the amount, date and reference before trying again.');
++      } else {
++        // Never infer success from an updated balance or replay a lost submission.
++        setOutcome('unconfirmed');
++        void load(true);
++      }
++    } finally {
++      writing.current = false;
++    }
++  }
++
++  const button = { minHeight: touch.min };
++  const busy = outcome === 'saving';
++
++  return <ParityPage title={title} subtitle={subtitle} loading={read.kind === 'loading'} backDisabled={busy}
++    error={read.kind === 'error' ? 'We couldn’t check this invoice right now.' : ''}
++    onRetry={read.kind === 'error' ? () => void load() : undefined}>
++    {read.kind === 'error' ? <Button mode="outlined" contentStyle={button} onPress={openFinance}>Open Finance</Button> : null}
++    {read.kind === 'unavailable' ? <EmptyState title="Invoice unavailable" body={outcome === 'unconfirmed'
++        ? 'Payment was not confirmed. Check the records in the account that owns this invoice before adding another entry.'
++        : 'This invoice isn’t available in your current account.'}
++      actionLabel="Open Finance" onAction={openFinance} /> : null}
++    {invoice ? <>
++      {outcome === 'unconfirmed' ? <InfoNote title="Payment record not confirmed" tone="warning">
++        Check the recorded payments below before adding another entry.
++      </InfoNote> : null}
++      {outcome === 'unconfirmed' && submitted ? <Section title="Attempted entry">
++        <Text variant="bodyMedium">{money(submitted.amount)} · {submitted.date}</Text>
++        {submitted.reference ? <Text variant="bodyMedium">{submitted.reference}</Text> : null}
++      </Section> : null}
++      {outcome === 'recorded' ? <InfoNote title="Payment recorded" tone="success">
++        The invoice has been updated. No money was moved from this screen.
++      </InfoNote> : null}
++      {checkIssue ? <InfoNote title="Payment list not refreshed" tone="warning">{checkIssue}</InfoNote> : null}
++      <Section title={invoice.number}>
++        <View style={styles.balance}>
++          <Text variant="labelLarge">Balance remaining</Text>
++          <Text variant="headlineSmall" style={styles.amount}>{money(invoice.balance)}</Text>
++          <Text variant="bodyMedium">Invoice status: {financeStatus(invoice)}</Text>
++        </View>
++        {outcome === 'unconfirmed' ? <Button mode="outlined" loading={checking} disabled={checking}
++          accessibilityLabel="Refresh payments" contentStyle={button} onPress={() => void load(true)}>Refresh</Button> : null}
++      </Section>
++      {(canRecordInvoicePayment(invoice) && (outcome === 'draft' || busy)) ? <Section title="Payment details">
++        {note ? <Text accessibilityRole="alert" style={styles.issue}>{note}</Text> : null}
++        <Field label="Amount (AUD)" value={amount} keyboardType="decimal-pad" onChangeText={setAmount} disabled={busy}
++          error={amount && !amountOkay
++            ? 'Enter an amount within the remaining balance.' : undefined} />
++        <Field label="Payment date" value={date} onChangeText={setDate} disabled={busy}
++          error={date && !dateOkay ? 'Enter a date from the invoice date through today.' : undefined} />
++        <Text variant="bodySmall">Date format: YYYY-MM-DD.</Text>
++        <Field label="Reference" placeholder="Optional" value={reference} onChangeText={setReference} disabled={busy}
++          error={reference.trim().length > 120 ? 'Use 120 characters or fewer.' : undefined} />
++        {invoice.kind === 'super_request' ? <Checkbox.Item label="Payment went to the super fund" disabled={busy}
++          status={fundConfirmed ? 'checked' : 'unchecked'} onPress={() => setFundConfirmed(value => !value)} /> : null}
++        <Button mode="contained" loading={busy} disabled={busy || !canSave} contentStyle={button}
++          onPress={() => void save()}>Record payment</Button>
++      </Section> : null}
++      {!canRecordInvoicePayment(invoice) && outcome === 'draft' ? <InfoNote title="No payment can be added">
++        {invoice.voided || invoice.status === 'void' ? 'This invoice was voided.' : paymentCents(invoice.balance) === 0
++          ? 'There’s no outstanding balance to record here.' : 'This invoice doesn’t currently allow payment entries.'}
++      </InfoNote> : null}
++      <Section title="Recorded payments">
++        {invoice.payments.length ? invoice.payments.map(row => <View key={row.id} style={styles.paymentRow}>
++          <Text variant="titleSmall">{paymentCents(row.amount) == null ? 'Amount unavailable' : money(row.amount)}</Text>
++          <Text variant="bodyMedium">{row.date}{row.reference ? ` · ${row.reference}` : ''}</Text>
++        </View>) : <Text>No recorded payments{outcome === 'unconfirmed' ? ' in the last checked view.' : ' yet.'}</Text>}
++      </Section>
++      {outcome === 'recorded' ? <Button mode="outlined" contentStyle={button}
++        onPress={() => { if (isActive() && !writing.current) router.replace(`/finance?invoice=${id}` as any); }}>Back to invoice</Button>
++        : <Button mode="outlined" disabled={busy} contentStyle={button} onPress={openFinance}>Open Finance</Button>}
++    </> : null}
++  </ParityPage>;
++}
++
++const styles = StyleSheet.create({
++  balance: { backgroundColor: colors.tone.violet.bg, borderRadius: radius.nested, padding: space.md, gap: space.xs },
++  amount: { color: colors.tone.violet.fg, fontVariant: ['tabular-nums'] },
++  paymentRow: { backgroundColor: colors.subtleBg, borderRadius: radius.nested, padding: space.md, gap: space.xs },
++  issue: { color: colors.status.red.fg },
++});
+diff --git a/frontend_mobile/features/parity/finance.tsx b/frontend_mobile/features/parity/finance.tsx
+index 235937dc6831d0538f40a1f11562100feebf2a07..c41df4e02ef189f760d50a0f781dfeedfb511a0d 100644
+--- a/frontend_mobile/features/parity/finance.tsx
++++ b/frontend_mobile/features/parity/finance.tsx
+@@ -27,7 +27,7 @@ import { dateLabel, errorMessage, idempotencyKey, money, replaceUnderscore, toNu
+ 
+ type FinanceScreen =
+   | 'home' | 'customers' | 'customer-new' | 'items' | 'item-new' | 'expenses' | 'expense-new'
+-  | 'expense-receipt' | 'receipt' | 'bas' | 'received' | 'received-detail' | 'invoice-payment';
++  | 'expense-receipt' | 'receipt' | 'bas' | 'received' | 'received-detail';
+ 
+ const titles: Record<FinanceScreen,string> = {
+   home:'Finance',
+@@ -42,7 +42,6 @@ const titles: Record<FinanceScreen,string> = {
+   bas:'GST / BAS worksheet',
+   received:'Received invoices',
+   'received-detail':'Received invoice',
+-  'invoice-payment':'Record payment',
+ };
+ 
+ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+@@ -53,7 +52,6 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+   const [customers,setCustomers]=useState<FinanceCustomer[]>([]);
+   const [items,setItems]=useState<FinanceItem[]>([]);
+   const [expenses,setExpenses]=useState<FinanceExpense[]>([]);
+-  const [invoices,setInvoices]=useState<FinanceInvoice[]>([]);
+   const [received,setReceived]=useState<FinanceInvoice[]>([]);
+   const [loading,setLoading]=useState(true);
+   const [refreshing,setRefreshing]=useState(false);
+@@ -67,7 +65,6 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+       if(screen==='items'||screen==='item-new') setItems(await finance.items());
+       if(screen==='expenses'||screen==='expense-new'||screen==='expense-receipt'||screen==='receipt') setExpenses(await finance.expenses());
+       if(screen==='received'||screen==='received-detail') setReceived(await finance.receivedInvoices());
+-      if(screen==='invoice-payment') setInvoices(await finance.invoices());
+     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
+     finally{setLoading(false);setRefreshing(false);}
+   },[screen]);
+@@ -81,7 +78,6 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+   if(screen==='expense-receipt') return <ExpenseReceipt expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+   if(screen==='receipt') return <ReceiptScreen receiptId={id} loading={loading} error={error}/>;
+   if(screen==='received-detail') return <ReceivedDetail invoice={received.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+-  if(screen==='invoice-payment') return <InvoicePayment invoice={invoices.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+ 
+   const common={loading,error,onRetry:load,onRefresh:()=>{setRefreshing(true);void load();},refreshing};
+   const seedRecommendedItems=async()=>{
+@@ -344,13 +340,3 @@ function ReceivedDetail({invoice,loading,error,onReload}:{invoice?:FinanceInvoic
+     </>}
+   </ParityPage>;
+ }
+-
+-function InvoicePayment({invoice,loading,error,onReload}:{invoice?:FinanceInvoice;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+-  const router=useRouter();
+-  const [amount,setAmount]=useState(invoice?.balance||''),[date,setDate]=useState(financeToday()),[reference,setReference]=useState(''),[fundConfirmed,setFundConfirmed]=useState(false),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
+-  useEffect(()=>{if(invoice)setAmount(invoice.balance)},[invoice]);
+-  const save=async()=>{if(!invoice)return;setBusy(true);setLocalError('');try{await finance.payment(invoice.id,{request_key:idempotencyKey('payment'),date,amount,reference,fund_payment_confirmed:invoice.kind==='super_request'?fundConfirmed:true});await onReload();router.back();}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};
+-  return <ParityPage title="Record payment" subtitle="Append payment history to the current invoice." loading={loading} error={error||localError}>
+-    {!invoice?<EmptyState title="Invoice not found" body="The requested invoice is unavailable."/>:<><DataRow title={invoice.number} subtitle={`Balance ${money(invoice.balance)}`} status={financeStatus(invoice)}/><Field label="Amount (AUD)" value={String(amount)} keyboardType="decimal-pad" onChangeText={setAmount}/><Field label="Payment date" value={date} onChangeText={setDate}/><Field label="Reference" value={reference} onChangeText={setReference}/>{invoice.kind==='super_request'?<Chip selected={fundConfirmed} onPress={()=>setFundConfirmed(!fundConfirmed)}>Payment went to super fund</Chip>:null}<Button mode="contained" loading={busy} disabled={!amount||busy||(invoice.kind==='super_request'&&!fundConfirmed)} onPress={()=>void save()}>Record payment</Button></>}
+-  </ParityPage>;
+-}
+diff --git a/frontend_mobile/features/parity/invoicePaymentPolicy.ts b/frontend_mobile/features/parity/invoicePaymentPolicy.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9db2db7b2e894ea86f2aa5304ac59d53963c32a
+--- /dev/null
++++ b/frontend_mobile/features/parity/invoicePaymentPolicy.ts
+@@ -0,0 +1,57 @@
++import type { FinanceInvoice } from '@chemisttasker/shared-core';
++
++export type InvoicePaymentInput = {
++  request_key: string;
++  date: string;
++  amount: string;
++  reference: string;
++  fund_payment_confirmed: boolean;
++};
++
++export function ownedInvoicePaymentId(value: unknown): number | null {
++  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
++  const id = Number(value);
++  return Number.isSafeInteger(id) ? id : null;
++}
++
++export function paymentCents(value: unknown): number | null {
++  if (typeof value !== 'string' || !/^\d{1,10}(?:\.\d{1,2})?$/.test(value)) return null;
++  const [dollars, cents = ''] = value.split('.');
++  return Number(dollars) * 100 + Number(cents.padEnd(2, '0'));
++}
++
++export function paymentHttpStatus(error: unknown): number | undefined {
++  const value = error as { response?: { status?: number }; status?: number } | null;
++  return value?.response?.status ?? value?.status;
++}
++
++export function paymentAccessUnavailable(status: number | undefined) {
++  return status === 401 || status === 403 || status === 404;
++}
++
++export function isOwnedPaymentInvoice(invoice: FinanceInvoice | null, id: number): invoice is FinanceInvoice {
++  return !!invoice && invoice.id === id && typeof invoice.number === 'string'
++    && (invoice.kind === 'invoice' || invoice.kind === 'super_request') && !!invoice.payload
++    && (invoice.status === 'draft' || invoice.status === 'sent' || invoice.status === 'paid' || invoice.status === 'void')
++    && paymentCents(invoice.balance) !== null
++    && Array.isArray(invoice.payments) && invoice.payments.every(row => row != null
++      && Number.isSafeInteger(row.id) && row.id > 0 && typeof row.date === 'string'
++      && (row.reference == null || typeof row.reference === 'string'));
++}
++
++export function canRecordInvoicePayment(invoice: FinanceInvoice) {
++  return !invoice.voided && (invoice.status === 'draft' || invoice.status === 'sent')
++    && (paymentCents(invoice.balance) ?? 0) > 0;
++}
++
++// The explicit write response, not a later read or a balance change, can confirm
++// that this submission added a matching record. GET does not return request keys.
++export function confirmsInvoicePayment(
++  before: FinanceInvoice, result: FinanceInvoice | null, input: InvoicePaymentInput,
++): result is FinanceInvoice {
++  if (!isOwnedPaymentInvoice(result, before.id)) return false;
++  const existing = new Set(before.payments.map(row => row.id));
++  return result.payments.some(row => Number.isSafeInteger(row.id) && row.id > 0 && !existing.has(row.id)
++    && row.date === input.date && paymentCents(row.amount) === paymentCents(input.amount)
++    && (row.reference ?? '') === input.reference);
++}
+diff --git a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+index a5d9762d739de48e76c594b6b05f286613832f35..7eb1b972487d82a997b7f5791b77a54d931bf000 100644
+--- a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
++++ b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+@@ -12,6 +12,7 @@ import FinanceInvoiceEditor from './FinanceInvoiceEditor';
+ import InvoiceReminderDialog from './InvoiceReminderDialog';
+ import { receivedInvoiceActions } from './receivedInvoicePolicy';
+ import { nativeFileBytes } from '@/features/parity/nativeFileBytes';
++import { canRecordInvoicePayment } from '@/features/parity/invoicePaymentPolicy';
+ import { colors, font, radius, space, touch } from '@/constants/tokens';
+ import { useAuth } from '@/context/AuthContext';
+ import { SegmentTabs, tabPanelProps } from '@/components/ui/SegmentTabs';
+@@ -372,7 +373,13 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     const value: FinanceExpenseInput = initial || { request_key: key(), version: 1, supplier: '', description: '', category: 'Other', incurred_on: financeToday(), paid_on: null, amount: '', gst_amount: '0.00', tax_code: 'OUT_OF_SCOPE', business_use_percent: '100.00', gst_registered: false, evidence_confirmed: false, reimbursable: false, reference: '', notes: '' };
+     setFormError(''); setForm({ title: 'Expense details', fields: { supplier: value.supplier, description: value.description, category: value.category, incurred_on: value.incurred_on, paid_on: value.paid_on || '', amount: value.amount, gst_amount: value.gst_amount, tax_code: value.tax_code, business_use_percent: value.business_use_percent, reference: value.reference, notes: value.notes }, booleans: { gst_registered: value.gst_registered, evidence_confirmed: value.evidence_confirmed, reimbursable: value.reimbursable }, save: (fields, flags) => finance.saveExpense({ ...value, ...fields, ...flags, paid_on: fields.paid_on || null } as FinanceExpenseInput, initial?.id) });
+   };
+-  const paymentForm = (invoice: FinanceInvoice) => { const requestKey = key(); setSelected(null); setFormError(''); setForm({ title: `Record payment · ${invoice.number}`, fields: { amount: invoice.balance, date: financeToday(), reference: '' }, booleans: invoice.kind === 'super_request' ? { fund_payment_confirmed: false } : {}, save: (fields, flags) => finance.payment(invoice.id, { request_key: requestKey, date: fields.date, amount: fields.amount, reference: fields.reference, fund_payment_confirmed: !!flags.fund_payment_confirmed }) }); };
++  const openPayment = (invoice: FinanceInvoice) => {
++    if (receivedMode || !canRecordInvoicePayment(invoice) || scopeRef.current !== ownerScope
++      || getSessionGeneration() !== sessionGeneration) return;
++    setSelected(null);
++    clearInvoiceLink();
++    router.push(`/finance/invoices/${invoice.id}/payment` as any);
++  };
+   const reviewForm = (invoice: FinanceInvoice, kind: 'approve' | 'revise' | 'paid') => {
+     if (!canReviewReceived(invoice)) return;
+     setSelected(null); clearInvoiceLink(); setFormError('');
+@@ -586,7 +593,8 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+                 'This status can still be corrected later by editing and saving a new revision.',
+                 async () => { await finance.markPaid(selected.id, selected.version); setSelected(null); await load(); },
+               )}>Mark paid</Button>
+-              <Button disabled={Number(selected.balance) <= 0} onPress={() => paymentForm(selected)}>Record payment</Button>
++              <Button disabled={busy || !canRecordInvoicePayment(selected)} contentStyle={{ minHeight: touch.min }}
++                onPress={() => openPayment(selected)}>Record payment</Button>
+               {selected.kind === 'invoice' && selected.payload.super_mode === 'separate' && !selected.super_document_id ? <Button onPress={() => ask(
+                 'Create contribution request?',
+                 'Create a separate contribution request for payment to the super fund.',
+diff --git a/frontend_mobile/scripts/explorer-finance-access.test.cjs b/frontend_mobile/scripts/explorer-finance-access.test.cjs
+index 326ceb8e27abd862e41ddae9e4879e5faf8298fb..e84b6b4c72494ca1d2f0e595a1af5cd4a4a8c37f 100644
+--- a/frontend_mobile/scripts/explorer-finance-access.test.cjs
++++ b/frontend_mobile/scripts/explorer-finance-access.test.cjs
+@@ -33,6 +33,8 @@ test('every finance and invoice route prevents explorer screen mounts and allows
+     '@/utils/mobilePersona': { resolveInitialWorkspace: () => Promise.resolve('/explorer/dashboard') },
+     '@/components/FinanceAccess': { FinanceAccess: guard },
+     '@/features/parity/finance': { FinanceParityScreen: apiScreen },
++    '@/features/parity/FinanceInvoiceHistory': { __esModule: true, default: apiScreen },
++    '@/features/parity/FinanceInvoicePayment': { __esModule: true, default: apiScreen },
+     '@/roles/shared/invoices/InvoiceList': { __esModule: true, default: apiScreen },
+     '@/roles/shared/invoices/InvoiceDetail': { __esModule: true, default: apiScreen },
+     '@/roles/shared/invoices/InvoiceGenerate': { __esModule: true, default: apiScreen },
+diff --git a/frontend_mobile/scripts/m4-finance.test.cjs b/frontend_mobile/scripts/m4-finance.test.cjs
+index 5bcdad60046274df5412b6d262cb88b9e5bb80ad..bdd25bdd4e50a1af8b03f217b0bd249d3e3caf11 100644
+--- a/frontend_mobile/scripts/m4-finance.test.cjs
++++ b/frontend_mobile/scripts/m4-finance.test.cjs
+@@ -309,7 +309,7 @@ const customer = () => ({
+ });
+ 
+ function financeWorkspace(config = {}) {
+-  const h = createHooks(), state = { userId: 701, invoice: undefined, receivedMode: false, persona: 'owner', generation: 0, identityGeneration: 0 }, shares = [], files = [], calls = [];
++  const h = createHooks(), state = { userId: 701, invoice: undefined, receivedMode: false, persona: 'owner', generation: 0, identityGeneration: 0 }, shares = [], files = [], calls = [], destinations = [];
+   let list = [invoice(1, 'INV-1'), invoice(51, 'INV-51')];
+   const listeners = new Set();
+   const rotate = (generation) => {
+@@ -362,7 +362,7 @@ function financeWorkspace(config = {}) {
+     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
+     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+     'expo-router': {
+-      useRouter: () => ({ setParams() {}, replace() {} }),
++      useRouter: () => ({ setParams() {}, replace() {}, push: destination => destinations.push(destination) }),
+       useLocalSearchParams: () => ({ invoice: state.invoice }),
+     },
+     'expo-file-system': { File, Paths: { cache: 'CACHE' } },
+@@ -373,6 +373,7 @@ function financeWorkspace(config = {}) {
+     './FinanceInvoiceEditor': { __esModule: true, default: 'FinanceInvoiceEditor' },
+     './InvoiceReminderDialog': { __esModule: true, default: 'InvoiceReminderDialog' },
+     './receivedInvoicePolicy': compile('frontend_mobile/roles/shared/invoices/receivedInvoicePolicy.ts', {}),
++    '@/features/parity/invoicePaymentPolicy': compile('frontend_mobile/features/parity/invoicePaymentPolicy.ts', {}),
+     '@/features/parity/nativeFileBytes': { nativeFileBytes: config.bytes || (async blob => new Uint8Array(await blob.arrayBuffer())) },
+     '@/constants/tokens': palette,
+     '@/context/AuthContext': { useAuth: () => ({ user: state.userId == null ? null : { id: state.userId }, identityGeneration: state.identityGeneration }) },
+@@ -387,7 +388,7 @@ function financeWorkspace(config = {}) {
+   const props = () => ({ receivedMode: state.receivedMode, receivedPersona: state.persona });
+   const render = () => h.settled(module.default, props());
+   const renderNow = () => h.render(module.default, props());
+-  return { h, state, rotate, renderNow, files, shares, calls, finance, sharing, get list() { return list; },
++  return { h, state, rotate, renderNow, files, shares, calls, destinations, finance, sharing, get list() { return list; },
+     set list(value) { list = value; }, render };
+ }
+ const navigateTab = async (app, name) => {
+@@ -1402,3 +1403,39 @@ test('invalid, unavailable and stale-account history never mount the wrong invoi
+   assert.equal(nodes.find(n => n.type === 'Section').props.title, 'NEW-ACCOUNT');
+   assert.deepEqual(switched.calls, [[48, 701], [48, 702]]);
+ });
++
++test('issued Finance workspace opens only the selected owned payment route without a write', async () => {
++  const app = financeWorkspace();
++  await click(app, 'View invoice');
++  await click(app, 'Record payment');
++  assert.deepEqual(app.destinations, ['/finance/invoices/1/payment']);
++  assert.deepEqual(app.calls, []);
++  app.h.unmount();
++  const received = financeWorkspace();
++  received.state.receivedMode = true;
++  await click(received, 'Review invoice');
++  const nodes = await received.render();
++  assert.equal(button(nodes, 'Record payment'), undefined);
++  assert.deepEqual(received.destinations, []);
++  received.h.unmount();
++});
++
++test('a payment response must show a new matching receipt on the same owned invoice', () => {
++  const { ownedInvoicePaymentId, paymentCents, confirmsInvoicePayment, isOwnedPaymentInvoice } =
++    compile('frontend_mobile/features/parity/invoicePaymentPolicy.ts', {});
++  for (const invalid of [undefined, ['1'], '01', '1e2', '-1', '9007199254740992']) {
++    assert.equal(ownedInvoicePaymentId(invalid), null);
++  }
++  assert.equal(ownedInvoicePaymentId('51'), 51);
++  for (const invalid of [undefined, 'NaN', '1.001', '-1', '1e2', '$100']) assert.equal(paymentCents(invalid), null);
++  assert.equal(paymentCents('75.2'), 7520);
++  const receipt = { id: 12, date: '2026-11-07', amount: '55.00', reference: 'Fixture' };
++  const before = { ...invoice(51, 'INV-51'), payments: [receipt] };
++  const input = { date: '2026-11-07', amount: '55', reference: 'Fixture' };
++  const next = { ...before, payments: [receipt, { ...receipt, id: 13 }] };
++  assert.equal(confirmsInvoicePayment(before, before, input), false);
++  assert.equal(confirmsInvoicePayment(before, { ...next, id: 52 }, input), false);
++  assert.equal(confirmsInvoicePayment(before, { ...next, payments: [receipt, { ...receipt, id: 13, reference: 'Other' }] }, input), false);
++  assert.equal(confirmsInvoicePayment(before, next, input), true);
++  assert.equal(isOwnedPaymentInvoice({ ...before, payments: [null] }, 51), false);
++});
+diff --git a/frontend_web/e2e/component-content-state.mjs b/frontend_web/e2e/component-content-state.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..97ea18973c704d226d7c0dcefbaa199a95e18b0f
+--- /dev/null
++++ b/frontend_web/e2e/component-content-state.mjs
+@@ -0,0 +1,206 @@
++/** Isolated, network-free Playwright fixture for DashboardContentState. Does not boot the application. */
++import assert from "node:assert/strict";
++import { mkdir, mkdtemp, rm, readFile } from "node:fs/promises";
++import { createServer } from "node:http";
++import os from "node:os";
++import path from "node:path";
++import { fileURLToPath } from "node:url";
++import { chromium } from "playwright";
++import { build } from "vite";
++import react from "@vitejs/plugin-react";
++
++const webRoot = fileURLToPath(new URL("../", import.meta.url));
++const output = await mkdtemp(path.join(os.tmpdir(), "ct-content-state-"));
++const evidence = process.env.CONTENT_STATE_EVIDENCE;
++const baseline = process.env.CONTENT_STATE_BASELINE === "1";
++const fixture = fileURLToPath(new URL("./fixtures/content-state/index.html", import.meta.url));
++const cwdPath = "/e2e/fixtures/content-state/index.html";
++const stateSelector = "[data-ct-state]";
++let server, browser;
++
++async function withCase(name, viewport, query, verify, hasTouch = false) {
++  const context = await browser.newContext({ viewport, reducedMotion: "reduce", hasTouch });
++  try {
++    const page = await context.newPage();
++    const errors = [];
++    const outbound = [];
++    page.on("pageerror", error => errors.push(error.message));
++    await context.route("**/*", route => {
++      if (new URL(route.request().url()).origin === origin) return route.continue();
++      outbound.push(route.request().url());
++      return route.abort();
++    });
++    await page.goto(origin + cwdPath + "?" + new URLSearchParams(query));
++    const state = page.locator(stateSelector);
++    await state.waitFor();
++    await page.evaluate(() => document.fonts.ready);
++    if (verify) await verify(page, state, name);
++    if (evidence) await page.screenshot({ path: path.join(evidence, name + ".png"), fullPage: true, animations: "disabled" });
++    assert.deepEqual(errors, [], name + " page errors");
++    assert.deepEqual(outbound, [], name + " outbound requests");
++    console.log("PASS", name);
++  } finally {
++    await context.close();
++  }
++}
++
++async function assertGeometry(state) {
++  const metrics = await state.evaluate(element => {
++    const panel = element.getBoundingClientRect();
++    return {
++      panel: { left: panel.left, right: panel.right, scroll: element.scrollWidth, width: element.clientWidth, viewport: innerWidth },
++      items: [...element.querySelectorAll("h3,p,button")].map(item => {
++        const rect = item.getBoundingClientRect();
++        const range = document.createRange();
++        range.selectNodeContents(item);
++        const text = range.getBoundingClientRect();
++        return { tag: item.tagName, left: rect.left, right: rect.right, width: rect.width, height: rect.height,
++          textLeft: text.left, textRight: text.right, textBottom: text.bottom, bottom: rect.bottom };
++      }),
++    };
++  });
++  assert.ok(metrics.panel.scroll <= metrics.panel.width + 1, "Card must not scroll horizontally");
++  assert.ok(metrics.panel.left >= 0 && metrics.panel.right <= metrics.panel.viewport, "Card must stay within viewport");
++  for (const item of metrics.items) {
++    assert.ok(item.left >= metrics.panel.left && item.right <= metrics.panel.right, "Content must remain in card");
++    assert.ok(item.textLeft >= item.left - 1 && item.textRight <= item.right + 1, item.tag + " text must not clip horizontally");
++    assert.ok(item.textBottom <= item.bottom + 1, item.tag + " text must not clip vertically");
++    if (item.tag === "BUTTON") assert.ok(item.width >= 44 && item.height >= 44, "44 px minimum hit area");
++  }
++  return metrics;
++}
++
++async function checkContrast(state) {
++  const colors = await state.evaluate(element => ({
++    heading: getComputedStyle(element.querySelector("h3")).color,
++    copy: getComputedStyle(element.querySelector("p")).color,
++    surface: getComputedStyle(element).backgroundColor,
++    cta: getComputedStyle(element.querySelector("button")).color,
++    ctaBackground: getComputedStyle(element.querySelector("button")).backgroundColor,
++    ring: getComputedStyle(element.querySelector("button")).outlineColor,
++    secondary: getComputedStyle(element.querySelectorAll("button")[1]).color,
++    glyph: getComputedStyle(element.querySelector("[aria-hidden]")).color,
++    glyphBackground: getComputedStyle(element.querySelector("[aria-hidden]")).backgroundColor,
++  }));
++  const rgba = css => css.match(/[\d.]+/g).map(Number);
++  const luminance = channels => channels.slice(0, 3).reduce((sum, channel, i) => {
++    const srgb = channel / 255;
++    return sum + (srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][i];
++  }, 0);
++  const contrast = (fg, bg) => {
++    const [hi, low] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
++    return (hi + 0.05) / (low + 0.05);
++  };
++  const surface = rgba(colors.surface);
++  const flattenedBackground = (css) => {
++    const channels = rgba(css);
++    const alpha = channels[3] ?? 1;
++    return surface.slice(0, 3).map((channel, i) => channels[i] * alpha + channel * (1 - alpha));
++  };
++  const buttonBg = flattenedBackground(colors.ctaBackground);
++  for (const [name, value, min] of [
++    ["heading", contrast(rgba(colors.heading), surface), 4.5],
++    ["body", contrast(rgba(colors.copy), surface), 4.5],
++    ["primary", contrast(rgba(colors.cta), buttonBg), 4.5],
++    ["secondary", contrast(rgba(colors.secondary), surface), 4.5],
++    ["tone glyph", contrast(rgba(colors.glyph), flattenedBackground(colors.glyphBackground)), 3],
++    ["focus", contrast(rgba(colors.ring), surface), 3],
++  ]) {
++    console.log("  contrast", name, value.toFixed(2));
++    assert.ok(value >= min, name + " contrast must meet " + min);
++  }
++}
++
++async function verifyActions(page, state, error, long = false, name) {
++  const status = state.getByRole(error ? "alert" : "status");
++  assert.equal(await status.count(), 1);
++  assert.equal(await status.getByRole("button").count(), 0, "Live copy should not announce the controls");
++  await assertGeometry(state);
++  const primary = state.getByRole("button", { name: long ? /^Clear the currently/ : error ? "Try again" : "Clear filters" });
++  const secondary = state.getByRole("button", { name: long ? /^Open the timesheets/ : "Open timesheet history" });
++  assert.equal(await primary.count(), 1);
++  assert.equal(await secondary.count(), 1);
++  await page.keyboard.press("Tab");
++  assert.equal(await primary.evaluate(button => button === document.activeElement), true);
++  assert.deepEqual(await primary.evaluate(button => {
++    const css = getComputedStyle(button);
++    return [css.outlineStyle, css.outlineWidth, css.transitionDuration];
++  }), ["solid", "2px", "0s"]);
++  await checkContrast(state);
++  if (evidence) await page.screenshot({ path: path.join(evidence, name + "-focus.png"), fullPage: true, animations: "disabled" });
++  await page.keyboard.press("Enter");
++  assert.equal(await page.locator("output").getAttribute("data-activations"), "PRIMARY");
++  await page.keyboard.press("Tab");
++  assert.equal(await secondary.evaluate(button => button === document.activeElement), true);
++  await page.keyboard.press("Space");
++  assert.equal(await page.locator("output").getAttribute("data-activations"), "PRIMARY,SECONDARY");
++  await state.evaluate(() => document.activeElement?.blur());
++  await page.evaluate(() => window.scrollTo(0, 0));
++}
++
++const cases = [
++  ["empty-320-light", { width: 320, height: 720 }, { compact: "" }],
++  ["error-1440-dark", { width: 1440, height: 840 }, { theme: "dark", state: "error" }],
++  ["empty-panel-1440-dark", { width: 1440, height: 840 }, { theme: "dark", panel: "", long: "", large: "" }],
++];
++
++let origin;
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  await build({
++    root: webRoot,
++    configFile: false,
++    plugins: [react()],
++    logLevel: "error",
++    build: { outDir: output, rollupOptions: { input: fixture } },
++  });
++  server = createServer(async (request, response) => {
++    try {
++      const relative = new URL(request.url, "http://127.0.0.1").pathname.slice(1);
++      const file = path.resolve(output, relative);
++      if (!file.startsWith(output + path.sep)) {
++        response.writeHead(404).end();
++        return;
++      }
++      const type = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2" }[path.extname(file)];
++      const body = await readFile(file);
++      response.writeHead(200, { "Content-Type": type ?? "application/octet-stream" }).end(body);
++    } catch {
++      response.writeHead(404).end();
++    }
++  });
++  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
++  origin = "http://127.0.0.1:" + server.address().port;
++  browser = await chromium.launch({ executablePath: process.env.CONTENT_STATE_CHROMIUM || undefined, args: ["--no-sandbox"] });
++  for (const [name, viewport, options] of cases) {
++    await withCase("centered-" + name, viewport, options);
++    if (!baseline) {
++      await withCase("inline-" + name, viewport, { ...options, treatment: "inline" },
++        (page, state, caseName) => verifyActions(page, state, options.state === "error", "long" in options, caseName));
++    }
++  }
++  if (!baseline) {
++    await withCase("inline-touch-empty", { width: 390, height: 760 }, { treatment: "inline" },
++      async (page, state) => {
++        await assertGeometry(state);
++        await state.getByRole("button", { name: "Clear filters" }).tap();
++        assert.equal(await page.locator("output").getAttribute("data-activations"), "PRIMARY");
++      }, true);
++    await withCase("inline-error-withheld-action", { width: 390, height: 760 }, { treatment: "inline", state: "error", withheld: "", noCopy: "" },
++      async (_page, state) => {
++        const alert = state.getByRole("alert");
++        assert.equal(await alert.count(), 1);
++        assert.match(await alert.textContent(), /The request could not be completed\./);
++        assert.equal(await state.getByRole("button").count(), 0, "Do not invent retry if the caller withholds it");
++      });
++    await withCase("inline-loading", { width: 390, height: 760 }, { treatment: "inline", state: "loading" },
++      async (_page, state) => {
++        assert.equal(await state.getAttribute("aria-busy"), "true");
++        assert.equal(await state.getByRole("button").count(), 0);
++      });
++  }
++} finally {
++  await browser?.close();
++  if (server) await new Promise(resolve => server.close(resolve));
++  await rm(output, { recursive: true, force: true });
++}
+diff --git a/frontend_web/e2e/fixtures/content-state/index.html b/frontend_web/e2e/fixtures/content-state/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e19987a0521bcde4172b5d1ac5bbc55878cf074
+--- /dev/null
++++ b/frontend_web/e2e/fixtures/content-state/index.html
+@@ -0,0 +1,12 @@
++<!doctype html>
++<html lang="en">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <title>ChemistTasker content state fixture</title>
++</head>
++<body>
++  <div id="root"></div>
++  <script type="module" src="./main.tsx"></script>
++</body>
++</html>
+diff --git a/frontend_web/e2e/fixtures/content-state/main.tsx b/frontend_web/e2e/fixtures/content-state/main.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a538bd3b37d4f86104cdd459e05f36a698b6e12
+--- /dev/null
++++ b/frontend_web/e2e/fixtures/content-state/main.tsx
+@@ -0,0 +1,55 @@
++import { useState } from "react";
++import { createRoot } from "react-dom/client";
++import { Box, CssBaseline, ThemeProvider, Typography } from "@mui/material";
++import "@fontsource/inter/400.css";
++import "@fontsource/inter/600.css";
++import "@fontsource/outfit/500.css";
++import DashboardContentState from "../../../src/components/dashboard/DashboardContentState";
++import { createSleekTheme } from "../../../src/theme/sleekTheme";
++
++const options = new URLSearchParams(location.search);
++const dark = options.get("theme") === "dark";
++const kind = options.get("state") === "error" ? "error" : options.get("state") === "loading" ? "loading" : "empty";
++const inline = options.get("treatment") === "inline";
++const withheld = options.has("withheld");
++const noCopy = options.has("noCopy");
++if (options.has("large")) document.documentElement.style.setProperty("font-size", "200%");
++document.documentElement.dataset.ctTheme = dark ? "dark" : "light";
++
++function Fixture() {
++  const [actions, setActions] = useState<string[]>([]);
++  const long = options.has("long");
++  const isError = kind === "error";
++  const title = kind === "loading" ? "Loading timesheets" : isError ? "Couldn’t load these timesheets" : "No timesheets match";
++  const description = long
++    ? "Your selected pharmacy and dates have not changed. This is an unusually long contextual note for narrow layouts. WorkspaceReferenceWithoutAnyBreaks012345678901234567890123456789."
++    : isError ? "Your pharmacy and dates are still selected. Try again to check this period." : "Try another name or approval status.";
++  const actionLabel = long ? "Clear the currently selected shift status and staff filters" : isError ? "Try again" : "Clear filters";
++
++  return (
++    <ThemeProvider theme={createSleekTheme(dark ? "dark" : "light")}>
++      <CssBaseline />
++      <Box component="main" data-ct-tokens="" sx={{ maxWidth: options.has("panel") ? 318 : 1024, mx: "auto", px: 2, pt: 3, pb: 4 }}>
++        <Typography component="h1" variant="h4" gutterBottom>Timesheets</Typography>
++        <Typography component="p" sx={{ mt: 0, mb: 2, color: "var(--ct-text-secondary)" }}>Current period · Demo pharmacy</Typography>
++        <form onSubmit={(event) => { event.preventDefault(); setActions(history => [...history, "FORM"]); }}>
++          <DashboardContentState
++            kind={kind}
++            title={title}
++            description={noCopy ? undefined : description}
++            actionLabel={actionLabel}
++            onAction={withheld ? undefined : () => setActions(history => [...history, "PRIMARY"])}
++            secondaryAction={withheld || noCopy ? undefined : {
++              label: long ? "Open the timesheets from the previous approved period" : "Open timesheet history",
++              onAction: () => setActions(history => [...history, "SECONDARY"]),
++            }}
++            presentation={inline ? "inline" : undefined}
++            compact={options.has("compact")}
++          />
++        </form>
++        <output hidden data-activations={actions.join(",")} />
++      </Box>
++    </ThemeProvider>
++  );
++}
++createRoot(document.getElementById("root")!).render(<Fixture />);
+diff --git a/frontend_web/e2e/frontend-attendance-authority.spec.mjs b/frontend_web/e2e/frontend-attendance-authority.spec.mjs
+index 121f2f42634fabebca7532318ebb608e6f97fb65..0afb8eba5576b0ed7977b7bd4fcd847a59c49734 100644
+--- a/frontend_web/e2e/frontend-attendance-authority.spec.mjs
++++ b/frontend_web/e2e/frontend-attendance-authority.spec.mjs
+@@ -94,6 +94,8 @@ test('loss of current attendance authority removes private records and offers a
+   await expect(worker).toHaveCount(0);
+   await expect(page.getByText('Synthetic internal permission error')).toHaveCount(0);
+   await expect(page.getByRole('link', { name: 'Open rostered timesheets' })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Open dashboard', exact: true })).toBeEnabled();
+   allowed = true;
+   await page.getByRole('button', { name: 'Try again', exact: true }).click();
+   await expect(worker).toBeVisible();
+diff --git a/frontend_web/e2e/frontend-kiosk-capture-feedback.spec.mjs b/frontend_web/e2e/frontend-kiosk-capture-feedback.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2e8a03d00bab7a2bed8bca5b682c1cb476d19496
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-capture-feedback.spec.mjs
+@@ -0,0 +1,112 @@
++import { test, expect } from '@playwright/test';
++import { syntheticKioskReceipt, submitSyntheticKioskPin } from './support/syntheticKioskReceipt.mjs';
++
++const entry = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
++
++for (const [label, width, height] of [['terminal', 1280, 800], ['enlarged', 640, 640]]) {
++  test(`${label === 'enlarged' ? 'An' : 'A'} ${label} kiosk shows local clock and break receipts without claiming server approval`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height });
++    const { worker, blocked } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
++      { action: 'CLOCKED_IN', queued: true, confirmError: true },
++      { action: 'BREAK_START', queued: false, recovered: true },
++    ]);
++    await page.goto(entry);
++    if (label === 'enlarged') await page.addStyleTag({ content: 'html { font-size: 150% }' });
++    const staffInput = page.getByRole('textbox', { name: 'Staff email or ID' });
++    await submitSyntheticKioskPin(page, 'Confirm Clock In');
++    const receipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
++    const receiptStatus = receipt.getByRole('status');
++    await expect(receiptStatus).toContainText('Waiting to send to ChemistTasker.');
++    await expect(receiptStatus).toContainText(worker);
++    await expect(receiptStatus).toContainText('Recorded time: Fri, 4 Dec 2026, 3:59 pm AEST');
++    await expect(receiptStatus).not.toContainText(/confirmed by|accepted by/i);
++    await expect(receipt).toBeFocused();
++    await expect(staffInput).toHaveValue('');
++    const bounds = await receipt.boundingBox();
++    const formBounds = await page.getByRole('heading', { name: 'Use your staff PIN' }).boundingBox();
++    expect(bounds.x).toBeGreaterThanOrEqual(0);
++    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
++    expect(bounds.y + bounds.height).toBeLessThan(formBounds.y);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
++
++    if (process.env.CT_KIOSK_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++      const findings = await receipt.evaluate(async node => (await window.axe.run(node, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id }) => id));
++      expect(findings).toEqual([]);
++    }
++    await page.screenshot({ path: testInfo.outputPath(`${label}-queued-clock-in.png`), animations: 'disabled' });
++    const done = receipt.getByRole('button', { name: 'Dismiss attendance receipt' });
++    const doneBounds = await done.boundingBox();
++    expect(doneBounds.width).toBeGreaterThanOrEqual(44);
++    expect(doneBounds.height).toBeGreaterThanOrEqual(44);
++    await page.keyboard.press('Tab');
++    await expect(done).toBeFocused();
++    await page.keyboard.press('Enter');
++    await expect(receipt).toHaveCount(0);
++    await expect(staffInput).toBeFocused();
++    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
++
++    await page.getByRole('group', { name: 'Staff breaks' }).getByRole('button', { name: 'Paid break (10 min)' }).click();
++    await submitSyntheticKioskPin(page, 'Confirm Start Break');
++    const recovered = page.getByRole('region', { name: 'Earlier break start found' });
++    await expect(recovered).toContainText('This confirms the kiosk’s copy only.');
++    await expect(recovered).not.toContainText('Waiting to send to ChemistTasker.');
++    await page.screenshot({ path: testInfo.outputPath(`${label}-recovered-break.png`), animations: 'disabled' });
++    await expect.poll(() => page.evaluate(() => window.syntheticReceiptAudit)).toEqual([
++      { command: 'prepare', action: 'CLOCK_IN' },
++      { command: 'capture', action: 'CLOCK_IN', breakKind: null },
++      { command: 'confirm receipt' },
++      { command: 'prepare', action: 'BREAK_START' },
++      { command: 'capture', action: 'BREAK_START', breakKind: 'PAID' },
++      { command: 'confirm receipt' },
++    ]);
++    expect(blocked).toEqual([]);
++  });
++}
++
++test('unknown desktop capture does not display a stale receipt or automatically retry', async ({ page }, testInfo) => {
++  const { blocked } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
++    { action: 'CLOCKED_IN', queued: true },
++    { error: 'Internal disk write response interrupted' },
++  ]);
++  await page.goto(entry);
++  await submitSyntheticKioskPin(page, 'Confirm Clock In');
++  await expect(page.getByRole('region', { name: 'Clock-in saved on this kiosk' })).toBeVisible();
++  await page.getByRole('group', { name: 'Staff breaks' }).getByRole('button', { name: 'Unpaid break (30 min)' }).click();
++  await submitSyntheticKioskPin(page, 'Confirm Start Break');
++  await expect(page.getByRole('alert').filter({ hasText: 'Ask your manager to check attendance before entering it again.' })).toBeVisible();
++  await expect(page.getByText('Internal disk write response interrupted')).toHaveCount(0);
++  await expect(page.getByRole('region', { name: /clock-in saved|break start saved/i })).toHaveCount(0);
++  expect(await page.evaluate(() => window.syntheticReceiptAudit.filter(x => x.command !== 'prepare'))).toEqual([
++    { command: 'capture', action: 'CLOCK_IN', breakKind: null },
++    { command: 'confirm receipt' },
++    { command: 'capture', action: 'BREAK_START', breakKind: 'UNPAID' },
++  ]);
++  expect(blocked).toEqual([]);
++});
++
++test('server-backed browser clock distinguishes confirmed from provisional cover', async ({ page }, testInfo) => {
++  const { blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
++    { action: 'CLOCKED_IN', started_at: '2026-12-04T05:59:00Z', worker_name: 'Synthetic worker', is_provisional: true },
++    { action: 'CLOCKED_OUT', ended_at: '2026-12-04T05:59:00Z', worker_name: 'Synthetic worker', is_provisional: false },
++    { status: 503, error: 'Synthetic internal upstream error' },
++  ], { desktop: false });
++  await page.goto(entry);
++  for (const label of ['Clock-in recorded for review', 'Clock-out confirmed']) {
++    await submitSyntheticKioskPin(page, 'Confirm Clock In / Out');
++    const receipt = page.getByRole('region', { name: label });
++    await expect(receipt.getByRole('status')).toContainText('3:59 pm AEST');
++    if (label.includes('review')) await expect(receipt).toContainText('Your manager must approve this cover');
++    else await expect(receipt).not.toContainText('Your manager must approve this cover');
++    await expect(receipt).not.toContainText('Waiting to send');
++    await receipt.getByRole('button', { name: 'Dismiss attendance receipt' }).click();
++  }
++  await submitSyntheticKioskPin(page, 'Confirm Clock In / Out');
++  await expect(page.getByRole('alert').filter({ hasText: 'Ask your manager to check attendance before entering it again.' })).toBeVisible();
++  await expect(page.getByText('Synthetic internal upstream error')).toHaveCount(0);
++  await expect(page.getByRole('region', { name: /clock-(?:in|out) (?:confirmed|recorded)/i })).toHaveCount(0);
++  expect(browserWrites).toEqual(['POST', 'POST', 'POST']);
++  expect(blocked).toEqual([]);
++});
+diff --git a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+index 59f53f4e5de597be8b12995a40981fabb42a0a62..66f7b3d38fce86e921782af2515540ef6072a291 100644
+--- a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
++++ b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+@@ -211,13 +211,16 @@ test('kiosk staff receipt claims a new entry is waiting only when the saved rece
+   await page.goto(kioskRoute);
+   const id = page.getByRole('textbox', { name: 'Staff email or ID' });
+   const confirm = page.getByRole('button', { name: 'Confirm Clock In', exact: true });
+-  const receipt = page.getByRole('status').filter({ hasText: 'Saved on this kiosk.' });
++  const receipt = page.getByRole('status').filter({ hasText: 'Clock-in saved on this kiosk' });
+   for (const queued of [true, false]) {
+     await id.fill('alex.morgan@example.test');
+     for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
+     await confirm.click();
+-    await expect(receipt).toContainText(queued ? 'It’s waiting to be sent.' : 'Staff: Alex Morgan');
+-    if (!queued) await expect(receipt).not.toContainText('waiting to be sent');
++    await expect(receipt).toContainText(queued ? 'Waiting to send to ChemistTasker.' : 'Staff: Alex Morgan');
++    if (!queued) {
++      await expect(receipt).not.toContainText('Waiting to send to ChemistTasker');
++      await expect(receipt).toContainText('This confirms the kiosk’s copy only.');
++    }
+   }
+ });
+ 
+diff --git a/frontend_web/e2e/frontend-public-auth-continuation.spec.mjs b/frontend_web/e2e/frontend-public-auth-continuation.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d9e62c1427e90ae4a8b33cf6ea03f06201693e7
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-auth-continuation.spec.mjs
+@@ -0,0 +1,171 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.skip(process.env.CT_RUN_PUBLIC_POLISH !== '1', 'Use only the isolated local Next public site');
++
++const destination = '/shifts/public-board?state=QLD#public-fixture';
++const email = 'wave-a-auth@example.test';
++const withNext = (path, target = destination) => `${path}?${new URLSearchParams({ next: target })}`;
++const writesAllowed = new Set(['/users/password-reset/', '/users/login/', '/users/verify-otp/']);
++const passiveWrites = ['/users/token/refresh/'];
++
++async function setup(page, viewport, handlers = {}) {
++  const origin = new URL(process.env.CT_PUBLIC_POLISH_ORIGIN || 'http://127.0.0.1:43979').origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Synthetic auth suite requires a loopback server');
++  await page.setViewportSize(viewport);
++  const operations = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
++    const ep = path.replace(/^\/api\/(?:v1|platform)/, '');
++    if (handlers[ep]) {
++      if (writesAllowed.has(ep)) operations.push(ep);
++      return handlers[ep](route);
++    }
++    if (path === '/api/auth/session' || ep.endsWith('/users/me/') || passiveWrites.includes(ep)) {
++      return json(route, { detail: 'No active synthetic session' }, 401);
++    }
++    if (!['GET', 'HEAD'].includes(method)) {
++      operations.push(`unexpected:${ep}`);
++      return json(route, { detail: 'Synthetic writes are blocked' }, 405);
++    }
++    return undefined;
++  });
++  // Playwright matches the most recently attached route first: do not allow
++  // requests to any third-party host to fall through to the API fixture.
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++  return { origin, operations };
++}
++
++async function assertStep(page, path, target = destination) {
++  await expect(page).toHaveURL(url => url.pathname === path && url.searchParams.get('next') === target);
++}
++
++async function clearStoredReturn(page) {
++  await page.evaluate(() => sessionStorage.removeItem('ct:return-to'));
++}
++
++async function capture(page, testInfo, name) {
++  const evidenceDir = process.env.CT_AUTH_CONTINUATION_EVIDENCE_DIR;
++  if (evidenceDir) {
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: `${evidenceDir}/${name}-${page.viewportSize().width}.png`, fullPage: true });
++  }
++  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
++  if (process.env.CT_AXE_SCRIPT) {
++    await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++    const violations = await page.evaluate(async () => {
++      const target = document.querySelector('.ct-auth-shell');
++      if (!target) throw new Error('Expected the public auth form');
++      const { violations } = await window.axe.run(target, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] });
++      return violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target }) => target) }));
++    });
++    await testInfo.attach(`${name}-axe`, { body: JSON.stringify(violations), contentType: 'application/json' });
++    expect(violations).toEqual([]);
++  }
++}
++
++for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 960 }]) {
++  test(`login, registration and password recovery retain the public return path at ${viewport.width}px`, async ({ page }, testInfo) => {
++    let resetRequests = 0;
++    const { operations } = await setup(page, viewport, {
++      '/users/password-reset/': route => {
++        expect(route.request().postDataJSON()).toEqual({ email });
++        return ++resetRequests === 1
++          ? json(route, { detail: 'Synthetic timeout' }, 503)
++          : json(route, { detail: 'Synthetic reset request accepted' });
++      },
++    });
++    await page.goto(withNext('/login'));
++    const register = page.getByRole('link', { name: 'Register', exact: true });
++    await expect(register).toHaveAttribute('href', withNext('/register'));
++    await register.press('Enter');
++    await assertStep(page, '/register');
++    await expect(page.getByRole('button', { name: 'Show password', exact: true })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Show password confirmation', exact: true })).toBeVisible();
++    await clearStoredReturn(page);
++    await page.getByRole('link', { name: 'Login', exact: true }).press('Enter');
++    await assertStep(page, '/login');
++
++    await page.getByRole('link', { name: 'Forgot Password?' }).press('Enter');
++    await assertStep(page, '/password-reset');
++    const back = page.getByRole('link', { name: 'Back to sign in', exact: true });
++    await expect(back).toHaveAttribute('href', withNext('/login'));
++    expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    expect(operations).toEqual([]);
++    await capture(page, testInfo, 'after-reset-idle');
++    await back.focus();
++    await expect(back).toBeFocused();
++
++    const address = page.getByRole('textbox', { name: 'Email' });
++    const submit = page.getByRole('button', { name: 'Send Reset Link', exact: true });
++    await address.fill(email);
++    await submit.press('Enter');
++    await expect(page.getByRole('main').getByRole('alert')).toContainText('Try again in a moment');
++    await expect(address).toHaveValue(email);
++    await expect(back).toBeVisible();
++    await submit.press('Enter');
++    await expect(page.getByRole('main').getByRole('status')).toContainText('If this email is registered');
++    await capture(page, testInfo, 'after-reset-confirmation');
++    await clearStoredReturn(page);
++    await back.press('Enter');
++    await assertStep(page, '/login');
++    expect(operations).toEqual(['/users/password-reset/', '/users/password-reset/']);
++  });
++
++  test(`email verification carries the intended public board into sign-in at ${viewport.width}px`, async ({ page }, testInfo) => {
++    let emailVerified = false;
++    let signedIn = false;
++    const signedInUser = { ...roleUsers.pharmacist, email };
++    const { operations } = await setup(page, viewport, {
++      '/users/login/': route => {
++        if (!emailVerified) return json(route, { code: 'email_not_verified', detail: 'Please verify your email address.' }, 401);
++        signedIn = true;
++        return json(route, { access: 'synthetic-browser-access', user: signedInUser });
++      },
++      '/users/me/': route => signedIn
++        ? json(route, signedInUser)
++        : json(route, { detail: 'No active synthetic session' }, 401),
++      '/users/token/refresh/': route => signedIn
++        ? json(route, { access: 'synthetic-browser-access' })
++        : json(route, { detail: 'No active synthetic session' }, 401),
++      '/users/verify-otp/': route => {
++        expect(route.request().postDataJSON()).toEqual({ email, otp: '246810' });
++        emailVerified = true;
++        return json(route, { detail: 'Email verified.' });
++      },
++    });
++
++    await page.goto(withNext('/login'));
++    await page.getByRole('textbox', { name: 'Email' }).fill(email);
++    await page.getByLabel('Password', { exact: true }).fill('synthetic-fixture-password');
++    await page.getByRole('button', { name: 'Login', exact: true }).press('Enter');
++    await assertStep(page, '/otp-verify');
++    const back = page.getByRole('link', { name: 'Login', exact: true });
++    await expect(back).toHaveAttribute('href', withNext('/login'));
++    await expect(page.getByRole('textbox', { name: 'Email' })).toHaveValue(email);
++    await clearStoredReturn(page);
++    await capture(page, testInfo, 'after-email-verify');
++    await page.getByRole('textbox', { name: 'Verification code' }).fill('246810');
++    await page.getByRole('button', { name: 'Verify', exact: true }).press('Enter');
++    await assertStep(page, '/login');
++    expect(new URL(page.url()).searchParams.get('email')).toBeNull();
++
++    await page.getByLabel('Password', { exact: true }).fill('synthetic-fixture-password');
++    await page.getByRole('button', { name: 'Login', exact: true }).press('Enter');
++    await expect(page).toHaveURL(url => `${url.pathname}${url.search}${url.hash}` === destination);
++    await expect(page.getByRole('heading', { name: 'Locum shifts and pharmacy jobs' })).toBeVisible();
++    expect(operations).toEqual(['/users/login/', '/users/verify-otp/', '/users/login/']);
++  });
++}
++
++test('direct authentication and unsupported return destinations stay on the plain auth flow', async ({ page }) => {
++  const { operations } = await setup(page, { width: 390, height: 844 });
++  for (const entry of ['/login', withNext('/login', '/contact-us'), withNext('/login', 'https://outside.invalid/continue')]) {
++    await page.goto(entry);
++    const register = page.getByRole('link', { name: 'Register', exact: true });
++    await expect(register).toHaveAttribute('href', '/register');
++    await page.getByRole('link', { name: 'Forgot Password?' }).press('Enter');
++    await expect(page).toHaveURL(/\/password-reset$/);
++    await expect(page.getByRole('link', { name: 'Back to sign in', exact: true })).toHaveAttribute('href', '/login');
++  }
++  expect(operations).toEqual([]);
++});
+diff --git a/frontend_web/e2e/frontend-team-cover-attendance-handoff.spec.mjs b/frontend_web/e2e/frontend-team-cover-attendance-handoff.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a2dc038121f8d13f41ded7e5ecff7174a06a1d74
+--- /dev/null
++++ b/frontend_web/e2e/frontend-team-cover-attendance-handoff.spec.mjs
+@@ -0,0 +1,258 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const baseline = process.env.CT_WAVE_A_BASELINE === '1';
++const capture = async (page, testInfo, scene, width) => {
++  if (!process.env.CT_WAVE_A_SHOTS) return;
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: testInfo.outputPath(`${scene}-${width}.png`), animations: 'disabled' });
++};
++test.use({ timezoneId: 'Australia/Brisbane', viewport: { width: 390, height: 920 } });
++test.beforeEach(async ({ context, baseURL }) => {
++  await context.route('**/*', route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
++});
++const checkCoverAccessibility = async (page) => {
++  if (!process.env.CT_WAVE_A_AXE || baseline) return;
++  await page.addScriptTag({ path: process.env.CT_WAVE_A_AXE });
++  const issues = await page.evaluate(async () => (await window.axe.run('[aria-label="Team cover requests"]', {
++    runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
++  })).violations.map(({ id, nodes }) => ({ id, elements: nodes.map(({ target }) => target) })));
++  expect(issues).toEqual([]);
++};
++const teamCoverPath = '/attendance/roster/team-cover/';
++const requester = {
++  id: 72, assignment_id: 28, requester_name: 'Sofia Nightingale', own: false, kind: 'COVER',
++  date: '2026-12-04', start_time: '22:00:00', end_time: '05:00:00', role: 'PHARMACIST', timezone: 'Australia/Sydney',
++  status: 'PENDING', team_visible: false, can_invite: false, can_respond: true, note: null, candidates: [], invitations: [],
++};
++const teamBoard = (requests = [requester]) => ({
++  pharmacy_id: 101, pharmacy_name: 'Sydney Night Pharmacy', can_manage: false, worker_publication_enabled: false, requests,
++});
++const preview = {
++  request_id: requester.id, version: 'review-v1', response: null,
++  snapshot: {
++    pharmacy_id: 101, pharmacy_name: 'Sydney Night Pharmacy', date: requester.date,
++    start_time: requester.start_time, end_time: requester.end_time, timezone: requester.timezone, role: requester.role,
++    terms: { employment_type: 'PART_TIME', payroll_enabled: true, rates: { weekday: '52.00' } },
++  },
++};
++const teamCoverLink = '/dashboard/team-cover?pharmacy_id=101';
++const reviewButton = (page) => page.getByRole('button', { name: 'Review my cover terms', exact: true });
++
++for (const [mode, width] of [['outage', 320], ['denied', 390], ['wrong pharmacy', 1440]]) {
++  test(`team cover separates ${mode} from a verified empty list at ${width}px`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height: 940 });
++    if (mode === 'wrong pharmacy') await page.emulateMedia({ colorScheme: 'dark' });
++    const listReads = [], writes = [];
++    await installApiFixture(page, roleUsers.pharmacist, (route, { path, method, url }) => {
++      if (!path.includes(teamCoverPath)) return;
++      if (method !== 'GET') { writes.push(path); return json(route, {}, 409); }
++      listReads.push(url.searchParams.get('pharmacy_id'));
++      if (listReads.length > 1) return json(route, teamBoard([]));
++      if (mode === 'outage') return json(route, { detail: 'Synthetic upstream detail' }, 503);
++      if (mode === 'denied') return json(route, { detail: 'Synthetic scope detail' }, 403);
++      return json(route, { ...teamBoard(), pharmacy_id: 102, pharmacy_name: 'Unrelated pharmacy' });
++    });
++    await page.goto(teamCoverLink);
++    const headline = mode === 'outage' ? 'We couldn’t load team cover for this pharmacy.'
++      : mode === 'denied' ? 'Team cover isn’t available to you for this pharmacy.' : 'We couldn’t confirm the cover list for this pharmacy.';
++    const before = mode === 'outage' ? 'Request failed with status 503' : mode === 'denied'
++      ? 'Synthetic scope detail' : 'The pharmacy scope could not be verified.';
++    await expect(page.getByRole('alert').filter({ hasText: baseline ? before : headline })).toBeVisible();
++    await expect(page.getByText('No pending team cover requests.')).toHaveCount(0);
++    await expect(page.getByText('Unrelated pharmacy')).toHaveCount(0);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
++    await capture(page, testInfo, mode.replaceAll(' ', '-'), width);
++    if (baseline) return;
++    if (mode !== 'denied') await checkCoverAccessibility(page);
++    await expect(page.getByText(/Synthetic (upstream|scope) detail/)).toHaveCount(0);
++    const retry = page.getByRole('button', { name: 'Reload team cover' });
++    if (mode === 'denied') {
++      await expect(retry).toHaveCount(0);
++      await expect(page.getByRole('link', { name: 'Open dashboard', exact: true })).toHaveAttribute('href', '/dashboard/pharmacist/overview');
++      expect(listReads).toEqual(['101']);
++    } else {
++      expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++      await retry.press('Enter');
++      await expect(page.getByText('No pending team cover requests.')).toBeVisible();
++      await expect(page.getByRole('heading', { name: 'Cover requests', level: 2 })).toBeFocused();
++      expect(listReads).toEqual(['101', '101']);
++    }
++    expect(writes).toEqual([]);
++  });
++}
++
++test('an uncertain cover response does not offer a second write before checking the same board', async ({ page }, testInfo) => {
++  const listReads = [], previewReads = [], writes = [];
++  let accepted = false;
++  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method, url }) => {
++    if (path.endsWith(teamCoverPath) && method === 'GET') {
++      listReads.push(url.searchParams.get('pharmacy_id'));
++      return json(route, teamBoard(accepted ? [{ ...requester, can_respond: false }] : [requester]));
++    }
++    if (!path.endsWith(`${teamCoverPath}72/`)) return;
++    if (method === 'GET') { previewReads.push(path); return json(route, preview); }
++    writes.push(route.request().postDataJSON());
++    accepted = true;
++    return json(route, { detail: 'Synthetic interrupted outcome' }, 503);
++  });
++  await page.goto(teamCoverLink);
++  await reviewButton(page).press('Enter');
++  const sheet = page.getByText('Review your cover commitment', { exact: true });
++  await expect(sheet).toBeVisible();
++  if (!baseline) await expect(sheet).toBeFocused();
++  await expect(page.getByText('Weekday: $52.00/hour', { exact: true })).toBeVisible();
++  await page.getByRole('button', { name: 'Accept cover and my terms' }).press('Enter');
++  await expect(page.getByRole('alert').filter({ hasText: baseline ? 'Request failed with status 503' : 'We couldn’t confirm this cover decision.' })).toBeVisible();
++  expect(writes).toEqual([{ action: 'ACCEPTED', expected_version: 'review-v1' }]);
++  expect(previewReads).toHaveLength(1);
++  expect(listReads).toEqual(['101']);
++  await capture(page, testInfo, 'uncertain-response', 390);
++  if (baseline) {
++    await expect(reviewButton(page)).toBeEnabled();
++    return;
++  }
++  await expect(reviewButton(page)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Decline cover' })).toHaveCount(0);
++  await expect(page.getByText('Cover accepted. Waiting for manager approval.')).toHaveCount(0);
++  await page.getByRole('button', { name: 'Reload team cover' }).press('Enter');
++  await expect(page.getByRole('article', { name: `Cover request from ${requester.requester_name}` })).toBeVisible();
++  await expect(reviewButton(page)).toHaveCount(0);
++  expect(listReads).toEqual(['101', '101']);
++  expect(writes).toHaveLength(1);
++});
++
++test('worker receives a confirmed acknowledgement only after accepting the reviewed terms', async ({ page }) => {
++  test.skip(baseline, 'Focused positive control on the patched candidate.');
++  const reads = [], writes = [];
++  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method, url }) => {
++    if (path.endsWith(teamCoverPath)) {
++      reads.push(url.searchParams.get('pharmacy_id'));
++      return json(route, teamBoard(writes.length === 0 ? [requester] : [{ ...requester, can_respond: false }]));
++    }
++    if (!path.endsWith(`${teamCoverPath}72/`)) return;
++    if (method === 'GET') return json(route, preview);
++    writes.push(route.request().postDataJSON());
++    return json(route, { request_id: 72, invitation_id: 31, status: 'ACCEPTED' });
++  });
++  await page.goto(teamCoverLink);
++  await reviewButton(page).press('Enter');
++  await page.getByRole('button', { name: 'Accept cover and my terms' }).press('Enter');
++  await expect(page.getByText('Cover accepted. Waiting for manager approval.')).toBeVisible();
++  await expect(reviewButton(page)).toHaveCount(0);
++  expect(reads).toEqual(['101', '101']);
++  expect(writes).toEqual([{ action: 'ACCEPTED', expected_version: 'review-v1' }]);
++});
++
++test('owner can review the exact team board inside the current roster', async ({ page }) => {
++  test.skip(baseline, 'Focused positive control on the patched candidate.');
++  const scopes = [], writes = [];
++  await page.clock.setFixedTime(new Date('2026-12-03T02:00:00Z'));
++  await installApiFixture(page, roleUsers.owner, (route, { path, method, url }) => {
++    if (path.endsWith('/pharmacies/') && method === 'GET') return json(route, roleUsers.owner.pharmacies);
++    if (path.endsWith('/workforce/roster/workspace/') && method === 'GET') return json(route, {
++      period_id: 501, status: 'DRAFT', draft_revision: 3, published_revision: 0,
++      validation: { errors: [], warnings: [] }, summary: { coverage_shortfalls: 0 }, coverage_view: [],
++    });
++    if (!path.includes(teamCoverPath)) return;
++    if (method !== 'GET') { writes.push(path); return json(route, {}, 409); }
++    scopes.push(url.searchParams.get('pharmacy_id'));
++    return json(route, { ...teamBoard([{ ...requester, can_respond: false, can_invite: true }]), can_manage: true });
++  });
++  await page.goto('/dashboard/owner/manage-pharmacies/roster?workspace=internal&pharmacy=101&pharmacy_id=101');
++  const cover = page.getByRole('region', { name: 'Team cover requests' });
++  await expect(cover.getByText('No eligible colleagues to invite right now.')).toBeVisible();
++  await expect(cover.getByRole('button', { name: 'Share with team' })).toBeEnabled();
++  await expect(cover.getByRole('button', { name: 'Send invitation' })).toHaveCount(0);
++  await expect(cover.getByRole('button', { name: 'Review my cover terms' })).toHaveCount(0);
++  expect(scopes.every(id => id === '101')).toBe(true);
++  expect(scopes.length).toBeGreaterThan(0);
++  expect(writes).toEqual([]);
++});
++
++const site101 = { id: 101, name: 'Sydney Night Pharmacy', state: 'NSW', resolved_timezone: 'Australia/Sydney' };
++const site102 = { id: 102, name: 'Brisbane Day Pharmacy', state: 'QLD', resolved_timezone: 'Australia/Brisbane' };
++const manager = { ...roleUsers.admin, admin_assignments: [101, 102].map((id, index) => ({
++  ...roleUsers.admin.admin_assignments[0], id: 201 + index, pharmacy_id: id, pharmacy_name: id === 101 ? site101.name : site102.name,
++  admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'],
++})) };
++const overnight = {
++  provisional_id: 72, session_id: 82, worker_id: 18, worker_name: 'Overnight Cover Worker', worker_email: 'closed@example.test',
++  started_at: '2026-12-03T11:00:00Z', ended_at: '2026-12-03T18:00:00Z', cover_type: 'UNBOOKED_LOCUM_COVER', status: 'PENDING',
++};
++const inverted = { ...overnight, worker_name: 'Clock Times Need Checking', provisional_id: 73, session_id: 83, ended_at: '2026-12-03T10:00:00Z' };
++const pendingPath = '/attendance/manager/pending/';
++
++test('delegated attendance opens the linked site even when a different managed site is returned first', async ({ page }, testInfo) => {
++  const reads = [], writes = [];
++  await installApiFixture(page, manager, (route, { path, method, url }) => {
++    if (path.endsWith('/pharmacies/')) return json(route, [site102, site101]);
++    if (path.endsWith(pendingPath)) {
++      reads.push(url.searchParams.get('pharmacy_id'));
++      return json(route, url.searchParams.get('pharmacy_id') === '101' ? [overnight, inverted] : [{ ...overnight, worker_name: 'Different site worker' }]);
++    }
++    if (path.includes('/attendance/') && method !== 'GET') { writes.push(path); return json(route, {}, 409); }
++  });
++  await page.goto('/dashboard/admin/101/attendance-reviews');
++  if (baseline) {
++    await expect(page.getByRole('article', { name: 'Different site worker' })).toBeVisible();
++    await capture(page, testInfo, 'attendance-pinned-pharmacy', 390);
++    expect(reads).toEqual(['102']);
++    return;
++  }
++  const valid = page.getByRole('article', { name: overnight.worker_name });
++  const invalid = page.getByRole('article', { name: inverted.worker_name });
++  await expect(valid).toContainText(/3 Dec 2026.*10:00 pm AEDT.*4 Dec 2026.*5:00 am AEDT/i);
++  await expect(valid.getByRole('button', { name: 'Approve', exact: true })).toBeEnabled();
++  await expect(invalid).toContainText('Check clock times');
++  await expect(invalid).toContainText('Time unavailable');
++  await expect(invalid).not.toContainText('needs to clock out');
++  await expect(invalid.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
++  await expect(invalid.getByRole('button', { name: 'Clock times', exact: true })).toBeEnabled();
++  await expect(page.getByText('Different site worker')).toHaveCount(0);
++  await expect(page.getByRole('link', { name: 'Open rostered timesheets' })).toHaveAttribute('href', '/dashboard/workforce/timesheets?pharmacy_id=101');
++  expect(reads).toEqual(['101']);
++  expect(writes).toEqual([]);
++  await capture(page, testInfo, 'attendance-pinned-pharmacy', 390);
++});
++
++for (const [mode, target] of [
++  ['malformed', '/dashboard/owner/attendance-reviews?pharmacy_id=1e2'],
++  ['duplicate', '/dashboard/owner/attendance-reviews?pharmacy_id=101&pharmacy_id=102'],
++  ['not-current', '/dashboard/admin/101/attendance-reviews'],
++]) {
++  test(`attendance does not fall back to another pharmacy for a ${mode} scoped link`, async ({ page }) => {
++    test.skip(baseline, 'Focused regression on the patched candidate.');
++    const reads = [], writes = [];
++    await installApiFixture(page, mode === 'not-current' ? manager : roleUsers.owner, (route, { path, method }) => {
++      if (path.endsWith('/pharmacies/')) return json(route, [site102]);
++      if (path.endsWith(pendingPath)) { reads.push(path); return json(route, []); }
++      if (path.includes('/attendance/') && method !== 'GET') { writes.push(path); return json(route, {}, 409); }
++    });
++    await page.goto(target);
++    await expect(page.getByRole('heading', { name: mode === 'not-current' ? 'Attendance access is unavailable' : 'Attendance link is unavailable' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Open dashboard', exact: true })).toBeEnabled();
++    await expect(page.getByRole('link', { name: 'Open rostered timesheets' })).toHaveCount(0);
++    expect(reads).toEqual([]);
++    expect(writes).toEqual([]);
++  });
++}
++
++test('owner attendance deep link reads the requested managed pharmacy, not the first managed pharmacy', async ({ page }) => {
++  test.skip(baseline, 'Focused positive owner-scope control on the patched candidate.');
++  const reads = [], writes = [];
++  const owner = { ...roleUsers.owner, pharmacies: [site102, site101] };
++  await installApiFixture(page, owner, (route, { path, method, url }) => {
++    if (path.endsWith('/pharmacies/')) return json(route, [site102, site101]);
++    if (path.endsWith(pendingPath)) {
++      reads.push(url.searchParams.get('pharmacy_id'));
++      return json(route, [overnight]);
++    }
++    if (path.includes('/attendance/') && method !== 'GET') { writes.push(path); return json(route, {}, 409); }
++  });
++  await page.goto('/dashboard/owner/attendance-reviews?pharmacy_id=101');
++  await expect(page.getByRole('article', { name: overnight.worker_name })).toContainText('10:00 pm AEDT');
++  await expect(page.getByRole('link', { name: 'Open rostered timesheets' })).toHaveAttribute('href', '/dashboard/workforce/timesheets?pharmacy_id=101');
++  expect(reads).toEqual(['101']);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/e2e/frontend-timesheet-period-inline-state.spec.mjs b/frontend_web/e2e/frontend-timesheet-period-inline-state.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..408780d4eea29c2dd4eb1ce1b58ddb992ce1b8f6
+--- /dev/null
++++ b/frontend_web/e2e/frontend-timesheet-period-inline-state.spec.mjs
+@@ -0,0 +1,127 @@
++import { mkdir } from 'node:fs/promises';
++import path from 'node:path';
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const evidence = process.env.CT_PERIOD_INLINE_EVIDENCE;
++const routeURL = '/dashboard/workforce/timesheets?pharmacy_id=101';
++const periodsURL = '/api/v1/workforce/timesheet-periods/';
++const timesheetsURL = '/api/v1/workforce/timesheets/';
++const pharmacy = { id: 101, name: 'Scope Pharmacy', timezone: 'Australia/Brisbane' };
++const periods = [
++  { id: 501, pharmacy_id: 101, start_date: '2026-11-09', end_date: '2026-11-22', status: 'OPEN' },
++  { id: 502, pharmacy_id: 101, start_date: '2026-11-23', end_date: '2026-12-06', status: 'OPEN' },
++  { id: 503, pharmacy_id: 101, start_date: '2026-10-26', end_date: '2026-11-08', status: 'OPEN' },
++];
++
++const timesheet = periodId => ({
++  id: periodId + 100,
++  worker: { id: periodId + 10, name: periodId === 501 ? 'Earlier Period Worker' : 'Selected Period Worker' },
++  pharmacy, status: 'NEEDS_REVIEW',
++  worked_minutes: 420, rostered_minutes: 450, reviewed_minutes: 0, contracted_minutes: null,
++  approved_leave_minutes: 0, blocking_checks: 0, warning_checks: 0, comments_count: 0, needs_rebuild: false,
++});
++const manager = { ...roleUsers.admin, admin_assignments: roleUsers.admin.admin_assignments.map(row => ({
++  ...row, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'],
++})) };
++
++test.use({ timezoneId: 'Australia/Brisbane', reducedMotion: 'reduce' });
++async function capture(locator, width, state) {
++  if (!evidence) return;
++  await mkdir(evidence, { recursive: true });
++  await locator.evaluate(() => document.fonts.ready);
++  await locator.screenshot({ path: path.join(evidence, `${width}-${state}.png`), animations: 'disabled' });
++}
++
++for (const width of [320, 1440]) {
++  test(`selected pharmacy timesheet period outages and filters are recoverable without writes at ${width}px`, async ({ page, baseURL }) => {
++    await page.setViewportSize({ width, height: 960 });
++    // Assets and synthetic API requests are only allowed through the local app fixture.
++    await page.route('**/*', route => {
++      if (new URL(route.request().url()).origin !== new URL(baseURL).origin) return route.abort();
++      return route.fallback();
++    });
++    const errors = [];
++    page.on('pageerror', error => errors.push(String(error)));
++    const reads = [], writes = [];
++    let selectedFailed = false;
++    await installApiFixture(page, manager, async (route, { method, path, url }) => {
++      if (method === 'GET' && path.endsWith('/pharmacies/')) return json(route, [pharmacy]);
++      if (!path.startsWith(periodsURL) && !path.startsWith(timesheetsURL)) return;
++      if (method !== 'GET') {
++        writes.push([method, path]);
++        return json(route, { error: 'Mutations not allowed in this read-only fixture' }, 405);
++      }
++      if (path === periodsURL) {
++        reads.push(['list-periods', Number(url.searchParams.get('pharmacy_id'))]);
++        return json(route, periods);
++      }
++      const summaryMatch = path.match(/\/timesheet-periods\/(\d+)\/summary\/$/);
++      if (summaryMatch) {
++        const periodId = Number(summaryMatch[1]);
++        reads.push(['summary', periodId]);
++        return json(route, { period_id: periodId, total_timesheets: Number(periodId !== 503), blocking_timesheets: 0,
++          warning_checks: 0, pending_leave_requests: 0, open_sessions: 0, ready_timesheets: 0 });
++      }
++      if (path === timesheetsURL) {
++        const periodId = Number(url.searchParams.get('period_id'));
++        const search = url.searchParams.get('search');
++        const status = url.searchParams.get('status');
++        reads.push(['workers', periodId, search, status]);
++        if (periodId === 502 && !selectedFailed) {
++          selectedFailed = true;
++          return json(route, { error: 'Synthetic selected-period failure' }, 503);
++        }
++        return json(route, periodId === 503 || search || status ? [] : [timesheet(periodId)]);
++      }
++    });
++
++    await page.goto(routeURL);
++    const workers = page.getByRole('region', { name: 'Workers' });
++    const period = page.getByRole('combobox', { name: 'Period' });
++    const search = workers.getByRole('textbox', { name: 'Search worker' });
++    const status = workers.getByRole('combobox', { name: 'Status' });
++    await expect(workers.getByRole('button', { name: /Review Earlier Period Worker/ })).toBeVisible();
++    await period.click();
++    await page.getByRole('option', { name: /23 Nov – 6 Dec 2026/ }).click();
++    const outage = workers.getByRole('alert');
++    await expect(outage).toContainText("We couldn't load these timesheets");
++    await expect(workers.getByText('No timesheets match', { exact: true })).toHaveCount(0);
++    await expect(workers.getByRole('button', { name: /Review Earlier Period Worker/ })).toHaveCount(0);
++    await capture(workers, width, 'outage');
++    const retry = workers.getByRole('button', { name: 'Try again' });
++    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    const beforeRetry = reads.length;
++    await retry.press('Enter');
++    await expect(workers.getByRole('button', { name: /Review Selected Period Worker/ })).toBeVisible();
++    expect(reads.slice(beforeRetry)).toEqual([['summary', 502], ['workers', 502, null, null]]);
++    await expect(period).toContainText('23 Nov – 6 Dec 2026');
++    await capture(workers, width, 'healthy');
++
++    await search.fill('Someone else');
++    await expect(workers.getByRole('status')).toContainText('No timesheets match');
++    await status.click();
++    await page.getByRole('option', { name: 'Approved', exact: true }).click();
++    await expect.poll(() => reads.at(-1)).toEqual(['workers', 502, 'Someone else', 'APPROVED']);
++    await expect(workers.getByRole('status')).toContainText('No timesheets match');
++    await capture(workers, width, 'filtered');
++    const clear = workers.getByRole('button', { name: 'Clear filters' });
++    expect((await clear.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    const beforeClear = reads.length;
++    await clear.press('Space');
++    await expect(search).toHaveValue('');
++    await expect.poll(() => status.evaluate(node => node.parentElement.querySelector('input').value)).toBe('');
++    await expect(workers.getByRole('button', { name: /Review Selected Period Worker/ })).toBeVisible();
++    await expect(period).toContainText('23 Nov – 6 Dec 2026');
++    expect(reads.slice(beforeClear)).toEqual([['summary', 502], ['workers', 502, null, null]]);
++
++    await period.click();
++    await page.getByRole('option', { name: /26 Oct – 8 Nov 2026/ }).click();
++    await expect(workers.getByRole('status')).toContainText('No timesheets in this period yet');
++    await expect(workers.getByRole('button')).toHaveCount(0);
++    await capture(workers, width, 'known-empty');
++    expect(reads.filter(([kind]) => kind === 'list-periods')).toEqual([['list-periods', 101]]);
++    expect(writes).toEqual([]);
++    expect(errors).toEqual([]);
++  });
++}
+diff --git a/frontend_web/e2e/support/syntheticKioskReceipt.mjs b/frontend_web/e2e/support/syntheticKioskReceipt.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..680ab7d076f47ecc8938095502add8f59bdc1ff6
+--- /dev/null
++++ b/frontend_web/e2e/support/syntheticKioskReceipt.mjs
+@@ -0,0 +1,82 @@
++const terminal = {
++  paired: true,
++  installation_id: 'synthetic-wave-a-terminal',
++  pharmacy_id: 101,
++  pharmacy_name: 'Burleigh Waters Community Pharmacy and Wellness Centre',
++  pharmacy_timezone: 'Australia/Brisbane',
++};
++const worker = 'Alexandria Morgan Fitzpatrick';
++
++export async function syntheticKioskReceipt(page, origin, scenarios, { desktop = true } = {}) {
++  const blocked = [];
++  const browserWrites = [];
++  await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++  await page.route('**/*', (route) => {
++    const url = new URL(route.request().url());
++    if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
++    if (!desktop && url.origin === origin) {
++      const payload = url.pathname.endsWith('/attendance/kiosk/qr/')
++        ? { ...terminal, qr_token: 'synthetic-wave-a-qr', expires_at: '2026-12-04T06:00:45Z' }
++        : url.pathname.endsWith('/users/csrf/')
++          ? { csrfToken: 'synthetic-csrf' }
++          : url.pathname.endsWith('/attendance/kiosk/pin-clock/')
++          ? scenarios[browserWrites.push(route.request().method()) - 1] : null;
++      if (payload) return route.fulfill({ status: payload.status ?? 200, contentType: 'application/json', body: JSON.stringify(payload) });
++    }
++    blocked.push(url.pathname);
++    return route.abort();
++  });
++  await page.routeWebSocket('**/*', (ws) => ws.close());
++  await page.addInitScript(({ data, workerName, cases, useDesktop }) => {
++    if (!useDesktop) {
++      localStorage.setItem('ctk_kiosk_device_token', 'synthetic-browser-terminal');
++      localStorage.setItem('ctk_kiosk_pharmacy_id', String(data.pharmacy_id));
++      localStorage.setItem('ctk_kiosk_pharmacy_name', data.pharmacy_name);
++      return;
++    }
++    let captureIndex = 0;
++    window.syntheticReceiptAudit = [];
++    window.__TAURI_INTERNALS__ = {
++      invoke: async (command, args) => {
++        if (command === 'kiosk_status') return data;
++        if (command === 'fetch_online_qr') {
++          return { ...data, qr_token: 'synthetic-wave-a-qr', expires_at: '2026-12-04T06:00:45Z' };
++        }
++        if (command === 'prepare_capture_request') {
++          window.syntheticReceiptAudit.push({
++            command: 'prepare', action: args.requestedAction,
++          });
++          return `synthetic-request-${captureIndex + 1}`;
++        }
++        if (command === 'capture_pin_attendance') {
++          const scenario = cases[captureIndex++];
++          window.syntheticReceiptAudit.push({
++            command: 'capture', action: args.requestedAction, breakKind: args.breakKind ?? null,
++          });
++          if (!scenario) throw new Error('Unexpected additional synthetic capture');
++          if (scenario.error) throw scenario.error;
++          return {
++            action: scenario.action,
++            worker_name: workerName,
++            recovered: scenario.recovered ?? false,
++            event: { event_id: `synthetic-event-${captureIndex}`, queued: scenario.queued, captured_at: '2026-12-04T05:59:00Z' },
++          };
++        }
++        if (command === 'confirm_capture_receipt') {
++          window.syntheticReceiptAudit.push({ command: 'confirm receipt' });
++          if (cases[captureIndex - 1].confirmError) throw new Error('Synthetic delivery interruption');
++          return;
++        }
++        throw new Error(`Unexpected synthetic bridge command: ${command}`);
++      },
++    };
++  }, { data: terminal, workerName: worker, cases: scenarios, useDesktop: desktop });
++  return { worker, blocked, browserWrites };
++}
++
++export async function submitSyntheticKioskPin(page, confirmLabel) {
++  const identifier = page.getByRole('textbox', { name: 'Staff email or ID' });
++  await identifier.fill('synthetic.staff@example.test');
++  for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
++  await page.getByRole('button', { name: confirmLabel, exact: true }).click();
++}
+diff --git a/frontend_web/landing_next/migrated/pages/OTPVerify.tsx b/frontend_web/landing_next/migrated/pages/OTPVerify.tsx
+index 61ebe86e349cfed35518322b9311d1d16b14af48..043be1a194a2cbd8da1658eba0ab4b6c164b3d14 100644
+--- a/frontend_web/landing_next/migrated/pages/OTPVerify.tsx
++++ b/frontend_web/landing_next/migrated/pages/OTPVerify.tsx
+@@ -1,5 +1,6 @@
+ import React, { useEffect, useRef, useState } from 'react';
+ import { useNavigate, Link as RouterLink, useLocation } from '@/public/navigation';
++import { authStepHref } from '@/public/auth-continuation';
+ import {
+   TextField,
+   Button,
+@@ -17,6 +18,7 @@ import AuthLayout from '../layouts/AuthLayout'; // Import the new layout
+ export default function OTPVerify() {
+   const navigate = useNavigate();
+   const location = useLocation();
++  const loginHref = authStepHref('/login', location.search);
+   const emailFromState = location.state?.email || '';
+   const [email, setEmail] = useState(emailFromState);
+   const emailInput = useRef<HTMLInputElement>(null);
+@@ -44,7 +46,7 @@ export default function OTPVerify() {
+       await browserVerifyEmailOtp({ baseUrl: API_BASE_URL }, email, otp);
+       clearRegistrationCorrection();
+       setStatus('Verification successful! Redirecting...');
+-      setTimeout(() => navigate('/login', { state: { email } }), 800);
++      setTimeout(() => navigate(loginHref, { replace: true, state: { email } }), 800);
+ 
+     } catch (err) {
+       if (err && typeof err === 'object' && 'status' in err) {
+@@ -146,7 +148,7 @@ export default function OTPVerify() {
+         )}
+         <Typography variant="body2" mt={3} textAlign="center">
+           Back to{' '}
+-          <Link component={RouterLink} to="/login" fontWeight="bold" color="#5222B8">
++          <Link component={RouterLink} to={loginHref} fontWeight="bold" color="#5222B8">
+             Login
+           </Link>
+         </Typography>
+diff --git a/frontend_web/landing_next/migrated/pages/PasswordResetRequestPage.tsx b/frontend_web/landing_next/migrated/pages/PasswordResetRequestPage.tsx
+index 92ce150a9ddae0eea4bda6fd090ba4e093e955f0..08374296e1e6cbaabbddb2c9fae792f819f5b1d4 100644
+--- a/frontend_web/landing_next/migrated/pages/PasswordResetRequestPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/PasswordResetRequestPage.tsx
+@@ -1,11 +1,15 @@
+ import React, { useEffect, useState } from "react";
+-import { TextField, Button, Alert, CircularProgress } from "@mui/material";
++import { TextField, Button, Alert, Box, CircularProgress, Typography } from "@mui/material";
++import { ArrowBack } from '@mui/icons-material';
++import { Link as RouterLink, useLocation } from '@/public/navigation';
++import { authStepHref } from '@/public/auth-continuation';
+ import { API_BASE_URL } from '../constants/api';
+ import { browserRequestPasswordReset } from '@chemisttasker/shared-core';
+ import AuthLayout from "../layouts/AuthLayout"; // Import the new layout
+ import { setRobotsMeta } from "../utils/seo";
+ 
+ export default function PasswordResetRequestPage() {
++  const { search } = useLocation();
+   useEffect(() => {
+     setRobotsMeta("noindex,follow");
+     return () => setRobotsMeta();
+@@ -24,24 +28,33 @@ export default function PasswordResetRequestPage() {
+     setMessage("");
+     try {
+       await browserRequestPasswordReset({ baseUrl: API_BASE_URL }, email);
+-      setMessage("If this email is registered, a reset link has been sent.");
++      setMessage("If this email is registered, check your inbox or junk folder for a reset link.");
+     } catch (err) {
+-      setError("Something went wrong. Please try again.");
++      setError("We couldn’t request a reset link. Try again in a moment.");
+     } finally {
+       setLoading(false);
+     }
+   };
+ 
+   return (
+-    <AuthLayout title="Reset Your Password">
++    <AuthLayout title="Reset your password">
++      <Typography color="text.secondary" sx={{ mb: 2 }}>
++        Enter the email address you use to sign in.
++      </Typography>
+       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+-      {message && <Alert severity="success" sx={{ mb: 2 }}>{message}</Alert>}
++      {message && <Alert severity="success" role="status" sx={{ mb: 2 }}>{message}</Alert>}
+       <form onSubmit={handleSubmit}>
+-        <TextField fullWidth margin="normal" label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
++        <TextField fullWidth margin="normal" label="Email" type="email" value={email} autoComplete="email" onChange={e => setEmail(e.target.value)} required />
+         <Button fullWidth type="submit" variant="contained" disabled={loading} sx={{ mt: 2, py: 1.5, backgroundColor: '#5222B8', '&:hover': {backgroundColor: '#00877d'} }}>
+           {loading ? <CircularProgress size={24} color="inherit"/> : "Send Reset Link"}
+         </Button>
+       </form>
++      <Box sx={{ mt: 2.5, textAlign: "center" }}>
++        <Button component={RouterLink} to={authStepHref("/login", search)} startIcon={<ArrowBack />}
++          sx={{ minHeight: 44, px: 2, textTransform: "none", color: "#5222B8" }}>
++          Back to sign in
++        </Button>
++      </Box>
+     </AuthLayout>
+   );
+ }
+diff --git a/frontend_web/landing_next/migrated/pages/login.tsx b/frontend_web/landing_next/migrated/pages/login.tsx
+index fc875d545fa701ee0237c5cdb0d7ed0c90be1e22..be0de97b08c130e08e46242789dc128d656af44a 100644
+--- a/frontend_web/landing_next/migrated/pages/login.tsx
++++ b/frontend_web/landing_next/migrated/pages/login.tsx
+@@ -3,6 +3,7 @@ import {useSession} from '../../shared/session-provider';
+ import {returnDestination, rememberDestination, finishDestination, announceSession} from '../../shared/browser-session';
+ import { useEffect, useRef, useState } from 'react';
+ import { useNavigate, Link as RouterLink, useLocation } from '@/public/navigation';
++import { authStepHref } from '@/public/auth-continuation';
+ import {
+   Typography,
+   TextField,
+@@ -239,7 +240,7 @@ export default function Login() {
+           (msg && msg.toLowerCase().includes("verify your email"))
+         ) {
+           if (data?.correction_token) rememberRegistrationCorrection(email, data.correction_token);
+-          navigate("/otp-verify", { state: { email: email.toLowerCase() } });
++          navigate(authStepHref("/otp-verify", location.search), { state: { email: email.toLowerCase() } });
+         }
+ 
+       } else {
+@@ -343,14 +344,14 @@ export default function Login() {
+         </form>
+ 
+         {!challenge && <><Box mt={2} textAlign="center">
+-          <Link component={RouterLink} to="/password-reset" color="#5222B8">
++          <Link component={RouterLink} to={authStepHref("/password-reset", location.search)} color="#5222B8">
+             Forgot Password?
+           </Link>
+         </Box>
+ 
+         <Typography variant="body2" mt={3} textAlign="center">
+           Don&apos;t have an account?{' '}
+-          <Link component={RouterLink} to="/register" fontWeight="bold" color="#5222B8">
++          <Link component={RouterLink} to={authStepHref("/register", location.search)} fontWeight="bold" color="#5222B8">
+             Register
+           </Link>
+         </Typography>
+diff --git a/frontend_web/landing_next/migrated/pages/register.tsx b/frontend_web/landing_next/migrated/pages/register.tsx
+index 14a52ef47b054b600a0b9abb71197b1bc113e3b4..0992be69fe6dad2ecafbcfcb60c4d52a32f3e2ff 100644
+--- a/frontend_web/landing_next/migrated/pages/register.tsx
++++ b/frontend_web/landing_next/migrated/pages/register.tsx
+@@ -1,6 +1,7 @@
+ import useLegalDocuments from "@chemisttasker/shared-ui/useLegalDocuments";
+ import React, { useEffect, useState } from "react";
+ import { useNavigate, useSearchParams, Link as RouterLink } from "@/public/navigation";
++import { authStepHref } from "@/public/auth-continuation";
+ import ReCAPTCHA from "react-google-recaptcha";
+ import {
+   Button,
+@@ -30,6 +31,7 @@ export default function Register() {
+   const navigate = useNavigate();
+   const { versions: legalVersions, error: legalError, retry: retryLegal } = useLegalDocuments(API_BASE_URL);
+   const [searchParams] = useSearchParams();
++  const authSearch = searchParams.toString();
+   const referralCode = searchParams.get("referral_code") || "";
+   const referralShiftId = searchParams.get("referral_shift_id") || "";
+   const referralEventId = searchParams.get("referral_event_id") || "";
+@@ -100,7 +102,7 @@ export default function Register() {
+       const result = await browserRegisterAccount({ baseUrl: API_BASE_URL }, payload);
+       rememberRegistrationCorrection(formData.email, result.correction_token);
+ 
+-      navigate("/otp-verify", { state: { email: formData.email.toLowerCase() } });
++      navigate(authStepHref("/otp-verify", authSearch), { state: { email: formData.email.toLowerCase() } });
+     } catch (err: any) {
+       const responseData =
+         err?.payload ?? err?.response?.data ??
+@@ -160,16 +162,16 @@ export default function Register() {
+         )}
+         {isDuplicateEmail && (
+           <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 2 }}>
+-            <Button component={RouterLink} to="/login" variant="contained" sx={{ bgcolor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Log in</Button>
+-            <Button component={RouterLink} to="/password-reset" variant="outlined" sx={{ color: "#5222B8", borderColor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Reset password</Button>
++            <Button component={RouterLink} to={authStepHref("/login", authSearch)} variant="contained" sx={{ bgcolor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Log in</Button>
++            <Button component={RouterLink} to={authStepHref("/password-reset", authSearch)} variant="outlined" sx={{ color: "#5222B8", borderColor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Reset password</Button>
+           </Box>
+         )}
+ 
+         <form onSubmit={handleRegister}>
+         {/* ... (all your TextField, ToggleButtonGroup, and other form elements are unchanged) */}
+         <TextField fullWidth margin="normal" label="Email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value.toLowerCase() })} autoComplete="username" />
+-        <TextField fullWidth margin="normal" label="Password" type={showPassword ? "text" : "password"} value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} autoComplete="new-password" InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton onClick={() => setShowPassword((show) => !show)} edge="end"> {showPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
+-        <TextField fullWidth margin="normal" label="Confirm Password" type={showConfirmPassword ? "text" : "password"} value={formData.confirmPassword} onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })} autoComplete="new-password" InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton onClick={() => setShowConfirmPassword((show) => !show)} edge="end"> {showConfirmPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
++        <TextField fullWidth margin="normal" label="Password" type={showPassword ? "text" : "password"} value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} autoComplete="new-password" InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((show) => !show)} edge="end"> {showPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
++        <TextField fullWidth margin="normal" label="Confirm Password" type={showConfirmPassword ? "text" : "password"} value={formData.confirmPassword} onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })} autoComplete="new-password" InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton aria-label={showConfirmPassword ? "Hide password confirmation" : "Show password confirmation"} onClick={() => setShowConfirmPassword((show) => !show)} edge="end"> {showConfirmPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
+         <SignupRolePicker
+           role={formData.role}
+           onRole={role => setFormData({ ...formData, role })}
+@@ -215,7 +217,7 @@ export default function Register() {
+ 
+         <Typography variant="body2" mt={3} textAlign="center">
+           Already have an account?{" "}
+-          <Link component={RouterLink} to="/login" fontWeight="bold" color="#5222B8">
++          <Link component={RouterLink} to={authStepHref("/login", authSearch)} fontWeight="bold" color="#5222B8">
+             Login
+           </Link>
+         </Typography>
+diff --git a/frontend_web/landing_next/public/auth-continuation.ts b/frontend_web/landing_next/public/auth-continuation.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0bbbf3e6a1512b9b82e86c69201b9ad6ad6d5aa2
+--- /dev/null
++++ b/frontend_web/landing_next/public/auth-continuation.ts
+@@ -0,0 +1,11 @@
++import { safeNext } from '@/shared/browser-session';
++
++type AuthStep = '/login' | '/register' | '/otp-verify' | '/password-reset';
++
++// Carry only the explicit, already validated return path between auth pages.
++// Tab-local recovery stays in browser-session; email and other form state do
++// not travel in these links. The destination still enforces its own access.
++export function authStepHref(step: AuthStep, search: string): string {
++  const next = safeNext(new URLSearchParams(search).get('next'));
++  return next ? `${step}?${new URLSearchParams({ next })}` : step;
++}
+diff --git a/frontend_web/src/components/dashboard/DashboardContentState.tsx b/frontend_web/src/components/dashboard/DashboardContentState.tsx
+index a44f3b80c68efb988fb0de7f2654c19b0f1beb07..65d7551f4ac47d72aeac11751d533f63a5a6447f 100644
+--- a/frontend_web/src/components/dashboard/DashboardContentState.tsx
++++ b/frontend_web/src/components/dashboard/DashboardContentState.tsx
+@@ -20,12 +20,14 @@ export type DashboardContentStateProps = {
+   description?: string;
+   actionLabel?: string;
+   onAction?: () => void;
+-  /** Opt in to a stable keyboard ring instead of the MUI focus pulse. */
++  /** Opt the centered card into the stable keyboard ring. Inline already has a stable ring. */
+   stableActionFocus?: boolean;
+   secondaryAction?: { label: string; onAction: () => void };
+   /** Use a different existing MUI icon when appropriate to the state. */
+   icon?: ReactNode;
+   compact?: boolean;
++  /** Inline feedback inside an existing workspace panel; centered card remains the default. Loading keeps its existing skeleton. */
++  presentation?: "card" | "inline";
+ };
+ 
+ /**
+@@ -44,6 +46,7 @@ export default function DashboardContentState({
+   secondaryAction,
+   icon,
+   compact = false,
++  presentation = "card",
+ }: DashboardContentStateProps) {
+   if (kind === "loading") {
+     return (
+@@ -89,6 +92,20 @@ export default function DashboardContentState({
+   }
+ 
+   const isError = kind === "error";
++  if (presentation === "inline") {
++    return (
++      <InlineDashboardContentState
++        kind={kind}
++        title={title}
++        description={description}
++        action={actionLabel && onAction ? { label: actionLabel, onAction } : undefined}
++        secondaryAction={secondaryAction}
++        icon={icon}
++        compact={compact}
++      />
++    );
++  }
++
+   return (
+     <Paper
+       variant="outlined"
+@@ -158,3 +175,103 @@ export default function DashboardContentState({
+     </Paper>
+   );
+ }
++
++type ContentAction = { label: string; onAction: () => void };
++
++const inlineActionSx = {
++  minHeight: 44,
++  minWidth: 44,
++  maxWidth: "100%",
++  px: 1.75,
++  py: 0.75,
++  fontSize: "0.875rem",
++  lineHeight: 1.35,
++  whiteSpace: "normal",
++  overflowWrap: "anywhere",
++  "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
++  "@media (prefers-reduced-motion: reduce)": { transition: "none" },
++} as const;
++
++function InlineDashboardContentState({
++  kind,
++  title,
++  description,
++  action,
++  secondaryAction,
++  icon,
++  compact,
++}: {
++  kind: Exclude<DashboardContentStateKind, "loading">;
++  title: string;
++  description?: string;
++  action?: ContentAction;
++  secondaryAction?: ContentAction;
++  icon?: ReactNode;
++  compact: boolean;
++}) {
++  const isError = kind === "error";
++  const detail = description || (isError ? "The request could not be completed." : undefined);
++  const tone = isError ? "--ct-status-red" : "--ct-tone-violet";
++
++  return (
++    <Paper
++      variant="outlined"
++      data-ct-state={kind}
++      sx={{
++        width: "100%",
++        minWidth: 0,
++        borderRadius: "var(--ct-card-radius)",
++        bgcolor: "var(--ct-surface-bg)",
++        borderColor: "var(--ct-border-color)",
++        p: compact ? 2 : { xs: 2, md: 2.5 },
++      }}
++    >
++      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "flex-start" }}>
++        <Box
++          aria-hidden="true"
++          sx={{
++            width: 40, height: 40, flexShrink: 0, borderRadius: "12px", display: "grid", placeItems: "center",
++            bgcolor: `var(${tone}-bg)`, color: `var(${tone}-fg)`,
++            "& svg": { fontSize: 22, width: 22, height: 22 },
++          }}
++        >
++          {icon ?? (isError ? <ErrorOutlineIcon /> : action ? <SearchOffOutlinedIcon /> : <InboxOutlinedIcon />)}
++        </Box>
++        <Box role={isError ? "alert" : "status"} sx={{ flex: "1 1 12rem", minWidth: 0, overflowWrap: "anywhere", maxWidth: "66ch" }}>
++          <Typography component="h3" sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: "1.1875rem", lineHeight: 1.3, color: "var(--ct-text-primary)" }}>
++            {title}
++          </Typography>
++          {detail && (
++            <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: "0.875rem", lineHeight: 1.55, mt: 0.5 }}>
++              {detail}
++            </Typography>
++          )}
++        </Box>
++      </Box>
++      {(action || secondaryAction) && (
++        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25, mt: 1.75 }}>
++          {action && (
++            <Button
++              type="button"
++              variant={isError ? "outlined" : "contained"}
++              color={isError ? "error" : "primary"}
++              disableRipple
++              onClick={action.onAction}
++              sx={{
++                ...inlineActionSx,
++                ...(isError && { color: "var(--ct-status-red-fg)", borderColor: "currentColor" }),
++              }}
++            >
++              {action.label}
++            </Button>
++          )}
++          {secondaryAction && (
++            <Button type="button" variant="text" disableRipple onClick={secondaryAction.onAction} sx={inlineActionSx}>
++              {secondaryAction.label}
++            </Button>
++          )}
++        </Box>
++      )}
++    </Paper>
++  );
++}
+diff --git a/frontend_web/src/features/workforce/TeamCover.tsx b/frontend_web/src/features/workforce/TeamCover.tsx
+index 15b37481f46b940b239d5a809311a81637e0a808..a8af100c8422b6a7da70b6ae5dd274912b834075 100644
+--- a/frontend_web/src/features/workforce/TeamCover.tsx
++++ b/frontend_web/src/features/workforce/TeamCover.tsx
+@@ -1,97 +1,207 @@
+ import { useEffect, useRef, useState } from 'react';
+ import { Alert, Box, Button, CircularProgress, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
++import { Link } from 'react-router-dom';
+ import { createAsyncScope, teamCover, teamCoverTerms, type TeamCoverBoard, type TeamCoverPreview } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
++import { resolveDashboardPath } from '../../utils/dashboardPath';
++import { getSessionGeneration, watchSession } from '../../../landing_next/shared/browser-session';
+ 
+-export default function TeamCover(props: { pharmacyId: number; onChanged?: () => void }) {
++type CoverIssue = { kind: 'unavailable' | 'retry' | 'offline'; text: string };
++const statusOf = (failure: unknown) => (failure as { status?: number } | null)?.status;
++const actionSize = { minHeight: 44, minWidth: 44 };
++const flow = { direction: { xs: 'column', sm: 'row' } as const, spacing: 1, useFlexGap: true, flexWrap: 'wrap' as const };
++
++export default function TeamCover(props: { pharmacyId: number; title?: string; onChanged?: () => void }) {
+   const { user } = useAuth();
+-  return <TeamCoverPanel key={`${user?.id}:${props.pharmacyId}`} {...props} />;
++  return <TeamCoverPanel key={`${user?.id}:${props.pharmacyId}`} {...props} dashboardPath={resolveDashboardPath(user?.role)} />;
+ }
+ 
+-export function TeamCoverPanel({ pharmacyId, onChanged }: { pharmacyId: number; onChanged?: () => void }) {
+-  const scope = useRef(createAsyncScope()).current, pending = useRef(false);
++export function TeamCoverPanel({ pharmacyId, onChanged, dashboardPath = '/dashboard', title = 'Team cover' }: {
++  pharmacyId: number; title?: string; onChanged?: () => void; dashboardPath?: string;
++}) {
++  const scope = useRef(createAsyncScope()).current;
++  const pending = useRef(false), available = useRef(false);
++  const [session] = useState(getSessionGeneration);
++  const [sessionChanged, setSessionChanged] = useState(false);
+   const [board, setBoard] = useState<TeamCoverBoard | null>(null), [loading, setLoading] = useState(true);
+-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
++  const [busy, setBusy] = useState(false), [issue, setIssue] = useState<CoverIssue | null>(null), [notice, setNotice] = useState('');
+   const [targets, setTargets] = useState<Record<number, number>>({});
+   const [preview, setPreview] = useState<TeamCoverPreview | null>(null);
++  const [reviewing, setReviewing] = useState<number | null>(null);
+   const [approve, setApprove] = useState<{ request: number; target: number; name: string } | null>(null);
++  const sectionTitle = useRef<HTMLHeadingElement | null>(null);
++  const reviewTitle = useRef<HTMLHeadingElement | null>(null);
++  const focusAfterReload = useRef(false);
++  const sessionCurrent = () => getSessionGeneration() === session;
+   const load = async () => {
+-    scope.cancel('review'); setPreview(null); setApprove(null);
+-    const ticket = scope.begin('load'); setLoading(true); setError('');
++    if (!sessionCurrent()) return;
++    scope.cancel('review'); setPreview(null); setApprove(null); setReviewing(null);
++    available.current = false; setBoard(null); setTargets({});
++    const ticket = scope.begin('load'); setLoading(true); setIssue(null);
++    const current = () => ticket.isCurrent() && sessionCurrent();
+     try {
+       const result = await ticket.run(() => teamCover.list(pharmacyId));
+-      if (result.pharmacy_id !== pharmacyId) throw new Error('The pharmacy scope could not be verified. Refresh the roster.');
++      if (!current()) return;
++      if (result?.pharmacy_id !== pharmacyId || !Array.isArray(result.requests)) {
++        setIssue({ kind: 'retry', text: 'We couldn’t confirm the cover list for this pharmacy. Reload to check again.' });
++        return;
++      }
++      available.current = true;
+       setBoard(result);
++    } catch (failure) {
++      if (!current()) return;
++      setIssue([401, 403, 404, 410].includes(statusOf(failure) ?? 0)
++        ? { kind: 'unavailable', text: 'Team cover isn’t available to you for this pharmacy.' }
++        : { kind: 'retry', text: 'We couldn’t load team cover for this pharmacy. Reload to check again.' });
++    } finally {
++      if (current()) setLoading(false);
++    }
++  };
++  useEffect(() => {
++    scope.activate();
++    const stop = watchSession(() => {
++      if (!sessionCurrent()) {
++        available.current = false;
++        scope.dispose();
++        setSessionChanged(true);
++      }
++    });
++    void load();
++    return () => { stop(); available.current = false; scope.dispose(); };
++  }, [scope, pharmacyId, session]);
++  useEffect(() => {
++    if (!loading && focusAfterReload.current) {
++      focusAfterReload.current = false;
++      sectionTitle.current?.focus();
+     }
+-    catch (e: any) { if (ticket.isCurrent()) { setBoard(null); setError(e?.message || 'Team cover could not be loaded.'); } }
+-    finally { if (ticket.isCurrent()) setLoading(false); }
++  }, [loading]);
++  useEffect(() => { if (preview) reviewTitle.current?.focus(); }, [preview]);
++
++  const reload = () => {
++    if (loading || pending.current) return;
++    focusAfterReload.current = true;
++    setNotice('');
++    void load();
+   };
+-  useEffect(() => { scope.activate(); void load(); return () => scope.dispose(); }, [scope, pharmacyId]);
+   const run = async (operation: () => Promise<unknown>, success: string) => {
+-    if (pending.current) return;
+-    if (!navigator.onLine) { setError('Reconnect to send this cover decision.'); return; }
+-    const ticket = scope.begin('write'); pending.current = true; setBusy(true); setError(''); setNotice('');
+-    scope.cancel('review');
++    if (pending.current || !available.current || !sessionCurrent()) return;
++    if (!navigator.onLine) { setIssue({ kind: 'offline', text: 'Reconnect before sending this cover decision.' }); return; }
++    const ticket = scope.begin('write'); pending.current = true; setBusy(true); setIssue(null); setNotice('');
++    const current = () => ticket.isCurrent() && sessionCurrent();
++    scope.cancel('review'); setReviewing(null);
+     try {
+-      await ticket.run(operation); setPreview(null); setApprove(null); setNotice(success);
+-      onChanged?.(); await load();
+-    } catch (e: any) {
+-      if (ticket.isCurrent()) {
+-        setPreview(null); setApprove(null);
+-        if ([403, 404].includes(e?.status)) setBoard(null);
+-        setError(e?.message || 'The result could not be confirmed. Refresh before retrying.');
+-      }
+-    } finally { if (ticket.isCurrent()) { pending.current = false; setBusy(false); } }
++      await ticket.run(operation);
++      if (!current()) return;
++      setNotice(success);
++      onChanged?.();
++      await load();
++    } catch (failure) {
++      if (!current()) return;
++      available.current = false;
++      setBoard(null); setPreview(null); setApprove(null); setTargets({});
++      const status = statusOf(failure);
++      const accessLost = status === 401 || status === 403;
++      setIssue(accessLost
++        ? { kind: 'unavailable', text: 'Team cover isn’t available to you for this pharmacy.' }
++        : { kind: 'retry', text: status === 400 || status === 409
++          ? 'This cover decision couldn’t be completed. Reload team cover before deciding again.'
++          : 'We couldn’t confirm this cover decision. Reload team cover to check what happened before deciding again.' });
++    } finally {
++      if (current()) { pending.current = false; setBusy(false); }
++    }
+   };
+   const review = async (id: number) => {
+-    if (pending.current) return;
+-    const ticket = scope.begin('review'); setError(''); setPreview(null);
++    if (pending.current || !available.current || !sessionCurrent()) return;
++    const ticket = scope.begin('review'); setIssue(null); setPreview(null); setApprove(null); setReviewing(id);
++    const current = () => ticket.isCurrent() && sessionCurrent();
+     try {
+       const result = await ticket.run(() => teamCover.preview(id));
+-      if (result.request_id !== id || result.snapshot.pharmacy_id !== pharmacyId) throw new Error('The request changed pharmacies. Refresh before reviewing it.');
++      if (!current()) return;
++      if (result?.request_id !== id || result.snapshot?.pharmacy_id !== pharmacyId || !result.version) {
++        throw new Error('The requested cover could not be verified.');
++      }
+       setPreview(result);
++    } catch (failure) {
++      if (!current()) return;
++      available.current = false;
++      setBoard(null); setTargets({});
++      const status = statusOf(failure);
++      setIssue(status === 401 || status === 403
++        ? { kind: 'unavailable', text: 'Team cover isn’t available to you for this pharmacy.' }
++        : { kind: 'retry', text: 'We couldn’t check the terms for this shift. Reload team cover and open the request again.' });
++    } finally {
++      if (current()) setReviewing(null);
+     }
+-    catch (e: any) { if (ticket.isCurrent()) setError(e?.message || 'Unable to review this cover request. Refresh and contact the manager.'); }
+   };
+-  return <Paper variant="outlined" sx={{ p: 2, mb: 2 }}><Stack spacing={1.5}>
+-    <Stack direction="row" justifyContent="space-between" alignItems="center"><Typography variant="h6">Team cover</Typography><Button disabled={busy || loading} onClick={() => { setPreview(null); setApprove(null); void load(); }}>Refresh team cover</Button></Stack>
+-    <Typography variant="body2">A colleague accepts their own staff terms, then a manager approves. The original worker stays assigned until replacement or an explicit manager release.</Typography>
+-    {loading && <Box role="status"><CircularProgress size={20} /></Box>}
+-    {error && <Alert severity="error">{error}</Alert>}{notice && <Alert severity="success">{notice}</Alert>}
+-    {board && <>
+-      <Typography fontWeight={600}>{board.pharmacy_name}</Typography>
+-      <Typography variant="caption">{board.worker_publication_enabled ? 'Workers can share their requests with this pharmacy’s team.' : 'A roster manager controls sharing and invitations for this pharmacy.'} Outside cover uses the existing posted shift review.</Typography>
+-      {!board.requests.length && <Typography>No pending team cover requests.</Typography>}
+-      {board.requests.map(row => <Paper key={row.id} variant="outlined" sx={{ p: 1.5 }}><Stack spacing={1}>
+-        <Typography fontWeight={600}>{row.requester_name} · {row.kind === 'SWAP' ? 'Named colleague request' : 'Cover request'}</Typography>
+-        <Typography>{row.date} · {row.start_time.slice(0, 5)}–{row.end_time.slice(0, 5)} · {row.timezone} · {row.role.replaceAll('_', ' ')}</Typography>
+-        {row.request_timing?.message && <Alert severity="warning">{row.request_timing.message}</Alert>}
+-        {row.note && <Typography variant="body2">{row.note}</Typography>}
+-        <Typography variant="caption">{row.team_visible ? 'Shared with the internal pharmacy team' : 'Visible to the requester, managers and invited colleagues'}</Typography>
+-        {row.can_invite && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+-          {!row.team_visible && <Button disabled={busy} onClick={() => void run(() => teamCover.publish(row.id), 'Request shared with this pharmacy’s internal team.')}>Share with team</Button>}
+-          <TextField select label="Invite a colleague" value={targets[row.id] || ''} disabled={busy} sx={{ minWidth: 200 }} onChange={e => setTargets(old => ({ ...old, [row.id]: Number(e.target.value) }))}>
+-            {row.candidates.map(person => <MenuItem key={person.id} value={person.id}>{person.name}</MenuItem>)}
+-          </TextField>
+-          <Button disabled={busy || !targets[row.id]} onClick={() => void run(() => teamCover.invite(row.id, targets[row.id]), 'Invitation sent. The colleague must accept before approval.')}>Send invitation</Button>
+-        </Stack>}
+-        {row.invitations.map(invite => <Stack key={invite.id} direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+-          <Typography variant="body2">{invite.target_name}: {invite.status === 'ACCEPTED' && !invite.consent_current ? 'Needs to review changed terms or occurrence' : invite.status.toLowerCase()}</Typography>
+-          {board.can_manage && invite.status === 'ACCEPTED' && invite.consent_current && <Button disabled={busy} onClick={() => setApprove({ request: row.id, target: invite.target_id, name: invite.target_name })}>Review approval</Button>}
+-        </Stack>)}
+-        {row.can_respond && <Stack direction="row" spacing={1}><Button disabled={busy} onClick={() => void review(row.id)}>Review my cover terms</Button><Button disabled={busy} onClick={() => void run(() => teamCover.respond(row.id, 'DECLINED'), 'Cover request declined. The original assignment remains.')}>Decline cover</Button></Stack>}
+-        {preview?.request_id === row.id && <Alert severity="info"><Stack spacing={1}>
+-          <Typography fontWeight={600}>Review your cover commitment</Typography>
+-          <Typography>{preview.snapshot.pharmacy_name} · {preview.snapshot.date} · {preview.snapshot.start_time.slice(0, 5)}–{preview.snapshot.end_time.slice(0, 5)} · {preview.snapshot.timezone}</Typography>
+-          {teamCoverTerms(preview).map(line => <Typography key={line} variant="body2">{line}</Typography>)}
+-          <Typography variant="body2">Your response is for this reviewed occurrence. Manager approval is still required.</Typography>
+-          <Button disabled={busy} onClick={() => void run(() => teamCover.respond(row.id, 'ACCEPTED', preview.version), 'Cover accepted. Waiting for manager approval.')}>Accept cover and my terms</Button>
+-        </Stack></Alert>}
+-        {approve?.request === row.id && <Alert severity="warning"><Stack spacing={1}>
+-          <Typography>Approve {approve.name} for this occurrence using their accepted staff terms? Unpublish the shift or roster week first if it is currently published, then republish the replacement.</Typography>
+-          <Stack direction="row" spacing={1}><Button disabled={busy} onClick={() => setApprove(null)}>Keep pending</Button><Button disabled={busy} onClick={() => void run(() => teamCover.approve(approve.request, approve.target), 'Replacement approved. Review and republish the roster change.')}>Confirm replacement approval</Button></Stack>
+-        </Stack></Alert>}
+-      </Stack></Paper>)}
+-    </>}
+-  </Stack></Paper>;
++
++  if (sessionChanged || !sessionCurrent()) return <Alert severity="warning" action={
++    <Button onClick={() => window.location.reload()} sx={actionSize}>Reload this page</Button>
++  }>Your session changed. Reload to check team cover.</Alert>;
++
++  const disabled = busy || loading || reviewing !== null;
++  return <Paper component="section" aria-label="Team cover requests" variant="outlined"
++    sx={{ px: { xs: 2, md: 2.5 }, py: 2, mb: 2, borderRadius: 'var(--ct-card-radius)', borderColor: 'var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)' }}>
++    <Stack spacing={1.5} sx={{ minWidth: 0 }}>
++      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1}>
++        <Typography component="h2" variant="h6" ref={sectionTitle} tabIndex={-1}
++          sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, outlineColor: 'var(--ct-accent-strong)' }}>{title}</Typography>
++        {board && <Button variant="outlined" disabled={disabled} onClick={reload} sx={actionSize}>Refresh team cover</Button>}
++      </Stack>
++      <Typography variant="body2" color="text.secondary">A colleague accepts their own staff terms, then a manager approves. The original worker stays assigned until replacement or an explicit manager release.</Typography>
++      {loading && <Stack role="status" direction="row" alignItems="center" gap={1.25}><CircularProgress size={18} aria-hidden="true" />Loading team cover…</Stack>}
++      {issue && <Alert severity={issue.kind === 'offline' ? 'warning' : 'error'} sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
++        <Stack alignItems="flex-start" spacing={0.75}>
++          <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{issue.text}</Typography>
++          {issue.kind === 'retry' && <Button variant="outlined" onClick={reload} disabled={busy || loading} sx={actionSize}>Reload team cover</Button>}
++          {issue.kind === 'unavailable' && <Button component={Link} to={dashboardPath} sx={actionSize}>Open dashboard</Button>}
++        </Stack>
++      </Alert>}
++      {notice && <Alert severity="success" role="status">{notice}</Alert>}
++      {board && <>
++        <Box sx={{ minWidth: 0 }}>
++          <Typography fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>{board.pharmacy_name}</Typography>
++          <Typography variant="body2" color="text.secondary">{board.worker_publication_enabled ? 'Workers can share their requests with this pharmacy’s team.' : 'A roster manager controls sharing and invitations for this pharmacy.'} Outside cover uses the existing posted shift review.</Typography>
++        </Box>
++        {!board.requests.length && <Typography role="status">No pending team cover requests.</Typography>}
++        {board.requests.map(row => <Box component="article" aria-label={`Cover request from ${row.requester_name}`} key={row.id}
++          sx={{ pt: 1.75, borderTop: '1px solid var(--ct-border-color)', overflowWrap: 'anywhere' }}><Stack spacing={1.1}>
++          <Typography component="h3" fontWeight={600}>{row.requester_name} · {row.kind === 'SWAP' ? 'Named colleague request' : 'Cover request'}</Typography>
++          <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>{row.date} · {row.start_time.slice(0, 5)}–{row.end_time.slice(0, 5)} · {row.timezone} · {row.role.replaceAll('_', ' ')}</Typography>
++          {row.request_timing?.message && <Alert severity="warning">{row.request_timing.message}</Alert>}
++          {row.note && <Typography variant="body2">{row.note}</Typography>}
++          <Typography variant="caption" color="text.secondary">{row.team_visible ? 'Shared with the internal pharmacy team' : 'Visible to the requester, managers and invited colleagues'}</Typography>
++          {row.can_invite && <Stack {...flow} alignItems={{ sm: 'center' }}>
++            {!row.team_visible && <Button disabled={disabled} sx={actionSize} onClick={() => void run(() => teamCover.publish(row.id), 'Request shared with this pharmacy’s internal team.')}>Share with team</Button>}
++            {row.candidates.length > 0 ? <>
++              <TextField select label="Invite a colleague" value={targets[row.id] || ''} disabled={disabled}
++                sx={{ minWidth: { xs: 0, sm: 200 } }} onChange={e => setTargets(old => ({ ...old, [row.id]: Number(e.target.value) }))}>
++                {row.candidates.map(person => <MenuItem key={person.id} value={person.id}>{person.name}</MenuItem>)}
++              </TextField>
++              <Button disabled={disabled || !targets[row.id]} sx={actionSize} onClick={() => void run(() => teamCover.invite(row.id, targets[row.id]), 'Invitation sent. The colleague must accept before approval.')}>Send invitation</Button>
++            </> : <Typography variant="body2" color="text.secondary">No eligible colleagues to invite right now.</Typography>}
++          </Stack>}
++          {row.invitations.map(invite => <Stack key={invite.id} {...flow} alignItems={{ xs: 'flex-start', sm: 'center' }}>
++            <Typography variant="body2">{invite.target_name}: {invite.status === 'ACCEPTED' && !invite.consent_current ? 'Needs to review changed terms or occurrence' : invite.status.toLowerCase()}</Typography>
++            {board.can_manage && invite.status === 'ACCEPTED' && invite.consent_current && <Button disabled={disabled} sx={actionSize} onClick={() => setApprove({ request: row.id, target: invite.target_id, name: invite.target_name })}>Review approval</Button>}
++          </Stack>)}
++          {row.can_respond && <Stack {...flow} alignItems={{ xs: 'flex-start', sm: 'center' }}>
++            <Button variant="outlined" disabled={disabled} sx={actionSize} onClick={() => void review(row.id)}>Review my cover terms</Button>
++            <Button disabled={disabled} sx={actionSize} onClick={() => void run(() => teamCover.respond(row.id, 'DECLINED'), 'Cover request declined. The original assignment remains.')}>Decline cover</Button>
++          </Stack>}
++          {reviewing === row.id && <Typography role="status" variant="body2">Checking cover terms…</Typography>}
++          {preview?.request_id === row.id && <Alert severity="info" role="region" aria-label="Cover commitment"><Stack spacing={1} alignItems="flex-start">
++            <Typography component="h4" fontWeight={600} ref={reviewTitle} tabIndex={-1}>Review your cover commitment</Typography>
++            <Typography>{preview.snapshot.pharmacy_name} · {preview.snapshot.date} · {preview.snapshot.start_time.slice(0, 5)}–{preview.snapshot.end_time.slice(0, 5)} · {preview.snapshot.timezone}</Typography>
++            {teamCoverTerms(preview).map(line => <Typography key={line} variant="body2">{line}</Typography>)}
++            <Typography variant="body2">Your response is for this reviewed occurrence. Manager approval is still required.</Typography>
++            <Button variant="contained" disabled={disabled} sx={actionSize} onClick={() => void run(() => teamCover.respond(row.id, 'ACCEPTED', preview.version), 'Cover accepted. Waiting for manager approval.')}>Accept cover and my terms</Button>
++          </Stack></Alert>}
++          {approve?.request === row.id && <Alert severity="warning"><Stack spacing={1}>
++            <Typography>Approve {approve.name} for this occurrence using their accepted staff terms? Unpublish the shift or roster week first if it is currently published, then republish the replacement.</Typography>
++            <Stack {...flow}><Button disabled={disabled} sx={actionSize} onClick={() => setApprove(null)}>Keep pending</Button><Button disabled={disabled} sx={actionSize} onClick={() => void run(() => teamCover.approve(approve.request, approve.target), 'Replacement approved. Review and republish the roster change.')}>Confirm replacement approval</Button></Stack>
++          </Stack></Alert>}
++        </Stack></Box>)}
++      </>}
++    </Stack>
++  </Paper>;
+ }
+diff --git a/frontend_web/src/features/workforce/TeamCoverPage.tsx b/frontend_web/src/features/workforce/TeamCoverPage.tsx
+index f5ca74bf0b22501c1a0afea752ee7e66f5b6cd46..768a7c67ef08a087b1479cc017ef15dce2a788d6 100644
+--- a/frontend_web/src/features/workforce/TeamCoverPage.tsx
++++ b/frontend_web/src/features/workforce/TeamCoverPage.tsx
+@@ -1,18 +1,29 @@
+-import { Alert, Button, Container, Stack, Typography } from '@mui/material';
+-import { Link, useSearchParams } from 'react-router-dom';
++import { Button, Container } from '@mui/material';
++import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+ import { useAuth } from '../../contexts/AuthContext';
+ import { resolveDashboardPath } from '../../utils/dashboardPath';
++import { ColorModeProvider } from '../../theme/sleekTheme';
++import DashboardContentState from '../../components/dashboard/DashboardContentState';
++import PageHeader from '../../components/ui/PageHeader';
+ import TeamCover from './TeamCover';
+ 
+ export default function TeamCoverPage() {
+   const { user } = useAuth();
++  const navigate = useNavigate();
+   const [params] = useSearchParams();
+   const ids = params.getAll('pharmacy_id');
+   const valid = ids.length === 1 && /^[1-9]\d*$/.test(ids[0]) && Number.isSafeInteger(Number(ids[0]));
+   if (!user) return null;
+-  return <Container maxWidth="md" sx={{ py: 3 }}><Stack spacing={2}>
+-    <Button component={Link} to={resolveDashboardPath(user.role)} sx={{ alignSelf: 'flex-start' }}>Return to my dashboard</Button>
+-    <Typography variant="h4" component="h1">Team cover</Typography>
+-    {valid ? <TeamCover pharmacyId={Number(ids[0])} /> : <Alert severity="error">Open team cover from your pharmacy roster or a current invitation.</Alert>}
+-  </Stack></Container>;
++  const dashboard = resolveDashboardPath(user.role);
++  return <ColorModeProvider>
++    <Container component="main" maxWidth="md" sx={{ py: { xs: 3, md: 5 } }}>
++      <PageHeader title="Team cover" subtitle="Review current requests from your pharmacy team."
++        actions={<Button component={Link} to={dashboard} sx={{ minHeight: 44 }}>Return to my dashboard</Button>} />
++      {valid
++        ? <TeamCover pharmacyId={Number(ids[0])} title="Cover requests" />
++        : <DashboardContentState kind="error" title="Team cover link is unavailable"
++          description="Open team cover from your pharmacy roster or a current invitation."
++          actionLabel="Open dashboard" onAction={() => navigate(dashboard)} />}
++    </Container>
++  </ColorModeProvider>;
+ }
+diff --git a/frontend_web/src/features/workforce/TimesheetsPage.tsx b/frontend_web/src/features/workforce/TimesheetsPage.tsx
+index 508f19a02fbcd8b778b3ba002ae2d656f67fd25d..e36a9a913f6f4b6329b9dc52c81bfc96aba6e98e 100644
+--- a/frontend_web/src/features/workforce/TimesheetsPage.tsx
++++ b/frontend_web/src/features/workforce/TimesheetsPage.tsx
+@@ -298,11 +298,11 @@ export default function TimesheetsPage() {
+   } else {
+     let list: ReactElement;
+     if (rowsFailed) {
+-      list = <DashboardContentState compact kind="error" title="We couldn't load these timesheets" description="Check your connection and try again." actionLabel="Try again" onAction={() => void loadPeriod()} />;
++      list = <DashboardContentState compact presentation="inline" kind="error" title="We couldn't load these timesheets" description="Check your connection, then try this period again." actionLabel="Try again" onAction={() => void loadPeriod()} />;
+     } else if (rowsLoading && rows.length === 0) {
+       list = <DashboardContentState compact kind="loading" title="Loading timesheets" />;
+     } else if (rows.length === 0 && filtersActive) {
+-      list = <DashboardContentState compact kind="empty" icon={<Search size={24} />} title="No timesheets match" description="Try another name or status." actionLabel="Clear filters" onAction={() => { setSearch(''); setStatusFilter(''); }} />;
++      list = <DashboardContentState compact presentation="inline" kind="empty" icon={<Search size={24} />} title="No timesheets match" description="Try another name or status." actionLabel="Clear filters" onAction={() => { setSearch(''); setStatusFilter(''); }} />;
+     } else if (rows.length === 0) {
+       list = <DashboardContentState compact kind="empty" icon={<ClipboardList size={24} />} title="No timesheets in this period yet" description="They appear when you recalculate after roster or attendance data exists for these dates." />;
+     } else {
+diff --git a/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs b/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
+index b0fd90d85c393ad9ddb5108cfdff982fdd7454df..9d6bd1f217646c6d73455b625c8e103a665350b5 100644
+--- a/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
++++ b/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
+@@ -623,7 +623,7 @@ test('kiosk setup 409 retains OTP and new PIN and confirms against setup, never
+   }
+   assert.equal(ui.setupCalls[1].config.headers['X-Device-Token'], 'device-token');
+   assert.equal(ui.calls.length, 0, 'Setup confirmation must not call /pin-clock/');
+-  assert.match(ui.text, /Clocked In Successfully/i);
++  assert.match(ui.text, /Clock-in confirmed/i);
+ });
+ 
+ test('cancelling setup confirmation retains credentials for retry without another request', async () => {
+@@ -632,7 +632,7 @@ test('cancelling setup confirmation retains credentials for retry without anothe
+   assert.equal(ui.setupCalls.length, 1);
+   assert.equal(ui.calls.length, 0);
+   assert.deepEqual(ui.setupValues(), ['123456', '2468', '2468']);
+-  assert.doesNotMatch(ui.text, /Clocked In Successfully/i);
++  assert.doesNotMatch(ui.text, /Clock-in confirmed/i);
+ });
+ 
+ 
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index a98ed7dfe8c3d32e8a37bde5b79081f26d13ef0c..655cdca982dc85647d37e4d5aa9463a35b111907 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -14,7 +14,6 @@ import {
+   TextField,
+   Typography,
+   Alert,
+-  Chip,
+ } from "@mui/material";
+ import { QRCodeSVG } from "qrcode.react";
+ import { formatPharmacyShiftInstant } from "@chemisttasker/shared-core";
+@@ -115,6 +114,45 @@ type PharmacyClockSource = {
+ };
+ type PharmacyClockScope = { pharmacyId: number | null; installationId: string | null };
+ 
++type AttendanceAction = "CLOCKED_IN" | "CLOCKED_OUT" | "BREAK_START" | "BREAK_END";
++type AttendanceReceipt = {
++  action: AttendanceAction;
++  workerName: string;
++  instant?: string | null;
++  clockScope: PharmacyClockScope;
++  source?: "server" | "local";
++  queued?: boolean;
++  recovered?: boolean;
++  isProvisional?: boolean;
++  customMessage?: string;
++};
++
++const actionLabel: Record<AttendanceAction, string> = {
++  CLOCKED_IN: "Clock-in",
++  CLOCKED_OUT: "Clock-out",
++  BREAK_START: "Break start",
++  BREAK_END: "Break end",
++};
++
++const unconfirmedAttendance = "This kiosk couldn’t confirm the result. Ask your manager to check attendance before entering it again.";
++
++function desktopAttendanceError(error: unknown): string {
++  const message = String(error);
++  if (message.includes("KIOSK_REVOKED")) return "This kiosk can’t record attendance. Tell your manager.";
++  // Keep actionable, known local rejections. Do not expose transport/storage
++  // diagnostics or imply that an interrupted response means no entry exists.
++  const known: Record<string, string> = {
++    "Invalid worker PIN": "Check your staff PIN. If you need a reset, use the ChemistTasker app.",
++    "Worker PIN is temporarily locked on this kiosk": "This PIN is temporarily locked. Tell your manager.",
++    "This kiosk already has you clocked in; choose Clock Out": "This kiosk already has you clocked in. Choose Clock Out if you’re leaving.",
++    "This kiosk does not have an active local session; choose Clock In or reconnect for reconciliation": "This kiosk has no active clock-in. If you already clocked in, ask your manager to check before entering it again.",
++    "A break can start only while clocked in and not already on break": "You can start a break only after clocking in and when no break is active.",
++    "This kiosk does not have an active break to end": "This kiosk has no active break to end. If you already started a break, tell your manager.",
++    "Local attendance state requires online reconciliation before another action": "Reconnect this kiosk before recording another entry. Tell your manager if it can’t reconnect.",
++  };
++  return Object.prototype.hasOwnProperty.call(known, message) ? known[message] : unconfirmedAttendance;
++}
++
+ type SyncFeedback = { severity: "info" | "success" | "warning"; text: string };
+ 
+ function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
+@@ -292,15 +330,17 @@ export default function KioskPage() {
+   const [breakSubmitting, setBreakSubmitting] = useState<boolean>(false);
+   const [breakError, setBreakError] = useState<string | null>(null);
+ 
+-  // Success Feedback state
+-  const [actionSuccess, setActionSuccess] = useState<{
+-    action: "CLOCKED_IN" | "CLOCKED_OUT" | "BREAK_START" | "BREAK_END";
+-    workerName: string;
+-    instant?: string | null;
+-    clockScope: PharmacyClockScope;
+-    isProvisional?: boolean;
+-    customMessage?: string;
+-  } | null>(null);
++  const [actionReceipt, setActionReceipt] = useState<AttendanceReceipt | null>(null);
++  const receiptRegion = useRef<HTMLElement | null>(null);
++  const staffIdentifierInput = useRef<HTMLInputElement | null>(null);
++  const publishReceipt = (receipt: AttendanceReceipt) => {
++    if (clockScope.current === receipt.clockScope) setActionReceipt(receipt);
++  };
++  const dismissReceipt = useCallback(() => {
++    if (receiptRegion.current?.contains(document.activeElement)) staffIdentifierInput.current?.focus();
++    setActionReceipt(null);
++  }, []);
++  const visibleReceipt = actionReceipt?.clockScope === clockScope.current ? actionReceipt : null;
+ 
+   // Format the terminal's clock for the pharmacy without changing any attendance timestamps.
+   const [clockInstant, setClockInstant] = useState(() => new Date().toISOString());
+@@ -309,8 +349,8 @@ export default function KioskPage() {
+     return () => clearInterval(timer);
+   }, []);
+   const currentTime = formatPharmacyShiftInstant(clockInstant, pharmacyTimeZone);
+-  const recordedTime = actionSuccess?.clockScope === clockScope.current && typeof actionSuccess?.instant === "string"
+-    ? formatPharmacyShiftInstant(actionSuccess.instant, pharmacyTimeZone) : null;
++  const recordedTime = typeof visibleReceipt?.instant === "string"
++    ? formatPharmacyShiftInstant(visibleReceipt.instant, pharmacyTimeZone) : null;
+ 
+   const fetchingQrScope = useRef<PharmacyClockScope | null>(null);
+ 
+@@ -437,13 +477,14 @@ export default function KioskPage() {
+     return () => clearInterval(interval);
+   }, [deviceToken, qrError, qrRevoked, fetchQR]);
+ 
+-  // Auto-dismiss success toast after 6 seconds
++  // Keep the existing brief privacy window on the shared counter. Focus makes
++  // the in-flow result reachable even when a PIN was entered in a scrolled view.
+   useEffect(() => {
+-    if (actionSuccess) {
+-      const timer = setTimeout(() => setActionSuccess(null), 6000);
+-      return () => clearTimeout(timer);
+-    }
+-  }, [actionSuccess]);
++    if (!visibleReceipt) return;
++    receiptRegion.current?.focus();
++    const timer = setTimeout(dismissReceipt, 6000);
++    return () => clearTimeout(timer);
++  }, [visibleReceipt, dismissReceipt]);
+ 
+   // Handle Kiosk Activation
+   const handleActivate = async () => {
+@@ -768,6 +809,7 @@ export default function KioskPage() {
+       return;
+     }
+ 
++    setActionReceipt(null);
+     setSetupLoading(true);
+     setPinError(null);
+     try {
+@@ -784,7 +826,7 @@ export default function KioskPage() {
+       );
+ 
+       setDoubleClockDialog(null);
+-      setActionSuccess({
++      publishReceipt({
+         action: "CLOCKED_IN",
+         workerName: res.data.worker_name || setupWorkerName,
+         instant: res.data.started_at,
+@@ -814,7 +856,9 @@ export default function KioskPage() {
+         return;
+       }
+       setDoubleClockDialog(null);
+-      setPinError(err.response?.data?.error || "Failed to setup PIN. Please check your verification code.");
++      setPinError(err.response?.status < 500
++        ? err.response?.data?.error || "Check your verification code."
++        : "PIN setup and clock-in couldn’t be confirmed. Ask your manager to check attendance before entering it again.");
+     } finally {
+       setSetupLoading(false);
+     }
+@@ -853,18 +897,14 @@ export default function KioskPage() {
+         timestamp: Date.now(),
+       });
+     }
+-    setActionSuccess({
++    publishReceipt({
+       action: local.action,
+       workerName: local.worker_name,
+       instant: local.event.captured_at,
+       clockScope: scope,
+-      customMessage: local.recovered
+-        ? local.event.queued
+-          ? "Your earlier entry is saved here and waiting to be sent."
+-          : "This kiosk found your earlier entry."
+-        : local.event.queued
+-          ? "Saved on this kiosk. It’s waiting to be sent."
+-          : "Saved on this kiosk.",
++      source: "local",
++      queued: local.event.queued,
++      recovered: local.recovered,
+     });
+     // Confirmation is delivery bookkeeping. Attendance is already committed
+     // and must not be shown as failed if this response is interrupted.
+@@ -890,6 +930,7 @@ export default function KioskPage() {
+       return;
+     }
+ 
++    setActionReceipt(null);
+     pinInFlight.current = true;
+     setPinSubmitting(true);
+     setPinError(null);
+@@ -938,7 +979,7 @@ export default function KioskPage() {
+       );
+       pinRetry.current = null;
+ 
+-      setActionSuccess({
++      publishReceipt({
+         action: res.data.action,
+         workerName: res.data.worker_name,
+         instant: res.data.action === "CLOCKED_OUT" ? res.data.ended_at : res.data.started_at,
+@@ -966,8 +1007,10 @@ export default function KioskPage() {
+       if (err.response) pinRetry.current = null;
+       const isLock = err.response?.data?.locked || false;
+       const msg = desktopRuntime
+-        ? String(err)
+-        : err.response?.data?.error || "Invalid PIN or staff member not found.";
++        ? desktopAttendanceError(err)
++        : err.response?.status < 500
++          ? err.response?.data?.error || "Check your staff email or ID and PIN."
++          : unconfirmedAttendance;
+       setPinError(msg);
+       setPinLocked(isLock);
+     } finally {
+@@ -1002,7 +1045,7 @@ export default function KioskPage() {
+         );
+         pinRetry.current = null;
+         setDoubleClockDialog(null);
+-        setActionSuccess({
++        publishReceipt({
+           action: res.data.action,
+           workerName: res.data.worker_name,
+           instant: res.data.action === "CLOCKED_OUT" ? res.data.ended_at : res.data.started_at,
+@@ -1014,7 +1057,11 @@ export default function KioskPage() {
+         setPinMode(false);
+       }
+     } catch (err: any) {
+-      setPinError(err.response?.data?.error || "Failed to confirm clock action.");
++      setPinError(pending.isDesktop
++        ? desktopAttendanceError(err)
++        : err.response?.status < 500
++          ? err.response?.data?.error || "The clock action was declined. Ask your manager to check attendance."
++          : unconfirmedAttendance);
+       setDoubleClockDialog(null);
+     } finally {
+       setConfirmInFlight(false);
+@@ -1074,6 +1121,7 @@ export default function KioskPage() {
+       return;
+     }
+ 
++    setActionReceipt(null);
+     setBreakSubmitting(true);
+     setBreakError(null);
+     try {
+@@ -1090,7 +1138,7 @@ export default function KioskPage() {
+         { headers: { "X-Device-Token": deviceToken } }
+       );
+ 
+-      setActionSuccess({
++      publishReceipt({
+         action: action === "START" ? "BREAK_START" : "BREAK_END",
+         workerName: res.data.worker_name,
+         instant: res.data.occurred_at,
+@@ -1103,7 +1151,9 @@ export default function KioskPage() {
+       setBreakDialogOpen(false);
+       fetchActiveStaff();
+     } catch (err: any) {
+-      setBreakError(err.response?.data?.error || "Failed to record break action.");
++      setBreakError(err.response?.status < 500
++        ? err.response?.data?.error || "The break action was declined. Ask your manager to check attendance."
++        : unconfirmedAttendance);
+     } finally {
+       setBreakSubmitting(false);
+     }
+@@ -1264,56 +1314,62 @@ export default function KioskPage() {
+       </Box>
+ 
+       <Box component="main" sx={{ maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 2, md: 2.5 } }}>
+-        {/* Success Alert Banner */}
+-        {actionSuccess && (
+-          <Paper
+-            elevation={0}
+-            role="status"
+-            sx={{
+-              position: "fixed",
+-              top: 88,
+-              left: "50%",
+-              transform: "translateX(-50%)",
+-              width: "calc(100% - 32px)",
+-              zIndex: 1000,
+-              bgcolor:
+-                actionSuccess.action === "BREAK_START"
+-                  ? "#78350f"
+-                  : actionSuccess.action === "CLOCKED_IN" || actionSuccess.action === "BREAK_END"
+-                  ? "#064e3b"
+-                  : "#1e293b",
+-              color: "white",
+-              p: 3.5,
+-              borderRadius: 4,
+-              border: "1px solid #2b6455",
+-              maxWidth: 500,
+-              textAlign: "center",
+-            }}
+-          >
+-            <CheckCircleOutlineIcon sx={{ color: "#10b981", fontSize: 48, mb: 1 }} />
+-            <Typography variant="h5" fontWeight={700} sx={{ fontFamily: "'Outfit', sans-serif" }}>
+-              {actionSuccess.customMessage
+-                ? actionSuccess.customMessage
+-                : actionSuccess.action === "CLOCKED_IN"
+-                ? "Clocked In Successfully!"
+-                : "Clocked Out Successfully!"}
+-            </Typography>
+-            <Typography variant="body1" sx={{ mt: 1 }}>
+-              Staff: <strong>{actionSuccess.workerName}</strong>
+-            </Typography>
+-            <Typography variant="caption" sx={{ color: "#cbd5e1", display: "block", mt: 0.5 }}>
+-              {recordedTime ? `Recorded time: ${recordedTime}` : "Recorded time unavailable"}
+-            </Typography>
+-            {actionSuccess.isProvisional && (
+-              <Chip
+-                label="Provisional Cover (Pending Manager Review)"
+-                color="warning"
+-                size="small"
+-                sx={{ mt: 1.5, fontWeight: 600 }}
+-              />
+-            )}
+-          </Paper>
+-        )}
++        {visibleReceipt && (() => {
++          const label = actionLabel[visibleReceipt.action];
++          const local = visibleReceipt.source === "local";
++          const confirmed = !local && !visibleReceipt.isProvisional;
++          const heading = local
++            ? visibleReceipt.recovered ? `Earlier ${label.toLowerCase()} found` : `${label} saved on this kiosk`
++            : visibleReceipt.isProvisional ? `${label} recorded for review` : `${label} confirmed`;
++          const detail = local
++            ? visibleReceipt.queued
++              ? "Waiting to send to ChemistTasker. Don’t enter it again."
++              : "This confirms the kiosk’s copy only."
++            : visibleReceipt.isProvisional
++              ? "Your manager must approve this cover before it counts toward pay."
++              : visibleReceipt.customMessage;
++          const surface = local && visibleReceipt.queued ? "#fff5e4" : confirmed ? "#e8f5ee" : "#e7eff7";
++          const edge = local && visibleReceipt.queued ? "#aa783c" : confirmed ? "#5b8d77" : "#7595b4";
++          const ink = local && visibleReceipt.queued ? "#654111" : confirmed ? "#154936" : counter.ink;
++          return (
++            <Paper
++              component="section"
++              ref={receiptRegion}
++              tabIndex={-1}
++              aria-labelledby="attendance-receipt-heading"
++              elevation={0}
++              sx={{
++                mb: 2, p: { xs: 1.5, sm: 2 }, minWidth: 0,
++                border: `1px solid ${edge}`, borderRadius: 2, bgcolor: surface, color: ink,
++                "&:focus": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
++              }}
++            >
++              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
++                justifyContent="space-between" alignItems={{ xs: "stretch", sm: "center" }}>
++                <Stack direction="row" role="status" spacing={1.2} sx={{ minWidth: 0 }}>
++                  {confirmed
++                    ? <CheckCircleOutlineIcon aria-hidden="true" sx={{ fontSize: 24, mt: 0.2, flexShrink: 0 }} />
++                    : <AccessTimeIcon aria-hidden="true" sx={{ fontSize: 24, mt: 0.2, flexShrink: 0 }} />}
++                  <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
++                    <Typography id="attendance-receipt-heading" component="h2" sx={{
++                      fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: "1.25rem", lineHeight: 1.25,
++                    }}>
++                      {heading}
++                    </Typography>
++                    {detail && <Typography sx={{ mt: 0.4, fontSize: "1rem", lineHeight: 1.45 }}>{detail}</Typography>}
++                    <Typography sx={{ fontSize: "0.875rem", lineHeight: 1.5, mt: 0.55 }}>
++                      Staff: <strong>{visibleReceipt.workerName}</strong> · {recordedTime ? `Recorded time: ${recordedTime}` : "Recorded time unavailable"}
++                    </Typography>
++                  </Box>
++                </Stack>
++                <Button variant="outlined" aria-label="Dismiss attendance receipt" sx={{ ...counterAction, minWidth: 76 }}
++                  onClick={dismissReceipt}>
++                  Done
++                </Button>
++              </Stack>
++            </Paper>
++          );
++        })()}
+ 
+         <Grid container sx={{
+           maxWidth: managerNeeded ? 608 : undefined, mx: "auto", width: "100%", bgcolor: "#fff",
+@@ -1871,6 +1927,7 @@ export default function KioskPage() {
+ 
+                   <TextField
+                     label="Staff email or ID"
++                    inputRef={staffIdentifierInput}
+                     placeholder="Staff Email or ID"
+                     value={identifier}
+                     onChange={(e) => setIdentifier(e.target.value)}
+diff --git a/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx b/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
+index edc670c3a5168ff962a5d4826fd5ac0845bbab7d..6291580894dd5981910910adf65cbc8018679f76 100644
+--- a/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
++++ b/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
+@@ -1,8 +1,10 @@
+ import { useEffect, useState, useCallback, useRef } from "react";
++import { useAuth } from "../../contexts/AuthContext";
++import { resolveDashboardPath } from "../../utils/dashboardPath";
+ import dayjs from "dayjs";
+ import utc from "dayjs/plugin/utc";
+ import timezone from "dayjs/plugin/timezone";
+-import { Link } from "react-router-dom";
++import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+ import {
+   Alert,
+   Box,
+@@ -106,11 +108,33 @@ function knownAttendanceZone(value?: string | null) {
+ }
+ 
+ const clockOutRequired = "The worker needs to clock out before you can approve these hours.";
+-const hasRecordedClockOut = (row: PendingReview) => typeof row.ended_at === "string" && Number.isFinite(Date.parse(row.ended_at));
++const hasValidClockRange = (row: PendingReview) => {
++  const start = Date.parse(row.started_at);
++  const end = row.ended_at ? Date.parse(row.ended_at) : NaN;
++  return Number.isFinite(start) && Number.isFinite(end) && end >= start;
++};
+ const lostAttendanceAccess = (error: unknown) => [401, 403, 404].includes((error as { status?: number } | null)?.status ?? 0);
+ 
+ export default function ManagerAttendanceReviewPage() {
++  const { pharmacyId } = useParams<{ pharmacyId?: string }>();
++  const [query] = useSearchParams();
++  const requested = query.getAll("pharmacy_id");
++  const values = [...(pharmacyId == null ? [] : [pharmacyId]), ...requested];
++  const exact = values[0];
++  const invalid = requested.length > 1 || (exact != null && (
++    !/^[1-9]\d*$/.test(exact) || !Number.isSafeInteger(Number(exact)) || values.some(value => value !== exact)
++  ));
++  const { user } = useAuth();
++  const navigate = useNavigate();
++  const openDashboard = () => navigate(resolveDashboardPath(user?.role));
++  if (invalid) return <DashboardContentState kind="error" title="Attendance link is unavailable"
++    description="This link doesn’t identify one pharmacy. Open attendance from your workspace."
++    actionLabel="Open dashboard" onAction={openDashboard} />;
++  const pinnedPharmacyId = exact == null ? null : Number(exact);
++  return <ManagerAttendanceReview key={pinnedPharmacyId ?? "workspace"} pinnedPharmacyId={pinnedPharmacyId} onExit={openDashboard} />;
++}
+ 
++function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyId: number | null; onExit: () => void }) {
+   const [pharmacies, setPharmacies] = useState<AttendancePharmacy[]>([]);
+   const [selection, setSelection] = useState<{ pharmacyId: number | ""; epoch: number }>({ pharmacyId: "", epoch: 0 });
+   const { pharmacyId: selectedPharmacyId, epoch: scopeEpoch } = selection;
+@@ -213,13 +237,17 @@ export default function ManagerAttendanceReviewPage() {
+       const list = await fetchPharmaciesService({});
+       if (!mayApply()) return;
+       setPharmacies(list);
+-      if (!list.some(({ id }) => id === selectedRef.current.pharmacyId)) selectPharmacy(list[0]?.id ?? "");
++      if (pinnedPharmacyId !== null) {
++        selectPharmacy(list.some(({ id }) => id === pinnedPharmacyId) ? pinnedPharmacyId : "");
++      } else if (!list.some(({ id }) => id === selectedRef.current.pharmacyId)) {
++        selectPharmacy(list[0]?.id ?? "");
++      }
+     } catch {
+       if (mayApply()) setPharmaciesFailed(true);
+     } finally {
+       if (mayApply()) setPharmaciesLoading(false);
+     }
+-  }, [selectPharmacy, sessionIsCurrent]);
++  }, [pinnedPharmacyId, selectPharmacy, sessionIsCurrent]);
+ 
+   useEffect(() => {
+     mounted.current = true;
+@@ -279,7 +307,7 @@ export default function ManagerAttendanceReviewPage() {
+   const approvalRead = pendingRequest.current;
+   const canReview = (row: PendingReview) => scopeIsCurrent() && approvalRead === pendingRequest.current
+     && currentApprovalRows.current.includes(row);
+-  const canApprove = (row: PendingReview) => canReview(row) && hasRecordedClockOut(row);
++  const canApprove = (row: PendingReview) => canReview(row) && hasValidClockRange(row);
+   const reviewFailed = (error: unknown) => {
+     if (!scopeIsCurrent()) return;
+     currentApprovalRows.current = [];
+@@ -418,7 +446,7 @@ export default function ManagerAttendanceReviewPage() {
+     />;
+   }
+ 
+-  const pharmacyPicker = pharmacies.length > 1 ? (
++  const pharmacyPicker = pinnedPharmacyId === null && pharmacies.length > 1 ? (
+     <FormControl sx={{ minWidth: { xs: 0, sm: 240 }, width: { xs: "100%", sm: "auto" } }} size="small">
+       <InputLabel>Pharmacy</InputLabel>
+       <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => selectPharmacy(Number(e.target.value))}>
+@@ -462,22 +490,23 @@ export default function ManagerAttendanceReviewPage() {
+       />
+     );
+   } else if (!selectedPharmacyId) {
+-    body = (
+-      <DashboardContentState
+-        kind="empty"
+-        icon={<ClipboardCheck size={26} />}
+-        title="No pharmacies to review"
+-        description="Attendance approvals appear here for pharmacies you manage."
+-      />
+-    );
++    body = pinnedPharmacyId !== null
++      ? <DashboardContentState kind="error" title="Attendance access is unavailable"
++          description="This pharmacy isn’t in your current workspace. Open attendance for a pharmacy you manage."
++          actionLabel="Open dashboard" onAction={onExit} />
++      : <DashboardContentState kind="empty" icon={<ClipboardCheck size={26} />} title="No pharmacies to review"
++          description="Attendance approvals appear here for pharmacies you manage."
++          actionLabel="Open dashboard" onAction={onExit} />;
+   } else if (reviewsFailed && pendingReviews.length === 0) {
+     body = (
+       <DashboardContentState
+         kind="error"
+         title={reviewsForbidden ? "Attendance access is unavailable" : "We couldn't load attendance to approve"}
+-        description={reviewsForbidden ? "If your access has changed, check your permissions with the pharmacy and try again." : "Check your connection and try again."}
+-        actionLabel="Try again"
+-        onAction={() => void fetchPending()}
++        description={reviewsForbidden ? "If your permissions are restored, you can check this pharmacy again." : "Check your connection and try again."}
++        actionLabel={reviewsForbidden ? "Open dashboard" : "Try again"}
++        onAction={reviewsForbidden ? onExit : () => void fetchPending()}
++        secondaryAction={reviewsForbidden ? { label: "Try again", onAction: () => void fetchPending() } : undefined}
++        stableActionFocus
+       />
+     );
+   } else if (pendingReviews.length === 0) {
+@@ -552,7 +581,9 @@ export default function ManagerAttendanceReviewPage() {
+     <Box>
+       <PageHeader
+         title="Attendance approvals"
+-        subtitle="Check who still needs to clock out and review their completed hours."
++        subtitle={selectedPharmacy
++          ? <><strong>{selectedPharmacy.name}</strong> · Check who still needs to clock out and review their completed hours.</>
++          : "Check who still needs to clock out and review their completed hours."}
+         actions={pharmacyPicker}
+       />
+ 
+@@ -563,7 +594,7 @@ export default function ManagerAttendanceReviewPage() {
+         </Alert>
+       )}
+ 
+-      {selectedPharmacyId && !pharmaciesLoading && (
++      {selectedPharmacyId && !pharmaciesLoading && !reviewsForbidden && (
+         <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" sx={{ mb: 1.5, gap: 1.5 }}>
+           <Stack direction="row" spacing={1} alignItems="center">
+             <Typography component="h2" sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 22, color: "var(--ct-text-primary)" }}>

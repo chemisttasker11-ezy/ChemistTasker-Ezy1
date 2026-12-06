@@ -1,6 +1,6 @@
 # Phase 4 delivery tracker
 
-103 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
+109 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
 
 - [Accelerated delivery plan](delivery/ChemistTasker-Phase-4-Accelerated-Plan.md)
 - [Download the full tracker with all 546 route entries](delivery/ChemistTasker-Phase-4-Progress-Tracker.xlsx)
@@ -19,7 +19,7 @@
 | Expo-J05 | Booking and payment | A | 7 | 1 | Scoped evidence |
 | Expo-J06 | Roster, cover, leave | A | 28 | 8 | Scoped evidence |
 | Expo-J07 | Attendance and timesheets | A | 17 | 5 | Scoped evidence |
-| Expo-J08 | Finance and history | A | 30 | 5 | Scoped evidence |
+| Expo-J08 | Finance and history | A | 30 | 6 | Scoped evidence |
 | Expo-J09 | Change, cancel, dispute | B | 3 | 3 | Scoped evidence |
 | Expo-J10 | Talent and availability | B | 9 | 1 | Scoped evidence |
 | Expo-J11 | Marketplace | C | 32 | 2 | Scoped evidence |
@@ -28,7 +28,7 @@
 | Expo-J14 | Support/admin operations | C | 1 | 0 | Planned |
 | Expo-J15 | Public visitor | A | 11 | 0 | Planned |
 | Kiosk-J07 | Attendance and timesheets | A | 1 | 1 | Scoped evidence |
-| Public-J01 | Register, verify, role/workspace | A | 11 | 2 | Scoped evidence |
+| Public-J01 | Register, verify, role/workspace | A | 11 | 5 | Scoped evidence |
 | Public-J02 | Owner pharmacy and invitation | B | 1 | 0 | Planned |
 | Public-J04 | Browse, apply and offers | B | 2 | 2 | Scoped evidence |
 | Public-J05 | Booking and payment | A | 1 | 0 | Planned |
@@ -42,8 +42,8 @@
 | Web-J03 | Post, edit and draft | B | 2 | 1 | Scoped evidence |
 | Web-J04 | Browse, apply and offers | B | 39 | 8 | Scoped evidence |
 | Web-J05 | Booking and payment | A | 7 | 1 | Scoped evidence |
-| Web-J06 | Roster, cover, leave | A | 10 | 4 | Scoped evidence |
-| Web-J07 | Attendance and timesheets | A | 15 | 3 | Scoped evidence |
+| Web-J06 | Roster, cover, leave | A | 10 | 5 | Scoped evidence |
+| Web-J07 | Attendance and timesheets | A | 15 | 4 | Scoped evidence |
 | Web-J08 | Finance and history | A | 15 | 3 | Scoped evidence |
 | Web-J09 | Change, cancel, dispute | B | 4 | 2 | Scoped evidence |
 | Web-J10 | Talent and availability | B | 7 | 2 | Scoped evidence |
