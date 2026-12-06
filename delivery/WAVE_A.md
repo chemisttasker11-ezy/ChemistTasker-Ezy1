@@ -180,3 +180,6 @@ Five blocked team-cover verification checks restored and one session-change regr
 
 ## Organization roster entry
 One newly scoped Web route. Existing site scope and operational rules preserved. No full manager roster or installed acceptance.
+
+## Kiosk staff details after an unconfirmed capture
+Existing renderer scope. A safe shared-screen exit does not change the stored action or retry it.

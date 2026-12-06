@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+kiosk,/kiosk.html,Synthetic staff member on a desktop renderer with mocked bridge,"Unknown interrupted attendance, exact keyboard clear action resets screen and focuses Staff ID, no extra bridge action; a separate explicitly entered clock-in remains queued/local.","Built kiosk Chromium 320 enlarged and 1280, scoped Axe, not installed",no

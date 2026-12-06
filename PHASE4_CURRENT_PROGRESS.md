@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**157 of 546 routes have scoped checks.** Organization roster distinguishes failed access, temporary loading and true empty data without opening a different pharmacy.
+**157 of 546 routes have scoped checks.** After an unconfirmed attendance action, kiosk staff can clear the shared screen without resending or deleting the action.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -78,3 +78,4 @@ Recovery and evidence, in replay order:
 59. [Public community navigation and contextual recovery](phase4-checkpoints/108b77856e0c54ec186cebe42676792ab89101b5/README.md) and [route evidence](phase4-checkpoints/108b77856e0c54ec186cebe42676792ab89101b5/route-evidence-delta.csv): 3 new scoped keys.
 60. [Restore Shared Core team-cover acceptance fixture](phase4-checkpoints/4da6b090883b3dfe460c816885b8609eee85ec37/README.md) and [route evidence](phase4-checkpoints/4da6b090883b3dfe460c816885b8609eee85ec37/route-evidence-delta.csv): 0 new scoped keys.
 61. [Organization roster recovery stays on the selected pharmacy](phase4-checkpoints/2f0b6970096fafd5c2edcccefaf5ac8a47657bfd/README.md) and [route evidence](phase4-checkpoints/2f0b6970096fafd5c2edcccefaf5ac8a47657bfd/route-evidence-delta.csv): 1 new scoped keys.
+62. [Kiosk can clear details without replaying uncertain attendance](phase4-checkpoints/3b26e51cac964228c4264e451ee42720dda6260e/README.md) and [route evidence](phase4-checkpoints/3b26e51cac964228c4264e451ee42720dda6260e/route-evidence-delta.csv): 0 new scoped keys.
