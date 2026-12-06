@@ -285,3 +285,6 @@ Four new Web route keys and deeper owner Active fallback proof. No whole J05, ho
 
 ## Parallel recovery and accessibility batch
 Six newly scoped keys split across Web and Expo. Public, kiosk and Marketplace add proof depth. No full journey sign-off, installed acceptance or release clearance.
+
+## Invoice and closed-share recovery
+Four newly scoped covered route keys. Web invoice scenarios attach to existing taxonomy; no reclassification. Public adds connected proof only. No installed or release acceptance.

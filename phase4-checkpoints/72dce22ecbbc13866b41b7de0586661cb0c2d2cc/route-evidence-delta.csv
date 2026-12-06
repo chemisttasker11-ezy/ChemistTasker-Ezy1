@@ -1,0 +1,7 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/admin/:pharmacyId/invoice,Synthetic delegated pharmacy admin,"The authorized received list recovers from a temporary read failure, opens the selected invoice and returns to the same site workspace.",Production Web Chromium,yes
+vite,/dashboard/admin/:pharmacyId/invoice/:id,Synthetic delegated pharmacy admin,Exact managed invoice handoff and legacy return retain permitted workspace keys; permission denial and terminal/temporary reads remain distinct.,Production Web Chromium,yes
+expo,/pharmacist/invoice,Synthetic pharmacist,Initial 503 shows no unverified totals/CSV; held keyboard retry makes one scoped extra read. Authoritative empty unchanged.,"Actual Expo wrappers + Core, local RNW Chromium",yes
+expo,/pharmacist/invoices,Synthetic pharmacist and Explorer control,Exact healthy preview and back; confirmed denial removes stale facts and offers an existing dashboard exit; Explorer performs no invoice GET.,"Actual Expo wrappers + Core, local RNW Chromium",yes
+next,/shifts/link,Public visitor,"Exact closed share preserves the server status and offers a keyboard-actionable Board route, with open/unavailable controls unchanged.",Production Web Chromium,no
+next,/shifts/public-board,Public visitor,Actual public Board lands from the closed share without private referrer scope; its matching fixture list renders.,Production Web Chromium,no
