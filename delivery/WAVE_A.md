@@ -189,3 +189,6 @@ Two exact newly scoped route keys. Existing role actions preserved; unavailable 
 
 ## Expo preflight fixture repair
 Restored nine stale tests without changing product behavior. The app-lock source requirement remains separate and was not suppressed.
+
+## Native sign-in verification guard
+Existing lock behavior extends to the verification modal using the shared primitive. Focused synthetic proof only; no new route credit or installed sign-off.
