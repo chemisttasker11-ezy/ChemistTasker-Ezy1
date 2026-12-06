@@ -1,0 +1,371 @@
+diff --git a/frontend_web/e2e/frontend-public-editorial-recovery.README.md b/frontend_web/e2e/frontend-public-editorial-recovery.README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e4c846959df45edbbf76da3ee4c5c4bb0cdecf8
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-editorial-recovery.README.md
+@@ -0,0 +1,22 @@
++# Local public editorial recovery verification
++
++Uses the built Next.js blog and news listings and article-detail routes, with a
++loopback server standing in for the public editorial API. No live accounts,
++content, publishing, comments, reactions, or provider access are used. This is
++scoped public route evidence, not full J15 acceptance.
++
++1. In `frontend_web/landing_next`, build with
++   `HUB_API_URL=http://127.0.0.1:4794 PLATFORM_API_URL=http://127.0.0.1:4794 NEXT_TELEMETRY_DISABLED=1 npm run build`.
++2. Copy `.next/static` and `public` into
++   `.next/standalone/frontend_web/landing_next/.next/static` and
++   `.next/standalone/frontend_web/landing_next/public`. From that standalone
++   directory run `HOSTNAME=127.0.0.1 PORT=4793 HUB_API_URL=http://127.0.0.1:4794 PLATFORM_API_URL=http://127.0.0.1:4794 node server.js`.
++3. In `frontend_web/e2e` run
++   `CT_RUN_PUBLIC_EDITORIAL=1 npx playwright test frontend-public-editorial-recovery.spec.mjs --workers=1`.
++   Set `CT_AXE_SCRIPT` to local axe-core to scan recovery cards and
++   `CT_EDITORIAL_EVIDENCE_DIR` to capture image comparisons. The exact healthy
++   listing and article fixtures can be compared across builds with
++   `--grep healthy`. The test guards body and cover rendering, reader navigation,
++   canonical article metadata, filtered retry scope, valid zero results,
++   article noindex during a temporary failure, and real missing or wrong-kind
++   links. Browser and fixture both reject non-read requests.
+diff --git a/frontend_web/e2e/frontend-public-editorial-recovery.spec.mjs b/frontend_web/e2e/frontend-public-editorial-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..12ef85a51205a7234927a9c1b7ce628235d15e7a
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-editorial-recovery.spec.mjs
+@@ -0,0 +1,227 @@
++import { createServer } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { join } from 'node:path';
++import { test, expect } from '@playwright/test';
++
++const enabled = process.env.CT_RUN_PUBLIC_EDITORIAL === '1';
++const origin = new URL(process.env.CT_EDITORIAL_ORIGIN || 'http://127.0.0.1:4793');
++const apiPort = Number(process.env.CT_EDITORIAL_API_PORT || 4794);
++const axe = process.env.CT_AXE_SCRIPT;
++const evidence = process.env.CT_EDITORIAL_EVIDENCE_DIR;
++const fixtures = ['blog', 'news'].map((kind, i) => ({
++  id: 71 + i, title: kind === 'blog' ? 'Better handovers in a busy pharmacy' : 'Pharmacy teams connect at a community forum',
++  slug: `fixture-${kind}`, kind, topic: 'practice', excerpt: 'A fictional story for the local editorial journey.',
++  body: 'An introduction to the article.\n\n## What comes next\n\nRead the complete fictional article.',
++  cover_url: '/editorial-fixture-cover.svg', cover_alt: 'Illustrated violet and gold pharmacy journal cover',
++  source_name: '', source_url: '', author_name: 'ChemistTasker Editorial', published_at: '2026-01-10T03:00:00Z',
++  updated_at: '2026-01-10T03:00:00Z', featured: true, comments_open: true, comment_count: 0,
++  seo_title: '', seo_description: '', read_minutes: 3, reactions: { counts: {}, mine: null },
++}));
++const articleList = '/api/v1/public-hub/articles/';
++const box = { reads: [], writes: [], listUnavailable: false, detailUnavailable: false };
++const respond = (res, payload, status = 200) => {
++  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
++  res.end(JSON.stringify(payload));
++};
++
++test.skip(!enabled, 'Run against the production-mode Next app and synthetic editorial fixture');
++test.describe.configure({ mode: 'serial' });
++
++let server;
++test.beforeAll(async () => {
++  expect(origin.hostname).toBe('127.0.0.1');
++  expect(origin.protocol).toBe('http:');
++  server = createServer((req, res) => {
++    const url = new URL(req.url, 'http://127.0.0.1');
++    if (req.method !== 'GET' && req.method !== 'HEAD') {
++      box.writes.push(req.method);
++      return respond(res, {}, 405);
++    }
++    if (url.pathname === articleList) {
++      box.reads.push({ type: 'list', query: Object.fromEntries(url.searchParams) });
++      if (box.listUnavailable) return respond(res, {}, 503);
++      const rows = url.searchParams.get('q') === 'no matching story' ? [] :
++        fixtures.filter(article => article.kind === url.searchParams.get('kind'));
++      return respond(res, { results: rows, count: rows.length, next: null, previous: null });
++    }
++    if (url.pathname.startsWith(articleList)) {
++      const slug = url.pathname.slice(articleList.length).split('/')[0];
++      const article = fixtures.find(value => value.slug === slug);
++      if (url.pathname.endsWith('/comments/')) return respond(res, { results: [], count: 0, next: null, previous: null });
++      box.reads.push({ type: 'detail', slug });
++      if (box.detailUnavailable) return respond(res, {}, 503);
++      return article ? respond(res, article) : respond(res, {}, 404);
++    }
++    return respond(res, {}, 404);
++  });
++  await new Promise((resolve, reject) => server.listen(apiPort, '127.0.0.1', resolve).once('error', reject));
++});
++test.afterAll(async () => {
++  if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
++});
++test.beforeEach(async ({ page }) => {
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  Object.assign(box, { listUnavailable: false, detailUnavailable: false, reads: [], writes: [] });
++  await page.route('**/*', async route => {
++    const url = new URL(route.request().url());
++    if (url.origin !== origin.origin) return route.abort();
++    if (route.request().method() !== 'GET' && route.request().method() !== 'HEAD') {
++      box.writes.push(route.request().method());
++      return route.abort();
++    }
++    if (url.pathname === '/editorial-fixture-cover.svg') return route.fulfill({
++      contentType: 'image/svg+xml',
++      body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480"><rect width="960" height="480" fill="#2c1568"/><circle cx="650" cy="250" r="110" fill="#f7bc70"/><path d="m0 460 340-310 260 330" fill="#6f44b8"/></svg>',
++    });
++    if (url.pathname.includes('/comments/')) return route.fulfill({
++      json: { results: [], count: 0, next: null, previous: null },
++    });
++    return route.continue();
++  });
++  await page.routeWebSocket('**/*', socket => socket.close());
++});
++test.afterEach(() => expect(box.writes).toEqual([]));
++
++async function plate(page, filename, region) {
++  await page.evaluate(async () => {
++    await document.fonts.ready;
++    await Promise.all([...document.images].filter(img => img.loading !== 'lazy').map(img => img.decode().catch(() => {})));
++  });
++  if (evidence) {
++    await mkdir(evidence, { recursive: true });
++    const options = { path: join(evidence, filename + '.png'), animations: 'disabled' };
++    if (region) await region.screenshot(options);
++    else await page.screenshot({ ...options, fullPage: true });
++  }
++}
++
++async function keyboardRecovery(recovery) {
++  const button = recovery.getByRole('button', { name: 'Try again' });
++  const exit = recovery.getByRole('link');
++  await button.press('Tab');
++  await expect(exit).toBeFocused();
++  await expect(exit).toHaveCSS('outline-width', '3px');
++  await exit.press('Shift+Tab');
++  await expect(button).toBeFocused();
++  await expect(button).toHaveCSS('outline-width', '3px');
++  for (const action of [button, exit]) {
++    const box = await action.boundingBox();
++    expect(box.height).toBeGreaterThanOrEqual(44);
++    expect(box.x).toBeGreaterThanOrEqual(0);
++    expect(box.x + box.width).toBeLessThanOrEqual(320);
++  }
++}
++
++async function recoveryAxe(page, selector) {
++  if (!axe) return;
++  await page.addScriptTag({ path: axe });
++  const violations = await page.evaluate(async selector => {
++    const result = await window.axe.run(selector, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } });
++    return result.violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ target }) => target) }));
++  }, selector);
++  expect(violations).toEqual([]);
++}
++
++for (const article of fixtures) {
++  const listPath = '/' + article.kind;
++  const detailPath = listPath + '/' + article.slug;
++
++  for (const width of [320, 1440]) {
++    test(`${article.kind} healthy list to exact article and back at ${width}`, async ({ page }) => {
++      await page.setViewportSize({ width, height: 900 });
++      await page.emulateMedia({ reducedMotion: 'reduce' });
++      await page.goto(new URL(listPath, origin).href);
++      await expect(page.getByRole('navigation', { name: 'Publication sections' }).locator('[aria-current=page]')).toHaveAttribute('href', listPath);
++      const featured = page.getByRole('region', { name: 'Featured article' });
++      await expect(featured.getByRole('img', { name: article.cover_alt })).toBeVisible();
++      await expect(featured.getByRole('link', { name: article.title, exact: true })).toHaveAttribute('href', detailPath);
++      await expect(page.getByRole('banner').getByText('Checking your session…')).toHaveCount(0);
++      await plate(page, `${article.kind}-listing-${width}`);
++      await featured.getByRole('link', { name: article.title, exact: true }).press('Enter');
++      await expect(page).toHaveURL(new URL(detailPath, origin).href);
++      await expect(page.getByRole('heading', { name: article.title, level: 1 })).toBeVisible();
++      await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', new RegExp(detailPath + '$'));
++      await expect(page.getByRole('img', { name: article.cover_alt })).toBeVisible();
++      await expect(page.getByRole('heading', { name: 'What comes next' })).toBeVisible();
++      await plate(page, `${article.kind}-article-${width}`);
++      await page.getByRole('link', { name: article.kind === 'news' ? 'Back to news' : 'Back to the journal' }).press('Enter');
++      await expect(page).toHaveURL(new URL(listPath, origin).href);
++      await expect(featured).toBeVisible();
++    });
++  }
++
++  test(`${article.kind} list outage keeps exact search state and keyboard retry reads it afresh`, async ({ page }) => {
++    const query = { q: 'pharmacy & staff', topic: 'practice', page: '2' };
++    const url = new URL(listPath + '?' + new URLSearchParams(query), origin);
++    box.listUnavailable = true;
++    await page.setViewportSize({ width: 320, height: 920 });
++    await page.goto(url.href);
++    await page.addStyleTag({ content: 'html{font-size:140%}' });
++    const recovery = page.getByRole('status').filter({ hasText: 'We couldn’t load the latest stories.' });
++    await expect(recovery).toBeVisible();
++    await expect(page.getByText(/0 results|No stories found/)).toHaveCount(0);
++    await expect(page.getByRole('textbox', { name: /Search (news|articles)/ })).toHaveValue(query.q);
++    await expect(recovery.getByRole('link', { name: article.kind === 'news' ? 'Browse the blog' : 'Browse news' }))
++      .toHaveAttribute('href', article.kind === 'news' ? '/blog' : '/news');
++    const matching = () => box.reads.filter(read => read.type === 'list' &&
++      read.query.kind === article.kind && Object.entries(query).every(([key, value]) => read.query[key] === value)).length;
++    expect(matching()).toBe(1);
++    await keyboardRecovery(recovery);
++    await recoveryAxe(page, '.hub-editorial-recovery');
++    await plate(page, `${article.kind}-listing-recovery-320`, recovery);
++    box.listUnavailable = false;
++    await recovery.getByRole('button', { name: 'Try again' }).press('Enter');
++    await expect(page.getByRole('heading', { name: article.title })).toBeVisible();
++    await expect(page.locator('#hub-main').getByText('1 results for “pharmacy & staff”')).toBeVisible();
++    expect(matching()).toBe(2);
++    await expect(page).toHaveURL(url.href);
++    await page.goto(new URL(listPath + '?q=no+matching+story', origin).href);
++    await expect(page.locator('#hub-main').getByText('0 results for “no matching story”')).toBeVisible();
++    await expect(page.getByRole('link', { name: 'View all stories' })).toHaveAttribute('href', listPath);
++    const other = fixtures.find(value => value.kind !== article.kind);
++    box.listUnavailable = true;
++    await page.goto(url.href);
++    await expect(recovery).toBeVisible();
++    box.listUnavailable = false;
++    await recovery.getByRole('link').press('Enter');
++    await expect(page).toHaveURL(new URL('/' + other.kind, origin).href);
++    await expect(page.getByRole('heading', { name: other.title })).toBeVisible();
++  });
++
++  test(`${article.kind} detail outage offers same story retry and section exit, true missing stays distinct`, async ({ page }) => {
++    box.detailUnavailable = true;
++    await page.setViewportSize({ width: 320, height: 920 });
++    const url = new URL(detailPath, origin).href;
++    await page.goto(url);
++    await page.addStyleTag({ content: 'html{font-size:140%}' });
++    const recovery = page.getByRole('status').filter({ hasText: 'We couldn’t load this story.' });
++    await expect(recovery).toBeVisible();
++    await expect(page.getByRole('heading', { name: 'We couldn’t load this story.', level: 1 })).toBeVisible();
++    await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/);
++    await expect(page.locator('link[rel=canonical]')).toHaveCount(0);
++    await expect(recovery.getByRole('link', { name: article.kind === 'news' ? 'Back to news' : 'Back to the journal' })).toHaveAttribute('href', listPath);
++    await keyboardRecovery(recovery);
++    await recoveryAxe(page, '.hub-editorial-recovery');
++    await plate(page, `${article.kind}-article-recovery-320`, recovery);
++    const detailReads = () => box.reads.filter(read => read.type === 'detail' && read.slug === article.slug).length;
++    expect(detailReads()).toBeGreaterThanOrEqual(1);
++    const beforeRetry = box.reads.length;
++    box.detailUnavailable = false;
++    await recovery.getByRole('button', { name: 'Try again' }).press('Enter');
++    await expect(page).toHaveURL(url);
++    await expect(page.getByRole('heading', { name: article.title, level: 1 })).toBeVisible();
++    const retryDetails = box.reads.slice(beforeRetry).filter(read => read.type === 'detail');
++    expect(retryDetails.length).toBeGreaterThanOrEqual(1);
++    expect(retryDetails.every(read => read.slug === article.slug)).toBe(true);
++    for (const slug of ['missing-story', fixtures.find(value => value.kind !== article.kind).slug]) {
++      await page.goto(new URL(listPath + '/' + slug, origin).href);
++      await expect(page.getByRole('heading', { name: "Let’s find your next read." })).toBeVisible();
++      await expect(recovery).toHaveCount(0);
++    }
++    box.detailUnavailable = true;
++    await page.goto(url);
++    await recovery.getByRole('link').press('Enter');
++    await expect(page).toHaveURL(new URL(listPath, origin).href);
++    await expect(page.getByRole('heading', { name: article.title })).toBeVisible();
++  });
++}
+diff --git a/frontend_web/landing_next/app/(hub)/components/article-detail.tsx b/frontend_web/landing_next/app/(hub)/components/article-detail.tsx
+index 33218eb1456c5add1e9c4fb795f1e1c650fe7362..de5af63038c96012bca0dc47ffc98feae880a741 100644
+--- a/frontend_web/landing_next/app/(hub)/components/article-detail.tsx
++++ b/frontend_web/landing_next/app/(hub)/components/article-detail.tsx
+@@ -4,14 +4,19 @@ import Link from 'next/link';
+ import Script from 'next/script';
+ import { notFound } from 'next/navigation';
+ import { ArrowLeft, ArrowUpRight, Clock3, MessageCircle } from 'lucide-react';
+-import { getArticle, getArticles } from '../../../lib/hub-server';
++import { getArticle, getArticles, HubUnavailable } from '../../../lib/hub-server';
+ import { articlePath, dateLabel, Kind, safeWebUrl, site, topics } from '../../../lib/hub';
+ import ArticleCard, { ArticleArt } from './article-card';
+ import Discussion from './discussion';
+ import ShareButton from './share-button';
++import EditorialRecovery from './editorial-recovery';
+ 
+ export async function articleMetadata(slug: string, kind: Kind): Promise<Metadata> {
+-  const article = await getArticle(slug);
++  let article;
++  try { article = await getArticle(slug); } catch (error) {
++    if (!(error instanceof HubUnavailable)) throw error;
++    return { title: 'Story temporarily unavailable | ChemistTasker', robots: { index: false } };
++  }
+   if (!article || article.kind !== kind) return { title: 'Article not found | ChemistTasker', robots: { index: false } };
+   const url = `${site}${articlePath(article)}`;
+   return { title: `${article.seo_title || article.title} | ChemistTasker`, description: article.seo_description || article.excerpt,
+@@ -22,7 +27,13 @@ export async function articleMetadata(slug: string, kind: Kind): Promise<Metadat
+   };
+ }
+ export default async function ArticleDetail({ slug, kind }: { slug: string; kind: Kind }) {
+-  const article = await getArticle(slug);
++  let article;
++  try { article = await getArticle(slug); } catch (error) {
++    if (!(error instanceof HubUnavailable)) throw error;
++    return <EditorialRecovery heading="We couldn’t load this story." detail
++      action={`/${kind}/${encodeURIComponent(slug)}`} exitHref={`/${kind}`}
++      exitLabel={kind === 'news' ? 'Back to news' : 'Back to the journal'}/>;
++  }
+   if (!article || article.kind !== kind) notFound();
+   let related;
+   try { related = await getArticles(kind, { topic: article.topic }); } catch { /* Related reading is optional. */ }
+diff --git a/frontend_web/landing_next/app/(hub)/components/editorial-recovery.tsx b/frontend_web/landing_next/app/(hub)/components/editorial-recovery.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d86415a82fea126666b79c47db47bba8b6bc0b0
+--- /dev/null
++++ b/frontend_web/landing_next/app/(hub)/components/editorial-recovery.tsx
+@@ -0,0 +1,28 @@
++import Link from 'next/link';
++import { Radio } from 'lucide-react';
++
++export default function EditorialRecovery({ heading, action, query, exitHref, exitLabel, detail = false }: {
++  heading: string;
++  action: string;
++  query?: Record<string, string>;
++  exitHref: string;
++  exitLabel: string;
++  detail?: boolean;
++}) {
++  const Heading = detail ? 'h1' : 'h3';
++  return <section className={detail ? 'container hub-article-shell' : undefined}>
++    <div className="hub-empty hub-editorial-recovery" role="status">
++      <Radio size={32} aria-hidden="true"/>
++      <Heading>{heading}</Heading>
++      <p>Try again, or keep browsing while we get things back up.</p>
++      <div className="hub-editorial-recovery-actions">
++        {/* A GET form makes a fresh read, not a repeat navigation to the cached route. */}
++        <form action={action} method="get">
++          {Object.entries(query || {}).map(([key, value]) => <input key={key} type="hidden" name={key} value={value}/>)}
++          <button className="button primary" type="submit">Try again</button>
++        </form>
++        <Link className="button secondary" href={exitHref}>{exitLabel}</Link>
++      </div>
++    </div>
++  </section>;
++}
+diff --git a/frontend_web/landing_next/app/(hub)/components/listing.tsx b/frontend_web/landing_next/app/(hub)/components/listing.tsx
+index dca9191e97bd5dd7a7f79b5ffe2a73b852aac817..8ea825feb7f7d4eb0d579a632028c986cf76bcb2 100644
+--- a/frontend_web/landing_next/app/(hub)/components/listing.tsx
++++ b/frontend_web/landing_next/app/(hub)/components/listing.tsx
+@@ -3,6 +3,7 @@ import { ArrowRight, Search, MessageCircle, BookOpen, Radio, Users, ArrowUpRight
+ import { getArticles } from '../../../lib/hub-server';
+ import { Kind, platform, topics } from '../../../lib/hub';
+ import ArticleCard from './article-card';
++import EditorialRecovery from './editorial-recovery';
+ 
+ export type SearchParams = Record<string, string | string[] | undefined>;
+ export default async function Listing({ kind, filters }: { kind: Kind; filters: SearchParams }) {
+@@ -28,8 +29,8 @@ export default async function Listing({ kind, filters }: { kind: Kind; filters:
+       {featured && <section className="hub-feature-section" aria-label="Featured article"><ArticleCard article={featured} featured/></section>}
+       <section aria-labelledby="hub-latest"><div className="hub-list-heading"><div><p className="eyebrow">{news ? 'THE CONVERSATION CONTINUES' : 'A LITTLE INSPIRATION FOR YOUR DAY'}</p><h2 id="hub-latest">{news ? 'Around the pharmacy world.' : 'From the journal.'}</h2></div><form className="hub-search" action={`/${kind}`}><label htmlFor="article-search" className="hub-sr-only">Search {news ? 'news' : 'articles'}</label><Search size={18}/><input id="article-search" name="q" defaultValue={q} placeholder={news ? 'Search updates…' : 'Search the journal…'} maxLength={200}/>{topic && <input type="hidden" name="topic" value={topic}/>}<button type="submit" aria-label="Search"><ArrowRight size={19}/></button></form></div>
+         <nav className="hub-filters" aria-label="Filter by topic"><Link href={href({ topic: '', page: '1' })} aria-current={!topic ? 'page' : undefined}>All topics</Link>{Object.entries(topics).map(([value, label]) => <Link key={value} href={href({ topic: value, page: '1' })} aria-current={topic === value ? 'page' : undefined}>{label}</Link>)}</nav>
+-        {q && <p className="hub-result-label">{data?.count || 0} results for “{q}” <Link href={`/${kind}`}>Clear search</Link></p>}
+-        {unavailable ? <div className="hub-empty" role="status"><Radio size={32}/><h3>We couldn’t load the latest stories.</h3><p>The publishing service is temporarily unavailable. Please try again shortly.</p><Link className="button secondary" href={href({})}>Try again</Link></div> : !items.length ? <div className="hub-empty"><BookOpen size={32}/><h3>{q || topic || page > 1 ? 'No stories found here.' : 'A new conversation starts here.'}</h3><p>{q || topic || page > 1 ? 'Try another topic or search, or return to the latest stories.' : 'Our team is preparing the first stories. Published articles will appear here.'}</p>{(q || topic || page > 1) && <Link className="button secondary" href={`/${kind}`}>View all stories</Link>}</div> : <div className="hub-card-grid">{items.filter(a => a.id !== featured?.id).map(article => <ArticleCard key={article.id} article={article}/>)}</div>}
++        {q && data && <p className="hub-result-label">{data.count} results for “{q}” <Link href={`/${kind}`}>Clear search</Link></p>}
++        {unavailable ? <EditorialRecovery heading="We couldn’t load the latest stories." action={`/${kind}`} query={params} exitHref={news ? '/blog' : '/news'} exitLabel={news ? 'Browse the blog' : 'Browse news'}/> : !items.length ? <div className="hub-empty"><BookOpen size={32}/><h3>{q || topic || page > 1 ? 'No stories found here.' : 'A new conversation starts here.'}</h3><p>{q || topic || page > 1 ? 'Try another topic or search, or return to the latest stories.' : 'Our team is preparing the first stories. Published articles will appear here.'}</p>{(q || topic || page > 1) && <Link className="button secondary" href={`/${kind}`}>View all stories</Link>}</div> : <div className="hub-card-grid">{items.filter(a => a.id !== featured?.id).map(article => <ArticleCard key={article.id} article={article}/>)}</div>}
+         {data && (data.next || data.previous) && <nav className="hub-pagination" aria-label="Article pages">{data.previous && <Link className="button secondary" href={href({ page: String(page - 1) })}>Previous</Link>}<span>Page {page} of {Math.ceil(data.count / 12)}</span>{data.next && <Link className="button secondary" href={href({ page: String(page + 1) })}>Next <ArrowRight size={17}/></Link>}</nav>}
+       </section>
+       <section className="hub-join"><span className="icon-box purple"><MessageCircle size={27}/></span><div><p className="eyebrow">MORE THAN A COMMENT SECTION</p><h2>A place for your perspective.</h2><p>Ask a question. Share your experience. Connect with people who understand your working day.</p></div><a href="/hubs" className="button primary">Explore communities <ArrowUpRight size={18}/></a></section>
+diff --git a/frontend_web/landing_next/app/(hub)/hub.css b/frontend_web/landing_next/app/(hub)/hub.css
+index 4f76ebfc5fc930e424b77d91ded4a394b5bdd3ab..f8dc1531b8e328a4b9415f33bb654f1b1bdb26fb 100644
+--- a/frontend_web/landing_next/app/(hub)/hub.css
++++ b/frontend_web/landing_next/app/(hub)/hub.css
+@@ -15,3 +15,7 @@
+ .hub .container.hub-footer{max-width:1264px;padding-left:32px;padding-right:32px}
+ @media(min-width:1450px){.hub .container.hub-footer{max-width:1320px}}
+ @media(max-width:760px){.hub .container.hub-footer{padding-left:18px;padding-right:18px}.hub-footer .logo,.hub-footer .logo img{width:112px;height:auto}}
++
++.hub-editorial-recovery-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:18px}
++.hub-editorial-recovery-actions .button{min-height:44px;white-space:normal}
++.hub-editorial-recovery-actions .button:focus-visible{outline:3px solid var(--navy);outline-offset:3px}

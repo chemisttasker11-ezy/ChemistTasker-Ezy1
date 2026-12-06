@@ -1,0 +1,5 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/blog,Synthetic anonymous editorial reader,"Temporary failure gives a filter-preserving retry, never a false zero; confirmed empty, journal feature and working news exit.","Production Next Chromium 320/1440, focused recovery Axe",yes
+next,/blog/:slug,Synthetic anonymous editorial reader,"Exact cover/canonical in healthy state; temporary failure noindex and single-scope fresh read, working journal exit, missing and wrong-kind separate.","Production Next Chromium 320/1440, focused recovery Axe",yes
+next,/news,Synthetic anonymous editorial reader,"Temporary failure gives a filter-preserving retry, never a false zero; confirmed empty, news feature and working journal exit.","Production Next Chromium 320/1440, focused recovery Axe",yes
+next,/news/:slug,Synthetic anonymous editorial reader,"Exact cover/canonical in healthy state; temporary failure noindex and single-scope fresh read, working news exit, missing and wrong-kind separate.","Production Next Chromium 320/1440, focused recovery Axe",yes

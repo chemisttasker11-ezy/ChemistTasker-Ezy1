@@ -138,3 +138,6 @@ One new otherstaff public route and supplemental pharmacist detail evidence. Pre
 
 ## Kiosk desktop pairing
 Inherited renderer route evidence expanded, no added route. Owner can get a fresh code or retry the same connection appropriately. The synthetic check is not a real pairing or device acceptance.
+
+## Public journal and news
+Four newly scoped reader routes. Search and article recovery remain local to the same intent, with verified working alternatives and original editorial art intact.

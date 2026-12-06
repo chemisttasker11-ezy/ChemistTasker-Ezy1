@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**139 of 546 routes have scoped checks.** Desktop kiosk pairing distinguishes an unusable code from an unconfirmed connection and gives each a useful next step.
+**143 of 546 routes have scoped checks.** Journal and news readers can retry their exact search or story, or continue browsing, without an outage looking like an empty result.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 56 / 304 |
 | Vite | 57 / 193 |
-| Next | 25 / 48 |
+| Next | 29 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -64,3 +64,4 @@ Recovery and evidence, in replay order:
 45. [Reconcile Phase 4 with reviewed main](phase4-checkpoints/5b0816b50cd260dcb9a393baac9d30c43f89f44e/README.md) and [route evidence](phase4-checkpoints/5b0816b50cd260dcb9a393baac9d30c43f89f44e/route-evidence-delta.csv): 0 new scoped keys.
 46. [Web selected-shift application and accessibility](phase4-checkpoints/f56a3b6171fea6085f577aeda8ae4bfd1028af86/README.md) and [route evidence](phase4-checkpoints/f56a3b6171fea6085f577aeda8ae4bfd1028af86/route-evidence-delta.csv): 1 new scoped keys.
 47. [Desktop kiosk pairing recovery](phase4-checkpoints/de40763af8c3b0b1e4815512bf0c2016a67ba30a/README.md) and [route evidence](phase4-checkpoints/de40763af8c3b0b1e4815512bf0c2016a67ba30a/route-evidence-delta.csv): 0 new scoped keys.
+48. [Public journal and news recovery](phase4-checkpoints/6daf1635cecd4016f24383ea8d83e95b27adde89/README.md) and [route evidence](phase4-checkpoints/6daf1635cecd4016f24383ea8d83e95b27adde89/route-evidence-delta.csv): 4 new scoped keys.
