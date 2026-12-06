@@ -35,6 +35,19 @@ if ((compose.match(/RUN_MIGRATIONS: "0"/g) || []).length < 2) {
   failures.push('Celery processes must not run migrations');
 }
 
+const serviceSections = compose.replaceAll('\r\n', '\n').split(/^  (?=\w+:$)/m);
+const privateChatMount = [
+  '      - type: bind',
+  '        source: ./backend/private_chat_files',
+  '        target: /app/private_chat_files',
+  '        bind:',
+  '          create_host_path: false',
+].join('\n');
+for (const name of ['web', 'celery_worker']) {
+  const service = serviceSections.find((section) => section.startsWith(`${name}:\n`)) ?? '';
+  requireText(service, privateChatMount, `production ${name} must mount the pre-created private chat directory`);
+}
+
 requireText(viteDocker, 'ARG VITE_API_URL=/api/v1', 'Vite production build must default to /api/v1');
 requireText(nextConfig, "const api=canonicalApiRoot(process.env.PLATFORM_API_URL);", 'Next backend root must be normalized to /api/v1');
 requireText(nextApiRoot, "export const DEFAULT_API_ROOT = 'http://127.0.0.1:8000/api/v1';", 'Next default backend root must be /api/v1');

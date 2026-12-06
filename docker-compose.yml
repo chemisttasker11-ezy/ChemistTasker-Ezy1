@@ -71,6 +71,13 @@ services:
     volumes:
       - static_volume:/app/staticfiles
       - ./backend/media:/app/media
+      # Create the host directory with appuser's UID/GID and mode 0700 before rollout.
+      # Copy existing attachments from the old web container before recreating it.
+      - type: bind
+        source: ./backend/private_chat_files
+        target: /app/private_chat_files
+        bind:
+          create_host_path: false
       - ./backend/verification_outputs:/app/verification_outputs
     healthcheck:
       test: ["CMD", "curl", "-fsSL", "-H", "X-Forwarded-Proto: https", "http://localhost:8000/health/"]
@@ -118,6 +125,11 @@ services:
       - shared_backend_network
     volumes:
       - ./backend/media:/app/media
+      - type: bind
+        source: ./backend/private_chat_files
+        target: /app/private_chat_files
+        bind:
+          create_host_path: false
       - ./backend/verification_outputs:/app/verification_outputs
     healthcheck:
       test: ["CMD-SHELL", "celery -A core inspect ping -d celery@$$(hostname)"]
