@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1110 495 185 210" role="img" aria-label="ChemistTasker Rx">
+  <title>ChemistTasker Rx</title>
+  <defs>
+    <linearGradient id="ct-rx-r" gradientUnits="userSpaceOnUse" x1="1120" y1="503" x2="1229" y2="656"><stop offset="0" stop-color="#8C2DD2"/><stop offset="0.5" stop-color="#5A28C4"/><stop offset="1" stop-color="#354DCB"/></linearGradient>
+    <linearGradient id="ct-rx-x" gradientUnits="userSpaceOnUse" x1="1165" y1="576" x2="1285" y2="697"><stop offset="0" stop-color="#1250C8"/><stop offset="0.45" stop-color="#008DDB"/><stop offset="1" stop-color="#00BDD2"/></linearGradient>
+  </defs>
+  <g id="ct-rx"><path fill="url(#ct-rx-x)" d="M1255.9 576H1285.4L1191.0 697H1161.5Z M1170.8 588H1200.3L1285.3 697H1255.8Z"/><path fill="url(#ct-rx-r)" fill-rule="evenodd" d="M1124 503H1203A26 26 0 0 1 1229 529V570A26 26 0 0 1 1203 596H1144V652A4 4 0 0 1 1140 656H1124A4 4 0 0 1 1120 652V507A4 4 0 0 1 1124 503Z M1144 523V576H1189A17 17 0 0 0 1206 559V540A17 17 0 0 0 1189 523Z"/></g>
+</svg>

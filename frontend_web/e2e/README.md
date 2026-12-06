@@ -111,3 +111,5 @@ For local environments with the backend requirements already installed, an expli
 same seed, and Daphne. It still creates the isolated test directory/database and uses
 captured email. This option applies only to the seeded command; Docker remains the CI
 backend. A Playwright Chromium installation is still required.
+
+For visual references, from `frontend_web/e2e` run `CT_VISUAL_CAPTURE_DIR=<dir> npm test -- visual-capture.spec.mjs --workers=2` (PowerShell: set `$env:CT_VISUAL_CAPTURE_DIR = '<dir>'` first, then run `npm.cmd test -- visual-capture.spec.mjs --workers=2`).

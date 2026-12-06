@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="31 131 262 281" role="img" aria-label="ChemistTasker colour squares">
+  <title>ChemistTasker colour squares</title>
+  <defs><clipPath id="ct-window"><rect x="31" y="131" width="262" height="281" rx="41"/></clipPath></defs>
+  <g id="ct-squares" clip-path="url(#ct-window)">
+    <rect x="31" y="131" width="131" height="143" fill="#D600C8"/>
+    <rect x="162" y="131" width="131" height="143" fill="#3C18A8"/>
+    <rect x="31" y="274" width="131" height="138" fill="#00BDD2"/>
+    <rect x="162" y="274" width="131" height="138" fill="#008DDB"/>
+  </g>
+</svg>
