@@ -81,6 +81,7 @@
   --ct-radius-control: 10px;
   --ct-radius-card: 12px;
   --ct-radius-dialog: 16px;
+  --ct-radius-panel: 16px;
   --ct-radius-card-mobile: 20px;
   --ct-radius-control-mobile: 12px;
   --ct-radius-sheet: 24px;
@@ -98,8 +99,8 @@
   --ct-font-body: 'Inter', 'Segoe UI', Arial, sans-serif;
   --ct-type-display-xl: 700 56px/60px var(--ct-font-display);
   --ct-type-display-lg: 700 44px/48px var(--ct-font-display);
-  --ct-type-headline-lg: 700 32px/40px var(--ct-font-display);
-  --ct-type-headline-md: 700 28px/36px var(--ct-font-display);
+  --ct-type-headline-lg: 600 32px/40px var(--ct-font-display);
+  --ct-type-headline-md: 600 28px/36px var(--ct-font-display);
   --ct-type-headline-sm: 600 24px/32px var(--ct-font-display);
   --ct-type-title-lg: 600 20px/28px var(--ct-font-display);
   --ct-type-title-md: 600 18px/26px var(--ct-font-display);
@@ -126,9 +127,10 @@
   --ct-border-default: #D9E2EC;
   --ct-border-strong: #94A3B8;
   --ct-border-input: #64748B;
-  --ct-action-primary: #021F4C;
-  --ct-action-primary-hover: #0B2A5B;
-  --ct-action-primary-pressed: #011633;
+  --ct-action-primary: #421CAD;
+  --ct-action-primary-hover: #320E85;
+  --ct-action-primary-pressed: #260965;
+  --ct-action-secondary-border: #021F4C;
   --ct-action-destructive: #B42318;
   --ct-action-destructive-hover: #8F1B13;
   --ct-action-success: #0F6B3A;
@@ -170,6 +172,7 @@
   --ct-action-primary: #AA81E9;
   --ct-action-primary-hover: #BB99EE;
   --ct-action-primary-pressed: #9A6EE2;
+  --ct-action-secondary-border: #A9B8D3;
   --ct-action-destructive: #F7A39B;
   --ct-action-destructive-hover: #F9B8B1;
   --ct-action-success: #8EE0B3;

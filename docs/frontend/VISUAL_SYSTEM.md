@@ -4,23 +4,38 @@ Companion to [`FRONTEND_GOLDEN_RULES.md`](FRONTEND_GOLDEN_RULES.md) (how the pro
 
 ## 0. Authority (read this first)
 
-1. **Brand identity v2, Set A "Checked, in navy": [`brand/chemisttasker-brand-identity.md`](../../brand/chemisttasker-brand-identity.md).** Owner decisions of 1 December 2026 (§§20–22): fonts Inter + Outfit; **logo-pixel colour values** are the tokens; **Set A navy replaces the purple/magenta gradient look across the dashboard**. Its colour system (§4), type system (§3), logo usage (§5), icons (§6), imagery (§7), the component specs (§8), motion (§9) and accessibility (§10) are binding.
-2. **Figma, built from that identity:** "ChemistTasker — Public" (`vEWO5rnUbT3nrjBQsH99TY`) and "ChemistTasker — Dashboard + Mobile" (`v27mvg0NQIkUEWwxCAz7jG`), with the violet scale re-derived around `#421CAD` ([`brand/figma/violet-scale.md`](../../brand/figma/violet-scale.md)). The older purple Figma file (`m4xv4a7c2wruhlYK4RyCXe`) is superseded for visual direction.
-3. **This document** adds what the identity leaves to implementation: the token pipeline, the no-dead-end card anatomy, shell and KPI rules, platform expressions, banned patterns, severities, targets and the visual definition of done.
-4. Business behaviour stays with the backend and Shared Core; behaviour and copy with the Golden Rules. The owner freeze on the public Talent Board and Job Board stays (correctness, safety and accessibility fixes only).
+1. **This document is the visual authority.** The owner appointed the senior frontend/design lead (Claude) to decide the direction on 6 December 2026. Section 0.1 records those decisions and why.
+2. **Reference inputs, not decisions:** brand identity v1/v2 and its "Set A" proposal (`brand/`, from branch `brand-assets-20261206`), the Figma files (built on an older `main`, so out of date), `DESIGN_DECISIONS.md`, `landing_lightweight/BRAND-DESIGN-GUIDE.md`, `IMPECCABLE_UI_UX_RULES.md`, Dot's Phase 4 visual direction and captures. Their "DECIDED" labels are not owner decisions. Where this document is silent, the identity's component specs (§8) are the default to follow, adjusted by section 0.1.
+3. Business behaviour stays with the backend and Shared Core; behaviour and copy with the Golden Rules. The owner freeze on the public Talent Board and Job Board stays (correctness, safety and accessibility fixes only).
 
-Where `DESIGN_DECISIONS.md`, `landing_lightweight/BRAND-DESIGN-GUIDE.md` or `IMPECCABLE_UI_UX_RULES.md` disagree with the identity (for example the old code colours `#06214A` / `#5222B8`, violet buttons, the purple gradient banner, 20 px web cards, Outfit 500 only), **the identity wins**; those files remain the history.
+## 0.1 Design decisions (senior lead, 6 December 2026)
+
+| # | Decision | Taken from | Why |
+| --- | --- | --- | --- |
+| D1 | **Brand colours are the logo's own pixels:** navy `#021F4C`, violet `#421CAD`, magenta `#CD06BA`, teal `#01C2D9`, blue `#028DE0`. | Identity proposal | The logo is the one asset we will not redraw, so the tokens should match it. The logo magenta also passes AA as text (4.85:1) where the old code magenta fails (4.47:1). One set only; the code values `#06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB` are retired. |
+| D2 | **Violet is the action colour; navy is identity.** Primary buttons, selected controls and active tabs use violet `#421CAD`; navy carries headings, the logo, brand panels and the app chrome. | Current product + logo (the Rx violet) | Separates "this is ChemistTasker" (navy) from "you can act here" (violet), so the one primary action is always findable. All-navy buttons on a navy-led interface read as generic enterprise software and blur actions into chrome. It also keeps the product recognisable and avoids churning every screen Dot has already verified. Persona marks stay small (dots, chips), so violet doing both jobs does not confuse. |
+| D3 | **Composition is navy and white, flat, one accent per section** (Set A's good idea): white cards on a flat light page, one navy summary panel per overview, one logo-quadrant colour per section. | Identity proposal | Calm, clinical and premium; gives colour meaning instead of decoration. |
+| D4 | **Gradient bands, ambient washes and orbit art are retired** on dashboards and mobile (including `BrandBanner` and the mobile `#061B54 → #361E82 → #60146D` band). | Identity proposal + agy review | They are the main source of the "AI look" agy flagged. |
+| D5 | **Text:** headings navy `#021F4C`, body ink `#16283F`, secondary `#475569`, tertiary `#64748B`. **Links are blue `#0266B3`** (underline on hover). | Identity proposal | Body ink is easier on the eye than navy for long reading. Blue links stay distinct from violet buttons. |
+| D6 | **Focus is a double ring:** 2 px white inner + 3 px `#0266B3` outer. | Identity proposal | It stays visible on white, navy panels and photos alike. |
+| D7 | **Type:** Inter (text) + Outfit (display). Outfit **600** for all product headings and titles; Outfit 700 only for marketing display on Next. | Code + identity | 600 holds hierarchy in dense dashboards without heaviness and loads one fewer weight in the app. |
+| D8 | **Shape:** controls 10 px, web cards 12 px, dialogs and panels 16 px, mobile cards 20 px, sheets 24 px. Cards have no shadow at rest; one soft shadow on hover or for floating layers. | Identity proposal | Tighter radii read precise and premium; the current 20 px web cards feel soft and templated. |
+| D9 | **Inputs use a `#64748B` boundary** (4.76:1). | Identity proposal | Meets the 3:1 control-boundary rule the current light borders fail. |
+| D10 | **Motion:** 100 / 150 / 200 / 300 ms, ease-out, no bounce or spring; reduced motion respected. | Identity proposal | Matches the calm, professional character. |
+| D11 | **Logo:** the logo-kit SVGs (lockup without tagline for product UI, reversed lockup on dark, symbol, simplified favicon). The tagline version is for large marketing use only. | Logo kit + Front vector kit | The kit matches the logo pixels (D1); the tagline is unreadable at product sizes. |
+| D12 | **Dark mode is designed, not inverted:** page `#08111F`, surface `#101A2D`, text `#EAF1FF`, muted `#A9B8D3`, action `#AA81E9` with dark text. | Current themes + identity | Keeps the existing, already-tuned dark palette and gives violet a legible dark counterpart. |
 
 ## 1. The look in one paragraph
 
-Navy and white, calm and practical: navy headings, navy primary buttons and navy brand grounds; white cards on a light page; one logo-quadrant colour per section as an accent; violet only as the pharmacist / talent accent. Dates, times, places and rates come first. Real pharmacy photography carries the warmth. Nothing bounces, glows or performs. *"A pharmacist who has done the shift before."*
+Navy and white, calm and practical: navy headings, navy logo and brand panels; white cards on a flat light page; violet for the one thing to do next; one logo-quadrant colour per section as an accent. Dates, times, places and rates come first. Real pharmacy photography carries the warmth. Nothing bounces, glows or performs. *"A pharmacist who has done the shift before."*
 
-## 2. Decided foundations (summary; the identity has the full tables)
+## 2. Foundations (summary)
 
-| Area | Decided value | Identity |
+| Area | Value | Identity ref. |
 | --- | --- | --- |
-| Brand colours (logo pixels) | Navy `#021F4C`, Violet `#421CAD`, Magenta `#CD06BA`, Teal `#01C2D9`, Blue `#028DE0` | §4, §21 |
-| Primary action | Navy `#021F4C`, hover `#0B2A5B`, pressed `#011633`, white text | §4.1, §8.1 |
+| Brand colours (logo pixels, D1) | Navy `#021F4C`, Violet `#421CAD`, Magenta `#CD06BA`, Teal `#01C2D9`, Blue `#028DE0` | §4 |
+| Primary action (D2) | Violet `#421CAD`, hover `#320E85`, pressed `#260965`, white text (10.5:1) | — |
+| Secondary action | White, 1.5 px navy `#021F4C` border, navy text | §8.1 |
 | Text | Headings navy `#021F4C`; body ink `#16283F`; secondary `#475569`; tertiary `#64748B` | §4.1 |
 | Links | Blue text `#0266B3`, underline on hover (dark mode `#7DD3FC`) | §3.3, §4.1 |
 | Surfaces | Page `#F7F9FC`, section `#F6F8FA`, card `#FFFFFF`, selected `#EAF0F7` | §4.1 |
@@ -28,17 +43,17 @@ Navy and white, calm and practical: navy headings, navy primary buttons and navy
 | Status | Success `#0F6B3A`/`#E6F4EA`, danger `#B42318`/`#FDECEA`, warning `#8A6D00`/`#FEF6D8`, available `#007A8A`/`#E6F7F8` | §4.1, §8 |
 | Persona accents | Owner/admin navy, pharmacist violet, other staff magenta (text `#C000B4`), explorer teal (text `#007A8A`), organisation blue (text `#0266B3`) | §4.2 |
 | Focus | **Double ring**: 2 px white inner + 3 px `#0266B3` outer, contiguous | §4.1, §10 |
-| Type | Outfit 700 display/headlines, 600 titles; Inter 400 body, 600 labels; scale `display-xl` 56/60 to `label-sm` 12/16 | §3 |
+| Type (D7) | Outfit 600 product headings and titles (700 marketing display only); Inter 400 body, 600 labels; scale `display-xl` 56/60 to `label-sm` 12/16 | §3 |
 | Radius | Web: 8 / 10 controls / **12 cards** / 16 dialogs / pill; mobile: cards 20, controls 12, sheet 24 | §4.1, §8 |
 | Shadow | One shadow `0 1px 2px rgba(2,31,76,.08), 0 4px 16px rgba(2,31,76,.08)` plus hover; cards show it only on hover or elevation | §4.1, §8.3 |
 | Motion | 100 / 150 / 200 / 300 ms, `ease-out`, no bounce or spring; spinner 800 ms linear | §9 |
-| Dark mode | Theme-owned: page `#08111F`, surface `#101A2D`, text `#EAF1FF`, muted `#A9B8D3`, dark primary `#AA81E9` | §4.5 |
+| Dark mode (D12) | Page `#08111F`, surface `#101A2D`, text `#EAF1FF`, muted `#A9B8D3`, action `#AA81E9` with `#08111F` text | §4.5 |
 
 The machine-readable version is [`design-tokens/`](../../design-tokens/README.md) (section 9).
 
 ## 3. Logo
 
-Use the decided logo kit only: SVGs in `frontend_web/public/assets/brand/` and `frontend_web/landing_next/public/assets/brand/` (copied from `brand/logo-kit/`; PNG masters and social sizes are listed in the kit README).
+Use the logo kit only (D11): SVGs in `frontend_web/public/assets/brand/` and `frontend_web/landing_next/public/assets/brand/` (copied from `brand/logo-kit/`; PNG masters and social sizes are listed in the kit README).
 
 | Where | File |
 | --- | --- |
@@ -48,19 +63,19 @@ Use the decided logo kit only: SVGs in `frontend_web/public/assets/brand/` and `
 | Under 32 px, favicon | `chemisttasker-symbol-simplified.svg`, `favicon.svg` |
 | Single-colour contexts | `*-one-colour-navy.svg` / `*-one-colour-white.svg` |
 
-Lockup minimum 120 px wide (below that, the symbol). Never redraw, recolour, stretch, crop, outline or add effects. The tagline is removed from the lockup by decision. The authoritative social profile image is `brand/social-launch-pack/profiles/youtube-profile-original.png` (see `brand/README.md`).
+Lockup minimum 120 px wide (below that, the symbol). Never redraw, recolour, stretch, crop, outline or add effects. Product UI uses the lockup without the tagline (D11). The authoritative social profile image is `brand/social-launch-pack/profiles/youtube-profile-original.png` (see `brand/README.md`).
 
 ## 4. Composition rules (Set A applied to product screens)
 
-- **One look everywhere.** Navy and white with one quadrant colour per section; no purple/magenta gradient bands on dashboards or mobile (the old mobile band `#061B54 → #361E82 → #60146D` is retired).
+- **One look everywhere.** Navy and white with one quadrant colour per section (D3); no gradient bands on dashboards or mobile (D4).
 - **Brand grounds:** a dashboard may open with one navy panel (welcome or summary) using the reversed lockup or `#E6F2FF` text; everything else is white cards on the light page.
 - **The page canvas is flat.** No ambient radial or blurred washes behind pages or cards.
 - **Facts first:** date, time, place and rate lead every shift and booking surface, in tabular figures.
-- **One primary (navy) action per screen region**; secondary and ghost buttons for the rest (identity §8.1).
+- **One primary (violet) action per screen region** (D2); secondary (navy outline) and ghost buttons for the rest.
 
 ## 5. Components
 
-Identity §8 specifies the buttons (Primary, Secondary, Ghost, Danger, Danger secondary, Success, Icon), text field, select, checkbox/radio, date/time picker, form layout and errors, cards (Section, Shift, Talent, Feature), web top bar, dialog, bottom sheet, confirm dialog, toast, segment tabs, status pills, avatar and more. Build those exactly. This document adds:
+Use the identity's §8 component specs (buttons, text field, select, checkbox/radio, date/time picker, forms and errors, Section/Shift/Talent/Feature cards, web top bar, dialog, bottom sheet, confirm dialog, toast, segment tabs, status pills, avatar) as the default anatomy, **with section 0.1 applied** (violet primary button, Outfit 600 titles, 12 px web cards). This document adds:
 
 **No-dead-end notice card (NA01 anatomy).** For empty, error, offline, denied, expired and success states: status icon → title (what happened, in plain words) → one sentence (what it means) → **a working primary action** → optional secondary action. Same anatomy on Vite, Next and Expo; errors keep the user's input on screen.
 
@@ -91,7 +106,7 @@ Fallback covers (Hub, profile) use a navy brand ground with the reversed symbol 
 
 1. Ambient radial or blurred colour washes behind pages or cards.
 2. Generic decorative shapes: orbs, rings, orbit lines, glowing plus signs, blobs, sparkles.
-3. Purple/magenta gradient bands, gradient buttons or gradient text (retired by decision 3).
+3. Gradient bands, gradient buttons or gradient text (D4).
 4. Centred hero + three identical feature cards as a default layout.
 5. Everything in shadowed rounded cards; cards inside cards.
 6. Emoji as icons; mixed icon families (Lucide only).
@@ -104,12 +119,12 @@ Fallback covers (Hub, profile) use a navy brand ground with the reversed symbol 
 
 ## 9. Tokens (how this reaches code)
 
-1. **Source:** [`design-tokens/`](../../design-tokens/README.md). `build-tokens.mjs` generates DTCG `chemisttasker.tokens.json`, `theme.css` and `contrast-report.md` from the decided values (logo-pixel brand colours, the Figma violet scale, identity §4.1 roles, §4.5 dark roles, §3 type, radius, shadow and §9 motion). The build fails on any contrast regression.
-2. **Shared Core** `CHEMISTTASKER_BRAND` moves to the logo-pixel values (identity §21 names the five files and the test to change).
+1. **Source:** [`design-tokens/`](../../design-tokens/README.md). `build-tokens.mjs` generates DTCG `chemisttasker.tokens.json`, `theme.css` and `contrast-report.md` from section 0.1 (logo-pixel brand colours, a violet scale anchored at `#421CAD`, light and dark roles, type, radius, shadow and motion). The build fails on any contrast regression.
+2. **Shared Core** `CHEMISTTASKER_BRAND` moves to the logo-pixel values (D1), with its test.
 3. **Vite** maps the tokens onto its existing `--ct-*` variables in `sleekTheme.tsx`; **Next** imports `theme.css` (and `public/theme.ts`); **Expo** derives `constants/tokens.ts`.
 4. A contract test compares the three clients' resolved values with the token source so drift fails CI.
 
-**Known drift to correct** (audit of 6 December 2026 against the decided identity): code brand colours `#06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB` → logo-pixel values; violet primary buttons → navy; purple/magenta gradient banners (`BrandBanner`, the mobile band) → a Set A navy panel; ambient radial washes in `DashboardShell` and `DashboardTopShell` → flat page; raster and white-box logos → kit SVGs (reversed lockup on dark); web card radius 20 → 12; single violet focus ring → double ring; input borders → `#64748B`; unreadable light-mode avatar initials → white on navy; Expo non-brand persona palette → the canonical map; Outfit 700 added to the loaded font weights; Expo error and empty cards → the NA01 anatomy.
+**Known drift to correct** (audit of 6 December 2026 against section 0.1): code brand colours `#06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB` → logo-pixel values (violet buttons become `#421CAD`); gradient banners (`BrandBanner`, the mobile band) → a flat navy panel; ambient radial washes in `DashboardShell` and `DashboardTopShell` → flat page; raster and white-box logos → kit SVGs (reversed lockup on dark); web card radius 20 → 12; single violet focus ring → double ring; input borders → `#64748B`; unreadable light-mode avatar initials → white on navy; Expo non-brand persona palette → the canonical map; Expo error and empty cards → the NA01 anatomy.
 
 Intentional visual changes alter the Windows appearance baselines (`frontend_web/e2e/frontend-appearance.spec.mjs`); each visual batch updates its baselines deliberately and says so.
 
@@ -126,6 +141,6 @@ Intentional visual changes alter the Windows appearance baselines (`frontend_web
 
 ## 11. Visual definition of done
 
-**Every screen change (must pass):** tokens only (no raw values), banned patterns absent, light and dark checked, 320 / 390 / 1440 widths (kiosk 1280), contrast and focus targets met, logo rules followed, identity §8 component specs matched.
+**Every screen change (must pass):** tokens only (no raw values), banned patterns absent, light and dark checked, 320 / 390 / 1440 widths (kiosk 1280), contrast and focus targets met, logo rules followed, identity §8 anatomy matched with section 0.1 applied.
 
 **Once per screen family:** before/after captures (`frontend_web/e2e/visual-capture.spec.mjs`, opt-in via `CT_VISUAL_CAPTURE_DIR`), an independent agy review with four separate judgements (functional usability, visual sophistication, brand personality, emotional appeal), Vite/Next/Expo parity, and appearance baselines updated deliberately.

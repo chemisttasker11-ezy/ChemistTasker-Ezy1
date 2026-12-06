@@ -1,8 +1,8 @@
 # ChemistTasker Brand Guidelines v2.0
 
 > Last updated: 2026-12-06
-> Status: Decided (owner, 1 December 2026); this file is the Brand-skill summary.
-> Full authority: [`brand/chemisttasker-brand-identity.md`](../brand/chemisttasker-brand-identity.md) (identity v2, Set A "Checked, in navy"). If anything here differs, the identity wins.
+> Status: Senior design decisions, 6 December 2026 (see `docs/frontend/VISUAL_SYSTEM.md` section 0.1). This file is the Brand-skill summary.
+> Reference material (not decisions): `brand/` (identity v1/v2 proposals, logo kit, launch pack).
 > Product application: [`docs/frontend/VISUAL_SYSTEM.md`](frontend/VISUAL_SYSTEM.md). Tokens: [`design-tokens/`](../design-tokens/README.md) (`node design-tokens/build-tokens.mjs`).
 
 ## Quick Reference
@@ -19,24 +19,24 @@
 
 ## 1. Color Palette
 
-Logo-pixel values (decided; the old code values #06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB are superseded).
+Logo-pixel values (D1; the old code values #06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB are retired). Navy is identity; violet is the action colour (D2).
 
 ### Primary Colors
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Navy | #021F4C | rgb(2,31,76) | Headings, primary buttons, navy grounds, logo navy |
-| Navy Dark | #011633 | rgb(1,22,51) | Primary button pressed |
+| Navy | #021F4C | rgb(2,31,76) | Headings, logo, brand panels, app chrome, secondary-button outline |
+| Navy Dark | #011633 | rgb(1,22,51) | Deepest navy ground |
 | Navy Light | #EAF0F7 | rgb(234,240,247) | Selected option, active navigation ground |
-| Navy Hover | #0B2A5B | rgb(11,42,91) | Primary button hover |
+| Navy Hover | #0B2A5B | rgb(11,42,91) | Navy surface hover |
 
 ### Secondary Colors
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Violet | #421CAD | rgb(66,28,173) | Pharmacist and talent-board accent, Rx R |
-| Violet Dark | #320E85 | rgb(50,14,133) | Figma violet/700 |
-| Violet Light | #E2DDF4 | rgb(226,221,244) | Figma violet/100 tint |
+| Violet | #421CAD | rgb(66,28,173) | Primary actions, selected controls, pharmacist accent, Rx R |
+| Violet Dark | #320E85 | rgb(50,14,133) | Primary button hover (#260965 pressed) |
+| Violet Light | #E2DDF4 | rgb(226,221,244) | Selected and soft violet fills |
 
 ### Accent Colors
 
@@ -85,15 +85,15 @@ Logo-pixel values (decided; the old code values #06214A / #5222B8 / #D600C8 / #0
 --font-body: 'Inter', 'Segoe UI', Arial, sans-serif;
 ```
 
-Self-hosted. Outfit 600/700, Inter 400/500/600.
+Self-hosted. Outfit 600 (700 for marketing display only), Inter 400/500/600.
 
 ### Type Scale
 
 | Element | Size (Desktop) | Size (Mobile) | Weight | Line Height |
 |---------|----------------|---------------|--------|-------------|
 | Display XL | 56px | 40px | 700 | 60px |
-| Headline LG | 32px | 28px | 700 | 40px |
-| Headline MD | 28px | 24px | 700 | 36px |
+| Headline LG | 32px | 28px | 600 | 40px |
+| Headline MD | 28px | 24px | 600 | 36px |
 | Headline SM | 24px | 22px | 600 | 32px |
 | Title MD | 18px | 18px | 600 | 26px |
 | Body LG | 18px | 16px | 400 | 28px |
@@ -135,7 +135,7 @@ At least the height of the bottle cap on every side.
 ### Don'ts
 
 - Don't redraw, rotate, skew, stretch or crop the logo
-- Don't recolour it; tagline stays removed
+- Don't recolour it; product UI uses the lockup without the tagline
 - Don't put it in a white box on dark surfaces; use the reversed lockup
 - Don't add shadows, glows or effects
 - Don't place it on busy photos without a navy scrim
@@ -214,9 +214,9 @@ At least the height of the bottle cap on every side.
 
 | Type | Background | Text | Border Radius |
 |------|------------|------|---------------|
-| Primary | #021F4C | #FFFFFF | 10px web / 12px mobile |
+| Primary | #421CAD | #FFFFFF | 10px web / 12px mobile |
 | Secondary | #FFFFFF, 1.5px #021F4C | #021F4C | 10px web / 12px mobile |
 | Ghost | Transparent | #021F4C | 10px web / 12px mobile |
 | Danger | #B42318 | #FFFFFF | 10px web / 12px mobile |
 
-Full component specs: identity §8.
+Component anatomy: identity §8 as reference, with VISUAL_SYSTEM section 0.1 applied.

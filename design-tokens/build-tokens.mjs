@@ -1,7 +1,7 @@
 // Builds ChemistTasker design tokens (DTCG JSON + theme.css) from the brand primitives.
 // Method: OKLCH ramps (brandkit skill), brand hexes kept exact, WCAG checked in light and dark.
-// Values follow the owner-decided brand identity v2 (brand/chemisttasker-brand-identity.md, Set A, decided 1 Dec 2026):
-// logo-pixel brand colours, navy primary, violet scale exactly as the Figma variables (brand/figma/violet-scale.md).
+// Values follow docs/frontend/VISUAL_SYSTEM.md section 0.1 (senior design decisions, 6 Dec 2026):
+// logo-pixel brand colours (D1), violet action / navy identity (D2), violet scale anchored at #421CAD.
 // Run: node design-tokens/build-tokens.mjs   (writes chemisttasker.tokens.json, theme.css, contrast-report.md)
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -45,8 +45,8 @@ const lum = hex => { const [r, g, b] = hexToRgb(hex).map(toLin); return 0.2126 *
 export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
 // ---------- primitives ----------
-const BRAND = { navy: '#021F4C', violet: '#421CAD', magenta: '#CD06BA', teal: '#01C2D9', blue: '#028DE0' }; // logo-pixel values (identity v2 §21)
-// Figma-decided violet scale (600 = logo violet). Used verbatim instead of a generated ramp.
+const BRAND = { navy: '#021F4C', violet: '#421CAD', magenta: '#CD06BA', teal: '#01C2D9', blue: '#028DE0' }; // logo-pixel values (D1)
+// Violet scale anchored at the logo violet (600 = #421CAD), as derived in brand/figma/violet-scale.md. Used verbatim.
 const FIGMA_VIOLET = { 50: '#ECEAF3', 100: '#E2DDF4', 200: '#D2CAF2', 300: '#BDAEEB', 400: '#997AE0', 500: '#6C40C2', 600: '#421CAD', 700: '#320E85', 800: '#260965', 900: '#170445' };
 const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 const L_TARGET = [0.97, 0.93, 0.86, 0.77, 0.67, 0.555, 0.48, 0.40, 0.32, 0.24, 0.15]; // 500 at 0.555 so non-brand 500s pass 4.5:1 as text
@@ -76,11 +76,11 @@ const ramps = Object.fromEntries(Object.entries(BRAND).map(([k, v]) => [k, ramp(
 const neutral = neutralRamp();
 
 // ---------- semantic (designed, not inverted) ----------
-const light = { // identity v2 §4.1
+const light = { // VISUAL_SYSTEM D2-D9
   'surface.page': '#F7F9FC', 'surface.card': '#FFFFFF', 'surface.raised': '#FFFFFF', 'surface.subtle': '#F6F8FA', 'surface.selected': '#EAF0F7',
   'text.heading': BRAND.navy, 'text.primary': '#16283F', 'text.secondary': '#475569', 'text.muted': '#64748B', 'text.link': '#0266B3', 'text.on-action': '#FFFFFF', 'text.on-navy': '#E6F2FF',
   'border.default': '#D9E2EC', 'border.strong': '#94A3B8', 'border.input': '#64748B',
-  'action.primary': BRAND.navy, 'action.primary-hover': '#0B2A5B', 'action.primary-pressed': '#011633', 'action.destructive': '#B42318', 'action.destructive-hover': '#8F1B13', 'action.success': '#0F6B3A',
+  'action.primary': BRAND.violet, 'action.primary-hover': '#320E85', 'action.primary-pressed': '#260965', 'action.secondary-border': BRAND.navy, 'action.destructive': '#B42318', 'action.destructive-hover': '#8F1B13', 'action.success': '#0F6B3A',
   'focus.ring': '#0266B3', 'focus.ring-inner': '#FFFFFF',
   'accent.pharmacist': BRAND.violet, 'accent.other-staff-text': '#C000B4', 'accent.explorer-text': '#007A8A', 'accent.organization-text': '#0266B3',
   'feedback.success.fg': '#0F6B3A', 'feedback.success.bg': '#E6F4EA',
@@ -90,11 +90,11 @@ const light = { // identity v2 §4.1
   'feedback.available.fg': '#007A8A', 'feedback.available.bg': '#E6F7F8',
   'avatar.fg': '#FFFFFF', 'avatar.bg': BRAND.navy,
 };
-const dark = { // identity v2 §4.5 (theme-owned dark mode)
+const dark = { // VISUAL_SYSTEM D12
   'surface.page': '#08111F', 'surface.card': '#101A2D', 'surface.raised': '#142036', 'surface.subtle': '#0D1626', 'surface.selected': '#1A2742',
   'text.heading': '#EAF1FF', 'text.primary': '#EAF1FF', 'text.secondary': '#A9B8D3', 'text.muted': '#8E9BB5', 'text.link': '#7DD3FC', 'text.on-action': '#08111F', 'text.on-navy': '#E6F2FF',
   'border.default': '#22304D', 'border.strong': '#5A6884', 'border.input': '#6B7A99',
-  'action.primary': '#AA81E9', 'action.primary-hover': '#BB99EE', 'action.primary-pressed': '#9A6EE2', 'action.destructive': '#F7A39B', 'action.destructive-hover': '#F9B8B1', 'action.success': '#8EE0B3',
+  'action.primary': '#AA81E9', 'action.primary-hover': '#BB99EE', 'action.primary-pressed': '#9A6EE2', 'action.secondary-border': '#A9B8D3', 'action.destructive': '#F7A39B', 'action.destructive-hover': '#F9B8B1', 'action.success': '#8EE0B3',
   'focus.ring': '#7DD3FC', 'focus.ring-inner': '#08111F',
   'accent.pharmacist': '#AA81E9', 'accent.other-staff-text': '#F09BE4', 'accent.explorer-text': '#7FDCE6', 'accent.organization-text': '#8CC6F5',
   'feedback.success.fg': '#8EE0B3', 'feedback.success.bg': '#13301F',
@@ -123,22 +123,22 @@ const PAIRS = [
 
 // ---------- scales ----------
 const space = [0, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64];
-const radius = { sm: 8, control: 10, card: 12, dialog: 16, 'card-mobile': 20, 'control-mobile': 12, sheet: 24, pill: 999 }; // identity v2 §4.1/§8
+const radius = { sm: 8, control: 10, card: 12, dialog: 16, panel: 16, 'card-mobile': 20, 'control-mobile': 12, sheet: 24, pill: 999 }; // D8
 const shadow = {
   '1': '0 1px 2px rgba(2,31,76,.08), 0 4px 16px rgba(2,31,76,.08)', '2': '0 2px 4px rgba(2,31,76,.10), 0 8px 24px rgba(2,31,76,.12)', scrim: 'rgba(2,31,76,.5)',
 };
-const type = { // identity v2 §3: [size, line-height, weight, family]
-  'display-xl': [56, 60, 700, 'display'], 'display-lg': [44, 48, 700, 'display'], 'headline-lg': [32, 40, 700, 'display'], 'headline-md': [28, 36, 700, 'display'],
+const type = { // [size, line-height, weight, family]
+  'display-xl': [56, 60, 700, 'display'], 'display-lg': [44, 48, 700, 'display'], 'headline-lg': [32, 40, 600, 'display'], 'headline-md': [28, 36, 600, 'display'], // D7: 600 in product, 700 marketing display only
   'headline-sm': [24, 32, 600, 'display'], 'title-lg': [20, 28, 600, 'display'], 'title-md': [18, 26, 600, 'display'], 'title-sm': [16, 24, 600, 'display'],
   'body-lg': [18, 28, 400, 'body'], 'body-md': [16, 24, 400, 'body'], 'body-sm': [14, 20, 400, 'body'],
   'label-xl': [16, 20, 600, 'body'], 'label-lg': [15, 20, 600, 'body'], 'label-md': [14, 20, 600, 'body'], 'label-sm': [12, 16, 600, 'body'],
 };
-const motion = { instant: '100ms', fast: '150ms', base: '200ms', slow: '300ms', spin: '800ms', ease: 'ease-out' }; // identity v2 §9.1: ease-out, no bounce
+const motion = { instant: '100ms', fast: '150ms', base: '200ms', slow: '300ms', spin: '800ms', ease: 'ease-out' }; // D10: ease-out, no bounce
 
 // ---------- emit ----------
 const tok = (value, type) => ({ $value: value, $type: type });
 const dtcg = {
-  $description: 'ChemistTasker design tokens (brand identity v2, Set A, decided 1 Dec 2026). Generated by design-tokens/build-tokens.mjs. Do not edit by hand.',
+  $description: 'ChemistTasker design tokens (docs/frontend/VISUAL_SYSTEM.md section 0.1). Generated by design-tokens/build-tokens.mjs. Do not edit by hand.',
   primitive: {
     color: {
       ...Object.fromEntries(Object.entries(ramps).map(([k, r]) => [k, Object.fromEntries(STEPS.map(s => [s, tok(r.scale[s], 'color')]))])),

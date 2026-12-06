@@ -1,3 +1,5 @@
+> **Status (6 Dec 2026):** reference material shared by the owner, not accepted decisions. Its "DECIDED" labels and the Figma files (built on an older `main`) are inputs. The design decisions are in `docs/frontend/VISUAL_SYSTEM.md` section 0.1.
+
 # ChemistTasker — Brand Assets
 
 Brand assets for ChemistTasker, the Australian pharmacy workforce marketplace

@@ -1,6 +1,6 @@
 # ChemistTasker design tokens
 
-The single machine-readable token source for Vite, Next and Expo, generated from the owner-decided brand identity v2 ([`brand/chemisttasker-brand-identity.md`](../brand/chemisttasker-brand-identity.md), Set A, 1 Dec 2026): logo-pixel brand colours, navy primary, the Figma violet scale (`brand/figma/violet-scale.md`), identity §4.1 light roles and §4.5 dark roles, §3 type, radius, shadow and §9 motion. Application rules: [`docs/frontend/VISUAL_SYSTEM.md`](../docs/frontend/VISUAL_SYSTEM.md).
+The single machine-readable token source for Vite, Next and Expo, generated from the design decisions in `docs/frontend/VISUAL_SYSTEM.md` section 0.1: logo-pixel brand colours, violet action and navy identity, a violet scale anchored at `#421CAD`, designed light and dark roles, type, radius, shadow and motion. Application rules: [`docs/frontend/VISUAL_SYSTEM.md`](../docs/frontend/VISUAL_SYSTEM.md).
 
 | File | What it is |
 | --- | --- |
