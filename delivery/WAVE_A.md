@@ -48,3 +48,6 @@ Confirmed and History retain the full role title on narrow enlarged-text screens
 
 ## Main dependency reconciliation
 Both approved app main and prior Phase 4 source are preserved in the isolated candidate. Only the exact four-file Expo dependency update was added; no route credit claimed.
+
+## Expo worker attendance correction selector
+Timesheets first, readable enlarged names and one accurate retry. Worker selection and review rules are unchanged. One new scoped Expo entry, not installed or full journey acceptance.

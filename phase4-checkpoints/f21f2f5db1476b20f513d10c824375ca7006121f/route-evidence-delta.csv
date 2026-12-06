@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/attendance/corrections/new,Synthetic non-manager worker,"Exact timesheet-selection wrapper in 390 and 320/160%; failed or malformed differs from true empty, keyboard retry reads the same list, full pharmacy names wrap, and selection keeps the original detail link.",Mounted React Native Web paired captures and Node contracts,yes

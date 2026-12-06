@@ -1,0 +1,175 @@
+diff --git a/frontend_mobile/features/parity/ParityUI.tsx b/frontend_mobile/features/parity/ParityUI.tsx
+index fc013fff09b1651d034618ecf4024aa7da64a83b..e1c29d3ebe00e56df9570ef9558818b964696f68 100644
+--- a/frontend_mobile/features/parity/ParityUI.tsx
++++ b/frontend_mobile/features/parity/ParityUI.tsx
+@@ -212,11 +212,13 @@ function Row({
+   onPress,
+   trailing,
+   control,
++  wrapText,
+ }: {
+   title: string;
+   subtitle?: string;
+   onPress?: () => void;
+   trailing?: ReactNode;
++  wrapText?: boolean;
+   /** An interactive control at the row's end; kept outside the pressable so screen readers reach it. */
+   control?: ReactNode;
+ }) {
+@@ -226,8 +228,8 @@ function Row({
+   const copy = (
+     <>
+       <View style={styles.rowCopy}>
+-        <Text numberOfLines={2} style={styles.rowTitle}>{title}</Text>
+-        {subtitle ? <Text numberOfLines={3} style={styles.rowSubtitle}>{subtitle}</Text> : null}
++        <Text numberOfLines={wrapText ? undefined : 2} style={styles.rowTitle}>{title}</Text>
++        {subtitle ? <Text numberOfLines={wrapText ? undefined : 3} style={styles.rowSubtitle}>{subtitle}</Text> : null}
+       </View>
+       {trailing}
+     </>
+@@ -268,18 +270,22 @@ export function DataRow({
+   status,
+   onPress,
+   right,
++  wrapText,
+ }: {
+   title: string;
+   subtitle?: string;
+   status?: string;
+   onPress?: () => void;
+   right?: ReactNode;
++  /** Let decision-critical titles and detail strings wrap instead of truncating. */
++  wrapText?: boolean;
+ }) {
+   return (
+     <Row
+       title={title}
+       subtitle={subtitle}
+       onPress={onPress}
++      wrapText={wrapText}
+       trailing={
+         <>
+           {status ? <Pill label={status} tone={statusToneFor(status)} style={styles.status} /> : null}
+diff --git a/frontend_mobile/features/parity/attendance.tsx b/frontend_mobile/features/parity/attendance.tsx
+index 5719a00859fc221645da87c0c4f44526206ad585..18e851b58bbbdd642add9bf861142a87f61addbf 100644
+--- a/frontend_mobile/features/parity/attendance.tsx
++++ b/frontend_mobile/features/parity/attendance.tsx
+@@ -173,12 +173,19 @@ function AttendanceParityContent({
+         }
+       }
+       if(screen==='correction'&&!manager) {
+-        const nextHours=asArray(await workforce.getMyHours());
++        setLoading(true);
++        const result=await workforce.getMyHours();
+         if(!isCurrent()) return;
+-        setHours(nextHours);
++        const envelope=result as unknown as {results?:unknown;data?:unknown}|null;
++        if(!Array.isArray(result)&&!Array.isArray(envelope?.results)&&!Array.isArray(envelope?.data)){
++          throw new Error('Unexpected timesheet response.');
++        }
++        setHours(asArray(result));
+       }
+     }catch(e){
+-      if(isCurrent()) setError(errorMessage(e,'Unable to load attendance data.'));
++      if(isCurrent()) setError(screen==='correction'&&!manager
++        ? 'Try again to load your timesheets.'
++        : errorMessage(e,'Unable to load attendance data.'));
+     }finally{
+       if(isCurrent()){setLoading(false);setRefreshing(false);}
+     }
+@@ -247,7 +254,7 @@ function AttendanceParityContent({
+ 
+   if(screen==='correction') return manager
+     ? <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />
+-    : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} />;
++    : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} onRetry={()=>void load()} />;
+   if(screen==='kiosk-status') return <KioskStatus rows={pinPharmacies} devices={kioskDevices} canManageKiosk={canManageKiosk} pharmacyId={pharmacyId} loading={loading} error={error} onReload={load} />;
+ 
+   const reloadReview=()=>{if(activeDecision.current===null)void load(reviewFocus);};
+@@ -731,16 +738,18 @@ function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onR
+   </ParityPage>;
+ }
+ 
+-function WorkerCorrectionTimesheets({ rows, loading, error }: { rows: any[]; loading: boolean; error: string }) {
++function WorkerCorrectionTimesheets({ rows, loading, error, onRetry }: { rows: any[]; loading: boolean; error: string; onRetry: () => void }) {
+   const router = useRouter();
+   const mounted = useRef(true);
+   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+-  return <ParityPage title="Attendance correction" subtitle="Choose your historical timesheet, then select the exact shift or attendance event for review." loading={loading} error={error}>
+-    <InfoNote title="Worker correction request">Your manager receives the selected shift details with your note. Invoice and attendance changes keep their existing review steps.</InfoNote>
+-    {!loading && !rows.length ? <InfoNote title="No timesheets available">If this invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</InfoNote> : null}
+-    <Section title="Your timesheets">{rows.map(row => <DataRow key={row.id} title={row.pharmacy?.name || 'Pharmacy'}
+-      subtitle={`${row.start_date || ''} – ${row.end_date || ''} · ${replaceUnderscore(row.status || '')}`}
+-      onPress={() => { if (mounted.current && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0) router.push(`/my-hours/${row.id}` as any); }} />)}</Section>
++  return <ParityPage title="Attendance correction" subtitle="Find the timesheet for the shift you want reviewed." loading={loading} error={error} onRetry={onRetry}>
++    {loading || error ? null : rows.length ? <>
++      <Section title="Your timesheets">{rows.map(row => <DataRow key={row.id} wrapText title={row.pharmacy?.name || 'Pharmacy'}
++        subtitle={`${row.start_date || ''} – ${row.end_date || ''} · ${replaceUnderscore(row.status || '')}`}
++        onPress={() => { if (mounted.current && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0) router.push(`/my-hours/${row.id}` as any); }} />)}</Section>
++      <InfoNote title="What happens next">Choose the shift or attendance event and add a note for your manager. Invoice and attendance changes keep their existing review steps.</InfoNote>
++    </> : <EmptyState title="No timesheets available"
++      body="If this invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice." />}
+   </ParityPage>;
+ }
+ 
+diff --git a/frontend_mobile/scripts/m4-attendance.test.cjs b/frontend_mobile/scripts/m4-attendance.test.cjs
+index 3890a3757521342b8507cb40aeb64b993cf93bbd..31ab5b942b425191b67f15fff2941f2814127218 100644
+--- a/frontend_mobile/scripts/m4-attendance.test.cjs
++++ b/frontend_mobile/scripts/m4-attendance.test.cjs
+@@ -291,7 +291,55 @@ test('C Zoe cannot request correction for a timesheet she does not own', async (
+   assert.equal(tree.some(n => n.type === 'DataRow' && n.props.onPress), false);
+   assert.deepEqual(h.io.comments, []);
+   assert.deepEqual(h.io.navigations, []);
+-  assert.ok(tree.some(n => n.type === 'InfoNote' && n.props.title === 'No timesheets available'));
++  assert.ok(tree.some(n => n.type === 'EmptyState' && n.props.title === 'No timesheets available'));
++  assert.equal(tree.some(n => n.type === 'Section' && n.props.title === 'Your timesheets'), false);
++});
++
++test('worker correction shows a failed read instead of an empty list and retries the same read only', async () => {
++  const h = screenHarness();
++  h.env.screen = 'correction';
++  h.env.user = { id: 61, role: 'OTHER_STAFF' };
++  const originalRead = h.api.workforce.getMyHours;
++  const retry = deferred();
++  let reads = 0;
++  h.api.workforce.getMyHours = async () => {
++    if (++reads === 1) throw new Error('Internal transport details');
++    await retry.promise;
++    return originalRead();
++  };
++  let tree = await h.render(); tree = await h.render();
++  const page = h.find(tree, 'ParityPage');
++  assert.equal(page.props.error, 'Try again to load your timesheets.');
++  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
++  assert.equal(typeof page.props.onRetry, 'function');
++  page.props.onRetry();
++  tree = await h.render();
++  assert.equal(h.find(tree, 'ParityPage').props.loading, true);
++  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
++  retry.resolve();
++  await h.engine.settle();
++  tree = await h.render();
++  assert.equal(h.find(tree, 'ParityPage').props.error, '');
++  const rows = tree.filter(n => n.type === 'DataRow');
++  assert.equal(rows.length, 1);
++  assert.equal(rows[0].props.title, 'A');
++  assert.equal(rows[0].props.wrapText, true);
++  assert.equal(rows[0].props.subtitle.includes('2026-07-10'), true);
++  rows[0].props.onPress();
++  assert.equal(reads, 2);
++  assert.deepEqual(h.io.navigations, ['/my-hours/31']);
++  assert.deepEqual([...h.io.timeline, ...h.io.correct, ...h.io.missing, ...h.io.comments], []);
++});
++
++test('worker correction does not treat a malformed timesheet response as a successful empty list', async () => {
++  const h = screenHarness();
++  h.env.screen = 'correction';
++  h.env.user = { id: 61, role: 'PHARMACIST' };
++  h.api.workforce.getMyHours = async () => ({ data: null });
++  await h.render();
++  const tree = await h.render();
++  assert.equal(h.find(tree, 'ParityPage').props.error, 'Try again to load your timesheets.');
++  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
+ });
+ 
+ test('R manager correction refuses a freehand unknown event rather than using device timezone', async () => {
