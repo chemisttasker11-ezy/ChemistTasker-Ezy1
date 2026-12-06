@@ -120,3 +120,6 @@ The browser kiosk offers a real next step if staff cannot be checked for breaks 
 
 ## Wave B worker shift details
 Two exact role entries checked; unavailable links offer a safe destination without changing applications, role rules, or any approved Job/Talent Board visual.
+
+## Connected public sign-in to pharmacist workspace
+A bounded real Next-to-Vite handoff is now reproducible. It verifies one synthetic pharmacist and signed-out guard; do not promote full onboarding or installed acceptance.

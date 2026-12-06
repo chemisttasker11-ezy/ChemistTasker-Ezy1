@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/dashboard,Synthetic signed-out pharmacist,"Real local production Next dashboard, canonical sign-in to real production Vite pharmacist overview, protected negative guard and successful reload without second login.",Connected built Next and Vite with loopback synthetic identity,no
+vite,/dashboard/pharmacist/shifts/:id,Synthetic pharmacist,"Supplemental existing shared-detail revalidation on preceding source: 404 board destination, 503 same-scope retry/focus, healthy detail, three Chromium and two clean scoped axe.",Built Vite Chromium and scoped Axe,no
