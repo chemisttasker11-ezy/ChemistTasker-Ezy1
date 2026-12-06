@@ -57,3 +57,6 @@ When this kiosk cannot confirm attendance, staff see guidance beside Confirm eve
 
 ## Public mobile verification visual polish
 Existing code and account behavior preserved in a clearer two-step branded flow. One new exact Next route.
+
+## Web manager attendance timeline
+Recorded and corrected times stay readable alongside the original correction action in the premium Web dashboard. One scoped manager route added.

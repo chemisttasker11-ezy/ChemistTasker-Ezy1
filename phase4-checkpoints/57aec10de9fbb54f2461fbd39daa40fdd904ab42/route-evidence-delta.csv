@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/attendance/reviews,Synthetic signed-in manager with exact pharmacy scope,"Exact manager timeline keeps recorded/effective/paid distinctions and 44px correction control in view at 320 enlarged/390 dark, with desktop control unchanged.",Built Chromium paired visual and scoped axe,yes
+vite,/dashboard/admin/:pharmacyId/attendance-reviews,Synthetic scoped pharmacy admin,"1440 desktop clock-times modal independently matched the original pixels and preserved correction entry on the linked pharmacy. Existing route scope extended, not new.",Built Chromium desktop independent comparison,no

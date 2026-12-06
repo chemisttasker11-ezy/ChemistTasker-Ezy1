@@ -1,0 +1,316 @@
+diff --git a/frontend_web/e2e/frontend-attendance-timeline-design.spec.mjs b/frontend_web/e2e/frontend-attendance-timeline-design.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e2c05f27a397a094c8a94c0272d0ccd9670f13cf
+--- /dev/null
++++ b/frontend_web/e2e/frontend-attendance-timeline-design.spec.mjs
+@@ -0,0 +1,136 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const pharmacy = { id: 101, name: 'Sydney Night Pharmacy', state: 'NSW', resolved_timezone: 'Australia/Sydney' };
++const row = {
++  provisional_id: 72, session_id: 82, worker_id: 18, worker_name: 'Overnight Cover Worker',
++  worker_email: 'closed@example.test', started_at: '2026-12-03T11:00:00Z', ended_at: '2026-12-03T18:00:00Z',
++  cover_type: 'UNBOOKED_LOCUM_COVER', status: 'PENDING',
++};
++const event = {
++  event_id: 31, event_type: 'CLOCK_IN', original_timestamp: row.started_at, effective_timestamp: '2026-12-03T11:04:00Z',
++  is_corrected: true, correction_id: 12, correction_reason: 'Synthetic late scan confirmed',
++};
++const timeline = {
++  session_id: 82, pharmacy_id: 101, pharmacy_name: pharmacy.name, pharmacy_timezone: 'Australia/Sydney',
++  worker_id: 18, worker_name: row.worker_name, is_provisional: true,
++  timeline: [event,
++    { ...event, event_id: 32, event_type: 'BREAK_START', break_kind: 'PAID', original_timestamp: '2026-12-03T14:30:00Z', effective_timestamp: '2026-12-03T14:30:00Z', is_corrected: false, correction_id: null, correction_reason: null },
++    { ...event, event_id: 33, event_type: 'CLOCK_OUT', original_timestamp: row.ended_at, effective_timestamp: row.ended_at, is_corrected: false, correction_id: null, correction_reason: null },
++  ],
++};
++const manager = { ...roleUsers.admin, admin_assignments: roleUsers.admin.admin_assignments.map(assignment => ({
++  ...assignment, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'],
++})) };
++const fixtures = [
++  { width: 320, font: '175%', route: '/dashboard/attendance/reviews?pharmacy_id=101', theme: 'light' },
++  { width: 390, font: '100%', route: '/dashboard/attendance/reviews?pharmacy_id=101', theme: 'dark' },
++  { width: 1440, font: '100%', route: '/dashboard/admin/101/attendance-reviews', theme: 'light' },
++];
++
++for (const [i, { width, font, route, theme }] of fixtures.entries()) {
++  test(`clock evidence at ${width}px ${theme} keeps recorded/effective times and corrections in view`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height: 940 });
++    await page.emulateMedia({ colorScheme: theme });
++    // Only the local app/assets and intercepted synthetic API may receive this test's traffic.
++    await page.route('**/*', r => new URL(r.request().url()).origin === new URL(testInfo.project.use.baseURL).origin ? r.continue() : r.abort());
++    const reads = [], writes = [];
++    await installApiFixture(page, manager, async (request, { method, path, url }) => {
++      if (path.endsWith('/pharmacies/')) return json(request, [pharmacy]);
++      if (path.includes('/attendance/') && method !== 'GET') {
++        writes.push([method, path]);
++        return json(request, { detail: 'Unexpected mutation' }, 400);
++      }
++      if (path.endsWith('/attendance/manager/pending/')) {
++        reads.push(['pending', url.searchParams.get('pharmacy_id')]);
++        return json(request, [row]);
++      }
++      if (path.endsWith('/attendance/manager/timeline/82/')) {
++        reads.push(['timeline', path]);
++        return json(request, timeline);
++      }
++    });
++    await page.goto(route);
++    await page.addStyleTag({ content: `html { font-size: ${font} !important; }` });
++    const opener = page.getByRole('article', { name: row.worker_name }).getByRole('button', { name: 'Clock times' });
++    await opener.press('Enter');
++    const dialog = page.getByRole('dialog', { name: 'Clock times' });
++    const region = dialog.getByRole('region', { name: 'Recorded and corrected clock times' });
++    await expect(region.getByRole('table')).toBeVisible();
++    await expect(region.getByRole('columnheader', { name: 'Recorded' })).toHaveCount(1);
++    await expect(region.getByRole('columnheader', { name: 'Counts as' })).toHaveCount(1);
++    await expect(region.getByText('Corrected', { exact: true })).toBeVisible();
++    await expect(region.getByText('Paid', { exact: true })).toBeVisible();
++    const corrected = region.getByRole('row').filter({ has: page.getByRole('button', { name: 'Correct clock in time' }) });
++    await expect(corrected).toContainText('10:00:00');
++    await expect(corrected).toContainText('10:04:00');
++    const correct = region.getByRole('button', { name: 'Correct clock in time' });
++    const geometry = await region.evaluate(el => {
++      const region = el.getBoundingClientRect();
++      const action = el.querySelector('button').getBoundingClientRect();
++      return { viewport: innerWidth, page: document.documentElement.scrollWidth, container: el.clientWidth, scrollWidth: el.scrollWidth, end: region.right, actionEnd: action.right, actionHeight: action.height, actionWidth: action.width };
++    });
++    const measuredTheme = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
++    const [red, green, blue] = measuredTheme.match(/\d+/g).map(Number);
++    expect(Math.max(red, green, blue) < 127 ? 'dark' : 'light').toBe(theme);
++    console.log(JSON.stringify({ width, font, theme, measuredTheme, geometry }));
++    if (process.env.CT_ATTENDANCE_SHOTS) {
++      await page.evaluate(() => document.fonts.ready);
++      await expect.poll(() => dialog.evaluate(el => Number(getComputedStyle(el.parentElement).opacity))).toBe(1);
++      await page.screenshot({ path: testInfo.outputPath(`times-${i}-${width}-${theme}.png`), animations: 'disabled' });
++    }
++    expect(geometry.page).toBeLessThanOrEqual(width + 1);
++    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.container + 1);
++    expect(geometry.actionEnd).toBeLessThanOrEqual(geometry.end + 1);
++    expect(geometry.actionHeight).toBeGreaterThanOrEqual(44);
++    expect(geometry.actionWidth).toBeGreaterThanOrEqual(44);
++    if (width < 600) {
++      const ratios = await corrected.evaluate(el => {
++        const [, recorded, countsAs] = el.querySelectorAll('td');
++        const pill = [...countsAs.querySelectorAll('span')].find(node => node.textContent === 'Corrected');
++        const [effective] = countsAs.querySelectorAll('div > span');
++        const dialog = el.closest('[role="dialog"]');
++        const paid = [...el.closest('tbody').querySelectorAll('p')].find(node => node.textContent === 'Paid');
++        const luminance = value => {
++          const components = value.match(/\d+(?:\.\d+)?/g).slice(0, 3).map(x => Number(x) / 255);
++          const [r, g, b] = components.map(x => x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
++          return r * 0.2126 + g * 0.7152 + b * 0.0722;
++        };
++        const ratio = (text, surface) => {
++          const fg = luminance(getComputedStyle(text).color);
++          const bg = luminance(getComputedStyle(surface).backgroundColor);
++          return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
++        };
++        return {
++          recorded: ratio(recorded, recorded),
++          label: ratio(recorded.querySelector('span'), recorded),
++          effective: ratio(effective, countsAs),
++          corrected: ratio(pill, pill),
++          paid: ratio(paid, dialog),
++          tileMode: luminance(getComputedStyle(recorded).backgroundColor) < 0.25 ? 'dark' : 'light',
++          stacked: countsAs.getBoundingClientRect().top >= recorded.getBoundingClientRect().bottom,
++        };
++      });
++      console.log(JSON.stringify({ width, contrast: ratios }));
++      for (const key of ['recorded', 'label', 'effective', 'corrected', 'paid']) expect(ratios[key]).toBeGreaterThanOrEqual(4.5);
++      expect(ratios.tileMode).toBe(theme);
++      expect(ratios.stacked).toBe(width === 320);
++    }
++    if (process.env.CT_AXE_PATH) {
++      await page.addScriptTag({ path: process.env.CT_AXE_PATH });
++      const violations = await page.evaluate(() => window.axe.run('div[role="region"][aria-label="Recorded and corrected clock times"]')
++        .then(report => report.violations.map(violation => ({ id: violation.id, nodes: violation.nodes.map(node => node.target) }))));
++      expect(violations).toEqual([]);
++    }
++    await correct.press('Enter');
++    await expect(dialog.getByRole('textbox', { name: 'Reason' })).toBeVisible();
++    await expect(dialog.getByLabel('Correct date and time')).toHaveValue('2026-12-03T22:04');
++    await expect(dialog.getByRole('button', { name: 'Save correction' })).toBeDisabled();
++    await dialog.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
++    await expect(dialog.getByRole('button', { name: 'Save correction' })).toHaveCount(0);
++    await dialog.getByRole('button', { name: 'Close', exact: true }).press('Enter');
++    await expect(opener).toBeFocused();
++    expect(reads).toEqual([['pending', '101'], ['timeline', '/api/v1/attendance/manager/timeline/82/']]);
++    expect(writes).toEqual([]);
++  });
++}
+diff --git a/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx b/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
+index 6291580894dd5981910910adf65cbc8018679f76..63f7ccc31e9d39e78b755435acffe26434c67181 100644
+--- a/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
++++ b/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
+@@ -57,6 +57,24 @@ const COVER_TYPES: Record<string, { label: string; tone: StatusTone; hint: strin
+ 
+ const EVENT_TONES: Record<string, StatusTone> = { CLOCK_IN: "green", CLOCK_OUT: "navy" };
+ const timeOf = (iso: string, timeZone?: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone });
++const narrowTimeLabel = {
++  display: { xs: "block", sm: "none" },
++  fontWeight: 600,
++  color: "var(--attendance-muted)",
++  mb: 0.5,
++} as const;
++const darkAttendanceTimeline = {
++  "--attendance-muted": "#A9B8D3",
++  "--attendance-accent": "#B9A5F5",
++  "--attendance-tint": "#262240",
++  "--attendance-surface": "#142036",
++  "--attendance-ink": "#EAF1FF",
++  "--attendance-rule": "#354155",
++  "--ct-status-green-bg": "#18372B",
++  "--ct-status-green-fg": "#8EE0B3",
++  "--ct-status-amber-bg": "#3C3224",
++  "--ct-status-amber-fg": "#F6C77E",
++} as const;
+ 
+ type PendingReview = {
+   provisional_id: number;
+@@ -596,7 +614,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
+ 
+       {selectedPharmacyId && !pharmaciesLoading && !reviewsForbidden && (
+         <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" sx={{ mb: 1.5, gap: 1.5 }}>
+-          <Stack direction="row" spacing={1} alignItems="center">
++          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ minWidth: 0 }}>
+             <Typography component="h2" sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 22, color: "var(--ct-text-primary)" }}>
+               Hours needing attention
+             </Typography>
+@@ -740,36 +758,95 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
+               </Typography>
+ 
+               <TableContainer ref={timelineTable} role="region" aria-label="Recorded and corrected clock times" tabIndex={0}
+-                sx={{ border: "1px solid var(--ct-border-color)", borderRadius: "14px",
++                sx={{ border: "1px solid var(--ct-border-color)", borderRadius: "14px", containerType: { xs: "inline-size", sm: "normal" },
+                   "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: -2 } }}>
+-                <Table size="small" sx={{ "& .MuiTableCell-root": { px: { xs: 1, sm: 2 } } }}>
+-                  <TableHead>
+-                    <TableRow>
+-                      <TableCell>Event</TableCell>
+-                      <TableCell>Recorded</TableCell>
+-                      <TableCell>Counts as</TableCell>
+-                      <TableCell align="right"><Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Correct</Box></TableCell>
++                <Table role="table" size="small" sx={(theme) => ({
++                  "& .MuiTableCell-root": { px: { xs: 1, sm: 2 } },
++                  [theme.breakpoints.down("sm")]: {
++                    // The direct route uses system mode; the dashboard's explicit setting takes priority.
++                    "--attendance-muted": "#5E6B8D",
++                    "--attendance-accent": "#3C18A8",
++                    "--attendance-tint": "#EFE9FD",
++                    "--attendance-surface": "#F7F8FC",
++                    "--attendance-ink": "#06123A",
++                    "--attendance-rule": "#E5ECF7",
++                    "--ct-status-green-bg": "#E4F5EA",
++                    "--ct-status-green-fg": "#17663A",
++                    "--ct-status-amber-bg": "#FDF0D9",
++                    "--ct-status-amber-fg": "#8A4B00",
++                    "--ct-tone-violet-bg": "var(--attendance-tint)",
++                    "--ct-tone-violet-fg": "var(--attendance-accent)",
++                    "html[data-ct-theme='dark'] &": darkAttendanceTimeline,
++                    "@media (prefers-color-scheme: dark)": {
++                      "html:not([data-ct-theme]) &": darkAttendanceTimeline,
++                    },
++                    display: "block",
++                    "& thead": { position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
++                    "& tbody": { display: "block" },
++                    "& tbody tr": {
++                      display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
++                      gridTemplateAreas: "'event action' 'recorded effective'",
++                      alignItems: "stretch", columnGap: 1, rowGap: 0.75,
++                      p: 1.25, borderBottom: "1px solid var(--attendance-rule)",
++                      "&:last-of-type": { borderBottom: 0 },
++                    },
++                    "& tbody td": {
++                      display: "block", minWidth: 0, p: 0, border: 0,
++                      color: "var(--attendance-ink)",
++                      fontFamily: "var(--ct-font-body, Inter, Segoe UI, sans-serif)",
++                      overflowWrap: "anywhere", lineHeight: 1.35,
++                    },
++                    "& tbody td:nth-of-type(1)": { gridArea: "event", alignSelf: "center" },
++                    "& tbody td:nth-of-type(2), & tbody td:nth-of-type(3)": {
++                      bgcolor: "var(--attendance-surface)", p: 1, borderRadius: 2,
++                    },
++                    "& tbody td:nth-of-type(2)": { gridArea: "recorded" },
++                    "& tbody td:nth-of-type(3)": { gridArea: "effective" },
++                    "& tbody td:nth-of-type(4)": { gridArea: "action", alignSelf: "center" },
++                    "@container (max-width: 18rem)": {
++                      "& tbody tr": { gridTemplateAreas: "'event action' 'recorded recorded' 'effective effective'" },
++                    },
++                  },
++                })}>
++                  <TableHead role="rowgroup">
++                    <TableRow role="row">
++                      <TableCell role="columnheader" scope="col">Event</TableCell>
++                      <TableCell role="columnheader" scope="col">Recorded</TableCell>
++                      <TableCell role="columnheader" scope="col">Counts as</TableCell>
++                      <TableCell role="columnheader" scope="col" align="right"><Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Correct</Box></TableCell>
+                     </TableRow>
+                   </TableHead>
+-                  <TableBody>
++                  <TableBody role="rowgroup">
+                     {timelineData.timeline.map((ev) => (
+-                      <TableRow key={ev.event_id}>
+-                        <TableCell>
++                      <TableRow key={ev.event_id} role="row">
++                        <TableCell role="cell">
+                           <Pill tone={EVENT_TONES[ev.event_type] ?? "amber"} label={humanizeEnum(ev.event_type)} />
+-                          {ev.event_type === "BREAK_START" && <Typography variant="body2">{ev.break_kind === 'PAID' ? 'Paid' : ev.break_kind === 'UNPAID' ? 'Unpaid' : 'Legacy untyped'}</Typography>}
++                          {ev.event_type === "BREAK_START" && (
++                            <Typography variant="body2" sx={(theme) => ({
++                              [theme.breakpoints.down("sm")]: { color: "var(--attendance-muted)" },
++                            })}>{ev.break_kind === 'PAID' ? 'Paid' : ev.break_kind === 'UNPAID' ? 'Unpaid' : 'Legacy untyped'}</Typography>
++                          )}
++                        </TableCell>
++                        <TableCell role="cell" sx={{ fontVariantNumeric: "tabular-nums" }}>
++                          <Box component="span" aria-hidden="true" sx={narrowTimeLabel}>Recorded</Box>
++                          {timeOf(ev.original_timestamp, pharmacyTimezone ?? "UTC")}
+                         </TableCell>
+-                        <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>{timeOf(ev.original_timestamp, pharmacyTimezone ?? "UTC")}</TableCell>
+-                        <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>
++                        <TableCell role="cell" sx={{ fontVariantNumeric: "tabular-nums" }}>
++                          <Box component="span" aria-hidden="true" sx={narrowTimeLabel}>Counts as</Box>
+                           {ev.is_corrected ? (
+                             <Stack spacing={0.5} alignItems="flex-start">
+-                              <Box component="span" sx={{ fontWeight: 600, color: "var(--ct-accent-strong)" }}>{timeOf(ev.effective_timestamp, pharmacyTimezone ?? "UTC")}</Box>
++                              <Box component="span" sx={(theme) => ({
++                                fontWeight: 600, color: "var(--ct-accent-strong)",
++                                [theme.breakpoints.down("sm")]: { color: "var(--attendance-accent)" },
++                              })}>{timeOf(ev.effective_timestamp, pharmacyTimezone ?? "UTC")}</Box>
+                               <Pill tone="violet" label="Corrected" title={ev.correction_reason || undefined} />
+                             </Stack>
+                           ) : (
+-                            <Typography variant="body2" color="text.secondary">Same</Typography>
++                            <Typography variant="body2" color="text.secondary"
++                              sx={{ color: { xs: "var(--attendance-muted)", sm: "text.secondary" } }}>Same</Typography>
+                           )}
+                         </TableCell>
+-                        <TableCell align="right">
++                        <TableCell role="cell" align="right">
+                           <Tooltip title="Correct this time">
+                             <IconButton
+                               aria-label={`Correct ${humanizeEnum(ev.event_type).toLowerCase()} time`}
+@@ -781,9 +858,20 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
+                                 setCorrectedTimestamp(dayjs(ev.effective_timestamp).tz(pharmacyTimezone).format("YYYY-MM-DDTHH:mm"));
+                                 setCorrectionReason("");
+                               }}
+-                              sx={{ width: 44, height: 44 }}
++                              sx={(theme) => ({
++                                width: 44, height: 44,
++                                [theme.breakpoints.down("sm")]: {
++                                  color: "var(--attendance-accent)",
++                                  bgcolor: "var(--attendance-tint)",
++                                  borderRadius: "12px",
++                                  "&:focus-visible": {
++                                    outline: "2px solid var(--attendance-accent)",
++                                    outlineOffset: 2,
++                                  },
++                                },
++                              })}
+                             >
+-                              <PencilLine size={18} />
++                              <PencilLine size={18} aria-hidden="true" />
+                             </IconButton>
+                           </Tooltip>
+                         </TableCell>
