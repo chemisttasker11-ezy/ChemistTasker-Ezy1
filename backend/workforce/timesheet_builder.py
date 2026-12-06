@@ -54,7 +54,11 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     start_bound, end_bound, tz = _period_bounds(period)
     tz_name = str(tz)
     membership = _active_membership(timesheet.user_id, period.pharmacy_id)
-    roster_rows = _roster_rows(timesheet.user_id, period, tz)
+    session_rows, segments, checks = _session_rows(timesheet.user_id, period, start_bound, end_bound, tz)
+    roster_rows = _roster_rows(
+        timesheet.user_id, period, tz,
+        attended_assignment_ids={session["assignment_id"] for session in session_rows if session["assignment_id"]},
+    )
     modern_leave = _modern_leave(timesheet.user_id, period, start_bound, end_bound)
     slot_linked_assignment_ids = {
         leave.slot_assignment_id
@@ -67,8 +71,9 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         if any(leave.start_at <= roster["start"] and leave.end_at >= roster["end"] for leave in modern_leave)
     }
     approved_leave_assignment_ids = slot_linked_assignment_ids | fully_leave_covered_assignment_ids
-    session_rows, segments, checks = _session_rows(timesheet.user_id, period, start_bound, end_bound, tz)
     day_rows, comparison_checks = _compare_roster_and_actual(session_rows, roster_rows, approved_leave_assignment_ids)
+    for roster in roster_rows:
+        del roster["requires_attendance_link"]
     checks.extend(comparison_checks)
 
     engagement_rows, missing_engagement_dates = _attach_employment_engagements(

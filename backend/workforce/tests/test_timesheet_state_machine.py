@@ -3,6 +3,9 @@
 Reuses the projection tests' fixture (a pharmacist rostered and clocked in a published roster week, with a timesheet
 period). The transitions are called through workforce.timesheets, their historical import path.
 """
+import csv
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
@@ -54,6 +57,45 @@ class TimesheetStateMachineTests(TestCase):
         # Later source edits cannot rewrite an already locked manifest.
         ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(settlement_channel="INVOICE")
         self.assertEqual(lock_period(self.period, self.owner).manifest_hash, manifest.manifest_hash)
+
+    def test_released_assignment_exports_only_recorded_work(self):
+        from attendance.models import AttendanceEvent, AttendanceSession
+        from shifts.models import ShiftSlotAssignment
+        from workforce.payroll_export import payroll_csv
+
+        self.pharmacy.use_chemisttasker_payroll = True
+        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(
+            cover_released_at=self.session.ended_at, settlement_channel="PAYROLL",
+        )
+        ShiftSlotAssignment.objects.bulk_create([ShiftSlotAssignment(
+            shift_id=self.assignment.shift_id, slot_id=self.assignment.slot_id,
+            slot_date=self.work_date, user=self.worker, is_rostered=True,
+            cover_released_at=self.session.started_at, settlement_channel="PAYROLL",
+        )])
+        # An earlier unlinked session on the same day cannot inherit the released assignment.
+        unlinked_end = self.session.started_at - timedelta(minutes=30)
+        unlinked = AttendanceSession.objects.create(
+            pharmacy=self.pharmacy, user=self.worker, source_membership=self.membership,
+            started_at=unlinked_end - timedelta(minutes=30), ended_at=unlinked_end,
+        )
+        for event_type, occurred_at in (
+            (AttendanceEvent.EventType.CLOCK_IN, unlinked.started_at),
+            (AttendanceEvent.EventType.CLOCK_OUT, unlinked.ended_at),
+        ):
+            AttendanceEvent.objects.create(
+                session=unlinked, event_type=event_type, occurred_at=occurred_at, source=AttendanceEvent.Source.QR_KIOSK,
+            )
+
+        revision = self.built()
+        self.assertEqual(self.timesheet.worked_minutes, 471)
+        self.assertEqual([row["assignment_id"] for row in revision.snapshot["roster"]], [self.assignment.pk])
+        self.lock_all()
+        content, _, _ = payroll_csv(self.period.pk, self.owner)
+        self.assertEqual(
+            [(row["assignment_id"], row["worked_minutes"]) for row in csv.DictReader(content.splitlines())],
+            [(str(self.assignment.pk), "441")],
+        )
 
     def test_invoice_assignments_stay_out_of_payroll_export(self):
         from shifts.models import ShiftSlotAssignment
