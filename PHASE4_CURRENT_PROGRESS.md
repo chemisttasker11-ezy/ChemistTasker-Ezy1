@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**123 of 546 routes have scoped checks.** The manager confirmation now shows the rostered start, finish and audit consequences more clearly on narrow screens while preserving the existing worker confirmation and reviewed timesheet. No additional route credited.
+**123 of 546 routes have scoped checks.** The Phase 4 candidate was reconciled with the verified GitHub main staging fix. Earlier frontend implementation and checked route evidence were preserved without changes.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -41,3 +41,4 @@ Recovery and evidence, in replay order:
 22. [Wave A public password reset and expired-link recovery](phase4-checkpoints/e508b607de4ecb58a63ac47d172966acc2d5591d/README.md) and [route evidence](phase4-checkpoints/e508b607de4ecb58a63ac47d172966acc2d5591d/route-evidence-delta.csv): 1 new scoped keys.
 23. [Wave A worker PIN and kiosk manager access clarity](phase4-checkpoints/7772d302b52dc3f2cc5c9a17f786aba6eb1a8757/README.md) and [route evidence](phase4-checkpoints/7772d302b52dc3f2cc5c9a17f786aba6eb1a8757/route-evidence-delta.csv): 1 new scoped keys.
 24. [Wave A Web rostered recovery confirmation](phase4-checkpoints/88f2b9407df1249c724ba0bd20aeaf14f9fd5a02/README.md) and [route evidence](phase4-checkpoints/88f2b9407df1249c724ba0bd20aeaf14f9fd5a02/route-evidence-delta.csv): 0 new scoped keys.
+25. [Phase 4 sync with verified staging fix](phase4-checkpoints/870013abf49f46b93fb34ffec8ee33ef64a8bb3a/README.md) and [route evidence](phase4-checkpoints/870013abf49f46b93fb34ffec8ee33ef64a8bb3a/route-evidence-delta.csv): 0 new scoped keys.

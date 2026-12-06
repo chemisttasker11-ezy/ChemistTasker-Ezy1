@@ -69,3 +69,6 @@ Clear worker-only actions, truthful error recovery, and readable protected manag
 
 ## Web rostered-hours recovery
 Improved enlarged-text decision layout without changing the verified worker/shift/payroll logic. Existing route deepened.
+
+## Verified staging fix reconciled
+The approved exact GitHub main backend patch is carried forward without changing frontend features or earlier evidence.

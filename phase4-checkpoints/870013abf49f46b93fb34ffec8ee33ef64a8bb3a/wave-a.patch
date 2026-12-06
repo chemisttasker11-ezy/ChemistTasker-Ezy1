@@ -1,0 +1,184 @@
+diff --git a/backend/core/settings.py b/backend/core/settings.py
+index 79da9d876ab05a41bc7787dfdc9d658e70d23d90..aeb56a4d41423256ef67e77dc4280debed9e0f56 100644
+--- a/backend/core/settings.py
++++ b/backend/core/settings.py
+@@ -486,6 +486,8 @@ REST_FRAMEWORK = {
+     'DEFAULT_THROTTLE_RATES': {
+         'anon': '1000/day',
+         'user': '5000/day',
++        'mobile_app_config': '120/minute',
++        'public_hub_community': '120/minute',
+         'otp_verify': '10/minute',
+         'otp_resend': '5/minute',
+         'password_reset': '5/hour',
+diff --git a/backend/public_hub/community.py b/backend/public_hub/community.py
+index 20a3630fe1a1ddd35170b463266be49cb0feb446..0e2dc44ca0acf5ded9add91ff6c41bb7e1fd0032 100644
+--- a/backend/public_hub/community.py
++++ b/backend/public_hub/community.py
+@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
+ from django.db.models import Count, Q
+ from rest_framework import generics, permissions, serializers
+ from rest_framework.response import Response
++from rest_framework.throttling import ScopedRateThrottle
+ from rest_framework.views import APIView
+ from .models import BoardReport, ContentDocument, CommunityReport
+ from .permissions import HUBS, member_hubs, VerifiedMember
+@@ -111,6 +112,8 @@ class PublicComment(serializers.Serializer):
+ 
+ class Hubs(APIView):
+     permission_classes = [permissions.AllowAny]
++    throttle_classes = [ScopedRateThrottle]
++    throttle_scope = 'public_hub_community'
+ 
+     def get(self, request):
+         ensure_public()
+diff --git a/backend/public_hub/tests.py b/backend/public_hub/tests.py
+index 7d5e5d78e8ff8161df964362a72f57c5f20a1bd5..c0b57a31e555781ac7435be3ffee29616d76ab8d 100644
+--- a/backend/public_hub/tests.py
++++ b/backend/public_hub/tests.py
+@@ -1,19 +1,37 @@
+ from datetime import timedelta
+ from importlib import import_module
++from unittest.mock import patch
+ from django.contrib import admin
+ from django.apps import apps
+ from django.contrib.auth import get_user_model
+ from django.core.exceptions import ValidationError
+ from django.core.cache import cache
+ from django.db import IntegrityError, transaction
+-from django.test import TestCase
++from django.test import SimpleTestCase, TestCase, override_settings
+ from django.utils import timezone
+ from rest_framework.test import APIClient
++from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
+ from rest_framework_simplejwt.tokens import RefreshToken
+ from .admin import ArticleAdmin
++from .community import Hubs
+ from .models import Article, Comment, ContentDocument, ContentRevision, Reaction, Report
+ 
+ 
++class PublicHubCommunityThrottleTests(SimpleTestCase):
++    def setUp(self):
++        cache.clear()
++        self.addCleanup(cache.clear)
++
++    @override_settings(PUBLIC_COMMUNITY_ENABLED=True)
++    @patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': '1/day'})
++    def test_anonymous_community_uses_scoped_throttle_and_bypasses_daily_limit(self):
++        self.assertEqual(Hubs.throttle_classes, [ScopedRateThrottle])
++        self.assertEqual(Hubs.throttle_scope, 'public_hub_community')
++        url = '/api/v1/public-hub/community/'
++        self.assertEqual(self.client.get(url, secure=True).status_code, 200)
++        self.assertEqual(self.client.get(url, secure=True).status_code, 200)
++
++
+ class HubTests(TestCase):
+     def setUp(self):
+         cache.clear()
+diff --git a/backend/users/api_auth.py b/backend/users/api_auth.py
+index 428b6b520737e8eb74b40551c448d0c1b6e8ea72..c9a07a5d9ec89f17d68997f14871e80a7f0634b6 100644
+--- a/backend/users/api_auth.py
++++ b/backend/users/api_auth.py
+@@ -8,6 +8,7 @@ from rest_framework import serializers
+ from rest_framework_simplejwt.views import TokenViewBase
+ from rest_framework import viewsets, permissions, filters, generics, status
+ from rest_framework.response import Response
++from rest_framework.throttling import ScopedRateThrottle
+ from django.conf import settings
+ from rest_framework.views import APIView
+ from users.tasks import send_async_email
+@@ -35,6 +36,8 @@ User = get_user_model()
+ 
+ class MobileAppConfigView(APIView):
+     permission_classes = [permissions.AllowAny]
++    throttle_classes = [ScopedRateThrottle]
++    throttle_scope = 'mobile_app_config'
+ 
+     def get(self, request):
+         payload = {
+diff --git a/backend/users/tests.py b/backend/users/tests.py
+index 117e711ab1e788ad5d72aa719a8db7b513875bb0..b85b6c6213b44258513e416bbd150a6f50cc9aaa 100644
+--- a/backend/users/tests.py
++++ b/backend/users/tests.py
+@@ -1,11 +1,13 @@
+ from django.contrib.auth import get_user_model
+ from django.contrib.auth.hashers import make_password
+ from django.contrib.auth.tokens import default_token_generator
+-from django.test import Client, TestCase, override_settings
++from django.core.cache import cache
++from django.test import Client, SimpleTestCase, TestCase, override_settings
+ from django.urls import reverse
+ from django.utils.encoding import force_bytes
+ from django.utils.http import urlsafe_base64_encode
+ from django.utils import timezone
++from rest_framework.throttling import SimpleRateThrottle
+ from rest_framework_simplejwt.tokens import RefreshToken
+ from unittest.mock import patch
+ 
+@@ -132,6 +134,24 @@ class PublicAndPrivateRoutePreservationTests(TestCase):
+         self.assertEqual(client.get(path).status_code, 200)
+ 
+ 
++class MobileAppConfigThrottleTests(SimpleTestCase):
++    url = '/api/v1/users/mobile/app-config/'
++
++    def setUp(self):
++        cache.clear()
++        self.addCleanup(cache.clear)
++
++    def test_anonymous_app_config_throttles_after_120_requests(self):
++        for _ in range(120):
++            self.assertEqual(self.client.get(self.url, secure=True).status_code, 200)
++        self.assertEqual(self.client.get(self.url, secure=True).status_code, 429)
++
++    @patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': '1/day'})
++    def test_anonymous_app_config_bypasses_daily_limit(self):
++        self.assertEqual(self.client.get(self.url, secure=True).status_code, 200)
++        self.assertEqual(self.client.get(self.url, secure=True).status_code, 200)
++
++
+ class AuthenticatedScopePayloadTests(TestCase):
+     def test_only_accepted_pharmacy_memberships_are_exposed_as_active_scope(self):
+         from client_profile.models import Membership, Pharmacy
+diff --git a/docker-compose.staging.yml b/docker-compose.staging.yml
+index e811de2e4a1a865cad4ec059d5524670cda4b309..c997aaceb5b14c9270a3d5f01dc59bfee0519617 100644
+--- a/docker-compose.staging.yml
++++ b/docker-compose.staging.yml
+@@ -13,8 +13,8 @@ x-backend-environment: &backend-environment
+   DEBUG: "False"
+   DJANGO_SETTINGS_MODULE: "core.settings"
+   ALLOWED_HOSTS: "${STAGING_ALLOWED_HOSTS:-staging.chemisttasker.com.au},localhost,127.0.0.1,web"
+-  CORS_ALLOWED_ORIGINS: "${STAGING_PUBLIC_URL:-https://staging.chemisttasker.com.au},http://localhost:3000,http://localhost:5173"
+-  CSRF_TRUSTED_ORIGINS: "${STAGING_PUBLIC_URL:-https://staging.chemisttasker.com.au},http://localhost:3000,http://localhost:5173"
++  CORS_ALLOWED_ORIGINS: "${STAGING_PUBLIC_URL:-https://staging.chemisttasker.com.au},http://localhost:3000,http://localhost:5173,https://grassy-gray-flamingo-32.hostingersite.com"
++  CSRF_TRUSTED_ORIGINS: "${STAGING_PUBLIC_URL:-https://staging.chemisttasker.com.au},http://localhost:3000,http://localhost:5173,https://grassy-gray-flamingo-32.hostingersite.com"
+   SECURE_SSL_REDIRECT: "True"
+   SESSION_COOKIE_SECURE: "True"
+   CSRF_COOKIE_SECURE: "True"
+diff --git a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
+index d42f2a9bb4d6f5b9d8ee3c335f8576b9904de189..7c466479fd558899294183cae6d69a344eb61de0 100644
+--- a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
++++ b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
+@@ -2001,19 +2001,19 @@
+         },
+         {
+           "path": "public_hub/community.py",
+-          "line": 22,
++          "line": 23,
+           "import": "pharmacy_hub.models",
+           "kind": "delayed"
+         },
+         {
+           "path": "public_hub/community.py",
+-          "line": 161,
++          "line": 164,
+           "import": "pharmacy_hub.models",
+           "kind": "delayed"
+         },
+         {
+           "path": "public_hub/community.py",
+-          "line": 179,
++          "line": 182,
+           "import": "pharmacy_hub.models",
+           "kind": "delayed"
+         },
