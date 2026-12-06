@@ -267,3 +267,6 @@ Real renderer, simulated authority/bridge, matched visual plates unchanged and d
 
 ## Web J06 no replay after uncertain republish
 Check current scoped publication before offering any write, preserve exact manager acknowledgement/choice, and verify allowed vs out-of-scope worker visibility. No extra route credit.
+
+## Password-link recovery in both Web hosts
+Check the existing link authority before asking for a password; preserve one-time authoritative submission, generic invalid results and a safe fresh-link action. One new Vite route key only.

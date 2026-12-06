@@ -1,0 +1,841 @@
+diff --git a/backend/core/settings.py b/backend/core/settings.py
+index aeb56a4d41423256ef67e77dc4280debed9e0f56..67bebb2f1abaadeb43a882dfe0319937b069ed40 100644
+--- a/backend/core/settings.py
++++ b/backend/core/settings.py
+@@ -491,6 +491,7 @@ REST_FRAMEWORK = {
+         'otp_verify': '10/minute',
+         'otp_resend': '5/minute',
+         'password_reset': '5/hour',
++        'password_reset_link_check': '10/minute',
+         'mobile_otp_request': '10/minute',
+         'mobile_otp_verify': '10/minute',
+         'mobile_otp_resend': '5/minute',
+diff --git a/backend/users/api_passwords.py b/backend/users/api_passwords.py
+index 2230e4b7973f80181e6645ee1b848c8c71d87148..fc3a319b98e52c728e229af5a20f81214dfefd12 100644
+--- a/backend/users/api_passwords.py
++++ b/backend/users/api_passwords.py
+@@ -1,4 +1,6 @@
+-"""Password reset API: requesting a reset link and confirming a new password."""
++"""Password reset API: request, check and confirm password links."""
++from collections.abc import Mapping
++
+ from django.contrib.auth.password_validation import validate_password
+ from django.contrib.auth.views import PasswordResetConfirmView
+ from django.db import transaction
+@@ -7,6 +9,8 @@ from rest_framework import permissions
+ from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_token_generator
+ from django.utils.http import base36_to_int, urlsafe_base64_encode, urlsafe_base64_decode
+ from django.utils.encoding import force_bytes, force_str
++from django.utils.decorators import method_decorator
++from django.views.decorators.cache import never_cache
+ from rest_framework.response import Response
+ from rest_framework.throttling import ScopedRateThrottle
+ from django.conf import settings
+@@ -44,6 +48,41 @@ class PasswordLinkTokenGenerator(PasswordResetTokenGenerator):
+ password_link_tokens = PasswordLinkTokenGenerator()
+ 
+ 
++def _password_link_user(uid, token, *, lock=False):
++    if not isinstance(uid, str) or not 1 <= len(uid) <= 128:
++        return None, "Invalid link."
++    if not isinstance(token, str) or not 1 <= len(token) <= 256:
++        return None, "Invalid link."
++    try:
++        user_pk = int(force_str(urlsafe_base64_decode(uid)))
++        if not 1 <= user_pk <= (1 << 63) - 1:
++            return None, "Invalid link."
++        users = User.objects.select_for_update() if lock else User.objects
++        user = users.get(pk=user_pk, is_active=True)
++    except (TypeError, ValueError, User.DoesNotExist):
++        return None, "Invalid link."
++    if not _may_set_password(user):
++        return None, "Invalid link."
++    if not password_link_tokens.check_token(user, token):
++        return None, "Invalid or expired token."
++    return user, None
++
++
++@method_decorator(never_cache, name="dispatch")
++class PasswordResetLinkCheckAPIView(APIView):
++    """Check only this link; never verify an account or consume the link."""
++
++    authentication_classes = []
++    permission_classes = [permissions.AllowAny]
++    throttle_classes = [ScopedRateThrottle]
++    throttle_scope = "password_reset_link_check"
++
++    def post(self, request):
++        payload = request.data if isinstance(request.data, Mapping) else {}
++        user, _ = _password_link_user(payload.get("uid"), payload.get("token"))
++        return Response({"valid": user is not None})
++
++
+ class RevokingPasswordResetConfirmView(PasswordResetConfirmView):
+     success_url = reverse_lazy("api_v1:password_reset_complete")
+     token_generator = password_link_tokens
+@@ -88,16 +127,9 @@ class PasswordResetConfirmAPIView(APIView):
+         if pw1 != pw2:
+             return Response({'detail':'Passwords do not match.'}, status=400)
+ 
+-        try:
+-            user_pk = force_str(urlsafe_base64_decode(uid))
+-            user = User.objects.select_for_update().get(pk=user_pk, is_active=True)
+-        except (TypeError, ValueError, User.DoesNotExist):
+-            return Response({'detail':'Invalid link.'}, status=400)
+-        if not _may_set_password(user):
+-            return Response({'detail':'Invalid link.'}, status=400)
+-
+-        if not password_link_tokens.check_token(user, token):
+-            return Response({'detail':'Invalid or expired token.'}, status=400)
++        user, invalid_reason = _password_link_user(uid, token, lock=True)
++        if user is None:
++            return Response({'detail': invalid_reason}, status=400)
+ 
+         # all good—set the password
+         try:
+diff --git a/backend/users/test_password_link_check.py b/backend/users/test_password_link_check.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..82e7940808b4c88b61bac850e2ca5b7da1819a23
+--- /dev/null
++++ b/backend/users/test_password_link_check.py
+@@ -0,0 +1,134 @@
++from datetime import timedelta
++from unittest.mock import patch
++
++from django.contrib.auth import get_user_model
++from django.contrib.auth.tokens import default_token_generator
++from django.core.cache import cache
++from django.test import TestCase, override_settings
++from django.urls import reverse
++from django.utils.encoding import force_bytes
++from django.utils.http import urlsafe_base64_encode
++from rest_framework.test import APIClient
++
++from users.api_passwords import password_link_tokens
++
++
++@override_settings(PASSWORD_RESET_LINK_SECONDS=3600, PASSWORD_RESET_TIMEOUT=7 * 86400)
++class PasswordResetLinkCheckTests(TestCase):
++    def setUp(self):
++        cache.clear()
++        self.addCleanup(cache.clear)
++        self.client = APIClient()
++        self.url = reverse("api_v1:password_reset_link_check")
++
++    def user(self, name, *, invited=False, active=True, verified=True):
++        return get_user_model().objects.create_user(
++            email=f"{name}@example.test",
++            password=None if invited else "DisposableOld12!",
++            role="PHARMACIST",
++            is_active=active,
++            is_otp_verified=verified and not invited,
++        )
++
++    def link(self, user, age=0, *, now=None):
++        now = now or password_link_tokens._now()
++        with patch.object(default_token_generator, "_now", return_value=now - timedelta(seconds=age)):
++            token = default_token_generator.make_token(user)
++        return {"uid": urlsafe_base64_encode(force_bytes(user.pk)), "token": token}
++
++    def check(self, body, valid):
++        response = self.client.post(self.url, body, format="json")
++        self.assertEqual(response.status_code, 200)
++        self.assertEqual(response.json(), {"valid": valid})
++        self.assertIn("no-store", response.headers.get("Cache-Control", ""))
++        self.assertFalse(response.cookies)
++
++    def test_normal_and_invitation_links_keep_their_distinct_expiry_windows(self):
++        now = password_link_tokens._now()
++        verified = self.user("verified")
++        invited = self.user("invited", invited=True)
++        with patch.object(password_link_tokens, "_now", return_value=now):
++            for user, ages in (
++                (verified, [(3600, True), (3601, False)]),
++                (invited, [(7 * 86400, True), (7 * 86400 + 1, False)]),
++            ):
++                for age, valid in ages:
++                    with self.subTest(age=age, valid=valid):
++                        self.check(self.link(user, age, now=now), valid)
++
++    def test_one_generic_negative_for_unavailable_links(self):
++        inactive = self.user("inactive", active=False)
++        unverified = self.user("unverified", verified=False)
++        deleted = self.user("deleted")
++        deleted_link = self.link(deleted)
++        deleted.delete()
++        verified = self.user("verified")
++        for body in (
++            {}, ["incomplete"], {"uid": "invalid", "token": "incomplete"},
++            self.link(inactive), self.link(unverified), deleted_link, self.link(verified, 3601),
++        ):
++            self.check(body, False)
++
++    def test_check_is_read_only_and_submission_still_consumes_the_link(self):
++        invited = self.user("invited", invited=True)
++        pair = self.link(invited)
++        original = invited.password, invited.is_otp_verified
++        with (
++            patch("users.api_passwords.send_async_email") as send,
++            patch("users.api_passwords.membership_services") as membership,
++            patch("users.api_passwords._revoke_user_tokens") as revoke_tokens,
++            patch("users.api_passwords._revoke_user_sessions") as revoke_sessions,
++        ):
++            self.check(pair, True)
++            self.check(pair, True)
++            send.assert_not_called()
++            membership.assert_not_called()
++            revoke_tokens.assert_not_called()
++            revoke_sessions.assert_not_called()
++            invited.refresh_from_db()
++            self.assertEqual((invited.password, invited.is_otp_verified), original)
++
++            response = self.client.post(
++                reverse("api_v1:password_reset_confirm_api"),
++                {**pair, "new_password1": "DisposableUpdated36!", "new_password2": "DisposableUpdated36!"},
++                format="json",
++            )
++            self.assertEqual(response.status_code, 200)
++            membership.return_value.activate_first_password_invites.assert_called_once()
++            revoke_tokens.assert_called_once()
++            revoke_sessions.assert_called_once()
++            self.check(pair, False)
++            invited.refresh_from_db()
++            self.assertTrue(invited.is_otp_verified)
++            self.assertTrue(invited.check_password("DisposableUpdated36!"))
++
++    def test_preflight_does_not_reserve_eligibility_past_expiry(self):
++        now = password_link_tokens._now()
++        user = self.user("verified")
++        pair = self.link(user, 3600, now=now)
++        with patch.object(password_link_tokens, "_now", return_value=now):
++            self.check(pair, True)
++        with patch.object(password_link_tokens, "_now", return_value=now + timedelta(seconds=1)):
++            response = self.client.post(
++                reverse("api_v1:password_reset_confirm_api"),
++                {**pair, "new_password1": "DisposableUpdated36!", "new_password2": "DisposableUpdated36!"},
++                format="json",
++            )
++        self.assertEqual(response.status_code, 400)
++        user.refresh_from_db()
++        self.assertTrue(user.check_password("DisposableOld12!"))
++
++    def test_check_has_its_own_rate_limit_and_does_not_send_email(self):
++        for _ in range(10):
++            self.check({}, False)
++        limited = self.client.post(self.url, {}, format="json")
++        self.assertEqual(limited.status_code, 429)
++        self.assertIn("no-store", limited.headers.get("Cache-Control", ""))
++        with patch("users.api_passwords.send_async_email") as send:
++            request = self.client.post(
++                reverse("api_v1:password-reset-request"),
++                {"email": "missing@example.test"},
++                format="json",
++            )
++        self.assertEqual(request.status_code, 200)
++        send.assert_not_called()
+diff --git a/backend/users/urls.py b/backend/users/urls.py
+index 5305604ec792cafeabdb739dff7a93af5b4209f5..92781c9b42fd6aa7f45297678df9e5fa9f762c3c 100644
+--- a/backend/users/urls.py
++++ b/backend/users/urls.py
+@@ -1,7 +1,7 @@
+ from django.urls import path, include
+ from .views import *
+ from .browser_session import csrf_token
+-from .api_passwords import RevokingPasswordResetConfirmView
++from .api_passwords import PasswordResetLinkCheckAPIView, RevokingPasswordResetConfirmView
+ from .api_otp import RegistrationEmailChangeView
+ from .api_legal import LegalDocumentsView, LegalAgreementsView
+ from .api_auth import CompleteTwoFactorLoginView, SendTwoFactorLoginCodeView
+@@ -51,6 +51,7 @@ urlpatterns = [
+     path('me/account-type/', ChooseAccountTypeView.as_view(), name='me-account-type'),
+     path('ws-ticket/', WsTicketView.as_view(), name='ws-ticket'),
+     path('password-reset-confirm/',PasswordResetConfirmAPIView.as_view(), name='password_reset_confirm_api'),
++    path('password-reset-link-check/', PasswordResetLinkCheckAPIView.as_view(), name='password_reset_link_check'),
+     path('password-reset/', PasswordResetRequestAPIView.as_view(), name='password-reset-request'),
+     path('contact/', ContactMessageCreateView.as_view(), name='contact-us'),
+     path('auth/reset/<uidb64>/<token>/', RevokingPasswordResetConfirmView.as_view(),name='password_reset_confirm'),
+diff --git a/frontend_web/e2e/frontend-reset-link-gate.README.md b/frontend_web/e2e/frontend-reset-link-gate.README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..b60ed9ee8605d57ff087850d3e9c1b829cf63fa1
+--- /dev/null
++++ b/frontend_web/e2e/frontend-reset-link-gate.README.md
+@@ -0,0 +1,10 @@
++# Password reset link gate: local production verification
++
++Both actual production Web builds render the form only after an explicit non-consuming check. The two-host Playwright fixture uses a disposable token and synthetic returns. Next forwards through its actual same-origin API proxy to a fixture on 127.0.0.1; Vite's same-origin API is intercepted in Playwright. No real email, user, session, or password is used.
++
++1. Build Vite with `VITE_API_URL=/api/v1 VITE_PUBLIC_SITE_URL=http://127.0.0.1:5531` and serve it with `vite preview --host 127.0.0.1 --port 5532 --strictPort`.
++2. Build Next with `DASHBOARD_INTERNAL_URL=http://127.0.0.1:5532`, `DASHBOARD_PUBLIC_URL=http://127.0.0.1:5531`, `PLATFORM_API_URL=http://127.0.0.1:5533`, `HUB_API_URL=http://127.0.0.1:5533`, `NEXT_PUBLIC_SITE_URL=http://127.0.0.1:5531`, and `NEXT_TELEMETRY_DISABLED=1`. Copy `.next/static` and `public` to the standalone app and start it on 127.0.0.1:5531 with the same environment.
++3. In `frontend_web/e2e`, run `CT_RUN_RESET_LINK_GATE=1 npx playwright test frontend-reset-link-gate.spec.mjs --workers=1`. The suite supplies 127.0.0.1:5533 itself.
++4. The Django `users.test_password_link_check` contract tests use a separate in-memory database and synthetic users to verify existing ordinary-vs-invitation expiry, non-mutating check, generic negatives, throttling, and authoritative one-time confirmation.
++
++These checks do not represent live rollout or installed-device testing.
+diff --git a/frontend_web/e2e/frontend-reset-link-gate.spec.mjs b/frontend_web/e2e/frontend-reset-link-gate.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..91bcdf4f609b8ebf5481ac2c2cd95c7f6b7a3b1b
+--- /dev/null
++++ b/frontend_web/e2e/frontend-reset-link-gate.spec.mjs
+@@ -0,0 +1,140 @@
++import { createServer } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { join } from 'node:path';
++import { expect, test } from '@playwright/test';
++
++// Requires the isolated builds documented alongside this test. Every auth response
++// is synthetic; the Next case crosses its real production proxy on loopback.
++test.skip(process.env.CT_RUN_RESET_LINK_GATE !== '1', 'Requires isolated Vite and Next builds');
++test.describe.configure({ mode: 'serial' });
++
++const next = 'http://127.0.0.1:5531';
++const vite = 'http://127.0.0.1:5532';
++const uid = 'fixture-uid';
++const token = 'synthetic-review-link';
++const link = `/reset-password/${uid}/${token}/`;
++const checkPath = '/users/password-reset-link-check/';
++const confirmPath = '/users/password-reset-confirm/';
++const state = { checks: [], submissions: [], replies: [], confirmations: [] };
++let stub;
++
++function clearFixtures() {
++  for (const rows of Object.values(state)) rows.length = 0;
++}
++
++function fixture(path, method, headers, body) {
++  const json = (status, value) => ({ status, value });
++  if (path.endsWith(checkPath) && method === 'POST') {
++    state.checks.push({ body, headers });
++    return state.replies.shift() ?? json(200, { valid: true });
++  }
++  if (path.endsWith(confirmPath) && method === 'POST') {
++    state.submissions.push({ body });
++    return state.confirmations.shift() ?? json(200, { detail: 'Password has been reset.' });
++  }
++  if (path.endsWith('/users/logout/') && method === 'POST') return json(200, {});
++  return json(401, { detail: 'Synthetic anonymous request.' });
++}
++
++test.beforeAll(async () => {
++  stub = createServer(async (req, res) => {
++    let raw = '';
++    for await (const part of req) raw += part;
++    const answer = fixture(new URL(req.url, next).pathname, req.method, req.headers, raw ? JSON.parse(raw) : null);
++    res.writeHead(answer.status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
++    res.end(JSON.stringify(answer.value));
++  });
++  await new Promise((resolve, reject) => stub.listen(5533, '127.0.0.1', resolve).once('error', reject));
++});
++test.afterAll(async () => {
++  if (stub) await new Promise(resolve => { stub.close(resolve); stub.closeAllConnections(); });
++});
++test.beforeEach(() => clearFixtures());
++
++async function isolate(page, origin) {
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => {
++    const req = route.request();
++    const url = new URL(req.url());
++    if (url.origin !== origin) return route.abort();
++    if (origin === vite && url.pathname.startsWith('/api/v1/')) {
++      const answer = fixture(url.pathname, req.method(), req.headers(), req.postDataJSON());
++      return route.fulfill({ status: answer.status, json: answer.value });
++    }
++    return route.continue();
++  });
++}
++
++for (const [site, origin] of [['Vite', vite], ['Next', next]]) {
++  test(`${site} withholds the password fields until validation and sends only one confirmation`, async ({page}) => {
++    await isolate(page, origin);
++    let release;
++    const held = new Promise(resolve => { release = resolve; });
++    await page.route(`**${checkPath}`, async route => {
++      await held;
++      await route.fallback();
++    });
++    await page.goto(origin + link);
++    await expect(page.getByText('Checking your link…')).toBeVisible();
++    await expect(page.getByLabel('New Password', { exact: true })).toHaveCount(0);
++    expect(state.submissions).toHaveLength(0);
++    release();
++    const form = page.getByLabel('New Password', { exact: true });
++    await expect(form).toBeVisible();
++    expect(state.checks).toHaveLength(1);
++    expect(state.checks[0].body).toEqual({ uid, token });
++    for (const name of ['cookie', 'authorization', 'referer']) {
++      expect(state.checks[0].headers[name]).toBeUndefined();
++    }
++    await form.fill('DisposableNewPass924!');
++    await page.getByLabel('Confirm New Password', { exact: true }).fill('DisposableNewPass924!');
++    await page.locator('form').evaluate(element => { element.requestSubmit(); element.requestSubmit(); });
++    await expect(page).toHaveURL(/\/login(?:\/|$)/);
++    expect(state.submissions).toHaveLength(1);
++    expect(state.submissions[0].body).toEqual({
++      uid, token, new_password1: 'DisposableNewPass924!', new_password2: 'DisposableNewPass924!',
++    });
++  });
++
++  test(`${site} distinguishes rate limits and an unavailable link without revealing account or invitation status`, async ({page}) => {
++    await page.setViewportSize({ width: 390, height: 850 });
++    await page.emulateMedia({ reducedMotion: 'reduce' });
++    await isolate(page, origin);
++    state.replies.push({ status: 429, value: { detail: 'Synthetic throttle' } }, { status: 200, value: { valid: false } });
++    await page.goto(origin + link);
++    await expect(page.getByText('Too many link checks. Wait a moment, then try again.')).toBeVisible();
++    await expect(page.getByRole('link', { name: 'Request a new reset link' })).toHaveCount(0);
++    await expect(page.getByLabel('New Password', { exact: true })).toHaveCount(0);
++    await page.getByRole('button', { name: 'Try again' }).click();
++    await expect(page.getByText('This link is no longer available.')).toBeVisible();
++    await expect(page.getByText(/ask the person who invited you for a fresh invitation/)).toBeVisible();
++    const recovery = page.getByRole('link', { name: 'Request a new reset link' });
++    await expect(recovery).toHaveAttribute('href', '/password-reset');
++    const evidence = process.env.CT_RESET_LINK_EVIDENCE_DIR;
++    if (evidence) {
++      await mkdir(evidence, { recursive: true });
++      await page.evaluate(() => document.fonts.ready);
++      await recovery.focus();
++      await page.screenshot({ path: join(evidence, `${site.toLowerCase()}-invalid-link-390.png`), animations: 'disabled' });
++    }
++    await recovery.click();
++    await expect(page).toHaveURL(/\/password-reset(?:\/|$)/);
++    expect(state.checks.map(check => check.body)).toEqual([{ uid, token }, { uid, token }]);
++    expect(state.submissions).toHaveLength(0);
++  });
++
++  test(`${site} returns to recovery if the valid check no longer holds at confirmation`, async ({page}) => {
++    await isolate(page, origin);
++    state.confirmations.push({ status: 400, value: { detail: 'Invalid or expired token.' } });
++    await page.goto(origin + link);
++    await page.getByLabel('New Password', { exact: true }).fill('DisposableNewPass924!');
++    await page.getByLabel('Confirm New Password', { exact: true }).fill('DisposableNewPass924!');
++    await page.getByRole('button', { name: /^(?:reset|set new) password$/i }).click();
++    await expect(page.getByText('This link is no longer available.')).toBeVisible();
++    await expect(page.getByLabel('New Password', { exact: true })).toHaveCount(0);
++    await expect(page.getByRole('link', { name: 'Request a new reset link' })).toBeVisible();
++    expect(state.checks).toHaveLength(1);
++    expect(state.submissions).toHaveLength(1);
++  });
++}
+diff --git a/frontend_web/landing_next/app/(public)/reset-password/[uid]/[token]/page.tsx b/frontend_web/landing_next/app/(public)/reset-password/[uid]/[token]/page.tsx
+index d17e36bc65972312f6d21fc656dbf34f8186a6ae..057b834720b6c5602e6715aa31ffe74040ccc5c4 100644
+--- a/frontend_web/landing_next/app/(public)/reset-password/[uid]/[token]/page.tsx
++++ b/frontend_web/landing_next/app/(public)/reset-password/[uid]/[token]/page.tsx
+@@ -1,4 +1,4 @@
+ import type { Metadata } from 'next';
+ import PublicEntry from '@/public/entry';
+-export const metadata: Metadata = { title: 'Set a new password | ChemistTasker', description: 'Choose a new password for your ChemistTasker account.', robots: { index: false, follow: false } };
++export const metadata: Metadata = { title: 'Set a new password | ChemistTasker', description: 'Choose a new password for your ChemistTasker account.', robots: { index: false, follow: false }, referrer: 'no-referrer' };
+ export default function Page(){return <PublicEntry page="ResetPasswordPage"/>;}
+diff --git a/frontend_web/landing_next/migrated/pages/ResetPasswordPage.tsx b/frontend_web/landing_next/migrated/pages/ResetPasswordPage.tsx
+index 0de1fe91d8d265a26ab980942a67e084ac669d45..e94408207c20ef657b6fd3d2926bb20f3becfa68 100644
+--- a/frontend_web/landing_next/migrated/pages/ResetPasswordPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/ResetPasswordPage.tsx
+@@ -1,4 +1,4 @@
+-import React, { useEffect, useState } from 'react';
++import React, { useEffect, useRef, useState } from 'react';
+ import { useParams, useNavigate } from '@/public/navigation';
+ import {
+   TextField,
+@@ -16,6 +16,8 @@ import AuthLayout from '../layouts/AuthLayout';
+ import { passwordResetConfirm } from '@chemisttasker/shared-core';
+ import { setRobotsMeta } from '../utils/seo';
+ import { useAuth } from '../contexts/AuthContext';
++import { API_BASE_URL } from '../constants/api';
++import { PasswordResetLinkGate, passwordResetLinkRejected } from '../../shared/PasswordResetLinkGate';
+ 
+ export default function ResetPasswordPage() {
+   useEffect(() => {
+@@ -24,6 +26,18 @@ export default function ResetPasswordPage() {
+   }, []);
+ 
+   const { uid, token } = useParams<{ uid: string; token: string }>();
++  return (
++    <AuthLayout title="Set a New Password">
++      <PasswordResetLinkGate uid={uid} token={token} baseUrl={API_BASE_URL}>
++        {(pair, linkNoLongerValid) => <ResetPasswordForm {...pair} linkNoLongerValid={linkNoLongerValid} />}
++      </PasswordResetLinkGate>
++    </AuthLayout>
++  );
++}
++
++function ResetPasswordForm({ uid, token, linkNoLongerValid }: {
++  uid: string; token: string; linkNoLongerValid: () => void;
++}) {
+   const navigate       = useNavigate();
+   const { logout } = useAuth();
+   const [newPassword, setNewPassword] = useState('');
+@@ -32,33 +46,45 @@ export default function ResetPasswordPage() {
+   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+   const [error, setError] = useState<'mismatch' | 'reset' | null>(null);
+   const [loading, setLoading] = useState(false);
++  const submitting = useRef(false);
++  const current = useRef(true);
++  useEffect(() => {
++    current.current = true;
++    return () => { current.current = false; };
++  }, []);
+ 
+   const handleSubmit = async (e: React.FormEvent) => {
+     e.preventDefault();
++    if (submitting.current) return;
+     if (newPassword !== confirmPassword) {
+       setError('mismatch');
+       return;
+     }
++    submitting.current = true;
+     setLoading(true);
+     setError(null);
+     try {
+       await passwordResetConfirm({
+-        uid: uid ?? '',
+-        token: token ?? '',
++        uid,
++        token,
+         new_password1: newPassword,
+         new_password2: confirmPassword,
+       });
+-      logout();
++      if (!current.current) return;
++      void logout();
+       navigate('/login');
+-    } catch {
+-      setError('reset');
++    } catch (failure) {
++      if (!current.current) return;
++      if (passwordResetLinkRejected(failure)) linkNoLongerValid();
++      else setError('reset');
+     } finally {
+-      setLoading(false);
++      submitting.current = false;
++      if (current.current) setLoading(false);
+     }
+   };
+ 
+   return (
+-    <AuthLayout title="Set a New Password">
++    <>
+       <Typography color="text.secondary" sx={{ mb: 3, lineHeight: 1.6 }}>
+         Choose a password you don’t use for any other account.
+       </Typography>
+@@ -105,7 +131,7 @@ export default function ResetPasswordPage() {
+           />
+           {error === 'reset' && (
+             <Alert severity="error">
+-              We couldn’t reset your password. The link may be invalid or expired.
++              We couldn’t confirm the password update.
+             </Alert>
+           )}
+           <Button fullWidth type="submit" variant="contained" disabled={loading} sx={{ minHeight: 44 }}>
+@@ -114,11 +140,11 @@ export default function ResetPasswordPage() {
+         </Stack>
+       </Box>
+       {error === 'reset' && (
+-        <Button variant="outlined" fullWidth href="/password-reset" referrerPolicy="no-referrer" sx={{ mt: 2, minHeight: 44 }}>
+-          Request a new reset link
++        <Button variant="outlined" fullWidth href="/login" referrerPolicy="no-referrer" sx={{ mt: 2, minHeight: 44 }}>
++          Go to sign-in
+         </Button>
+       )}
+-    </AuthLayout>
++    </>
+   );
+ }
+ 
+diff --git a/frontend_web/landing_next/shared/PasswordResetLinkGate.tsx b/frontend_web/landing_next/shared/PasswordResetLinkGate.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..33da79d1bf7cd0918a4cb6df2350d3e93e18b722
+--- /dev/null
++++ b/frontend_web/landing_next/shared/PasswordResetLinkGate.tsx
+@@ -0,0 +1,80 @@
++'use client';
++
++import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
++import { Alert, Button, Stack, Typography } from '@mui/material';
++import { ApiError, browserCheckPasswordResetLink } from '@chemisttasker/shared-core';
++
++type Pair = { uid: string; token: string };
++type Status = 'checking' | 'ready' | 'invalid' | 'unavailable' | 'throttled';
++type Check = { pair: Pair; status: Status };
++
++/** A check never authorises a write: Django checks the same link again on submit. */
++export function PasswordResetLinkGate({ uid, token, baseUrl, children }: {
++  uid?: string;
++  token?: string;
++  baseUrl: string;
++  children: (pair: Pair, linkNoLongerValid: () => void) => ReactNode;
++}) {
++  const pair = useMemo(() => uid && token && uid.length <= 128 && token.length <= 256 ? { uid, token } : null, [uid, token, baseUrl]);
++  const [check, setCheck] = useState<Check | null>(null);
++  const [attempt, setAttempt] = useState(0);
++  const status = !pair ? 'invalid' : check?.pair === pair ? check.status : 'checking';
++  const message = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    if (!pair) return;
++    const request = new AbortController();
++    let current = true;
++    const timeout = setTimeout(() => request.abort(), 12_000);
++    void browserCheckPasswordResetLink({ baseUrl }, pair, request.signal).then(
++      (valid) => { if (current) setCheck({ pair, status: valid ? 'ready' : 'invalid' }); },
++      (error: unknown) => {
++        if (current) setCheck({ pair, status: error instanceof ApiError && error.status === 429 ? 'throttled' : 'unavailable' });
++      },
++    ).finally(() => clearTimeout(timeout));
++    return () => { current = false; clearTimeout(timeout); request.abort(); };
++  }, [pair, baseUrl, attempt]);
++
++  useEffect(() => {
++    if (status === 'invalid' || status === 'unavailable' || status === 'throttled') message.current?.focus();
++  }, [status]);
++
++  if (pair && status === 'ready') return children(pair, () => {
++    setCheck(current => current?.pair === pair ? { pair, status: 'invalid' } : current);
++  });
++  if (status === 'checking') return <Typography role="status">Checking your link…</Typography>;
++  if (status === 'unavailable' || status === 'throttled') return (
++    <Stack spacing={2} ref={message} tabIndex={-1}>
++      <Alert severity="warning">
++        {status === 'throttled' ? 'Too many link checks. Wait a moment, then try again.' : 'We couldn’t check this link right now.'}
++      </Alert>
++      <Button variant="contained" sx={{ minHeight: 44 }} onClick={() => {
++        if (!pair) return;
++        setCheck({ pair, status: 'checking' });
++        setAttempt(value => value + 1);
++      }}>
++        Try again
++      </Button>
++    </Stack>
++  );
++  return (
++    <Stack spacing={2} ref={message} tabIndex={-1}>
++      <Alert severity="warning">This link is no longer available.</Alert>
++      <Typography color="text.secondary">
++        If you were invited to join, ask the person who invited you for a fresh invitation.
++      </Typography>
++      <Button variant="contained" href="/password-reset" referrerPolicy="no-referrer" sx={{ minHeight: 44 }}>
++        Request a new reset link
++      </Button>
++    </Stack>
++  );
++}
++
++export function passwordResetLinkRejected(error: unknown): boolean {
++  // Vite may resolve its caller's SDK and this shared component's SDK from
++  // separate installed copies. Use only the existing typed response shape.
++  if (!error || typeof error !== 'object' || !('status' in error) || error.status !== 400 || !('payload' in error)) return false;
++  const payload = error.payload;
++  const detail = payload && typeof payload === 'object' && 'detail' in payload ? payload.detail : undefined;
++  return detail === 'Invalid link.' || detail === 'Invalid or expired token.';
++}
+diff --git a/frontend_web/src/pages/ResetPasswordPage.tsx b/frontend_web/src/pages/ResetPasswordPage.tsx
+index af85fe81f4a3e82d1c0281643f71ae82fa330754..f958fdeaf70b9d86e878c88fccde6738f1532709 100644
+--- a/frontend_web/src/pages/ResetPasswordPage.tsx
++++ b/frontend_web/src/pages/ResetPasswordPage.tsx
+@@ -1,4 +1,4 @@
+-import React, { useEffect, useState } from 'react';
++import React, { useEffect, useRef, useState } from 'react';
+ import { useParams, useNavigate } from 'react-router-dom';
+ import {
+   TextField,
+@@ -13,6 +13,8 @@ import AuthLayout from '../layouts/AuthLayout'; // Import the new layout
+ import { passwordResetConfirm } from '@chemisttasker/shared-core';
+ import { setRobotsMeta } from '../utils/seo';
+ import { useAuth } from '../contexts/AuthContext';
++import { API_BASE_URL } from '../constants/api';
++import { PasswordResetLinkGate, passwordResetLinkRejected } from '../../landing_next/shared/PasswordResetLinkGate';
+ 
+ export default function ResetPasswordPage() {
+   useEffect(() => {
+@@ -20,9 +22,21 @@ export default function ResetPasswordPage() {
+     return () => setRobotsMeta();
+   }, []);
+ 
+-  // --- All logic is unchanged ---
+   const { uid, token } = useParams<{ uid: string; token: string }>();
+-  const navigate       = useNavigate();
++  return (
++    <AuthLayout title="Set a New Password">
++      <meta name="referrer" content="no-referrer" />
++      <PasswordResetLinkGate uid={uid} token={token} baseUrl={API_BASE_URL}>
++        {(pair, linkNoLongerValid) => <ResetPasswordForm {...pair} linkNoLongerValid={linkNoLongerValid} />}
++      </PasswordResetLinkGate>
++    </AuthLayout>
++  );
++}
++
++function ResetPasswordForm({ uid, token, linkNoLongerValid }: {
++  uid: string; token: string; linkNoLongerValid: () => void;
++}) {
++  const navigate = useNavigate();
+   const { logout } = useAuth();
+   const [newPassword, setNewPassword] = useState('');
+   const [confirmPassword, setConfirmPassword] = useState('');
+@@ -30,41 +44,56 @@ export default function ResetPasswordPage() {
+   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+   const [error, setError] = useState('');
+   const [loading, setLoading] = useState(false);
++  const submitting = useRef(false);
++  const current = useRef(true);
++  useEffect(() => {
++    current.current = true;
++    return () => { current.current = false; };
++  }, []);
+ 
+   const handleSubmit = async (e: React.FormEvent) => {
+     e.preventDefault();
++    if (submitting.current) return;
+     if (newPassword !== confirmPassword) {
+       setError('Passwords do not match');
+       return;
+     }
++    submitting.current = true;
+     setLoading(true);
+     setError('');
+     try {
+       await passwordResetConfirm({
+-        uid: uid ?? '',
+-        token: token ?? '',
++        uid,
++        token,
+         new_password1: newPassword,
+         new_password2: confirmPassword,
+       });
+-      logout();
++      if (!current.current) return;
++      void logout();
+       navigate('/login');
+-    } catch {
+-      setError('Failed to reset password. The link may be invalid or expired.');
++    } catch (failure) {
++      if (!current.current) return;
++      if (passwordResetLinkRejected(failure)) linkNoLongerValid();
++      else setError('We couldn’t confirm the password update.');
+     } finally {
+-      setLoading(false);
++      submitting.current = false;
++      if (current.current) setLoading(false);
+     }
+   };
+ 
+   return (
+-    <AuthLayout title="Set a New Password">
++    <>
+       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+       <form onSubmit={handleSubmit}>
+-        <TextField fullWidth margin="normal" label="New Password" type={showPassword ? 'text' : 'password'} value={newPassword} onChange={e => setNewPassword(e.target.value)} InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton onClick={() => setShowPassword((show) => !show)} edge="end"> {showPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
+-        <TextField fullWidth margin="normal" label="Confirm New Password" type={showConfirmPassword ? 'text' : 'password'} value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton onClick={() => setShowConfirmPassword((show) => !show)} edge="end"> {showConfirmPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
++        <TextField fullWidth margin="normal" label="New Password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton type="button" aria-label={showPassword ? 'Hide new password' : 'Show new password'} onClick={() => setShowPassword((show) => !show)} edge="end"> {showPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
++        <TextField fullWidth margin="normal" label="Confirm New Password" type={showConfirmPassword ? 'text' : 'password'} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton type="button" aria-label={showConfirmPassword ? 'Hide confirmation password' : 'Show confirmation password'} onClick={() => setShowConfirmPassword((show) => !show)} edge="end"> {showConfirmPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
+         <Button fullWidth type="submit" variant="contained" disabled={loading} sx={{ mt: 2, py: 1.5, backgroundColor: '#00a99d', '&:hover': {backgroundColor: '#00877d'} }}>
+           {loading ? <CircularProgress size={24} color="inherit" /> : 'Reset Password'}
+         </Button>
+       </form>
+-    </AuthLayout>
++      {error === 'We couldn’t confirm the password update.' && (
++        <Button variant="outlined" fullWidth href="/login" referrerPolicy="no-referrer" sx={{ mt: 2, minHeight: 44 }}>Go to sign-in</Button>
++      )}
++    </>
+   );
+ }
+diff --git a/shared-core/src/constants/endpoints.ts b/shared-core/src/constants/endpoints.ts
+index b6500cf4c65997d54f2575640e19d50cc93f1844..40ecfa5a889bb1ec29f9029629a351630248283a 100644
+--- a/shared-core/src/constants/endpoints.ts
++++ b/shared-core/src/constants/endpoints.ts
+@@ -49,6 +49,7 @@ export const API_ENDPOINTS = {
+     organizationMemberships: '/users/organization-memberships/',
+     organizationRoleDefinitions: '/users/organization-role-definitions/',
+     passwordReset: '/users/password-reset/',
++    passwordResetLinkCheck: '/users/password-reset-link-check/',
+     passwordResetConfirm: '/users/password-reset-confirm/',
+     claimOnboarding: '/owner-onboarding/claim/',
+     pharmacyClaims: '/pharmacy-claims/',
+diff --git a/shared-core/src/contracts/applicationExports.json b/shared-core/src/contracts/applicationExports.json
+index 2c4215b2e235ed855ec8f1d822c97e5c196f682e..f3dcfd2a5f2845bd774a9ce4a39712491f5eb51d 100644
+--- a/shared-core/src/contracts/applicationExports.json
++++ b/shared-core/src/contracts/applicationExports.json
+@@ -320,6 +320,7 @@
+   "clearRegistrationCorrection": "domains/auth/browserOperations.ts",
+   "browserCorrectRegistrationEmail": "domains/auth/browserOperations.ts",
+   "browserRequestPasswordReset": "domains/auth/browserOperations.ts",
++  "browserCheckPasswordResetLink": "domains/auth/browserOperations.ts",
+   "browserSubmitReferee": "domains/auth/browserOperations.ts",
+   "browserRejectReferee": "domains/auth/browserOperations.ts",
+   "browserMagicMembershipInfo": "domains/auth/browserOperations.ts",
+diff --git a/shared-core/src/domains/auth/browserOperations.test.ts b/shared-core/src/domains/auth/browserOperations.test.ts
+index 7386324ffcd2be135b9bf0eab9771bf0ebf65e62..6894da4ccfc48077f408c77c22f539e6642d87b9 100644
+--- a/shared-core/src/domains/auth/browserOperations.test.ts
++++ b/shared-core/src/domains/auth/browserOperations.test.ts
+@@ -1,7 +1,7 @@
+ import { describe, it, expect, vi } from 'vitest';
+ import {
+   browserLoginSession, browserCompleteTwoFactorLogin, browserSendTwoFactorLoginCode, browserVerifyEmailOtp, browserResendEmailOtp,
+-  browserRegisterAccount, browserRequestPasswordReset, browserCorrectRegistrationEmail,
++  browserRegisterAccount, browserRequestPasswordReset, browserCheckPasswordResetLink, browserCorrectRegistrationEmail,
+   rememberRegistrationCorrection, getRegistrationCorrection, clearRegistrationCorrection,
+   browserSubmitReferee, browserRejectReferee, browserMagicMembershipInfo,
+   browserSessionCurrentUser, browserWebSocketTicket, browserPublicTalentFeed,
+@@ -83,6 +83,29 @@ describe('browser identity and public wire contract parity', () => {
+     expect(seen.map(s => s.credentials)).toEqual(['same-origin', 'same-origin', 'omit', 'omit', 'same-origin']);
+     expect(seen.every(s => !s.headers.has('Authorization'))).toBe(true);
+   });
++  it('checks the password link without cookies, authentication, caching or referral', async () => {
++    const signal = new AbortController().signal;
++    const pair = { uid: 'fixture-uid', token: 'fixture-link' };
++    const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json({ valid: false }));
++    const options = { baseUrl: 'https://example.test/api/v1', fetchImpl: fetchMock as typeof fetch };
++    expect(await browserCheckPasswordResetLink(options, pair, signal)).toBe(false);
++    expect(fetchMock).toHaveBeenCalledTimes(1);
++    const [url, init] = fetchMock.mock.calls[0];
++    expect(String(url)).toBe('https://example.test/api/v1/users/password-reset-link-check/');
++    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal });
++    expect(new Headers(init?.headers).has('Authorization')).toBe(false);
++    expect(JSON.parse(init?.body as string)).toEqual(pair);
++  });
++  it.each([429, 503])('treats an unavailable password-link check (%i) as a failure, not an invalid link', async status => {
++    const fetchImpl = vi.fn(async () => json({ detail: 'Not available' }, status)) as unknown as typeof fetch;
++    const check = browserCheckPasswordResetLink({ baseUrl: 'https://example.test/api/v1', fetchImpl }, { uid: 'fixture', token: 'fixture' });
++    await expect(check).rejects.toMatchObject({ status });
++    expect(fetchImpl).toHaveBeenCalledTimes(1);
++  });
++  it('fails closed for an unexpected password-link response', async () => {
++    const fetchImpl = vi.fn(async () => json({ valid: 'true' })) as unknown as typeof fetch;
++    await expect(browserCheckPasswordResetLink({ baseUrl: 'https://example.test/api/v1', fetchImpl }, { uid: 'fixture', token: 'fixture' })).rejects.toThrow();
++  });
+   it('propagates rejection of a forged decline token without falling back to an unsigned URL', async () => {
+     const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => json({ detail: 'This referee link is invalid or has expired.' }, 403));
+     await expect(browserRejectReferee({ baseUrl: 'https://example.test/api/v1', fetchImpl }, 'forged-token'))
+diff --git a/shared-core/src/domains/auth/browserOperations.ts b/shared-core/src/domains/auth/browserOperations.ts
+index 6d90c2d3b07adf7f21bf07bcd4052c494d77a2be..306cda0aea80f4aef9f7df0bc53328abde47fb69 100644
+--- a/shared-core/src/domains/auth/browserOperations.ts
++++ b/shared-core/src/domains/auth/browserOperations.ts
+@@ -125,6 +125,18 @@ export async function browserCorrectRegistrationEmail(
+ export async function browserRequestPasswordReset(options: BrowserIdentityTransport, email: string) {
+   return client(options).post(API_ENDPOINTS.passwordReset, { email }, publicRequest);
+ }
++export async function browserCheckPasswordResetLink(
++  options: BrowserIdentityTransport, pair: { uid: string; token: string }, signal?: AbortSignal,
++): Promise<boolean> {
++  const result = await client(options, 'omit').post<unknown>(
++    API_ENDPOINTS.passwordResetLinkCheck, { uid: pair.uid, token: pair.token },
++    { ...publicRequest, cache: 'no-store', referrerPolicy: 'no-referrer', signal },
++  );
++  if (result && typeof result === 'object' && 'valid' in result && typeof result.valid === 'boolean') {
++    return result.valid;
++  }
++  throw new Error('The password link could not be checked.');
++}
+ export async function browserSubmitReferee(
+   options: BrowserIdentityTransport, invitationToken: string, payload: unknown,
+ ) {
+diff --git a/shared-core/src/domains/domainContracts.test.ts b/shared-core/src/domains/domainContracts.test.ts
+index e1157975fa939385a615c12fa989a41d53d4c52b..b4e439fdbac06f94313d7a6086aba1e0c747b02b 100644
+--- a/shared-core/src/domains/domainContracts.test.ts
++++ b/shared-core/src/domains/domainContracts.test.ts
+@@ -125,6 +125,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
+       clearRegistrationCorrection: 'domains/auth/browserOperations.ts',
+       browserCorrectRegistrationEmail: 'domains/auth/browserOperations.ts',
+       browserRequestPasswordReset: 'domains/auth/browserOperations.ts',
++      browserCheckPasswordResetLink: 'domains/auth/browserOperations.ts',
+       browserSubmitReferee: 'domains/auth/browserOperations.ts',
+       browserGetRefereeRequest: 'domains/auth/browserOperations.ts',
+       browserRejectReferee: 'domains/auth/browserOperations.ts',

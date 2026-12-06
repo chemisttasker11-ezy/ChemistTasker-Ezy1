@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**164 of 546 routes have scoped checks.** Organisation managers can verify a lost publication response on the exact selected shift without sending the publication or notifications again.
+**165 of 546 routes have scoped checks.** Both Web hosts now guide users with expired or unavailable reset links to a fresh next step before showing a form; one new Web route has evidence.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 65 / 304 |
-| Vite | 62 / 193 |
+| Vite | 63 / 193 |
 | Next | 36 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -107,3 +107,4 @@ Recovery and evidence, in replay order:
 88. [Serve the approved original mark as the small, versioned site icon](phase4-checkpoints/5b961dd50627e4eb09560d58190e8aa914027017/README.md) and [route evidence](phase4-checkpoints/5b961dd50627e4eb09560d58190e8aa914027017/route-evidence-delta.csv): 0 new scoped keys.
 89. [Verify connected kiosk offline recovery and keep Disconnect accessible](phase4-checkpoints/97566ba44a2643677b405a223cc7e21dfe06116d/README.md) and [route evidence](phase4-checkpoints/97566ba44a2643677b405a223cc7e21dfe06116d/route-evidence-delta.csv): 0 new scoped keys.
 90. [Confirm the exact roster publication after a lost response without replay](phase4-checkpoints/8ea50a731eb56549e2c5f8a0e28d672720efb26d/README.md) and [route evidence](phase4-checkpoints/8ea50a731eb56549e2c5f8a0e28d672720efb26d/route-evidence-delta.csv): 0 new scoped keys.
+91. [Verify password reset links before presenting the Web forms](phase4-checkpoints/a62a57e9ae2a171d53b159cc4d30b609c5d9c4bc/README.md) and [route evidence](phase4-checkpoints/a62a57e9ae2a171d53b159cc4d30b609c5d9c4bc/route-evidence-delta.csv): 1 new scoped keys.

@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/reset-password/:uid/:token,Synthetic password-link recipient,"Actual production Web route hides form until non-consuming verification, distinguishes invalid/rate-limit and concurrent expiry, and offers direct recovery without replay.",Connected production-mode Chromium,yes
+next,/reset-password/:uid/:token,Synthetic password-link recipient,"Actual production Next through local BFF proves the same recovery, token recheck at submission and one fixture confirmation.",Connected production-mode Chromium,no
