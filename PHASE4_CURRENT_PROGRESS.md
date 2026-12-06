@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**138 of 546 routes have scoped checks.** Unavailable shift links return workers to the right shifts screen, while a connection issue retries the same shift without touching applications.
+**138 of 546 routes have scoped checks.** Shift links now have safe recovery, pharmacist sign-in is connected locally, and kiosk PIN setup works with the keyboard.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -60,3 +60,4 @@ Recovery and evidence, in replay order:
 41. [Wave B Web worker shift detail recovery](phase4-checkpoints/d41b73ad426bfe31f695be11a620af8dac09b261/README.md) and [route evidence](phase4-checkpoints/d41b73ad426bfe31f695be11a620af8dac09b261/route-evidence-delta.csv): 2 new scoped keys.
 42. [Wave B connected public-to-worker sign-in proof](phase4-checkpoints/0410253a21dbd94f7606828a8f036a09ff28e6b4/README.md) and [route evidence](phase4-checkpoints/0410253a21dbd94f7606828a8f036a09ff28e6b4/route-evidence-delta.csv): 0 new scoped keys.
 43. [Wave B Expo worker shift detail recovery](phase4-checkpoints/3c78570b1cb3e9003a109ce0beb65695e7fd8928/README.md) and [route evidence](phase4-checkpoints/3c78570b1cb3e9003a109ce0beb65695e7fd8928/route-evidence-delta.csv): 1 new scoped keys.
+44. [Wave B kiosk PIN setup keyboard focus](phase4-checkpoints/df2afca4e41e00c743ba597dcdc67fd866ea78b9/README.md) and [route evidence](phase4-checkpoints/df2afca4e41e00c743ba597dcdc67fd866ea78b9/route-evidence-delta.csv): 0 new scoped keys.

@@ -126,3 +126,6 @@ A bounded real Next-to-Vite handoff is now reproducible. It verifies one synthet
 
 ## Expo worker shift details
 One new exact Expo route. Missing and temporarily unreachable shifts now have different next steps; the wider Job Board and real booking actions were not changed.
+
+## Kiosk PIN setup keyboard navigation
+Keyboard focus now follows the actual field, and long setup hints have room on compact terminals. No PIN was set and no installation is claimed.
