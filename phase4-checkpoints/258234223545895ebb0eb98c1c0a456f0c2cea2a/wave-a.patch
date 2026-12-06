@@ -1,0 +1,63 @@
+diff --git a/frontend_web/e2e/frontend-candidates.spec.mjs b/frontend_web/e2e/frontend-candidates.spec.mjs
+index 99975ca5088e39127d4240dda9dc56d3d7c8c973..4fc2d20651665174f50c2895bd055a2318e9848d 100644
+--- a/frontend_web/e2e/frontend-candidates.spec.mjs
++++ b/frontend_web/e2e/frontend-candidates.spec.mjs
+@@ -269,17 +269,27 @@ for (const [board, workspace, visibility] of [['public', 'platform', 'PLATFORM']
+     await expect(offers.getByText(/14 Jan 2030.*09:00 to 17:00/)).toBeVisible();
+     await expect(offers.getByText(/21 Jan 2030.*20:00 to 06:00 .*next day/)).toBeVisible();
+     await expect(offers.getByText(/7 Jan 2030/)).toHaveCount(0);
+-    await expect(offers.getByText(/offered date or time is unavailable/i)).toBeVisible();
+-    await expect(offers.getByRole('button', { name: /^Confirm offer for / })).toHaveCount(3);
++    const unavailable = offers.getByRole('article').filter({
++      has: page.getByRole('heading', { name: 'Date or time unavailable', exact: true }),
++    });
++    await expect(unavailable).toBeVisible();
++    await expect(unavailable.getByRole('status')).toHaveText('Refresh your offers to check this date before responding.');
++    await expect(unavailable.getByRole('button', { name: /^(Accept|Decline) offer for / })).toHaveCount(0);
++    if (board === 'public') await expect(unavailable.getByRole('button', { name: 'Refresh offers', exact: true })).toBeEnabled();
++    await expect(offers.getByRole('button', { name: /^Accept offer for / })).toHaveCount(3);
+     await expect(offers.getByText('$87.65 / hour', { exact: true })).toHaveCount(3);
+     await expect(offers.getByText(/99[.]00/)).toHaveCount(0);
+     await expect(page.getByText('Whole vacancy', { exact: true })).toBeVisible();
+     rateDrift = true;
+-    await offers.getByRole('button', { name: /Confirm offer for .*21 Jan 2030/ }).click();
+-    await expect(page.getByText(/offered date, time or rate changed/i).first()).toBeVisible();
++    await offers.getByRole('button', { name: /Accept offer for .*21 Jan 2030/ }).click();
++    await expect(page.getByText(
++      board === 'public'
++        ? /the offer’s date, time or rate changed\. nothing was accepted/i
++        : /the offered date, time or rate changed/i,
++    ).first()).toBeVisible();
+     expect(actions).toHaveLength(0);
+     rateDrift = false;
+-    await offers.getByRole('button', { name: /Confirm offer for .*21 Jan 2030/ }).click();
++    await offers.getByRole('button', { name: /Accept offer for .*21 Jan 2030/ }).click();
+     await expect.poll(() => actions.map(a => [a.id, a.action])).toEqual([[92, 'accept']]);
+     expect(actions[0].body.terms_version).toBe('v92');
+     await offers.getByRole('button', { name: /Decline offer for .*28 Jan 2030/ }).click();
+@@ -288,18 +298,22 @@ for (const [board, workspace, visibility] of [['public', 'platform', 'PLATFORM']
+     expect(actions).toHaveLength(1);
+     await decline.getByRole('button', { name: 'Decline offer', exact: true }).click();
+     await expect.poll(() => actions.map(a => [a.id, a.action])).toEqual([[92, 'accept'], [93, 'decline']]);
+-    await offers.getByRole('button', { name: /Confirm offer for .*14 Jan 2030/ }).click();
++    await offers.getByRole('button', { name: /Accept offer for .*14 Jan 2030/ }).click();
+     const terms = page.getByRole('dialog');
+     await expect(terms.getByText(/2030-01-14/)).toBeVisible();
+     await terms.getByRole('checkbox', { name: /I have reviewed and accept the shift engagement terms/ }).check();
+     drift = true;
+     await terms.getByRole('button', { name: 'Accept & confirm shift', exact: true }).click();
+-    await expect(page.getByText(/offered date, time or rate changed/i).first()).toBeVisible();
++    await expect(page.getByText(
++      board === 'public'
++        ? /the offer’s date, time or rate changed\. nothing was accepted/i
++        : /the offered date, time or rate changed/i,
++    ).first()).toBeVisible();
+     expect(details.filter(id => id === 91)).toHaveLength(2);
+     expect(actions.map(a => a.id)).toEqual([92, 93]);
+ 
+     drift = false;
+-    await offers.getByRole('button', { name: /Confirm offer for .*14 Jan 2030/ }).click();
++    await offers.getByRole('button', { name: /Accept offer for .*14 Jan 2030/ }).click();
+     await expect(terms.getByText(/2030-01-14/)).toBeVisible();
+     await terms.getByRole('checkbox', { name: /I have reviewed and accept the shift engagement terms/ }).check();
+     await terms.getByRole('button', { name: 'Accept & confirm shift', exact: true }).click();

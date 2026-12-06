@@ -207,3 +207,6 @@ Genjutsu leads the visual review while existing behaviour and acceptance require
 
 ## Owner dashboard type checkpoint
 A stale heading locator was updated; the visual typography contract and checks are unchanged.
+
+## Dated offers test preflight
+Verified both existing affected cases after semantic locator updates without weakening occurrence, rate, and intent safeguards.
