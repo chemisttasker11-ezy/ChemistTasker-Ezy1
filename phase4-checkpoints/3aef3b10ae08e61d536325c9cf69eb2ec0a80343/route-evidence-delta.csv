@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/attendance/reviews/:id,Synthetic manager authorized for a selected pharmacy,"Mounted exact route from actual reviews list: pharmacy-local evidence rendering, missing vs unavailable, denied/malformed/other-site need safe exit or scoped read-only retry, do not expose decision before confirmation.",Chromium RNW mounted Expo route with selected-scope synthetic fixture,yes
+expo,/attendance/reviews/:id/decision,Synthetic manager on exact pending record,"Actual decision view reached after confirmed current timeline; temporary and denied evidence hide controls, resumed same scope, existing reason/clock-out guard retained. No submission.","Chromium RNW mounted Expo route and focused VM, not installed",yes

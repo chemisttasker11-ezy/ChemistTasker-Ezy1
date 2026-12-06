@@ -1,0 +1,706 @@
+diff --git a/frontend_mobile/features/parity/attendance.tsx b/frontend_mobile/features/parity/attendance.tsx
+index 49d29be307fc38fb4ca1ec3663dbd6d8c643806a..c1a47202742149238862adb0704d52bd5a54ced4 100644
+--- a/frontend_mobile/features/parity/attendance.tsx
++++ b/frontend_mobile/features/parity/attendance.tsx
+@@ -35,7 +35,13 @@ const titles: Record<AttendanceScreen,string> = {
+ };
+ 
+ const isReviewScreen=(screen:AttendanceScreen)=>screen==='reviews'||screen==='review-detail'||screen==='review-decision'||screen==='exception';
++const isScopedReviewDetail=(screen:AttendanceScreen)=>screen==='review-detail'||screen==='review-decision';
+ const reviewBackTarget={minHeight:44};
++type ReviewReadIssue='access'|'retry';
++const reviewReadIssue=(error:unknown):ReviewReadIssue=>{
++  const status=(error as {status?:unknown}|null)?.status;
++  return status===401||status===403?'access':'retry';
++};
+ type ReviewDecision='approve'|'reject';
+ 
+ export function AttendanceParityScreen({screen}:{screen:AttendanceScreen}) {
+@@ -126,6 +132,8 @@ function AttendanceParityContent({
+     };
+   }, []);
+ 
++  const requiresEvidence=isScopedReviewDetail(screen);
++  const [readIssue,setReadIssue]=useState<ReviewReadIssue|null>(null);
+   const selectedPending=useMemo(()=>pending.find((row:any)=>String(row.provisional_id||row.id)===String(params.id||''))||null,[pending,params.id]);
+ 
+   const load=useCallback(async(reviewEpoch:number|null=null)=>{
+@@ -140,6 +148,10 @@ function AttendanceParityContent({
+       (reviewSession===null||ownsReviewFocus(reviewEpoch));
+ 
+     setError('');
++    if(requiresEvidence){
++      setTimeline(null);
++      setReadIssue(null);
++    }
+     try{
+       if(screen==='home') {
+         const nextStatus=await attendance.getWorkerStatus();
+@@ -160,6 +172,22 @@ function AttendanceParityContent({
+           if(!Array.isArray(nextPending)) throw new Error('Unable to read current attendance.');
+           currentReviewRows.current=nextPending;
+           setPending(nextPending);
++          if(requiresEvidence){
++            // Review links may carry old URL metadata. Only a row from this
++            // pharmacy's current queue can identify the evidence to read.
++            const row=nextPending.find(item=>String(item.provisional_id)===String(params.id||''));
++            if(row){
++              const sessionId=Number(row.session_id);
++              if(!Number.isSafeInteger(sessionId)||sessionId<=0) throw new Error('Invalid attendance session.');
++              const result=await attendance.getManagerTimeline(sessionId);
++              if(!isCurrent())return;
++              if(!Array.isArray(result?.timeline)||result.session_id!==sessionId||result.pharmacy_id!==pharmacyId
++                ||!result.timeline.every(event=>event!==null&&typeof event==='object')){
++                throw new Error('Unable to verify attendance evidence.');
++              }
++              setTimeline(result);
++            }
++          }
+         } else {
+           if(!isCurrent()) return;
+           setPending([]);
+@@ -194,7 +222,8 @@ function AttendanceParityContent({
+         setHours(asArray(result));
+       }
+     }catch(e){
+-      if(isCurrent()) setError(screen==='correction'&&!manager
++      if(isCurrent()&&requiresEvidence) setReadIssue(reviewReadIssue(e));
++      else if(isCurrent()) setError(screen==='correction'&&!manager
+         ? 'Try again to load your timesheets.'
+         : screen==='kiosk-status'&&!canManageKiosk
+           ? 'Try again to check your pharmacy PINs.'
+@@ -204,7 +233,7 @@ function AttendanceParityContent({
+     }finally{
+       if(isCurrent()){setLoading(false);setRefreshing(false);}
+     }
+-  },[screen,manager,canManageKiosk,pharmacyId,accountKey,reviewSession,ownsReviewFocus]);
++  },[screen,manager,canManageKiosk,pharmacyId,accountKey,reviewSession,ownsReviewFocus,requiresEvidence,params.id]);
+ 
+   useEffect(()=>{if(reviewSession===null)void load();},[load,reviewSession]);
+   useFocusEffect(useCallback(()=>{
+@@ -225,7 +254,7 @@ function AttendanceParityContent({
+   },[load,reviewSession]));
+ 
+   useEffect(()=>{
+-    if(!ownsReviewFocus(reviewFocus))return;
++    if(screen!=='exception'||!ownsReviewFocus(reviewFocus))return;
+     const seq=++timelineSequence.current;
+     const currentAccount=accountKey;
+     const currentPharmacy=pharmacyId;
+@@ -233,7 +262,7 @@ function AttendanceParityContent({
+     const isCurrent=()=>seq===timelineSequence.current&&accountRef.current===currentAccount
+       &&pharmacyRef.current===currentPharmacy&&ownsReviewFocus(reviewFocus);
+     setTimeline(null);
+-    if(manager && pharmacyId && (screen==='review-detail'||screen==='review-decision'||screen==='exception')&&sessionId){
++    if(manager && pharmacyId && sessionId){
+       attendance.getManagerTimeline(Number(sessionId))
+         .then((result)=>{
+           if(isCurrent()){
+@@ -260,6 +289,8 @@ function AttendanceParityContent({
+         <InfoNote title="No attendance management access" tone="warning">Your current pharmacy access doesn’t include attendance reviews.</InfoNote>
+         <Button mode="outlined" contentStyle={reviewBackTarget} onPress={()=>router.push('/attendance' as any)}>Back to attendance</Button>
+       </ParityPage>;
++      if(requiresEvidence) return <ReviewReadRecovery screen={screen} state="access" localDenied
++        onBack={()=>router.push('/attendance' as any)}/>;
+       return <ParityPage title={titles[screen]} subtitle="Roster management is not authorised for this pharmacy">
+         <InfoNote title="No attendance management access" tone="warning">Select a pharmacy where you have MANAGE_ROSTER authority. An assignment at another pharmacy does not grant access here.</InfoNote>
+       </ParityPage>;
+@@ -300,6 +331,7 @@ function AttendanceParityContent({
+     const reviewRead=loadSequence.current;
+     const isFocused=()=>ownsReviewFocus(reviewFocus);
+     const canDecide=(row:any)=>isFocused()&&activeDecision.current===null&&reviewRead===loadSequence.current
++      &&(!requiresEvidence||Boolean(timeline)&&!loading&&!readIssue)
+       &&currentReviewRows.current.includes(row);
+     const submitDecision=async(row:any,kind:ReviewDecision,reason:string)=>{
+       if(!canDecide(row)||(kind==='approve'&&!hasRecordedClockOut(row)))return false;
+@@ -324,7 +356,8 @@ function AttendanceParityContent({
+         }
+       }
+     };
+-    return <ReviewDetail key={reviewFocus} screen={screen} row={selectedPending} timeline={timeline} loading={loading} error={error}
++    const readState=requiresEvidence?readIssue||(loading?'checking':!selectedPending?'missing':!timeline?'checking':null):null;
++    return <ReviewDetail key={reviewFocus} screen={screen} row={selectedPending} timeline={timeline} loading={loading} error={error} readState={readState}
+       refreshing={refreshing} onReload={reloadReview} onRefresh={refreshReview} isFocused={isFocused}
+       busy={deciding} canDecide={canDecide} submitDecision={submitDecision}/>;
+   }
+@@ -716,8 +749,32 @@ const scannerStyles=StyleSheet.create({
+   scanBody:{color:palette.muted,lineHeight:20},
+ });
+ 
+-function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onRefresh,isFocused,busy,canDecide,submitDecision}:{
+-  screen:AttendanceScreen;row:any;timeline:any;loading:boolean;error:string;refreshing:boolean;
++type ReviewReadState=ReviewReadIssue|'checking'|'missing';
++function ReviewReadRecovery({screen,state,localDenied,onBack,onRetry}:{
++  screen:AttendanceScreen;state:ReviewReadState;localDenied?:boolean;onBack:()=>void;onRetry?:()=>void;
++}) {
++  if(state==='checking')return <ParityPage title={titles[screen]} subtitle="Checking recorded attendance" loading>{null}</ParityPage>;
++  if(state==='missing')return <ParityPage title={titles[screen]}>
++    <EmptyState title="Attendance record not found" body="This shift is no longer waiting for a decision at this pharmacy."
++      actionLabel="Back to reviews" onAction={onBack}/>
++  </ParityPage>;
++  return <ParityPage title={titles[screen]}>
++    {state==='access'
++      ? <InfoNote title={localDenied?"No attendance management access":"Attendance review access unavailable"} tone="warning">
++          {localDenied?'Your current pharmacy access doesn’t include attendance reviews.':'Your current access doesn’t include the evidence for this review.'}
++        </InfoNote>
++      : <InfoNote title="Attendance evidence not confirmed" tone="warning">
++          We couldn’t check the recorded attendance. Check it again before making a decision.
++        </InfoNote>}
++    {state==='retry'?<Button mode="contained" contentStyle={reviewBackTarget} onPress={onRetry}>Check again</Button>:null}
++    <Button mode="outlined" contentStyle={reviewBackTarget} onPress={onBack}>
++      {localDenied?'Back to attendance':'Back to reviews'}
++    </Button>
++  </ParityPage>;
++}
++
++function ReviewDetail({screen,row,timeline,loading,error,readState,refreshing,onReload,onRefresh,isFocused,busy,canDecide,submitDecision}:{
++  screen:AttendanceScreen;row:any;timeline:any;loading:boolean;error:string;readState:ReviewReadState|null;refreshing:boolean;
+   onReload:()=>void;onRefresh:()=>void;isFocused:()=>boolean;busy:boolean;canDecide:(row:any)=>boolean;
+   submitDecision:(row:any,kind:ReviewDecision,reason:string)=>Promise<boolean>;
+ }) {
+@@ -739,6 +796,8 @@ function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onR
+       if(await submitDecision(row,kind,reason.trim())&&isCurrent())router.replace('/attendance/reviews' as any);
+     }catch(e){if(isCurrent())setLocalError(errorMessage(e));}
+   };
++  if(readState)return <ReviewReadRecovery screen={screen} state={readState} onRetry={onReload}
++    onBack={()=>router.replace('/attendance/reviews' as any)}/>;
+   const events=asArray<any>(timeline?.timeline);
+   const timeZone=typeof timeline?.pharmacy_timezone==='string'?timeline.pharmacy_timezone:null;
+   const recordedTime=(instant:unknown)=>(
+@@ -748,7 +807,7 @@ function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onR
+     error={error||localError} onRetry={onReload} onRefresh={onRefresh} refreshing={refreshing}>
+     {!row?<EmptyState title="Attendance record not found" body="This provisional attendance item is no longer pending for the selected pharmacy."/>:<>
+       <Section title={row.worker_name||'Worker'} description={row.worker_email}>
+-        <MetricGrid items={[
++        <MetricGrid reflowText={isScopedReviewDetail(screen)} items={[
+           {label:'Cover type',value:coverInfo(row.cover_type).label},
+           {label:'Started',value:row.started_at?recordedTime(row.started_at):'—'},
+           {label:'Ended',value:row.ended_at?recordedTime(row.ended_at):'In progress',tone:row.ended_at?'success':'warning'},
+diff --git a/frontend_mobile/features/parity/attendanceLocum.test.mjs b/frontend_mobile/features/parity/attendanceLocum.test.mjs
+index dd75e27a64ddf34606b0b395fb2cadb5639db541..aa8da2ffba550b2400070113081b9928e94ba1fa 100644
+--- a/frontend_mobile/features/parity/attendanceLocum.test.mjs
++++ b/frontend_mobile/features/parity/attendanceLocum.test.mjs
+@@ -98,9 +98,10 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
+       attendance: {
+         async getWorkerCoverTerms() { return []; },
+         async getManagerPending(id) { calls.push(['pending', id]); return structuredClone(rows); },
+-        async getManagerTimeline(id) { calls.push(['timeline', id]); return { timeline: [] }; },
++        async getManagerTimeline(id) { calls.push(['timeline', id]); return { session_id: id, pharmacy_id: 9, pharmacy_timezone: 'Australia/Brisbane', timeline: [] }; },
+         async getWorkerStatus() { calls.push(['status']); if (statusError) throw new Error(statusError); return structuredClone(status); },
+       }, workforce: {}, canManageKioskDevices: () => false,
++      formatPharmacyShiftInstant: load('../../../shared-core/src/domains/shifts/postingWindow.ts', {}).formatPharmacyShiftInstant,
+     },
+     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
+     './ParityUI': {
+@@ -151,7 +152,7 @@ test('mobile pending list uses explicit Unbooked locum cover wording instead of
+ test('mobile null-source pending locum keeps the review link without null or undefined copy', async () => {
+   const ui = await attendanceScreen();
+   const row = nodes(ui.tree, 'DataRow').find(node => node.props.title === locum.worker_name);
+-  assert.ok(row); assert.equal(row.props.status, 'PENDING');
++  assert.ok(row); assert.equal(row.props.status, 'Pending');
+   assert.doesNotMatch(text(ui.tree), /\b(?:undefined|null)\b/i);
+   row.props.onPress(); assert.deepEqual(ui.routes, ['/attendance/reviews/71']);
+ });
+@@ -212,16 +213,19 @@ for (const coverType of ['UNROSTERED_LOCAL', 'CROSS_SITE_CHAIN', 'CROSS_SITE_ORG
+     const ui = await attendanceScreen({ rows: [{ ...locum, cover_type: coverType, source_membership: 4, source_pharmacy: 3, source_pharmacy_name: 'Home Pharmacy' }] });
+     const row = nodes(ui.tree, 'DataRow').find(node => node.props.title === locum.worker_name);
+     assert.ok(row); assert.ok(row.props.subtitle.toLowerCase().includes(coverType.replaceAll('_', ' ').toLowerCase()));
+-    assert.equal(row.props.status, 'PENDING');
++    assert.equal(row.props.status, 'Pending');
+   });
+ }
+ 
+ 
+ test('mobile pending unbooked row visibly explains no booking and approval before payable', async () => {
+   const ui = await attendanceScreen();
+-  const section = nodes(ui.tree, 'Section').find(node => node.props.title === 'Pending provisional shifts');
+-  assert.ok(section, 'Pending list must load before checking its warning');
+-  const copy = text(section);
++  const section = nodes(ui.tree, 'Section').find(node => node.props.title === '1 shift to review');
++  assert.ok(section && nodes(section, 'DataRow').some(node => node.props.title === locum.worker_name),
++    'Pending locum row must load before checking its visible warning');
++  const note = nodes(ui.tree, 'InfoNote').find(node => node.props.title === 'Unbooked locum cover');
++  assert.ok(note, 'The pending list must explain unbooked cover');
++  const copy = text(note);
+   assert.match(copy, /no booking/i);
+   assert.match(copy, /approv(?:e|al)[\s\S]*before[\s\S]*payable/i);
+ });
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/README.md b/frontend_mobile/scripts/fixtures/attendance-review-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..e621e6b083f7d5de1bfc83a9c692081807236a14
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/README.md
+@@ -0,0 +1,24 @@
++# Expo attendance review routes (local synthetic runtime)
++
++Run from `frontend_mobile` with the workspace's Expo and Web E2E dependencies:
++
++```sh
++CT_CHROMIUM_PATH=/path/to/chromium \
++CT_ATTENDANCE_REVIEW_EVIDENCE=/optional/local/receipt/directory \
++node scripts/fixtures/attendance-review-route/check.mjs
++```
++
++If dependencies resolve outside the checkout (for example, worktree symlinks), point
++`CT_ATTENDANCE_REVIEW_FIXTURE_WORKSPACE` to their common workspace root.
++`CT_ATTENDANCE_REVIEW_FIXTURE_PORT` defaults to 4487. To reproduce the original
++contradictory state, copy the fixture to the pre-change checkout and pass `--baseline`.
++
++The fixture mounts the real Expo route wrappers and branded UI on React Native Web
++using synthetic manager and pharmacy context. Its transport accepts only the expected
++read endpoints; external requests and mutation attempts fail the test. Actual installed
++native application, live backend, and staging writes are outside this proof.
++
++The visual direction is calm and decisive: preserve ChemistTasker's navy headings,
++Outfit and Inter, violet actions and amber status, but give the manager one truthful next
++step. Matched compact controls show why the full pharmacy-local time now reflows
++rather than truncates. No additional motion or dependencies were introduced.
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/camera.jsx b/frontend_mobile/scripts/fixtures/attendance-review-route/camera.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b07982a8bd9cea8777c488c7f5a18355a0fb2ea
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/camera.jsx
+@@ -0,0 +1,3 @@
++// Not available in this browser fixture; neither reviewed entry renders the camera.
++export const CameraView = () => { throw new Error('Unexpected camera mount'); };
++export const useCameraPermissions = () => { throw new Error('Unexpected camera use'); };
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/check.mjs b/frontend_mobile/scripts/fixtures/attendance-review-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f3ccf6bf58b018f5530945468504e6b5d0b8afa
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/check.mjs
+@@ -0,0 +1,177 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const base = 'http://127.0.0.1:' + (process.env.CT_ATTENDANCE_REVIEW_FIXTURE_PORT ?? '4487');
++const evidence = process.env.CT_ATTENDANCE_REVIEW_EVIDENCE;
++let serverLogs = '';
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', text => { serverLogs = (serverLogs + text).slice(-12000); });
++let browser;
++try {
++  if (evidence) await mkdir(evidence, {recursive:true});
++  for (let attempt = 0; ; attempt++) {
++    assert.equal(server.exitCode, null, serverLogs);
++    if (await fetch(base).then(r => r.ok).catch(() => false)) break;
++    if (attempt >= 160) throw Error(serverLogs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, headless:true });
++  const pageFor = async (route, width, scenario) => {
++    const page = await browser.newPage({viewport:{width,height:940}, timezoneId:'America/Los_Angeles', reducedMotion:'reduce'});
++    const errors = [], remote = [];
++    page.on('pageerror', e => {errors.push(e.message); console.error(e.stack);});
++    await page.route('**/*', request => {
++      const url = new URL(request.request().url());
++      if (url.origin === base) return request.continue();
++      remote.push(url.href);
++      return request.abort();
++    });
++    await page.clock.setFixedTime(new Date('2027-01-13T00:00:00Z'));
++    page.setDefaultTimeout(18000);
++    await page.goto(base+route+(route.includes('?')?'&':'?')+'scale='+(width === 320 ? '1.4' : '1')+'&scenario='+scenario);
++    return {page, async finish() {
++      assert.deepEqual(errors, []);
++      assert.deepEqual(remote, []);
++      assert.deepEqual(await page.evaluate(()=>window.unexpected), []);
++      await page.close();
++    }};
++  };
++  const frame = async(page, name) => {
++    if (!evidence) return;
++    await page.evaluate(()=>document.fonts.ready);
++    await page.screenshot({path:resolve(evidence,name+'.png'), animations:'disabled'});
++  };
++  const list='/attendance/reviews', detail=list+'/7', decision=detail+'/decision';
++  const pending={method:'GET',path:'/api/v1/attendance/manager/pending/',query:{pharmacy_id:'11'}};
++  const evidenceCall={method:'GET',path:'/api/v1/attendance/manager/timeline/78/',query:{}};
++  const calls=(page)=>page.evaluate(()=>window.calls);
++  const button=(page,name)=>page.getByRole('button',{name,exact:true});
++  const exact=(page,copy)=>page.getByText(copy,{exact:true});
++  const rect=async(locator,width,minHeight=44)=>{
++    const box=await locator.boundingBox();
++    assert.ok(box&&box.x>=0&&box.x+box.width<=width+0.5&&box.height>=minHeight,'compact recovery control is legible and tappable');
++  };
++  const assertUnclipped=async locator=>{
++    assert.ok(await locator.evaluate(element=> {
++      const style=getComputedStyle(element);
++      return (!parseInt(style.webkitLineClamp,10)||element.scrollHeight<=element.clientHeight+1)
++        &&element.scrollWidth<=element.clientWidth+1;
++    }), 'visible label must not be clipped');
++  };
++  for(const width of [320,390]){
++    const {page,finish}=await pageFor(list,width,'healthy');
++    await exact(page,'Taylor Fixture').click();
++    await exact(page,'CLOCK OUT').waitFor();
++    await exact(page,'Synthetic Home Pharmacy').waitFor();
++    assert.equal(new URL(page.url()).pathname,detail);
++    assert.deepEqual(await calls(page),[pending,pending,evidenceCall]);
++    await page.getByText(/9:15 am AEDT/).first().waitFor();
++    await page.getByText(/12:45 pm AEDT/).first().waitFor();
++    if(!baseline){
++      for(const label of ['Started','Ended','Cover type']){
++        const tile=page.locator('[aria-label^="'+label+', "]');
++        await assertUnclipped(tile.locator(':scope > *').last());
++      }
++    }
++    await frame(page,'healthy-detail-'+width);
++    await button(page,'Make decision').press('Enter');
++    await exact(page,'CLOCK OUT').waitFor();
++    assert.equal(new URL(page.url()).pathname,decision);
++    assert.equal(await button(page,'Approve & backfill').isEnabled(),true);
++    assert.equal(await button(page,'Reject').isDisabled(),true);
++    await rect(button(page,'Approve & backfill'),width,36);
++    if(!baseline){
++      const reason=page.getByRole('textbox');
++      await reason.fill('   ');
++      assert.equal(await button(page,'Reject').isDisabled(),true);
++      await reason.fill('Review fixture reason');
++      assert.equal(await button(page,'Reject').isEnabled(),true);
++      await reason.fill('');
++      await reason.evaluate(el=>el.blur());
++      assert.equal(await button(page,'Reject').isDisabled(),true);
++    }
++    await frame(page,'healthy-decision-'+width);
++    assert.deepEqual(await calls(page),[pending,pending,evidenceCall,pending,evidenceCall]);
++    await finish();
++    console.log('PASS actual list → detail → decision and pharmacy-local evidence',width);
++  }
++  if(baseline){
++    for(const [route,scenario,error,misleading] of [
++      [detail,'pending-failure','Internal pending transport diagnostic','Attendance record not found'],
++      [decision,'evidence-failure','Internal chronology transport diagnostic','No timeline events'],
++    ]){
++      const {page,finish}=await pageFor(route,320,scenario);
++      await exact(page,"Unable to load").waitFor();
++      await exact(page,misleading).waitFor();
++      if(scenario==='evidence-failure')assert.equal(await button(page,'Approve & backfill').isEnabled(),true);
++      await frame(page,scenario+'-320');
++      await finish();
++      console.log('CONFIRMED baseline contradictory state',scenario);
++    }
++  } else {
++    for(const route of [detail,decision]){
++      const target=route===detail?'detail':'decision';
++      const activeButton=route===detail?'Make decision':'Approve & backfill';
++      for(const scenario of ['pending-denied','evidence-denied','local-denied','missing','pending-failure','evidence-failure','evidence-other-site','evidence-malformed','held']){
++        const initialRoute=scenario==='missing'?route.replace('/7','/999')+'?sessionId=78':route;
++        const {page,finish}=await pageFor(initialRoute,320,scenario);
++        const unavailable=/denied$/.test(scenario);
++        const waiting=scenario==='held';
++        const missing=scenario==='missing';
++        const failed=!unavailable&&!waiting&&!missing;
++        await exact(page,unavailable?(scenario==='local-denied'?'No attendance management access':'Attendance review access unavailable'):waiting?'Checking recorded attendance':missing?'Attendance record not found':'Attendance evidence not confirmed').waitFor();
++        assert.equal(await page.getByText(/Internal .*diagnostic|No timeline events|CLOCK OUT|Attendance approved/).count(),0);
++        assert.equal(await button(page,activeButton).count(),0);
++        assert.equal(await exact(page,'Attendance record not found').count(),missing?1:0);
++        await frame(page,target+'-'+scenario+'-320');
++        const expected=scenario==='local-denied'?[]:scenario.startsWith('evidence')||waiting?[pending,evidenceCall]:[pending];
++        assert.deepEqual(await calls(page),expected);
++        if(waiting) await page.evaluate(()=>window.openEvidence());
++        else if(failed){
++          const retry=button(page,'Check again');
++          await rect(retry,320);
++          await assertUnclipped(exact(page,'Check again'));
++          await retry.press('Enter');
++        } else {
++          assert.equal(await button(page,'Check again').count(),0);
++          const back=button(page,scenario==='local-denied'?'Back to attendance':'Back to reviews');
++          await rect(back,320);
++          await assertUnclipped(exact(page,scenario==='local-denied'?'Back to attendance':'Back to reviews'));
++          await back.press('Enter');
++          assert.equal(new URL(page.url()).pathname,scenario==='local-denied'?'/attendance':list);
++          if(scenario!=='local-denied') {
++            await exact(page,'Taylor Fixture').waitFor();
++            assert.deepEqual(await calls(page),[...expected,pending]);
++          } else assert.deepEqual(await calls(page),[]);
++        }
++        if(waiting||failed){
++          await exact(page,'CLOCK OUT').waitFor();
++          assert.equal(new URL(page.url()).pathname,route);
++          assert.equal(await button(page,activeButton).isEnabled(),true);
++          assert.deepEqual(await calls(page),waiting?expected:[...expected,pending,evidenceCall]);
++        }
++        await finish();
++        console.log('PASS',target,scenario);
++      }
++    }
++    for(const [scenario,copy] of [['empty-evidence','No timeline events'],['open-shift','Waiting for clock-out']]){
++      const {page,finish}=await pageFor(decision,320,scenario);
++      await exact(page,copy).waitFor();
++      assert.equal(await button(page,'Approve & backfill').isEnabled(),scenario==='empty-evidence');
++      assert.equal(await button(page,'Reject').isDisabled(),true);
++      assert.deepEqual(await calls(page),[pending,evidenceCall]);
++      await finish();
++      console.log('PASS',scenario,'existing decision rules unchanged');
++    }
++  }
++} finally {
++  await browser?.close();
++  server.kill();
++  if(serverLogs.includes('Error')) console.error(serverLogs);
++}
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/index.html b/frontend_mobile/scripts/fixtures/attendance-review-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..a033812cd6b5edb9575dbe0fddc5c3862704332d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Attendance review route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/mount.jsx b/frontend_mobile/scripts/fixtures/attendance-review-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc4800943226c2ac31d293397e621f4186e687a4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/mount.jsx
+@@ -0,0 +1,23 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import { usePathname } from './navigation';
++import ReviewList from '../../../app/attendance/reviews/index';
++import Review from '../../../app/attendance/reviews/[id]/index';
++import Decision from '../../../app/attendance/reviews/[id]/decision';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++function FixtureRoute() {
++    const pathname = usePathname();
++    const Screen = pathname === '/attendance/reviews' ? ReviewList
++      : /^\/attendance\/reviews\/[^/]+\/decision$/.test(pathname) ? Decision
++        : /^\/attendance\/reviews\/[^/]+$/.test(pathname) ? Review : null;
++    return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/navigation.jsx b/frontend_mobile/scripts/fixtures/attendance-review-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..fa93001ae3fb092565381d68fe8d235ab0250153
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/navigation.jsx
+@@ -0,0 +1,13 @@
++import { useSyncExternalStore } from 'react';
++export { useRouter, usePathname, useFocusEffect, useIsFocused, useSegments, useNavigation,
++  Redirect, Stack, Tabs } from '../manager-roster-route/navigation';
++const subscribe = (notify) => {
++  addEventListener('popstate', notify);
++  return () => removeEventListener('popstate', notify);
++};
++const snapshot = () => location.pathname + location.search;
++export function useLocalSearchParams() {
++  const url = new URL(useSyncExternalStore(subscribe, snapshot), location.origin);
++  const [, id] = url.pathname.match(/^\/attendance\/reviews\/([^/]+)(?:\/decision)?$/) ?? [];
++  return { ...Object.fromEntries(url.searchParams), id };
++}
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/rn.mjs b/frontend_mobile/scripts/fixtures/attendance-review-route/rn.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad5a8333520e397356d9ad4ccb9c4d1866754438
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/rn.mjs
+@@ -0,0 +1,9 @@
++import { useWindowDimensions as useWebDimensions } from 'react-native-web';
++export * from 'react-native-web';
++export { Text } from '../post-shift-route/platform.jsx';
++
++const scale = Number(new URLSearchParams(location.search).get('scale') ?? 1);
++export function useWindowDimensions() {
++  const dimensions = useWebDimensions();
++  return { ...dimensions, fontScale: scale };
++}
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/server.mjs b/frontend_mobile/scripts/fixtures/attendance-review-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8285786f492092b6ee33b5c9996bcdb9c6fbd20
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/server.mjs
+@@ -0,0 +1,42 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:platform},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'expo-router',replacement:stub('navigation')},
++      {find:'expo-camera',replacement:stub('camera')},
++      {find:'expo-haptics',replacement:platform},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_ATTENDANCE_REVIEW_FIXTURE_PORT??4487),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_ATTENDANCE_REVIEW_FIXTURE_WORKSPACE?[process.env.CT_ATTENDANCE_REVIEW_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/attendance-review-route/session.mjs b/frontend_mobile/scripts/fixtures/attendance-review-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad8553c4712e3039e7fb472d467f205599cc5f3b
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/attendance-review-route/session.mjs
+@@ -0,0 +1,60 @@
++import { configureApi } from '@chemisttasker/shared-core';
++
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
++const site = 11, record = 7, session = 78;
++const pendingPath = '/api/v1/attendance/manager/pending/';
++const timelinePath = '/api/v1/attendance/manager/timeline/78/';
++const user = { id: 77, role: 'PHARMACY_MANAGER', is_mobile_verified: true };
++const auth = { user, hasCapability: (permission, id) => scenario !== 'local-denied'
++    && permission === 'MANAGE_ROSTER' && id === site };
++const workspace = {workspace: 'internal', selectedPharmacyId: site, selectedPharmacyName: 'Synthetic Sydney Pharmacy'};
++export const useAuth = () => auth;
++export const useWorkspace = () => workspace;
++export const getSessionGeneration = () => 1;
++export const watchSessionGeneration = () => () => {};
++const started_at = '2027-01-12T22:15:00Z', ended_at = '2027-01-13T01:45:00Z';
++const row = { provisional_id:record, session_id:session, worker_name:'Taylor Fixture',
++    worker_email:'taylor@example.test', cover_type:'CROSS_SITE_COVER', status:'PENDING',
++    source_pharmacy_name:'Synthetic Home Pharmacy', started_at, ended_at };
++const timeline = {session_id:session, pharmacy_id:site, pharmacy_timezone:'Australia/Sydney',
++    timeline:[
++      {event_id:22,event_type:'CLOCK_IN',original_timestamp:started_at,is_corrected:false},
++      {event_id:23,event_type:'CLOCK_OUT',original_timestamp:ended_at,is_corrected:false},
++    ]};
++const response = (status, body) => new Response(JSON.stringify(body), { status,headers:{'content-type':'application/json'} });
++
++window.calls = [];
++window.unexpected = [];
++let release;
++window.openEvidence = () => release?.();
++const held = new Promise(resolve => {release=resolve;});
++const transport = async (input, options={}) => {
++  const url = new URL(typeof input==='string'||input instanceof URL ? input : input.url);
++  const call = {method:options.method??'GET', path:url.pathname, query:Object.fromEntries(url.searchParams)};
++  window.calls.push(call);
++  if(url.origin!=='https://fixture.invalid'||call.method!=='GET'||scenario==='local-denied'
++      ||(call.path===pendingPath ? url.search!=='?pharmacy_id=11' : call.path!==timelinePath||url.search!=='')) {
++    window.unexpected.push(call);
++    return response(500,{detail:'Unexpected review fixture request'});
++  }
++  const path = location.pathname;
++  const attempt = window.calls.filter(item=>item.path===call.path).length;
++  if(scenario==='pending-denied'&&call.path===pendingPath&&path!=='/attendance/reviews')
++    return response(403,{detail:'Internal pending eligibility diagnostic'});
++  if(scenario==='pending-failure'&&call.path===pendingPath&&attempt===1)
++    return response(503,{detail:'Internal pending transport diagnostic'});
++  if(call.path===pendingPath) {
++    if(scenario==='missing' && path!=='/attendance/reviews') return response(200,[]);
++    return response(200,[scenario==='open-shift'?{...row,ended_at:null}:row]);
++  }
++  if(scenario==='evidence-denied') return response(403,{detail:'Internal chronology eligibility diagnostic'});
++  if(scenario==='evidence-failure'&&attempt===1) return response(503,{detail:'Internal chronology transport diagnostic'});
++  if(scenario==='evidence-other-site'&&attempt===1) return response(200,{...timeline,pharmacy_id:12});
++  if(scenario==='evidence-malformed'&&attempt===1) return response(200,{...timeline,timeline:[null]});
++  if(scenario==='held') await held;
++  if(scenario==='empty-evidence') return response(200,{...timeline,timeline:[]});
++  return response(200,timeline);
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL:'https://fixture.invalid/api/v1', getSessionGeneration,
++    getToken:async()=> 'synthetic-only',fetchImpl:transport});
+diff --git a/frontend_mobile/scripts/m4-attendance.test.cjs b/frontend_mobile/scripts/m4-attendance.test.cjs
+index da55e24ec8d00448d8fdfeee4ec3ee77b93367f1..0405167bee91489adc0c633aa7f3d4c85f60bfcb 100644
+--- a/frontend_mobile/scripts/m4-attendance.test.cjs
++++ b/frontend_mobile/scripts/m4-attendance.test.cjs
+@@ -610,9 +610,9 @@ test('R: live pharmacy switch while A timeline is pending cannot load or reveal
+   const h = screenHarness();
+   approvedReview(h);
+   h.env.screen = 'review-detail';
+-  // Use sessionId alone: selecting pending id during the first fetch would
+-  // legitimately issue a second effect request on the next render.
+-  h.env.params = { sessionId: '78' };
++  // The current scoped pending record, not supplied URL session metadata,
++  // identifies which timeline to request.
++  h.env.params = { id: '7', sessionId: '9000' };
+   const old = deferred();
+   h.io.timelineReplies.push(old);
+   await reviewTree(h);
+@@ -991,26 +991,21 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
+   const h = screenHarness();
+   approvedReview(h);
+   h.env.screen = 'review-detail';
+-  h.env.params = { sessionId: '78' };
+   const old = deferred();
+-  const oldPending = deferred();
+-  h.io.pendingReplies.push(oldPending);
+   h.io.timelineReplies.push(old);
+   await reviewTree(h);
+   assert.deepEqual(h.io.timeline, [78], 'original timeline must really be in flight');
+   const disposed = h.engine.unmount();
+   const content = disposed.find(fiber => fiber.slots[6]?.value === null && Array.isArray(fiber.slots[7]?.value));
+   assert.ok(content, 'retain the disposed attendance content fiber');
+-  oldPending.resolve([{ provisional_id: 9002 }]);
+   old.resolve({ session_id: 78, pharmacy_id: 11, pharmacy_timezone: 'Australia/Perth',
+     timeline: [{ event_id: 9001, event_type: 'CLOCK_IN',
+       effective_timestamp: '2026-07-10T00:00:00Z' }] });
+   await h.engine.settle();
+   assert.equal(content.slots[6].value, null, 'late response must not write to the disposed timeline');
+-  assert.equal(content.slots[3].value.length, 0, 'late pending response must not write to disposed state');
+-  // Remount as a distinct session of the same account: no callback from the
+-  // disposed fiber can paint its private rows onto the fresh mount.
+-  h.env.params = { sessionId: '79' };
++  // Remount a distinct provisional record using its own, current queue row.
++  h.env.params = { id: '8', sessionId: '78' };
++  h.io.pendingRows = [{ ...h.io.pendingRows[0], provisional_id: 8, session_id: 79 }];
+   const nodes = await reviewTree(h);
+   assert.equal(nodes.some(node => node.type === 'DataRow' &&
+     Number(node.props.key) === 9001), false,
+@@ -1020,6 +1015,25 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
+   h.engine.unmount();
+ });
+ 
++test('C: unresolved pending review proves no timeline read from untrusted URL metadata', async () => {
++  const h = screenHarness();
++  approvedReview(h);
++  h.env.params = { id: '7', sessionId: '78' };
++  const old = deferred();
++  h.io.pendingReplies.push(old);
++  let nodes = await reviewTree(h);
++  assert.deepEqual(h.io.pending, [11], 'pending read must really be in flight');
++  assert.deepEqual(h.io.timeline, [], 'a URL never identifies the timeline before the current queue');
++  assert.ok(!nodes.some(node => node.type === 'Button' && node.props.children === 'Approve & backfill'));
++  const disposed = h.engine.unmount();
++  const content = disposed.find(fiber => fiber.slots[6]?.value === null && Array.isArray(fiber.slots[7]?.value));
++  assert.ok(content, 'retain the disposed attendance content fiber');
++  old.resolve(h.io.pendingRows);
++  await h.engine.settle();
++  assert.equal(content.slots[3].value.length, 0, 'late pending response must not write to disposed state');
++  assert.deepEqual(h.io.timeline, [], 'late pending response must not start a timeline after unmount');
++});
++
+ const activeWorkerClock={has_active_session:true,session_id:41,pharmacy_name:'Fixture pharmacy',started_at:'2030-10-12T23:00:00Z',is_on_break:false};
+ function workerClockHarness() {
+   const h=screenHarness();h.env.screen='clock';h.env.pathname='/attendance/clock';

@@ -225,3 +225,6 @@ Proves the synthetic illustration actually loads and existing art treatment rema
 
 ## Compact GST browser fixture
 Two test setups now use the actual named viewport; the exact six-case spec passes with no change to the product.
+
+## Expo scoped attendance evidence
+Two newly scoped keys. When an evidence read fails, show a truthful recovery and guard decisions until the selected review is verified. Brand treatment and actual decision authority stay unchanged.
