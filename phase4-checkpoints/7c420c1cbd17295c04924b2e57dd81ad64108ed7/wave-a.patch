@@ -1,0 +1,433 @@
+diff --git a/frontend_web/e2e/frontend-public-general-recovery.README.md b/frontend_web/e2e/frontend-public-general-recovery.README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..3679067e84592e97a245ea70c9ad39a1e27459e2
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-general-recovery.README.md
+@@ -0,0 +1,41 @@
++# Public recovery production-mode browser evidence
++
++This local check exercises three real Next App Router recovery paths: the
++public group's error segment, the application error segment, and the global
++document when a client component mounted by the root layout throws. It uses
++test-only fault fixtures in a disposable worktree. Never add these fault
++fixtures to the product or deploy the instrumented build.
++
++1. Add a dynamic server page at `landing_next/app/(public)/ct-test-public-recovery/page.tsx` and another at
++   `landing_next/app/ct-test-app-recovery/page.tsx` in the disposable worktree.
++   The first fetches `http://127.0.0.1:5414/public`; the second fetches
++   `http://127.0.0.1:5414/app`. Use `cache: 'no-store'` and
++   `export const dynamic = 'force-dynamic'`. Throw
++   `new Error('Synthetic recovery marker: do not render')` on a non-OK response;
++   on success render a level-one heading named “Recovery fixture loaded”.
++   The public fixture should use a section because the real public layout
++   already contains a main landmark.
++2. In the disposable layout, mount a client-only probe directly inside the
++   root body, outside `SessionProvider`. In an effect, check that the current
++   pathname is `/ct-test-app-recovery` and the synthetic session-storage key
++   `ct:test-root-error` is set. If both are true, set component state so its
++   next render throws the same synthetic marker. Do not change provider
++   behavior or add a runtime injection flag.
++3. Build the isolated Next app with both `PLATFORM_API_URL` and `HUB_API_URL`
++   set to `http://127.0.0.1:5414` and `NEXT_TELEMETRY_DISABLED=1`.
++   Copy `.next/static` and `public` to the standalone app alongside
++   `server.js`; start it with `HOSTNAME=127.0.0.1 PORT=5413` and those same
++   loopback API settings. Do not attach it to an exposed interface.
++4. From `frontend_web/e2e`, run
++   `CT_RUN_PUBLIC_GENERAL_RECOVERY=1 npx playwright test frontend-public-general-recovery.spec.mjs --workers=1`.
++   Optionally set `CT_AXE_SCRIPT` to local axe-core and
++   `CT_GENERAL_RECOVERY_EVIDENCE_DIR` to collect frames.
++
++The test refuses browser requests off loopback and refuses non-read requests
++at both the browser and synthetic API boundaries. It verifies the current URL
++and query survive a fresh retry, only the intended read repeats, the public
++navigation survives a segment failure, and the global document works without
++the failed root provider. It verifies visible keyboard focus, hidden raw
++exception text, one main landmark, action size, 320px at 200% text and the
++desktop layout. No customer records, writes or real service dependencies are
++used. This is a scoped boundary check, not full public journey acceptance.
+diff --git a/frontend_web/e2e/frontend-public-general-recovery.spec.mjs b/frontend_web/e2e/frontend-public-general-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f7110afb8ea820934cbecdbd4c9b60c909f480c
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-general-recovery.spec.mjs
+@@ -0,0 +1,156 @@
++import { createServer } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { join } from 'node:path';
++import { test, expect } from '@playwright/test';
++
++const enabled = process.env.CT_RUN_PUBLIC_GENERAL_RECOVERY === '1';
++const origin = 'http://127.0.0.1:5413';
++const evidence = process.env.CT_GENERAL_RECOVERY_EVIDENCE_DIR;
++const axePath = process.env.CT_AXE_SCRIPT;
++const marker = 'Synthetic recovery marker: do not render';
++const heading = 'Page didn’t load';
++const state = { public: false, app: false, reads: [], writes: [] };
++
++test.skip(!enabled, 'Requires the isolated production Next build and test-only fault fixtures');
++test.describe.configure({ mode: 'serial' });
++let api;
++test.beforeAll(async () => {
++  api = createServer((req, res) => {
++    if (!['GET', 'HEAD'].includes(req.method)) {
++      state.writes.push(req.method);
++      res.writeHead(405).end();
++      return;
++    }
++    const kind = req.url?.slice(1);
++    if (kind === 'public' || kind === 'app') {
++      state.reads.push(kind);
++      res.writeHead(state[kind] ? 503 : 200, { 'cache-control': 'no-store' }).end();
++      return;
++    }
++    res.writeHead(401, { 'content-type': 'application/json' }).end('{}');
++  });
++  await new Promise((resolve, reject) => api.listen(5414, '127.0.0.1', resolve).once('error', reject));
++});
++test.afterAll(async () => {
++  if (api) await new Promise(resolve => { api.close(resolve); api.closeAllConnections(); });
++});
++test.beforeEach(async ({ page }) => {
++  Object.assign(state, { public: false, app: false, reads: [], writes: [] });
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.route('**/*', route => {
++    if (new URL(route.request().url()).origin !== origin) return route.abort();
++    if (!['GET', 'HEAD'].includes(route.request().method())) {
++      state.writes.push(route.request().method());
++      return route.abort();
++    }
++    return route.continue();
++  });
++  await page.routeWebSocket('**/*', socket => socket.close());
++});
++test.afterEach(() => expect(state.writes).toEqual([]));
++
++async function plate(page, name) {
++  await page.evaluate(async () => {
++    await document.fonts.ready;
++    await Promise.all([...document.images].filter(img => img.loading !== 'lazy').map(img => img.decode().catch(() => {})));
++  });
++  if (!evidence) return;
++  await mkdir(evidence, { recursive: true });
++  await page.screenshot({ path: join(evidence, name + '.png'), animations: 'disabled' });
++}
++
++for (const scope of ['public', 'app', 'global']) {
++  for (const width of [320, 1440]) {
++    test(`${scope} failure recovers safely at ${width}px`, async ({ page }) => {
++      await page.setViewportSize({ width, height: 960 });
++      await page.emulateMedia({ reducedMotion: 'reduce' });
++      const kind = scope === 'public' ? 'public' : 'app';
++      const url = `${origin}/ct-test-${kind}-recovery?surface=${scope}`;
++      if (scope === 'global') {
++        await page.addInitScript(() => {
++          if (!sessionStorage.getItem('ct:test-root-recovered')) sessionStorage.setItem('ct:test-root-error', '1');
++        });
++      } else {
++        state[kind] = true;
++      }
++      await page.goto(url);
++      const title = page.getByRole('heading', { level: 1, name: heading });
++      await expect(title).toBeVisible();
++      await expect(title).toBeFocused();
++      await expect(page.locator('body')).not.toContainText(marker);
++      await expect(page.getByRole('main')).toHaveCount(1);
++      if (scope === 'public') {
++        await expect(page.locator('.public-site-header')).toBeVisible();
++        await expect(page.locator('footer')).toBeVisible();
++      } else {
++        await expect(page.getByRole('img', { name: 'ChemistTasker', exact: true })).toBeVisible();
++      }
++      if (scope === 'global') {
++        await expect(page).toHaveTitle('Page unavailable | ChemistTasker');
++        await expect(page.locator('html')).toHaveAttribute('lang', 'en-AU');
++      }
++      if (width === 320) await page.addStyleTag({ content: 'html { font-size: 200%; }' });
++      const overflows = await page.evaluate(() => [...document.querySelectorAll('body *')].flatMap(el => {
++        const bounds = el.getBoundingClientRect();
++        return bounds.right > innerWidth + .5 ? [[el.nodeName, String(el.className), Math.round(bounds.right)]] : [];
++      }));
++      expect(overflows, 'elements extending past the viewport').toEqual([]);
++      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
++      await plate(page, `${scope}-${width}-failure`);
++      const retry = page.getByRole('button', { name: 'Try again', exact: true });
++      const home = page.getByRole('link', { name: 'Back to home', exact: true });
++      await expect(home).toHaveAttribute('href', '/');
++      await page.keyboard.press('Tab');
++      await expect(retry).toBeFocused();
++      await expect(retry).toHaveCSS('outline-width', '3px');
++      await page.keyboard.press('Tab');
++      await expect(home).toBeFocused();
++      await expect(home).toHaveCSS('outline-width', '3px');
++      for (const control of [retry, home]) {
++        await control.scrollIntoViewIfNeeded();
++        const bounds = await control.boundingBox();
++        expect(bounds.height).toBeGreaterThanOrEqual(44);
++        expect(bounds.x).toBeGreaterThanOrEqual(0);
++        expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
++        const unobscured = await control.evaluate(el => {
++          const box = el.getBoundingClientRect();
++          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
++          return hit !== null && el.contains(hit);
++        });
++        expect(unobscured, 'the visible control must not sit beneath the sticky header').toBe(true);
++      }
++      if (axePath) {
++        await page.addScriptTag({ path: axePath });
++        const violations = await page.evaluate(async () =>
++          (await window.axe.run('#site-error-title, #site-error-title + p, #site-error-title + p + div')).violations.map(v => v.id));
++        expect(violations).toEqual([]);
++      }
++      await plate(page, `${scope}-${width}-focused`);
++      const prior = state.reads.filter(key => key === kind).length;
++      if (scope === 'global') {
++        await page.evaluate(() => {
++          sessionStorage.setItem('ct:test-root-recovered', '1');
++          sessionStorage.removeItem('ct:test-root-error');
++        });
++      } else {
++        state[kind] = false;
++      }
++      await page.keyboard.press('Shift+Tab');
++      await expect(retry).toBeFocused();
++      await page.keyboard.press('Enter');
++      await expect(page.getByRole('heading', { name: 'Recovery fixture loaded' })).toBeVisible();
++      await expect(page).toHaveURL(url);
++      expect(state.reads.filter(key => key === kind).length).toBe(prior + 1);
++    });
++  }
++}
++
++test('home escape works even while the public segment remains unavailable', async ({ page }) => {
++  state.public = true;
++  await page.goto(origin + '/ct-test-public-recovery');
++  await expect(page.getByRole('heading', { name: heading })).toBeVisible();
++  await page.getByRole('link', { name: 'Back to home', exact: true }).click();
++  await expect(page).toHaveURL(origin + '/');
++  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
++  expect(state.reads).toEqual(['public']);
++});
+diff --git a/frontend_web/landing_next/app/(public)/error.tsx b/frontend_web/landing_next/app/(public)/error.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b338fe4f4e76bcef65bc08b96eaff26bd60b8c8
+--- /dev/null
++++ b/frontend_web/landing_next/app/(public)/error.tsx
+@@ -0,0 +1,7 @@
++'use client';
++
++import SiteErrorRecovery from '@/components/site-error-recovery';
++
++export default function PublicError() {
++  return <SiteErrorRecovery withinPublicLayout />;
++}
+diff --git a/frontend_web/landing_next/app/error.tsx b/frontend_web/landing_next/app/error.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..b28eef8110b927b8b98492410d559e791e7bcf17
+--- /dev/null
++++ b/frontend_web/landing_next/app/error.tsx
+@@ -0,0 +1,7 @@
++'use client';
++
++import SiteErrorRecovery from '@/components/site-error-recovery';
++
++export default function AppError() {
++  return <SiteErrorRecovery />;
++}
+diff --git a/frontend_web/landing_next/app/global-error.tsx b/frontend_web/landing_next/app/global-error.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d09f0b71f7de3ae08ed160221a5a48b8368232f0
+--- /dev/null
++++ b/frontend_web/landing_next/app/global-error.tsx
+@@ -0,0 +1,19 @@
++'use client';
++
++import '@fontsource/inter/400.css';
++import '@fontsource/inter/600.css';
++import '@fontsource/outfit/600.css';
++import SiteErrorRecovery from '@/components/site-error-recovery';
++import styles from '@/components/site-error-recovery.module.css';
++
++export default function GlobalError() {
++  // The root layout, brand styles and providers may not have rendered.
++  return (
++    <html lang="en-AU">
++      <body className={styles.document}>
++        <title>Page unavailable | ChemistTasker</title>
++        <SiteErrorRecovery />
++      </body>
++    </html>
++  );
++}
+diff --git a/frontend_web/landing_next/components/site-error-recovery.module.css b/frontend_web/landing_next/components/site-error-recovery.module.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..dd4698e68bd54563039fce75bb14a132fc7588e9
+--- /dev/null
++++ b/frontend_web/landing_next/components/site-error-recovery.module.css
+@@ -0,0 +1,119 @@
++.document {
++  margin: 0;
++  background: #f5f8fc;
++}
++
++.shell {
++  box-sizing: border-box;
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  place-items: center;
++  min-block-size: min(66vh, 40rem);
++  padding: clamp(1rem, 5vw, 4rem);
++  background: var(--ct-surface-muted, #f5f8fc);
++  color: var(--ct-navy, #06214a);
++  font: 1rem/1.65 Inter, sans-serif;
++}
++
++.document .shell { min-block-size: 100vh; }
++
++.panel {
++  box-sizing: border-box;
++  inline-size: min(100%, 46rem);
++  min-inline-size: 0;
++  padding: clamp(1rem, 5vw, 4rem);
++  border: 1px solid var(--ct-border, #e6eaf2);
++  border-inline-start: .25rem solid var(--ct-purple, #5222b8);
++  border-radius: var(--ct-radius-xl, 24px);
++  background: var(--ct-surface, #fff);
++  box-shadow: var(--ct-shadow-md, 0 16px 50px #06214a0a);
++}
++
++.wordmark {
++  display: block;
++  inline-size: min(100%, 9rem);
++  block-size: auto;
++  margin-block-end: 1.25rem;
++}
++
++.emblem {
++  display: grid;
++  place-items: center;
++  inline-size: 44px;
++  block-size: 44px;
++  margin-block-end: .75rem;
++  border-radius: var(--ct-radius-md, 13px);
++  background: #f0eaff;
++  color: var(--ct-purple, #5222b8);
++}
++
++.title {
++  margin: 0;
++  font: 600 clamp(1.625rem, 1rem + 3.2vw, 3rem)/1.14 Outfit, sans-serif;
++  letter-spacing: -.025em;
++  overflow-wrap: anywhere;
++  scroll-margin-block-start: 7rem;
++}
++
++.detail {
++  margin: 1rem 0 0;
++  color: var(--ct-text-muted, #59677e);
++  max-inline-size: 42ch;
++}
++
++.actions {
++  display: flex;
++  flex-wrap: wrap;
++  gap: .75rem;
++  margin-block-start: 1.5rem;
++}
++
++.primary,
++.secondary {
++  box-sizing: border-box;
++  display: inline-flex;
++  min-block-size: 48px;
++  max-inline-size: 100%;
++  align-items: center;
++  justify-content: center;
++  gap: .5rem;
++  padding: .625rem 1rem;
++  border: 1px solid transparent;
++  border-radius: var(--ct-radius-sm, 9px);
++  font: 600 .9375rem/1.35 Inter, sans-serif;
++  text-decoration: none;
++  overflow-wrap: anywhere;
++}
++
++.primary {
++  background: var(--ct-purple, #5222b8);
++  color: #fff;
++  cursor: pointer;
++}
++
++.primary:hover { background: #40168f; }
++
++.secondary {
++  border-color: #78849c;
++  background: var(--ct-surface, #fff);
++  color: var(--ct-navy, #06214a);
++}
++
++.secondary:hover { background: var(--ct-surface-muted, #f5f8fc); }
++
++.primary svg,
++.secondary svg { flex: none; }
++
++.primary:focus-visible,
++.secondary:focus-visible,
++.title:focus-visible {
++  outline: 3px solid #0878b7;
++  outline-offset: 3px;
++}
++
++@media (max-width: 480px) {
++  .shell,
++  .panel { padding-inline: clamp(.625rem, 4vw, 1.5rem); }
++  .primary,
++  .secondary { padding-inline: .625rem; }
++}
+diff --git a/frontend_web/landing_next/components/site-error-recovery.tsx b/frontend_web/landing_next/components/site-error-recovery.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7120d6184f6e39fae284e431e2cac5c57ad798b
+--- /dev/null
++++ b/frontend_web/landing_next/components/site-error-recovery.tsx
+@@ -0,0 +1,42 @@
++'use client';
++
++import { useEffect, useRef } from 'react';
++import { ArrowUpRight, CircleAlert, RefreshCw } from 'lucide-react';
++import styles from './site-error-recovery.module.css';
++
++export default function SiteErrorRecovery({ withinPublicLayout = false }: { withinPublicLayout?: boolean }) {
++  const heading = useRef<HTMLHeadingElement>(null);
++  const Container = withinPublicLayout ? 'section' : 'main';
++
++  useEffect(() => {
++    // Focus the replacement content, not a retry that could be triggered by a held key.
++    heading.current?.focus();
++  }, []);
++
++  return (
++    <Container className={styles.shell} aria-labelledby="site-error-title">
++      <div className={styles.panel}>
++        {!withinPublicLayout && (
++          <img className={styles.wordmark} src="/assets/calculator-wordmark.png"
++            width={620} height={257} alt="ChemistTasker" />
++        )}
++        <span className={styles.emblem} aria-hidden="true"><CircleAlert size={22} /></span>
++        <h1 id="site-error-title" ref={heading} tabIndex={-1} className={styles.title}>
++          Page didn’t load
++        </h1>
++        <p className={styles.detail}>
++          You can try again or return home.
++        </p>
++        <div className={styles.actions}>
++          {/* Retry the document and its data, rather than using a cached failed render. */}
++          <button type="button" className={styles.primary} onClick={() => window.location.reload()}>
++            <RefreshCw size={18} aria-hidden="true" /> Try again
++          </button>
++          <a className={styles.secondary} href="/">
++            Back to home <ArrowUpRight size={17} aria-hidden="true" />
++          </a>
++        </div>
++      </div>
++    </Container>
++  );
++}

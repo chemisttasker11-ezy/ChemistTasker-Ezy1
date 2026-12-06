@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**161 of 546 routes have scoped checks.** The Web fallback now keeps users in the right workspace, while signed-out users retain direct public destinations.
+**161 of 546 routes have scoped checks.** Public Next now offers a working retry and home action instead of framework error content. The final acceptance obligations remain open.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -98,3 +98,4 @@ Recovery and evidence, in replay order:
 79. [Fold recovery and release safeguards into the existing Phase 4 plan](phase4-checkpoints/59ed5a1f97aa1b65aedcda1f6d2f2235ee546d7b/README.md) and [route evidence](phase4-checkpoints/59ed5a1f97aa1b65aedcda1f6d2f2235ee546d7b/route-evidence-delta.csv): 0 new scoped keys.
 80. [Give Expo root crash recovery a working support option](phase4-checkpoints/cd811ab5811b87927c48082498b985ce59483753/README.md) and [route evidence](phase4-checkpoints/cd811ab5811b87927c48082498b985ce59483753/route-evidence-delta.csv): 0 new scoped keys.
 81. [Make the Vite missing-page recovery follow the current workspace](phase4-checkpoints/35cf8fa0d96f60bf34fc0c82f672ee54fb8050d9/README.md) and [route evidence](phase4-checkpoints/35cf8fa0d96f60bf34fc0c82f672ee54fb8050d9/route-evidence-delta.csv): 0 new scoped keys.
+82. [Give Public Next a branded route and root failure recovery](phase4-checkpoints/7c420c1cbd17295c04924b2e57dd81ad64108ed7/README.md) and [route evidence](phase4-checkpoints/7c420c1cbd17295c04924b2e57dd81ad64108ed7/route-evidence-delta.csv): 0 new scoped keys.
