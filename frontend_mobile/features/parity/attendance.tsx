@@ -173,12 +173,19 @@ function AttendanceParityContent({
         }
       }
       if(screen==='correction'&&!manager) {
-        const nextHours=asArray(await workforce.getMyHours());
+        setLoading(true);
+        const result=await workforce.getMyHours();
         if(!isCurrent()) return;
-        setHours(nextHours);
+        const envelope=result as unknown as {results?:unknown;data?:unknown}|null;
+        if(!Array.isArray(result)&&!Array.isArray(envelope?.results)&&!Array.isArray(envelope?.data)){
+          throw new Error('Unexpected timesheet response.');
+        }
+        setHours(asArray(result));
       }
     }catch(e){
-      if(isCurrent()) setError(errorMessage(e,'Unable to load attendance data.'));
+      if(isCurrent()) setError(screen==='correction'&&!manager
+        ? 'Try again to load your timesheets.'
+        : errorMessage(e,'Unable to load attendance data.'));
     }finally{
       if(isCurrent()){setLoading(false);setRefreshing(false);}
     }
@@ -247,7 +254,7 @@ function AttendanceParityContent({
 
   if(screen==='correction') return manager
     ? <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />
-    : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} />;
+    : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} onRetry={()=>void load()} />;
   if(screen==='kiosk-status') return <KioskStatus rows={pinPharmacies} devices={kioskDevices} canManageKiosk={canManageKiosk} pharmacyId={pharmacyId} loading={loading} error={error} onReload={load} />;
 
   const reloadReview=()=>{if(activeDecision.current===null)void load(reviewFocus);};
@@ -731,16 +738,18 @@ function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onR
   </ParityPage>;
 }
 
-function WorkerCorrectionTimesheets({ rows, loading, error }: { rows: any[]; loading: boolean; error: string }) {
+function WorkerCorrectionTimesheets({ rows, loading, error, onRetry }: { rows: any[]; loading: boolean; error: string; onRetry: () => void }) {
   const router = useRouter();
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  return <ParityPage title="Attendance correction" subtitle="Choose your historical timesheet, then select the exact shift or attendance event for review." loading={loading} error={error}>
-    <InfoNote title="Worker correction request">Your manager receives the selected shift details with your note. Invoice and attendance changes keep their existing review steps.</InfoNote>
-    {!loading && !rows.length ? <InfoNote title="No timesheets available">If this invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice.</InfoNote> : null}
-    <Section title="Your timesheets">{rows.map(row => <DataRow key={row.id} title={row.pharmacy?.name || 'Pharmacy'}
-      subtitle={`${row.start_date || ''} – ${row.end_date || ''} · ${replaceUnderscore(row.status || '')}`}
-      onPress={() => { if (mounted.current && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0) router.push(`/my-hours/${row.id}` as any); }} />)}</Section>
+  return <ParityPage title="Attendance correction" subtitle="Find the timesheet for the shift you want reviewed." loading={loading} error={error} onRetry={onRetry}>
+    {loading || error ? null : rows.length ? <>
+      <Section title="Your timesheets">{rows.map(row => <DataRow key={row.id} wrapText title={row.pharmacy?.name || 'Pharmacy'}
+        subtitle={`${row.start_date || ''} – ${row.end_date || ''} · ${replaceUnderscore(row.status || '')}`}
+        onPress={() => { if (mounted.current && Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0) router.push(`/my-hours/${row.id}` as any); }} />)}</Section>
+      <InfoNote title="What happens next">Choose the shift or attendance event and add a note for your manager. Invoice and attendance changes keep their existing review steps.</InfoNote>
+    </> : <EmptyState title="No timesheets available"
+      body="If this invoice-track shift has no timesheet, use its existing invoice review or contact the pharmacy. Attendance is not required to invoice." />}
   </ParityPage>;
 }
 

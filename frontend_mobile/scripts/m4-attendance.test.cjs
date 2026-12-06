@@ -291,7 +291,55 @@ test('C Zoe cannot request correction for a timesheet she does not own', async (
   assert.equal(tree.some(n => n.type === 'DataRow' && n.props.onPress), false);
   assert.deepEqual(h.io.comments, []);
   assert.deepEqual(h.io.navigations, []);
-  assert.ok(tree.some(n => n.type === 'InfoNote' && n.props.title === 'No timesheets available'));
+  assert.ok(tree.some(n => n.type === 'EmptyState' && n.props.title === 'No timesheets available'));
+  assert.equal(tree.some(n => n.type === 'Section' && n.props.title === 'Your timesheets'), false);
+});
+
+test('worker correction shows a failed read instead of an empty list and retries the same read only', async () => {
+  const h = screenHarness();
+  h.env.screen = 'correction';
+  h.env.user = { id: 61, role: 'OTHER_STAFF' };
+  const originalRead = h.api.workforce.getMyHours;
+  const retry = deferred();
+  let reads = 0;
+  h.api.workforce.getMyHours = async () => {
+    if (++reads === 1) throw new Error('Internal transport details');
+    await retry.promise;
+    return originalRead();
+  };
+  let tree = await h.render(); tree = await h.render();
+  const page = h.find(tree, 'ParityPage');
+  assert.equal(page.props.error, 'Try again to load your timesheets.');
+  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
+  assert.equal(typeof page.props.onRetry, 'function');
+  page.props.onRetry();
+  tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.loading, true);
+  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
+  retry.resolve();
+  await h.engine.settle();
+  tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.error, '');
+  const rows = tree.filter(n => n.type === 'DataRow');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].props.title, 'A');
+  assert.equal(rows[0].props.wrapText, true);
+  assert.equal(rows[0].props.subtitle.includes('2026-07-10'), true);
+  rows[0].props.onPress();
+  assert.equal(reads, 2);
+  assert.deepEqual(h.io.navigations, ['/my-hours/31']);
+  assert.deepEqual([...h.io.timeline, ...h.io.correct, ...h.io.missing, ...h.io.comments], []);
+});
+
+test('worker correction does not treat a malformed timesheet response as a successful empty list', async () => {
+  const h = screenHarness();
+  h.env.screen = 'correction';
+  h.env.user = { id: 61, role: 'PHARMACIST' };
+  h.api.workforce.getMyHours = async () => ({ data: null });
+  await h.render();
+  const tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.error, 'Try again to load your timesheets.');
+  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
 });
 
 test('R manager correction refuses a freehand unknown event rather than using device timezone', async () => {
