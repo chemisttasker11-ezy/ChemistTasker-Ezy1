@@ -12,6 +12,7 @@ import FinanceInvoiceEditor from './FinanceInvoiceEditor';
 import InvoiceReminderDialog from './InvoiceReminderDialog';
 import { receivedInvoiceActions } from './receivedInvoicePolicy';
 import { nativeFileBytes } from '@/features/parity/nativeFileBytes';
+import { canRecordInvoicePayment } from '@/features/parity/invoicePaymentPolicy';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
 import { useAuth } from '@/context/AuthContext';
 import { SegmentTabs, tabPanelProps } from '@/components/ui/SegmentTabs';
@@ -372,7 +373,13 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
     const value: FinanceExpenseInput = initial || { request_key: key(), version: 1, supplier: '', description: '', category: 'Other', incurred_on: financeToday(), paid_on: null, amount: '', gst_amount: '0.00', tax_code: 'OUT_OF_SCOPE', business_use_percent: '100.00', gst_registered: false, evidence_confirmed: false, reimbursable: false, reference: '', notes: '' };
     setFormError(''); setForm({ title: 'Expense details', fields: { supplier: value.supplier, description: value.description, category: value.category, incurred_on: value.incurred_on, paid_on: value.paid_on || '', amount: value.amount, gst_amount: value.gst_amount, tax_code: value.tax_code, business_use_percent: value.business_use_percent, reference: value.reference, notes: value.notes }, booleans: { gst_registered: value.gst_registered, evidence_confirmed: value.evidence_confirmed, reimbursable: value.reimbursable }, save: (fields, flags) => finance.saveExpense({ ...value, ...fields, ...flags, paid_on: fields.paid_on || null } as FinanceExpenseInput, initial?.id) });
   };
-  const paymentForm = (invoice: FinanceInvoice) => { const requestKey = key(); setSelected(null); setFormError(''); setForm({ title: `Record payment · ${invoice.number}`, fields: { amount: invoice.balance, date: financeToday(), reference: '' }, booleans: invoice.kind === 'super_request' ? { fund_payment_confirmed: false } : {}, save: (fields, flags) => finance.payment(invoice.id, { request_key: requestKey, date: fields.date, amount: fields.amount, reference: fields.reference, fund_payment_confirmed: !!flags.fund_payment_confirmed }) }); };
+  const openPayment = (invoice: FinanceInvoice) => {
+    if (receivedMode || !canRecordInvoicePayment(invoice) || scopeRef.current !== ownerScope
+      || getSessionGeneration() !== sessionGeneration) return;
+    setSelected(null);
+    clearInvoiceLink();
+    router.push(`/finance/invoices/${invoice.id}/payment` as any);
+  };
   const reviewForm = (invoice: FinanceInvoice, kind: 'approve' | 'revise' | 'paid') => {
     if (!canReviewReceived(invoice)) return;
     setSelected(null); clearInvoiceLink(); setFormError('');
@@ -586,7 +593,8 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
                 'This status can still be corrected later by editing and saving a new revision.',
                 async () => { await finance.markPaid(selected.id, selected.version); setSelected(null); await load(); },
               )}>Mark paid</Button>
-              <Button disabled={Number(selected.balance) <= 0} onPress={() => paymentForm(selected)}>Record payment</Button>
+              <Button disabled={busy || !canRecordInvoicePayment(selected)} contentStyle={{ minHeight: touch.min }}
+                onPress={() => openPayment(selected)}>Record payment</Button>
               {selected.kind === 'invoice' && selected.payload.super_mode === 'separate' && !selected.super_document_id ? <Button onPress={() => ask(
                 'Create contribution request?',
                 'Create a separate contribution request for payment to the super fund.',

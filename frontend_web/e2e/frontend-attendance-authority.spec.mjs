@@ -94,6 +94,8 @@ test('loss of current attendance authority removes private records and offers a 
   await expect(worker).toHaveCount(0);
   await expect(page.getByText('Synthetic internal permission error')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Open rostered timesheets' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open dashboard', exact: true })).toBeEnabled();
   allowed = true;
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(worker).toBeVisible();

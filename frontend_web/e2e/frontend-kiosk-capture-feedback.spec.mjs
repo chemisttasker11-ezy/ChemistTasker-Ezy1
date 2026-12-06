@@ -1,0 +1,112 @@
+import { test, expect } from '@playwright/test';
+import { syntheticKioskReceipt, submitSyntheticKioskPin } from './support/syntheticKioskReceipt.mjs';
+
+const entry = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
+
+for (const [label, width, height] of [['terminal', 1280, 800], ['enlarged', 640, 640]]) {
+  test(`${label === 'enlarged' ? 'An' : 'A'} ${label} kiosk shows local clock and break receipts without claiming server approval`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    const { worker, blocked } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+      { action: 'CLOCKED_IN', queued: true, confirmError: true },
+      { action: 'BREAK_START', queued: false, recovered: true },
+    ]);
+    await page.goto(entry);
+    if (label === 'enlarged') await page.addStyleTag({ content: 'html { font-size: 150% }' });
+    const staffInput = page.getByRole('textbox', { name: 'Staff email or ID' });
+    await submitSyntheticKioskPin(page, 'Confirm Clock In');
+    const receipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
+    const receiptStatus = receipt.getByRole('status');
+    await expect(receiptStatus).toContainText('Waiting to send to ChemistTasker.');
+    await expect(receiptStatus).toContainText(worker);
+    await expect(receiptStatus).toContainText('Recorded time: Fri, 4 Dec 2026, 3:59 pm AEST');
+    await expect(receiptStatus).not.toContainText(/confirmed by|accepted by/i);
+    await expect(receipt).toBeFocused();
+    await expect(staffInput).toHaveValue('');
+    const bounds = await receipt.boundingBox();
+    const formBounds = await page.getByRole('heading', { name: 'Use your staff PIN' }).boundingBox();
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    expect(bounds.y + bounds.height).toBeLessThan(formBounds.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    if (process.env.CT_KIOSK_AXE_JS) {
+      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
+      const findings = await receipt.evaluate(async node => (await window.axe.run(node, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+      })).violations.map(({ id }) => id));
+      expect(findings).toEqual([]);
+    }
+    await page.screenshot({ path: testInfo.outputPath(`${label}-queued-clock-in.png`), animations: 'disabled' });
+    const done = receipt.getByRole('button', { name: 'Dismiss attendance receipt' });
+    const doneBounds = await done.boundingBox();
+    expect(doneBounds.width).toBeGreaterThanOrEqual(44);
+    expect(doneBounds.height).toBeGreaterThanOrEqual(44);
+    await page.keyboard.press('Tab');
+    await expect(done).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(receipt).toHaveCount(0);
+    await expect(staffInput).toBeFocused();
+    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+
+    await page.getByRole('group', { name: 'Staff breaks' }).getByRole('button', { name: 'Paid break (10 min)' }).click();
+    await submitSyntheticKioskPin(page, 'Confirm Start Break');
+    const recovered = page.getByRole('region', { name: 'Earlier break start found' });
+    await expect(recovered).toContainText('This confirms the kiosk’s copy only.');
+    await expect(recovered).not.toContainText('Waiting to send to ChemistTasker.');
+    await page.screenshot({ path: testInfo.outputPath(`${label}-recovered-break.png`), animations: 'disabled' });
+    await expect.poll(() => page.evaluate(() => window.syntheticReceiptAudit)).toEqual([
+      { command: 'prepare', action: 'CLOCK_IN' },
+      { command: 'capture', action: 'CLOCK_IN', breakKind: null },
+      { command: 'confirm receipt' },
+      { command: 'prepare', action: 'BREAK_START' },
+      { command: 'capture', action: 'BREAK_START', breakKind: 'PAID' },
+      { command: 'confirm receipt' },
+    ]);
+    expect(blocked).toEqual([]);
+  });
+}
+
+test('unknown desktop capture does not display a stale receipt or automatically retry', async ({ page }, testInfo) => {
+  const { blocked } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+    { action: 'CLOCKED_IN', queued: true },
+    { error: 'Internal disk write response interrupted' },
+  ]);
+  await page.goto(entry);
+  await submitSyntheticKioskPin(page, 'Confirm Clock In');
+  await expect(page.getByRole('region', { name: 'Clock-in saved on this kiosk' })).toBeVisible();
+  await page.getByRole('group', { name: 'Staff breaks' }).getByRole('button', { name: 'Unpaid break (30 min)' }).click();
+  await submitSyntheticKioskPin(page, 'Confirm Start Break');
+  await expect(page.getByRole('alert').filter({ hasText: 'Ask your manager to check attendance before entering it again.' })).toBeVisible();
+  await expect(page.getByText('Internal disk write response interrupted')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: /clock-in saved|break start saved/i })).toHaveCount(0);
+  expect(await page.evaluate(() => window.syntheticReceiptAudit.filter(x => x.command !== 'prepare'))).toEqual([
+    { command: 'capture', action: 'CLOCK_IN', breakKind: null },
+    { command: 'confirm receipt' },
+    { command: 'capture', action: 'BREAK_START', breakKind: 'UNPAID' },
+  ]);
+  expect(blocked).toEqual([]);
+});
+
+test('server-backed browser clock distinguishes confirmed from provisional cover', async ({ page }, testInfo) => {
+  const { blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+    { action: 'CLOCKED_IN', started_at: '2026-12-04T05:59:00Z', worker_name: 'Synthetic worker', is_provisional: true },
+    { action: 'CLOCKED_OUT', ended_at: '2026-12-04T05:59:00Z', worker_name: 'Synthetic worker', is_provisional: false },
+    { status: 503, error: 'Synthetic internal upstream error' },
+  ], { desktop: false });
+  await page.goto(entry);
+  for (const label of ['Clock-in recorded for review', 'Clock-out confirmed']) {
+    await submitSyntheticKioskPin(page, 'Confirm Clock In / Out');
+    const receipt = page.getByRole('region', { name: label });
+    await expect(receipt.getByRole('status')).toContainText('3:59 pm AEST');
+    if (label.includes('review')) await expect(receipt).toContainText('Your manager must approve this cover');
+    else await expect(receipt).not.toContainText('Your manager must approve this cover');
+    await expect(receipt).not.toContainText('Waiting to send');
+    await receipt.getByRole('button', { name: 'Dismiss attendance receipt' }).click();
+  }
+  await submitSyntheticKioskPin(page, 'Confirm Clock In / Out');
+  await expect(page.getByRole('alert').filter({ hasText: 'Ask your manager to check attendance before entering it again.' })).toBeVisible();
+  await expect(page.getByText('Synthetic internal upstream error')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: /clock-(?:in|out) (?:confirmed|recorded)/i })).toHaveCount(0);
+  expect(browserWrites).toEqual(['POST', 'POST', 'POST']);
+  expect(blocked).toEqual([]);
+});

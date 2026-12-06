@@ -211,13 +211,16 @@ test('kiosk staff receipt claims a new entry is waiting only when the saved rece
   await page.goto(kioskRoute);
   const id = page.getByRole('textbox', { name: 'Staff email or ID' });
   const confirm = page.getByRole('button', { name: 'Confirm Clock In', exact: true });
-  const receipt = page.getByRole('status').filter({ hasText: 'Saved on this kiosk.' });
+  const receipt = page.getByRole('status').filter({ hasText: 'Clock-in saved on this kiosk' });
   for (const queued of [true, false]) {
     await id.fill('alex.morgan@example.test');
     for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
     await confirm.click();
-    await expect(receipt).toContainText(queued ? 'It’s waiting to be sent.' : 'Staff: Alex Morgan');
-    if (!queued) await expect(receipt).not.toContainText('waiting to be sent');
+    await expect(receipt).toContainText(queued ? 'Waiting to send to ChemistTasker.' : 'Staff: Alex Morgan');
+    if (!queued) {
+      await expect(receipt).not.toContainText('Waiting to send to ChemistTasker');
+      await expect(receipt).toContainText('This confirms the kiosk’s copy only.');
+    }
   }
 });
 

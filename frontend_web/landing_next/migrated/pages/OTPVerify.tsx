@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link as RouterLink, useLocation } from '@/public/navigation';
+import { authStepHref } from '@/public/auth-continuation';
 import {
   TextField,
   Button,
@@ -17,6 +18,7 @@ import AuthLayout from '../layouts/AuthLayout'; // Import the new layout
 export default function OTPVerify() {
   const navigate = useNavigate();
   const location = useLocation();
+  const loginHref = authStepHref('/login', location.search);
   const emailFromState = location.state?.email || '';
   const [email, setEmail] = useState(emailFromState);
   const emailInput = useRef<HTMLInputElement>(null);
@@ -44,7 +46,7 @@ export default function OTPVerify() {
       await browserVerifyEmailOtp({ baseUrl: API_BASE_URL }, email, otp);
       clearRegistrationCorrection();
       setStatus('Verification successful! Redirecting...');
-      setTimeout(() => navigate('/login', { state: { email } }), 800);
+      setTimeout(() => navigate(loginHref, { replace: true, state: { email } }), 800);
 
     } catch (err) {
       if (err && typeof err === 'object' && 'status' in err) {
@@ -146,7 +148,7 @@ export default function OTPVerify() {
         )}
         <Typography variant="body2" mt={3} textAlign="center">
           Back to{' '}
-          <Link component={RouterLink} to="/login" fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to={loginHref} fontWeight="bold" color="#5222B8">
             Login
           </Link>
         </Typography>

@@ -623,7 +623,7 @@ test('kiosk setup 409 retains OTP and new PIN and confirms against setup, never 
   }
   assert.equal(ui.setupCalls[1].config.headers['X-Device-Token'], 'device-token');
   assert.equal(ui.calls.length, 0, 'Setup confirmation must not call /pin-clock/');
-  assert.match(ui.text, /Clocked In Successfully/i);
+  assert.match(ui.text, /Clock-in confirmed/i);
 });
 
 test('cancelling setup confirmation retains credentials for retry without another request', async () => {
@@ -632,7 +632,7 @@ test('cancelling setup confirmation retains credentials for retry without anothe
   assert.equal(ui.setupCalls.length, 1);
   assert.equal(ui.calls.length, 0);
   assert.deepEqual(ui.setupValues(), ['123456', '2468', '2468']);
-  assert.doesNotMatch(ui.text, /Clocked In Successfully/i);
+  assert.doesNotMatch(ui.text, /Clock-in confirmed/i);
 });
 
 

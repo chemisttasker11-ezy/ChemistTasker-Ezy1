@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback, useRef } from "react";
+import { useAuth } from "../../contexts/AuthContext";
+import { resolveDashboardPath } from "../../utils/dashboardPath";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -106,11 +108,33 @@ function knownAttendanceZone(value?: string | null) {
 }
 
 const clockOutRequired = "The worker needs to clock out before you can approve these hours.";
-const hasRecordedClockOut = (row: PendingReview) => typeof row.ended_at === "string" && Number.isFinite(Date.parse(row.ended_at));
+const hasValidClockRange = (row: PendingReview) => {
+  const start = Date.parse(row.started_at);
+  const end = row.ended_at ? Date.parse(row.ended_at) : NaN;
+  return Number.isFinite(start) && Number.isFinite(end) && end >= start;
+};
 const lostAttendanceAccess = (error: unknown) => [401, 403, 404].includes((error as { status?: number } | null)?.status ?? 0);
 
 export default function ManagerAttendanceReviewPage() {
+  const { pharmacyId } = useParams<{ pharmacyId?: string }>();
+  const [query] = useSearchParams();
+  const requested = query.getAll("pharmacy_id");
+  const values = [...(pharmacyId == null ? [] : [pharmacyId]), ...requested];
+  const exact = values[0];
+  const invalid = requested.length > 1 || (exact != null && (
+    !/^[1-9]\d*$/.test(exact) || !Number.isSafeInteger(Number(exact)) || values.some(value => value !== exact)
+  ));
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const openDashboard = () => navigate(resolveDashboardPath(user?.role));
+  if (invalid) return <DashboardContentState kind="error" title="Attendance link is unavailable"
+    description="This link doesn’t identify one pharmacy. Open attendance from your workspace."
+    actionLabel="Open dashboard" onAction={openDashboard} />;
+  const pinnedPharmacyId = exact == null ? null : Number(exact);
+  return <ManagerAttendanceReview key={pinnedPharmacyId ?? "workspace"} pinnedPharmacyId={pinnedPharmacyId} onExit={openDashboard} />;
+}
 
+function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyId: number | null; onExit: () => void }) {
   const [pharmacies, setPharmacies] = useState<AttendancePharmacy[]>([]);
   const [selection, setSelection] = useState<{ pharmacyId: number | ""; epoch: number }>({ pharmacyId: "", epoch: 0 });
   const { pharmacyId: selectedPharmacyId, epoch: scopeEpoch } = selection;
@@ -213,13 +237,17 @@ export default function ManagerAttendanceReviewPage() {
       const list = await fetchPharmaciesService({});
       if (!mayApply()) return;
       setPharmacies(list);
-      if (!list.some(({ id }) => id === selectedRef.current.pharmacyId)) selectPharmacy(list[0]?.id ?? "");
+      if (pinnedPharmacyId !== null) {
+        selectPharmacy(list.some(({ id }) => id === pinnedPharmacyId) ? pinnedPharmacyId : "");
+      } else if (!list.some(({ id }) => id === selectedRef.current.pharmacyId)) {
+        selectPharmacy(list[0]?.id ?? "");
+      }
     } catch {
       if (mayApply()) setPharmaciesFailed(true);
     } finally {
       if (mayApply()) setPharmaciesLoading(false);
     }
-  }, [selectPharmacy, sessionIsCurrent]);
+  }, [pinnedPharmacyId, selectPharmacy, sessionIsCurrent]);
 
   useEffect(() => {
     mounted.current = true;
@@ -279,7 +307,7 @@ export default function ManagerAttendanceReviewPage() {
   const approvalRead = pendingRequest.current;
   const canReview = (row: PendingReview) => scopeIsCurrent() && approvalRead === pendingRequest.current
     && currentApprovalRows.current.includes(row);
-  const canApprove = (row: PendingReview) => canReview(row) && hasRecordedClockOut(row);
+  const canApprove = (row: PendingReview) => canReview(row) && hasValidClockRange(row);
   const reviewFailed = (error: unknown) => {
     if (!scopeIsCurrent()) return;
     currentApprovalRows.current = [];
@@ -418,7 +446,7 @@ export default function ManagerAttendanceReviewPage() {
     />;
   }
 
-  const pharmacyPicker = pharmacies.length > 1 ? (
+  const pharmacyPicker = pinnedPharmacyId === null && pharmacies.length > 1 ? (
     <FormControl sx={{ minWidth: { xs: 0, sm: 240 }, width: { xs: "100%", sm: "auto" } }} size="small">
       <InputLabel>Pharmacy</InputLabel>
       <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => selectPharmacy(Number(e.target.value))}>
@@ -462,22 +490,23 @@ export default function ManagerAttendanceReviewPage() {
       />
     );
   } else if (!selectedPharmacyId) {
-    body = (
-      <DashboardContentState
-        kind="empty"
-        icon={<ClipboardCheck size={26} />}
-        title="No pharmacies to review"
-        description="Attendance approvals appear here for pharmacies you manage."
-      />
-    );
+    body = pinnedPharmacyId !== null
+      ? <DashboardContentState kind="error" title="Attendance access is unavailable"
+          description="This pharmacy isn’t in your current workspace. Open attendance for a pharmacy you manage."
+          actionLabel="Open dashboard" onAction={onExit} />
+      : <DashboardContentState kind="empty" icon={<ClipboardCheck size={26} />} title="No pharmacies to review"
+          description="Attendance approvals appear here for pharmacies you manage."
+          actionLabel="Open dashboard" onAction={onExit} />;
   } else if (reviewsFailed && pendingReviews.length === 0) {
     body = (
       <DashboardContentState
         kind="error"
         title={reviewsForbidden ? "Attendance access is unavailable" : "We couldn't load attendance to approve"}
-        description={reviewsForbidden ? "If your access has changed, check your permissions with the pharmacy and try again." : "Check your connection and try again."}
-        actionLabel="Try again"
-        onAction={() => void fetchPending()}
+        description={reviewsForbidden ? "If your permissions are restored, you can check this pharmacy again." : "Check your connection and try again."}
+        actionLabel={reviewsForbidden ? "Open dashboard" : "Try again"}
+        onAction={reviewsForbidden ? onExit : () => void fetchPending()}
+        secondaryAction={reviewsForbidden ? { label: "Try again", onAction: () => void fetchPending() } : undefined}
+        stableActionFocus
       />
     );
   } else if (pendingReviews.length === 0) {
@@ -552,7 +581,9 @@ export default function ManagerAttendanceReviewPage() {
     <Box>
       <PageHeader
         title="Attendance approvals"
-        subtitle="Check who still needs to clock out and review their completed hours."
+        subtitle={selectedPharmacy
+          ? <><strong>{selectedPharmacy.name}</strong> · Check who still needs to clock out and review their completed hours.</>
+          : "Check who still needs to clock out and review their completed hours."}
         actions={pharmacyPicker}
       />
 
@@ -563,7 +594,7 @@ export default function ManagerAttendanceReviewPage() {
         </Alert>
       )}
 
-      {selectedPharmacyId && !pharmaciesLoading && (
+      {selectedPharmacyId && !pharmaciesLoading && !reviewsForbidden && (
         <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" sx={{ mb: 1.5, gap: 1.5 }}>
           <Stack direction="row" spacing={1} alignItems="center">
             <Typography component="h2" sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 22, color: "var(--ct-text-primary)" }}>

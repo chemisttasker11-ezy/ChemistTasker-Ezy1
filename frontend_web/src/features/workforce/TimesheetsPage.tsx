@@ -298,11 +298,11 @@ export default function TimesheetsPage() {
   } else {
     let list: ReactElement;
     if (rowsFailed) {
-      list = <DashboardContentState compact kind="error" title="We couldn't load these timesheets" description="Check your connection and try again." actionLabel="Try again" onAction={() => void loadPeriod()} />;
+      list = <DashboardContentState compact presentation="inline" kind="error" title="We couldn't load these timesheets" description="Check your connection, then try this period again." actionLabel="Try again" onAction={() => void loadPeriod()} />;
     } else if (rowsLoading && rows.length === 0) {
       list = <DashboardContentState compact kind="loading" title="Loading timesheets" />;
     } else if (rows.length === 0 && filtersActive) {
-      list = <DashboardContentState compact kind="empty" icon={<Search size={24} />} title="No timesheets match" description="Try another name or status." actionLabel="Clear filters" onAction={() => { setSearch(''); setStatusFilter(''); }} />;
+      list = <DashboardContentState compact presentation="inline" kind="empty" icon={<Search size={24} />} title="No timesheets match" description="Try another name or status." actionLabel="Clear filters" onAction={() => { setSearch(''); setStatusFilter(''); }} />;
     } else if (rows.length === 0) {
       list = <DashboardContentState compact kind="empty" icon={<ClipboardList size={24} />} title="No timesheets in this period yet" description="They appear when you recalculate after roster or attendance data exists for these dates." />;
     } else {

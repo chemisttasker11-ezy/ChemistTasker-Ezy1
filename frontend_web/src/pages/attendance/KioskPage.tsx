@@ -14,7 +14,6 @@ import {
   TextField,
   Typography,
   Alert,
-  Chip,
 } from "@mui/material";
 import { QRCodeSVG } from "qrcode.react";
 import { formatPharmacyShiftInstant } from "@chemisttasker/shared-core";
@@ -114,6 +113,45 @@ type PharmacyClockSource = {
   pharmacy_timezone?: string | null;
 };
 type PharmacyClockScope = { pharmacyId: number | null; installationId: string | null };
+
+type AttendanceAction = "CLOCKED_IN" | "CLOCKED_OUT" | "BREAK_START" | "BREAK_END";
+type AttendanceReceipt = {
+  action: AttendanceAction;
+  workerName: string;
+  instant?: string | null;
+  clockScope: PharmacyClockScope;
+  source?: "server" | "local";
+  queued?: boolean;
+  recovered?: boolean;
+  isProvisional?: boolean;
+  customMessage?: string;
+};
+
+const actionLabel: Record<AttendanceAction, string> = {
+  CLOCKED_IN: "Clock-in",
+  CLOCKED_OUT: "Clock-out",
+  BREAK_START: "Break start",
+  BREAK_END: "Break end",
+};
+
+const unconfirmedAttendance = "This kiosk couldn’t confirm the result. Ask your manager to check attendance before entering it again.";
+
+function desktopAttendanceError(error: unknown): string {
+  const message = String(error);
+  if (message.includes("KIOSK_REVOKED")) return "This kiosk can’t record attendance. Tell your manager.";
+  // Keep actionable, known local rejections. Do not expose transport/storage
+  // diagnostics or imply that an interrupted response means no entry exists.
+  const known: Record<string, string> = {
+    "Invalid worker PIN": "Check your staff PIN. If you need a reset, use the ChemistTasker app.",
+    "Worker PIN is temporarily locked on this kiosk": "This PIN is temporarily locked. Tell your manager.",
+    "This kiosk already has you clocked in; choose Clock Out": "This kiosk already has you clocked in. Choose Clock Out if you’re leaving.",
+    "This kiosk does not have an active local session; choose Clock In or reconnect for reconciliation": "This kiosk has no active clock-in. If you already clocked in, ask your manager to check before entering it again.",
+    "A break can start only while clocked in and not already on break": "You can start a break only after clocking in and when no break is active.",
+    "This kiosk does not have an active break to end": "This kiosk has no active break to end. If you already started a break, tell your manager.",
+    "Local attendance state requires online reconciliation before another action": "Reconnect this kiosk before recording another entry. Tell your manager if it can’t reconnect.",
+  };
+  return Object.prototype.hasOwnProperty.call(known, message) ? known[message] : unconfirmedAttendance;
+}
 
 type SyncFeedback = { severity: "info" | "success" | "warning"; text: string };
 
@@ -292,15 +330,17 @@ export default function KioskPage() {
   const [breakSubmitting, setBreakSubmitting] = useState<boolean>(false);
   const [breakError, setBreakError] = useState<string | null>(null);
 
-  // Success Feedback state
-  const [actionSuccess, setActionSuccess] = useState<{
-    action: "CLOCKED_IN" | "CLOCKED_OUT" | "BREAK_START" | "BREAK_END";
-    workerName: string;
-    instant?: string | null;
-    clockScope: PharmacyClockScope;
-    isProvisional?: boolean;
-    customMessage?: string;
-  } | null>(null);
+  const [actionReceipt, setActionReceipt] = useState<AttendanceReceipt | null>(null);
+  const receiptRegion = useRef<HTMLElement | null>(null);
+  const staffIdentifierInput = useRef<HTMLInputElement | null>(null);
+  const publishReceipt = (receipt: AttendanceReceipt) => {
+    if (clockScope.current === receipt.clockScope) setActionReceipt(receipt);
+  };
+  const dismissReceipt = useCallback(() => {
+    if (receiptRegion.current?.contains(document.activeElement)) staffIdentifierInput.current?.focus();
+    setActionReceipt(null);
+  }, []);
+  const visibleReceipt = actionReceipt?.clockScope === clockScope.current ? actionReceipt : null;
 
   // Format the terminal's clock for the pharmacy without changing any attendance timestamps.
   const [clockInstant, setClockInstant] = useState(() => new Date().toISOString());
@@ -309,8 +349,8 @@ export default function KioskPage() {
     return () => clearInterval(timer);
   }, []);
   const currentTime = formatPharmacyShiftInstant(clockInstant, pharmacyTimeZone);
-  const recordedTime = actionSuccess?.clockScope === clockScope.current && typeof actionSuccess?.instant === "string"
-    ? formatPharmacyShiftInstant(actionSuccess.instant, pharmacyTimeZone) : null;
+  const recordedTime = typeof visibleReceipt?.instant === "string"
+    ? formatPharmacyShiftInstant(visibleReceipt.instant, pharmacyTimeZone) : null;
 
   const fetchingQrScope = useRef<PharmacyClockScope | null>(null);
 
@@ -437,13 +477,14 @@ export default function KioskPage() {
     return () => clearInterval(interval);
   }, [deviceToken, qrError, qrRevoked, fetchQR]);
 
-  // Auto-dismiss success toast after 6 seconds
+  // Keep the existing brief privacy window on the shared counter. Focus makes
+  // the in-flow result reachable even when a PIN was entered in a scrolled view.
   useEffect(() => {
-    if (actionSuccess) {
-      const timer = setTimeout(() => setActionSuccess(null), 6000);
-      return () => clearTimeout(timer);
-    }
-  }, [actionSuccess]);
+    if (!visibleReceipt) return;
+    receiptRegion.current?.focus();
+    const timer = setTimeout(dismissReceipt, 6000);
+    return () => clearTimeout(timer);
+  }, [visibleReceipt, dismissReceipt]);
 
   // Handle Kiosk Activation
   const handleActivate = async () => {
@@ -768,6 +809,7 @@ export default function KioskPage() {
       return;
     }
 
+    setActionReceipt(null);
     setSetupLoading(true);
     setPinError(null);
     try {
@@ -784,7 +826,7 @@ export default function KioskPage() {
       );
 
       setDoubleClockDialog(null);
-      setActionSuccess({
+      publishReceipt({
         action: "CLOCKED_IN",
         workerName: res.data.worker_name || setupWorkerName,
         instant: res.data.started_at,
@@ -814,7 +856,9 @@ export default function KioskPage() {
         return;
       }
       setDoubleClockDialog(null);
-      setPinError(err.response?.data?.error || "Failed to setup PIN. Please check your verification code.");
+      setPinError(err.response?.status < 500
+        ? err.response?.data?.error || "Check your verification code."
+        : "PIN setup and clock-in couldn’t be confirmed. Ask your manager to check attendance before entering it again.");
     } finally {
       setSetupLoading(false);
     }
@@ -853,18 +897,14 @@ export default function KioskPage() {
         timestamp: Date.now(),
       });
     }
-    setActionSuccess({
+    publishReceipt({
       action: local.action,
       workerName: local.worker_name,
       instant: local.event.captured_at,
       clockScope: scope,
-      customMessage: local.recovered
-        ? local.event.queued
-          ? "Your earlier entry is saved here and waiting to be sent."
-          : "This kiosk found your earlier entry."
-        : local.event.queued
-          ? "Saved on this kiosk. It’s waiting to be sent."
-          : "Saved on this kiosk.",
+      source: "local",
+      queued: local.event.queued,
+      recovered: local.recovered,
     });
     // Confirmation is delivery bookkeeping. Attendance is already committed
     // and must not be shown as failed if this response is interrupted.
@@ -890,6 +930,7 @@ export default function KioskPage() {
       return;
     }
 
+    setActionReceipt(null);
     pinInFlight.current = true;
     setPinSubmitting(true);
     setPinError(null);
@@ -938,7 +979,7 @@ export default function KioskPage() {
       );
       pinRetry.current = null;
 
-      setActionSuccess({
+      publishReceipt({
         action: res.data.action,
         workerName: res.data.worker_name,
         instant: res.data.action === "CLOCKED_OUT" ? res.data.ended_at : res.data.started_at,
@@ -966,8 +1007,10 @@ export default function KioskPage() {
       if (err.response) pinRetry.current = null;
       const isLock = err.response?.data?.locked || false;
       const msg = desktopRuntime
-        ? String(err)
-        : err.response?.data?.error || "Invalid PIN or staff member not found.";
+        ? desktopAttendanceError(err)
+        : err.response?.status < 500
+          ? err.response?.data?.error || "Check your staff email or ID and PIN."
+          : unconfirmedAttendance;
       setPinError(msg);
       setPinLocked(isLock);
     } finally {
@@ -1002,7 +1045,7 @@ export default function KioskPage() {
         );
         pinRetry.current = null;
         setDoubleClockDialog(null);
-        setActionSuccess({
+        publishReceipt({
           action: res.data.action,
           workerName: res.data.worker_name,
           instant: res.data.action === "CLOCKED_OUT" ? res.data.ended_at : res.data.started_at,
@@ -1014,7 +1057,11 @@ export default function KioskPage() {
         setPinMode(false);
       }
     } catch (err: any) {
-      setPinError(err.response?.data?.error || "Failed to confirm clock action.");
+      setPinError(pending.isDesktop
+        ? desktopAttendanceError(err)
+        : err.response?.status < 500
+          ? err.response?.data?.error || "The clock action was declined. Ask your manager to check attendance."
+          : unconfirmedAttendance);
       setDoubleClockDialog(null);
     } finally {
       setConfirmInFlight(false);
@@ -1074,6 +1121,7 @@ export default function KioskPage() {
       return;
     }
 
+    setActionReceipt(null);
     setBreakSubmitting(true);
     setBreakError(null);
     try {
@@ -1090,7 +1138,7 @@ export default function KioskPage() {
         { headers: { "X-Device-Token": deviceToken } }
       );
 
-      setActionSuccess({
+      publishReceipt({
         action: action === "START" ? "BREAK_START" : "BREAK_END",
         workerName: res.data.worker_name,
         instant: res.data.occurred_at,
@@ -1103,7 +1151,9 @@ export default function KioskPage() {
       setBreakDialogOpen(false);
       fetchActiveStaff();
     } catch (err: any) {
-      setBreakError(err.response?.data?.error || "Failed to record break action.");
+      setBreakError(err.response?.status < 500
+        ? err.response?.data?.error || "The break action was declined. Ask your manager to check attendance."
+        : unconfirmedAttendance);
     } finally {
       setBreakSubmitting(false);
     }
@@ -1264,56 +1314,62 @@ export default function KioskPage() {
       </Box>
 
       <Box component="main" sx={{ maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 2, md: 2.5 } }}>
-        {/* Success Alert Banner */}
-        {actionSuccess && (
-          <Paper
-            elevation={0}
-            role="status"
-            sx={{
-              position: "fixed",
-              top: 88,
-              left: "50%",
-              transform: "translateX(-50%)",
-              width: "calc(100% - 32px)",
-              zIndex: 1000,
-              bgcolor:
-                actionSuccess.action === "BREAK_START"
-                  ? "#78350f"
-                  : actionSuccess.action === "CLOCKED_IN" || actionSuccess.action === "BREAK_END"
-                  ? "#064e3b"
-                  : "#1e293b",
-              color: "white",
-              p: 3.5,
-              borderRadius: 4,
-              border: "1px solid #2b6455",
-              maxWidth: 500,
-              textAlign: "center",
-            }}
-          >
-            <CheckCircleOutlineIcon sx={{ color: "#10b981", fontSize: 48, mb: 1 }} />
-            <Typography variant="h5" fontWeight={700} sx={{ fontFamily: "'Outfit', sans-serif" }}>
-              {actionSuccess.customMessage
-                ? actionSuccess.customMessage
-                : actionSuccess.action === "CLOCKED_IN"
-                ? "Clocked In Successfully!"
-                : "Clocked Out Successfully!"}
-            </Typography>
-            <Typography variant="body1" sx={{ mt: 1 }}>
-              Staff: <strong>{actionSuccess.workerName}</strong>
-            </Typography>
-            <Typography variant="caption" sx={{ color: "#cbd5e1", display: "block", mt: 0.5 }}>
-              {recordedTime ? `Recorded time: ${recordedTime}` : "Recorded time unavailable"}
-            </Typography>
-            {actionSuccess.isProvisional && (
-              <Chip
-                label="Provisional Cover (Pending Manager Review)"
-                color="warning"
-                size="small"
-                sx={{ mt: 1.5, fontWeight: 600 }}
-              />
-            )}
-          </Paper>
-        )}
+        {visibleReceipt && (() => {
+          const label = actionLabel[visibleReceipt.action];
+          const local = visibleReceipt.source === "local";
+          const confirmed = !local && !visibleReceipt.isProvisional;
+          const heading = local
+            ? visibleReceipt.recovered ? `Earlier ${label.toLowerCase()} found` : `${label} saved on this kiosk`
+            : visibleReceipt.isProvisional ? `${label} recorded for review` : `${label} confirmed`;
+          const detail = local
+            ? visibleReceipt.queued
+              ? "Waiting to send to ChemistTasker. Don’t enter it again."
+              : "This confirms the kiosk’s copy only."
+            : visibleReceipt.isProvisional
+              ? "Your manager must approve this cover before it counts toward pay."
+              : visibleReceipt.customMessage;
+          const surface = local && visibleReceipt.queued ? "#fff5e4" : confirmed ? "#e8f5ee" : "#e7eff7";
+          const edge = local && visibleReceipt.queued ? "#aa783c" : confirmed ? "#5b8d77" : "#7595b4";
+          const ink = local && visibleReceipt.queued ? "#654111" : confirmed ? "#154936" : counter.ink;
+          return (
+            <Paper
+              component="section"
+              ref={receiptRegion}
+              tabIndex={-1}
+              aria-labelledby="attendance-receipt-heading"
+              elevation={0}
+              sx={{
+                mb: 2, p: { xs: 1.5, sm: 2 }, minWidth: 0,
+                border: `1px solid ${edge}`, borderRadius: 2, bgcolor: surface, color: ink,
+                "&:focus": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
+              }}
+            >
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
+                justifyContent="space-between" alignItems={{ xs: "stretch", sm: "center" }}>
+                <Stack direction="row" role="status" spacing={1.2} sx={{ minWidth: 0 }}>
+                  {confirmed
+                    ? <CheckCircleOutlineIcon aria-hidden="true" sx={{ fontSize: 24, mt: 0.2, flexShrink: 0 }} />
+                    : <AccessTimeIcon aria-hidden="true" sx={{ fontSize: 24, mt: 0.2, flexShrink: 0 }} />}
+                  <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                    <Typography id="attendance-receipt-heading" component="h2" sx={{
+                      fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: "1.25rem", lineHeight: 1.25,
+                    }}>
+                      {heading}
+                    </Typography>
+                    {detail && <Typography sx={{ mt: 0.4, fontSize: "1rem", lineHeight: 1.45 }}>{detail}</Typography>}
+                    <Typography sx={{ fontSize: "0.875rem", lineHeight: 1.5, mt: 0.55 }}>
+                      Staff: <strong>{visibleReceipt.workerName}</strong> · {recordedTime ? `Recorded time: ${recordedTime}` : "Recorded time unavailable"}
+                    </Typography>
+                  </Box>
+                </Stack>
+                <Button variant="outlined" aria-label="Dismiss attendance receipt" sx={{ ...counterAction, minWidth: 76 }}
+                  onClick={dismissReceipt}>
+                  Done
+                </Button>
+              </Stack>
+            </Paper>
+          );
+        })()}
 
         <Grid container sx={{
           maxWidth: managerNeeded ? 608 : undefined, mx: "auto", width: "100%", bgcolor: "#fff",
@@ -1871,6 +1927,7 @@ export default function KioskPage() {
 
                   <TextField
                     label="Staff email or ID"
+                    inputRef={staffIdentifierInput}
                     placeholder="Staff Email or ID"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}

@@ -309,7 +309,7 @@ const customer = () => ({
 });
 
 function financeWorkspace(config = {}) {
-  const h = createHooks(), state = { userId: 701, invoice: undefined, receivedMode: false, persona: 'owner', generation: 0, identityGeneration: 0 }, shares = [], files = [], calls = [];
+  const h = createHooks(), state = { userId: 701, invoice: undefined, receivedMode: false, persona: 'owner', generation: 0, identityGeneration: 0 }, shares = [], files = [], calls = [], destinations = [];
   let list = [invoice(1, 'INV-1'), invoice(51, 'INV-51')];
   const listeners = new Set();
   const rotate = (generation) => {
@@ -362,7 +362,7 @@ function financeWorkspace(config = {}) {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': {
-      useRouter: () => ({ setParams() {}, replace() {} }),
+      useRouter: () => ({ setParams() {}, replace() {}, push: destination => destinations.push(destination) }),
       useLocalSearchParams: () => ({ invoice: state.invoice }),
     },
     'expo-file-system': { File, Paths: { cache: 'CACHE' } },
@@ -373,6 +373,7 @@ function financeWorkspace(config = {}) {
     './FinanceInvoiceEditor': { __esModule: true, default: 'FinanceInvoiceEditor' },
     './InvoiceReminderDialog': { __esModule: true, default: 'InvoiceReminderDialog' },
     './receivedInvoicePolicy': compile('frontend_mobile/roles/shared/invoices/receivedInvoicePolicy.ts', {}),
+    '@/features/parity/invoicePaymentPolicy': compile('frontend_mobile/features/parity/invoicePaymentPolicy.ts', {}),
     '@/features/parity/nativeFileBytes': { nativeFileBytes: config.bytes || (async blob => new Uint8Array(await blob.arrayBuffer())) },
     '@/constants/tokens': palette,
     '@/context/AuthContext': { useAuth: () => ({ user: state.userId == null ? null : { id: state.userId }, identityGeneration: state.identityGeneration }) },
@@ -387,7 +388,7 @@ function financeWorkspace(config = {}) {
   const props = () => ({ receivedMode: state.receivedMode, receivedPersona: state.persona });
   const render = () => h.settled(module.default, props());
   const renderNow = () => h.render(module.default, props());
-  return { h, state, rotate, renderNow, files, shares, calls, finance, sharing, get list() { return list; },
+  return { h, state, rotate, renderNow, files, shares, calls, destinations, finance, sharing, get list() { return list; },
     set list(value) { list = value; }, render };
 }
 const navigateTab = async (app, name) => {
@@ -1401,4 +1402,40 @@ test('invalid, unavailable and stale-account history never mount the wrong invoi
   nodes = await switched.open();
   assert.equal(nodes.find(n => n.type === 'Section').props.title, 'NEW-ACCOUNT');
   assert.deepEqual(switched.calls, [[48, 701], [48, 702]]);
+});
+
+test('issued Finance workspace opens only the selected owned payment route without a write', async () => {
+  const app = financeWorkspace();
+  await click(app, 'View invoice');
+  await click(app, 'Record payment');
+  assert.deepEqual(app.destinations, ['/finance/invoices/1/payment']);
+  assert.deepEqual(app.calls, []);
+  app.h.unmount();
+  const received = financeWorkspace();
+  received.state.receivedMode = true;
+  await click(received, 'Review invoice');
+  const nodes = await received.render();
+  assert.equal(button(nodes, 'Record payment'), undefined);
+  assert.deepEqual(received.destinations, []);
+  received.h.unmount();
+});
+
+test('a payment response must show a new matching receipt on the same owned invoice', () => {
+  const { ownedInvoicePaymentId, paymentCents, confirmsInvoicePayment, isOwnedPaymentInvoice } =
+    compile('frontend_mobile/features/parity/invoicePaymentPolicy.ts', {});
+  for (const invalid of [undefined, ['1'], '01', '1e2', '-1', '9007199254740992']) {
+    assert.equal(ownedInvoicePaymentId(invalid), null);
+  }
+  assert.equal(ownedInvoicePaymentId('51'), 51);
+  for (const invalid of [undefined, 'NaN', '1.001', '-1', '1e2', '$100']) assert.equal(paymentCents(invalid), null);
+  assert.equal(paymentCents('75.2'), 7520);
+  const receipt = { id: 12, date: '2026-11-07', amount: '55.00', reference: 'Fixture' };
+  const before = { ...invoice(51, 'INV-51'), payments: [receipt] };
+  const input = { date: '2026-11-07', amount: '55', reference: 'Fixture' };
+  const next = { ...before, payments: [receipt, { ...receipt, id: 13 }] };
+  assert.equal(confirmsInvoicePayment(before, before, input), false);
+  assert.equal(confirmsInvoicePayment(before, { ...next, id: 52 }, input), false);
+  assert.equal(confirmsInvoicePayment(before, { ...next, payments: [receipt, { ...receipt, id: 13, reference: 'Other' }] }, input), false);
+  assert.equal(confirmsInvoicePayment(before, next, input), true);
+  assert.equal(isOwnedPaymentInvoice({ ...before, payments: [null] }, 51), false);
 });
