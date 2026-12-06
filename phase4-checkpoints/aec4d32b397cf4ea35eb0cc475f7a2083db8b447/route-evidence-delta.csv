@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/manager/roster,Synthetic Sydney manager in an exact selected pharmacy,"Actual mounted manager planner (320 enlarged and 390), scoped recoverable vs denied/known empty cases and working Operations navigation without mutation.","Chromium RNW exact route renderer, no installed",yes
+expo,/manager/roster/operations,Synthetic Sydney manager in an exact selected pharmacy,"Actual mounted Operations wrapper (320 enlarged and 390), suppress misleading action controls on failed read and make same-scope retry or safe dashboard path available.","Chromium RNW exact wrapper and mounted component, no installed",yes

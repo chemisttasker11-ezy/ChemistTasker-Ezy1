@@ -1,0 +1,589 @@
+diff --git a/frontend_mobile/features/parity/roster.tsx b/frontend_mobile/features/parity/roster.tsx
+index 01eedb36fc5d41b1ce837b416f0ae00f2a6bbe4c..a1e25fb187b82b293cc81ff77d314c63ff85f7e1 100644
+--- a/frontend_mobile/features/parity/roster.tsx
++++ b/frontend_mobile/features/parity/roster.tsx
+@@ -14,6 +14,8 @@ import { canPrepareOutsideCover } from './rosterOutsideCoverCommand';
+ import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
+ import { asArray, dateFromIso, dateLabel, errorMessage, isoDate, idempotencyKey, replaceUnderscore, startOfWeek, toNumber } from './utils';
+ import { BrandLoader } from '@/components/ui';
++import { getRoleHome } from '@/utils/mobilePersona';
++import { RosterEntryRecovery, rosterReadFailure, type RosterReadFailure } from './rosterEntryRecovery';
+ import { TeamCover } from '@/features/workforce/TeamCover';
+ import MemberWorkReview from '@/features/workforce/MemberWorkReview';
+ 
+@@ -78,15 +80,17 @@ export function RosterParityScreen({ screen }: { screen: RosterScreen }) {
+     screen={screen}
+     pharmacyId={user?.id ? pharmacyId : null}
+     pharmacyName={pharmacyName}
++    dashboard={getRoleHome(user?.role)}
+     weekStart={weekStart}
+     setWeekStart={setWeekStart}
+   />;
+ }
+ 
+-function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, setWeekStart }: {
++function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, weekStart, setWeekStart }: {
+   screen: RosterScreen;
+   pharmacyId: number | null;
+   pharmacyName: string | null;
++  dashboard: ReturnType<typeof getRoleHome>;
+   weekStart: string;
+   setWeekStart: React.Dispatch<React.SetStateAction<string>>;
+ }) {
+@@ -116,6 +120,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
+   const [refreshing, setRefreshing] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState('');
++  const [readFailure, setReadFailure] = useState<RosterReadFailure | null>(null);
+   const [republishNotify, setRepublishNotify] = useState<'worker' | 'team' | 'none'>('worker');
+   const [republishReview, setRepublishReview] = useState<{ slotId: number; warnings: RosterRepublishWarning[] } | null>(null);
+ 
+@@ -145,6 +150,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
+     setBusy(false);
+     setLoading(Boolean(pharmacyId));
+     setError('');
++    setReadFailure(null);
+     setPeriod(null);
+     setCoverage([]);
+     setTemplates([]);
+@@ -189,7 +195,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
+         setAcknowledgements(result);
+       }
+     } catch (e) {
+-      if (ticket.isCurrent() && authorityCurrent()) setError(errorMessage(e, 'Unable to load roster data.'));
++      if (ticket.isCurrent() && authorityCurrent()) {
++        if (screen === 'workspace') setReadFailure(rosterReadFailure(e));
++        else setError(errorMessage(e, 'Unable to load roster data.'));
++      }
+     } finally {
+       if (ticket.isCurrent() && authorityCurrent()) { setLoading(false); setRefreshing(false); }
+     }
+@@ -198,7 +207,12 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
+   useEffect(() => { void load(); }, [load]);
+ 
+   if (!pharmacyId) {
+-    return <ParityPage title={titles[screen]} subtitle="Manager roster parity"><PharmacyRequired onOpen={() => router.push('/owner/dashboard' as any)} /></ParityPage>;
++    return <ParityPage title={titles[screen]}><PharmacyRequired onOpen={() => router.push(dashboard)} /></ParityPage>;
++  }
++
++  if (screen === 'workspace' && readFailure) {
++    return <RosterEntryRecovery title={titles[screen]} pharmacyName={pharmacyName} failure={readFailure}
++      onRetry={load} onDashboard={() => router.replace(dashboard)} />;
+   }
+ 
+   const assignments = flattenAssignments(period);
+@@ -498,7 +512,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
+     : [];
+ 
+   return (
+-    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={<IconButton icon="plus" onPress={() => router.push('/manager/roster/shift-editor' as any)} />}>
++    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={screen === 'workspace' && loading ? undefined : <IconButton icon="plus" onPress={() => router.push('/manager/roster/shift-editor' as any)} />}>
+       <View style={{ flexDirection:'row', gap:8, alignItems:'center' }}>
+         <DatePickerInput
+           locale="en-AU"
+diff --git a/frontend_mobile/features/parity/rosterEntryRecovery.tsx b/frontend_mobile/features/parity/rosterEntryRecovery.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..af9d19239fff5000266c2711ee0796f24c491362
+--- /dev/null
++++ b/frontend_mobile/features/parity/rosterEntryRecovery.tsx
+@@ -0,0 +1,30 @@
++import { ContentState } from '@/components/ui';
++import { ParityPage } from './ParityUI';
++
++export type RosterReadFailure = 'access' | 'retry';
++
++export function rosterReadFailure(error: unknown): RosterReadFailure {
++  const status = (error as { status?: unknown } | null)?.status;
++  return status === 401 || status === 403 ? 'access' : 'retry';
++}
++
++export function RosterEntryRecovery({ title, pharmacyName, failure, onRetry, onDashboard }: {
++  title: string;
++  pharmacyName: string | null;
++  failure: RosterReadFailure;
++  onRetry: () => void;
++  onDashboard: () => void;
++}) {
++  const denied = failure === 'access';
++  return <ParityPage title={title} subtitle={pharmacyName || undefined}>
++    <ContentState
++      kind={denied ? 'forbidden' : 'error'}
++      title={denied ? 'Roster access unavailable' : 'Roster not confirmed'}
++      description={denied
++        ? 'We couldn’t verify your access to this roster. Return to your dashboard to check your workspace.'
++        : 'We couldn’t load this roster. Retry before using its assignments or making changes.'}
++      actionLabel={denied ? 'Open your dashboard' : 'Retry roster'}
++      onAction={denied ? onDashboard : onRetry}
++    />
++  </ParityPage>;
++}
+diff --git a/frontend_mobile/features/parity/rosterLegacy.tsx b/frontend_mobile/features/parity/rosterLegacy.tsx
+index a774e7d25eee6f8c13146edbf2cdc7bc3c1bc6de..6eacbea7e6398072b4c923838b8bbbf77ef21fca 100644
+--- a/frontend_mobile/features/parity/rosterLegacy.tsx
++++ b/frontend_mobile/features/parity/rosterLegacy.tsx
+@@ -13,8 +13,11 @@ import {
+   rejectLeaveRequestService,
+ } from '@chemisttasker/shared-core';
+ import { useWorkspace } from '@/context/WorkspaceContext';
+-import { ContentState, BrandLoader } from '@/components/ui';
+-import { ParityPage, Section, DataRow, EmptyState } from './ParityUI';
++import { useAuth } from '@/context/AuthContext';
++import { getRoleHome } from '@/utils/mobilePersona';
++import { BrandLoader } from '@/components/ui';
++import { ParityPage, Section, DataRow, EmptyState, PharmacyRequired } from './ParityUI';
++import { RosterEntryRecovery, rosterReadFailure, type RosterReadFailure } from './rosterEntryRecovery';
+ import { errorMessage, replaceUnderscore, startOfWeek, isoDate } from './utils';
+ import { colors, touch, space } from '@/constants/tokens';
+ 
+@@ -33,11 +36,15 @@ export default function RosterLegacyOperations() {
+ 
+ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number | null; pharmacyName: string | null }) {
+   const router = useRouter();
++  const { user } = useAuth();
++  const dashboard = getRoleHome(user?.role);
+   const requestScope = useRef(createAsyncScope()).current;
+   const [data, setData] = useState<Data>(blank);
+   const [loading, setLoading] = useState(true);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState('');
++  const [readFailure, setReadFailure] = useState<RosterReadFailure | null>(null);
++  const rosterReady = useRef(false);
+   const [notice, setNotice] = useState('');
+   const [visibilityByShift, setVisibilityByShift] = useState<Record<number, string>>({});
+   const [coverRates, setCoverRates] = useState<Record<number, string>>({});
+@@ -58,6 +65,8 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
+ 
+   const load = useCallback(async () => {
+     const ticket = requestScope.begin('load');
++    rosterReady.current = false;
++    setReadFailure(null);
+     if (!pharmacyId) { setData(blank); setLoading(false); return; }
+     setLoading(true); setError('');
+     try {
+@@ -79,8 +88,9 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
+         open: open.filter((row) => Number(row.pharmacy) === Number(pharmacyId)),
+         requests: requests.filter((row) => row.pharmacy == null || Number(row.pharmacy) === Number(pharmacyId)),
+       });
++      rosterReady.current = true;
+     } catch (e) {
+-      if (ticket.isCurrent()) setError(errorMessage(e, 'Could not refresh legacy roster actions.'));
++      if (ticket.isCurrent()) setReadFailure(rosterReadFailure(e));
+     } finally {
+       if (ticket.isCurrent()) setLoading(false);
+     }
+@@ -111,7 +121,7 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
+   }, [pharmacyId, requestScope, membersReloadKey]);
+ 
+   const act = async (operation: () => Promise<unknown>, success: string) => {
+-    if (busyRef.current) return false;
++    if (!rosterReady.current || busyRef.current) return false;
+     busyRef.current = true;
+     const ticket = requestScope.begin('action');
+     setBusy(true); setError('');
+@@ -170,7 +180,12 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
+     if (completed) setCreating(false);
+   };
+ 
+-  if (!pharmacyId) return <ContentState kind="empty" title="Select a pharmacy" description="Choose a pharmacy workspace before managing roster actions." />;
++  if (!pharmacyId) return <ParityPage title="Roster operations">
++    <PharmacyRequired onOpen={() => router.push(dashboard)} />
++  </ParityPage>;
++
++  if (readFailure) return <RosterEntryRecovery title="Roster operations" pharmacyName={pharmacyName}
++    failure={readFailure} onRetry={load} onDashboard={() => router.replace(dashboard)} />;
+ 
+   return <ParityPage title="Roster operations" subtitle={pharmacyName || 'Selected pharmacy'} loading={loading} error={error} onRetry={load} onRefresh={load}>
+     {notice ? <Text accessibilityRole="alert">{notice}</Text> : null}
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..88553e9792e1543d1350d0a7bb536ba1e3e11d4c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+@@ -0,0 +1,6 @@
++# Expo manager roster entry checks
++
++From the repository root, after normal frontend dependency installation and Shared Core build, run
++`node frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs`. Set `CT_CHROMIUM_PATH` to the local Playwright-compatible Chromium and `CT_MANAGER_ROSTER_EVIDENCE` for PNGs. Vite fixture listens on loopback only, port 4466 by default; override via `CT_MANAGER_ROSTER_FIXTURE_PORT`. When using shared-worktree dependencies, give Vite their parent directory with `CT_MANAGER_ROSTER_FIXTURE_WORKSPACE`. The `--baseline` characterization is intended for the unchanged product source with the fixture copied in.
++
++Mounts Expo's actual manager roster and operations entries in branded React Native Web. It substitutes native route infrastructure, native date widgets, and a synthetic authenticated Sydney manager with a selected pharmacy. The route component, view state and Core adapter are real. The fixture refuses writes/non-scope reads and browser routes outside loopback. The two screens prove distinct real-empty, not-confirmed retry and denied access, a local-destination proof for the no-pharmacy case, plus planner-to-existing-operations route navigation. Healthy data/time results are compared across baseline and candidate; this is not proof of native date-picker interaction, roster mutation, authorization against a deployed server, offline or installed acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..faa260cf566c07e79ca73d1cfc82f647767a764f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs
+@@ -0,0 +1,129 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const base = 'http://127.0.0.1:' + (process.env.CT_MANAGER_ROSTER_FIXTURE_PORT ?? '4466');
++const evidence = process.env.CT_MANAGER_ROSTER_EVIDENCE;
++let serverLogs = '';
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', text => { serverLogs = (serverLogs + text).slice(-12000); });
++let browser;
++try {
++  if (evidence) await mkdir(evidence, {recursive:true});
++  for (let attempt = 0; ; attempt++) {
++    assert.equal(server.exitCode, null, serverLogs);
++    if (await fetch(base).then(r => r.ok).catch(() => false)) break;
++    if (attempt >= 160) throw Error(serverLogs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, headless:true });
++  const pageFor = async (route, width, scenario) => {
++    const page = await browser.newPage({viewport:{width,height:940}, timezoneId:'America/Los_Angeles', reducedMotion:'reduce'});
++    const errors = [], remote = [];
++    page.on('pageerror', e => {errors.push(e.message); console.error(e.stack);});
++    await page.route('**/*', request => {
++      const url = new URL(request.request().url());
++      if (url.origin === base) return request.continue();
++      remote.push(url.href);
++      return request.abort();
++    });
++    await page.clock.setFixedTime(new Date('2027-01-13T00:00:00Z'));
++    page.setDefaultTimeout(18000);
++    await page.goto(base+route+'?scale='+(width === 320 ? '1.4' : '1')+'&scenario='+scenario);
++    return {page, async finish() {
++      assert.deepEqual(errors, []);
++      assert.deepEqual(remote, []);
++      assert.deepEqual(await page.evaluate(()=>window.unexpected), []);
++      await page.close();
++    }};
++  };
++  const frame = async(page, name) => {
++    if (!evidence) return;
++    await page.evaluate(()=>document.fonts.ready);
++    await page.screenshot({path:resolve(evidence,name+'.png'), animations:'disabled'});
++  };
++  for (const entry of [{route:'/manager/roster', title:'Roster workspace', label:'planner', marker:'Taylor Fixture', fake:'No assignments'},
++                       {route:'/manager/roster/operations', title:'Roster operations', label:'operations', marker:'New assignment', fake:'New assignment'}]) {
++    const {route,label,title,marker,fake} = entry;
++    for (const width of [320,390]) {
++      const {page,finish}=await pageFor(route,width,'healthy');
++      await page.getByText(title,{exact:true}).last().waitFor();
++      await page.getByText(marker,{exact:true}).first().waitFor();
++      await page.getByText('Taylor Fixture',{exact:true}).first().waitFor();
++      await page.getByText(/09:15.*12:45/).first().waitFor();
++      await frame(page,label+'-'+width+'-healthy');
++      if (label === 'planner' && width === 390) {
++        await page.getByText('Roster operations',{exact:true}).click();
++        await page.getByText('New assignment',{exact:true}).waitFor();
++        assert.equal(new URL(page.url()).pathname,'/manager/roster/operations');
++      }
++      await finish();
++      console.log('PASS',label,width,'healthy exact initial mount');
++    }
++    {
++      const {page,finish}=await pageFor(route,320,'retry');
++      if (baseline) {
++        await page.getByText('Unable to load',{exact:true}).waitFor();
++        await page.getByText(fake,{exact:true}).waitFor();
++        await frame(page,label+'-320-retry');
++      } else {
++        await page.getByText('Roster not confirmed',{exact:true}).waitFor();
++        assert.equal(await page.getByText(/Internal fixture|Unavailable \(503\)/).count(),0,'No internal diagnostics');
++        assert.equal(await page.getByText(fake,{exact:true}).count(),0,'No empty/mutable state before successful scoped read');
++        const retry = page.getByRole('button',{name:'Retry roster',exact:true});
++        const box = await retry.boundingBox();
++        assert.ok(box && box.x >= 0 && box.x+box.width <= 321 && box.height >= 44,'compact control fits');
++        await frame(page,label+'-320-retry');
++        const before=await page.evaluate(()=>window.calls);
++        await retry.press('Enter');
++        await page.getByText(marker,{exact:true}).first().waitFor();
++        const after=await page.evaluate(()=>window.calls);
++        const primary=label==='planner'?'/api/v1/attendance/roster/period/':'/api/v1/roster-owner/';
++        assert.deepEqual(after.filter(r=>r.path===primary),[before.find(r=>r.path===primary),before.find(r=>r.path===primary)],'one same scope/period retry');
++      }
++      await finish();
++      console.log('PASS',label,baseline?'baseline conflates failure with empty/editable state':'retry stays in scope');
++    }
++    if (!baseline) {
++      {
++        const {page,finish}=await pageFor(route,320,'forbidden');
++        await page.getByText('Roster access unavailable',{exact:true}).waitFor();
++        assert.equal(await page.getByText(fake,{exact:true}).count(),0);
++        assert.equal(await page.getByRole('button',{name:'Retry roster',exact:true}).count(),0);
++        await frame(page,label+'-320-forbidden');
++        await page.getByRole('button',{name:'Open your dashboard',exact:true}).press('Enter');
++        await page.getByText('Fixture destination: /admin-invitations',{exact:true}).waitFor();
++        await finish();
++        console.log('PASS',label,'denied has actual persona destination and no protected controls');
++      }
++      {
++        const {page,finish}=await pageFor(route,320,'no-site');
++        await page.getByText('Select a pharmacy',{exact:true}).waitFor();
++        assert.deepEqual(await page.evaluate(()=>window.calls),[],'No read without selected pharmacy');
++        await page.getByRole('button',{name:'Go to dashboard',exact:true}).press('Enter');
++        await page.getByText('Fixture destination: /admin-invitations',{exact:true}).waitFor();
++        await finish();
++        console.log('PASS',label,'missing selected pharmacy has dashboard action without reads');
++      }
++      {
++        const {page,finish}=await pageFor(route,320,'empty');
++        await page.getByText(fake,{exact:true}).waitFor();
++        assert.equal(await page.getByText('Roster not confirmed',{exact:true}).count(),0);
++        assert.equal(await page.getByText('Taylor Fixture',{exact:true}).count(),0);
++        await finish();
++        console.log('PASS',label,'known empty remains ordinary');
++      }
++    }
++  }
++} catch (e) {
++  console.error(serverLogs);
++  throw e;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/date-seam.jsx b/frontend_mobile/scripts/fixtures/manager-roster-route/date-seam.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..db355b78b2f148f667cb35ef3b3b8b9b7f62bca0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/date-seam.jsx
+@@ -0,0 +1,8 @@
++import { Modal, Text } from 'react-native';
++export const GuardedDatePickerModal = () => null;
++// Only the native date widget is seamed. The actual page owns the value and query.
++export const GuardedDatePickerInput = ({ label, value }) => (
++  <Text accessibilityLabel={label}>{label} · {value?.toLocaleDateString('en-AU')}</Text>
++);
++export const GuardedModal = Modal;
++export const GuardedTimePickerModal = () => null;
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/guard.jsx b/frontend_mobile/scripts/fixtures/manager-roster-route/guard.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d9f839fdbaab0adcd88c3509c13cf4109a3b0e7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/guard.jsx
+@@ -0,0 +1 @@
++export const useGuardedNavigation = () => run => run();
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/index.html b/frontend_mobile/scripts/fixtures/manager-roster-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..699d85c8f562672e414e6677b5cbfbdbb70cca9a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Manager roster route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx b/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e092e47d1994619c9494d0ff450a2b5ad217e2b1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx
+@@ -0,0 +1,21 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import { usePathname } from './navigation';
++import Roster from '../../../app/manager/roster/index';
++import Operations from '../../../app/manager/roster/operations';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations };
++function FixtureRoute() {
++    const pathname = usePathname();
++    const Screen = routes[pathname];
++    return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/navigation.jsx b/frontend_mobile/scripts/fixtures/manager-roster-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce585356ef330ddc23db74618d1f53f4b7bea920
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/navigation.jsx
+@@ -0,0 +1,33 @@
++import { useSyncExternalStore } from 'react';
++export { useFocusEffect } from '../post-shift-route/platform';
++const listeners = new Set();
++const read = () => location.pathname + location.search;
++const subscribe = fn => {listeners.add(fn);return () => listeners.delete(fn);};
++window.addEventListener('popstate', () => listeners.forEach(fn => fn()));
++window.fixtureRoutes = [];
++function open(destination, method) {
++  const next = typeof destination === 'string' ? destination : destination.pathname
++    + (destination.params ? '?' + new URLSearchParams(destination.params) : '');
++  const safe = new URL(next, location.origin);
++  if (safe.origin !== location.origin) throw Error('External navigation in roster fixture');
++  window.fixtureRoutes.push(safe.pathname + safe.search);
++  history[method]({}, '', safe.pathname + safe.search);
++  listeners.forEach(fn => fn());
++}
++export const router = { push: path => open(path, 'pushState'), replace: path => open(path, 'replaceState'),
++    canGoBack: () => history.length > 1, back: () => history.back() };
++export const useRouter = () => router;
++export const usePathname = () => useSyncExternalStore(subscribe, read).split('?')[0];
++export function useLocalSearchParams() {
++  const url = useSyncExternalStore(subscribe, read);
++  return Object.fromEntries(new URL(url, location.origin).searchParams);
++}
++
++// Only navigator chrome is seamed; navigation changes the actual fixture route.
++const Screen = () => null;
++export const Stack = { Screen };
++export const Tabs = { Screen };
++export const useIsFocused = () => true;
++export const useSegments = () => usePathname().split('/').filter(Boolean);
++export const useNavigation = () => router;
++export const Redirect = () => null;
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7859d31a55957577883b19b21648f46ef8db3527
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs
+@@ -0,0 +1,41 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:stub('date-seam')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:stub('guard')},
++      {find:'expo-router',replacement:stub('navigation')},
++      {find:'expo-haptics',replacement:platform},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_MANAGER_ROSTER_FIXTURE_PORT??4466),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_MANAGER_ROSTER_FIXTURE_WORKSPACE?[process.env.CT_MANAGER_ROSTER_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f212d5486b1b27aeabc47c1ff50711939488c6ad
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+@@ -0,0 +1,46 @@
++import { configureApi } from '@chemisttasker/shared-core';
++const fixture = window;
++const scenario = new URLSearchParams(location.search).get('scenario');
++const site = 11;
++const user = { id: 77, role: 'PHARMACY_MANAGER', is_mobile_verified: true };
++const auth = { user, hasCapability: (permission, pharmacyId) => permission === 'MANAGE_ROSTER' && pharmacyId === site };
++const workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : site,
++  selectedPharmacyName: 'Synthetic Sydney Pharmacy', isLoading: false };
++export const useAuth = () => auth;
++export const useWorkspace = () => workspace;
++export const getSessionGeneration = () => 1;
++const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++const assignment = { id: 311, assignment_id: 311, worker_name: 'Taylor Fixture',
++  user_detail: { first_name: 'Taylor', last_name: 'Fixture' }, role: 'PHARMACIST', shift_id: 61, slot_id: 71,
++  slot_date: '2027-01-13', start_time: '09:15:00', end_time: '12:45:00',
++  slot_detail: { start_time: '09:15:00', end_time: '12:45:00' }, shift_detail: {pharmacy:site}, is_published_roster:true,
++  planned_breaks: [{kind:'PAID',minutes:10,start_time:'10:30:00'}] };
++const readPaths = new Set(['/api/v1/attendance/roster/period/', '/api/v1/roster-owner/',
++  '/api/v1/roster-shifts/list-open-shifts/', '/api/v1/worker-shift-requests/', '/api/v1/roster-owner/members-for-roster/']);
++fixture.calls = [];
++fixture.unexpected = [];
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET';
++  const query = Object.fromEntries(url.searchParams);
++  const key = url.pathname;
++  fixture.calls.push({ method, path:key, query });
++  if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || scenario === 'no-site' || !readPaths.has(key)
++      || Number(query.pharmacy_id ?? query.pharmacy) !== site) {
++    fixture.unexpected.push(fixture.calls.at(-1));
++    return response(500, { detail: 'Unexpected roster fixture request' });
++  }
++  const attempt = fixture.calls.filter(x => x.path === key).length;
++  if (scenario === 'forbidden' && (key.endsWith('/period/') || key.endsWith('/roster-owner/')))
++    return response(403, { detail:'Internal fixture authorization diagnostic' });
++  if (scenario === 'retry' && attempt === 1 && (key.endsWith('/period/') || key.endsWith('/roster-owner/')))
++    return response(503, { detail:'Internal fixture connection diagnostic' });
++  if (key.endsWith('/period/'))
++    return response(200, { period_id:101, status:'PUBLISHED', draft_revision:2, total_assignments:1,
++        assignments:scenario === 'empty' ? [] : [assignment], vacant_slots:[] });
++  if (key.endsWith('/roster-owner/'))
++    return response(200, {results:scenario === 'empty' ? [] : [assignment], next:null});
++  return response(200, []);
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL:'https://fixture.invalid/api/v1', getSessionGeneration, getToken:async () => 'synthetic-only', fetchImpl:transport });
+diff --git a/frontend_mobile/scripts/planned-breaks.test.cjs b/frontend_mobile/scripts/planned-breaks.test.cjs
+index 3dd694863814f90e0f273c42355aad005c802f54..9ed62a87115f5cdd87fe7f25e7d982b503fca417 100644
+--- a/frontend_mobile/scripts/planned-breaks.test.cjs
++++ b/frontend_mobile/scripts/planned-breaks.test.cjs
+@@ -82,6 +82,14 @@ function nativeRoster(editing = false) {
+     'expo-router': { useLocalSearchParams:()=>params,useRouter:()=>({push: value=>h.routes.push(value),replace:value=>h.routes.push(value)}) },
+     '@/context/WorkspaceContext': { useWorkspace:()=>({selectedPharmacyId:42,selectedPharmacyName:'Pharmacy'}) },
+     '@/context/AuthContext': { useAuth:()=>({user:{id:17,role:'OWNER'}}) },
++    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
++      '@react-native-async-storage/async-storage': {},
++      '@chemisttasker/shared-core': {},
++    }),
++    './rosterEntryRecovery': load('features/parity/rosterEntryRecovery.tsx', {
++      'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui': { ContentState: 'ContentState' },
++      './ParityUI': { ParityPage: 'ParityPage' },
++    }),
+     './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
+     './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
+     './ParityUI': { ...ui,palette:{} }, './utils': load('features/parity/utils.ts',{}), '@/components/ui':{BrandLoader:'BrandLoader'},
+diff --git a/frontend_mobile/scripts/roster-hours-warning.test.cjs b/frontend_mobile/scripts/roster-hours-warning.test.cjs
+index 8c37dcc07af70e596a7f54b6a5861664853e2ddf..6658bfd3f765338a0dccc58d4207fced0981a058 100644
+--- a/frontend_mobile/scripts/roster-hours-warning.test.cjs
++++ b/frontend_mobile/scripts/roster-hours-warning.test.cjs
+@@ -43,6 +43,14 @@ test('actual Expo publication renders the same comparison and submits only its a
+     'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push() {} }) },
+     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 42, selectedPharmacyName: 'Pharmacy' }) },
+     '@/context/AuthContext': { useAuth: () => ({user:{id:17,role:'OWNER'}}) },
++    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
++      '@react-native-async-storage/async-storage': {},
++      '@chemisttasker/shared-core': {},
++    }),
++    './rosterEntryRecovery': load('features/parity/rosterEntryRecovery.tsx', {
++      'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui': { ContentState: 'ContentState' },
++      './ParityUI': { ParityPage: 'ParityPage' },
++    }),
+     './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
+     './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
+     './ParityUI': { ...ui, palette: {} }, './utils': load('features/parity/utils.ts', {}), '@/components/ui': { BrandLoader: 'BrandLoader' },
+@@ -113,6 +121,14 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
+     'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push() {} }) },
+     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 7, selectedPharmacyName: 'Pharmacy' }) },
+     '@/context/AuthContext': { useAuth: () => ({user:{id:17,role:'OWNER'}}) },
++    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
++      '@react-native-async-storage/async-storage': {},
++      '@chemisttasker/shared-core': {},
++    }),
++    './rosterEntryRecovery': load('features/parity/rosterEntryRecovery.tsx', {
++      'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui': { ContentState: 'ContentState' },
++      './ParityUI': { ParityPage: 'ParityPage' },
++    }),
+     './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
+     './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
+     './ParityUI': { ...ui, palette: {} }, './utils': load('features/parity/utils.ts', {}), '@/components/ui': { BrandLoader: 'BrandLoader' },

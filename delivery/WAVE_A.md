@@ -183,3 +183,6 @@ One newly scoped Web route. Existing site scope and operational rules preserved.
 
 ## Kiosk staff details after an unconfirmed capture
 Existing renderer scope. A safe shared-screen exit does not change the stored action or retry it.
+
+## Expo manager roster entries
+Two exact newly scoped route keys. Existing role actions preserved; unavailable rosters no longer look empty or editable.

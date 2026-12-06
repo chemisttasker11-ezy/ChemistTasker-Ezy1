@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**157 of 546 routes have scoped checks.** After an unconfirmed attendance action, kiosk staff can clear the shared screen without resending or deleting the action.
+**159 of 546 routes have scoped checks.** Expo roster planner and operations offer same-scope retry or dashboard access instead of showing a false empty or editable roster.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 61 / 304 |
+| Expo | 63 / 304 |
 | Vite | 59 / 193 |
 | Next | 36 / 48 |
 | Kiosk | 1 / 1 |
@@ -79,3 +79,4 @@ Recovery and evidence, in replay order:
 60. [Restore Shared Core team-cover acceptance fixture](phase4-checkpoints/4da6b090883b3dfe460c816885b8609eee85ec37/README.md) and [route evidence](phase4-checkpoints/4da6b090883b3dfe460c816885b8609eee85ec37/route-evidence-delta.csv): 0 new scoped keys.
 61. [Organization roster recovery stays on the selected pharmacy](phase4-checkpoints/2f0b6970096fafd5c2edcccefaf5ac8a47657bfd/README.md) and [route evidence](phase4-checkpoints/2f0b6970096fafd5c2edcccefaf5ac8a47657bfd/route-evidence-delta.csv): 1 new scoped keys.
 62. [Kiosk can clear details without replaying uncertain attendance](phase4-checkpoints/3b26e51cac964228c4264e451ee42720dda6260e/README.md) and [route evidence](phase4-checkpoints/3b26e51cac964228c4264e451ee42720dda6260e/route-evidence-delta.csv): 0 new scoped keys.
+63. [Expo manager roster keeps failed reads distinct from empty schedules](phase4-checkpoints/aec4d32b397cf4ea35eb0cc475f7a2083db8b447/README.md) and [route evidence](phase4-checkpoints/aec4d32b397cf4ea35eb0cc475f7a2083db8b447/route-evidence-delta.csv): 2 new scoped keys.
