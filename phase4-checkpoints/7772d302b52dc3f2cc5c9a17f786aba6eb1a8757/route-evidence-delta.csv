@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/attendance/kiosk-status,"Synthetic worker, separate manager comparator","Paired 320 enlarged and 390: role-specific worker PIN status with fully visible names and badges, read-only retry, no manager data, verified true-empty invitation destination. Manager healthy controls unchanged.",Mounted React Native Web with scoped axe,yes
+expo,/admin-invitations,Synthetic Other Staff worker,"Existing route mounted from valid worker PIN empty-state action, with only role-scoped pending staff invitation/explicit accept. No accept performed.",Mounted actual wrapper with synthetic services,no
+kiosk,/kiosk.html,"Synthetic paired kiosk manager, separate staff control","Protected manager access error and masked PIN remain readable at 320/175% and 1280. Keyboard focus, access checks and healthy staff pixels preserved; renderer only.",Built Chromium paired and scoped axe,no

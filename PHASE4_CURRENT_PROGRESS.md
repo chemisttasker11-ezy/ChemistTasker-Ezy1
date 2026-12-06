@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**122 of 546 routes have scoped checks.** Public password reset keeps mismatch next to its field, gives unavailable links a real recovery destination, and makes masking controls clear at enlarged text. Existing reset and sign-in behavior is preserved.
+**123 of 546 routes have scoped checks.** Workers get a readable attendance PIN view with useful retry or invitation handoff. Kiosk managers see the protected PIN form and any denial fully at enlarged text. Existing attendance and access rules are unchanged.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 50 / 304 |
+| Expo | 51 / 304 |
 | Vite | 50 / 193 |
 | Next | 21 / 48 |
 | Kiosk | 1 / 1 |
@@ -39,3 +39,4 @@ Recovery and evidence, in replay order:
 20. [Wave A public mobile verification visual polish](phase4-checkpoints/ab6417a3a4ebe17c5d7b6deb811a14d7282fe804/README.md) and [route evidence](phase4-checkpoints/ab6417a3a4ebe17c5d7b6deb811a14d7282fe804/route-evidence-delta.csv): 1 new scoped keys.
 21. [Wave A Web attendance timeline visual polish](phase4-checkpoints/57aec10de9fbb54f2461fbd39daa40fdd904ab42/README.md) and [route evidence](phase4-checkpoints/57aec10de9fbb54f2461fbd39daa40fdd904ab42/route-evidence-delta.csv): 1 new scoped keys.
 22. [Wave A public password reset and expired-link recovery](phase4-checkpoints/e508b607de4ecb58a63ac47d172966acc2d5591d/README.md) and [route evidence](phase4-checkpoints/e508b607de4ecb58a63ac47d172966acc2d5591d/route-evidence-delta.csv): 1 new scoped keys.
+23. [Wave A worker PIN and kiosk manager access clarity](phase4-checkpoints/7772d302b52dc3f2cc5c9a17f786aba6eb1a8757/README.md) and [route evidence](phase4-checkpoints/7772d302b52dc3f2cc5c9a17f786aba6eb1a8757/route-evidence-delta.csv): 1 new scoped keys.
