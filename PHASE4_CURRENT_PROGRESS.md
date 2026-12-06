@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**159 of 546 routes have scoped checks.** Phase 4 now has a shared Genjutsu-led visual review standard that protects ChemistTasker’s brand without changing acceptance.
+**159 of 546 routes have scoped checks.** The Owner dashboard typography check now runs against its current heading and still verifies Outfit and Inter.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -86,3 +86,4 @@ Recovery and evidence, in replay order:
 67. [Restore worker dashboard journey acceptance locators](phase4-checkpoints/2896955c4b7e5fe5138b7b3b1c5ded2a236c1bc8/README.md) and [route evidence](phase4-checkpoints/2896955c4b7e5fe5138b7b3b1c5ded2a236c1bc8/route-evidence-delta.csv): 0 new scoped keys.
 68. [Verify attendance review context through the current workspace picker](phase4-checkpoints/216a8a4ae224620b49cc5109f5f05b16ad89b8bb/README.md) and [route evidence](phase4-checkpoints/216a8a4ae224620b49cc5109f5f05b16ad89b8bb/route-evidence-delta.csv): 0 new scoped keys.
 69. [Set Genjutsu as the Phase 4 creative direction standard](phase4-checkpoints/c64ccfa9e46cc1f3cd8e6ce1cedb2c1305798e15/README.md) and [route evidence](phase4-checkpoints/c64ccfa9e46cc1f3cd8e6ce1cedb2c1305798e15/route-evidence-delta.csv): 0 new scoped keys.
+70. [Keep the Owner typography check on the approved heading](phase4-checkpoints/f44f2283ea779b918c2a6f78d43b330e40271b87/README.md) and [route evidence](phase4-checkpoints/f44f2283ea779b918c2a6f78d43b330e40271b87/route-evidence-delta.csv): 0 new scoped keys.

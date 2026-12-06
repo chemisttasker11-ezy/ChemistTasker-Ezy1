@@ -1,0 +1,13 @@
+diff --git a/frontend_web/e2e/frontend-breadth.spec.mjs b/frontend_web/e2e/frontend-breadth.spec.mjs
+index 211289a0ee299f7a895e54ab968d242254b8c7e5..d92ab7b66649965d7c6887481c355d29317b3aa1 100644
+--- a/frontend_web/e2e/frontend-breadth.spec.mjs
++++ b/frontend_web/e2e/frontend-breadth.spec.mjs
+@@ -1180,7 +1180,7 @@ test('authenticated Owner pages render the public type families rather than syst
+   await installApiFixture(page, roleUsers.owner);
+   await page.goto('/dashboard/owner/overview?workspace=internal&pharmacy_id=101');
+ 
+-  const heading = page.getByRole('heading', { level: 1, name: /Welcome back/ });
++  const heading = page.getByRole('heading', { level: 1, name: 'Pharmacy operations', exact: true });
+   await expect(heading).toBeVisible();
+   await expect(heading).toHaveCSS('font-family', /Outfit/);
+   await expect(page.locator('body')).toHaveCSS('font-family', /Inter/);

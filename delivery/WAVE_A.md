@@ -204,3 +204,6 @@ The acceptance case now checks the actual keyboard site switch and confirms the 
 
 ## Phase 4 creative direction
 Genjutsu leads the visual review while existing behaviour and acceptance requirements remain unchanged. Documentation only.
+
+## Owner dashboard type checkpoint
+A stale heading locator was updated; the visual typography contract and checks are unchanged.
