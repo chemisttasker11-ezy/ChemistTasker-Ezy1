@@ -81,3 +81,6 @@ Verified helpful next steps when a Web PIN list cannot load and when the physica
 
 ## Expo attendance review queue
 Managers see the real work first and have actionable, accurate failure and access states. One new scoped Expo route. Adjacent Attendance hub still needs independent visual work.
+
+## Kiosk mixed attendance sync result
+Exact recovered base verified. Managers can distinguish mixed outcomes at larger text without changing capture, storage or synchronization authority.

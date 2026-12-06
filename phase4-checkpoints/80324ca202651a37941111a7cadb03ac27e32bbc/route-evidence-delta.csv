@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+kiosk,/kiosk.html,Synthetic paired kiosk manager,Mixed sync outcomes split into a readable keyboard-scrollable list at 320 enlarged and 1280. Controls and role restrictions unchanged; healthy renderer controls preserved.,Built Chromium renderer and scoped axe,no

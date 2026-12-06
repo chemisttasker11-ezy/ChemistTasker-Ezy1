@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**126 of 546 routes have scoped checks.** Expo managers now see their attendance queue before supporting guidance. A read failure no longer looks like an empty queue; readable labels and contextual retry or return actions stay tied to the correct pharmacy.
+**126 of 546 routes have scoped checks.** The recovered Phase 4 checkpoint is exact. Kiosk managers now see separately what was accepted, needs review, was rejected, is still unconfirmed or awaits upload, with a readable keyboard-scrollable results area.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -45,3 +45,4 @@ Recovery and evidence, in replay order:
 26. [Wave A exact Public Community sign-in handoff](phase4-checkpoints/1f2d18f061a9aa4a19a6ea7b4bb2b185373bc523/README.md) and [route evidence](phase4-checkpoints/1f2d18f061a9aa4a19a6ea7b4bb2b185373bc523/route-evidence-delta.csv): 1 new scoped keys.
 27. [Wave A attendance PIN recovery on Web and kiosk](phase4-checkpoints/877115a9e89324f0428e671f7c78d1f86fee4ddf/README.md) and [route evidence](phase4-checkpoints/877115a9e89324f0428e671f7c78d1f86fee4ddf/route-evidence-delta.csv): 1 new scoped keys.
 28. [Wave A Expo attendance review queue clarity](phase4-checkpoints/3e1ae64eb1cbd7f469041cdca6a7ffa8d350aa6f/README.md) and [route evidence](phase4-checkpoints/3e1ae64eb1cbd7f469041cdca6a7ffa8d350aa6f/route-evidence-delta.csv): 1 new scoped keys.
+29. [Wave A kiosk mixed attendance sync outcomes](phase4-checkpoints/80324ca202651a37941111a7cadb03ac27e32bbc/README.md) and [route evidence](phase4-checkpoints/80324ca202651a37941111a7cadb03ac27e32bbc/route-evidence-delta.csv): 0 new scoped keys.
