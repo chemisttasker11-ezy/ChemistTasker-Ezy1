@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**166 of 546 routes have scoped checks.** Closing an invoice returns to the exact cancellation case, Expo checks uncertain roster publication without repeating the write, and Public returns genuine HTTP 404 for unavailable articles. One newly scoped Web route.
+**166 of 546 routes have scoped checks.** Deeper verification on two previously scoped Public reference routes: invalid links offer a fresh invitation or direct support without exposing the invitation.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -109,3 +109,4 @@ Recovery and evidence, in replay order:
 90. [Confirm the exact roster publication after a lost response without replay](phase4-checkpoints/8ea50a731eb56549e2c5f8a0e28d672720efb26d/README.md) and [route evidence](phase4-checkpoints/8ea50a731eb56549e2c5f8a0e28d672720efb26d/route-evidence-delta.csv): 0 new scoped keys.
 91. [Verify password reset links before presenting the Web forms](phase4-checkpoints/a62a57e9ae2a171d53b159cc4d30b609c5d9c4bc/README.md) and [route evidence](phase4-checkpoints/a62a57e9ae2a171d53b159cc4d30b609c5d9c4bc/route-evidence-delta.csv): 1 new scoped keys.
 92. [Verify cancellation, roster publication and editorial recovery together](phase4-checkpoints/517d94ca99d3f9d440c6a7d0c16ee04aa05fe789/README.md) and [route evidence](phase4-checkpoints/517d94ca99d3f9d440c6a7d0c16ee04aa05fe789/route-evidence-delta.csv): 1 new scoped keys.
+93. [Offer next steps on malformed public reference invitations](phase4-checkpoints/2e9e7bfb20e05935d44802533ecbbc504cd46d2f/README.md) and [route evidence](phase4-checkpoints/2e9e7bfb20e05935d44802533ecbbc504cd46d2f/route-evidence-delta.csv): 0 new scoped keys.

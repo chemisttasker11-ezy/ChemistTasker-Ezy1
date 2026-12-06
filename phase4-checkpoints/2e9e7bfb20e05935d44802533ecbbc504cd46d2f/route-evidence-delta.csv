@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/referee/questionnaire/:token,Synthetic signed-out invited referee,"Production route: malformed link shows safe new-invitation guidance and token-free Contact support, with zero reference requests; expired and healthy controls retain existing behavior.","Production Next Chromium, 390px and 1440px",no
+next,/onboarding/referee-reject/:token,Synthetic signed-out invited referee,"Production route: malformed link shows safe new-invitation guidance and token-free Contact support, with zero reference requests; expired and healthy controls retain existing behavior.","Production Next Chromium, 390px and 1440px",no

@@ -273,3 +273,6 @@ Check the existing link authority before asking for a password; preserve one-tim
 
 ## Linked cancellation, roster publication and editorial recovery
 One new Web scoped route for case-to-invoice return. Expo and Public have deeper proof only; two Public source pointers updated to the exact article route group. No full or installed acceptance.
+
+## Public reference invitation recovery
+Both Public route keys gain malformed-link evidence and matched visual controls. No added route count or full J01, installed, hosted or release acceptance.
