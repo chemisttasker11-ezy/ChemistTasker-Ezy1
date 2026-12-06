@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/attendance/reviews/:id/decision,Manager,"Confirmed approve/reject leave the old review despite held read, while malformed/unconfirmed verdicts reconcile in place.",Connected synthetic Expo RNW,no
+expo,/attendance/reviews,Manager,Confirmed result returns to the fresh selected-pharmacy queue; no stale row before scoped response.,Connected synthetic Expo RNW,no
+expo,/attendance/reviews/:id,Manager,"Following confirmed verdict and fresh queue, opening next exact review reads its own timeline.",Connected synthetic Expo RNW,no

@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**162 of 546 routes have scoped checks.** The connected Explorer journey now has scoped evidence for its Web overview, after actual Next login, mobile check and role selection.
+**162 of 546 routes have scoped checks.** Confirmed attendance decisions return to the current pharmacy queue without waiting on an unnecessary detail refresh; uncertain outcomes never pretend success.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -100,3 +100,4 @@ Recovery and evidence, in replay order:
 81. [Make the Vite missing-page recovery follow the current workspace](phase4-checkpoints/35cf8fa0d96f60bf34fc0c82f672ee54fb8050d9/README.md) and [route evidence](phase4-checkpoints/35cf8fa0d96f60bf34fc0c82f672ee54fb8050d9/route-evidence-delta.csv): 0 new scoped keys.
 82. [Give Public Next a branded route and root failure recovery](phase4-checkpoints/7c420c1cbd17295c04924b2e57dd81ad64108ed7/README.md) and [route evidence](phase4-checkpoints/7c420c1cbd17295c04924b2e57dd81ad64108ed7/route-evidence-delta.csv): 0 new scoped keys.
 83. [Verify the Explorer sign-in, mobile check and Web workspace journey](phase4-checkpoints/5f925f27d62f827a0deb04d20dc6eb329baa910c/README.md) and [route evidence](phase4-checkpoints/5f925f27d62f827a0deb04d20dc6eb329baa910c/route-evidence-delta.csv): 1 new scoped keys.
+84. [Return confirmed Expo attendance decisions to the fresh scoped review queue](phase4-checkpoints/2b0ef28d2b46372a2ac318ea123fa6d23c42f5a0/README.md) and [route evidence](phase4-checkpoints/2b0ef28d2b46372a2ac318ea123fa6d23c42f5a0/route-evidence-delta.csv): 0 new scoped keys.

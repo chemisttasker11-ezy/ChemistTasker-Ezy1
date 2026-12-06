@@ -246,3 +246,6 @@ Route, public and root fallbacks offer a deliberate retry or direct home exit wh
 
 ## J01 Explorer handoff
 Actual Next sign-in, mobile verification and persona handoff reach the linked Vite Explorer workspace, with no premature or duplicate operation. One new scoped route key, not full J01 or device acceptance.
+
+## Expo J07 confirmed verdict return
+Verify the measured decision, same-pharmacy fresh queue and next exact review as a connected synthetic journey. Existing route keys only.
