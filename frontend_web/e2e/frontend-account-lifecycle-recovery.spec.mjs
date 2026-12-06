@@ -1,6 +1,18 @@
 import { test, expect } from '@playwright/test';
 import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
 
+async function openAccountPanel(page) {
+  // Register after the API fixture so its broad **/api/** matcher cannot
+  // release Google's /maps/api/... scripts. These tests never use Places.
+  await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname),
+    route => route.abort('blockedbyclient'));
+  await page.goto('/dashboard/pharmacist/onboarding');
+  // Places changing the optional address field's height can move this
+  // below-the-fold action between pointer-down and pointer-up.
+  await expect(page.getByText('Google Maps failed to load.', { exact: true })).toBeVisible();
+  return page.getByRole('heading', { name: 'Pause or delete your account', exact: true }).locator('..');
+}
+
 const active = {
   state: 'ACTIVE', can_participate: true, waiting_days: 30, financial_retention_years: 7,
   paused_at: null, requested_at: null, deletion_due_at: null, erased_at: null, cleanup_pending: false,
@@ -26,8 +38,8 @@ test('an interrupted deletion can be checked without resending or falsely confir
     return json(route, { detail: 'Request interrupted before the result reached this screen.' }, 503);
   });
 
-  await page.goto('/dashboard/pharmacist/onboarding');
-  await page.getByRole('button', { name: 'I prefer to delete my account', exact: true }).click();
+  const panel = await openAccountPanel(page);
+  await panel.getByRole('button', { name: 'I prefer to delete my account', exact: true }).click();
   await page.getByRole('textbox', { name: 'Reason for leaving' }).fill('Synthetic account lifecycle review');
   await page.getByRole('textbox', { name: 'Type DELETE to request deletion' }).fill('DELETE');
   const deletion = page.getByRole('button', { name: 'Request deletion in 30 days', exact: true });
@@ -57,7 +69,6 @@ const blocked = { code: 'account_bookings_outstanding', detail: 'Resolve your co
 
 for (const width of [390, 1440]) test(`known booking blocker gives a next step before collecting deletion details at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: width === 390 ? 850 : 1000 });
-  await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), route => route.abort());
   let reads = 0;
   const writes = [];
   await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
@@ -67,8 +78,7 @@ for (const width of [390, 1440]) test(`known booking blocker gives a next step b
     return json(route, blocked, 409);
   });
 
-  await page.goto('/dashboard/pharmacist/onboarding');
-  const panel = page.getByRole('heading', { name: 'Pause or delete your account' }).locator('..');
+  const panel = await openAccountPanel(page);
   if (process.env.CT_ACCOUNT_BASELINE) {
     await panel.getByRole('button', { name: 'I prefer to delete my account' }).click();
     await expect(panel.getByRole('textbox', { name: 'Reason for leaving' })).toBeVisible();
@@ -121,7 +131,6 @@ for (const width of [390, 1440]) test(`known booking blocker gives a next step b
 });
 
 test('a booking created during deletion review interrupts the form without sending again', async ({ page }) => {
-  await page.route(url => !['127.0.0.1', 'localhost'].includes(url.hostname), route => route.abort());
   let reads = 0;
   const writes = [];
   await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
@@ -130,8 +139,7 @@ test('a booking created during deletion review interrupts the form without sendi
     writes.push(method);
     return json(route, blocked, 409);
   });
-  await page.goto('/dashboard/pharmacist/onboarding');
-  const panel = page.getByRole('heading', { name: 'Pause or delete your account' }).locator('..');
+  const panel = await openAccountPanel(page);
   await panel.getByRole('button', { name: 'I prefer to delete my account' }).click();
   const reason = panel.getByRole('textbox', { name: 'Reason for leaving' });
   await reason.fill('Synthetic private reason');
