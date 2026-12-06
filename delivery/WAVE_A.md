@@ -114,3 +114,6 @@ One exact Expo entry scoped. Temporary load failure, unavailable record and acce
 
 ## Public dashboard handoff
 Scoped receipts now cover all 11 inventory entries in Public-J01. That is not connected-journey or family acceptance. The exact bridge distinguishes retry, access and sign-in without changing existing role destinations.
+
+## Kiosk break-list recovery
+The browser kiosk offers a real next step if staff cannot be checked for breaks and never falsely claims no staff are clocked in. Ready and Windows/Tauri renderer control layouts are unchanged.

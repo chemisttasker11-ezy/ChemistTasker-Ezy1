@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**135 of 546 routes have scoped checks.** The dashboard handoff now offers a single useful retry and distinguishes a temporary outage from an unassigned workspace.
+**135 of 546 routes have scoped checks.** The kiosk no longer mistakes a failed break-list check for an empty pharmacy; invoice, receipt and dashboard recovery are verified.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -56,3 +56,4 @@ Recovery and evidence, in replay order:
 37. [Wave A compact native invoice dates](phase4-checkpoints/492dabcd1af162b10dec5c88d22a66fc9f1c3592/README.md) and [route evidence](phase4-checkpoints/492dabcd1af162b10dec5c88d22a66fc9f1c3592/route-evidence-delta.csv): 0 new scoped keys.
 38. [Wave A Expo expense receipt recovery](phase4-checkpoints/80720ab0b91513ff9683875f05a6f8e5ec1d0fab/README.md) and [route evidence](phase4-checkpoints/80720ab0b91513ff9683875f05a6f8e5ec1d0fab/route-evidence-delta.csv): 1 new scoped keys.
 39. [Wave A Public dashboard handoff](phase4-checkpoints/e8d90528f7356ab8f14e9f3c8f8846da565575fa/README.md) and [route evidence](phase4-checkpoints/e8d90528f7356ab8f14e9f3c8f8846da565575fa/route-evidence-delta.csv): 1 new scoped keys.
+40. [Wave A kiosk break-list recovery](phase4-checkpoints/a64fa612766ca3b95cacab6671db816ed86c7ab6/README.md) and [route evidence](phase4-checkpoints/a64fa612766ca3b95cacab6671db816ed86c7ab6/route-evidence-delta.csv): 0 new scoped keys.

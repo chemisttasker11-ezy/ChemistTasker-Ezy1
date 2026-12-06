@@ -1,0 +1,465 @@
+diff --git a/frontend_web/e2e/frontend-kiosk-break-read.spec.mjs b/frontend_web/e2e/frontend-kiosk-break-read.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..14550fa923982232fa11c2891eb5b9f3b8c6aec7
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-break-read.spec.mjs
+@@ -0,0 +1,161 @@
++import { test, expect } from '@playwright/test';
++import { json } from './support/apiFixture.mjs';
++
++const kioskRoute = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
++const captures = process.env.CT_KIOSK_BREAK_CAPTURE === '1';
++const baseline = process.env.CT_KIOSK_BREAK_BASELINE === '1';
++const axePath = process.env.CT_KIOSK_AXE_JS;
++const qr = {
++  qr_token: 'synthetic-counter-qr', refresh_interval_seconds: 45, pharmacy_id: 101,
++  pharmacy_name: 'Synthetic Counter Pharmacy', pharmacy_timezone: 'Australia/Brisbane',
++};
++const staff = {
++  worker_id: 151, worker_name: 'Alex Example', email: '', role: 'Pharmacist',
++  started_at: '2026-12-04T05:00:00Z', session_id: 711, is_on_break: false,
++  break_started_at: null, break_elapsed_seconds: 0, has_pin: true,
++};
++
++async function browserCounter(page, width, firstLookup = async route => json(route, { staff: [staff] })) {
++  await page.setViewportSize({ width, height: 960 });
++  await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++  await page.addInitScript(() => {
++    localStorage.setItem('ctk_kiosk_device_token', 'synthetic-terminal');
++    localStorage.setItem('ctk_kiosk_pharmacy_id', '101');
++    localStorage.setItem('ctk_kiosk_pharmacy_name', 'Synthetic Counter Pharmacy');
++  });
++  const calls = [];
++  let response = firstLookup;
++  await page.route('**/api/v1/**', async route => {
++    const request = route.request();
++    const { pathname } = new URL(request.url());
++    if (pathname.endsWith('/attendance/kiosk/qr/')) {
++      return json(route, { ...qr, expires_at: new Date(Date.now() + 45000).toISOString() });
++    }
++    if (pathname.endsWith('/attendance/kiosk/active-staff/')) {
++      calls.push([request.method(), request.headers()['x-device-token']]);
++      return response(route);
++    }
++    if (pathname.endsWith('/users/csrf/')) return json(route, { csrfToken: 'synthetic-request-token' });
++    throw Error(`Unexpected API path: ${pathname}`);
++  });
++  await page.goto(kioskRoute);
++  await expect(page.getByRole('heading', { name: qr.pharmacy_name })).toBeVisible();
++  await expect(page.getByRole('heading', { name: 'Scan in the ChemistTasker app' })).toBeVisible();
++  if (width === 320) await page.addStyleTag({ content: 'html {font-size: 150% !important}' });
++  return { calls, next: fn => { response = fn; } };
++}
++
++async function capture(page, info, name) {
++  if (!captures) return;
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: info.outputPath(`${name}.png`), animations: 'disabled' });
++}
++
++for (const width of [320, 1280]) {
++  test(`kiosk browser staff-list failure is not an empty pharmacy at ${width}px`, async ({ page }, info) => {
++    const fx = await browserCounter(page, width, async route => json(route, { error: 'PRIVATE_COUNTER_DIAGNOSTIC' }, 503));
++    const lunch = page.getByRole('button', { name: 'Lunch (30 min)', exact: true });
++    await lunch.press('Enter');
++    const dialog = page.getByRole('dialog');
++    if (baseline) {
++      await expect(dialog.getByText('PRIVATE_COUNTER_DIAGNOSTIC')).toBeVisible();
++      await expect(dialog.getByText('No staff members are currently clocked in at this pharmacy.')).toBeVisible();
++      await capture(page, info, 'counter-unavailable');
++      return;
++    }
++    const alert = dialog.getByRole('alert');
++    await expect(alert).toContainText('Couldn’t load clocked-in staff');
++    await expect(alert).toContainText('No break was recorded');
++    await expect(dialog.getByText('PRIVATE_COUNTER_DIAGNOSTIC')).toHaveCount(0);
++    await expect(dialog.getByText('No staff members are currently clocked in at this pharmacy.')).toHaveCount(0);
++    await expect(dialog.getByRole('button', { name: 'Confirm', exact: false })).toHaveCount(0);
++    const reload = dialog.getByRole('button', { name: 'Reload staff list' });
++    expect((await reload.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    await expect(reload).toBeInViewport({ ratio: 1 });
++    await expect(alert).toBeInViewport({ ratio: 1 });
++    if (axePath) {
++      await page.addScriptTag({ path: axePath });
++      const violations = await alert.evaluate(node => window.axe.run(node, {
++        runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa'] },
++      }).then(result => result.violations.map(v => v.id)));
++      expect(violations).toEqual([]);
++    }
++    expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
++    await capture(page, info, 'counter-unavailable');
++
++    let release;
++    const hold = new Promise(resolve => { release = resolve; });
++    fx.next(async route => { await hold; return json(route, { staff: [staff] }); });
++    await reload.press('Enter');
++    await expect(dialog.getByRole('status')).toContainText('Checking who is clocked in');
++    await expect(dialog.getByText(staff.worker_name)).toHaveCount(0);
++    release();
++    await expect(dialog.getByText(staff.worker_name)).toBeVisible();
++    expect(fx.calls).toEqual(Array(2).fill(['POST', 'synthetic-terminal']));
++    await dialog.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
++    await expect(lunch).toBeFocused();
++
++    fx.next(async route => json(route, { error: 'PRIVATE_DENIAL' }, 401));
++    await lunch.press('Enter');
++    await expect(dialog.getByRole('alert')).toContainText('Breaks aren’t available here');
++    await expect(dialog.getByText(staff.worker_name)).toHaveCount(0);
++    await expect(dialog.getByText('PRIVATE_DENIAL')).toHaveCount(0);
++    await expect(dialog.getByRole('button', { name: 'Reload staff list' })).toHaveCount(0);
++    await expect(dialog.getByRole('button', { name: 'Back to kiosk' })).toBeInViewport({ ratio: 1 });
++    await capture(page, info, 'counter-denied');
++    await dialog.getByRole('button', { name: 'Back to kiosk' }).press('Enter');
++    await expect(lunch).toBeFocused();
++
++    fx.next(async route => json(route, { staff: [] }));
++    await lunch.press('Enter');
++    await expect(dialog.getByRole('status')).toContainText('No staff members are currently clocked in');
++    await expect(dialog.getByRole('alert')).toHaveCount(0);
++    await dialog.getByRole('button', { name: 'Back to kiosk' }).press('Enter');
++    await expect(lunch).toBeFocused();
++    expect(fx.calls).toEqual(Array(4).fill(['POST', 'synthetic-terminal']));
++  });
++
++  test(`kiosk browser healthy break chooser control at ${width}px`, async ({ page }, info) => {
++    const fx = await browserCounter(page, width);
++    await page.getByRole('button', { name: 'Lunch (30 min)', exact: true }).click();
++    const dialog = page.getByRole('dialog');
++    await expect(dialog.getByText(staff.worker_name)).toBeVisible();
++    await capture(page, info, 'counter-healthy');
++    const start = dialog.getByRole('button', { name: 'Start Unpaid Lunch', exact: true });
++    await start.press('Enter');
++    await expect(dialog.getByText(/Enter your 4–6 digit PIN/)).toBeVisible();
++    await expect(dialog.getByRole('button', { name: 'Confirm', exact: false })).toBeDisabled();
++    expect(fx.calls).toEqual([['POST', 'synthetic-terminal']]);
++  });
++}
++
++test('kiosk discards an earlier lookup that finishes after the break dialog is reopened', async ({ page }) => {
++  test.skip(baseline, 'the preceding baseline capture documents the two visual states');
++  let release;
++  const hold = new Promise(resolve => { release = resolve; });
++  const fx = await browserCounter(page, 320, async route => {
++    await hold;
++    return json(route, { staff: [{ ...staff, worker_name: 'Earlier Example' }] });
++  });
++  const lunch = page.getByRole('button', { name: 'Lunch (30 min)', exact: true });
++  const dialog = page.getByRole('dialog');
++  try {
++    await lunch.press('Enter');
++    await expect(dialog.getByRole('status')).toContainText('Checking who is clocked in');
++    await expect.poll(() => fx.calls.length).toBe(1);
++    await page.keyboard.press('Escape');
++    await expect(lunch).toBeFocused();
++    fx.next(async route => json(route, { staff: [staff] }));
++    await lunch.press('Enter');
++    await expect(dialog.getByText(staff.worker_name)).toBeVisible();
++    const oldResponse = page.waitForResponse(response =>
++      response.url().endsWith('/attendance/kiosk/active-staff/'));
++    release();
++    await oldResponse;
++    await expect(dialog.getByText('Earlier Example')).toHaveCount(0);
++    await expect(dialog.getByText(staff.worker_name)).toBeVisible();
++    expect(fx.calls).toEqual(Array(2).fill(['POST', 'synthetic-terminal']));
++  } finally {
++    release();
++  }
++});
+diff --git a/frontend_web/src/pages/attendance/KioskBreakDialog.tsx b/frontend_web/src/pages/attendance/KioskBreakDialog.tsx
+index 9df94dc3a67cdcfe32e3c627aa728b88cf89df44..db59f37ac710c12b39c26b773a25deb327d6a4b5 100644
+--- a/frontend_web/src/pages/attendance/KioskBreakDialog.tsx
++++ b/frontend_web/src/pages/attendance/KioskBreakDialog.tsx
+@@ -24,6 +24,7 @@ import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
+ import RestaurantIcon from "@mui/icons-material/Restaurant";
+ 
+ export type KioskBreakActionType = "LUNCH_30" | "TEA_10" | "END";
++export type KioskStaffLookup = "loading" | "ready" | "denied" | "unavailable";
+ 
+ export type KioskActiveStaff = {
+   worker_id: number;
+@@ -47,12 +48,13 @@ export type KioskBreakStaff = {
+ 
+ type Props = {
+   breakDialogOpen: boolean;
+-  setBreakDialogOpen: Dispatch<SetStateAction<boolean>>;
++  closeBreakDialog: () => void;
+   breakActionType: KioskBreakActionType;
+   setBreakActionType: Dispatch<SetStateAction<KioskBreakActionType>>;
+   setBreakError: Dispatch<SetStateAction<string | null>>;
+   breakError: string | null;
+-  loadingActiveStaff: boolean;
++  staffLookup: KioskStaffLookup;
++  retryActiveStaff: () => void | Promise<void>;
+   activeStaffList: KioskActiveStaff[];
+   pharmacyTimeZone: string | null;
+   selectedStaffForBreak: KioskBreakStaff | null;
+@@ -66,12 +68,13 @@ type Props = {
+ 
+ export default function KioskBreakDialog({
+   breakDialogOpen,
+-  setBreakDialogOpen,
++  closeBreakDialog,
+   breakActionType,
+   setBreakActionType,
+   setBreakError,
+   breakError,
+-  loadingActiveStaff,
++  staffLookup,
++  retryActiveStaff,
+   activeStaffList,
+   pharmacyTimeZone,
+   selectedStaffForBreak,
+@@ -82,15 +85,13 @@ export default function KioskBreakDialog({
+   breakSubmitting,
+   handleConfirmBreakAction,
+ }: Props) {
++  const hasStaff = staffLookup === "ready" && activeStaffList.length > 0;
+   return (
+     <>
+ {/* Break Station Dialog */}
+       <Dialog
+         open={breakDialogOpen}
+-        onClose={() => {
+-          setBreakDialogOpen(false);
+-          setSelectedStaffForBreak(null);
+-        }}
++        onClose={closeBreakDialog}
+         maxWidth="sm"
+         fullWidth
+         PaperProps={{
+@@ -113,21 +114,25 @@ export default function KioskBreakDialog({
+             )}
+             <Box>
+               <Typography variant="h6" fontWeight={700} sx={{ color: "white" }}>
+-                {breakActionType === "LUNCH_30"
+-                  ? "Start Unpaid Lunch Break (30 Mins)"
+-                  : breakActionType === "TEA_10"
+-                  ? "Start Paid Tea Break (10 Mins)"
+-                  : "End Break & Resume Shift"}
+-              </Typography>
+-              <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+-                Select your name from the clocked-in staff below
++                {staffLookup !== "ready"
++                  ? "Staff breaks"
++                  : breakActionType === "LUNCH_30"
++                    ? "Start Unpaid Lunch Break (30 Mins)"
++                    : breakActionType === "TEA_10"
++                    ? "Start Paid Tea Break (10 Mins)"
++                    : "End Break & Resume Shift"}
+               </Typography>
++              {hasStaff && (
++                <Typography variant="caption" sx={{ color: "#94a3b8" }}>
++                  Select your name from the clocked-in staff below
++                </Typography>
++              )}
+             </Box>
+           </Stack>
+         </DialogTitle>
+ 
+-        {/* Break Type Tabs */}
+-        <Box sx={{ px: 3, pt: 1, pb: 2 }}>
++        {/* Break actions need a current list. Leave recovery visible on compact screens. */}
++        {hasStaff && <Box sx={{ px: 3, pt: 1, pb: 2 }}>
+           <Grid container spacing={1}>
+             <Grid size={{ xs: 4 }}>
+               <Button
+@@ -202,7 +207,7 @@ export default function KioskBreakDialog({
+               </Button>
+             </Grid>
+           </Grid>
+-        </Box>
++        </Box>}
+ 
+         <Divider sx={{ borderColor: "rgba(255,255,255,0.1)" }} />
+ 
+@@ -213,17 +218,39 @@ export default function KioskBreakDialog({
+             </Alert>
+           )}
+ 
+-          {loadingActiveStaff ? (
+-            <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
+-              <CircularProgress />
+-            </Box>
++          {staffLookup === "loading" ? (
++            <Stack role="status" alignItems="center" spacing={1.5} sx={{ py: 4 }}>
++              <CircularProgress size={24} sx={{ color: "#8bdaf2" }} aria-hidden="true" />
++              <Typography sx={{ color: "#cbd5e1" }}>Checking who is clocked in…</Typography>
++            </Stack>
++          ) : staffLookup === "unavailable" || staffLookup === "denied" ? (
++            <Stack alignItems="flex-start" spacing={1.5} sx={{ py: 1.5 }}>
++              <Box role="alert">
++                <Typography component="h2" variant="subtitle1" sx={{ color: "#fff", fontWeight: 700 }}>
++                  {staffLookup === "denied" ? "Breaks aren’t available here" : "Couldn’t load clocked-in staff"}
++                </Typography>
++                <Typography variant="body2" sx={{ color: "#cbd5e1", mt: 0.5 }}>
++                  {staffLookup === "denied"
++                    ? "Ask your manager to check this kiosk. No break was recorded."
++                    : "Try loading the list again. No break was recorded."}
++                </Typography>
++              </Box>
++              {staffLookup === "unavailable" && (
++                <Button variant="outlined" onClick={retryActiveStaff} sx={{
++                  minHeight: 44, textTransform: "none", color: "#bae6fd", borderColor: "#7dd3fc",
++                  "&.Mui-focusVisible": { outline: "2px solid #bae6fd", outlineOffset: 2 },
++                }}>
++                  Reload staff list
++                </Button>
++              )}
++            </Stack>
+           ) : activeStaffList.length === 0 ? (
+-            <Box sx={{ textAlign: "center", py: 4 }}>
+-              <Typography variant="body1" sx={{ color: "#94a3b8" }}>
++            <Box role="status" sx={{ textAlign: "center", py: 4 }}>
++              <Typography variant="body1" sx={{ color: "#cbd5e1" }}>
+                 No staff members are currently clocked in at this pharmacy.
+               </Typography>
+-              <Typography variant="caption" sx={{ color: "#64748b", mt: 1, display: "block" }}>
+-                Clock in with your Staff ID or QR code first.
++              <Typography variant="body2" sx={{ color: "#94a3b8", mt: 1 }}>
++                Return to the kiosk to clock in before taking a break.
+               </Typography>
+             </Box>
+           ) : (
+@@ -478,15 +505,13 @@ export default function KioskBreakDialog({
+ 
+         <DialogActions sx={{ p: 2.5, pt: 1 }}>
+           <Button
+-            onClick={() => {
+-              setBreakDialogOpen(false);
+-              setSelectedStaffForBreak(null);
+-            }}
++            onClick={closeBreakDialog}
+             sx={{ color: "#cbd5e1", fontWeight: 600, "&:hover": { color: "#ffffff" } }}
+           >
+-            Cancel
++            {staffLookup === "denied" || (staffLookup === "ready" && activeStaffList.length === 0)
++              ? "Back to kiosk" : "Cancel"}
+           </Button>
+-          <Button
++          {hasStaff && <Button
+             variant="contained"
+             onClick={handleConfirmBreakAction}
+             disabled={
+@@ -519,7 +544,7 @@ export default function KioskBreakDialog({
+             ) : (
+               "Confirm Paid Tea Break (10m)"
+             )}
+-          </Button>
++          </Button>}
+         </DialogActions>
+       </Dialog>
+     </>
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index 9d62e186eed495ebaedb75494368195633458af1..e2622c03eea97fd206ea44cf8f2107ddc91a50e1 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -55,7 +55,7 @@ import {
+   KIOSK_PHARMACY_ID_KEY,
+ } from "./KioskPage.runtime";
+ import KioskActivationView from "./KioskActivationView";
+-import KioskBreakDialog from "./KioskBreakDialog";
++import KioskBreakDialog, { type KioskStaffLookup } from "./KioskBreakDialog";
+ 
+ // The shared counter runs at a distance and in changing pharmacy lighting.
+ const counter = {
+@@ -329,7 +329,8 @@ export default function KioskPage() {
+     break_elapsed_seconds: number;
+     has_pin: boolean;
+   }>>([]);
+-  const [loadingActiveStaff, setLoadingActiveStaff] = useState<boolean>(false);
++  const [staffLookup, setStaffLookup] = useState<KioskStaffLookup>("loading");
++  const activeStaffRequest = useRef<object | null>(null);
+   const [selectedStaffForBreak, setSelectedStaffForBreak] = useState<{
+     worker_id: number;
+     worker_name: string;
+@@ -1082,10 +1083,17 @@ export default function KioskPage() {
+     setDoubleClockDialog(null);
+   };
+ 
+-  // Fetch active clocked in staff for this kiosk
++  // Look up current staff without retaining a previous list after an uncertain read.
+   const fetchActiveStaff = useCallback(async () => {
+     if (!deviceToken) return;
+-    setLoadingActiveStaff(true);
++    const request = {};
++    const scope = clockScope.current;
++    activeStaffRequest.current = request;
++    const current = () => activeStaffRequest.current === request && clockScope.current === scope;
++    setStaffLookup("loading");
++    setActiveStaffList([]);
++    setSelectedStaffForBreak(null);
++    setBreakConfirmPin("");
+     setBreakError(null);
+     try {
+       const res = await kioskClient.post(
+@@ -1093,14 +1101,29 @@ export default function KioskPage() {
+         {},
+         { headers: { "X-Device-Token": deviceToken } }
+       );
+-      setActiveStaffList(res.data.staff || []);
++      if (!current()) return;
++      if (!Array.isArray(res.data?.staff)) {
++        setStaffLookup("unavailable");
++        return;
++      }
++      setActiveStaffList(res.data.staff);
++      setStaffLookup("ready");
+     } catch (err: any) {
+-      setBreakError(err.response?.data?.error || "Failed to load active staff.");
+-    } finally {
+-      setLoadingActiveStaff(false);
++      if (!current()) return;
++      const status = err.response?.status;
++      setStaffLookup(status === 401 || status === 403 ? "denied" : "unavailable");
+     }
+   }, [deviceToken]);
+ 
++  const closeBreakDialog = () => {
++    activeStaffRequest.current = null;
++    setBreakDialogOpen(false);
++    setActiveStaffList([]);
++    setSelectedStaffForBreak(null);
++    setBreakConfirmPin("");
++    setBreakError(null);
++  };
++
+   // Open break modal with selected break type
+   const handleOpenBreakDialog = (type: "LUNCH_30" | "TEA_10" | "END") => {
+     setBreakActionType(type);
+@@ -1125,7 +1148,7 @@ export default function KioskPage() {
+ 
+   // Submit break action (START or END)
+   const handleConfirmBreakAction = async () => {
+-    if (!selectedStaffForBreak) return;
++    if (staffLookup !== "ready" || !selectedStaffForBreak) return;
+     if (selectedStaffForBreak.has_pin && !breakConfirmPin) {
+       setBreakError("Please enter your PIN to confirm.");
+       return;
+@@ -1156,10 +1179,7 @@ export default function KioskPage() {
+         customMessage: res.data.message,
+       });
+ 
+-      setSelectedStaffForBreak(null);
+-      setBreakConfirmPin("");
+-      setBreakDialogOpen(false);
+-      fetchActiveStaff();
++      closeBreakDialog();
+     } catch (err: any) {
+       setBreakError(err.response?.status < 500
+         ? err.response?.data?.error || "The break action was declined. Ask your manager to check attendance."
+@@ -2306,12 +2326,13 @@ export default function KioskPage() {
+ 
+       <KioskBreakDialog
+         breakDialogOpen={breakDialogOpen}
+-        setBreakDialogOpen={setBreakDialogOpen}
++        closeBreakDialog={closeBreakDialog}
+         breakActionType={breakActionType}
+         setBreakActionType={setBreakActionType}
+         setBreakError={setBreakError}
+         breakError={breakError}
+-        loadingActiveStaff={loadingActiveStaff}
++        staffLookup={staffLookup}
++        retryActiveStaff={fetchActiveStaff}
+         activeStaffList={activeStaffList}
+         pharmacyTimeZone={pharmacyTimeZone}
+         selectedStaffForBreak={selectedStaffForBreak}
